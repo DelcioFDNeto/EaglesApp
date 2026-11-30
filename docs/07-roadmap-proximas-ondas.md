@@ -121,8 +121,8 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
    - Opcional; atualizar DNS, `PUBLIC_API_URL`, `ORIGIN` e configuração do proxy quando houver domínio definitivo.
 3. **Marca e ícones vetoriais (SVG) (`DESIGN.md` / `README.md`):**
    - Substituir as exportações derivadas do JPEG `Eagles.png` (640 px) por versão vetorial SVG nítida em cabeçalho, favicon e ícones PWA.
-4. **Suíte E2E (Playwright), auditoria WCAG e piloto real (`README.md` / `docs/adr/0002-escopo-mvp.md`):**
-   - Automatizar fluxos críticos ponta a ponta (`npm run test:e2e`) e auditoria automática de contraste WCAG AA.
+4. **Auditoria WCAG automatizada e piloto real (`README.md` / `docs/adr/0002-escopo-mvp.md`):**
+   - A suíte E2E de fluxos críticos (`npm run test:e2e`, `playwright.config.ts` + `tests/e2e/`) já roda ponta a ponta contra Vite + PGlite sem Docker; resta adicionar auditoria automatizada de contraste WCAG AA.
    - Validar calibração de regras e usabilidade com dados reais durante o piloto de 3 semanas em um PG.
 
 ---

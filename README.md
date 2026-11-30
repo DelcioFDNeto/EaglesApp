@@ -24,7 +24,7 @@ Como publicar e operar: [`DEPLOY.md`](DEPLOY.md).
 
 ## Estado atual do projeto
 
-> Conferido na revisão atual (`30/11/2026` — Onda 4): **89** arquivos de rota da API, **29** telas SPA, **19** migrações SQL (`0000`–`0018`), **52** tabelas no schema e **47** suítes de testes automatizados (**30** integração PGlite + **17** unidade, **515** testes).
+> Conferido na revisão atual (`30/11/2026` — Onda 4 + E2E): **89** arquivos de rota da API, **29** telas SPA, **19** migrações SQL (`0000`–`0018`), **52** tabelas no schema, **47** suítes Vitest (**30** integração PGlite + **17** unidade, **515** testes) e **3** suítes E2E Playwright (**4** fluxos ponta a ponta, sem Docker).
 
 | Módulo                          | Situação                           | Entregas principais                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -113,6 +113,7 @@ Para abrir a aplicação no navegador, aí sim é preciso um Postgres acessível
 | ------------------------- | --------------------------------------------------------------- |
 | `npm run dev`             | App + API locais em http://localhost:5173                       |
 | `npm test`                | Testes de unidade e integração (PGlite, sem Docker)             |
+| `npm run test:e2e`        | Testes E2E de navegador com Playwright + PGlite (sem Docker)    |
 | `npm run check`           | Verificação de tipos (`svelte-check`)                           |
 | `npm run format`          | Formata o código (o CI exige `npm run format:check`)            |
 | `npm run build`           | SPA estático para o Firebase (exige `.env.production`)          |
@@ -170,7 +171,7 @@ src/
 │   └── …                29 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API, backup diário, primeiro-master.ts, compose dev
-tests/                   47 arquivos de teste (30 integração PGlite + 17 unidade)
+tests/                   47 suítes Vitest (30 integração PGlite + 17 unidade) + 3 suítes E2E Playwright
 docs/                    arquitetura, ciclos de entrega e ADRs
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```
@@ -222,4 +223,4 @@ descartável e conferido antes de ser criptografado e enviado para fora da VPS.
 
 Todas as ondas de escopo funcional (Ondas 1 a 4) estão concluídas. Veja o detalhamento em [`docs/07-roadmap-proximas-ondas.md`](docs/07-roadmap-proximas-ondas.md):
 
-- **Operação / Infra:** configurar destino externo do backup diário na VPS (`BACKUP_B2_*` ou `BACKUP_RCLONE_CONF` + `BACKUP_DESTINO`), domínio próprio opcional substituindo `sslip.io`, variáveis opcionais do provedor Claude (`IA_PROVEDOR=anthropic` e `ANTHROPIC_API_KEY`) se desejar ligar LLM externo, logo em SVG vetorial, suíte Playwright/WCAG automatizada e conferência no piloto de um PG
+- **Operação / Infra:** configurar destino externo do backup diário na VPS (`BACKUP_B2_*` ou `BACKUP_RCLONE_CONF` + `BACKUP_DESTINO`), domínio próprio opcional substituindo `sslip.io`, variáveis opcionais do provedor Claude (`IA_PROVEDOR=anthropic` e `ANTHROPIC_API_KEY`) se desejar ligar LLM externo, logo em SVG vetorial, auditoria automatizada de contraste WCAG e conferência no piloto de um PG
