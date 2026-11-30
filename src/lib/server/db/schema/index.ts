@@ -997,12 +997,14 @@ export const announcement = pgTable(
 			.references(() => team.id, { onDelete: 'cascade' }),
 		title: text('title').notNull(),
 		body: text('body').notNull(),
-		/** 'all' | 'group' | 'status' */
+		/** 'all' | 'group' | 'status' | 'role' */
 		audienceScope: text('audience_scope').notNull().default('all'),
 		/** Grupo alvo quando audienceScope = 'group'. */
 		groupId: uuid('group_id').references(() => group.id, { onDelete: 'set null' }),
 		/** Status alvo quando audienceScope = 'status' (ex.: 'membro', 'conselheiro'). */
 		targetStatus: text('target_status'),
+		/** Papel RBAC alvo quando audienceScope = 'role' (ex.: 'conselheiro', 'lider'). */
+		targetRoleKey: text('target_role_key'),
 		/** Evento opcional vinculado ao aviso. */
 		eventId: uuid('event_id').references(() => event.id, { onDelete: 'set null' }),
 		/** 'draft' | 'published' | 'archived' */
@@ -1560,7 +1562,7 @@ export const fileAsset = pgTable(
 		teamId: uuid('team_id')
 			.notNull()
 			.references(() => team.id, { onDelete: 'cascade' }),
-		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' */
+		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' | 'consentimento' */
 		scope: text('scope').notNull(),
 		ownerPersonId: uuid('owner_person_id').references(() => person.id, { onDelete: 'set null' }),
 		filename: text('filename').notNull(),
@@ -1612,3 +1614,138 @@ export const eventAttachmentRelations = relations(eventAttachment, ({ one }) => 
 	file: one(fileAsset, { fields: [eventAttachment.fileAssetId], references: [fileAsset.id] }),
 	uploadedBy: one(person, { fields: [eventAttachment.uploadedByPersonId], references: [person.id] })
 }));
+
+// ---------------------------------------------------------------------------
+// Onda 3 — Estágios da jornada configuráveis (ESCOPO §10)
+// ---------------------------------------------------------------------------
+
+/**
+ * Estágios da jornada da pessoa (visitante → recorrente → membro, e os que a
+ * liderança acrescentar, ex.: "Participou do Outside").
+ *
+ * Os três originais são `isSystem`: a chave e o papel base não mudam, porque o
+ * acesso (papel `self`) e as rotas dependem deles. Rótulo, cor e ordem mudam.
+ * `person_profile.status` guarda a `key` — a validade é garantida por gatilho
+ * (migração 0016), já que o perfil não carrega `team_id`.
+ */
+export const journeyStage = pgTable(
+	'journey_stage',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		key: text('key').notNull(),
+		label: text('label').notNull(),
+		description: text('description'),
+		position: integer('position').notNull().default(0),
+		color: text('color').notNull().default('#6B7280'),
+		/** Papel base (escopo self) que o estágio dá: 'visitante' | 'membro'. */
+		baseRole: text('base_role').notNull().default('visitante'),
+		/** Entrar ou sair deste estágio é decisão dos líderes (ou Master). */
+		leaderOnly: boolean('leader_only').notNull().default(false),
+		isSystem: boolean('is_system').notNull().default(false),
+		archivedAt: timestamp('archived_at', { withTimezone: true }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [uniqueIndex('journey_stage_team_key_idx').on(t.teamId, t.key)]
+);
+
+// ---------------------------------------------------------------------------
+// Onda 3 — Campos personalizados do cadastro (ESCOPO §11, §21)
+// ---------------------------------------------------------------------------
+
+/**
+ * Definição de um campo extra do cadastro. Só vale com a flag
+ * `campos_personalizados` ligada (RN-29). Arquivar esconde o campo sem apagar
+ * os valores já preenchidos.
+ */
+export const customFieldDef = pgTable(
+	'custom_field_def',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		key: text('key').notNull(),
+		label: text('label').notNull(),
+		helpText: text('help_text'),
+		/** 'texto' | 'numero' | 'selecao' | 'booleano' | 'data' */
+		fieldType: text('field_type').notNull(),
+		/** Opções (lista de textos) quando fieldType = 'selecao'. */
+		options: jsonb('options'),
+		required: boolean('required').notNull().default(false),
+		position: integer('position').notNull().default(0),
+		archivedAt: timestamp('archived_at', { withTimezone: true }),
+		createdByPersonId: uuid('created_by_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [uniqueIndex('custom_field_def_team_key_idx').on(t.teamId, t.key)]
+);
+
+/** Valor de um campo personalizado para uma pessoa. */
+export const customFieldValue = pgTable(
+	'custom_field_value',
+	{
+		id: pk(),
+		personId: uuid('person_id')
+			.notNull()
+			.references(() => person.id, { onDelete: 'cascade' }),
+		fieldId: uuid('field_id')
+			.notNull()
+			.references(() => customFieldDef.id, { onDelete: 'cascade' }),
+		value: jsonb('value').notNull(),
+		updatedByPersonId: uuid('updated_by_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		uniqueIndex('custom_field_value_person_field_idx').on(t.personId, t.fieldId),
+		index('custom_field_value_field_idx').on(t.fieldId)
+	]
+);
+
+// ---------------------------------------------------------------------------
+// Onda 3 — Consentimento LGPD (ADR 0003, RN-30 a RN-35)
+// ---------------------------------------------------------------------------
+
+/**
+ * Histórico de consentimento, append-only (gatilhos na migração 0016).
+ *
+ * Cada linha é um ato: conceder ou revogar um tipo de consentimento. O estado
+ * vigente de um tipo é a linha mais recente dele. Revogar cria linha nova e
+ * remove os dados cobertos (RN-34); nada do histórico é apagado.
+ */
+export const consent = pgTable(
+	'consent',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		personId: uuid('person_id')
+			.notNull()
+			.references(() => person.id, { onDelete: 'cascade' }),
+		/** 'dados_cadastrais' | 'foto' | 'compartilhamento_externo' | 'uso_ia' */
+		kind: text('kind').notNull(),
+		/** 'concedido' | 'revogado' */
+		action: text('action').notNull(),
+		/** Quem consentiu: 'responsavel' (menor) | 'titular' (a própria pessoa, maior). */
+		grantedBy: text('granted_by').notNull(),
+		guardianName: text('guardian_name'),
+		guardianRelation: text('guardian_relation'),
+		/** Termo assinado fotografado (file_asset de escopo 'consentimento'). */
+		evidenceFileId: uuid('evidence_file_id').references(() => fileAsset.id),
+		notes: text('notes'),
+		collectedByPersonId: uuid('collected_by_person_id')
+			.notNull()
+			.references(() => person.id),
+		occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('consent_person_kind_idx').on(t.personId, t.kind, t.occurredAt)]
+);

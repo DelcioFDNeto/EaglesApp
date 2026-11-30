@@ -31,7 +31,13 @@
 		sem_acesso: 'Sem acesso'
 	};
 
-	type Estagio = 'visitante' | 'recorrente' | 'membro';
+	type Estagio = string;
+	type EstagioInfo = {
+		key: string;
+		label: string;
+		description: string | null;
+		baseRole: 'visitante' | 'membro';
+	};
 
 	const ROTULO_ESTAGIO: Record<string, string> = {
 		visitante: 'Visitante',
@@ -41,7 +47,21 @@
 		lider: 'Membro Eagles'
 	};
 
-	const DESCRICAO_ESTAGIO: Record<Estagio, string> = {
+	// Estágios configuráveis (Onda 3): rótulos e descrições vêm do servidor.
+	let estagios = $state<EstagioInfo[]>([]);
+	const rotuloEstagio = (key: string) =>
+		estagios.find((e) => e.key === key)?.label ?? ROTULO_ESTAGIO[key] ?? key;
+	function descricaoEstagio(key: string): string {
+		if (key in DESCRICAO_ESTAGIO) return DESCRICAO_ESTAGIO[key]!;
+		const info = estagios.find((e) => e.key === key);
+		const acesso =
+			info?.baseRole === 'membro'
+				? 'Vê os subgrupos, as escalas e o próprio financeiro.'
+				: 'O mesmo acesso de visitante.';
+		return info?.description ? `${info.description} ${acesso}` : acesso;
+	}
+
+	const DESCRICAO_ESTAGIO: Record<string, string> = {
 		visitante: 'Primeiro contato. Só vê os eventos.',
 		recorrente: 'Já participa dos PGs. Por enquanto, o mesmo acesso de visitante.',
 		membro: 'Entrada nos Eagles. Vê os subgrupos, as escalas e o próprio financeiro.'
@@ -111,6 +131,7 @@
 			grupos = data.gruposParaCadastro ?? [];
 			podeCadastrar = Boolean(data.podeCadastrar);
 			estagiosParaCadastro = data.estagiosParaCadastro ?? ['visitante'];
+			estagios = data.estagios ?? [];
 			if (!estagiosParaCadastro.includes(estagio)) estagio = 'visitante';
 			if (!grupoId && grupos.length === 1) grupoId = grupos[0]!.id;
 		} catch {
@@ -289,7 +310,7 @@
 									<div class="info">
 										<a class="nome" href={`/pessoas/${p.id}`}>{p.nome}</a>
 										<span class="detalhe">
-											{ROTULO_ESTAGIO[p.status] ?? p.status} · {p.grupo ?? 'Sem subgrupo'}
+											{rotuloEstagio(p.status)} · {p.grupo ?? 'Sem subgrupo'}
 										</span>
 									</div>
 									<span class="chip chip-{p.acesso}">{ROTULO_ACESSO[p.acesso]}</span>
@@ -422,8 +443,8 @@
 									<label>
 										<input type="radio" name="estagio" value={e} bind:group={estagio} />
 										<span>
-											<strong>{ROTULO_ESTAGIO[e]}</strong>
-											<small>{DESCRICAO_ESTAGIO[e]}</small>
+											<strong>{rotuloEstagio(e)}</strong>
+											<small>{descricaoEstagio(e)}</small>
 										</span>
 									</label>
 								{/each}

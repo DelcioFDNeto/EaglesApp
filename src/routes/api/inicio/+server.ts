@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { temPapel } from '$server/comunicacao/publico';
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne } from 'drizzle-orm';
 import { db } from '$server/db';
 import {
@@ -141,6 +142,9 @@ export const GET = async ({ request, locals }) => {
 				audienceScope: announcement.audienceScope,
 				groupId: announcement.groupId,
 				targetStatus: announcement.targetStatus,
+				targetRoleKey: announcement.targetRoleKey,
+				status: announcement.status,
+				authorPersonId: announcement.authorPersonId,
 				publishedAt: announcement.publishedAt
 			})
 			.from(announcement)
@@ -150,11 +154,14 @@ export const GET = async ({ request, locals }) => {
 
 		const meuGrupoId = vinculo?.groupId ?? null;
 		const meuStatus = perfil?.status ?? 'visitante';
+		// "Último aviso para mim": o público do aviso, sem o alcance de quem
+		// cria avisos. Aviso por papel: só de quem tem o papel (não vaza).
 		const visivel = publicados.find(
 			(a) =>
 				a.audienceScope === 'all' ||
 				(a.audienceScope === 'group' && meuGrupoId !== null && a.groupId === meuGrupoId) ||
-				(a.audienceScope === 'status' && a.targetStatus === meuStatus)
+				(a.audienceScope === 'status' && a.targetStatus === meuStatus) ||
+				(a.audienceScope === 'role' && a.targetRoleKey !== null && temPapel(actor, a.targetRoleKey))
 		);
 		if (visivel) {
 			ultimoAviso = {

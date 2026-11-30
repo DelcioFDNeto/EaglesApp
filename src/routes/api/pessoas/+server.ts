@@ -19,7 +19,12 @@ import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { contatoEmUso, contatoSchema, MENSAGEM_CONTATO_EM_USO } from '$server/pessoas/contato';
 import { ehLider, ehMaster, naoEhMaster } from '$server/lideranca/regras';
-import { ESTAGIOS, papelDoEstagio, podeMudarEstagio } from '$server/pessoas/jornada';
+import {
+	estagioParaApi,
+	mapaDeEstagios,
+	mudancaRestrita,
+	podeMudarEstagio
+} from '$server/pessoas/jornada';
 
 /**
  * Pessoas da equipe.
@@ -120,18 +125,24 @@ export const GET = async ({ request, url, locals }) => {
 	);
 
 	const { global, grupos } = await gruposParaCadastro(banco, actor);
+	const mapa = await mapaDeEstagios(banco, actor.teamId);
+	const editaAlguem = can(actor, 'person.update') || groupsWhere(actor, 'person.update').length > 0;
+	const ehTopo = can(actor, 'person.update') && (ehLider(actor) || ehMaster(actor));
 
 	return json({
 		podeCadastrar: global || grupos.length > 0,
-		// Estágios oferecidos no cadastro. Recorrente: quem edita pessoas.
-		// Membro: só líderes (entrada formal nos Eagles).
-		estagiosParaCadastro: ESTAGIOS.filter(
-			(e) =>
-				e === 'visitante' ||
-				(e === 'recorrente' &&
-					(can(actor, 'person.update') || groupsWhere(actor, 'person.update').length > 0)) ||
-				(e === 'membro' && can(actor, 'person.update') && (ehLider(actor) || ehMaster(actor)))
-		),
+		// Estágios oferecidos no cadastro. Visitante: a porta de entrada.
+		// Estágios comuns: quem edita pessoas. Estágios de membro ou "só
+		// líderes": só líderes (entrada formal nos Eagles).
+		estagiosParaCadastro: [...mapa.values()]
+			.filter((e) => !e.archivedAt)
+			.filter(
+				(e) =>
+					e.key === 'visitante' ||
+					(mudancaRestrita('visitante', e.key, mapa) ? ehTopo : editaAlguem)
+			)
+			.map((e) => e.key),
+		estagios: [...mapa.values()].map(estagioParaApi),
 		gruposParaCadastro: grupos,
 		pessoas: filtradas.map((p) => {
 			const acesso: Acesso = p.temSenha ? 'ativo' : abertos.has(p.id) ? 'convidado' : 'sem_acesso';
@@ -162,7 +173,7 @@ const cadastroSchema = z
 		 * Cadastrar direto como membro é o mesmo que marcar a entrada nos
 		 * Eagles, então segue a regra da jornada (só líderes).
 		 */
-		estagio: z.enum(ESTAGIOS).default('visitante')
+		estagio: z.string().trim().min(1).max(40).default('visitante')
 	})
 	.and(contatoSchema);
 
@@ -184,7 +195,12 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 		);
 	}
 	const { nome, grupoId, estagio, email, telefone } = parsed.data;
-	const papel = papelDoEstagio(estagio);
+	const mapa = await mapaDeEstagios(banco, actor.teamId);
+	const estagioDef = mapa.get(estagio);
+	if (!estagioDef || estagioDef.archivedAt) {
+		return json({ erro: 'Escolha um estágio válido.', campo: 'estagio' }, { status: 400 });
+	}
+	const papel = estagioDef.baseRole;
 
 	// Conselheiro cadastra só no próprio PG; sem grupo, só quem tem alcance global.
 	const contexto = grupoId ? { groupId: grupoId } : {};
@@ -202,11 +218,14 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 	if (grupoId && !can(actor, 'group.assign_member', { groupId: grupoId })) {
 		return json({ erro: 'Você não pode incluir pessoas neste grupo.' }, { status: 403 });
 	}
-	if (estagio !== 'visitante' && !podeMudarEstagio(actor, 'visitante', estagio, grupoId ?? null)) {
+	if (
+		estagio !== 'visitante' &&
+		!podeMudarEstagio(actor, 'visitante', estagio, grupoId ?? null, mapa)
+	) {
 		return json(
 			{
 				erro:
-					estagio === 'membro'
+					estagioDef.baseRole === 'membro'
 						? 'Só os líderes cadastram alguém direto como membro Eagles.'
 						: 'Você não pode cadastrar alguém neste estágio.',
 				campo: 'estagio'
@@ -255,7 +274,7 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 			email,
 			groupId: grupoId ?? null,
 			status: estagio,
-			...(estagio === 'membro' && { joinedAt: new Date() })
+			...(papel === 'membro' && { joinedAt: new Date() })
 		});
 
 		// Primeiro registro da jornada: o primeiro contato (seção 10).

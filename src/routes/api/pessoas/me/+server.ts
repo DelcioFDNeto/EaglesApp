@@ -9,10 +9,12 @@ import {
 	personStatusHistory,
 	userAccount
 } from '$server/db/schema';
-import { autenticarAtor } from '$lib/server/auth/middleware';
+import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { naoEhMaster } from '$server/lideranca/regras';
-import { CAMPOS_RESTRITOS_MENOR, validarIdade } from '$server/pessoas/menores';
+import { CAMPOS_RESTRITOS_MENOR, MAIORIDADE, idadeEm, validarIdade } from '$server/pessoas/menores';
+import { consentimentosVigentes } from '$server/pessoas/consentimento';
+import { FLAG_CAMPOS, calcularPendencias, lerObrigatoriosPadrao } from '$server/cadastro/campos';
 import { ehUrlFotoValida } from '$server/arquivos/validacao';
 import {
 	atributosBasicosSchema,
@@ -258,13 +260,54 @@ export const PUT = async ({ request, locals }) => {
 	if (Object.values(attrParaSalvar).some((v) => v !== null)) {
 		restritosLista.push('atributos');
 	}
+	const consentimentos = await consentimentosVigentes(
+		banco,
+		actor.personId,
+		perfilParaSalvar.birthDate
+	);
 	const erroIdade = validarIdade(
 		perfilParaSalvar.birthDate,
 		restritosLista,
-		Boolean(conta?.email || conta?.phone)
+		Boolean(conta?.email || conta?.phone),
+		new Date(),
+		consentimentos
 	);
 	if (erroIdade) {
 		return json({ erro: erroIdade, detalhes: { dataNascimento: [erroIdade] } }, { status: 400 });
+	}
+
+	// Campos padrão obrigatórios (Onda 3, flag `campos_personalizados`). Só no
+	// autoatendimento: quem cadastra outra pessoa vê pendências, não é barrado.
+	if (await flagAtiva(banco, actor.teamId, FLAG_CAMPOS)) {
+		const nascimento = perfilParaSalvar.birthDate;
+		const pendencias = calcularPendencias({
+			obrigatoriosPadrao: await lerObrigatoriosPadrao(banco, actor.teamId),
+			valoresPadrao: {
+				telefone: perfilParaSalvar.phone,
+				whatsapp: perfilParaSalvar.whatsapp,
+				email: perfilParaSalvar.email,
+				dataNascimento: nascimento,
+				fotoUrl: perfilParaSalvar.photoUrl,
+				relacionamento: perfilParaSalvar.relationshipStatus,
+				irmaos: perfilParaSalvar.siblings,
+				vinculosFamiliares: perfilParaSalvar.familyTies
+			},
+			campos: [],
+			valores: new Map(),
+			restritoMenor:
+				nascimento !== null &&
+				idadeEm(nascimento) < MAIORIDADE &&
+				!consentimentos.has('dados_cadastrais')
+		});
+		if (pendencias.length > 0) {
+			return json(
+				{
+					erro: `Preencha os campos obrigatórios: ${pendencias.map((p) => p.rotulo).join(', ')}.`,
+					detalhes: Object.fromEntries(pendencias.map((p) => [p.campo, ['Campo obrigatório.']]))
+				},
+				{ status: 400 }
+			);
+		}
 	}
 
 	await banco.transaction(async (tx) => {

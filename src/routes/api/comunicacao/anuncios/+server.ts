@@ -9,29 +9,34 @@ import {
 	group as groupTable,
 	groupMember,
 	person as personTable,
-	personProfile
+	personProfile,
+	role as roleTable
 } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { notificarAnuncioPublicado } from '$server/notificacoes/motor';
+import { anuncioVisivel } from '$server/comunicacao/publico';
+import { PAPEL_MASTER } from '$server/policy/roles';
+import { listarEstagios } from '$server/pessoas/jornada';
 
 const criarAnuncioSchema = z.object({
 	title: z.string().trim().min(1).max(160),
 	body: z.string().trim().min(1).max(4000),
-	audienceScope: z.enum(['all', 'group', 'status']).default('all'),
+	audienceScope: z.enum(['all', 'group', 'status', 'role']).default('all'),
 	groupId: z.string().uuid().optional().nullable(),
-	targetStatus: z
-		.enum(['visitante', 'recorrente', 'membro', 'conselheiro', 'lider'])
-		.optional()
-		.nullable(),
+	// Estágio da jornada (configurável) ou valor legado (`conselheiro`, `lider`).
+	targetStatus: z.string().trim().min(1).max(40).optional().nullable(),
+	// Papel RBAC alvo quando audienceScope = 'role' (Onda 3).
+	targetRoleKey: z.string().trim().min(1).max(60).optional().nullable(),
 	eventId: z.string().uuid().optional().nullable(),
 	publicarAgora: z.boolean().default(false)
 });
 
 /**
  * Lista anúncios visíveis para a pessoa autenticada (RF-09.2).
- * Membros veem apenas publicados direcionados a 'all', ao seu grupo ou ao seu status.
- * Líderes e conselheiros também veem rascunhos no seu escopo.
+ * Membros veem apenas publicados direcionados a 'all', ao seu grupo, ao seu
+ * status ou a um papel que tenham. Líderes e conselheiros também veem
+ * rascunhos no seu escopo. Regra em `$server/comunicacao/publico`.
  */
 export const GET = async ({ request, locals }) => {
 	const banco = db();
@@ -79,6 +84,7 @@ export const GET = async ({ request, locals }) => {
 			groupId: announcement.groupId,
 			groupName: groupTable.name,
 			targetStatus: announcement.targetStatus,
+			targetRoleKey: announcement.targetRoleKey,
 			eventId: announcement.eventId,
 			eventTitle: eventTable.title,
 			status: announcement.status,
@@ -95,35 +101,35 @@ export const GET = async ({ request, locals }) => {
 		.orderBy(desc(announcement.publishedAt), desc(announcement.createdAt))
 		.limit(50);
 
-	const visiveis = linhas.filter((a) => {
-		if (a.status === 'archived') {
-			return podeCriarGlobal;
-		}
-		if (a.status === 'draft') {
-			if (podeCriarGlobal) return true;
-			return (
-				a.authorPersonId === actor.personId ||
-				(a.groupId !== null && gruposGerenciados.includes(a.groupId))
-			);
-		}
-		// published
-		if (podeCriarGlobal) return true;
-		if (a.audienceScope === 'all') return true;
-		if (a.audienceScope === 'group') {
-			return (
-				(meuGrupoId !== null && a.groupId === meuGrupoId) ||
-				(a.groupId !== null && gruposGerenciados.includes(a.groupId))
-			);
-		}
-		if (a.audienceScope === 'status') {
-			return a.targetStatus === meuStatus;
-		}
-		return false;
-	});
+	const visiveis = linhas.filter((a) =>
+		anuncioVisivel(a, {
+			actor,
+			meuGrupoId,
+			meuStatus,
+			podeCriarGlobal,
+			gruposGerenciados
+		})
+	);
+
+	// Opções de público para quem cria: papéis (sem o Master) e estágios.
+	const [papeis, estagios] = podeCriar
+		? await Promise.all([
+				banco
+					.select({ key: roleTable.key, nome: roleTable.name })
+					.from(roleTable)
+					.where(eq(roleTable.teamId, actor.teamId))
+					.orderBy(roleTable.name),
+				listarEstagios(banco, actor.teamId)
+			])
+		: [[], []];
 
 	return json({
 		podeCriar,
 		podePublicar,
+		// Avisos por papel são globais: só quem cria avisos sem escopo de grupo.
+		podeDirecionarPorPapel: podeCriarGlobal,
+		papeisAlvo: papeis.filter((p) => p.key !== PAPEL_MASTER),
+		estagiosAlvo: estagios.filter((e) => !e.archivedAt).map((e) => ({ key: e.key, nome: e.label })),
 		anuncios: visiveis
 	});
 };
@@ -164,6 +170,9 @@ export const POST = async ({ request, locals }) => {
 	if (dados.audienceScope === 'status' && !dados.targetStatus) {
 		return json({ erro: 'Selecione o status de destino para este aviso.' }, { status: 400 });
 	}
+	if (dados.audienceScope === 'role' && !dados.targetRoleKey) {
+		return json({ erro: 'Selecione o papel de destino para este aviso.' }, { status: 400 });
+	}
 
 	const contextoEscopo = { groupId: dados.audienceScope === 'group' ? dados.groupId : null };
 
@@ -192,6 +201,29 @@ export const POST = async ({ request, locals }) => {
 		}
 	}
 
+	if (dados.audienceScope === 'role') {
+		// Papel alvo precisa existir na equipe; o Master não é público de aviso.
+		const [papel] = await banco
+			.select({ id: roleTable.id })
+			.from(roleTable)
+			.where(and(eq(roleTable.teamId, actor.teamId), eq(roleTable.key, dados.targetRoleKey!)))
+			.limit(1);
+		if (!papel || dados.targetRoleKey === PAPEL_MASTER) {
+			return json({ erro: 'Papel de destino não encontrado.' }, { status: 404 });
+		}
+	}
+
+	if (dados.audienceScope === 'status') {
+		const estagios = await listarEstagios(banco, actor.teamId);
+		const legados = ['conselheiro', 'lider'];
+		if (
+			!estagios.some((e) => e.key === dados.targetStatus) &&
+			!legados.includes(dados.targetStatus!)
+		) {
+			return json({ erro: 'Estágio de destino não encontrado.' }, { status: 404 });
+		}
+	}
+
 	if (dados.eventId) {
 		const [ev] = await banco
 			.select({ id: eventTable.id })
@@ -213,6 +245,7 @@ export const POST = async ({ request, locals }) => {
 			audienceScope: dados.audienceScope,
 			groupId: dados.audienceScope === 'group' ? (dados.groupId ?? null) : null,
 			targetStatus: dados.audienceScope === 'status' ? (dados.targetStatus ?? null) : null,
+			targetRoleKey: dados.audienceScope === 'role' ? (dados.targetRoleKey ?? null) : null,
 			eventId: dados.eventId ?? null,
 			status: dados.publicarAgora ? 'published' : 'draft',
 			authorPersonId: actor.personId,

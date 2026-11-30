@@ -24,7 +24,8 @@ import {
 	personRole as personRoleTable,
 	presence,
 	userAccount as userAccountTable,
-	groupMemberHistory
+	groupMemberHistory,
+	consent as consentTable
 } from '../../src/lib/server/db/schema';
 import { hashPassword } from '../../src/lib/server/auth/password';
 import { tokenPara } from './helpers/token';
@@ -307,6 +308,27 @@ describe('M10 — Assistente de IA (RN-26, RN-27, RN-29 e LGPD)', () => {
 				} as any)
 			).status
 		).toBe(403);
+
+		// ADR 0003: sem consentimento `uso_ia`, o menor nem entra na análise.
+		const resSemConsentimento = await analisarRoute.POST({
+			request: req('POST', '/api/ia/analisar', tokenConselheiro, { tipo: 'sinais_atencao' }),
+			locals: {}
+		} as any);
+		expect(resSemConsentimento.status).toBe(201);
+		const dSem = await resSemConsentimento.json();
+		expect(dSem.resultado.sinais.map((s: any) => s.personId)).not.toContain(menorId);
+		expect(dSem.foraPorConsentimento).toBe(1);
+
+		// Com o consentimento do responsável, entra — pseudonimizado.
+		await ctx.db.insert(consentTable).values({
+			teamId: ctx.teamId,
+			personId: menorId,
+			kind: 'uso_ia',
+			action: 'concedido',
+			grantedBy: 'responsavel',
+			guardianName: 'Responsável do Gabriel',
+			collectedByPersonId: conselheiroId
+		});
 
 		// Conselheiro (PG Azul) analisa `sinais_atencao` APENAS do PG Azul — nunca vê Elena do PG Verde!
 		const resCons = await analisarRoute.POST({

@@ -5,13 +5,21 @@
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Marca from '$ui/Marca.svelte';
-	import GraficoMensal from '$ui/GraficoMensal.svelte';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
 	import EditorAtributos from '$lib/pessoas/EditorAtributos.svelte';
+	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
+	import CamposPersonalizados from '$lib/pessoas/CamposPersonalizados.svelte';
+	import ConsentimentosPessoa from '$lib/pessoas/ConsentimentosPessoa.svelte';
 	import { ATRIBUTOS_VAZIOS, type AtributosPessoa } from '$shared/atributos';
 	import { api } from '$lib/api';
 
-	type Estagio = 'visitante' | 'recorrente' | 'membro';
+	type Estagio = string;
+	type EstagioInfo = {
+		key: string;
+		label: string;
+		color: string;
+		baseRole: 'visitante' | 'membro';
+	};
 	type Dados = {
 		dataNascimento: string | null;
 		idade: number | null;
@@ -24,18 +32,21 @@
 		observacoes: string | null;
 	};
 
-	const ROTULO: Record<string, string> = {
-		visitante: 'Visitante',
-		recorrente: 'Participante recorrente',
-		membro: 'Membro Eagles'
-	};
+	// Estágios configuráveis (Onda 3): rótulo, cor e acesso vêm do servidor.
+	let estagios = $state<EstagioInfo[]>([]);
+	const infoEstagio = (key: string) => estagios.find((e) => e.key === key);
+	const rotulo = (key: string | null | undefined, reserva?: string) =>
+		(key && infoEstagio(key)?.label) || reserva || key || '';
 
 	/** O que muda no acesso, dito antes de confirmar. */
 	function efeitoNoAcesso(de: string, para: Estagio): string | null {
-		if (para === 'membro') return 'Passa a ver os subgrupos, as escalas e o próprio financeiro.';
-		if (de === 'membro' || de === 'conselheiro' || de === 'lider') {
-			return 'Perde o acesso de membro: volta a ver só os eventos.';
+		const paraMembro = infoEstagio(para)?.baseRole === 'membro';
+		const deMembro =
+			infoEstagio(de)?.baseRole === 'membro' || de === 'conselheiro' || de === 'lider';
+		if (paraMembro && !deMembro) {
+			return 'Passa a ver os subgrupos, as escalas e o próprio financeiro.';
 		}
+		if (deMembro && !paraMembro) return 'Perde o acesso de membro: volta a ver só os eventos.';
 		return null;
 	}
 
@@ -46,6 +57,7 @@
 		podeEditar: boolean;
 		podeEditarAtributos?: boolean;
 		estagiosPermitidos: Estagio[];
+		podeGerirConsentimento?: boolean;
 		mudarDePg?: { destinos: Array<{ id: string; nome: string }>; podeTirarDeTodos: boolean };
 	}>({
 		podeEditar: false,
@@ -93,17 +105,6 @@
 
 	onMount(carregar);
 
-	// Frequência: só aparece se o servidor deixar (a própria pessoa ou quem cuida do PG dela).
-	let frequencia = $state<any>(null);
-	async function carregarFrequencia() {
-		try {
-			const res = await api.get(`/api/frequencia/pessoa/${pessoaId}`);
-			frequencia = res.ok ? await res.json() : null;
-		} catch {
-			frequencia = null;
-		}
-	}
-
 	async function carregar() {
 		erro = undefined;
 		try {
@@ -117,7 +118,7 @@
 			permissoes = d.permissoes;
 			historico = d.historico ?? [];
 			historicoGrupos = d.historicoGrupos ?? [];
-			carregarFrequencia();
+			estagios = d.estagios ?? [];
 		} catch {
 			erro = 'Sem conexão. Não foi possível carregar a pessoa.';
 		} finally {
@@ -150,8 +151,8 @@
 		erroEdicao = undefined;
 		campoComErro = null;
 
-		// Menor: só nome e nascimento vão para o servidor (os demais nem aparecem).
-		const corpo = pessoa.ehMenor
+		// Menor sem consentimento: só nome e nascimento vão (os demais nem aparecem).
+		const corpo = restrito
 			? { nome: form.nome, dataNascimento: form.dataNascimento || null }
 			: {
 					...form,
@@ -209,8 +210,8 @@
 			...historico.map((h) => ({
 				id: `e-${h.id}`,
 				em: h.em as string,
-				titulo: (ROTULO[h.para] ?? h.paraRotulo) as string,
-				detalhe: [h.de ? `de ${ROTULO[h.de] ?? h.deRotulo}` : null, h.por ? `por ${h.por}` : null],
+				titulo: h.paraRotulo as string,
+				detalhe: [h.de ? `de ${h.deRotulo}` : null, h.por ? `por ${h.por}` : null],
 				motivo: h.motivo as string | null
 			})),
 			...historicoGrupos.map((g) => ({
@@ -283,6 +284,11 @@
 		];
 	});
 
+	/** Menor sem consentimento de dados cadastrais: cadastro mínimo (RN-30). */
+	const restrito = $derived(
+		Boolean(pessoa?.ehMenor) && !(pessoa?.consentimentos ?? []).includes('dados_cadastrais')
+	);
+
 	const erroDe = (campo: string) => (campoComErro === campo ? erroEdicao : undefined);
 </script>
 
@@ -306,8 +312,10 @@
 			<header class="cabecalho">
 				<h1>{pessoa.nome}</h1>
 				<div class="chips">
-					<span class="chip chip-{pessoa.estagio}"
-						>{ROTULO[pessoa.estagio] ?? pessoa.estagioRotulo}</span
+					<span
+						class="chip chip-{pessoa.estagio}"
+						style:border-color={pessoa.estagioCor ?? undefined}
+						style:color={pessoa.estagioCor ?? undefined}>{pessoa.estagioRotulo}</span
 					>
 					{#if pessoa.lider}<span class="chip">Líder</span>{/if}
 				</div>
@@ -326,13 +334,13 @@
 						<p class="sub">Mover {pessoa.nome.split(' ')[0]} para:</p>
 						<div class="botoes">
 							{#each permissoes.estagiosPermitidos as e (e)}
-								<Botao variante="secundario" onclick={() => (destino = e)}>{ROTULO[e]}</Botao>
+								<Botao variante="secundario" onclick={() => (destino = e)}>{rotulo(e)}</Botao>
 							{/each}
 						</div>
 					{:else}
 						<p>
-							De <strong>{ROTULO[pessoa.estagio] ?? pessoa.estagioRotulo}</strong> para
-							<strong>{ROTULO[destino]}</strong>.
+							De <strong>{pessoa.estagioRotulo}</strong> para
+							<strong>{rotulo(destino)}</strong>.
 						</p>
 						{#if efeitoNoAcesso(pessoa.estagio, destino)}
 							<Aviso tom="info">{efeitoNoAcesso(pessoa.estagio, destino)}</Aviso>
@@ -358,72 +366,7 @@
 			{/if}
 
 			<!-- Frequência -->
-			{#if frequencia}
-				<section class="bloco" aria-labelledby="titulo-frequencia">
-					<h2 id="titulo-frequencia">Frequência</h2>
-					<p class="sub">Últimos 3 meses. Só conta encontro com chamada feita.</p>
-
-					{#if frequencia.pg.esperados === 0}
-						<p class="sub">Nenhum PG com chamada neste período.</p>
-					{:else}
-						<div class="freq-resumo">
-							<strong>{frequencia.pg.taxa}%</strong>
-							<span>
-								veio a {frequencia.pg.presencas} de {frequencia.pg.esperados}
-								{frequencia.pg.esperados === 1 ? 'encontro' : 'encontros'}
-							</span>
-						</div>
-						<div
-							class="freq-trilho"
-							role="meter"
-							aria-valuemin="0"
-							aria-valuemax="100"
-							aria-valuenow={frequencia.pg.taxa}
-							aria-label="Presença nos PGs"
-						>
-							<div style="width: {frequencia.pg.taxa}%"></div>
-						</div>
-					{/if}
-
-					{#if frequencia.outrosEventos.length > 0}
-						<p class="sub">
-							Também esteve em:
-							{frequencia.outrosEventos.map((o: any) => `${o.presencas} ${o.tipo}`).join(', ')}.
-						</p>
-					{/if}
-
-					{#if frequencia.evolucao.length >= 2}
-						<GraficoMensal titulo="Presença nos PGs por mês" pontos={frequencia.evolucao} />
-					{/if}
-
-					{#if frequencia.recentes.length > 0}
-						<ul class="recentes">
-							{#each frequencia.recentes.slice(0, 6) as r (r.id)}
-								<li>
-									<span
-										class="marca-presenca presenca-{r.veio === null
-											? 'sem'
-											: r.veio
-												? 'veio'
-												: 'faltou'}"
-									>
-										{r.veio === null ? 'Sem chamada' : r.veio ? 'Veio' : 'Faltou'}
-									</span>
-									<span class="recente-texto">
-										<a href={`/eventos/${r.id}`}>{r.titulo}</a>
-										<span class="detalhe">
-											{data(r.inicio)}{#if r.resposta}
-												· {r.confirmou
-													? 'tinha confirmado'
-													: 'tinha dito que não ia ou talvez'}{/if}
-										</span>
-									</span>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				</section>
-			{/if}
+			<ResumoFrequencia pessoaId={pessoa.id} />
 
 			<!-- Perfil de Atributos (Draft) -->
 			<section class="bloco" aria-labelledby="titulo-atributos">
@@ -431,16 +374,16 @@
 					<h2 id="titulo-atributos">Atributos (Draft)</h2>
 					<div class="acoes-bloco">
 						<a href="/draft" class="link-sutil">Abrir Draft</a>
-						{#if permissoes.podeEditarAtributos && !pessoa.ehMenor && !editandoAtributos}
+						{#if permissoes.podeEditarAtributos && !restrito && !editandoAtributos}
 							<Botao variante="texto" onclick={() => (editandoAtributos = true)}>Avaliar</Botao>
 						{/if}
 					</div>
 				</div>
 
-				{#if pessoa.ehMenor}
+				{#if restrito}
 					<Aviso tom="info" titulo="Menor de 18 anos">
 						Perfil de atributos e medidas ficam indisponíveis até o responsável dar consentimento
-						(LGPD).
+						(LGPD) — registre em "Consentimentos" abaixo.
 					</Aviso>
 				{:else if editandoAtributos}
 					<EditorAtributos
@@ -504,10 +447,10 @@
 						{/if}
 					</div>
 
-					{#if pessoa.ehMenor}
+					{#if restrito}
 						<Aviso tom="info" titulo="Menor de 18 anos">
-							Fica só com nome e presença até o responsável dar consentimento (LGPD). O registro de
-							consentimento ainda não existe no app.
+							Fica só com nome e presença até o responsável dar consentimento (LGPD). Registre o
+							consentimento de dados cadastrais em "Consentimentos" para liberar o restante.
 						</Aviso>
 					{/if}
 
@@ -532,7 +475,7 @@
 								ajuda="Idade mínima: 16 anos."
 							/>
 
-							{#if !pessoa.ehMenor}
+							{#if !restrito}
 								<Campo
 									id="whatsapp"
 									tipo="tel"
@@ -615,6 +558,17 @@
 						{/if}
 					{/if}
 				</section>
+			{/if}
+
+			{#if pessoa.dados}
+				<CamposPersonalizados pessoaId={pessoa.id} aoSalvar={(m) => (mensagem = m)} />
+				<ConsentimentosPessoa
+					pessoaId={pessoa.id}
+					aoMudar={async (m) => {
+						mensagem = m;
+						await carregar();
+					}}
+				/>
 			{/if}
 
 			<!-- Histórico -->
@@ -843,89 +797,6 @@
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-2);
 		font-style: italic;
-	}
-
-	.freq-resumo {
-		display: flex;
-		align-items: baseline;
-		gap: var(--esp-2);
-		flex-wrap: wrap;
-	}
-
-	.freq-resumo strong {
-		font-family: var(--fonte-titulo);
-		font-size: var(--texto-2xl);
-		font-weight: 800;
-	}
-
-	.freq-resumo span {
-		font-size: var(--texto-sm);
-		color: var(--cor-texto-2);
-	}
-
-	.freq-trilho {
-		height: 8px;
-		border-radius: var(--raio-cheio);
-		background: var(--cor-marca-suave);
-		overflow: hidden;
-	}
-
-	.freq-trilho div {
-		height: 100%;
-		background: var(--cor-marca);
-		border-radius: var(--raio-cheio);
-	}
-
-	.recentes {
-		list-style: none;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-3);
-	}
-
-	.recentes li {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--esp-3);
-	}
-
-	.recente-texto {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-
-	.recente-texto a {
-		font-weight: 600;
-		color: var(--cor-texto);
-		overflow-wrap: anywhere;
-	}
-
-	/* Estado sempre com texto, nunca só cor. */
-	.marca-presenca {
-		flex: none;
-		min-width: 92px;
-		text-align: center;
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		padding: 2px 8px;
-		border-radius: var(--raio-cheio);
-	}
-
-	.presenca-veio {
-		background: var(--cor-sucesso-suave);
-		color: var(--cor-sucesso);
-	}
-
-	.presenca-faltou {
-		background: var(--cor-aviso-suave);
-		color: var(--cor-aviso);
-	}
-
-	.presenca-sem {
-		background: var(--cor-superficie-2);
-		color: var(--cor-texto-2);
 	}
 
 	.estado {

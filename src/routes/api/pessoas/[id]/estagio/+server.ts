@@ -6,15 +6,16 @@ import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { alcancaAlvo, carregarAlvo } from '$server/pessoas/alvo';
 import {
-	ESTAGIOS,
-	ROTULO_ESTAGIO,
 	aplicarEstagio,
-	podeMudarEstagio
+	mapaDeEstagios,
+	mudancaRestrita,
+	podeMudarEstagio,
+	rotuloEstagio
 } from '$server/pessoas/jornada';
 
 const schema = z
 	.object({
-		estagio: z.enum(ESTAGIOS),
+		estagio: z.string().trim().min(1).max(40),
 		motivo: z
 			.string()
 			.trim()
@@ -26,12 +27,14 @@ const schema = z
 	.strict();
 
 /**
- * Move a pessoa na jornada: visitante → recorrente → membro Eagles.
+ * Move a pessoa na jornada: visitante → recorrente → membro Eagles, ou
+ * qualquer estágio ativo que a liderança tenha configurado (Onda 3).
  *
- * Regras (decisão do usuário, 26/11/2026):
- *   - conselheiro, no PG da pessoa, move entre visitante e recorrente;
- *   - entrar em `membro` ou sair dele é dos líderes (`person.update` global);
- *   - o acesso acompanha: só `membro` tem o papel base de membro.
+ * Regras (decisão do usuário, 26/11/2026, generalizada na Onda 3):
+ *   - conselheiro, no PG da pessoa, move entre estágios comuns;
+ *   - entrar ou sair de estágio que dá acesso de membro (ou marcado como
+ *     "só líderes") é dos líderes (`person.update` global);
+ *   - o acesso acompanha: o papel base é o do estágio de destino.
  *
  * Cada mudança grava o histórico (quem, quando, de onde, para onde, por quê)
  * e vai para a auditoria com a troca de papel, se houve.
@@ -58,18 +61,23 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 		return json({ erro: 'Pessoa não encontrada.' }, { status: 404 });
 	}
 
+	const mapa = await mapaDeEstagios(banco, actor.teamId);
+	const destino = mapa.get(estagio);
+	if (!destino || destino.archivedAt) {
+		return json({ erro: 'Escolha um estágio válido.' }, { status: 400 });
+	}
+
 	const atual = alvo.perfil?.status ?? 'visitante';
 	if (atual === estagio) {
 		return json({ ok: true, alterado: false, mensagem: 'A pessoa já está neste estágio.' });
 	}
 
-	if (!alcancaAlvo(actor, alvo) || !podeMudarEstagio(actor, atual, estagio, alvo.groupId)) {
+	if (!alcancaAlvo(actor, alvo) || !podeMudarEstagio(actor, atual, estagio, alvo.groupId, mapa)) {
 		return json(
 			{
-				erro:
-					estagio === 'membro' || atual === 'membro'
-						? 'Só os líderes marcam a entrada ou a saída de um membro Eagles.'
-						: 'Você não pode mudar o estágio desta pessoa.'
+				erro: mudancaRestrita(atual, estagio, mapa)
+					? 'Só os líderes fazem esta mudança de estágio (entrada ou saída de membro Eagles).'
+					: 'Você não pode mudar o estágio desta pessoa.'
 			},
 			{ status: 403 }
 		);
@@ -81,6 +89,7 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 			personId: alvo.id,
 			de: atual,
 			para: estagio,
+			papelBase: destino.baseRole,
 			motivo,
 			porPersonId: actor.personId,
 			groupId: alvo.groupId
@@ -102,6 +111,6 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 	return json({
 		ok: true,
 		alterado: true,
-		mensagem: `Estágio de ${alvo.nome.split(' ')[0]}: ${ROTULO_ESTAGIO[estagio]}.`
+		mensagem: `Estágio de ${alvo.nome.split(' ')[0]}: ${rotuloEstagio(mapa, estagio)}.`
 	});
 };

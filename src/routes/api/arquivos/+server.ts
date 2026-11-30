@@ -1,11 +1,12 @@
 import { json } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '$server/db';
-import { fileAsset, person, personProfile } from '$server/db/schema';
+import { consent, fileAsset, person, personProfile } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
-import { validarIdade } from '$server/pessoas/menores';
+import { MAIORIDADE, idadeEm, validarIdade } from '$server/pessoas/menores';
+import { consentimentosVigentes } from '$server/pessoas/consentimento';
 import { ehEscopoArquivo, lerEntradaUpload, validarArquivo } from '$server/arquivos/validacao';
 
 /**
@@ -29,12 +30,16 @@ export const POST = async ({ request, locals }) => {
 
 	if (!ehEscopoArquivo(entrada.scope)) {
 		return json(
-			{ erro: 'Escopo de arquivo inválido. Use perfil_foto, comprovante ou evento_anexo.' },
+			{
+				erro: 'Escopo de arquivo inválido. Use perfil_foto, comprovante, evento_anexo ou consentimento.'
+			},
 			{ status: 400 }
 		);
 	}
 
 	const scope = entrada.scope;
+	let dataNascimento: string | null = null;
+	let consentimentosFoto: ReadonlySet<string> = new Set();
 
 	// Verificação RBAC por escopo (negação por padrão).
 	if (scope === 'perfil_foto') {
@@ -42,8 +47,8 @@ export const POST = async ({ request, locals }) => {
 			return json({ erro: 'Sem permissão para enviar foto de perfil.' }, { status: 403 });
 		}
 
-		// Regra de idade (ADR 0003 / LGPD): menor de 18 anos sem consentimento do
-		// responsável não pode guardar foto de perfil.
+		// Regra de idade (ADR 0003 / LGPD): menor de 18 anos só guarda foto com
+		// os consentimentos `dados_cadastrais` e `foto` do responsável (RN-31).
 		const [[pessoa], [perfil]] = await Promise.all([
 			banco
 				.select({ birthDate: person.birthDate })
@@ -57,10 +62,18 @@ export const POST = async ({ request, locals }) => {
 				.limit(1)
 		]);
 
-		const dataNascimento = pessoa?.birthDate ?? perfil?.birthDate ?? null;
-		const erroIdade = validarIdade(dataNascimento, ['foto'], false);
+		dataNascimento = pessoa?.birthDate ?? perfil?.birthDate ?? null;
+		consentimentosFoto = await consentimentosVigentes(banco, actor.personId, dataNascimento);
+		const erroIdade = validarIdade(dataNascimento, ['foto'], false, new Date(), consentimentosFoto);
 		if (erroIdade) {
 			return json({ erro: erroIdade }, { status: 400 });
+		}
+	} else if (scope === 'consentimento') {
+		// Termo de consentimento: quem cuida do cadastro de alguém (ADR 0003).
+		const podeCadastro =
+			can(actor, 'person.update') || groupsWhere(actor, 'person.update').length > 0;
+		if (!podeCadastro) {
+			return json({ erro: 'Sem permissão para enviar termos de consentimento.' }, { status: 403 });
 		}
 	} else if (scope === 'comprovante') {
 		const podeFinanceiro =
@@ -108,6 +121,25 @@ export const POST = async ({ request, locals }) => {
 
 	if (!criado) {
 		return json({ erro: 'Não foi possível salvar o arquivo.' }, { status: 500 });
+	}
+
+	// RNF-09: a foto de perfil enviada pelo próprio adulto é o consentimento
+	// dele (titular). Fica registrado, e revogá-lo remove a foto (RN-34).
+	if (
+		scope === 'perfil_foto' &&
+		dataNascimento !== null &&
+		idadeEm(dataNascimento) >= MAIORIDADE &&
+		!consentimentosFoto.has('foto')
+	) {
+		await banco.insert(consent).values({
+			teamId: actor.teamId,
+			personId: actor.personId,
+			kind: 'foto',
+			action: 'concedido',
+			grantedBy: 'titular',
+			notes: 'Registrado ao enviar a própria foto de perfil.',
+			collectedByPersonId: actor.personId
+		});
 	}
 
 	await audit(banco, {

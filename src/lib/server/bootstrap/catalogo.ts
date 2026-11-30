@@ -3,11 +3,12 @@ import type { Database } from '../db';
 import { eventType, featureFlag, permission, role, rolePermission, team } from '../db/schema';
 import { ALL_PERMISSIONS, PERMISSIONS } from '../policy/permissions';
 import { ROLE_SEEDS } from '../policy/roles';
+import { garantirEstagiosPadrao } from '../pessoas/jornada';
 
 /**
  * O mínimo para um banco recém-migrado funcionar: a equipe, o catálogo de
  * permissões, os papéis do sistema, o tipo de evento padrão (PG — Pequeno
- * Grupo) e as funcionalidades opcionais (todas DESLIGADAS, RN-29).
+ * Grupo), os estágios de sistema da jornada e as funcionalidades opcionais (todas DESLIGADAS, RN-29).
  *
  * As migrações criam só a estrutura; sem isto ninguém tem papel, e sem papel
  * todo acesso é negado. Usado pelo primeiro acesso em produção
@@ -119,6 +120,9 @@ export async function garantirCatalogo(
 			FUNCIONALIDADES.map(([key, description]) => ({ teamId, key, description, enabled: false }))
 		)
 		.onConflictDoNothing();
+
+	// Estágios de sistema da jornada (visitante, recorrente, membro) — Onda 3.
+	await garantirEstagiosPadrao(db, teamId);
 
 	return { teamId, papeis };
 }

@@ -22,11 +22,14 @@
 
 	let novoTitulo = $state('');
 	let novoCorpo = $state('');
-	let novoEscopo = $state<'all' | 'group' | 'status'>('all');
+	let novoEscopo = $state<'all' | 'group' | 'status' | 'role'>('all');
 	let novoGrupoId = $state('');
-	let novoStatusAlvo = $state<'visitante' | 'recorrente' | 'membro' | 'conselheiro' | 'lider'>(
-		'membro'
-	);
+	let novoStatusAlvo = $state('membro');
+	let novoPapelAlvo = $state('conselheiro');
+	// Onda 3: público por papel (só quem cria avisos globais) e estágios configuráveis.
+	let podeDirecionarPorPapel = $state(false);
+	let papeisAlvo = $state<Array<{ key: string; nome: string }>>([]);
+	let estagiosAlvo = $state<Array<{ key: string; nome: string }>>([]);
 	let novoEventoId = $state('');
 	let publicarAgora = $state(true);
 	let salvandoAnuncio = $state(false);
@@ -94,6 +97,9 @@
 				anuncios = d.anuncios ?? [];
 				podeCriar = Boolean(d.podeCriar);
 				podePublicar = Boolean(d.podePublicar);
+				podeDirecionarPorPapel = Boolean(d.podeDirecionarPorPapel);
+				papeisAlvo = d.papeisAlvo ?? [];
+				estagiosAlvo = d.estagiosAlvo ?? [];
 			}
 
 			if (resModelos.ok) {
@@ -161,6 +167,7 @@
 				audienceScope: novoEscopo,
 				groupId: novoEscopo === 'group' ? novoGrupoId || null : null,
 				targetStatus: novoEscopo === 'status' ? novoStatusAlvo : null,
+				targetRoleKey: novoEscopo === 'role' ? novoPapelAlvo : null,
 				eventId: novoEventoId || null,
 				publicarAgora: podePublicar && publicarAgora
 			});
@@ -336,7 +343,14 @@
 
 	function rotuloPublico(a: any) {
 		if (a.audienceScope === 'group') return a.groupName ? `Grupo ${a.groupName}` : 'Grupo';
-		if (a.audienceScope === 'status') return `Status: ${a.targetStatus ?? ''}`;
+		if (a.audienceScope === 'status') {
+			const nome = estagiosAlvo.find((e) => e.key === a.targetStatus)?.nome ?? a.targetStatus;
+			return `Estágio: ${nome ?? ''}`;
+		}
+		if (a.audienceScope === 'role') {
+			const nome = papeisAlvo.find((p) => p.key === a.targetRoleKey)?.nome ?? a.targetRoleKey;
+			return `Só ${nome ?? 'papel'}`;
+		}
 		return 'Todos os Eagles';
 	}
 
@@ -492,7 +506,10 @@
 									{#if grupos.length > 0}
 										<option value="group">Subgrupo específico</option>
 									{/if}
-									<option value="status">Por status na comunidade</option>
+									<option value="status">Por estágio na caminhada</option>
+									{#if podeDirecionarPorPapel && papeisAlvo.length > 0}
+										<option value="role">Por papel (ex.: só conselheiros)</option>
+									{/if}
 								</select>
 							</div>
 
@@ -509,14 +526,30 @@
 
 							{#if novoEscopo === 'status'}
 								<div class="campo-select">
-									<label for="status-aviso">Status alvo</label>
+									<label for="status-aviso">Estágio alvo</label>
 									<select id="status-aviso" bind:value={novoStatusAlvo}>
-										<option value="visitante">Visitante</option>
-										<option value="recorrente">Participante recorrente</option>
-										<option value="membro">Membro</option>
-										<option value="conselheiro">Conselheiro</option>
-										<option value="lider">Líder</option>
+										{#each estagiosAlvo as e (e.key)}
+											<option value={e.key}>{e.nome}</option>
+										{/each}
 									</select>
+								</div>
+							{/if}
+
+							{#if novoEscopo === 'role'}
+								<div class="campo-select">
+									<label for="papel-aviso">Papel alvo</label>
+									<select
+										id="papel-aviso"
+										bind:value={novoPapelAlvo}
+										aria-describedby="papel-aviso-ajuda"
+									>
+										{#each papeisAlvo as p (p.key)}
+											<option value={p.key}>{p.nome}</option>
+										{/each}
+									</select>
+									<p id="papel-aviso-ajuda" class="ajuda">
+										Só quem tem este papel vê o aviso e recebe a notificação.
+									</p>
 								</div>
 							{/if}
 

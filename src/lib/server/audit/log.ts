@@ -31,6 +31,15 @@ export type AuditAction =
 	| 'person.removida'
 	| 'person.estagio_alterado'
 	| 'person.atributos_atualizados'
+	| 'person.campos_atualizados'
+	// Consentimento LGPD (ADR 0003)
+	| 'consent.concedido'
+	| 'consent.revogado'
+	// Cadastro configurável e jornada (Onda 3)
+	| 'custom_field.criado'
+	| 'custom_field.atualizado'
+	| 'journey_stage.criado'
+	| 'journey_stage.atualizado'
 	// Draft
 	| 'draft.salvo'
 	| 'draft.removido'

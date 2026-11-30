@@ -114,3 +114,17 @@ No Ciclo 2 (`docs/02-modulo-02-pessoas-ciclo-2.md`, revisão `b9ee85d`), as regr
 - **Cadastro mínimo para 16–17 anos (RN-30):** enquanto menor de 18 anos sem consentimento parental ativo, o servidor bloqueia contato (telefone/e-mail), vínculos familiares, observações pastorais e emissão de convite/conta de acesso.
 - **IA pseudonimizada:** o motor em `src/lib/server/ia/motor.ts` pseudonimiza registros de menores antes de produzir análises.
 - **Lacuna mantida aberta conscientemente:** a tabela `consent` existe no banco, mas o **fluxo de coleta, registro de evidência e revogação de consentimento parental na interface** (RN-31, RN-34, RN-35) e a foto de perfil com upload ainda não foram expostos na UI — enquanto isso, o regime restrito padrão continua bloqueando os campos sensíveis de menores no servidor.
+
+---
+
+## Atualização de implementação (30/11/2026) — Onda 3
+
+A lacuna acima foi fechada (`docs/07-roadmap-proximas-ondas.md`, Onda 3; migração `0016`):
+
+- **Tabela `consent` append-only**, com o desenho deste ADR ajustado a eventos: cada linha é um ato (`concedido`/`revogado`), com `granted_by` (`responsavel`/`titular`), nome e parentesco do responsável e evidência (`evidence_file_id`, termo fotografado em `file_asset` de escopo `consentimento`). Gatilhos recusam UPDATE e DELETE direto. Não foi criada `person_relation`: o responsável fica identificado no próprio ato de consentimento.
+- **RN-30 / RN-31:** `validarIdade` considera os consentimentos vigentes — `dados_cadastrais` libera contato, família, observações, atributos, campos extras e conta; foto exige também `foto`.
+- **RN-33:** além de nunca incluir contato/foto, o nome de menor sem `compartilhamento_externo` vai só por iniciais nos textos de WhatsApp.
+- **RN-34:** revogar remove os dados na mesma transação (`removerDadosCobertos` em `src/lib/server/pessoas/consentimento.ts`).
+- **RN-35:** consentimento dado pelo responsável deixa de valer aos 18 anos e a ficha sinaliza a recoleta com o titular.
+- **IA:** menor só entra nas análises com `uso_ia` vigente.
+- **Interface:** a seção "Consentimentos (LGPD)" aparece na ficha de menores (e de quem já tem algum registro), mantendo a decisão da revisão de 18/08: sem menor cadastrado, nenhuma tela de consentimento parental aparece. O adulto vê e revoga os próprios consentimentos no `/perfil`.

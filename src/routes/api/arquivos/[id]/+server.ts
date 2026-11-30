@@ -1,7 +1,13 @@
 import { json } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { db } from '$server/db';
-import { event as eventTable, eventAttachment, fileAsset } from '$server/db/schema';
+import {
+	consent,
+	event as eventTable,
+	eventAttachment,
+	fileAsset,
+	groupMember
+} from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
@@ -60,6 +66,21 @@ export const GET = async ({ request, params, locals }) => {
 			can(actor, 'finance.view_group') ||
 			groupsWhere(actor, 'finance.view_group').length > 0 ||
 			can(actor, 'finance.view_own', { personId: actor.personId });
+	} else if (row.scope === 'consentimento') {
+		// Termo assinado: quem vê dados sensíveis da pessoa a que ele pertence.
+		// Ainda sem vínculo (acabou de subir), só quem enviou ou a administração.
+		const [vinculo] = await banco
+			.select({ personId: consent.personId, groupId: groupMember.groupId })
+			.from(consent)
+			.leftJoin(groupMember, eq(groupMember.personId, consent.personId))
+			.where(eq(consent.evidenceFileId, row.id))
+			.limit(1);
+		autorizado = vinculo
+			? can(actor, 'person.view_sensitive', {
+					groupId: vinculo.groupId,
+					personId: vinculo.personId
+				})
+			: row.uploadedByPersonId === actor.personId || can(actor, 'settings.manage');
 	}
 
 	if (!autorizado) {
@@ -132,6 +153,21 @@ export const DELETE = async ({ request, params, locals }) => {
 
 	if (!podeRemover) {
 		return json({ erro: 'Sem permissão para remover este arquivo.' }, { status: 403 });
+	}
+
+	// Termo que já sustenta um consentimento é prova: o histórico é append-only.
+	if (row.scope === 'consentimento') {
+		const [usado] = await banco
+			.select({ id: consent.id })
+			.from(consent)
+			.where(eq(consent.evidenceFileId, row.id))
+			.limit(1);
+		if (usado) {
+			return json(
+				{ erro: 'Este termo comprova um consentimento registrado e não pode ser removido.' },
+				{ status: 409 }
+			);
+		}
 	}
 
 	await banco

@@ -5,8 +5,10 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Marca from '$ui/Marca.svelte';
 	import { api } from '$lib/api';
+	import EstagiosJornada from './EstagiosJornada.svelte';
+	import CadastroConfig from './CadastroConfig.svelte';
 
-	type Aba = 'flags' | 'rbac' | 'auditoria';
+	type Aba = 'flags' | 'jornada' | 'cadastro' | 'rbac' | 'auditoria';
 
 	let aba = $state<Aba>('flags');
 	let carregando = $state(true);
@@ -287,7 +289,9 @@
 	<div class="pilha">
 		<header>
 			<h1>Administração</h1>
-			<p class="sub">Chaves de funcionalidade, papéis com escopo e trilha de auditoria imutável.</p>
+			<p class="sub">
+				Funcionalidades, jornada, cadastro, papéis com escopo e trilha de auditoria imutável.
+			</p>
 		</header>
 
 		<div class="abas" role="tablist" aria-label="Seções de administração">
@@ -300,6 +304,26 @@
 				onclick={() => (aba = 'flags')}
 			>
 				Funcionalidades ({flags.length})
+			</button>
+			<button
+				type="button"
+				role="tab"
+				aria-selected={aba === 'jornada'}
+				class="aba"
+				class:ativa={aba === 'jornada'}
+				onclick={() => (aba = 'jornada')}
+			>
+				Jornada
+			</button>
+			<button
+				type="button"
+				role="tab"
+				aria-selected={aba === 'cadastro'}
+				class="aba"
+				class:ativa={aba === 'cadastro'}
+				onclick={() => (aba = 'cadastro')}
+			>
+				Cadastro
 			</button>
 			<button
 				type="button"
@@ -376,6 +400,10 @@
 					{/each}
 				</ul>
 			</section>
+		{:else if aba === 'jornada'}
+			<EstagiosJornada />
+		{:else if aba === 'cadastro'}
+			<CadastroConfig aoIrParaFlags={() => (aba = 'flags')} />
 		{:else if aba === 'rbac'}
 			<section class="painel" aria-label="Papéis e permissões">
 				<h2>Papéis da equipe</h2>
@@ -557,6 +585,9 @@
 					<select id="filtro-entidade" bind:value={filtroEntidade} onchange={carregarAuditoria}>
 						<option value="">Todas as entidades</option>
 						<option value="feature_flag">Funcionalidades</option>
+						<option value="journey_stage">Estágios da jornada</option>
+						<option value="custom_field_def">Campos do cadastro</option>
+						<option value="consent">Consentimentos (LGPD)</option>
 						<option value="role">Papéis</option>
 						<option value="person_role">Atribuições de papel</option>
 						<option value="finance_transaction">Financeiro</option>

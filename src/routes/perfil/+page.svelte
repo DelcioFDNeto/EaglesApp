@@ -7,6 +7,9 @@
 	import Marca from '$ui/Marca.svelte';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
 	import EditorAtributos from '$lib/pessoas/EditorAtributos.svelte';
+	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
+	import CamposPersonalizados from '$lib/pessoas/CamposPersonalizados.svelte';
+	import ConsentimentosPessoa from '$lib/pessoas/ConsentimentosPessoa.svelte';
 	import {
 		ATRIBUTOS_VAZIOS,
 		LATERALIDADES,
@@ -154,6 +157,7 @@
 
 	onMount(() => {
 		carregarPerfil();
+		carregarEstagios();
 	});
 
 	async function carregarPerfil(forcar = false) {
@@ -259,8 +263,24 @@
 		}
 	}
 
+	// Estágios configuráveis (Onda 3): rótulos vêm do servidor quando há conexão.
+	let rotulosEstagio = $state<Record<string, string>>({});
+	async function carregarEstagios() {
+		try {
+			const res = await api.get('/api/jornada/estagios');
+			if (!res.ok) return;
+			const d = await res.json();
+			rotulosEstagio = Object.fromEntries(
+				(d.estagios ?? []).map((e: { key: string; label: string }) => [e.key, e.label])
+			);
+		} catch {
+			// Offline: fica com os rótulos de reserva.
+		}
+	}
+
 	function rotuloStatus(s: string | null | undefined) {
-		return STATUS_ROTULO[s ?? 'visitante'] ?? s ?? 'Visitante';
+		const chave = s ?? 'visitante';
+		return rotulosEstagio[chave] ?? STATUS_ROTULO[chave] ?? chave;
 	}
 </script>
 
@@ -560,6 +580,19 @@
 							/>
 						{/if}
 					</section>
+
+					<ResumoFrequencia pessoaId={perfil.id} titulo="Minha frequência" />
+
+					<CamposPersonalizados pessoaId={perfil.id} proprio aoSalvar={(m) => (mensagem = m)} />
+
+					<ConsentimentosPessoa
+						pessoaId={perfil.id}
+						proprio
+						aoMudar={(m) => {
+							mensagem = m;
+							carregarPerfil(true);
+						}}
+					/>
 
 					{#if perfil.historico && perfil.historico.length > 0}
 						<section class="historico">

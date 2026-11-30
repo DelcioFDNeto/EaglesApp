@@ -15,7 +15,14 @@ import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { alcancaAlvo, carregarAlvo, type Alvo } from '$server/pessoas/alvo';
-import { ESTAGIOS, ROTULO_ESTAGIO, podeMudarEstagio, type Estagio } from '$server/pessoas/jornada';
+import {
+	estagioParaApi,
+	mapaDeEstagios,
+	podeMudarEstagio,
+	rotuloEstagio,
+	type MapaEstagios
+} from '$server/pessoas/jornada';
+import { consentimentosVigentes } from '$server/pessoas/consentimento';
 import { CAMPOS_RESTRITOS_MENOR, MAIORIDADE, idadeEm, validarIdade } from '$server/pessoas/menores';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { podeTransferir } from '$server/grupos/transferencia';
@@ -35,10 +42,12 @@ import type { Actor } from '$server/policy/policy';
  * contato de LOGIN é outro, e só muda pelo convite.
  */
 
-function estagiosPermitidos(actor: Actor, alvo: Alvo): Estagio[] {
+function estagiosPermitidos(actor: Actor, alvo: Alvo, mapa: MapaEstagios): string[] {
 	if (!alcancaAlvo(actor, alvo)) return [];
 	const atual = alvo.perfil?.status ?? 'visitante';
-	return ESTAGIOS.filter((e) => e !== atual && podeMudarEstagio(actor, atual, e, alvo.groupId));
+	return [...mapa.values()]
+		.filter((e) => e.key !== atual && podeMudarEstagio(actor, atual, e.key, alvo.groupId, mapa))
+		.map((e) => e.key);
 }
 
 export const GET = async ({ request, params, locals }) => {
@@ -131,8 +140,12 @@ export const GET = async ({ request, params, locals }) => {
 				).map((p) => [p.id, p.nome])
 	);
 
+	const mapa = await mapaDeEstagios(banco, actor.teamId);
 	const estagio = perfil?.status ?? 'visitante';
 	const idade = alvo.birthDate ? idadeEm(alvo.birthDate) : null;
+	const consentimentos = sensivel
+		? [...(await consentimentosVigentes(banco, alvo.id, alvo.birthDate))]
+		: null;
 	const avaliadoPor = linhaAtributo?.evaluatedByPersonId
 		? (nomes.get(linhaAtributo.evaluatedByPersonId) ?? null)
 		: null;
@@ -142,12 +155,15 @@ export const GET = async ({ request, params, locals }) => {
 			id: alvo.id,
 			nome: alvo.nome,
 			estagio,
-			estagioRotulo: ROTULO_ESTAGIO[estagio] ?? estagio,
+			estagioRotulo: rotuloEstagio(mapa, estagio),
+			estagioCor: mapa.get(estagio)?.color ?? null,
 			grupo: alvo.groupId ? { id: alvo.groupId, nome: alvo.grupoNome } : null,
 			lider: alvo.topo,
 			dataEntrada: perfil?.joinedAt ?? null,
 			criadoEm: alvo.createdAt,
 			ehMenor: sensivel && idade !== null ? idade < MAIORIDADE : null,
+			/** Tipos de consentimento LGPD vigentes (só para quem vê dados sensíveis). */
+			consentimentos,
 			atributos: serializarAtributos(linhaAtributo, avaliadoPor),
 			dados: sensivel
 				? {
@@ -166,7 +182,10 @@ export const GET = async ({ request, params, locals }) => {
 		permissoes: {
 			podeEditar: can(actor, 'person.update', contexto) && alcancaAlvo(actor, alvo) && sensivel,
 			podeEditarAtributos: can(actor, 'person.update', contexto) && alcancaAlvo(actor, alvo),
-			estagiosPermitidos: estagiosPermitidos(actor, alvo),
+			estagiosPermitidos: estagiosPermitidos(actor, alvo, mapa),
+			/** Registrar ou revogar consentimento LGPD em nome da pessoa (Onda 3). */
+			podeGerirConsentimento:
+				can(actor, 'person.update', contexto) && alcancaAlvo(actor, alvo) && sensivel,
 			mudarDePg: {
 				destinos,
 				// Tirar de todos os PGs: só líderes, e só se a pessoa estiver em um.
@@ -174,6 +193,7 @@ export const GET = async ({ request, params, locals }) => {
 					alvo.groupId !== null && podeMover && podeTransferir(actor, alvo.groupId, null)
 			}
 		},
+		estagios: [...mapa.values()].map(estagioParaApi),
 		historicoGrupos: caminho.map((c) => ({
 			id: c.id,
 			de: c.fromGroupId ? (nomeGrupo.get(c.fromGroupId) ?? null) : null,
@@ -186,9 +206,9 @@ export const GET = async ({ request, params, locals }) => {
 		historico: historico.map((h) => ({
 			id: h.id,
 			de: h.fromStatus,
-			deRotulo: h.fromStatus ? (ROTULO_ESTAGIO[h.fromStatus] ?? h.fromStatus) : null,
+			deRotulo: h.fromStatus ? rotuloEstagio(mapa, h.fromStatus) : null,
 			para: h.toStatus,
-			paraRotulo: ROTULO_ESTAGIO[h.toStatus] ?? h.toStatus,
+			paraRotulo: rotuloEstagio(mapa, h.toStatus),
 			motivo: h.reason,
 			por: h.changedByPersonId ? (nomes.get(h.changedByPersonId) ?? null) : null,
 			em: h.occurredAt
@@ -320,7 +340,9 @@ export const PATCH = async ({ request, params, locals, getClientAddress }) => {
 	const erroIdade = validarIdade(
 		nascimento,
 		restritosPreenchidos,
-		Boolean(conta?.email || conta?.phone)
+		Boolean(conta?.email || conta?.phone),
+		new Date(),
+		await consentimentosVigentes(banco, alvo.id, nascimento)
 	);
 	if (erroIdade) return json({ erro: erroIdade, campo: 'dataNascimento' }, { status: 400 });
 

@@ -298,6 +298,7 @@ export async function notificarAnuncioPublicado(
 		audienceScope: string;
 		groupId: string | null;
 		targetStatus: string | null;
+		targetRoleKey?: string | null;
 		eventId: string | null;
 		authorPersonId: string;
 	},
@@ -329,6 +330,27 @@ export async function notificarAnuncioPublicado(
 			destinatarios = todosIds.filter(
 				(id) => (statusPorPessoa.get(id) ?? 'visitante') === anuncio.targetStatus
 			);
+		} else if (anuncio.audienceScope === 'role') {
+			// Só quem tem o papel alvo, com atribuição vigente (Onda 3).
+			if (!anuncio.targetRoleKey) return 0;
+			const titulares = await banco
+				.select({ personId: personRole.personId, expiresAt: personRole.expiresAt })
+				.from(personRole)
+				.innerJoin(roleTable, eq(roleTable.id, personRole.roleId))
+				.where(
+					and(
+						eq(roleTable.teamId, anuncio.teamId),
+						eq(roleTable.key, anuncio.targetRoleKey),
+						inArray(personRole.personId, todosIds)
+					)
+				);
+			destinatarios = [
+				...new Set(
+					titulares
+						.filter((t) => t.expiresAt === null || t.expiresAt > agora)
+						.map((t) => t.personId)
+				)
+			];
 		} else {
 			destinatarios = todosIds;
 		}

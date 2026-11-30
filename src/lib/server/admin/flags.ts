@@ -40,5 +40,12 @@ export const CATALOGO_FEATURE_FLAGS: DefinicaoFeatureFlag[] = [
 		descricao:
 			'Habilita sugestões assistidas respeitando rigorosamente as permissões de quem pergunta (RN-26 / RN-27).',
 		modulo: 'M10 · IA'
+	},
+	{
+		key: 'campos_personalizados',
+		nome: 'Campos personalizados do cadastro',
+		descricao:
+			'Permite à liderança criar campos extras no cadastro e definir quais campos padrão são obrigatórios no perfil (§11 / §21).',
+		modulo: 'M02 · Pessoas'
 	}
 ];

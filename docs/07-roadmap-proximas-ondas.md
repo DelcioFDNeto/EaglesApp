@@ -1,12 +1,14 @@
-# Roadmap das Próximas Ondas (Pós-Onda 2)
+# Roadmap das Próximas Ondas (Pós-Onda 3)
 
-> **Baseline atual:** fechamento na **Onda 2** (`commit 1906502`, 27/11/2026) — **78** arquivos de rota da API (`src/routes/api/**/+server.ts`), **28** telas SPA (`src/routes/**/+page.svelte`), **16** migrações SQL (`0000`–`0015`), **45** tabelas no schema e **41** suítes de testes automatizados (**27** de integração com PGlite + **14** de unidade).
+> **Baseline atual:** fechamento na **Onda 3** (30/11/2026) — **85** arquivos de rota da API (`src/routes/api/**/+server.ts`), **28** telas SPA (`src/routes/**/+page.svelte`), **17** migrações SQL (`0000`–`0016`), **49** tabelas no schema e **43** suítes de testes automatizados (**28** de integração com PGlite + **15** de unidade, **466** testes).
+>
+> Baseline anterior (Onda 2, `commit 1906502`, 27/11/2026): 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
-Este documento consolida o que já foi entregue e validado até a **Onda 2** e organiza o que resta para as próximas ondas de implementação, além dos itens externos de infraestrutura, design e verificação em campo.
+Este documento consolida o que já foi entregue e validado até a **Onda 3** e organiza o que resta para as próximas ondas de implementação, além dos itens externos de infraestrutura, design e verificação em campo.
 
 ---
 
-## 1. O que já está entregue e fechado até a Onda 2
+## 1. O que já está entregue e fechado até a Onda 3
 
 ### Base (M01–M11 · Ciclos 1–4) + Módulo de Perfis e Draft (`b0c4402`)
 
@@ -30,9 +32,19 @@ Este documento consolida o que já foi entregue e validado até a **Onda 2** e o
 - **Filtros completos e exportação no financeiro (`/financeiro`):** filtros combináveis (`de`, `ate` inclusivo, `tipo`, `categoriaId`, `responsavelId`, `eventoId`, `grupoId`) em `/api/financeiro/movimentacoes` e exportação CSV respeitando os filtros em `/api/financeiro/exportar`.
 - **Algoritmos avançados de subgrupos e escalas (`/assistente` e `/responsabilidades`):** divisão de subgrupos considerando agrupamento de família/casal, equilíbrio por faixa etária e frequência (com pseudonimização de menores); geração de escalas ponderando RSVP e histórico de presença de 90 dias, além de sugestão dos top 3 substitutos em `/api/escalas/[id]/substitutos`.
 
+### Onda 3 (`0016_onda3_cadastro_consentimento.sql`)
+
+- **Estágios da jornada configuráveis (`/admin` → Jornada, `/api/jornada/estagios`):** tabela `journey_stage` (ordem, cor, papel base `visitante`/`membro`, "só líderes", arquivamento). A `CHECK` rígida de `person_profile.status` virou gatilho que aceita os estágios de sistema, os valores legados (`conselheiro`/`lider`) e os estágios da equipe. Os três originais são `is_system` (chave e papel base imutáveis). Estágio que dá acesso de membro é sempre "só líderes"; estágio com pessoas não é arquivado nem troca o papel base.
+- **Campos personalizados e obrigatoriedade (`/admin` → Cadastro, `/api/cadastro/*`, `/api/pessoas/[id]/campos`):** `custom_field_def`/`custom_field_value` (texto, número, seleção, sim/não, data) e campos padrão obrigatórios em `setting` (`cadastro.campos_obrigatorios`). Tudo bloqueado com a flag `campos_personalizados` desligada (agora listada em `/admin`). A obrigatoriedade barra só o autoatendimento (`/perfil`); para quem cadastra outra pessoa vira **pendência** visível na ficha (cadastro progressivo). Alterações auditadas sem o conteúdo.
+- **Consentimento parental LGPD (`/api/pessoas/[id]/consentimentos`, seção na ficha e no `/perfil`):** tabela `consent` append-only (gatilhos recusam UPDATE/DELETE direto; a cascata de exclusão da pessoa continua possível), com responsável identificado e termo assinado como evidência (`file_asset` de escopo `consentimento`, protegido contra remoção). `dados_cadastrais` libera o cadastro completo do menor; foto exige também `foto` (RN-31). **Revogar remove os dados na mesma transação (RN-34):** contato, família, observações, foto (arquivos), atributos e campos extras — e, para menor, a conta de acesso e os convites abertos. RN-35: o consentimento parental deixa de valer aos 18 anos e a tela pede recoleta. `uso_ia` controla a entrada de menores na IA (sem ele, ficam fora da análise); `compartilhamento_externo` controla o nome do menor em textos de WhatsApp (sem ele, só iniciais). Adulto que envia a própria foto registra o consentimento `foto` como titular (RNF-09) e pode revogá-lo.
+- **Anúncios por papel RBAC (`audience_scope = 'role'`, `target_role_key`):** só quem cria avisos globais direciona por papel; o aviso é visto e notificado apenas a quem tem o papel (além do autor e da liderança) — nem conselheiros com criação global leem aviso só de líderes. Regra única em `src/lib/server/comunicacao/publico.ts`, usada no feed, no `/inicio` e nas notificações. O Master não é público-alvo.
+- **"Minha frequência" no `/perfil`:** componente `ResumoFrequencia` (o mesmo da ficha) sobre `GET /api/frequencia/pessoa/[id]` com RBAC `self`.
+
 ---
 
-## 2. Onda 3 — Cadastro Configurável, Consentimento LGPD e Fluxos de Comunidade
+## 2. Onda 3 — Cadastro Configurável, Consentimento LGPD e Fluxos de Comunidade (✅ concluída em 30/11/2026)
+
+> Mantido como registro do escopo. O que foi entregue está na seção 1; as decisões de implementação estão abaixo dos critérios.
 
 | Item                                        | Origem (`ESCOPO.md` / ADRs) | O que precisa ser construído                                                                                                                                                                                                          | Dependências e notas técnicas                                                                                                                   |
 | ------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -42,12 +54,20 @@ Este documento consolida o que já foi entregue e validado até a **Onda 2** e o
 | **Anúncios direcionados por papel RBAC**    | §15                         | Expandir `audience_scope` em `announcement` (`0004_modulo_08_comunicacao.sql`, hoje `'all' \| 'group' \| 'status'`) para incluir `'role'`, permitindo publicar avisos apenas para determinados papéis (ex.: Conselheiros, Líderes).   | Validar no servidor quem pertence ao papel alvo para não vazar anúncios restritos no feed nem nas notificações.                                 |
 | **Seção "Minha frequência" em `/perfil`**   | §9, `README.md`             | Exibir no próprio perfil do membro/usuário seu resumo e histórico recente de presença em PGs e encontros.                                                                                                                             | A API (`GET /api/frequencia/pessoa/[id]`) já existe; requer apenas integração na tela `src/routes/perfil/+page.svelte` respeitando RBAC `self`. |
 
-### Critérios de aceite sugeridos para fechar a Onda 3
+### Critérios de aceite da Onda 3 — situação
 
-- `custom_field_*` bloqueado quando `campos_personalizados = false` e auditado em `audit_log` quando alterado.
-- Revogação de consentimento LGPD remove imediatamente dados/mídias cobertos nos testes PGlite sem violar integridade referencial.
-- Migração de estágios mantém compatibilidade com `visitante` / `recorrente` / `membro` existentes.
-- Testes automatizados cobrindo permissões (`rotas-declaram-permissao.test.ts`), schema vs. migrações (`migracoes-batem-com-schema.test.ts`), `svelte-check` e builds SPA/API.
+- ✅ `custom_field_*` bloqueado quando `campos_personalizados = false` e auditado em `audit_log` quando alterado (`custom_field.criado`, `custom_field.atualizado`, `person.campos_atualizados`, `settings.alterada`).
+- ✅ Revogação de consentimento remove imediatamente dados/mídias cobertos, testada em PGlite sem violar integridade referencial (`tests/integration/api-onda3.test.ts`).
+- ✅ Migração de estágios compatível com `visitante` / `recorrente` / `membro` (as suítes de jornada, convite e semente seguem verdes).
+- ✅ `rotas-declaram-permissao.test.ts` (7 rotas novas), `migracoes-batem-com-schema.test.ts`, `svelte-check` sem erros, `prettier --check` e builds SPA/API.
+
+### Decisões tomadas na implementação (para revisão da liderança)
+
+1. **Obrigatoriedade não barra o conselheiro.** Campo obrigatório vale quando a própria pessoa salva o perfil; quem cadastra outra pessoa vê a pendência, mas grava. Motivo: o primeiro contato tem só o nome (§10/§11).
+2. **Menor sem consentimento não tem pendência** de contato/família — são campos que ele nem pode ter.
+3. **IA mais restrita que antes:** menores sem `uso_ia` agora ficam fora das análises (antes entravam pseudonimizados). A resposta informa quantos ficaram de fora (`foraPorConsentimento`).
+4. **Revogar `dados_cadastrais` de menor apaga a conta de acesso** (o e-mail/telefone de login é dado cadastral); de adulto, a conta fica.
+5. **Consentimento só é registrado com data de nascimento conhecida** — é ela que define se quem consente é o responsável ou o titular.
 
 ---
 
@@ -80,9 +100,9 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 
 ---
 
-## 5. Lembrete operacional dos commits locais atuais
+## 5. Lembrete operacional para publicar
 
-Ao encerrar na **Onda 2**, o branch `main` possui **3 commits locais** à frente de `origin/main` (`b0c4402` Draft, `4fa0cbf` Onda 1 e `1906502` Onda 2, além do commit de documentação). Como existem novas migrações SQL (`0013`, `0014` e `0015`), ao publicar em produção siga a ordem do [`DEPLOY.md`](../DEPLOY.md):
+A Onda 3 traz a migração **`0016_onda3_cadastro_consentimento.sql`**: semeia os três estágios de sistema para a equipe existente, troca a `CHECK` de `person_profile.status` por gatilho e acrescenta `announcement.target_role_key`. Ela é aditiva e não apaga dados. Ao publicar em produção siga a ordem do [`DEPLOY.md`](../DEPLOY.md):
 
 1. Subir primeiro a **API na VPS (Easypanel)** para aplicar as migrações no boot;
 2. Subir em seguida o **SPA estático no Firebase Hosting** (`npm run deploy:firebase`).

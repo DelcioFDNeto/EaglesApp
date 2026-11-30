@@ -8,6 +8,7 @@ import { audit } from '$server/audit/log';
 import { alcancaAlvo, carregarAlvo } from '$server/pessoas/alvo';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { MAIORIDADE, MENSAGEM_MENOR, idadeEm } from '$server/pessoas/menores';
+import { consentimentosVigentes } from '$server/pessoas/consentimento';
 import {
 	atributosCompletosSchema,
 	pesoParaDecimos,
@@ -119,7 +120,12 @@ export const PUT = async ({ request, params, locals, getClientAddress }) => {
 	};
 
 	const temAlgumDado = Object.values(proximo).some((v) => v !== null);
-	if (alvo.birthDate && idadeEm(alvo.birthDate) < MAIORIDADE && temAlgumDado) {
+	if (
+		alvo.birthDate &&
+		idadeEm(alvo.birthDate) < MAIORIDADE &&
+		temAlgumDado &&
+		!(await consentimentosVigentes(banco, alvo.id, alvo.birthDate)).has('dados_cadastrais')
+	) {
 		return json({ erro: MENSAGEM_MENOR, campo: 'dataNascimento' }, { status: 400 });
 	}
 

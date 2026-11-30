@@ -12,7 +12,12 @@
 
 export const MAX_BYTES = 3 * 1024 * 1024; // 3 MB (3.145.728 bytes)
 
-export const ESCOPOS_VALIDOS = ['perfil_foto', 'comprovante', 'evento_anexo'] as const;
+export const ESCOPOS_VALIDOS = [
+	'perfil_foto',
+	'comprovante',
+	'evento_anexo',
+	'consentimento'
+] as const;
 export type EscopoArquivo = (typeof ESCOPOS_VALIDOS)[number];
 
 export const MIMES_PERMITIDOS = [
@@ -28,7 +33,9 @@ export const MIMES_IMAGEM: readonly MimePermitido[] = ['image/jpeg', 'image/png'
 export const MIMES_POR_ESCOPO: Record<EscopoArquivo, readonly MimePermitido[]> = {
 	perfil_foto: MIMES_IMAGEM,
 	comprovante: MIMES_PERMITIDOS,
-	evento_anexo: MIMES_PERMITIDOS
+	evento_anexo: MIMES_PERMITIDOS,
+	// Termo de consentimento assinado: foto do papel ou PDF (ADR 0003).
+	consentimento: MIMES_PERMITIDOS
 };
 
 const EXTENSAO_POR_MIME: Record<MimePermitido, string> = {
