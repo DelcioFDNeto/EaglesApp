@@ -3,6 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { onNavigate } from '$app/navigation';
 	import IndicadorConexao from '$lib/ui/IndicadorConexao.svelte';
 	import Moldura from '$lib/ui/Moldura.svelte';
 	import PainelEntrada from '$lib/ui/PainelEntrada.svelte';
@@ -12,6 +13,23 @@
 
 	// Entrada, convite e senha ficam sem menu; o resto do app vive na moldura.
 	const comMoldura = $derived(usaMoldura(page.url.pathname));
+
+	/*
+	 * Troca de tela com View Transitions, nativo do navegador: um esmaecer de
+	 * 150 ms (ver app.css). Sem suporte, a tela só troca, como antes. Nenhuma
+	 * biblioteca: custo zero no celular.
+	 */
+	onNavigate((navegacao) => {
+		if (!document.startViewTransition) return;
+		// Só entre telas diferentes: trocar ?filtro= na mesma tela não esmaece.
+		if (navegacao.from?.url.pathname === navegacao.to?.url.pathname) return;
+		return new Promise((resolver) => {
+			document.startViewTransition(async () => {
+				resolver();
+				await navegacao.complete;
+			});
+		});
+	});
 
 	onMount(() => {
 		if ('serviceWorker' in navigator) {
@@ -36,8 +54,8 @@
 	<Moldura>
 		{@render children()}
 	</Moldura>
-{:else if page.url.pathname === '/'}
-	<!-- A raiz só redireciona: sem painel. -->
+{:else if page.url.pathname === '/' || page.url.pathname.startsWith('/cadastro/')}
+	<!-- A raiz só redireciona; o cadastro pelo link tem o próprio layout (ficha + cartão). -->
 	{@render children()}
 {:else}
 	<PainelEntrada>

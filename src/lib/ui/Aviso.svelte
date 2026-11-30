@@ -51,6 +51,8 @@
 		border-radius: var(--raio);
 		font-size: var(--texto-sm);
 		line-height: 1.5;
+		/* Feedback: o aviso chega, não se materializa do nada (keyframes em app.css). */
+		animation: surgir var(--dur-entrada) var(--ease-saida) both;
 	}
 
 	.caixa svg {

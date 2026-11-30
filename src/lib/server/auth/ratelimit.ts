@@ -47,7 +47,16 @@ export const RULES = {
 	/** Uso do token de redefinição por IP: evita adivinhação. */
 	resetarPorIp: { limit: 10, windowSeconds: 600, blockSeconds: 1800 },
 	/** Solicitações de cadastro por IP: a rota é pública e grava no banco. */
-	cadastroPorIp: { limit: 5, windowSeconds: 3600, blockSeconds: 3600 }
+	cadastroPorIp: { limit: 5, windowSeconds: 3600, blockSeconds: 3600 },
+	/**
+	 * Fichas pelo link de cadastro por IP. Mais folgado que o pedido de acesso:
+	 * uma família, ou um PG inteiro no Wi-Fi da casa, envia do mesmo endereço.
+	 */
+	fichaPorIp: { limit: 15, windowSeconds: 3600, blockSeconds: 3600 },
+	/** Consultas de CEP por IP: cada uma vira uma chamada ao ViaCEP. */
+	cepPorIp: { limit: 40, windowSeconds: 600, blockSeconds: 600 },
+	/** Abrir o link com tokens errados: evita varrer tokens. */
+	linkPorIp: { limit: 30, windowSeconds: 600, blockSeconds: 1800 }
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitResult =

@@ -12,6 +12,7 @@
 	import ConsentimentosPessoa from '$lib/pessoas/ConsentimentosPessoa.svelte';
 	import { ATRIBUTOS_VAZIOS, type AtributosPessoa } from '$shared/atributos';
 	import { api } from '$lib/api';
+	import { COMO_CONHECEU, DIAS, TALENTOS, TURNOS, formatarCep, rotuloDe } from '$shared/cadastro';
 
 	type Estagio = string;
 	type EstagioInfo = {
@@ -437,6 +438,68 @@
 				</section>
 			{/if}
 
+			<!-- Do cadastro pelo link: região, disponibilidade, talentos, responsável -->
+			{#if pessoa.cadastro && (pessoa.cadastro.cidade || pessoa.cadastro.cep || pessoa.cadastro.talentos?.length || pessoa.cadastro.dias?.length || pessoa.cadastro.comoConheceu || pessoa.cadastro.responsavel)}
+				{@const c = pessoa.cadastro}
+				<section class="bloco" aria-labelledby="titulo-cadastro">
+					<h2 id="titulo-cadastro">Do cadastro</h2>
+					<dl class="lista-cadastro">
+						{#if c.responsavel}
+							<div>
+								<dt>Responsável</dt>
+								<dd>{c.responsavel.nome} · {c.responsavel.telefone}</dd>
+							</div>
+						{/if}
+						{#if c.cep}
+							<div>
+								<dt>Região</dt>
+								<dd>
+									{[c.bairro, c.cidade && `${c.cidade}/${c.uf}`].filter(Boolean).join(' · ') || '—'} (CEP
+									{formatarCep(c.cep)})
+								</dd>
+							</div>
+						{/if}
+						{#if c.comoConheceu}
+							<div>
+								<dt>Como chegou</dt>
+								<dd>
+									{rotuloDe(COMO_CONHECEU, c.comoConheceu)}{c.convidadoPor
+										? ` · convite de ${c.convidadoPor}`
+										: ''}
+								</dd>
+							</div>
+						{/if}
+						{#if c.dias.length || c.turnos.length}
+							<div>
+								<dt>Disponível</dt>
+								<dd>
+									{[
+										c.dias.map((d: string) => rotuloDe(DIAS, d)).join(', '),
+										c.turnos.map((t: string) => rotuloDe(TURNOS, t)).join(', ')
+									]
+										.filter(Boolean)
+										.join(' · ')}
+								</dd>
+							</div>
+						{/if}
+						{#if c.temConducao !== null}
+							<div>
+								<dt>Condução</dt>
+								<dd>
+									{c.temConducao ? 'Tem' : 'Não tem'}{c.podeDarCarona ? ' · pode dar carona' : ''}
+								</dd>
+							</div>
+						{/if}
+						{#if c.talentos.length}
+							<div>
+								<dt>Talentos</dt>
+								<dd>{c.talentos.map((t: string) => rotuloDe(TALENTOS, t)).join(', ')}</dd>
+							</div>
+						{/if}
+					</dl>
+				</section>
+			{/if}
+
 			<!-- Dados -->
 			{#if pessoa.dados}
 				<section class="bloco" aria-labelledby="titulo-dados">
@@ -597,6 +660,30 @@
 </main>
 
 <style>
+	.lista-cadastro {
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+	}
+
+	.lista-cadastro div {
+		display: grid;
+		grid-template-columns: 112px 1fr;
+		gap: var(--esp-3);
+		font-size: var(--texto-sm);
+	}
+
+	.lista-cadastro dt {
+		color: var(--cor-texto-2);
+	}
+
+	.lista-cadastro dd {
+		margin: 0;
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+
 	.voltar {
 		font-size: var(--texto-sm);
 		font-weight: 600;

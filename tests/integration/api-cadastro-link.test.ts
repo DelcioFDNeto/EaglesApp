@@ -1,0 +1,404 @@
+/**
+ * Cadastro pelo link (30/11/2026): link da equipe → ficha → fila de revisão →
+ * aprovação (pessoa nova ou juntar com quem já existe) ou descarte.
+ * Contra PostgreSQL real (PGlite), com o ViaCEP simulado.
+ */
+
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
+import { setTestDatabase } from '../../src/lib/server/db';
+import {
+	cadastroRecebido,
+	consent,
+	person as personTable,
+	personAttribute,
+	personProfile,
+	personRole as personRoleTable,
+	role as roleTable,
+	userAccount as userAccountTable
+} from '../../src/lib/server/db/schema';
+import { hashPassword } from '../../src/lib/server/auth/password';
+import { resetRateLimits } from '../../src/lib/server/auth/ratelimit';
+import { limparCacheCep } from '../../src/lib/server/cadastro/cep';
+import { tokenPara } from './helpers/token';
+import { resetEnvCache } from '../../src/lib/server/env';
+
+import * as linkRoute from '../../src/routes/api/cadastro/link/+server';
+import * as publicoRoute from '../../src/routes/api/cadastro/publico/[token]/+server';
+import * as cepRoute from '../../src/routes/api/cadastro/publico/[token]/cep/[cep]/+server';
+import * as recebidosRoute from '../../src/routes/api/cadastro/recebidos/+server';
+import * as recebidoRoute from '../../src/routes/api/cadastro/recebidos/[id]/+server';
+import * as aprovarRoute from '../../src/routes/api/cadastro/recebidos/[id]/aprovar/+server';
+import * as descartarRoute from '../../src/routes/api/cadastro/recebidos/[id]/descartar/+server';
+import * as regioesRoute from '../../src/routes/api/cadastro/regioes/+server';
+
+// Um hash por arquivo (Argon2id é caro), reaproveitado por todas as pessoas.
+const hashDeTeste = hashPassword('senha12345');
+
+let ctx: BancoDeTeste;
+const id: Record<string, string> = {};
+const tk: Record<string, string> = {};
+let token: string;
+
+function chamar(
+	opts: { token?: string; body?: unknown; params?: Record<string, string>; method?: string } = {}
+) {
+	return {
+		request: new Request('https://app.eagles.test/api', {
+			method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
+			headers: {
+				'Content-Type': 'application/json',
+				...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {})
+			},
+			body: opts.body === undefined ? undefined : JSON.stringify(opts.body)
+		}),
+		params: opts.params ?? {},
+		url: new URL('https://app.eagles.test/api'),
+		locals: {},
+		getClientAddress: () => '10.0.0.1'
+	} as any;
+}
+
+async function criar(nome: string, papel: string, escopo: 'global' | 'self' = 'self') {
+	const [p] = await ctx.db
+		.insert(personTable)
+		.values({ teamId: ctx.teamId, fullName: nome })
+		.returning({ id: personTable.id });
+	await ctx.db.insert(userAccountTable).values({
+		personId: p!.id,
+		email: `${nome.toLowerCase().replace(/\s+/g, '.')}@eagles.test`,
+		passwordHash: await hashDeTeste
+	});
+	await ctx.db
+		.insert(personRoleTable)
+		.values({ personId: p!.id, roleId: ctx.papeis[papel]!, scopeType: escopo, scopeId: null });
+	await ctx.db.insert(personProfile).values({ personId: p!.id, status: 'membro' });
+	return p!.id;
+}
+
+const ano = new Date().getFullYear();
+const ficha = (extra: Record<string, unknown> = {}) => ({
+	nome: 'Carla Souza',
+	nascimento: `${ano - 25}-03-10`,
+	email: 'carla@exemplo.com',
+	telefone: '(91) 98888-0001',
+	cep: '66050-000',
+	comoConheceu: 'amigo',
+	talentos: ['musica'],
+	dias: ['qui'],
+	draft: {
+		alturaCm: 165,
+		tamanhoCamiseta: 'M',
+		autoavaliacao: { fisico: 6, biblico: 9, mental: 7, coordenacaoMotora: 5 }
+	},
+	aceite: true,
+	...extra
+});
+
+const enviar = (corpo: unknown, t = token) =>
+	publicoRoute.POST(chamar({ body: corpo, params: { token: t } }));
+
+async function pendentes() {
+	const r = await (await recebidosRoute.GET(chamar({ token: tk.lider }))).json();
+	return r.pendentes as Array<{ id: string; nome: string }>;
+}
+
+describe('cadastro pelo link', () => {
+	beforeAll(async () => {
+		process.env.DATABASE_URL = 'postgres://teste@localhost:5432/teste';
+		process.env.PUBLIC_ORIGIN = 'https://app.eagles.test';
+		process.env.NODE_ENV = 'test';
+		resetEnvCache();
+		ctx = await criarBancoDeTeste();
+		setTestDatabase(ctx.db);
+
+		id.lider = await criar('Lider Ana', 'lider', 'global');
+		id.conselheiro = await criar('Conselheiro Pedro', 'conselheiro', 'global');
+		id.membro = await criar('Membro Joao', 'membro');
+		for (const k of ['lider', 'conselheiro', 'membro']) tk[k] = await tokenPara(ctx.db, id[k]!);
+
+		// ViaCEP simulado: 66050000 existe; 99999999 não.
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string) => {
+				if (url.includes('99999999')) return new Response(JSON.stringify({ erro: true }));
+				return new Response(JSON.stringify({ bairro: 'Umarizal', localidade: 'Belém', uf: 'PA' }));
+			})
+		);
+	}, 60_000);
+
+	beforeEach(() => {
+		resetRateLimits();
+		limparCacheCep();
+	});
+
+	afterAll(async () => {
+		vi.unstubAllGlobals();
+		setTestDatabase(null);
+		await ctx?.fechar();
+	});
+
+	describe('o link', () => {
+		it('membro não vê nem cria; conselheiro e líder criam; trocar invalida o anterior', async () => {
+			expect((await linkRoute.GET(chamar({ token: tk.membro }))).status).toBe(403);
+			expect((await linkRoute.POST(chamar({ token: tk.membro, body: {} }))).status).toBe(403);
+
+			const primeiro = await (
+				await linkRoute.POST(chamar({ token: tk.conselheiro, body: {} }))
+			).json();
+			const segundo = await (
+				await linkRoute.POST(chamar({ token: tk.lider, body: { validadeDias: 30 } }))
+			).json();
+			token = segundo.link.token;
+			expect(segundo.link.expiraEm).not.toBeNull();
+
+			expect(
+				(await publicoRoute.GET(chamar({ params: { token: primeiro.link.token } }))).status
+			).toBe(404);
+			const valido = await (await publicoRoute.GET(chamar({ params: { token } }))).json();
+			expect(valido).toMatchObject({ valido: true, equipe: 'Eagles' });
+
+			const atual = await (await linkRoute.GET(chamar({ token: tk.lider }))).json();
+			expect(atual.link.token).toBe(token);
+		});
+
+		it('CEP: completa bairro e cidade, mas só com link válido', async () => {
+			const ok = await (await cepRoute.GET(chamar({ params: { token, cep: '66050-000' } }))).json();
+			expect(ok).toMatchObject({ encontrado: true, bairro: 'Umarizal', cidade: 'Belém', uf: 'PA' });
+			expect((await cepRoute.GET(chamar({ params: { token, cep: '99999999' } }))).status).toBe(404);
+			expect(
+				(await cepRoute.GET(chamar({ params: { token: 'x'.repeat(22), cep: '66050000' } }))).status
+			).toBe(404);
+		});
+	});
+
+	describe('enviar a ficha', () => {
+		it('maior de idade entra na fila com bairro e cidade do CEP', async () => {
+			const res = await enviar(ficha());
+			expect(res.status).toBe(201);
+			expect(await res.json()).toMatchObject({ ok: true, menor: false });
+
+			const [r] = await ctx.db
+				.select()
+				.from(cadastroRecebido)
+				.where(eq(cadastroRecebido.nome, 'Carla Souza'));
+			expect(r).toMatchObject({ status: 'pendente', telefone: '91988880001', menor: false });
+			expect(r!.aceiteEm).not.toBeNull();
+			expect(r!.respostas).toMatchObject({ bairro: 'Umarizal', cidade: 'Belém', uf: 'PA' });
+		});
+
+		it('16 e 17 anos: só nome, nascimento e responsável chegam ao banco', async () => {
+			const res = await enviar(
+				ficha({
+					nome: 'Lucas Teen',
+					nascimento: `${ano - 17}-01-01`,
+					responsavel: { nome: 'Marta Teen', telefone: '(91) 97777-0000' }
+				})
+			);
+			expect(res.status).toBe(201);
+			const [r] = await ctx.db
+				.select()
+				.from(cadastroRecebido)
+				.where(eq(cadastroRecebido.nome, 'Lucas Teen'));
+			expect(r).toMatchObject({ menor: true, email: null, telefone: null, aceiteEm: null });
+			expect(r!.respostas).toMatchObject({ cep: null, draft: null, talentos: [] });
+			expect(JSON.stringify(r)).not.toContain('carla@exemplo.com');
+		});
+
+		it('recusa menos de 16 anos, CEP inexistente, link inválido; robô não grava', async () => {
+			expect((await enviar(ficha({ nascimento: `${ano - 14}-01-01` }))).status).toBe(400);
+			const cep = await enviar(ficha({ nome: 'Cep Errado', cep: '99999-999' }));
+			expect(cep.status).toBe(400);
+			expect((await cep.json()).campo).toBe('cep');
+			expect((await enviar(ficha(), 'y'.repeat(22))).status).toBe(404);
+
+			const antes = (await pendentes()).length;
+			expect((await enviar(ficha({ nome: 'Robo', site: 'http://spam' }))).status).toBe(201);
+			expect((await pendentes()).length).toBe(antes);
+		});
+	});
+
+	describe('revisar', () => {
+		it('a fila mostra idade e região; o detalhe aponta possível duplicado', async () => {
+			// Já existe alguém com o mesmo nome (sem acento): o membro antigo.
+			await criar('Carla Souza', 'membro');
+			const fila = await pendentes();
+			const carla = fila.find((p) => p.nome === 'Carla Souza')!;
+			expect(carla).toMatchObject({ idade: 25, regiao: 'Umarizal, Belém' });
+
+			const d = await (
+				await recebidoRoute.GET(chamar({ token: tk.conselheiro, params: { id: carla.id } }))
+			).json();
+			expect(d.duplicados[0]).toMatchObject({ nome: 'Carla Souza', motivo: 'nome' });
+			// Conselheiro não oferece "membro" (só líderes).
+			expect(d.estagios.map((e: any) => e.key)).not.toContain('membro');
+		});
+
+		it('conselheiro não aprova como membro; líder aprova como pessoa nova', async () => {
+			await enviar(ficha({ nome: 'Davi Rocha', email: 'davi@ex.com', telefone: '91966660000' }));
+			const davi = (await pendentes()).find((p) => p.nome === 'Davi Rocha')!;
+
+			expect(
+				(
+					await aprovarRoute.POST(
+						chamar({ token: tk.conselheiro, body: { estagio: 'membro' }, params: { id: davi.id } })
+					)
+				).status
+			).toBe(403);
+
+			const res = await aprovarRoute.POST(
+				chamar({ token: tk.lider, body: { estagio: 'membro' }, params: { id: davi.id } })
+			);
+			expect(res.status).toBe(201);
+			const { personId, podeConvidar } = await res.json();
+			expect(podeConvidar).toBe(true);
+
+			const [perfil] = await ctx.db
+				.select()
+				.from(personProfile)
+				.where(eq(personProfile.personId, personId));
+			expect(perfil).toMatchObject({
+				status: 'membro',
+				phone: '91966660000',
+				cep: '66050000',
+				bairro: 'Umarizal',
+				talentos: ['musica'],
+				comoConheceu: 'amigo'
+			});
+
+			const [attr] = await ctx.db
+				.select()
+				.from(personAttribute)
+				.where(eq(personAttribute.personId, personId));
+			// Autoavaliação guardada à parte; a nota oficial continua vazia.
+			expect(attr).toMatchObject({ selfBiblical: 9, biblical: null, heightCm: 165 });
+
+			const [aceite] = await ctx.db.select().from(consent).where(eq(consent.personId, personId));
+			expect(aceite).toMatchObject({ kind: 'dados_cadastrais', grantedBy: 'titular' });
+
+			const papeis = await ctx.db
+				.select({ key: roleTable.key })
+				.from(personRoleTable)
+				.innerJoin(roleTable, eq(roleTable.id, personRoleTable.roleId))
+				.where(eq(personRoleTable.personId, personId));
+			expect(papeis.map((p) => p.key)).toEqual(['membro']);
+
+			// Decidida, a ficha sai da fila sem os dados pessoais.
+			const [r] = await ctx.db
+				.select()
+				.from(cadastroRecebido)
+				.where(eq(cadastroRecebido.id, davi.id));
+			expect(r).toMatchObject({ status: 'aprovado', personId, telefone: null, respostas: null });
+
+			expect(
+				(await aprovarRoute.POST(chamar({ token: tk.lider, body: {}, params: { id: davi.id } })))
+					.status
+			).toBe(409);
+		});
+
+		it('juntar com quem já existe completa só o que está em branco', async () => {
+			const carla = (await pendentes()).find((p) => p.nome === 'Carla Souza')!;
+			const [antiga] = await ctx.db
+				.select({ id: personTable.id })
+				.from(personTable)
+				.where(and(eq(personTable.fullName, 'Carla Souza'), eq(personTable.teamId, ctx.teamId)));
+			await ctx.db
+				.update(personProfile)
+				.set({ notes: 'Anotação da liderança', cep: '01310100' })
+				.where(eq(personProfile.personId, antiga!.id));
+
+			const res = await aprovarRoute.POST(
+				chamar({
+					token: tk.lider,
+					body: { pessoaExistenteId: antiga!.id },
+					params: { id: carla.id }
+				})
+			);
+			expect(res.status).toBe(200);
+
+			const [perfil] = await ctx.db
+				.select()
+				.from(personProfile)
+				.where(eq(personProfile.personId, antiga!.id));
+			expect(perfil).toMatchObject({
+				notes: 'Anotação da liderança',
+				cep: '01310100', // já tinha: não troca
+				phone: '91988880001', // estava em branco: preenche
+				talentos: ['musica']
+			});
+		});
+
+		it('contato que já é login de outra pessoa pede para juntar', async () => {
+			await enviar(
+				ficha({ nome: 'Outra Pessoa', email: 'lider.ana@eagles.test', telefone: '91955550000' })
+			);
+			const outra = (await pendentes()).find((p) => p.nome === 'Outra Pessoa')!;
+			const res = await aprovarRoute.POST(
+				chamar({ token: tk.lider, body: {}, params: { id: outra.id } })
+			);
+			expect(res.status).toBe(409);
+			expect((await res.json()).erro).toContain('Juntar');
+		});
+
+		it('descartar apaga os dados da ficha; membro não revisa', async () => {
+			const lucas = (await pendentes()).find((p) => p.nome === 'Lucas Teen')!;
+			expect(
+				(
+					await descartarRoute.POST(
+						chamar({ token: tk.membro, body: {}, params: { id: lucas.id } })
+					)
+				).status
+			).toBe(403);
+			const res = await descartarRoute.POST(
+				chamar({ token: tk.conselheiro, body: { motivo: 'Teste' }, params: { id: lucas.id } })
+			);
+			expect(res.status).toBe(200);
+			const [r] = await ctx.db
+				.select()
+				.from(cadastroRecebido)
+				.where(eq(cadastroRecebido.id, lucas.id));
+			expect(r).toMatchObject({
+				status: 'descartado',
+				nascimento: null,
+				respostas: null,
+				motivoDescarte: 'Teste'
+			});
+			expect((await recebidosRoute.GET(chamar({ token: tk.membro }))).status).toBe(403);
+		});
+
+		it('o banco não aceita ficha decidida sem data, nem status fora da lista', async () => {
+			const [r] = await ctx.db
+				.insert(cadastroRecebido)
+				.values({ teamId: ctx.teamId, nome: 'X' })
+				.returning({ id: cadastroRecebido.id });
+			await expect(
+				ctx.db
+					.update(cadastroRecebido)
+					.set({ status: 'aprovado' })
+					.where(eq(cadastroRecebido.id, r!.id))
+			).rejects.toThrow();
+			await expect(
+				ctx.db
+					.update(cadastroRecebido)
+					.set({ status: 'talvez' })
+					.where(eq(cadastroRecebido.id, r!.id))
+			).rejects.toThrow();
+		});
+	});
+
+	describe('regiões', () => {
+		it('conta pessoas por bairro, sem nomes; membro não vê', async () => {
+			const r = await (await regioesRoute.GET(chamar({ token: tk.lider }))).json();
+			expect(r.regioes[0]).toMatchObject({ bairro: 'Umarizal', cidade: 'Belém', uf: 'PA' });
+			expect(r.regioes[0].pessoas).toBeGreaterThanOrEqual(1);
+			expect(JSON.stringify(r)).not.toContain('Davi');
+			expect((await regioesRoute.GET(chamar({ token: tk.membro }))).status).toBe(403);
+		});
+	});
+
+	it('desativar o link fecha o cadastro', async () => {
+		await linkRoute.DELETE(chamar({ token: tk.lider, method: 'DELETE' }));
+		expect((await enviar(ficha({ nome: 'Tarde Demais' }))).status).toBe(404);
+	});
+});

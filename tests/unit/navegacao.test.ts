@@ -63,10 +63,17 @@ describe('navegação', () => {
 	});
 
 	it('entrada, convite e senha ficam sem menu; o resto usa a moldura', () => {
-		for (const r of ['/', '/entrar', '/convite/abc', '/esqueci-senha', '/resetar-senha']) {
+		for (const r of [
+			'/',
+			'/entrar',
+			'/convite/abc',
+			'/esqueci-senha',
+			'/resetar-senha',
+			'/cadastro/abc'
+		]) {
 			expect(usaMoldura(r)).toBe(false);
 		}
-		for (const r of ['/inicio', '/eventos/1', '/conta/sessoes', '/menu']) {
+		for (const r of ['/pessoas/cadastros', '/inicio', '/eventos/1', '/conta/sessoes', '/menu']) {
 			expect(usaMoldura(r)).toBe(true);
 		}
 	});

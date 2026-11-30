@@ -363,6 +363,81 @@ export const cadastroPendente = pgTable(
 	(t) => [uniqueIndex('cadastro_pendente_email_idx').on(t.email)]
 );
 
+/**
+ * Link de cadastro da equipe: vai no grupo do WhatsApp para as pessoas
+ * preencherem a própria ficha. Um ativo por equipe; trocar o link desativa o
+ * anterior (links já enviados param de funcionar).
+ *
+ * O token fica em texto: este link é público por natureza (vai num grupo) e
+ * só permite ENVIAR uma ficha para a fila de revisão, nunca entrar no app.
+ * A liderança precisa poder copiá-lo de novo a qualquer momento.
+ */
+export const linkCadastro = pgTable(
+	'link_cadastro',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		token: text('token').notNull(),
+		criadoPorPersonId: uuid('criado_por_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		expiraEm: timestamp('expira_em', { withTimezone: true }),
+		desativadoEm: timestamp('desativado_em', { withTimezone: true }),
+		desativadoPorPersonId: uuid('desativado_por_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		uniqueIndex('link_cadastro_token_idx').on(t.token),
+		uniqueIndex('link_cadastro_ativo_idx')
+			.on(t.teamId)
+			.where(sql`${t.desativadoEm} is null`)
+	]
+);
+
+/**
+ * Ficha enviada pelo link, aguardando revisão (decisão do usuário,
+ * 30/11/2026: fila de revisão). Só vira pessoa quando alguém aprova.
+ *
+ * Minimização (LGPD): decidida a ficha (aprovada ou descartada), os dados
+ * pessoais daqui são apagados. Na aprovação eles já foram para a ficha da
+ * pessoa; no descarte, não há por que guardá-los. Fica o nome e quem decidiu.
+ */
+export const cadastroRecebido = pgTable(
+	'cadastro_recebido',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		linkId: uuid('link_id').references(() => linkCadastro.id, { onDelete: 'set null' }),
+		/** 'pendente' | 'aprovado' | 'descartado' */
+		status: text('status').notNull().default('pendente'),
+		nome: text('nome').notNull(),
+		nascimento: date('nascimento'),
+		/** 16 ou 17 anos na data do envio: ficha reduzida (ADR 0003). */
+		menor: boolean('menor').notNull().default(false),
+		email: text('email'),
+		telefone: text('telefone'),
+		/** O restante da ficha, validado no envio (ver `$server/cadastro/ficha`). */
+		respostas: jsonb('respostas'),
+		/** Quando a pessoa (maior de idade) aceitou o uso dos dados descrito no link. */
+		aceiteEm: timestamp('aceite_em', { withTimezone: true }),
+		criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+		decididoEm: timestamp('decidido_em', { withTimezone: true }),
+		decididoPorPersonId: uuid('decidido_por_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		/** A pessoa criada ou completada na aprovação. */
+		personId: uuid('person_id').references(() => person.id, { onDelete: 'set null' }),
+		motivoDescarte: text('motivo_descarte')
+	},
+	(t) => [index('cadastro_recebido_fila_idx').on(t.teamId, t.status, t.criadoEm)]
+);
+
 // ---------------------------------------------------------------------------
 // Módulo 02 — Pessoas: perfil estendido e histórico de evolução de status
 // ---------------------------------------------------------------------------
@@ -402,6 +477,32 @@ export const personProfile = pgTable(
 		// Participação
 		frequency: integer('frequency').notNull().default(0),
 		notes: text('notes'),
+
+		// Região (cadastro pelo link). Só o CEP é perguntado; bairro, cidade e
+		// UF vêm do ViaCEP. Finalidade dita à pessoa: logística e escolha dos
+		// locais das programações mais perto de quem participa.
+		cep: text('cep'),
+		bairro: text('bairro'),
+		cidade: text('cidade'),
+		uf: text('uf'),
+
+		// Para conhecer quem chega (cadastro pelo link). Tudo opcional.
+		/** 'amigo' | 'redes' | 'igreja' | 'evento' | 'outro' (ver `$shared/cadastro`). */
+		comoConheceu: text('como_conheceu'),
+		convidadoPor: text('convidado_por'),
+		/** Dias da semana em que pode ir ao PG: 'seg'...'dom'. */
+		diasDisponiveis: text('dias_disponiveis').array(),
+		/** 'manha' | 'tarde' | 'noite'. */
+		turnosDisponiveis: text('turnos_disponiveis').array(),
+		temConducao: boolean('tem_conducao'),
+		podeDarCarona: boolean('pode_dar_carona'),
+		/** Chaves de `TALENTOS` em `$shared/cadastro`. */
+		talentos: text('talentos').array(),
+
+		// Responsável por quem tem 16 ou 17 anos (ADR 0003): o contato do adulto
+		// que responde pelo menor, não o do menor.
+		responsavelNome: text('responsavel_nome'),
+		responsavelTelefone: text('responsavel_telefone'),
 
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
@@ -1442,6 +1543,17 @@ export const personAttribute = pgTable(
 		strengths: text('strengths'),
 		/** Observação para provas/draft (preferências ou restrição física leve). */
 		draftNotes: text('draft_notes'),
+
+		/**
+		 * Autoavaliação nos 4 eixos, feita pela própria pessoa no cadastro pelo
+		 * link. NÃO é a nota oficial: o Draft usa só a avaliação da liderança
+		 * (colunas acima), que vê esta como referência e decide.
+		 */
+		selfPhysical: integer('self_physical'),
+		selfBiblical: integer('self_biblical'),
+		selfMental: integer('self_mental'),
+		selfMotor: integer('self_motor'),
+		selfAssessedAt: timestamp('self_assessed_at', { withTimezone: true }),
 
 		evaluatedByPersonId: uuid('evaluated_by_person_id').references(() => person.id, {
 			onDelete: 'set null'

@@ -177,6 +177,25 @@ export const GET = async ({ request, params, locals }) => {
 						vinculosFamiliares: perfil?.familyTies ?? null,
 						observacoes: perfil?.notes ?? null
 					}
+				: null,
+			/** O que a pessoa contou no cadastro pelo link (região, disponibilidade, talentos). */
+			cadastro: sensivel
+				? {
+						cep: perfil?.cep ?? null,
+						bairro: perfil?.bairro ?? null,
+						cidade: perfil?.cidade ?? null,
+						uf: perfil?.uf ?? null,
+						comoConheceu: perfil?.comoConheceu ?? null,
+						convidadoPor: perfil?.convidadoPor ?? null,
+						dias: perfil?.diasDisponiveis ?? [],
+						turnos: perfil?.turnosDisponiveis ?? [],
+						temConducao: perfil?.temConducao ?? null,
+						podeDarCarona: perfil?.podeDarCarona ?? null,
+						talentos: perfil?.talentos ?? [],
+						responsavel: perfil?.responsavelNome
+							? { nome: perfil.responsavelNome, telefone: perfil.responsavelTelefone }
+							: null
+					}
 				: null
 		},
 		permissoes: {

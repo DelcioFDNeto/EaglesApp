@@ -188,7 +188,20 @@ const CAMPOS_PERFIL_CADASTRAIS = {
 	siblings: 'irmaos',
 	familyTies: 'vinculosFamiliares',
 	notes: 'observacoes',
-	photoUrl: 'foto'
+	photoUrl: 'foto',
+	// Cadastro pelo link: região e respostas sobre a pessoa. O contato do
+	// responsável NÃO entra: é do adulto que responde pelo menor.
+	cep: 'cep',
+	bairro: 'bairro',
+	cidade: 'cidade',
+	uf: 'uf',
+	comoConheceu: 'comoConheceu',
+	convidadoPor: 'convidadoPor',
+	diasDisponiveis: 'diasDisponiveis',
+	turnosDisponiveis: 'turnosDisponiveis',
+	temConducao: 'temConducao',
+	podeDarCarona: 'podeDarCarona',
+	talentos: 'talentos'
 } as const;
 
 /**

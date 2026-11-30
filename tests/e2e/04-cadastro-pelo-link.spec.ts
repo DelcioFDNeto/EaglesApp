@@ -1,0 +1,128 @@
+import { expect, test } from '@playwright/test';
+import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
+
+test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', () => {
+	test('líder gera link, adulto e menor preenchem fichas públicas, e liderança aprova com geração de convite', async ({
+		browser,
+		page
+	}) => {
+		const errosLider = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+
+		// 1. Líder gera o link da equipe em /pessoas/cadastros
+		await page.goto('/pessoas/cadastros', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('heading', { name: /Cadastros pelo link/i })).toBeVisible();
+
+		const criarBtn = page.getByRole('button', { name: /Criar link de cadastro/i });
+		if (await criarBtn.count()) {
+			await criarBtn.click();
+		}
+		const urlEl = page.locator('p.url');
+		await expect(urlEl).toBeVisible();
+		const linkTexto = (await urlEl.innerText()).trim();
+		const matchToken = linkTexto.match(/\/cadastro\/([A-Za-z0-9_-]+)/);
+		expect(matchToken, `URL de cadastro inválida: ${linkTexto}`).not.toBeNull();
+		const caminhoPublico = `/cadastro/${matchToken![1]}`;
+		await verificarSemOverflow(page, 'cadastros-link-desktop');
+
+		// 2. Contexto deslogado: adulto preenche as 8 etapas reais (só o proxy ViaCEP é mockado para não depender de rede)
+		const ctxAdulto = await browser.newContext({ viewport: { width: 390, height: 844 } });
+		const pageAdulto = await ctxAdulto.newPage();
+		const errosAdulto = monitorarErros(pageAdulto);
+		await pageAdulto.route('**/api/cadastro/publico/*/cep/*', (route) =>
+			route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ encontrado: true, bairro: 'Nazaré', cidade: 'Belém', uf: 'PA' })
+			})
+		);
+
+		await pageAdulto.goto(caminhoPublico, { waitUntil: 'networkidle' });
+		await expect(pageAdulto.getByRole('heading', { name: /Sua ficha nos Eagles/i })).toBeVisible();
+		await verificarSemOverflow(pageAdulto, 'cadastro-publico-inicio-mobile');
+		await pageAdulto.getByRole('button', { name: /^Começar$/i }).click();
+
+		// Etapa 1: você
+		await pageAdulto.locator('#nome').fill('Mariana Costa E2E');
+		await pageAdulto.locator('#nascimento').fill('2002-05-10');
+		await expect(pageAdulto.locator('p.idade')).toContainText(/\d+ anos/);
+		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+
+		// Etapa 2: contato
+		await pageAdulto.locator('#telefone').fill('91988887766');
+		await pageAdulto.locator('#email').fill('mariana.e2e@eagles.local');
+		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+
+		// Etapa 3: região (CEP)
+		await pageAdulto.locator('#cep').fill('66035140');
+		await expect(pageAdulto.locator('#cep-situacao')).toContainText(/Nazaré · Belém\/PA/i);
+		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+
+		// Etapa 4: chegada (opcional, segue direto)
+		await pageAdulto.locator('#convidadoPor').fill('Ana Beatriz');
+		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+
+		// Etapa 5: agenda
+		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+
+		// Etapa 6: talentos
+		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+
+		// Etapa 7: Draft
+		await pageAdulto.locator('#altura').fill('168');
+		await pageAdulto.locator('#peso').fill('60');
+		await pageAdulto.locator('#fortes').fill('Comunicação e estratégia');
+		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+
+		// Etapa 8: revisar e aceitar
+		await expect(pageAdulto.getByText('Mariana Costa E2E').first()).toBeVisible();
+		await pageAdulto.locator('label.aceite input[type="checkbox"]').check();
+		await pageAdulto.getByRole('button', { name: /Enviar minha ficha/i }).click();
+		await expect(pageAdulto.getByRole('heading', { name: /Ficha enviada!/i })).toBeVisible();
+		await verificarSemOverflow(pageAdulto, 'cadastro-publico-sucesso-mobile');
+		errosAdulto.verificar();
+		await ctxAdulto.close();
+
+		// 3. Contexto deslogado: menor de 17 anos (ADR 0003 — só nome, nascimento e responsável)
+		const ctxMenor = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+		const pageMenor = await ctxMenor.newPage();
+		const errosMenor = monitorarErros(pageMenor);
+		await pageMenor.goto(caminhoPublico, { waitUntil: 'networkidle' });
+		await pageMenor.getByRole('button', { name: /^Começar$/i }).click();
+
+		const anoMenor = new Date().getFullYear() - 17;
+		await pageMenor.locator('#nome').fill('Gabriel Silva Menor E2E');
+		await pageMenor.locator('#nascimento').fill(`${anoMenor}-02-14`);
+		await expect(pageMenor.getByText(/Menor de 18 anos/i)).toBeVisible();
+		await pageMenor.getByRole('button', { name: /^Continuar$/i }).click();
+
+		// Etapa de contato do responsável (pula CEP, agenda, talentos e Draft)
+		await pageMenor.locator('#responsavelNome').fill('Roberto Silva');
+		await pageMenor.locator('#responsavelTelefone').fill('91999990011');
+		await pageMenor.getByRole('button', { name: /^Continuar$/i }).click();
+
+		await expect(pageMenor.getByText(/Roberto Silva/i).first()).toBeVisible();
+		await pageMenor.getByRole('button', { name: /Enviar minha ficha/i }).click();
+		await expect(pageMenor.getByRole('heading', { name: /Ficha enviada!/i })).toBeVisible();
+		errosMenor.verificar();
+		await ctxMenor.close();
+
+		// 4. Líder revisa a fila, aprova a adulta e gera o convite de acesso
+		await page.goto('/pessoas/cadastros', { waitUntil: 'networkidle' });
+		await expect(page.getByText('Mariana Costa E2E')).toBeVisible();
+		await expect(page.getByText('Gabriel Silva Menor E2E')).toBeVisible();
+
+		await page.getByText('Mariana Costa E2E').click();
+		await page.waitForURL(/\/pessoas\/cadastros\/[0-9a-f-]+/i, { timeout: 15_000 });
+		await expect(page.getByRole('heading', { name: 'Mariana Costa E2E' })).toBeVisible();
+		await verificarSemOverflow(page, 'cadastro-detalhe-revisao');
+
+		await page.getByRole('button', { name: /Aprovar e cadastrar/i }).click();
+		const gerarConviteBtn = page.getByRole('button', { name: /Gerar convite de acesso/i });
+		await expect(gerarConviteBtn).toBeVisible();
+		await gerarConviteBtn.click();
+		await expect(page.getByRole('link', { name: /Mandar convite no WhatsApp/i })).toBeVisible();
+
+		errosLider.verificar();
+	});
+});

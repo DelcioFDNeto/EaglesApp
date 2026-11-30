@@ -50,6 +50,22 @@
 	let pontosFortes = $state(snap.pontosFortes ?? '');
 	let observacaoDraft = $state(snap.observacaoDraft ?? '');
 
+	/**
+	 * Autoavaliação vinda do cadastro pelo link: referência, não nota. "Usar
+	 * como base" só preenche os eixos que a liderança ainda não avaliou; quem
+	 * salva é quem valida.
+	 */
+	const auto = snap.autoavaliacao;
+	const faltaAvaliar = $derived(
+		ATRIBUTOS.some((a) => notas[a.chave] === null && auto?.[a.chave] != null)
+	);
+	function usarAutoavaliacao() {
+		if (!auto) return;
+		for (const a of ATRIBUTOS) {
+			if (notas[a.chave] === null && auto[a.chave] !== null) notas[a.chave] = auto[a.chave];
+		}
+	}
+
 	let salvando = $state(false);
 	let erro = $state<string | undefined>(undefined);
 	let campoErro = $state<string | null>(null);
@@ -136,6 +152,18 @@
 			Deixe em branco o que ainda não foi observado. As notas ajudam a equilibrar os times sem
 			pressionar ninguém.
 		</p>
+
+		{#if auto}
+			<div class="autoavaliacao">
+				<p>
+					<strong>Autoavaliação de {pessoaNome.split(' ')[0]}</strong>
+					<span>{ATRIBUTOS.map((a) => `${a.sigla} ${auto[a.chave] ?? '–'}`).join(' · ')}</span>
+				</p>
+				{#if faltaAvaliar}
+					<Botao variante="secundario" onclick={usarAutoavaliacao}>Usar como base</Botao>
+				{/if}
+			</div>
+		{/if}
 
 		<div class="lista-atributos">
 			{#each ATRIBUTOS as a (a.chave)}
@@ -280,6 +308,28 @@
 </form>
 
 <style>
+	.autoavaliacao {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: var(--esp-2);
+		padding: var(--esp-3);
+		border-radius: var(--raio);
+		background: var(--cor-superficie-2);
+		font-size: var(--texto-sm);
+	}
+
+	.autoavaliacao p {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.autoavaliacao span {
+		color: var(--cor-texto-2);
+		font-variant-numeric: tabular-nums;
+	}
+
 	.editor {
 		display: flex;
 		flex-direction: column;

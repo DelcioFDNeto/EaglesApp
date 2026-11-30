@@ -36,7 +36,11 @@ const ROTAS_PUBLICAS: Record<string, string> = {
 		'Redefinição de senha: valida token de uso único e atualiza senha.',
 	'api/auth/logout/+server.ts': 'Logout: revoga a sessão do próprio token; idempotente.',
 	'api/auth/solicitar-cadastro/+server.ts':
-		'Solicitação de acesso: registra interesse para convite posterior do conselheiro.'
+		'Solicitação de acesso: registra interesse para convite posterior do conselheiro.',
+	'api/cadastro/publico/[token]/+server.ts':
+		'Link de cadastro: token de 128 bits + rate limit; só envia ficha para a fila de revisão, nunca dá acesso.',
+	'api/cadastro/publico/[token]/cep/[cep]/+server.ts':
+		'Consulta de CEP durante o cadastro: exige link válido (não é proxy aberto) e tem rate limit.'
 };
 
 function listarArquivosDeRota(dir: string, acumulado: string[] = []): string[] {

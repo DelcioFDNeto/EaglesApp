@@ -34,7 +34,7 @@ test.describe('E2E 03 — Admin (catálogo, jornada, cadastro), LGPD, anúncios 
 		await expect(page.getByText(/Campos padrão obrigatórios/i)).toBeVisible();
 		await page.getByRole('textbox', { name: /Nome do campo/i }).fill('Restrição alimentar');
 		await page.getByRole('button', { name: /Criar campo/i }).click();
-		await expect(page.getByText('Restrição alimentar')).toBeVisible();
+		await expect(page.getByText('Restrição alimentar', { exact: true })).toBeVisible();
 		await verificarSemOverflow(page, 'admin-cadastro');
 
 		// 2. /perfil — Minha frequência + Mais sobre você

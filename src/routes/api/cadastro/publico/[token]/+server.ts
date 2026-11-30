@@ -1,0 +1,123 @@
+import { json } from '@sveltejs/kit';
+import { and, count, eq } from 'drizzle-orm';
+import { db } from '$server/db';
+import { cadastroRecebido, team } from '$server/db/schema';
+import { checkRateLimit, RULES } from '$server/auth/ratelimit';
+import { linkPorToken } from '$server/cadastro/link';
+import { fichaSchema, normalizarFicha } from '$server/cadastro/ficha';
+import { consultarCep } from '$server/cadastro/cep';
+import { revisoresDaEquipe } from '$server/cadastro/fila';
+import { notificarPessoa } from '$server/notificacoes/motor';
+
+/**
+ * Link de cadastro (público). Quem tem o link preenche a própria ficha; ela
+ * entra na fila e só vira pessoa quando a liderança aprova.
+ *
+ * Proteções: token de 128 bits, limite por IP, armadilha para robôs, teto de
+ * fichas pendentes por equipe. O link nunca dá acesso ao app.
+ */
+
+/** Teto de fichas esperando revisão: protege o banco de um link vazado. */
+const MAX_PENDENTES = 300;
+
+const LINK_INVALIDO = {
+	valido: false,
+	erro: 'Este link de cadastro não vale mais. Peça o link atualizado a quem enviou.'
+};
+
+export const GET = async ({ params, getClientAddress }) => {
+	if (!checkRateLimit(`link:ip:${getClientAddress()}`, RULES.linkPorIp).allowed) {
+		return json({ erro: 'Muitas tentativas. Tente de novo mais tarde.' }, { status: 429 });
+	}
+	const banco = db();
+	const link = await linkPorToken(banco, params.token);
+	if (!link) return json(LINK_INVALIDO, { status: 404 });
+
+	const [equipe] = await banco
+		.select({ nome: team.name })
+		.from(team)
+		.where(eq(team.id, link.teamId))
+		.limit(1);
+
+	return json({ valido: true, equipe: equipe?.nome ?? 'Eagles', expiraEm: link.expiraEm });
+};
+
+export const POST = async ({ params, request, getClientAddress }) => {
+	if (!checkRateLimit(`ficha:ip:${getClientAddress()}`, RULES.fichaPorIp).allowed) {
+		return json(
+			{ erro: 'Muitos envios deste aparelho ou rede. Tente de novo em uma hora.' },
+			{ status: 429 }
+		);
+	}
+
+	const banco = db();
+	const link = await linkPorToken(banco, params.token);
+	if (!link) return json(LINK_INVALIDO, { status: 404 });
+
+	const parsed = fichaSchema.safeParse(await request.json().catch(() => null));
+	if (!parsed.success) {
+		const issue = parsed.error.issues[0];
+		return json(
+			{ erro: issue?.message ?? 'Confira os dados.', campo: issue?.path[0] ?? null },
+			{ status: 400 }
+		);
+	}
+
+	// Robô preencheu o campo escondido: responde como se desse certo e não grava.
+	if (parsed.data.site) return json({ ok: true, menor: false }, { status: 201 });
+
+	const ficha = normalizarFicha(parsed.data);
+	if ('erro' in ficha) return json(ficha, { status: 400 });
+
+	const [{ total } = { total: 0 }] = await banco
+		.select({ total: count() })
+		.from(cadastroRecebido)
+		.where(and(eq(cadastroRecebido.teamId, link.teamId), eq(cadastroRecebido.status, 'pendente')));
+	if (Number(total) >= MAX_PENDENTES) {
+		return json(
+			{ erro: 'O cadastro está temporariamente cheio. Avise quem enviou o link.' },
+			{ status: 429 }
+		);
+	}
+
+	// Bairro e cidade pelo CEP. Falhar aqui não impede o envio.
+	if (ficha.respostas.cep) {
+		const regiao = await consultarCep(ficha.respostas.cep);
+		if (regiao === null) {
+			return json(
+				{ erro: 'Não encontramos esse CEP. Confira os números.', campo: 'cep' },
+				{ status: 400 }
+			);
+		}
+		if (regiao) Object.assign(ficha.respostas, regiao);
+	}
+
+	await banco.insert(cadastroRecebido).values({
+		teamId: link.teamId,
+		linkId: link.id,
+		nome: ficha.nome,
+		nascimento: ficha.nascimento,
+		menor: ficha.menor,
+		email: ficha.email,
+		telefone: ficha.telefone,
+		respostas: ficha.respostas,
+		aceiteEm: ficha.aceite ? new Date() : null
+	});
+
+	// Um aviso por dia para quem revisa, não um por ficha. O nome não vai no
+	// aviso: a notificação pode aparecer na tela bloqueada do celular.
+	const hoje = new Date().toISOString().slice(0, 10);
+	for (const personId of await revisoresDaEquipe(banco, link.teamId)) {
+		await notificarPessoa(banco, {
+			teamId: link.teamId,
+			personId,
+			kind: 'sistema',
+			title: 'Fichas novas pelo link de cadastro',
+			body: 'Há fichas esperando revisão em Pessoas.',
+			href: '/pessoas/cadastros',
+			dedupeKey: `cadastro-link:${hoje}`
+		});
+	}
+
+	return json({ ok: true, menor: ficha.menor }, { status: 201 });
+};

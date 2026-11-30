@@ -32,6 +32,11 @@ export type AuditAction =
 	| 'person.estagio_alterado'
 	| 'person.atributos_atualizados'
 	| 'person.campos_atualizados'
+	// Cadastro pelo link
+	| 'cadastro.link_criado'
+	| 'cadastro.link_desativado'
+	| 'cadastro.aprovado'
+	| 'cadastro.descartado'
 	// Consentimento LGPD (ADR 0003)
 	| 'consent.concedido'
 	| 'consent.revogado'

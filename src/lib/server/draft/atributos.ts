@@ -121,6 +121,15 @@ export function serializarAtributos(
 		pontosFortes: linha?.strengths ?? null,
 		observacaoDraft: linha?.draftNotes ?? null,
 		avaliadoEm: linha?.evaluatedAt ? linha.evaluatedAt.toISOString() : null,
-		avaliadoPor: avaliadoPorNome
+		avaliadoPor: avaliadoPorNome,
+		autoavaliacao: linha?.selfAssessedAt
+			? {
+					fisico: linha.selfPhysical,
+					biblico: linha.selfBiblical,
+					mental: linha.selfMental,
+					coordenacaoMotora: linha.selfMotor,
+					em: linha.selfAssessedAt.toISOString()
+				}
+			: null
 	};
 }

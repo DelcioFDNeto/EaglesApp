@@ -136,6 +136,43 @@ p,
 	}
 }
 
+/* --- Movimento compartilhado ---------------------------------------------- */
+/*
+ * Entradas curtas, só transform + opacity (rodam no compositor do celular).
+ * O bloco de movimento reduzido acima já as zera para quem pediu.
+ */
+
+/* Algo que acabou de aparecer: um aviso, um resultado de busca, um valor novo. */
+@keyframes surgir {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+.surgir {
+	animation: surgir var(--dur-entrada) var(--ease-saida) both;
+}
+
+/*
+ * Troca de tela (View Transitions, nativo do navegador; ver +layout.svelte).
+ * Telas trocam dezenas de vezes por dia: só um esmaecer curto, quase
+ * imperceptível. Menu lateral e barra inferior ficam parados.
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: var(--dur-rapida);
+	animation-timing-function: var(--ease-saida);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}
+
 /* --- Utilitários mínimos -------------------------------------------------- */
 
 .visualmente-oculto {

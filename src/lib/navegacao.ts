@@ -186,7 +186,9 @@ const ROTAS_SEM_MOLDURA = [
 	'/convite',
 	'/esqueci-senha',
 	'/resetar-senha',
-	'/solicitar-cadastro'
+	'/solicitar-cadastro',
+	// Ficha pelo link da equipe: pública, sem sessão.
+	'/cadastro'
 ];
 
 export function usaMoldura(pathname: string): boolean {

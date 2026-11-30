@@ -82,6 +82,11 @@ export type AtributosPessoa = NotasAtributos & {
 	observacaoDraft: string | null;
 	avaliadoEm: string | null;
 	avaliadoPor: string | null;
+	/**
+	 * Autoavaliação nos 4 eixos (cadastro pelo link). Referência para a
+	 * liderança, NÃO a nota oficial: o Draft usa só as notas acima.
+	 */
+	autoavaliacao: (NotasAtributos & { em: string }) | null;
 };
 
 export type PerfilDraft = {
@@ -106,7 +111,8 @@ export const ATRIBUTOS_VAZIOS: AtributosPessoa = {
 	pontosFortes: null,
 	observacaoDraft: null,
 	avaliadoEm: null,
-	avaliadoPor: null
+	avaliadoPor: null,
+	autoavaliacao: null
 };
 
 export function arredondar1(valor: number): number {

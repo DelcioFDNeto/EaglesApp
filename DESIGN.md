@@ -125,6 +125,31 @@ Conteúdo operacional sempre dentro de `.conteudo` (`margin-inline: auto`, paddi
 - `prefers-reduced-motion: reduce` → desativar animações, **exceto** spinner de carregamento (mantido, sem `!important` que congele).
 - Sem `transition: all`, sem `ease-in`, sem fade-in em todo bloco, sem delays artificiais.
 
+### Tokens de movimento (`tokens.css`)
+
+| Token              | Valor                                | Uso                                                            |
+| ------------------ | ------------------------------------ | -------------------------------------------------------------- |
+| `--transicao`      | `160ms cubic-bezier(0.2, 0, 0.2, 1)` | Cor, borda, hover                                              |
+| `--ease-saida`     | `cubic-bezier(0.23, 1, 0.32, 1)`     | Entrar e sair (o padrão da UI)                                 |
+| `--ease-movimento` | `cubic-bezier(0.77, 0, 0.175, 1)`    | Algo que muda de lugar ou tamanho na tela (barra de progresso) |
+| `--dur-rapida`     | `150ms`                              | Troca de tela                                                  |
+| `--dur-entrada`    | `220ms`                              | `.surgir`: aviso, resultado, valor que acabou de aparecer      |
+| `--dur-etapa`      | `280ms`                              | Etapa de um formulário em passos                               |
+
+### O que anima e o que não anima (filtro da skill `animate`)
+
+| Frequência               | Exemplo                                  | Decisão                                                                 |
+| ------------------------ | ---------------------------------------- | ----------------------------------------------------------------------- |
+| Dezenas de vezes por dia | Trocar de tela                           | Só esmaecer de 150 ms (View Transitions nativo); menu e barra parados   |
+| Dezenas de vezes por dia | Listas de dados (pessoas, eventos)       | **Nada.** Dado que se lê não se mexe por estilo; sem cascata de entrada |
+| Ocasional                | Aviso de sucesso/erro, valor que aparece | `.surgir` (220 ms, 4px + opacidade)                                     |
+| Uma vez por pessoa       | Etapas do cadastro pelo link             | Entra no sentido em que a pessoa anda (24px, 280 ms)                    |
+| Raro                     | Ficha enviada                            | O "visto" se desenha e o cartão chega (onde cabe capricho)              |
+| Manipulação direta       | Arrastar a nota de 0 a 10                | **Sem transição:** a barra segue o dedo na hora                         |
+
+- Barras de proporção usam `transform: scaleX()`, nunca `width` (não recalcula o layout).
+- Nenhuma biblioteca de animação: CSS e a API nativa do navegador.
+
 ## 7. Regras de uso (anti "cara de IA")
 
 1. **Não há cards aninhados.** Uma superfície por nível. Não colocar `.cartao` dentro de `.pilha` dentro de `.conteudo` quando um único nível basta.

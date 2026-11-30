@@ -117,6 +117,21 @@
 
 	onMount(carregar);
 
+	// Cadastro pelo link: quantas fichas esperam revisão (atalho no topo).
+	let fichasPendentes = $state<number | null>(null);
+	let temLink = $state(false);
+	async function carregarLink() {
+		try {
+			const res = await api.get('/api/cadastro/link');
+			if (!res.ok) return;
+			const d = await res.json();
+			fichasPendentes = d.pendentes;
+			temLink = Boolean(d.link);
+		} catch {
+			// Sem o atalho; o resto da tela segue.
+		}
+	}
+
 	async function carregar() {
 		carregando = true;
 		erro = undefined;
@@ -134,6 +149,7 @@
 			estagios = data.estagios ?? [];
 			if (!estagiosParaCadastro.includes(estagio)) estagio = 'visitante';
 			if (!grupoId && grupos.length === 1) grupoId = grupos[0]!.id;
+			if (podeCadastrar) carregarLink();
 		} catch {
 			erro = SEM_CONEXAO;
 		} finally {
@@ -242,6 +258,23 @@
 				link.
 			</p>
 		</header>
+
+		{#if fichasPendentes !== null}
+			<a href="/pessoas/cadastros" class="atalho-link surgir">
+				<span class="atalho-texto">
+					<strong>Cadastro pelo link</strong>
+					<span>
+						{fichasPendentes > 0
+							? `${fichasPendentes} ${fichasPendentes === 1 ? 'ficha' : 'fichas'} para revisar`
+							: temLink
+								? 'Link ativo · nenhuma ficha esperando'
+								: 'Crie um link para cada pessoa preencher a própria ficha'}
+					</span>
+				</span>
+				{#if fichasPendentes > 0}<span class="contador">{fichasPendentes}</span>{/if}
+				<span class="seta" aria-hidden="true">›</span>
+			</a>
+		{/if}
 
 		{#if erro}
 			<Aviso tom="erro">{erro}</Aviso>
@@ -476,6 +509,57 @@
 		font-size: var(--texto-sm);
 		margin: 0;
 		text-wrap: pretty;
+	}
+
+	.atalho-link {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-3);
+		padding: var(--esp-3) var(--esp-4);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-lg);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		text-decoration: none;
+		transition:
+			border-color var(--transicao),
+			background-color var(--transicao);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.atalho-link:hover {
+			border-color: var(--cor-marca);
+		}
+	}
+
+	.atalho-texto {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.atalho-texto span {
+		font-size: var(--texto-sm);
+		color: var(--cor-texto-2);
+	}
+
+	.atalho-link .contador {
+		min-width: 26px;
+		height: 26px;
+		padding: 0 8px;
+		display: inline-grid;
+		place-items: center;
+		border-radius: var(--raio-cheio);
+		background: var(--cor-marca);
+		color: var(--cor-sobre-marca);
+		font-size: var(--texto-xs);
+		font-weight: 800;
+	}
+
+	.atalho-link .seta {
+		color: var(--cor-texto-3);
+		font-size: var(--texto-lg);
 	}
 
 	h2 {

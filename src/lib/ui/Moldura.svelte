@@ -322,6 +322,8 @@
 	}
 
 	.barra-inferior {
+		/* Fica parada na troca de tela: só o conteúdo esmaece. */
+		view-transition-name: barra-inferior;
 		position: fixed;
 		inset: auto 0 0 0;
 		z-index: 20;
@@ -394,6 +396,7 @@
 		}
 
 		.lateral {
+			view-transition-name: menu-lateral;
 			position: sticky;
 			top: 0;
 			height: 100dvh;

@@ -17,6 +17,7 @@ import {
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
+import { criarPessoa } from '$server/pessoas/criar';
 import { contatoEmUso, contatoSchema, MENSAGEM_CONTATO_EM_USO } from '$server/pessoas/contato';
 import { ehLider, ehMaster, naoEhMaster } from '$server/lideranca/regras';
 import {
@@ -251,67 +252,19 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 		);
 	}
 
-	const [papelDestino] = await banco
-		.select({ id: role.id })
-		.from(role)
-		.where(and(eq(role.teamId, actor.teamId), eq(role.key, papel)))
-		.limit(1);
-	if (!papelDestino) {
-		return json({ erro: 'Papel não configurado na equipe.' }, { status: 500 });
-	}
-
-	const criada = await banco.transaction(async (tx) => {
-		const [p] = await tx
-			.insert(person)
-			.values({ teamId: actor.teamId, fullName: nome })
-			.returning({ id: person.id });
-		if (!p) throw new Error('não foi possível criar a pessoa');
-
-		await tx.insert(personProfile).values({
-			personId: p.id,
-			phone: telefone,
-			whatsapp: telefone,
+	const criada = await banco.transaction((tx) =>
+		criarPessoa(tx, {
+			teamId: actor.teamId,
+			porPersonId: actor.personId,
+			nome,
 			email,
-			groupId: grupoId ?? null,
-			status: estagio,
-			...(papel === 'membro' && { joinedAt: new Date() })
-		});
-
-		// Primeiro registro da jornada: o primeiro contato (seção 10).
-		await tx.insert(personStatusHistory).values({
-			personId: p.id,
-			fromStatus: null,
-			toStatus: estagio,
-			reason: 'Cadastro',
-			changedByPersonId: actor.personId,
-			groupId: grupoId ?? null
-		});
-
-		// A conta nasce sem senha, só com o contato de login: o convite define
-		// a senha depois. Sem contato, a conta é criada no convite.
-		if (email || telefone) {
-			await tx.insert(userAccount).values({ personId: p.id, email, phone: telefone });
-		}
-
-		await tx
-			.insert(personRole)
-			.values({ personId: p.id, roleId: papelDestino.id, scopeType: 'self', scopeId: null });
-
-		if (grupoId) {
-			await tx.insert(groupMember).values({ groupId: grupoId, personId: p.id, roleKey: 'membro' });
-			await tx.insert(groupMemberHistory).values({
-				teamId: actor.teamId,
-				personId: p.id,
-				fromGroupId: null,
-				toGroupId: grupoId,
-				reason: 'Cadastro',
-				origin: 'cadastro',
-				changedByPersonId: actor.personId
-			});
-		}
-
-		return p;
-	});
+			telefone,
+			grupoId: grupoId ?? null,
+			estagio,
+			papelBase: papel,
+			motivo: 'Cadastro'
+		})
+	);
 
 	await audit(banco, {
 		teamId: actor.teamId,
