@@ -53,6 +53,7 @@ import * as arquivoIdRoute from '../../src/routes/api/arquivos/[id]/+server';
 import * as anunciosRoute from '../../src/routes/api/comunicacao/anuncios/+server';
 import * as inicioRoute from '../../src/routes/api/inicio/+server';
 import * as frequenciaPessoaRoute from '../../src/routes/api/frequencia/pessoa/[id]/+server';
+import * as draftPerfisRoute from '../../src/routes/api/draft/perfis/+server';
 
 const hashDeTeste = hashPassword('senha12345');
 
@@ -268,6 +269,24 @@ describe('Onda 3 — cadastro configurável, consentimento LGPD e comunidade', (
 				chamar(tk.conselheiro!, { estagio: d.estagio.key }, { id: id.visitante! })
 			);
 			expect(negado.status).toBe(403);
+		});
+
+		it('quem está num estágio novo de membro conta como membro no Draft, com o rótulo certo', async () => {
+			const pessoa = await criar('Formando Rui', 'visitante', { grupo: pgA, conta: false });
+			const mover = await moverRoute.POST(
+				chamar(tk.lider!, { estagio: 'membro_em_formacao' }, { id: pessoa })
+			);
+			expect(mover.status).toBe(200);
+
+			const d = await (await draftPerfisRoute.GET(chamar(tk.lider!))).json();
+			const perfil = d.perfis.find((p: any) => p.id === pessoa);
+			expect(perfil).toMatchObject({
+				estagio: 'membro_em_formacao',
+				estagioRotulo: 'Membro em formação',
+				ehMembro: true
+			});
+			const visitante = d.perfis.find((p: any) => p.id === id.visitante);
+			expect(visitante.ehMembro).toBe(false);
 		});
 
 		it('estágio de sistema não muda papel base nem é arquivado; só rótulo, cor e ordem', async () => {

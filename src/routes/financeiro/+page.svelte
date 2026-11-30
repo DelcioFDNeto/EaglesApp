@@ -386,26 +386,6 @@
 		}
 	}
 
-	async function decidirAprovacao(id: string, decisao: 'aprovar' | 'rejeitar') {
-		erro = undefined;
-		mensagem = undefined;
-		try {
-			const res = await api.post(`/api/financeiro/movimentacoes/${id}/aprovar`, {
-				decisao,
-				motivo: decisao === 'rejeitar' ? 'Rejeitada na revisão' : undefined
-			});
-			const d = await res.json().catch(() => ({}));
-			if (res.ok) {
-				mensagem = d.mensagem ?? 'Decisão registrada.';
-				await carregarMovimentacoes();
-			} else {
-				erro = d.erro ?? 'Não foi possível atualizar a aprovação.';
-			}
-		} catch {
-			erro = 'Erro ao aprovar/rejeitar despesa.';
-		}
-	}
-
 	async function criarCategoria() {
 		if (!novaCatNome.trim() || !novaCatSlug.trim()) return;
 		salvandoCat = true;
@@ -751,16 +731,8 @@
 								</strong>
 							</div>
 
-							{#if (permissoes.podeAprovar && m.status === 'pendente_aprovacao') || (permissoes.podeEstornar && m.status === 'confirmada' && !m.reversesTransactionId && !m.jaEstornada)}
+							{#if permissoes.podeEstornar && m.status === 'confirmada' && !m.reversesTransactionId && !m.jaEstornada}
 								<div class="acoes-item">
-									{#if permissoes.podeAprovar && m.status === 'pendente_aprovacao'}
-										<Botao variante="texto" onclick={() => decidirAprovacao(m.id, 'aprovar')}>
-											Aprovar despesa
-										</Botao>
-										<Botao variante="destrutivo" onclick={() => decidirAprovacao(m.id, 'rejeitar')}>
-											Rejeitar
-										</Botao>
-									{/if}
 									{#if permissoes.podeEstornar && m.status === 'confirmada' && !m.reversesTransactionId && !m.jaEstornada}
 										<Botao
 											variante="destrutivo"

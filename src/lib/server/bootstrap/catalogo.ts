@@ -3,6 +3,7 @@ import type { Database } from '../db';
 import { eventType, featureFlag, permission, role, rolePermission, team } from '../db/schema';
 import { ALL_PERMISSIONS, PERMISSIONS } from '../policy/permissions';
 import { ROLE_SEEDS } from '../policy/roles';
+import { CATALOGO_FEATURE_FLAGS } from '../admin/flags';
 import { garantirEstagiosPadrao } from '../pessoas/jornada';
 
 /**
@@ -28,13 +29,15 @@ export const TIPO_EVENTO_PG = {
 
 export const TIPOS_EVENTO_PADRAO = [TIPO_EVENTO_PG] as const;
 
-export const FUNCIONALIDADES = [
-	['checkin_qrcode', 'Check-in por QR Code nos encontros'],
-	['aprovacao_despesas', 'Fluxo de aprovação antes de registrar despesa'],
-	['notificacoes_push', 'Lembretes por notificação no celular'],
-	['ia_assistente', 'Assistente de IA para líderes e conselheiros'],
-	['campos_personalizados', 'Campos extras no cadastro de pessoas']
-] as const;
+/**
+ * Funcionalidades opcionais semeadas desligadas. Vêm do MESMO catálogo que a
+ * tela de Administração mostra (`admin/flags.ts`): duas listas divergiam — a
+ * semente criava `notificacoes_push`, que nenhum código lia, enquanto as
+ * notificações dependem de `notificacoes_ativas` (corrigido na migração 0018).
+ */
+export const FUNCIONALIDADES: ReadonlyArray<readonly [string, string]> = CATALOGO_FEATURE_FLAGS.map(
+	(f) => [f.key, f.nome] as const
+);
 
 export type Catalogo = {
 	teamId: string;

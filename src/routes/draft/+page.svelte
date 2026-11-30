@@ -34,6 +34,10 @@
 		id: string;
 		nome: string;
 		estagio: string;
+		/** Rótulo do estágio configurado (Onda 3). */
+		estagioRotulo?: string;
+		/** Estágio dá acesso de membro. */
+		ehMembro?: boolean;
 		grupo: { id: string; nome: string } | null;
 		ehLider: boolean;
 		podeEditar: boolean;
@@ -53,16 +57,8 @@
 	type Aba = 'perfis' | 'montar' | 'salvos';
 	type Ordenacao = 'nome' | 'media' | ChaveAtributo;
 
-	const ROTULO_ESTAGIO: Record<string, string> = {
-		visitante: 'Visitante',
-		recorrente: 'Recorrente',
-		membro: 'Membro Eagles',
-		conselheiro: 'Membro Eagles',
-		lider: 'Membro Eagles'
-	};
-
-	const ehMembroAtivo = (estagio: string) =>
-		estagio === 'membro' || estagio === 'conselheiro' || estagio === 'lider';
+	// Rótulo e "é membro" vêm do servidor: os estágios são configuráveis (Onda 3).
+	const ehMembroAtivo = (p: { ehMembro?: boolean }) => p.ehMembro === true;
 
 	let aba = $state<Aba>('perfis');
 	let carregando = $state(true);
@@ -103,7 +99,7 @@
 
 	const perfilPorId = $derived(new Map(perfis.map((p) => [p.id, p])));
 
-	const temMembrosAtivos = $derived(perfis.some((p) => ehMembroAtivo(p.estagio)));
+	const temMembrosAtivos = $derived(perfis.some((p) => ehMembroAtivo(p)));
 
 	const perfisFiltrados = $derived.by(() => {
 		const termo = busca
@@ -113,7 +109,7 @@
 			.replace(/\p{Diacritic}/gu, '');
 
 		const lista = perfis.filter((p) => {
-			if (filtroEstagio === 'membros' && temMembrosAtivos && !ehMembroAtivo(p.estagio)) {
+			if (filtroEstagio === 'membros' && temMembrosAtivos && !ehMembroAtivo(p)) {
 				return false;
 			}
 			if (filtroGrupo === '__sem__' && p.grupo !== null) return false;
@@ -213,7 +209,7 @@
 
 			// Pré-seleciona membros ativos na aba Montar para poupar toques.
 			if (selecionadosDraft.length === 0) {
-				const ativos = perfis.filter((p) => ehMembroAtivo(p.estagio)).map((p) => p.id);
+				const ativos = perfis.filter((p) => ehMembroAtivo(p)).map((p) => p.id);
 				selecionadosDraft = ativos.length >= 2 ? ativos : perfis.map((p) => p.id);
 			}
 		} catch {
@@ -253,7 +249,7 @@
 	}
 
 	function selecionarMembrosAtivos() {
-		selecionadosDraft = perfis.filter((p) => ehMembroAtivo(p.estagio)).map((p) => p.id);
+		selecionadosDraft = perfis.filter((p) => ehMembroAtivo(p)).map((p) => p.id);
 	}
 
 	function selecionarAvaliados() {
@@ -674,7 +670,7 @@
 											{#if p.ehLider}<span class="chip">Líder</span>{/if}
 										</div>
 										<span class="detalhe">
-											{ROTULO_ESTAGIO[p.estagio] ?? p.estagio} · {p.grupo?.nome ?? 'Sem subgrupo'}
+											{p.estagioRotulo ?? p.estagio} · {p.grupo?.nome ?? 'Sem subgrupo'}
 										</span>
 									</div>
 

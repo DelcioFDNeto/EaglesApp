@@ -24,7 +24,7 @@ Como publicar e operar: [`DEPLOY.md`](DEPLOY.md).
 
 ## Estado atual do projeto
 
-> Conferido na revisão atual (`30/11/2026` — Onda 4): **89** arquivos de rota da API, **29** telas SPA, **18** migrações SQL (`0000`–`0017`), **52** tabelas no schema e **46** suítes de testes automatizados (**30** integração PGlite + **16** unidade, **511** testes).
+> Conferido na revisão atual (`30/11/2026` — Onda 4): **89** arquivos de rota da API, **29** telas SPA, **19** migrações SQL (`0000`–`0018`), **52** tabelas no schema e **47** suítes de testes automatizados (**30** integração PGlite + **17** unidade, **515** testes).
 
 | Módulo                          | Situação                           | Entregas principais                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -70,7 +70,7 @@ cp .env.example .env                                   # já vem pronto para o b
 
 docker compose -f deploy/docker-compose.dev.yml up -d  # PostgreSQL 16 em localhost:5432
 
-npm run db:migrate                                     # aplica as migrações (0000–0017)
+npm run db:migrate                                     # aplica as migrações (0000–0018)
 npm run db:seed                                        # dados de exemplo (pode repetir)
 npm run dev                                            # http://localhost:5173
 ```
@@ -136,7 +136,7 @@ firebase.json            hosting SPA, cache do Service Worker e cabeçalhos de s
 src/
 ├── lib/
 │   ├── server/          código que NUNCA vai para o navegador
-│   │   ├── db/          schema (52 tabelas), migrações (0000–0017), conexão
+│   │   ├── db/          schema (52 tabelas), migrações (0000–0018), conexão
 │   │   ├── auth/        senha, sessão, JWT, convite, bloqueio, rate limit, e-mail
 │   │   ├── policy/      autorização — o ponto único de decisão
 │   │   ├── lideranca/   Master, os 2 líderes e seus mandatos
@@ -170,7 +170,7 @@ src/
 │   └── …                29 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API, backup diário, primeiro-master.ts, compose dev
-tests/                   46 arquivos de teste (30 integração PGlite + 16 unidade)
+tests/                   47 arquivos de teste (30 integração PGlite + 17 unidade)
 docs/                    arquitetura, ciclos de entrega e ADRs
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```

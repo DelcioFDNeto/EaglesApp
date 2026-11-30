@@ -630,7 +630,12 @@ export function detectarSinaisDeAtencao(params: {
 				mensagem: `${s.rotulo} já participou ${p.presencasUltimos60Dias} vezes nos últimos 60 dias — vale conversar sobre convidá-lo para o grupo.`
 			});
 		} else if (
-			(p.status === 'membro' || p.status === 'recorrente') &&
+			// Já passou da porta de entrada (recorrente, membro ou um estágio criado
+			// pela liderança, Onda 3). Conselheiro/líder legados ficam de fora: são
+			// quem acompanha, não quem é acompanhado.
+			p.status !== 'visitante' &&
+			p.status !== 'conselheiro' &&
+			p.status !== 'lider' &&
 			p.presencasUltimos60Dias === 0
 		) {
 			sinais.push({

@@ -15,6 +15,7 @@ import { can, groupsWhere } from '$server/policy/policy';
 import { ehLider, ehMaster, naoEhMaster } from '$server/lideranca/regras';
 import { PAPEL_LIDER, PAPEL_MASTER } from '$server/policy/roles';
 import { serializarAtributos } from '$server/draft/atributos';
+import { mapaDeEstagios, rotuloEstagio } from '$server/pessoas/jornada';
 
 /**
  * Perfis de atributos para visualização entre membros e montagem de Draft.
@@ -88,6 +89,8 @@ export const GET = async ({ request, locals }) => {
 	);
 
 	const atorEhTopo = ehLider(actor) || ehMaster(actor);
+	// Estágios configuráveis (Onda 3): rótulo e acesso vêm da equipe.
+	const estagios = await mapaDeEstagios(banco, actor.teamId);
 
 	return json({
 		podeAvaliar: can(actor, 'person.update') || groupsWhere(actor, 'person.update').length > 0,
@@ -103,6 +106,12 @@ export const GET = async ({ request, locals }) => {
 				id: l.id,
 				nome: l.nome,
 				estagio: l.status ?? 'visitante',
+				estagioRotulo: rotuloEstagio(estagios, l.status ?? 'visitante'),
+				/** Membro ativo: estágio que dá acesso de membro (ou valor legado). */
+				ehMembro:
+					estagios.get(l.status ?? 'visitante')?.baseRole === 'membro' ||
+					l.status === 'conselheiro' ||
+					l.status === 'lider',
 				grupo: l.groupId && l.grupoNome ? { id: l.groupId, nome: l.grupoNome } : null,
 				ehLider: alvoEhLider,
 				podeEditar,

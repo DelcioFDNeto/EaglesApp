@@ -19,6 +19,7 @@ import {
 	podeDecidirEtapa
 } from '../../src/lib/server/financeiro/aprovacao';
 import { Pseudonimos, classificarPergunta } from '../../src/lib/server/ia/perguntas';
+import { detectarSinaisDeAtencao } from '../../src/lib/server/ia/motor';
 import { configProvedor, perguntarAoLlm, type ClienteLlm } from '../../src/lib/server/ia/provedor';
 import type { Actor } from '../../src/lib/server/policy/policy';
 import type { Permission } from '../../src/lib/server/policy/permissions';
@@ -212,5 +213,31 @@ describe('provedor externo (Claude)', () => {
 		expect(
 			await perguntarAoLlm('x', {}, { config, cliente: clienteFalso(new Error('rede')) })
 		).toEqual({ ok: false, motivo: 'indisponivel' });
+	});
+});
+
+describe('sinais de atenção com estágios configuráveis (Onda 3)', () => {
+	it('estágio criado pela liderança conta como afastamento; quem acompanha, não', () => {
+		const pessoa = (id: string, status: string, presencas: number) => ({
+			id,
+			nome: `Pessoa ${id}`,
+			birthDate: '1990-01-01',
+			status,
+			presencasUltimos60Dias: presencas
+		});
+		const { sinais } = detectarSinaisDeAtencao({
+			pessoas: [
+				pessoa('a', 'participou_do_outside', 0),
+				pessoa('b', 'conselheiro', 0),
+				pessoa('c', 'visitante', 0),
+				pessoa('d', 'visitante', 3),
+				pessoa('e', 'membro', 0)
+			]
+		});
+		expect(sinais.map((s) => [s.personId, s.tipo])).toEqual([
+			['a', 'afastamento'],
+			['d', 'visitante_pronto'],
+			['e', 'afastamento']
+		]);
 	});
 });

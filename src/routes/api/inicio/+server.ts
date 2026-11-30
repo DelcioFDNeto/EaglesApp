@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { temPapel } from '$server/comunicacao/publico';
+import { listarEstagios } from '$server/pessoas/jornada';
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne } from 'drizzle-orm';
 import { db } from '$server/db';
 import {
@@ -378,7 +379,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 									isNull(person.deletedAt),
 									naoEhMaster(person.id),
 									gte(person.createdAt, de30),
-									inArray(personProfile.status, ['visitante', 'recorrente'])
+									inArray(personProfile.status, await estagiosDeVisitante(banco, actor.teamId))
 								)
 							);
 						return Number(row?.total ?? 0);
@@ -651,4 +652,13 @@ async function primeirosPassos(banco: Database, actor: Actor) {
 	]);
 
 	return { subgrupo, pg: subgrupo, tipoEvento, pessoas, evento };
+}
+
+/** Estágios ainda com acesso de visitante (visitante, recorrente e os criados assim, Onda 3). */
+async function estagiosDeVisitante(
+	banco: ReturnType<typeof db>,
+	teamId: string
+): Promise<string[]> {
+	const estagios = await listarEstagios(banco, teamId);
+	return estagios.filter((e) => e.baseRole === 'visitante').map((e) => e.key);
 }

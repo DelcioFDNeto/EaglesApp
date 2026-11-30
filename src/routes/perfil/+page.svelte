@@ -46,9 +46,6 @@
 	let formRelacionamento = $state('');
 	let formIrmaos = $state('');
 	let formVinculosFamiliares = $state('');
-	let formStatus = $state<'visitante' | 'recorrente' | 'membro' | 'conselheiro' | 'lider'>(
-		'visitante'
-	);
 	let formObservacoes = $state('');
 	let formAltura = $state('');
 	let formPeso = $state('');
@@ -175,7 +172,6 @@
 			formRelacionamento = dados.perfil?.relacionamento ?? '';
 			formIrmaos = dados.perfil?.irmaos ?? '';
 			formVinculosFamiliares = dados.perfil?.vinculosFamiliares ?? '';
-			formStatus = (dados.perfil?.status as any) ?? 'visitante';
 			formObservacoes = dados.perfil?.observacoes ?? '';
 			formAltura = dados.atributos?.alturaCm != null ? String(dados.atributos.alturaCm) : '';
 			formPeso =
@@ -238,10 +234,6 @@
 			tamanhoCamiseta: formCamiseta || null,
 			pontosFortes: formPontosFortes.trim() || null
 		};
-
-		if (perfil?.podeAlterarStatus) {
-			corpo.status = formStatus;
-		}
 
 		try {
 			const res = await api.put('/api/pessoas/me', corpo);
@@ -388,19 +380,6 @@
 						rotulo="Vínculos familiares"
 						bind:valor={formVinculosFamiliares}
 					/>
-
-					{#if perfil.podeAlterarStatus}
-						<div class="campo-select">
-							<label for="status">Status na comunidade</label>
-							<select id="status" bind:value={formStatus}>
-								<option value="visitante">Visitante</option>
-								<option value="recorrente">Participante recorrente</option>
-								<option value="membro">Membro</option>
-								<option value="conselheiro">Conselheiro</option>
-								<option value="lider">Líder</option>
-							</select>
-						</div>
-					{/if}
 
 					<Campo id="observacoes" rotulo="Observações" bind:valor={formObservacoes} />
 
