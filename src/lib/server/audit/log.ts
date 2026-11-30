@@ -40,6 +40,14 @@ export type AuditAction =
 	| 'custom_field.atualizado'
 	| 'journey_stage.criado'
 	| 'journey_stage.atualizado'
+	// Tarefas (Onda 4)
+	| 'tarefa.criada'
+	| 'tarefa.atualizada'
+	// Financeiro — aprovação em etapas (Onda 4)
+	| 'finance.etapa_decidida'
+	| 'finance.transaction_approved'
+	| 'finance.transaction_rejected'
+	| 'finance.aprovacao_configurada'
 	// Draft
 	| 'draft.salvo'
 	| 'draft.removido'

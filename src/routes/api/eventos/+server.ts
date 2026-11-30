@@ -2,11 +2,12 @@ import { json } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
-import { event, eventType, group } from '$server/db/schema';
+import { event, eventSeries, eventType, group } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { opcoesRsvpSchema, validarPeriodo, validarReferencias } from '$server/eventos/regras';
+import { FREQUENCIAS, MAX_DIAS_SERIE, dataLocal, estenderSerie } from '$server/eventos/recorrencia';
 
 const criarEventoSchema = z.object({
 	eventTypeId: z.string().uuid(),
@@ -18,7 +19,22 @@ const criarEventoSchema = z.object({
 	responsiblePersonId: z.string().uuid().optional(),
 	groupId: z.string().uuid().optional(),
 	rsvpEnabled: z.boolean().default(true),
-	rsvpOptions: opcoesRsvpSchema.optional()
+	rsvpOptions: opcoesRsvpSchema.optional(),
+	/**
+	 * Repetição (Onda 4). Sem `ate`, a série não tem fim: as ocorrências são
+	 * criadas numa janela de 90 dias e a manutenção vai estendendo.
+	 */
+	recorrencia: z
+		.object({
+			frequencia: z.enum(FREQUENCIAS),
+			ate: z
+				.string()
+				.regex(/^\d{4}-\d{2}-\d{2}$/, 'Data final no formato AAAA-MM-DD.')
+				.nullable()
+				.optional()
+		})
+		.optional()
+		.nullable()
 });
 
 /**
@@ -61,6 +77,7 @@ export const GET = async ({ request, url, locals }) => {
 			eventTypeId: event.eventTypeId,
 			groupId: event.groupId,
 			responsiblePersonId: event.responsiblePersonId,
+			seriesId: event.seriesId,
 			createdAt: event.createdAt
 		})
 		.from(event)
@@ -109,6 +126,7 @@ export const GET = async ({ request, url, locals }) => {
 			groupId: e.groupId,
 			groupName: e.groupId ? (gruposMap.get(e.groupId) ?? null) : null,
 			responsiblePersonId: e.responsiblePersonId,
+			seriesId: e.seriesId,
 			createdAt: e.createdAt
 		}))
 	});
@@ -163,6 +181,33 @@ export const POST = async ({ request, locals }) => {
 		return json({ erro: erroRegra.erro }, { status: erroRegra.status });
 	}
 
+	const recorrencia = resultado.data.recorrencia ?? null;
+	if (recorrencia?.ate) {
+		const primeiroDia = dataLocal(inicio);
+		const limite = dataLocal(new Date(inicio.getTime() + MAX_DIAS_SERIE * 86_400_000));
+		if (recorrencia.ate < primeiroDia) {
+			return json(
+				{ erro: 'A data final da repetição deve ser depois do primeiro encontro.' },
+				{ status: 400 }
+			);
+		}
+		if (recorrencia.ate > limite) {
+			return json({ erro: 'Uma série pode durar no máximo 2 anos.' }, { status: 400 });
+		}
+	}
+
+	const [serie] = recorrencia
+		? await banco
+				.insert(eventSeries)
+				.values({
+					teamId: actor.teamId,
+					frequency: recorrencia.frequencia,
+					untilDate: recorrencia.ate ?? null,
+					createdByPersonId: actor.personId
+				})
+				.returning({ id: eventSeries.id })
+		: [];
+
 	const [novoEvento] = await banco
 		.insert(event)
 		.values({
@@ -176,13 +221,17 @@ export const POST = async ({ request, locals }) => {
 			responsiblePersonId: resultado.data.responsiblePersonId ?? actor.personId,
 			groupId: groupId ?? null,
 			rsvpEnabled: resultado.data.rsvpEnabled,
-			...(resultado.data.rsvpOptions ? { rsvpOptions: resultado.data.rsvpOptions } : {})
+			...(resultado.data.rsvpOptions ? { rsvpOptions: resultado.data.rsvpOptions } : {}),
+			...(serie ? { seriesId: serie.id, seriesIndex: 0 } : {})
 		})
 		.returning();
 
 	if (!novoEvento) {
 		return json({ erro: 'Não foi possível criar o evento.' }, { status: 500 });
 	}
+
+	// As demais ocorrências nascem copiando a primeira.
+	const ocorrencias = serie ? 1 + (await estenderSerie(banco, serie.id)) : 1;
 
 	await audit(banco, {
 		teamId: actor.teamId,
@@ -194,7 +243,11 @@ export const POST = async ({ request, locals }) => {
 			title: novoEvento.title,
 			startsAt: novoEvento.startsAt,
 			groupId: novoEvento.groupId,
-			eventTypeId: novoEvento.eventTypeId
+			eventTypeId: novoEvento.eventTypeId,
+			...(serie && {
+				serie: { id: serie.id, frequencia: recorrencia!.frequencia, ate: recorrencia!.ate ?? null },
+				ocorrencias
+			})
 		}
 	});
 
@@ -210,8 +263,13 @@ export const POST = async ({ request, locals }) => {
 				status: novoEvento.status,
 				rsvpEnabled: novoEvento.rsvpEnabled,
 				rsvpOptions: novoEvento.rsvpOptions,
+				seriesId: novoEvento.seriesId,
 				createdAt: novoEvento.createdAt
-			}
+			},
+			serie: serie ? { id: serie.id, ocorrencias } : null,
+			mensagem: serie
+				? `Encontro criado com ${ocorrencias} ocorrência(s) na agenda.`
+				: 'Encontro criado.'
 		},
 		{ status: 201 }
 	);

@@ -97,6 +97,7 @@ Cole o conteúdo de [`deploy/.env.example`](deploy/.env.example) e preencha:
 | `WHATSAPP_CONSELHEIRO`                                     | só dígitos, ex. `5591999999999` (vazio = sem link)                   |
 | `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)      |
 | `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                     |
+| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude (Onda 4)  |
 
 Sem `JWT_SECRET`, `POSTGRES_PASSWORD`, `FRONTEND_URL`, `PUBLIC_API_URL` ou
 `BACKUP_SENHA`, o compose se recusa a subir e diz qual falta.

@@ -2,9 +2,20 @@ import { json } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
-import { auditLog, financeTransaction } from '$server/db/schema';
+import { financeApproval, financeTransaction } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
+import { audit } from '$server/audit/log';
+import { formatarCentavos } from '$server/financeiro/calculos';
+import { notificarPessoa } from '$server/notificacoes/motor';
+import {
+	ROTULO_NIVEL,
+	ehParteDaDespesa,
+	etapaAtual,
+	etapasCobertas,
+	lerPlano,
+	podeDecidirEtapa
+} from '$server/financeiro/aprovacao';
 
 const aprovarSchema = z.object({
 	decisao: z.enum(['aprovar', 'rejeitar']),
@@ -12,9 +23,13 @@ const aprovarSchema = z.object({
 });
 
 /**
- * Aprova ou rejeita uma despesa pendente quando o fluxo de aprovação está ligado (RN-23).
+ * Decide a etapa atual de uma despesa pendente (RN-23, Onda 4).
+ *
+ * Aprovar a última etapa confirma a despesa no saldo; rejeitar em qualquer
+ * etapa encerra o pedido. As etapas intermediárias ficam só em
+ * `finance_approval` — o livro-caixa imutável muda uma vez, no fim.
  */
-export const POST = async ({ request, params, locals }) => {
+export const POST = async ({ request, params, locals, getClientAddress }) => {
 	const banco = db();
 	const auth = await autenticarAtor(request, banco, locals?.actor);
 	if (!auth) {
@@ -27,14 +42,7 @@ export const POST = async ({ request, params, locals }) => {
 		return json({ erro: 'Identificador inválido.' }, { status: 400 });
 	}
 
-	let corpo: unknown;
-	try {
-		corpo = await request.json();
-	} catch {
-		return json({ erro: 'Corpo da requisição inválido.' }, { status: 400 });
-	}
-
-	const resultado = aprovarSchema.safeParse(corpo);
+	const resultado = aprovarSchema.safeParse(await request.json().catch(() => null));
 	if (!resultado.success) {
 		return json(
 			{ erro: 'Dados inválidos.', detalhes: resultado.error.flatten().fieldErrors },
@@ -52,7 +60,10 @@ export const POST = async ({ request, params, locals }) => {
 		return json({ erro: 'Movimentação não encontrada.' }, { status: 404 });
 	}
 
-	if (!can(actor, 'finance.approve', { groupId: atual.groupId })) {
+	const revisaOuAprova =
+		can(actor, 'finance.approve', { groupId: atual.groupId }) ||
+		can(actor, 'finance.review', { groupId: atual.groupId });
+	if (!revisaOuAprova) {
 		return json({ erro: 'Você não tem permissão para aprovar despesas.' }, { status: 403 });
 	}
 
@@ -60,39 +71,110 @@ export const POST = async ({ request, params, locals }) => {
 		return json({ erro: 'Esta movimentação não está aguardando aprovação.' }, { status: 400 });
 	}
 
+	if (ehParteDaDespesa(actor, atual)) {
+		return json(
+			{ erro: 'Quem lançou ou vai receber o valor não decide sobre a própria despesa.' },
+			{ status: 403 }
+		);
+	}
+
+	const plano = lerPlano(atual.approvalLevels);
+	const decisoes = await banco
+		.select()
+		.from(financeApproval)
+		.where(eq(financeApproval.transactionId, atual.id));
+	const etapa = etapaAtual(plano, decisoes);
+	if (!etapa) {
+		return json({ erro: 'Todas as etapas já foram decididas.' }, { status: 409 });
+	}
+	if (!podeDecidirEtapa(actor, etapa, atual.groupId)) {
+		return json(
+			{ erro: `Esta despesa aguarda: ${ROTULO_NIVEL[etapa]}. Você não decide esta etapa.` },
+			{ status: 403 }
+		);
+	}
+
 	const { decisao, motivo } = resultado.data;
 	if (decisao === 'rejeitar' && (!motivo || motivo.length < 3)) {
 		return json({ erro: 'Informe o motivo da rejeição.' }, { status: 400 });
 	}
 
-	const novoStatus = decisao === 'aprovar' ? 'confirmada' : 'rejeitada';
+	const cobertas =
+		decisao === 'aprovar' ? etapasCobertas(actor, plano, etapa, atual.groupId) : [etapa];
+	const finaliza = decisao === 'rejeitar' || cobertas.at(-1) === plano.at(-1);
+	const novoStatus = decisao === 'rejeitar' ? 'rejeitada' : finaliza ? 'confirmada' : atual.status;
 	const agora = new Date();
 
-	const [atualizada] = await banco
-		.update(financeTransaction)
-		.set({
-			status: novoStatus,
-			approvedByPersonId: actor.personId,
-			approvedAt: agora,
-			rejectionReason: decisao === 'rejeitar' ? (motivo ?? null) : null
-		})
-		.where(eq(financeTransaction.id, id))
-		.returning();
-
-	await banco.insert(auditLog).values({
-		teamId: actor.teamId,
-		actorPersonId: actor.personId,
-		action: decisao === 'aprovar' ? 'finance.transaction_approved' : 'finance.transaction_rejected',
-		entity: 'finance_transaction',
-		entityId: id,
-		before: { status: atual.status },
-		after: { status: novoStatus, motivo: motivo ?? null }
+	const atualizada = await banco.transaction(async (tx) => {
+		await tx.insert(financeApproval).values(
+			cobertas.map((nivel) => ({
+				teamId: actor.teamId,
+				transactionId: atual.id,
+				level: nivel,
+				decision: decisao === 'aprovar' ? 'aprovado' : 'rejeitado',
+				decidedByPersonId: actor.personId,
+				reason: motivo ?? null,
+				decidedAt: agora
+			}))
+		);
+		if (!finaliza) return atual;
+		const [salva] = await tx
+			.update(financeTransaction)
+			.set({
+				status: novoStatus,
+				approvedByPersonId: actor.personId,
+				approvedAt: agora,
+				rejectionReason: decisao === 'rejeitar' ? (motivo ?? null) : null
+			})
+			.where(eq(financeTransaction.id, atual.id))
+			.returning();
+		return salva!;
 	});
 
+	await audit(banco, {
+		teamId: actor.teamId,
+		actorPersonId: actor.personId,
+		// Decisão final mantém os nomes de antes da Onda 4; etapas intermediárias têm o seu.
+		action: !finaliza
+			? 'finance.etapa_decidida'
+			: decisao === 'aprovar'
+				? 'finance.transaction_approved'
+				: 'finance.transaction_rejected',
+		entity: 'finance_transaction',
+		entityId: atual.id,
+		before: { status: atual.status, etapa },
+		after: { decisao, etapas: cobertas, status: novoStatus, motivo: motivo ?? null }
+	});
+
+	// Quem pediu/lançou fica sabendo da decisão final.
+	const interessado = atual.personId ?? atual.responsiblePersonId;
+	if (finaliza && interessado !== actor.personId) {
+		await notificarPessoa(banco, {
+			teamId: actor.teamId,
+			personId: interessado,
+			kind: 'financeiro',
+			title: decisao === 'aprovar' ? 'Despesa aprovada' : 'Despesa não aprovada',
+			body: `${atual.description} — ${formatarCentavos(atual.amountCents)}${
+				decisao === 'rejeitar' && motivo ? `. Motivo: ${motivo}` : ''
+			}`,
+			href: '/financeiro',
+			dedupeKey: `financeiro:decisao:${atual.id}`
+		});
+	}
+
+	const proxima = finaliza
+		? null
+		: (plano.find((n) => !decisoes.some((d) => d.level === n) && !cobertas.includes(n)) ?? null);
 	return json({
 		ok: true,
 		movimentacao: atualizada,
+		etapasDecididas: cobertas,
+		proximaEtapa: proxima,
 		mensagem:
-			decisao === 'aprovar' ? 'Despesa aprovada e confirmada no saldo.' : 'Despesa rejeitada.'
+			decisao === 'rejeitar'
+				? 'Despesa rejeitada.'
+				: finaliza
+					? 'Despesa aprovada e confirmada no saldo.'
+					: `Etapa aprovada. Agora aguarda: ${ROTULO_NIVEL[proxima!]}.`
 	});
 };

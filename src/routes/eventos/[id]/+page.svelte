@@ -50,6 +50,32 @@
 	let presencas: any[] = $state([]);
 	/** Chamada: integrantes do PG e quem respondeu, ainda sem registro. */
 	let paraChamada: any[] = $state([]);
+	// Chamada rápida (Onda 4): busca instantânea, filtro por subgrupo e o resto da equipe.
+	let outrosDaEquipe: any[] = $state([]);
+	let buscaChamada = $state('');
+	let filtroGrupoChamada = $state('');
+	const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+	const confere = (p: { nome: string }) =>
+		!buscaChamada.trim() || semAcento(p.nome).includes(semAcento(buscaChamada.trim()));
+	const gruposNaChamada = $derived(
+		[
+			...new Map(
+				paraChamada.filter((p) => p.grupo).map((p) => [p.grupo.id, p.grupo.nome as string])
+			).entries()
+		].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))
+	);
+	const chamadaFiltrada = $derived(
+		paraChamada.filter(
+			(p) =>
+				confere(p) &&
+				(!filtroGrupoChamada ||
+					(filtroGrupoChamada === '__sem__' ? !p.grupo : p.grupo?.id === filtroGrupoChamada))
+		)
+	);
+	// Fora da lista: só aparece quando a busca tem ao menos 2 letras.
+	const outrosFiltrados = $derived(
+		buscaChamada.trim().length >= 2 ? outrosDaEquipe.filter(confere).slice(0, 20) : []
+	);
 	/** Quem trocou de resposta (RN-12), para quem cuida do PG. */
 	let mudancasDeResposta: any[] = $state([]);
 	let escalas: any[] = $state([]);
@@ -76,6 +102,8 @@
 	let confirmandoCancelamento = $state(false);
 	let motivoCancelamento = $state('');
 	let mudandoStatus = $state(false);
+	// Série recorrente (Onda 4): cancelar só este ou este e os próximos.
+	let escopoCancelamento = $state<'ocorrencia' | 'futuras'>('ocorrencia');
 
 	// Check-in opcional por QR Code (RN-14 / RN-29): só aparece quando a flag está ligada.
 	let checkinQrAtivo = $state(false);
@@ -559,6 +587,7 @@
 			const d = await resPresencas.value.json();
 			presencas = d.presencas ?? [];
 			paraChamada = d.paraChamada ?? [];
+			outrosDaEquipe = d.outrosDaEquipe ?? [];
 			resumoPresenca = d.resumo ?? null;
 		}
 		if (resRelatorio.status === 'fulfilled' && resRelatorio.value?.ok) {
@@ -701,7 +730,8 @@
 		try {
 			const res = await api.patch(`/api/eventos/${evento.id}`, {
 				status,
-				...(status === 'cancelled' && { motivoCancelamento: motivoCancelamento.trim() || null })
+				...(status === 'cancelled' && { motivoCancelamento: motivoCancelamento.trim() || null }),
+				...(evento.serie && { escopo: escopoCancelamento })
 			});
 			const data = await res.json().catch(() => ({}));
 			if (res.ok) {
@@ -844,6 +874,24 @@
 					<p class="meta">Responsável: {evento.responsavelNome}</p>
 				{/if}
 
+				{#if evento.serie}
+					<p class="meta">
+						<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+							<path
+								d="M3 8a5 5 0 0 1 8.5-3.5L13 6M13 3v3h-3M13 8a5 5 0 0 1-8.5 3.5L3 10M3 13v-3h3"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.3"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						</svg>
+						{evento.serie.frequenciaRotulo}{#if evento.serie.encerrada}
+							· série encerrada{:else if evento.serie.ate}
+							· até {formatarData(`${evento.serie.ate}T12:00:00`)}{/if}
+					</p>
+				{/if}
+
 				{#if evento.cancelamento}
 					<Aviso tom="aviso" titulo="Evento cancelado">
 						{#if evento.cancelamento.motivo}{evento.cancelamento.motivo}.{/if}
@@ -886,6 +934,29 @@
 							Ninguém mais poderá responder. As respostas que já existem ficam guardadas, e você
 							pode reativar o evento depois.
 						</p>
+						{#if evento.serie}
+							<fieldset class="escopo-serie">
+								<legend>Este encontro se repete</legend>
+								<label>
+									<input
+										type="radio"
+										name="escopo-cancelamento"
+										value="ocorrencia"
+										bind:group={escopoCancelamento}
+									/>
+									Cancelar só este
+								</label>
+								<label>
+									<input
+										type="radio"
+										name="escopo-cancelamento"
+										value="futuras"
+										bind:group={escopoCancelamento}
+									/>
+									Cancelar este e os próximos ({evento.serie.proximas}) — a série termina aqui
+								</label>
+							</fieldset>
+						{/if}
 						<label for="motivo-cancelamento">Motivo (opcional, aparece para todos)</label>
 						<textarea
 							id="motivo-cancelamento"
@@ -1324,7 +1395,7 @@
 						</div>
 					{/if}
 
-					{#if permissoesEvento.podeRegistrarPresenca && paraChamada.length > 0}
+					{#if permissoesEvento.podeRegistrarPresenca && (paraChamada.length > 0 || outrosDaEquipe.length > 0)}
 						<div class="subbloco">
 							<h3>Chamada</h3>
 							<p class="subitem">
@@ -1336,13 +1407,61 @@
 									quem é membro ativo e não foi marcado conta como falta neste encontro.
 								{/if}
 							</p>
+
+							<div class="busca-chamada">
+								<label for="busca-chamada">Buscar pelo nome</label>
+								<input
+									id="busca-chamada"
+									type="search"
+									bind:value={buscaChamada}
+									placeholder="Digite parte do nome"
+									autocomplete="off"
+									aria-describedby="busca-chamada-ajuda"
+								/>
+								<p id="busca-chamada-ajuda" class="subitem">
+									Também procura na equipe toda: quem veio de outro subgrupo pode ser marcado aqui.
+								</p>
+							</div>
+
+							{#if gruposNaChamada.length > 1}
+								<div class="filtro-grupos" role="group" aria-label="Filtrar por subgrupo">
+									<button
+										type="button"
+										class="filtro"
+										aria-pressed={filtroGrupoChamada === ''}
+										onclick={() => (filtroGrupoChamada = '')}>Todos</button
+									>
+									{#each gruposNaChamada as [gid, gnome] (gid)}
+										<button
+											type="button"
+											class="filtro"
+											aria-pressed={filtroGrupoChamada === gid}
+											onclick={() => (filtroGrupoChamada = gid)}>{gnome}</button
+										>
+									{/each}
+									<button
+										type="button"
+										class="filtro"
+										aria-pressed={filtroGrupoChamada === '__sem__'}
+										onclick={() => (filtroGrupoChamada = '__sem__')}>Sem subgrupo</button
+									>
+								</div>
+							{/if}
+
+							<p class="subitem" aria-live="polite">
+								{chamadaFiltrada.length} de {paraChamada.length} para marcar
+							</p>
+
 							<ul class="lista">
-								{#each paraChamada as p (p.id)}
+								{#each chamadaFiltrada as p (p.id)}
 									<li class="item item-acoes">
 										<div class="item-info">
 											<strong>{p.nome}</strong>
 											<span class="subitem">
-												{p.rsvpOption ? `Respondeu: ${rotuloOpcao(p.rsvpOption)}` : 'Não respondeu'}
+												{p.rsvpOption
+													? `Respondeu: ${rotuloOpcao(p.rsvpOption)}`
+													: 'Não respondeu'}{#if p.grupo}
+													· {p.grupo.nome}{/if}
 											</span>
 										</div>
 										<div class="botoes-presenca">
@@ -1374,6 +1493,48 @@
 									</li>
 								{/each}
 							</ul>
+
+							{#if outrosFiltrados.length > 0}
+								<h4 class="titulo-outros">Na equipe toda</h4>
+								<ul class="lista">
+									{#each outrosFiltrados as p (p.id)}
+										<li class="item item-acoes">
+											<div class="item-info">
+												<strong>{p.nome}</strong>
+												<span class="subitem">{p.grupo ? p.grupo.nome : 'Sem subgrupo'}</span>
+											</div>
+											<div class="botoes-presenca">
+												<Botao
+													variante="primario"
+													carregando={salvandoPresencaId === p.id}
+													onclick={() => registrarPresenca(p.id, 'present')}
+													aria-label={`${p.nome} veio`}
+												>
+													Veio
+												</Botao>
+												<Botao
+													variante="secundario"
+													desabilitado={salvandoPresencaId === p.id}
+													onclick={() => registrarPresenca(p.id, 'late')}
+													aria-label={`${p.nome} chegou atrasado(a)`}
+												>
+													Atrasou
+												</Botao>
+												<Botao
+													variante="texto"
+													desabilitado={salvandoPresencaId === p.id}
+													onclick={() => registrarPresenca(p.id, 'absent')}
+													aria-label={`${p.nome} faltou`}
+												>
+													Faltou
+												</Botao>
+											</div>
+										</li>
+									{/each}
+								</ul>
+							{:else if buscaChamada.trim().length >= 2 && chamadaFiltrada.length === 0}
+								<p class="subitem">Ninguém com esse nome na equipe.</p>
+							{/if}
 						</div>
 					{/if}
 
@@ -1538,6 +1699,83 @@
 		font-size: var(--texto-xs);
 		font-weight: 600;
 		color: var(--cor-texto-2);
+	}
+
+	.busca-chamada {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
+	}
+
+	.busca-chamada label {
+		font-size: var(--texto-sm);
+		font-weight: 600;
+	}
+
+	.busca-chamada input {
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-3);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		border: 1px solid var(--cor-linha-forte);
+		border-radius: var(--raio);
+		font-size: 16px;
+	}
+
+	.filtro-grupos {
+		display: flex;
+		gap: var(--esp-2);
+		overflow-x: auto;
+		padding-bottom: var(--esp-1);
+	}
+
+	.filtro {
+		flex: none;
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-3);
+		border-radius: var(--raio-cheio);
+		border: 1px solid var(--cor-linha-forte);
+		background: var(--cor-superficie);
+		color: var(--cor-texto-2);
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.filtro[aria-pressed='true'] {
+		background: var(--cor-marca);
+		border-color: var(--cor-marca);
+		color: var(--cor-sobre-marca);
+	}
+
+	.titulo-outros {
+		font-size: var(--texto-sm);
+		margin-top: var(--esp-2);
+	}
+
+	.escopo-serie {
+		border: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
+	}
+
+	.escopo-serie legend {
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		margin-bottom: var(--esp-1);
+	}
+
+	.confirmar-cancelamento .escopo-serie label {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-2);
+		min-height: var(--toque-min);
+		font-size: var(--texto-sm);
+		font-weight: 400;
+		color: var(--cor-texto);
 	}
 
 	.confirmar-cancelamento textarea {

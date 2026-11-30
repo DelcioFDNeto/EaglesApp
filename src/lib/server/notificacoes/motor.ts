@@ -13,6 +13,7 @@ import {
 	personRole,
 	responsabilidade,
 	role as roleTable,
+	tarefa as tarefaTable,
 	userAccount
 } from '$server/db/schema';
 import { flagAtiva } from '$lib/server/auth/middleware';
@@ -45,6 +46,8 @@ export type ResultadoLembretes = {
 	eventos: number;
 	rsvp: number;
 	escalas: number;
+	/** Tarefas abertas com prazo hoje ou amanhã (Onda 4). */
+	tarefas: number;
 	total: number;
 };
 
@@ -407,7 +410,7 @@ export async function gerarLembretesAutomaticos(
 		.where(and(...filtrosFlag));
 
 	if (equipesAtivas.length === 0) {
-		return { eventos: 0, rsvp: 0, escalas: 0, total: 0 };
+		return { eventos: 0, rsvp: 0, escalas: 0, tarefas: 0, total: 0 };
 	}
 
 	const em12h = new Date(agora.getTime() + 12 * 3_600_000);
@@ -417,6 +420,15 @@ export async function gerarLembretesAutomaticos(
 	let eventosCount = 0;
 	let rsvpCount = 0;
 	let escalasCount = 0;
+	let tarefasCount = 0;
+	const fmtData = new Intl.DateTimeFormat('en-CA', {
+		timeZone: FUSO_BR,
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit'
+	});
+	const hojeLocal = fmtData.format(agora);
+	const amanhaLocal = fmtData.format(new Date(agora.getTime() + 86_400_000));
 
 	for (const { teamId } of equipesAtivas) {
 		const { todosIds, membrosAtivosIds } = await carregarPessoasAtivasDaEquipe(banco, teamId);
@@ -569,12 +581,47 @@ export async function gerarLembretesAutomaticos(
 				if (res.criada) escalasCount++;
 			}
 		}
+
+		// 4. Tarefas abertas com prazo hoje ou amanhã — uma vez por prazo.
+		const tarefasVencendo = await banco
+			.select({
+				id: tarefaTable.id,
+				titulo: tarefaTable.titulo,
+				prazo: tarefaTable.prazo,
+				responsavel: tarefaTable.responsavelPersonId
+			})
+			.from(tarefaTable)
+			.where(
+				and(
+					eq(tarefaTable.teamId, teamId),
+					eq(tarefaTable.status, 'aberta'),
+					gte(tarefaTable.prazo, hojeLocal),
+					lte(tarefaTable.prazo, amanhaLocal)
+				)
+			);
+		for (const t of tarefasVencendo) {
+			if (!t.responsavel || !todosSet.has(t.responsavel) || !t.prazo) continue;
+			const res = await notificarPessoa(banco, {
+				teamId,
+				personId: t.responsavel,
+				kind: 'escala',
+				title: t.prazo === hojeLocal ? 'Tarefa vence hoje' : 'Tarefa vence amanhã',
+				body: t.titulo,
+				href: '/tarefas',
+				dedupeKey: `lembrete:tarefa:${t.id}:${t.prazo}`,
+				ignorarSilencio: options?.ignorarSilencio,
+				agora,
+				flagJaVerificada: true
+			});
+			if (res.criada) tarefasCount++;
+		}
 	}
 
 	return {
 		eventos: eventosCount,
 		rsvp: rsvpCount,
 		escalas: escalasCount,
-		total: eventosCount + rsvpCount + escalasCount
+		tarefas: tarefasCount,
+		total: eventosCount + rsvpCount + escalasCount + tarefasCount
 	};
 }

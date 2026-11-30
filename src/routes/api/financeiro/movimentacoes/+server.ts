@@ -10,6 +10,7 @@ import {
 	financeCategory,
 	financeTransaction,
 	group as groupTable,
+	groupMember,
 	person as personTable,
 	personRole as personRoleTable,
 	role as roleTable
@@ -19,6 +20,7 @@ import { can, groupsWhere } from '$server/policy/policy';
 import { calcularResumoFinanceiro, formatarCentavos } from '$server/financeiro/calculos';
 import { notificarPessoa } from '$server/notificacoes/motor';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { lerConfigAprovacao, planoDeEtapas } from '$server/financeiro/aprovacao';
 
 const RECEIPT_ARQUIVO_RE =
 	/^\/api\/arquivos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -236,7 +238,18 @@ export const GET = async ({ request, url, locals }) => {
 			podeAprovar: can(actor, 'finance.approve'),
 			podeEstornar: can(actor, 'finance.reverse'),
 			podeGerenciarCategorias: can(actor, 'finance.approve') || can(actor, 'settings.manage'),
-			aprovacaoDespesasAtiva
+			aprovacaoDespesasAtiva,
+			// Onda 4: pedir reembolso (membro), revisar (conselheiro) e configurar etapas.
+			podePedir:
+				aprovacaoDespesasAtiva &&
+				!(can(actor, 'finance.create') || groupsWhere(actor, 'finance.create').length > 0) &&
+				can(actor, 'finance.request', { personId: actor.personId }),
+			podeRevisar:
+				can(actor, 'finance.review') ||
+				groupsWhere(actor, 'finance.review').length > 0 ||
+				can(actor, 'finance.approve') ||
+				groupsWhere(actor, 'finance.approve').length > 0,
+			podeConfigurarAprovacao: can(actor, 'settings.manage')
 		},
 		resumo,
 		responsaveis,
@@ -276,8 +289,41 @@ export const POST = async ({ request, locals }) => {
 	}
 
 	const dados = resultado.data;
+	const aprovacaoLigada = await flagAtiva(banco, actor.teamId, 'aprovacao_despesas');
 
-	if (!can(actor, 'finance.create', { groupId: dados.groupId ?? null })) {
+	// Onda 4: quem não lança (membro) pode PEDIR uma despesa/reembolso, que
+	// entra pendente na fila de aprovação. Só com o fluxo de aprovação ligado,
+	// só saída, no próprio nome e no próprio subgrupo (ou sem subgrupo).
+	const pedido =
+		!can(actor, 'finance.create', { groupId: dados.groupId ?? null }) &&
+		can(actor, 'finance.request', { personId: actor.personId });
+
+	if (pedido) {
+		if (!aprovacaoLigada) {
+			return json(
+				{ erro: 'Pedidos de reembolso dependem do fluxo de aprovação de despesas ligado.' },
+				{ status: 409 }
+			);
+		}
+		if (dados.kind !== 'saida') {
+			return json({ erro: 'Só despesas podem ser pedidas para aprovação.' }, { status: 400 });
+		}
+		if (dados.personId && dados.personId !== actor.personId) {
+			return json({ erro: 'O pedido é sempre em seu nome.' }, { status: 403 });
+		}
+		if (dados.groupId) {
+			const [meu] = await banco
+				.select({ id: groupMember.id })
+				.from(groupMember)
+				.where(
+					and(eq(groupMember.personId, actor.personId), eq(groupMember.groupId, dados.groupId))
+				)
+				.limit(1);
+			if (!meu) return json({ erro: 'Peça só para o seu subgrupo.' }, { status: 403 });
+		}
+		dados.personId = actor.personId;
+		dados.accountId = null;
+	} else if (!can(actor, 'finance.create', { groupId: dados.groupId ?? null })) {
 		return json(
 			{ erro: 'Você não tem permissão para lançar movimentações neste escopo.' },
 			{ status: 403 }
@@ -373,12 +419,21 @@ export const POST = async ({ request, locals }) => {
 		}
 	}
 
-	// RN-23 & RN-29: aprovação de despesas nasce desligada
-	const aprovacaoLigada = await flagAtiva(banco, actor.teamId, 'aprovacao_despesas');
-	const precisaAprovacao =
-		dados.kind === 'saida' &&
-		aprovacaoLigada &&
-		!can(actor, 'finance.approve', { groupId: dados.groupId ?? null });
+	// RN-23 & RN-29: aprovação de despesas nasce desligada. Ligada, a despesa
+	// recebe o plano de etapas (Onda 4), congelado no lançamento.
+	const plano =
+		dados.kind === 'saida' && aprovacaoLigada
+			? planoDeEtapas(
+					await lerConfigAprovacao(banco, actor.teamId),
+					dados.amountCents,
+					{
+						revisa: !pedido && can(actor, 'finance.review', { groupId: dados.groupId ?? null }),
+						aprova: !pedido && can(actor, 'finance.approve', { groupId: dados.groupId ?? null })
+					},
+					pedido
+				)
+			: [];
+	const precisaAprovacao = plano.length > 0;
 
 	const statusInicial = precisaAprovacao ? 'pendente_aprovacao' : 'confirmada';
 
@@ -398,7 +453,8 @@ export const POST = async ({ request, locals }) => {
 			eventId: dados.eventId ?? null,
 			groupId: dados.groupId ?? null,
 			receiptUrl: dados.receiptUrl ? dados.receiptUrl : null,
-			status: statusInicial
+			status: statusInicial,
+			approvalLevels: precisaAprovacao ? plano : null
 		})
 		.returning();
 
@@ -418,7 +474,8 @@ export const POST = async ({ request, locals }) => {
 			status: criada.status,
 			categoryId: criada.categoryId,
 			groupId: criada.groupId,
-			eventId: criada.eventId
+			eventId: criada.eventId,
+			...(precisaAprovacao && { etapas: plano, pedido })
 		}
 	});
 
@@ -444,7 +501,9 @@ export const POST = async ({ request, locals }) => {
 			movimentacao: criada,
 			mensagem:
 				statusInicial === 'pendente_aprovacao'
-					? 'Despesa registrada e enviada para aprovação.'
+					? pedido
+						? 'Pedido enviado para aprovação. Você será avisado da decisão.'
+						: 'Despesa registrada e enviada para aprovação.'
 					: 'Movimentação registrada no livro-caixa.'
 		},
 		{ status: 201 }

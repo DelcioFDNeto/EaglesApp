@@ -46,6 +46,8 @@ export const PERMISSIONS = {
 	'finance.create': 'Lançar movimentações',
 	'finance.approve': 'Aprovar despesas',
 	'finance.reverse': 'Estornar movimentações',
+	'finance.review': 'Revisar despesas na etapa do conselheiro',
+	'finance.request': 'Pedir reembolso ou despesa para aprovação',
 
 	// --- Comunicação ---------------------------------------------------------
 	'announcement.create': 'Criar anúncios',

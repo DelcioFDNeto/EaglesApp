@@ -27,6 +27,7 @@
 		salvando = false,
 		erroServidor = undefined,
 		voltarHref,
+		serie = null,
 		onsalvar
 	}: {
 		modo: 'criar' | 'editar';
@@ -37,8 +38,16 @@
 		salvando?: boolean;
 		erroServidor?: string;
 		voltarHref: string;
+		/** Editando uma ocorrência de série (Onda 4): oferece "esta e as próximas". */
+		serie?: { frequenciaRotulo: string; proximas: number } | null;
 		onsalvar: (corpo: Record<string, unknown>) => void;
 	} = $props();
+
+	// Repetição (Onda 4) — só na criação.
+	let repetir = $state<'nao' | 'semanal' | 'quinzenal' | 'mensal'>('nao');
+	let repetirAte = $state('');
+	// Escopo da edição de uma ocorrência de série.
+	let escopo = $state<'ocorrencia' | 'futuras'>('ocorrencia');
 
 	// O formulário é montado uma vez com os dados já carregados; daí em diante
 	// o estado é dele. (A página só o renderiza depois de ter `inicial`.)
@@ -80,7 +89,12 @@
 			formEl?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 			return;
 		}
-		onsalvar(paraApi(dados, modo));
+		const corpo = paraApi(dados, modo);
+		if (modo === 'criar' && repetir !== 'nao') {
+			corpo.recorrencia = { frequencia: repetir, ate: repetirAte || null };
+		}
+		if (modo === 'editar' && serie) corpo.escopo = escopo;
+		onsalvar(corpo);
 	}
 </script>
 
@@ -278,6 +292,45 @@
 			{/if}
 		{/if}
 	</fieldset>
+
+	{#if modo === 'criar'}
+		<fieldset class="rsvp">
+			<legend>Repetir</legend>
+			<div class="campo-select">
+				<label for="repetir">Frequência</label>
+				<select id="repetir" bind:value={repetir}>
+					<option value="nao">Não repete</option>
+					<option value="semanal">Toda semana</option>
+					<option value="quinzenal">A cada 15 dias</option>
+					<option value="mensal">Todo mês (mesmo dia)</option>
+				</select>
+			</div>
+			{#if repetir !== 'nao'}
+				<Campo
+					id="repetir-ate"
+					tipo="date"
+					rotulo="Repetir até (opcional)"
+					bind:valor={repetirAte}
+					ajuda="Sem data final, a agenda mostra os próximos 3 meses e vai se estendendo sozinha."
+				/>
+			{/if}
+		</fieldset>
+	{:else if serie}
+		<fieldset class="rsvp">
+			<legend>Este encontro se repete ({serie.frequenciaRotulo.toLowerCase()})</legend>
+			<label class="alternar">
+				<input type="radio" name="escopo" value="ocorrencia" bind:group={escopo} />
+				<span>Mudar só este encontro</span>
+			</label>
+			<label class="alternar">
+				<input type="radio" name="escopo" value="futuras" bind:group={escopo} />
+				<span>
+					Mudar este e os próximos ({serie.proximas}
+					{serie.proximas === 1 ? 'encontro' : 'encontros'}). Os que já passaram ficam como estão.
+				</span>
+			</label>
+		</fieldset>
+	{/if}
 
 	<div class="acoes">
 		<Botao tipo="submit" largura="cheia" carregando={salvando}>

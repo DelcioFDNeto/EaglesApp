@@ -5,6 +5,7 @@ import { db } from '$server/db';
 import {
 	event,
 	eventRegistration,
+	group as groupTable,
 	groupMember,
 	person,
 	personProfile,
@@ -14,6 +15,7 @@ import {
 } from '$server/db/schema';
 import { lerOpcoes } from '$server/eventos/regras';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { listarEstagios } from '$server/pessoas/jornada';
 import { chavesQueConfirmam } from '$shared/rsvp';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
@@ -167,13 +169,21 @@ export const GET = async ({ request, params, locals }) => {
 			.from(presence)
 			.where(and(eq(presence.eventId, eventoId), eq(presence.personId, person.id)))
 	);
+	// Estágios que dão acesso de membro (os de sistema e os criados na Onda 3).
+	const estagiosDeMembro = [
+		'conselheiro',
+		'lider',
+		...(await listarEstagios(banco, actor.teamId))
+			.filter((e) => e.baseRole === 'membro')
+			.map((e) => e.key)
+	];
 	const membrosAtivosDaEquipe = or(
 		inArray(
 			person.id,
 			banco
 				.select({ id: personProfile.personId })
 				.from(personProfile)
-				.where(inArray(personProfile.status, ['membro', 'conselheiro', 'lider']))
+				.where(inArray(personProfile.status, estagiosDeMembro))
 		),
 		and(
 			notExists(
@@ -219,13 +229,17 @@ export const GET = async ({ request, params, locals }) => {
 		.select({
 			id: person.id,
 			nome: person.fullName,
-			rsvpOption: eventRegistration.option
+			rsvpOption: eventRegistration.option,
+			grupoId: groupMember.groupId,
+			grupoNome: groupTable.name
 		})
 		.from(person)
 		.leftJoin(
 			eventRegistration,
 			and(eq(eventRegistration.eventId, eventoId), eq(eventRegistration.personId, person.id))
 		)
+		.leftJoin(groupMember, eq(groupMember.personId, person.id))
+		.leftJoin(groupTable, eq(groupTable.id, groupMember.groupId))
 		.where(
 			and(
 				eq(person.teamId, actor.teamId),
@@ -236,6 +250,37 @@ export const GET = async ({ request, params, locals }) => {
 			)
 		)
 		.orderBy(asc(person.fullName));
+
+	/**
+	 * Chamada rápida (Onda 4): em retiros e encontros grandes aparece gente
+	 * de fora da lista. Quem faz a chamada busca na equipe toda — só nome e
+	 * subgrupo, nada de contato.
+	 */
+	const podeRegistrar = can(actor, 'attendance.record', { groupId: evento.groupId });
+	const idsNaLista = new Set(paraChamada.map((p) => p.id));
+	const outrosDaEquipe = podeRegistrar
+		? (
+				await banco
+					.select({
+						id: person.id,
+						nome: person.fullName,
+						grupoId: groupMember.groupId,
+						grupoNome: groupTable.name
+					})
+					.from(person)
+					.leftJoin(groupMember, eq(groupMember.personId, person.id))
+					.leftJoin(groupTable, eq(groupTable.id, groupMember.groupId))
+					.where(
+						and(
+							eq(person.teamId, actor.teamId),
+							isNull(person.deletedAt),
+							naoEhMaster(person.id),
+							semPresenca
+						)
+					)
+					.orderBy(asc(person.fullName))
+			).filter((p) => !idsNaLista.has(p.id))
+		: [];
 	const totalPresent = presencas.filter((p) => p.status === 'present').length;
 	const totalLate = presencas.filter((p) => p.status === 'late').length;
 	const totalAusentes = presencas.filter((p) => p.status === 'absent').length;
@@ -270,7 +315,13 @@ export const GET = async ({ request, params, locals }) => {
 			id: p.id,
 			nome: p.nome,
 			rsvpOption: p.rsvpOption,
-			confirmou: p.rsvpOption ? confirmam.has(p.rsvpOption) : false
+			confirmou: p.rsvpOption ? confirmam.has(p.rsvpOption) : false,
+			grupo: p.grupoId ? { id: p.grupoId, nome: p.grupoNome } : null
+		})),
+		outrosDaEquipe: outrosDaEquipe.map((p) => ({
+			id: p.id,
+			nome: p.nome,
+			grupo: p.grupoId ? { id: p.grupoId, nome: p.grupoNome } : null
 		})),
 		inscritosSemPresenca: inscritosSemPresenca.map((i) => ({
 			id: i.id,

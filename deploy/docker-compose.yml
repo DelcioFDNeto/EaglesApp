@@ -57,6 +57,12 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       WHATSAPP_CONSELHEIRO: ${WHATSAPP_CONSELHEIRO:-}
+      # Assistente com Claude (opcional, Onda 4). Sem IA_PROVEDOR=anthropic e a
+      # chave, o assistente usa só o motor determinístico e nada sai da VPS.
+      IA_PROVEDOR: ${IA_PROVEDOR:-deterministico}
+      IA_MODELO: ${IA_MODELO:-claude-opus-5-5}
+      IA_ESFORCO: ${IA_ESFORCO:-medium}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       NODE_ENV: production
       PORT: 3000
     healthcheck:

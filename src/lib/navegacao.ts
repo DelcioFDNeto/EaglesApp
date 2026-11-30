@@ -12,6 +12,7 @@ export type NomeIcone =
 	| 'eventos'
 	| 'grupos'
 	| 'escalas'
+	| 'tarefas'
 	| 'frequencia'
 	| 'draft'
 	| 'comunicacao'
@@ -75,6 +76,13 @@ export function itensNavegacao(permissoes: readonly string[]): ItemNav[] {
 			rotulo: 'Escalas',
 			rotuloCurto: 'Escalas',
 			icone: 'escalas',
+			secao: 'dia_a_dia'
+		},
+		tem(permissoes, 'responsibility.view') && {
+			href: '/tarefas',
+			rotulo: 'Tarefas',
+			rotuloCurto: 'Tarefas',
+			icone: 'tarefas',
 			secao: 'dia_a_dia'
 		},
 		{

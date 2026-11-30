@@ -72,7 +72,7 @@ export const POST = async ({ request, locals }) => {
 			? 'Nenhum lembrete pendente para enviar agora.'
 			: resultado.total === 1
 				? '1 lembrete gerado.'
-				: `${resultado.total} lembretes gerados (${resultado.eventos} encontros, ${resultado.rsvp} RSVP, ${resultado.escalas} escalas).`;
+				: `${resultado.total} lembretes gerados (${resultado.eventos} encontros, ${resultado.rsvp} RSVP, ${resultado.escalas} escalas, ${resultado.tarefas} tarefas).`;
 
 	return json({
 		ok: true,

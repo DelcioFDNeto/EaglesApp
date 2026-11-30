@@ -13,6 +13,7 @@
 	let opcoes = $state<OpcoesFormulario | null>(null);
 	let inicial = $state<DadosFormulario | null>(null);
 	let chavesComResposta = $state<string[]>([]);
+	let serie = $state<{ frequenciaRotulo: string; proximas: number } | null>(null);
 	let titulo = $state('');
 	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
@@ -56,6 +57,7 @@
 			opcoes = { ...o, tipos, pessoas };
 
 			chavesComResposta = [...new Set<string>((d.inscricoes ?? []).map((i: any) => i.option))];
+			serie = d.evento.serie ?? null;
 
 			inicial = {
 				title: ev.title,
@@ -123,6 +125,7 @@
 				{inicial}
 				{opcoes}
 				{chavesComResposta}
+				{serie}
 				{salvando}
 				{erroServidor}
 				voltarHref={`/eventos/${eventoId}`}

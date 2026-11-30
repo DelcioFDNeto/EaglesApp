@@ -120,6 +120,13 @@
       "when": 1795815000000,
       "tag": "0016_onda3_cadastro_consentimento",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795820000000,
+      "tag": "0017_onda4_series_tarefas_aprovacao",
+      "breakpoints": true
     }
   ]
 }

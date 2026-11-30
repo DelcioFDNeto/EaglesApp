@@ -5,6 +5,7 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Marca from '$ui/Marca.svelte';
 	import { api, buscarBlobUrl } from '$lib/api';
+	import AprovacoesFila from './AprovacoesFila.svelte';
 
 	type Aba = 'livro' | 'config';
 
@@ -27,7 +28,19 @@
 		podeAprovar: false,
 		podeEstornar: false,
 		podeGerenciarCategorias: false,
-		aprovacaoDespesasAtiva: false
+		aprovacaoDespesasAtiva: false,
+		// Onda 4
+		podePedir: false,
+		podeRevisar: false,
+		podeConfigurarAprovacao: false
+	});
+	// Membro pede reembolso: o mesmo formulário, só despesa.
+	const modoPedido = $derived(!permissoes.podeLancar && permissoes.podePedir);
+	$effect(() => {
+		if (modoPedido && formKind !== 'saida') {
+			formKind = 'saida';
+			formCategoryId = categorias.find((c) => c.kind === 'saida')?.id ?? '';
+		}
 	});
 	let resumo = $state({
 		arrecadadoCents: 0,
@@ -545,6 +558,9 @@
 				<p>Carregando livro-caixa…</p>
 			</div>
 		{:else if aba === 'livro'}
+			{#if permissoes.podeRevisar || permissoes.podeConfigurarAprovacao}
+				<AprovacoesFila aoDecidir={carregarMovimentacoes} />
+			{/if}
 			<section class="painel-resumo" aria-label="Resumo financeiro">
 				<div class="metrica">
 					<span class="rotulo">Arrecadado</span>
@@ -790,9 +806,15 @@
 				</ul>
 			{/if}
 
-			{#if permissoes.podeLancar && categorias.length > 0}
+			{#if (permissoes.podeLancar || permissoes.podePedir) && categorias.length > 0}
 				<section class="subsecao">
-					<h2>Novo lançamento</h2>
+					<h2>{modoPedido ? 'Pedir reembolso ou despesa' : 'Novo lançamento'}</h2>
+					{#if modoPedido}
+						<p class="sub">
+							Gastou algo pelo seu subgrupo? Peça aqui com o comprovante. O pedido passa pela
+							aprovação e você é avisado da decisão.
+						</p>
+					{/if}
 					<form
 						class="form-bloco"
 						onsubmit={(e) => {
@@ -801,20 +823,22 @@
 						}}
 					>
 						<div class="grade-2">
-							<div class="campo-select">
-								<label for="tx-tipo">Tipo</label>
-								<select
-									id="tx-tipo"
-									bind:value={formKind}
-									onchange={() => {
-										const primeira = categorias.find((c) => c.kind === formKind);
-										formCategoryId = primeira?.id ?? '';
-									}}
-								>
-									<option value="entrada">Entrada</option>
-									<option value="saida">Saída / despesa</option>
-								</select>
-							</div>
+							{#if !modoPedido}
+								<div class="campo-select">
+									<label for="tx-tipo">Tipo</label>
+									<select
+										id="tx-tipo"
+										bind:value={formKind}
+										onchange={() => {
+											const primeira = categorias.find((c) => c.kind === formKind);
+											formCategoryId = primeira?.id ?? '';
+										}}
+									>
+										<option value="entrada">Entrada</option>
+										<option value="saida">Saída / despesa</option>
+									</select>
+								</div>
+							{/if}
 							<div class="campo-select">
 								<label for="tx-cat">Categoria</label>
 								<select id="tx-cat" bind:value={formCategoryId}>
@@ -911,7 +935,7 @@
 							carregando={salvandoLancamento}
 							desabilitado={enviandoComprovante}
 						>
-							Registrar movimentação
+							{modoPedido ? 'Enviar pedido' : 'Registrar movimentação'}
 						</Botao>
 					</form>
 				</section>

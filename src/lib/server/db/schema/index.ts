@@ -609,6 +609,10 @@ export const event = pgTable(
 				{ key: 'atrasado', label: 'Chegarei atrasado' },
 				{ key: 'convidado', label: 'Vou levar convidado' }
 			]),
+		/** Série recorrente a que a ocorrência pertence (Onda 4); null = evento avulso. */
+		seriesId: uuid('series_id').references(() => eventSeries.id, { onDelete: 'set null' }),
+		/** Posição da ocorrência na série (0, 1, 2…). */
+		seriesIndex: integer('series_index'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
@@ -616,7 +620,11 @@ export const event = pgTable(
 		index('event_team_idx').on(t.teamId),
 		index('event_type_idx').on(t.eventTypeId),
 		index('event_starts_at_idx').on(t.startsAt),
-		index('event_group_idx').on(t.groupId)
+		index('event_group_idx').on(t.groupId),
+		index('event_series_starts_idx').on(t.seriesId, t.startsAt),
+		uniqueIndex('event_series_index_unique_idx')
+			.on(t.seriesId, t.seriesIndex)
+			.where(sql`${t.seriesId} is not null`)
 	]
 );
 
@@ -1218,6 +1226,11 @@ export const financeTransaction = pgTable(
 		approvedByPersonId: uuid('approved_by_person_id').references(() => person.id),
 		approvedAt: timestamp('approved_at', { withTimezone: true }),
 		rejectionReason: text('rejection_reason'),
+		/**
+		 * Etapas de aprovação exigidas, congeladas no lançamento (Onda 4), em
+		 * ordem: ex. `["conselheiro", "lider"]`. Null = não passou por aprovação.
+		 */
+		approvalLevels: jsonb('approval_levels'),
 		createdAt: createdAt()
 	},
 	(t) => [
@@ -1748,4 +1761,107 @@ export const consent = pgTable(
 		occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [index('consent_person_kind_idx').on(t.personId, t.kind, t.occurredAt)]
+);
+
+// ---------------------------------------------------------------------------
+// Onda 4 — Séries de eventos recorrentes (ESCOPO §8)
+// ---------------------------------------------------------------------------
+
+/**
+ * Uma série recorrente (semanal, quinzenal ou mensal). As ocorrências são
+ * eventos comuns, materializados numa janela à frente: chamada, RSVP e
+ * anexos continuam funcionando igual. Mudanças "desta em diante" são
+ * aplicadas nas ocorrências futuras; as passadas (e seus RSVPs) ficam.
+ */
+export const eventSeries = pgTable(
+	'event_series',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		/** 'semanal' | 'quinzenal' | 'mensal' */
+		frequency: text('frequency').notNull(),
+		/** Última data possível (inclusive). Null = sem fim (janela rolante). */
+		untilDate: date('until_date'),
+		/** Série encerrada: não gera mais ocorrências. */
+		endedAt: timestamp('ended_at', { withTimezone: true }),
+		createdByPersonId: uuid('created_by_person_id')
+			.notNull()
+			.references(() => person.id),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [index('event_series_team_idx').on(t.teamId)]
+);
+
+// ---------------------------------------------------------------------------
+// Onda 4 — Tarefas (itens de ação de atas, ESCOPO §20)
+// ---------------------------------------------------------------------------
+
+export const tarefa = pgTable(
+	'tarefa',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		titulo: text('titulo').notNull(),
+		descricao: text('descricao'),
+		responsavelPersonId: uuid('responsavel_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		prazo: date('prazo'),
+		/** 'aberta' | 'concluida' | 'cancelada' */
+		status: text('status').notNull().default('aberta'),
+		/** 'ata' | 'manual' */
+		origem: text('origem').notNull().default('manual'),
+		eventId: uuid('event_id').references(() => event.id, { onDelete: 'set null' }),
+		groupId: uuid('group_id').references(() => group.id, { onDelete: 'set null' }),
+		criadoPorPersonId: uuid('criado_por_person_id')
+			.notNull()
+			.references(() => person.id),
+		concluidaEm: timestamp('concluida_em', { withTimezone: true }),
+		concluidaPorPersonId: uuid('concluida_por_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		index('tarefa_team_status_idx').on(t.teamId, t.status),
+		index('tarefa_responsavel_idx').on(t.responsavelPersonId)
+	]
+);
+
+// ---------------------------------------------------------------------------
+// Onda 4 — Aprovação de despesas em etapas (ESCOPO §16)
+// ---------------------------------------------------------------------------
+
+/**
+ * Decisões de cada etapa da aprovação, append-only (gatilho na 0017).
+ * A despesa só muda de status (para confirmada ou rejeitada) na decisão
+ * final — as etapas intermediárias não tocam no livro-caixa imutável.
+ */
+export const financeApproval = pgTable(
+	'finance_approval',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		transactionId: uuid('transaction_id')
+			.notNull()
+			.references(() => financeTransaction.id),
+		/** 'conselheiro' | 'lider' */
+		level: text('level').notNull(),
+		/** 'aprovado' | 'rejeitado' */
+		decision: text('decision').notNull(),
+		decidedByPersonId: uuid('decided_by_person_id')
+			.notNull()
+			.references(() => person.id),
+		reason: text('reason'),
+		decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [uniqueIndex('finance_approval_tx_level_idx').on(t.transactionId, t.level)]
 );

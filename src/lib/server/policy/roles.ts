@@ -49,6 +49,7 @@ const MEMBRO_PERMISSIONS: Permission[] = [
 	'attendance.view',
 	'responsibility.view',
 	'finance.view_own',
+	'finance.request',
 	'ai.use_basic'
 ];
 
@@ -67,6 +68,7 @@ const CONSELHEIRO_PERMISSIONS: Permission[] = [
 	'responsibility.manage',
 	'finance.view_group',
 	'finance.create',
+	'finance.review',
 	'announcement.create',
 	'announcement.send',
 	'ai.use_analytics'

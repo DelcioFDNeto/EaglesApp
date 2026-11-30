@@ -1,0 +1,607 @@
+import { and, asc, eq, gte, inArray, isNull, lte, ne } from 'drizzle-orm';
+import type { Database } from '$server/db';
+import {
+	escala,
+	event,
+	financeTransaction,
+	group,
+	groupMember,
+	person,
+	personProfile,
+	presence,
+	responsabilidade
+} from '$server/db/schema';
+import { can, groupsWhere, type Actor } from '$server/policy/policy';
+import { naoEhMaster } from '$server/lideranca/regras';
+import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
+import { consentimentosVigentesDe } from '$server/pessoas/consentimento';
+import { listarEstagios } from '$server/pessoas/jornada';
+import { listarTarefas } from '$server/tarefas/regras';
+import { calcularResumoFinanceiro, formatarCentavos } from '$server/financeiro/calculos';
+import { detectarSinaisDeAtencao } from './motor';
+
+/**
+ * Perguntas abertas ao assistente (ESCOPO §20, Onda 4).
+ *
+ * O caminho de toda pergunta:
+ *   1. classificar em tópicos (agenda, escalas, tarefas, frequência, atenção,
+ *      financeiro, pessoas);
+ *   2. coletar os dados de cada tópico com o MESMO RBAC das telas — um tópico
+ *      sem permissão vira "sem_permissao" e nenhum dado dele é lido;
+ *   3. trocar cada pessoa por um marcador `[P1]`, `[P2]`… (menor sem
+ *      consentimento `uso_ia` nem entra);
+ *   4. responder: com o LLM externo, se configurado, senão com texto
+ *      determinístico. Os marcadores só viram nome de novo no servidor.
+ *
+ * O LLM só vê o que a pessoa já vê na tela, sem nome e sem contato.
+ */
+
+export const TOPICOS = [
+	'agenda',
+	'escalas',
+	'tarefas',
+	'frequencia',
+	'atencao',
+	'financeiro',
+	'pessoas'
+] as const;
+export type Topico = (typeof TOPICOS)[number];
+
+export const ROTULO_TOPICO: Record<Topico, string> = {
+	agenda: 'agenda',
+	escalas: 'escalas',
+	tarefas: 'tarefas',
+	frequencia: 'frequência',
+	atencao: 'pessoas que precisam de atenção',
+	financeiro: 'financeiro',
+	pessoas: 'pessoas da equipe'
+};
+
+const PALAVRAS: Record<Topico, RegExp> = {
+	agenda:
+		/\b(proxim[oa]s?|quando|agenda|encontros?|eventos?|pgs?|culto|retiro|reuni[aoõ]e?s?|calendario|semana que vem|amanha)\b/,
+	escalas: /\b(escal[ao]s?|escalad[oa]s?|servir|louvor|recep[cç][aã]o|responsabilidades?)\b/,
+	tarefas: /\b(tarefas?|pendencias?|pendentes?|prazos?|atrasad[oa]s?|a fazer|acoes|ata)\b/,
+	frequencia:
+		/\b(frequencia|presencas?|faltas?|faltou|faltaram|compareceu|vieram|veio|chamadas?)\b/,
+	atencao:
+		/\b(sumid[oa]s?|sumiu|afastad[oa]s?|atencao|acompanhar|cuidar|visitantes? pront[oa]s?)\b/,
+	financeiro:
+		/\b(saldo|caixa|dinheiro|gast[oa]s?|gastamos|despesas?|arrecad\w*|ofertas?|contribui\w*|financeiro|reais)\b/,
+	pessoas:
+		/\b(quant[oa]s (membros|pessoas|visitantes|recorrentes)|membros|visitantes|recorrentes)\b/
+};
+
+function normalizar(texto: string): string {
+	return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+/** Tópicos que a pergunta menciona, na ordem do catálogo. */
+export function classificarPergunta(pergunta: string): Topico[] {
+	const t = normalizar(pergunta);
+	return TOPICOS.filter((k) => PALAVRAS[k].test(t));
+}
+
+const VARIANTES: Record<string, string> = {
+	a: 'aáàâã',
+	e: 'eéèê',
+	i: 'iíì',
+	o: 'oóòôõ',
+	u: 'uúùü',
+	c: 'cç'
+};
+
+/** Regex da palavra inteira, sem diferenciar acento nem maiúscula. */
+function padraoSemAcento(palavra: string): RegExp {
+	const corpo = normalizar(palavra)
+		.split('')
+		.map((ch) => {
+			if (VARIANTES[ch]) return `[${VARIANTES[ch]}]`;
+			return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		})
+		.join('');
+	return new RegExp(`(?<!\\p{L})${corpo}(?!\\p{L})`, 'giu');
+}
+
+// ---------------------------------------------------------------------------
+// Pseudônimos
+// ---------------------------------------------------------------------------
+
+/**
+ * Registro de pessoas citadas no contexto. Cada pessoa vira `[Pn]`; o nome
+ * real fica no servidor e só volta na resposta final. Menor aparece como
+ * "participante" mesmo para quem pergunta (ADR 0003).
+ */
+export class Pseudonimos {
+	private porId = new Map<string, string>();
+	private exibicao = new Map<string, string>();
+	private nomes: Array<{ nome: string; marcador: string }> = [];
+
+	marcar(id: string, nome: string, nascimento: string | null): string {
+		const existente = this.porId.get(id);
+		if (existente) return existente;
+		const marcador = `[P${this.porId.size + 1}]`;
+		const menor = nascimento !== null && idadeEm(nascimento) < MAIORIDADE;
+		this.porId.set(id, marcador);
+		this.exibicao.set(marcador, menor ? `participante ${marcador.slice(1, -1)}` : nome);
+		if (!menor) this.nomes.push({ nome, marcador });
+		return marcador;
+	}
+
+	/**
+	 * Tira nomes conhecidos de texto livre (títulos de tarefa, por exemplo):
+	 * o nome inteiro e cada parte dele com 3+ letras, sem diferenciar acento
+	 * nem maiúscula. Prefere trocar uma palavra a mais a deixar um nome passar.
+	 */
+	limparTexto(texto: string | null): string | null {
+		if (!texto) return texto;
+		const conectivos = new Set(['das', 'dos', 'del']);
+		const trocas: Array<{ parte: string; marcador: string }> = [];
+		for (const { nome, marcador } of this.nomes) {
+			trocas.push({ parte: nome, marcador });
+			for (const parte of nome.split(/\s+/)) {
+				if (parte.length >= 3 && !conectivos.has(parte.toLowerCase())) {
+					trocas.push({ parte, marcador });
+				}
+			}
+		}
+		let saida = texto;
+		for (const { parte, marcador } of trocas.sort((a, b) => b.parte.length - a.parte.length)) {
+			saida = saida.replace(padraoSemAcento(parte), marcador);
+		}
+		return saida;
+	}
+
+	/** Registra pessoas só para a limpeza de texto livre (nomes da equipe toda). */
+	conhecer(pessoas: ReadonlyArray<{ id: string; nome: string; nascimento: string | null }>): void {
+		for (const p of pessoas) this.marcar(p.id, p.nome, p.nascimento);
+	}
+
+	/** Troca os marcadores pelos nomes (só os que este registro conhece). */
+	revelar(texto: string): string {
+		return texto.replace(/\[P(\d+)\]/g, (m) => this.exibicao.get(m) ?? m);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Coleta por tópico (cada uma confere a própria permissão)
+// ---------------------------------------------------------------------------
+
+export type Contexto = {
+	hoje: string;
+	topicos: Partial<Record<Topico, unknown>>;
+};
+
+const SEM_PERMISSAO = 'sem_permissao' as const;
+const fmtData = (d: Date) =>
+	d.toLocaleString('pt-BR', {
+		timeZone: 'America/Sao_Paulo',
+		weekday: 'short',
+		day: '2-digit',
+		month: '2-digit',
+		hour: '2-digit',
+		minute: '2-digit'
+	});
+
+async function agenda(banco: Database, actor: Actor) {
+	const pode =
+		can(actor, 'event.view', { personId: actor.personId }) ||
+		groupsWhere(actor, 'event.view').length > 0;
+	if (!pode) return SEM_PERMISSAO;
+	const linhas = await banco
+		.select({
+			titulo: event.title,
+			inicio: event.startsAt,
+			local: event.location,
+			grupo: group.name
+		})
+		.from(event)
+		.leftJoin(group, eq(group.id, event.groupId))
+		.where(
+			and(
+				eq(event.teamId, actor.teamId),
+				ne(event.status, 'cancelled'),
+				gte(event.startsAt, new Date())
+			)
+		)
+		.orderBy(asc(event.startsAt))
+		.limit(8);
+	return linhas.map((e) => ({
+		titulo: e.titulo,
+		quando: fmtData(e.inicio),
+		local: e.local,
+		subgrupo: e.grupo
+	}));
+}
+
+async function escalas(banco: Database, actor: Actor, p: Pseudonimos) {
+	const veTodas = can(actor, 'responsibility.manage');
+	const grupos = groupsWhere(actor, 'responsibility.manage');
+	const pode =
+		can(actor, 'responsibility.view', { personId: actor.personId }) || veTodas || grupos.length > 0;
+	if (!pode) return SEM_PERMISSAO;
+
+	const agora = new Date();
+	const linhas = await banco
+		.select({
+			evento: event.title,
+			inicio: event.startsAt,
+			eventoGrupo: event.groupId,
+			funcao: responsabilidade.nome,
+			pessoaId: person.id,
+			pessoa: person.fullName,
+			nascimento: person.birthDate,
+			status: escala.status
+		})
+		.from(escala)
+		.innerJoin(event, eq(event.id, escala.eventId))
+		.innerJoin(responsabilidade, eq(responsabilidade.id, escala.responsabilidadeId))
+		.innerJoin(person, eq(person.id, escala.personId))
+		.where(
+			and(
+				eq(event.teamId, actor.teamId),
+				ne(escala.status, 'trocada'),
+				gte(event.startsAt, agora),
+				lte(event.startsAt, new Date(agora.getTime() + 21 * 86_400_000))
+			)
+		)
+		.orderBy(asc(event.startsAt));
+
+	return linhas
+		.filter(
+			(l) =>
+				l.pessoaId === actor.personId ||
+				veTodas ||
+				(l.eventoGrupo !== null && grupos.includes(l.eventoGrupo))
+		)
+		.map((l) => ({
+			encontro: l.evento,
+			quando: fmtData(l.inicio),
+			funcao: l.funcao,
+			pessoa: p.marcar(l.pessoaId, l.pessoa, l.nascimento),
+			ehVoce: l.pessoaId === actor.personId,
+			status: l.status
+		}));
+}
+
+async function tarefas(banco: Database, actor: Actor, p: Pseudonimos) {
+	const pode =
+		can(actor, 'responsibility.view', { personId: actor.personId }) ||
+		can(actor, 'responsibility.view') ||
+		groupsWhere(actor, 'responsibility.view').length > 0;
+	if (!pode) return SEM_PERMISSAO;
+	const lista = await listarTarefas(banco, actor, { status: 'aberta' });
+	// Títulos são texto livre e podem citar qualquer pessoa da equipe.
+	p.conhecer(
+		await banco
+			.select({ id: person.id, nome: person.fullName, nascimento: person.birthDate })
+			.from(person)
+			.where(and(eq(person.teamId, actor.teamId), isNull(person.deletedAt)))
+	);
+	const ids = lista.flatMap((t) => (t.responsavel ? [t.responsavel.id] : []));
+	const nasc = new Map(
+		ids.length === 0
+			? []
+			: (
+					await banco
+						.select({ id: person.id, nascimento: person.birthDate })
+						.from(person)
+						.where(inArray(person.id, ids))
+				).map((x) => [x.id, x.nascimento])
+	);
+	const hoje = new Date().toISOString().slice(0, 10);
+	const saida = lista.slice(0, 40).map((t) => ({
+		titulo: t.titulo,
+		prazo: t.prazo,
+		atrasada: t.prazo !== null && t.prazo < hoje,
+		responsavel: t.responsavel
+			? p.marcar(t.responsavel.id, t.responsavel.nome, nasc.get(t.responsavel.id) ?? null)
+			: null,
+		ehSua: t.responsavel?.id === actor.personId,
+		subgrupo: t.grupo?.nome ?? null
+	}));
+	// Títulos são texto livre: nomes conhecidos viram marcador.
+	return saida.map((t) => ({ ...t, titulo: p.limparTexto(t.titulo) }));
+}
+
+/** Pessoas no alcance analítico do ator, sem menores que não autorizaram IA. */
+async function pessoasNoAlcance(
+	banco: Database,
+	actor: Actor,
+	permissao: 'ai.use_analytics' | 'person.view'
+) {
+	const global = can(actor, permissao);
+	const grupos = groupsWhere(actor, permissao);
+	if (!global && grupos.length === 0) return null;
+
+	const linhas = await banco
+		.select({
+			id: person.id,
+			nome: person.fullName,
+			nascimento: person.birthDate,
+			status: personProfile.status,
+			groupId: groupMember.groupId
+		})
+		.from(person)
+		.leftJoin(personProfile, eq(personProfile.personId, person.id))
+		.leftJoin(groupMember, eq(groupMember.personId, person.id))
+		.where(and(eq(person.teamId, actor.teamId), isNull(person.deletedAt), naoEhMaster(person.id)));
+
+	const noEscopo = global
+		? linhas
+		: linhas.filter((l) => l.groupId !== null && grupos.includes(l.groupId));
+
+	const menores = noEscopo
+		.filter((l) => l.nascimento !== null && idadeEm(l.nascimento) < MAIORIDADE)
+		.map((l) => ({ id: l.id, birthDate: l.nascimento }));
+	const consent = await consentimentosVigentesDe(banco, menores);
+	return noEscopo.filter(
+		(l) => !menores.some((m) => m.id === l.id) || consent.get(l.id)?.has('uso_ia')
+	);
+}
+
+async function atencao(banco: Database, actor: Actor, p: Pseudonimos) {
+	const pessoas = await pessoasNoAlcance(banco, actor, 'ai.use_analytics');
+	if (!pessoas) return SEM_PERMISSAO;
+	const desde = new Date(Date.now() - 60 * 86_400_000);
+	const ids = pessoas.map((x) => x.id);
+	const presencas =
+		ids.length === 0
+			? []
+			: await banco
+					.select({ personId: presence.personId, status: presence.status })
+					.from(presence)
+					.where(and(inArray(presence.personId, ids), gte(presence.registeredAt, desde)));
+	const conta = new Map<string, number>();
+	for (const pr of presencas) {
+		if (pr.status === 'present' || pr.status === 'late') {
+			conta.set(pr.personId, (conta.get(pr.personId) ?? 0) + 1);
+		}
+	}
+	const { sinais } = detectarSinaisDeAtencao({
+		pessoas: pessoas.map((x) => ({
+			id: x.id,
+			nome: x.nome,
+			birthDate: x.nascimento,
+			status: x.status ?? 'visitante',
+			presencasUltimos60Dias: conta.get(x.id) ?? 0
+		}))
+	});
+	const porId = new Map(pessoas.map((x) => [x.id, x]));
+	return sinais.map((s) => {
+		const x = porId.get(s.personId)!;
+		return {
+			pessoa: p.marcar(x.id, x.nome, x.nascimento),
+			tipo: s.tipo === 'afastamento' ? 'sem presença em 60 dias' : 'visitante frequente (3+ vezes)',
+			presencas60dias: conta.get(x.id) ?? 0
+		};
+	});
+}
+
+async function frequencia(banco: Database, actor: Actor) {
+	const propria = can(actor, 'attendance.view', { personId: actor.personId });
+	const relatorioGlobal = can(actor, 'attendance.report');
+	const gruposRelatorio = groupsWhere(actor, 'attendance.report');
+	if (!propria && !relatorioGlobal && gruposRelatorio.length === 0) return SEM_PERMISSAO;
+
+	const desde = new Date(Date.now() - 60 * 86_400_000);
+	const eventos = await banco
+		.select({ id: event.id, titulo: event.title, inicio: event.startsAt, groupId: event.groupId })
+		.from(event)
+		.where(
+			and(
+				eq(event.teamId, actor.teamId),
+				ne(event.status, 'cancelled'),
+				gte(event.startsAt, desde),
+				lte(event.startsAt, new Date())
+			)
+		)
+		.orderBy(asc(event.startsAt));
+	const ids = eventos.map((e) => e.id);
+	const presencas =
+		ids.length === 0
+			? []
+			: await banco
+					.select({
+						eventId: presence.eventId,
+						personId: presence.personId,
+						status: presence.status
+					})
+					.from(presence)
+					.where(inArray(presence.eventId, ids));
+	const veio = (s: string) => s === 'present' || s === 'late';
+
+	const comChamada = eventos.filter((e) => presencas.some((p) => p.eventId === e.id));
+	const minhas = presencas.filter((p) => p.personId === actor.personId);
+
+	const visiveis = relatorioGlobal
+		? comChamada
+		: comChamada.filter((e) => e.groupId !== null && gruposRelatorio.includes(e.groupId));
+
+	return {
+		periodo: 'últimos 60 dias',
+		suaPresenca: propria
+			? {
+					encontrosComChamada: comChamada.length,
+					veio: minhas.filter((p) => veio(p.status)).length
+				}
+			: null,
+		encontros: visiveis.slice(-12).map((e) => ({
+			titulo: e.titulo,
+			quando: fmtData(e.inicio),
+			presentes: presencas.filter((p) => p.eventId === e.id && veio(p.status)).length
+		}))
+	};
+}
+
+async function financeiro(banco: Database, actor: Actor) {
+	// Mesma regra do resumo financeiro da IA (RF-10.2): `ai.use_finance` + ver tudo.
+	if (!can(actor, 'ai.use_finance') || !can(actor, 'finance.view_all')) return SEM_PERMISSAO;
+	const desde = new Date(Date.now() - 90 * 86_400_000);
+	const movs = await banco
+		.select({
+			kind: financeTransaction.kind,
+			amountCents: financeTransaction.amountCents,
+			status: financeTransaction.status,
+			reversesTransactionId: financeTransaction.reversesTransactionId
+		})
+		.from(financeTransaction)
+		.where(
+			and(eq(financeTransaction.teamId, actor.teamId), gte(financeTransaction.occurredAt, desde))
+		);
+	const r = calcularResumoFinanceiro(movs);
+	return {
+		periodo: 'últimos 90 dias',
+		arrecadado: formatarCentavos(r.arrecadadoCents),
+		despesas: formatarCentavos(r.despesasCents),
+		saldoDoPeriodo: formatarCentavos(r.saldoCents),
+		pendentesDeAprovacao: formatarCentavos(r.pendentesAprovacaoCents),
+		movimentacoes: r.totalMovimentacoes
+	};
+}
+
+async function pessoasTopico(banco: Database, actor: Actor) {
+	const pessoas = await pessoasNoAlcance(banco, actor, 'person.view');
+	if (!pessoas) return SEM_PERMISSAO;
+	const estagios = await listarEstagios(banco, actor.teamId);
+	const rotulo = new Map(estagios.map((e) => [e.key, e.label]));
+	const porEstagio: Record<string, number> = {};
+	for (const x of pessoas) {
+		const chave = rotulo.get(x.status ?? 'visitante') ?? x.status ?? 'Visitante';
+		porEstagio[chave] = (porEstagio[chave] ?? 0) + 1;
+	}
+	return {
+		alcance: can(actor, 'person.view') ? 'equipe toda' : 'seus subgrupos',
+		total: pessoas.length,
+		porEstagio
+	};
+}
+
+/** Coleta os tópicos pedidos, cada um com sua própria checagem de permissão. */
+export async function coletarContexto(
+	banco: Database,
+	actor: Actor,
+	topicos: readonly Topico[],
+	p: Pseudonimos
+): Promise<Contexto> {
+	const contexto: Contexto = {
+		hoje: new Date().toLocaleDateString('pt-BR', {
+			timeZone: 'America/Sao_Paulo',
+			weekday: 'long',
+			day: '2-digit',
+			month: 'long',
+			year: 'numeric'
+		}),
+		topicos: {}
+	};
+	for (const t of topicos) {
+		contexto.topicos[t] =
+			t === 'agenda'
+				? await agenda(banco, actor)
+				: t === 'escalas'
+					? await escalas(banco, actor, p)
+					: t === 'tarefas'
+						? await tarefas(banco, actor, p)
+						: t === 'frequencia'
+							? await frequencia(banco, actor)
+							: t === 'atencao'
+								? await atencao(banco, actor, p)
+								: t === 'financeiro'
+									? await financeiro(banco, actor)
+									: await pessoasTopico(banco, actor);
+	}
+	return contexto;
+}
+
+// ---------------------------------------------------------------------------
+// Resposta determinística (sem LLM)
+// ---------------------------------------------------------------------------
+
+export const AJUDA =
+	'Posso responder sobre: próximos encontros, escalas, tarefas abertas, frequência, ' +
+	'quem precisa de atenção, financeiro e quantas pessoas há em cada estágio — sempre ' +
+	'dentro do que você tem permissão para ver. Ex.: "Quais são minhas tarefas?", ' +
+	'"Quando é o próximo PG?", "Quem está sumido?".';
+
+type Linha = Record<string, unknown>;
+
+export function responderDeterministico(contexto: Contexto): string {
+	const partes: string[] = [];
+	for (const [topico, dados] of Object.entries(contexto.topicos) as Array<[Topico, unknown]>) {
+		const nome = ROTULO_TOPICO[topico];
+		if (dados === SEM_PERMISSAO) {
+			partes.push(`Sobre ${nome}: você não tem permissão para ver esses dados.`);
+			continue;
+		}
+		if (topico === 'agenda') {
+			const l = dados as Linha[];
+			partes.push(
+				l.length === 0
+					? 'Não há encontros marcados.'
+					: `Próximos encontros:\n${l.map((e) => `• ${e.titulo} — ${e.quando}${e.local ? ` (${e.local})` : ''}`).join('\n')}`
+			);
+		} else if (topico === 'escalas') {
+			const l = dados as Linha[];
+			const minhas = l.filter((e) => e.ehVoce);
+			partes.push(
+				l.length === 0
+					? 'Ninguém escalado nas próximas três semanas.'
+					: `Escalas das próximas três semanas${minhas.length ? ` (você está em ${minhas.length})` : ''}:\n${l
+							.slice(0, 15)
+							.map((e) => `• ${e.encontro} — ${e.quando}: ${e.funcao} com ${e.pessoa}`)
+							.join('\n')}`
+			);
+		} else if (topico === 'tarefas') {
+			const l = dados as Linha[];
+			const atrasadas = l.filter((t) => t.atrasada).length;
+			partes.push(
+				l.length === 0
+					? 'Nenhuma tarefa aberta.'
+					: `${l.length} tarefa(s) aberta(s)${atrasadas ? `, ${atrasadas} atrasada(s)` : ''}:\n${l
+							.slice(0, 15)
+							.map(
+								(t) =>
+									`• ${t.titulo}${t.responsavel ? ` — ${t.responsavel}` : ''}${t.prazo ? ` (prazo ${String(t.prazo).split('-').reverse().join('/')})` : ''}`
+							)
+							.join('\n')}`
+			);
+		} else if (topico === 'frequencia') {
+			const f = dados as {
+				suaPresenca: { encontrosComChamada: number; veio: number } | null;
+				encontros: Linha[];
+			};
+			const linhas: string[] = [];
+			if (f.suaPresenca) {
+				linhas.push(
+					`Nos últimos 60 dias você veio a ${f.suaPresenca.veio} encontro(s) com chamada.`
+				);
+			}
+			if (f.encontros.length > 0) {
+				linhas.push(
+					`Presentes por encontro:\n${f.encontros.map((e) => `• ${e.titulo} (${e.quando}): ${e.presentes}`).join('\n')}`
+				);
+			}
+			partes.push(linhas.join('\n') || 'Nenhuma chamada nos últimos 60 dias.');
+		} else if (topico === 'atencao') {
+			const l = dados as Linha[];
+			partes.push(
+				l.length === 0
+					? 'Ninguém com sinal de atenção nos últimos 60 dias.'
+					: `Vale procurar:\n${l.map((s) => `• ${s.pessoa}: ${s.tipo}`).join('\n')}`
+			);
+		} else if (topico === 'financeiro') {
+			const f = dados as Linha;
+			partes.push(
+				`Nos últimos 90 dias: arrecadado ${f.arrecadado}, despesas ${f.despesas}, saldo do período ${f.saldoDoPeriodo}. Pendente de aprovação: ${f.pendentesDeAprovacao}.`
+			);
+		} else if (topico === 'pessoas') {
+			const f = dados as { total: number; alcance: string; porEstagio: Record<string, number> };
+			partes.push(
+				`${f.total} pessoa(s) em ${f.alcance}: ${Object.entries(f.porEstagio)
+					.map(([k, v]) => `${v} ${k.toLowerCase()}`)
+					.join(', ')}.`
+			);
+		}
+	}
+	return partes.join('\n\n') || AJUDA;
+}

@@ -76,8 +76,11 @@ export const POST = async ({ request, locals }) => {
 			return json({ erro: 'Sem permissão para enviar termos de consentimento.' }, { status: 403 });
 		}
 	} else if (scope === 'comprovante') {
+		// Onda 4: quem pede reembolso também anexa o comprovante do que gastou.
 		const podeFinanceiro =
-			can(actor, 'finance.create') || groupsWhere(actor, 'finance.create').length > 0;
+			can(actor, 'finance.create') ||
+			groupsWhere(actor, 'finance.create').length > 0 ||
+			can(actor, 'finance.request', { personId: actor.personId });
 		if (!podeFinanceiro) {
 			return json({ erro: 'Sem permissão para enviar comprovantes financeiros.' }, { status: 403 });
 		}

@@ -5,6 +5,8 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Marca from '$ui/Marca.svelte';
 	import { api } from '$lib/api';
+	import PerguntaAssistente from './PerguntaAssistente.svelte';
+	import TarefasDaAta from './TarefasDaAta.svelte';
 
 	type Aba = 'redigir' | 'analises' | 'sugestoes';
 
@@ -308,7 +310,7 @@
 						class:ativa={aba === 'redigir'}
 						onclick={() => (aba = 'redigir')}
 					>
-						Redigir e ata
+						Perguntar, redigir e ata
 					</button>
 				{/if}
 				{#if podeVerAnalises}
@@ -336,7 +338,8 @@
 			</div>
 
 			{#if aba === 'redigir' && permissoesIa.basico}
-				<section class="painel" aria-label="Redação de aviso e resumo de ata">
+				<section class="painel" aria-label="Perguntas, redação de aviso e resumo de ata">
+					<PerguntaAssistente ativa={iaAtiva} />
 					<form
 						class="bloco"
 						onsubmit={(e) => {
@@ -462,6 +465,9 @@
 											{/each}
 										</ul>
 									</div>
+									{#key resultadoAta}
+										<TarefasDaAta extraidas={resultadoAta.tarefas} />
+									{/key}
 								{/if}
 							</div>
 						{/if}

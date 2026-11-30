@@ -1,14 +1,14 @@
-# Roadmap das Próximas Ondas (Pós-Onda 3)
+# Roadmap das Próximas Ondas (Pós-Onda 4)
 
-> **Baseline atual:** fechamento na **Onda 3** (30/11/2026) — **85** arquivos de rota da API (`src/routes/api/**/+server.ts`), **28** telas SPA (`src/routes/**/+page.svelte`), **17** migrações SQL (`0000`–`0016`), **49** tabelas no schema e **43** suítes de testes automatizados (**28** de integração com PGlite + **15** de unidade, **466** testes).
+> **Baseline atual:** fechamento na **Onda 4** (30/11/2026) — **89** arquivos de rota da API (`src/routes/api/**/+server.ts`), **29** telas SPA (`src/routes/**/+page.svelte`), **18** migrações SQL (`0000`–`0017`), **52** tabelas no schema e **46** suítes de testes automatizados (**30** de integração com PGlite + **16** de unidade, **511** testes).
 >
-> Baseline anterior (Onda 2, `commit 1906502`, 27/11/2026): 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
+> Baselines anteriores: Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
-Este documento consolida o que já foi entregue e validado até a **Onda 3** e organiza o que resta para as próximas ondas de implementação, além dos itens externos de infraestrutura, design e verificação em campo.
+Este documento consolida o que já foi entregue e validado até a **Onda 4** e organiza o que resta para as próximas ondas de implementação, além dos itens externos de infraestrutura, design e verificação em campo.
 
 ---
 
-## 1. O que já está entregue e fechado até a Onda 3
+## 1. O que já está entregue e fechado até a Onda 4
 
 ### Base (M01–M11 · Ciclos 1–4) + Módulo de Perfis e Draft (`b0c4402`)
 
@@ -39,6 +39,15 @@ Este documento consolida o que já foi entregue e validado até a **Onda 3** e o
 - **Consentimento parental LGPD (`/api/pessoas/[id]/consentimentos`, seção na ficha e no `/perfil`):** tabela `consent` append-only (gatilhos recusam UPDATE/DELETE direto; a cascata de exclusão da pessoa continua possível), com responsável identificado e termo assinado como evidência (`file_asset` de escopo `consentimento`, protegido contra remoção). `dados_cadastrais` libera o cadastro completo do menor; foto exige também `foto` (RN-31). **Revogar remove os dados na mesma transação (RN-34):** contato, família, observações, foto (arquivos), atributos e campos extras — e, para menor, a conta de acesso e os convites abertos. RN-35: o consentimento parental deixa de valer aos 18 anos e a tela pede recoleta. `uso_ia` controla a entrada de menores na IA (sem ele, ficam fora da análise); `compartilhamento_externo` controla o nome do menor em textos de WhatsApp (sem ele, só iniciais). Adulto que envia a própria foto registra o consentimento `foto` como titular (RNF-09) e pode revogá-lo.
 - **Anúncios por papel RBAC (`audience_scope = 'role'`, `target_role_key`):** só quem cria avisos globais direciona por papel; o aviso é visto e notificado apenas a quem tem o papel (além do autor e da liderança) — nem conselheiros com criação global leem aviso só de líderes. Regra única em `src/lib/server/comunicacao/publico.ts`, usada no feed, no `/inicio` e nas notificações. O Master não é público-alvo.
 - **"Minha frequência" no `/perfil`:** componente `ResumoFrequencia` (o mesmo da ficha) sobre `GET /api/frequencia/pessoa/[id]` com RBAC `self`.
+
+### Onda 4 (`0017_onda4_series_tarefas_aprovacao.sql`)
+
+- **Eventos e PGs recorrentes (`/eventos/novo`, `/eventos/[id]`):** séries semanais, quinzenais ou mensais (`event_series` + `event.series_id`/`series_index`). Cada ocorrência é um evento comum — chamada, RSVP, escalas e anexos não mudaram. As ocorrências são materializadas numa janela de 90 dias (ou até a data final, no máximo 2 anos) e a manutenção da API estende as séries sem fim a cada 6 h; o índice único `(series_id, series_index)` impede duplicata. Editar ou cancelar oferece **"só este"** ou **"este e os próximos"**; o passado e os RSVPs dele ficam intactos, e cancelar "desta em diante" encerra a série. Mensal no dia 31 cai no último dia dos meses curtos.
+- **Tarefas de ata (`/tarefas`, `/api/tarefas`):** tabela `tarefa` (responsável, prazo, status aberta/concluída/cancelada, origem ata/manual, vínculo com encontro e subgrupo). No `/assistente`, o resumo de ata agora vira tarefas de verdade, revisadas antes de criar (responsável sugerido pelo nome). Gerencia quem tem `responsibility.manage` no PG da tarefa; o responsável só marca concluída/reaberta. Aviso ao receber a tarefa e lembrete quando o prazo é hoje ou amanhã.
+- **Aprovação de despesas em etapas (`/financeiro`, `/api/financeiro/aprovacoes`):** com a flag `aprovacao_despesas`, o fluxo é **membro pede → conselheiro revisa → liderança aprova**, cada etapa a partir de um valor configurável (`setting` `financeiro.etapas_aprovacao`). O plano de etapas é congelado na despesa (`approval_levels`); as decisões intermediárias ficam em `finance_approval` (append-only) e o livro-caixa imutável só muda na decisão final — a mesma transição que o gatilho da 0005 já permitia. Permissões novas: `finance.request` (membro pede reembolso, no próprio nome e subgrupo, com comprovante) e `finance.review` (conselheiro revisa no próprio PG). Ninguém decide a própria despesa; a liderança pode concluir as etapas restantes de uma vez. Quem pediu é avisado da decisão.
+- **Perguntas abertas ao assistente (`/assistente`, `POST /api/ia/perguntar`):** a pergunta é classificada em tópicos (agenda, escalas, tarefas, frequência, atenção, financeiro, pessoas) e cada tópico é lido com o **mesmo RBAC das telas** — sem permissão, vira "sem permissão" e nenhum dado dele é lido. Resposta determinística por padrão. Com `IA_PROVEDOR=anthropic` e `ANTHROPIC_API_KEY`, o contexto vai ao Claude (`claude-opus-5-5`, SDK oficial, fallback do servidor em caso de recusa, timeout de 30 s) **pseudonimizado**: pessoas viram `[P1]`, `[P2]`…, nomes citados em texto livre também, contatos nunca entram e menores sem `uso_ia` ficam de fora; os nomes só voltam no servidor. Qualquer falha cai no determinístico. Limite de 30 perguntas por pessoa por dia; o log guarda os tópicos, nunca o texto da pergunta.
+- **Chamada rápida (`/eventos/[id]`):** busca instantânea pelo nome (sem acento), filtro por subgrupo e busca na equipe toda para marcar quem veio de outro PG (só nome e subgrupo, sem contato).
+- **Correção da Onda 3:** frequência, chamada e o painel do `/inicio` passam a contar como membro também os estágios criados pela liderança que dão acesso de membro.
 
 ---
 
@@ -71,7 +80,9 @@ Este documento consolida o que já foi entregue e validado até a **Onda 3** e o
 
 ---
 
-## 3. Onda 4 — Recorrência de Agenda, Ações de Ata, Aprovação Financeira e IA Conversacional
+## 3. Onda 4 — Recorrência de Agenda, Ações de Ata, Aprovação Financeira e IA Conversacional (✅ concluída em 30/11/2026)
+
+> Mantido como registro do escopo. O que foi entregue está na seção 1.
 
 | Item                                             | Origem (`ESCOPO.md`) | O que precisa ser construído                                                                                                                                                                   | Dependências e notas técnicas                                                                                                |
 | ------------------------------------------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -80,6 +91,22 @@ Este documento consolida o que já foi entregue e validado até a **Onda 3** e o
 | **IA com perguntas abertas sob RBAC estrito**    | §20 (Administração)  | Consulta em linguagem natural no `/assistente` restrita estritamente ao escopo do usuário (`policy.ts`), com provedor LLM externo opcional por variável de ambiente e fallback determinístico. | Garantir pseudonimização antes de qualquer envio externo (quando configurado) e nunca expor dados fora do escopo RBAC.       |
 | **Aprovação configurável de despesas em etapas** | §16                  | Fluxo opcional e configurável em múltiplos níveis (`Membro → Conselheiro → Líder`) antes da efetivação/aprovação da despesa no livro-caixa.                                                    | Respeitar os gatilhos de imutabilidade de `finance_transaction` (centavos inteiros e estorno único).                         |
 | **Chamada rápida com busca na equipe toda**      | §9, `README.md`      | Campo de busca instantânea e filtro por subgrupo na tela de chamada de eventos grandes (retiros, cultos ou PGs com muitos visitantes).                                                         | Melhoria focada em frontend (`/frequencia` e `/eventos/[id]`) sem mudança estrutural obrigatória de banco.                   |
+
+### Critérios de aceite da Onda 4 — situação
+
+- ✅ Séries criam, estendem e editam ocorrências sem perder RSVP do passado e sem duplicar (`tests/integration/api-onda4.test.ts`, `tests/unit/onda4.test.ts`).
+- ✅ Despesa só entra no saldo após a última etapa; decisões intermediárias append-only; trilha de auditoria da decisão final mantém os nomes de antes (`finance.transaction_approved` / `_rejected`).
+- ✅ O caminho com LLM foi testado com provedor falso: o que sairia do servidor não contém nomes, contatos nem dados de tópicos sem permissão (`tests/integration/api-ia-perguntar-llm.test.ts`). Nenhum teste chama a API real.
+- ✅ `rotas-declaram-permissao.test.ts` (4 rotas novas), `migracoes-batem-com-schema.test.ts`, `svelte-check` sem erros, `prettier --check` e builds SPA/API.
+
+### Decisões tomadas na implementação (para revisão da liderança)
+
+1. **Etapas por valor, padrão igual ao de antes.** Sem configurar, toda despesa de quem não aprova passa só pela liderança (como na Onda 2). A revisão do conselheiro é opcional.
+2. **Liderança pode pular a revisão do conselheiro** ao aprovar (conclui as etapas restantes de uma vez). Se a regra tiver de ser estrita, é uma mudança pequena.
+3. **Pedido de membro sempre passa por alguém**, mesmo abaixo dos limites.
+4. **Tarefas sem subgrupo são da equipe toda**: só quem tem alcance global cria ou edita.
+5. **A pseudonimização de texto livre troca qualquer parte de nome** (3+ letras, sem acento) por marcador — pode trocar uma palavra comum que coincide com um sobrenome; preferimos isso a deixar um nome sair.
+6. **Série sem fim**: 90 dias à frente, estendida automaticamente; a edição "desta em diante" vale também para as ocorrências que ainda vão nascer (elas copiam a última).
 
 ---
 
@@ -102,7 +129,7 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 
 ## 5. Lembrete operacional para publicar
 
-A Onda 3 traz a migração **`0016_onda3_cadastro_consentimento.sql`**: semeia os três estágios de sistema para a equipe existente, troca a `CHECK` de `person_profile.status` por gatilho e acrescenta `announcement.target_role_key`. Ela é aditiva e não apaga dados. Ao publicar em produção siga a ordem do [`DEPLOY.md`](../DEPLOY.md):
+A Onda 4 traz a migração **`0017_onda4_series_tarefas_aprovacao.sql`**: cria `event_series`, `tarefa` e `finance_approval`, acrescenta `event.series_id`/`series_index` e `finance_transaction.approval_levels`, e concede `finance.review` (conselheiro, líder) e `finance.request` (membro, conselheiro, líder) aos papéis já instalados. Ela é aditiva e não apaga dados. A dependência nova `@anthropic-ai/sdk` entra na imagem da API pelo `npm ci`; o assistente com Claude só liga com `IA_PROVEDOR=anthropic` e `ANTHROPIC_API_KEY` no Easypanel (ver `deploy/.env.example`). Ao publicar em produção siga a ordem do [`DEPLOY.md`](../DEPLOY.md):
 
 1. Subir primeiro a **API na VPS (Easypanel)** para aplicar as migrações no boot;
 2. Subir em seguida o **SPA estático no Firebase Hosting** (`npm run deploy:firebase`).

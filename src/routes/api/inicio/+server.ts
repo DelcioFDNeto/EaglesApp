@@ -25,7 +25,7 @@ import type { Database } from '$server/db';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { avisoDeLideranca } from '$server/lideranca/mandatos';
 import {
-	STATUS_MEMBRO,
+	estagiosQueSaoMembro,
 	carregarDados,
 	frequenciaDaEquipe,
 	frequenciaDaPessoa
@@ -441,8 +441,9 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 
 						const alocados = new Set(alocadosRows.map((r) => r.personId));
 						const comPapelMembro = new Set(papeisMembro.map((r) => r.personId));
+						const deMembro = await estagiosQueSaoMembro(banco, actor.teamId);
 						const membrosSemSubgrupo = pessoasEquipe.filter((p) => {
-							const ehMembro = p.status ? STATUS_MEMBRO.has(p.status) : comPapelMembro.has(p.id);
+							const ehMembro = p.status ? deMembro.has(p.status) : comPapelMembro.has(p.id);
 							return ehMembro && !alocados.has(p.id);
 						}).length;
 

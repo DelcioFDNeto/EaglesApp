@@ -4,6 +4,7 @@ import { senhaReset } from './db/schema';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
 import { gerarLembretesAutomaticos } from './notificacoes/motor';
+import { estenderSeriesAtivas } from './eventos/recorrencia';
 
 /**
  * Limpeza periódica da API.
@@ -71,6 +72,17 @@ export function iniciarManutencao(banco: () => Database): void {
 		} catch (erro) {
 			console.error('[MANUTENÇÃO] falha na limpeza do banco', erro);
 		}
+		// Séries recorrentes sem fim ganham as ocorrências da janela de 90 dias.
+		try {
+			const r = await estenderSeriesAtivas(banco());
+			if (r.ocorrencias > 0) {
+				console.log(
+					`[MANUTENÇÃO] ${r.ocorrencias} ocorrências novas em ${r.series} séries recorrentes`
+				);
+			}
+		} catch (erro) {
+			console.error('[MANUTENÇÃO] falha ao estender séries recorrentes', erro);
+		}
 	};
 
 	// Primeira rodada um minuto depois de subir: não disputa com as migrações
@@ -83,7 +95,7 @@ export function iniciarManutencao(banco: () => Database): void {
 			const r = await gerarLembretesAutomaticos(banco());
 			if (r.total > 0) {
 				console.log(
-					`[MANUTENÇÃO] ${r.total} lembretes gerados (${r.eventos} encontros, ${r.rsvp} RSVP, ${r.escalas} escalas)`
+					`[MANUTENÇÃO] ${r.total} lembretes gerados (${r.eventos} encontros, ${r.rsvp} RSVP, ${r.escalas} escalas, ${r.tarefas} tarefas)`
 				);
 			}
 		} catch (erro) {

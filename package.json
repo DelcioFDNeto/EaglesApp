@@ -21,6 +21,7 @@
 		"db:seed": "esbuild seed/seed.ts --bundle --platform=node --format=esm --packages=external --outfile=.svelte-kit/seed.mjs --log-level=warning && node --env-file-if-exists=.env .svelte-kit/seed.mjs"
 	},
 	"dependencies": {
+		"@anthropic-ai/sdk": "^1.14.0",
 		"@capacitor/android": "^7.0.0",
 		"@capacitor/core": "^7.0.0",
 		"@noble/hashes": "^1.8.0",

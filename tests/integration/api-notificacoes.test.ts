@@ -370,7 +370,7 @@ describe('§19 — Notificações in-app, lembretes automáticos, gatilhos e Web
 		const segundaRodada = await gerarLembretesAutomaticos(ctx.db, agoraDia, {
 			teamId: ctx.teamId
 		});
-		expect(segundaRodada).toEqual({ eventos: 0, rsvp: 0, escalas: 0, total: 0 });
+		expect(segundaRodada).toEqual({ eventos: 0, rsvp: 0, escalas: 0, tarefas: 0, total: 0 });
 
 		// Endpoint manual /api/notificacoes/gerar funciona para líder e conselheiro
 		const resGerarLider = await gerarRoute.POST({

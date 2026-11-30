@@ -5,6 +5,7 @@ import { db } from '$server/db';
 import {
 	event,
 	eventRegistration,
+	eventSeries,
 	eventType,
 	group,
 	person,
@@ -22,6 +23,12 @@ import {
 	validarReferencias,
 	validarTrocaDeOpcoes
 } from '$server/eventos/regras';
+import {
+	ROTULO_FREQUENCIA,
+	contarProximas,
+	ocorrenciasDesde,
+	type Frequencia
+} from '$server/eventos/recorrencia';
 
 /**
  * Retorna o detalhe de um evento com rsvpOptions, inscrições e contexto da pessoa autenticada.
@@ -57,6 +64,8 @@ export const GET = async ({ request, params, locals }) => {
 			eventTypeId: event.eventTypeId,
 			groupId: event.groupId,
 			responsiblePersonId: event.responsiblePersonId,
+			seriesId: event.seriesId,
+			seriesIndex: event.seriesIndex,
 			createdAt: event.createdAt
 		})
 		.from(event)
@@ -152,6 +161,27 @@ export const GET = async ({ request, params, locals }) => {
 
 	const minha = inscricoes.find((i) => i.personId === actor.personId) ?? null;
 
+	// Série recorrente (Onda 4): a tela oferece "só esta" ou "esta e as próximas".
+	let serie = null;
+	if (evento.seriesId) {
+		const [s] = await banco
+			.select()
+			.from(eventSeries)
+			.where(eq(eventSeries.id, evento.seriesId))
+			.limit(1);
+		if (s) {
+			serie = {
+				id: s.id,
+				frequencia: s.frequency,
+				frequenciaRotulo: ROTULO_FREQUENCIA[s.frequency as Frequencia] ?? s.frequency,
+				ate: s.untilDate,
+				encerrada: s.endedAt !== null,
+				posicao: evento.seriesIndex,
+				proximas: await contarProximas(banco, s.id, evento.startsAt)
+			};
+		}
+	}
+
 	return json({
 		evento: {
 			id: evento.id,
@@ -176,6 +206,7 @@ export const GET = async ({ request, params, locals }) => {
 			grupoNome: grupoRow?.name ?? null,
 			responsiblePersonId: evento.responsiblePersonId,
 			responsavelNome: nomeDe(evento.responsiblePersonId),
+			serie,
 			createdAt: evento.createdAt
 		},
 		minhaInscricao: minha
@@ -225,7 +256,12 @@ const editarEventoSchema = z
 		status: z.enum(STATUS_EVENTO),
 		motivoCancelamento: z.string().trim().max(500).nullable(),
 		rsvpEnabled: z.boolean(),
-		rsvpOptions: opcoesRsvpSchema
+		rsvpOptions: opcoesRsvpSchema,
+		/**
+		 * Onda 4, só para ocorrência de série: `futuras` aplica a mudança nesta
+		 * e em todas as que vêm depois. As passadas (e seus RSVPs) ficam.
+		 */
+		escopo: z.enum(['ocorrencia', 'futuras'])
 	})
 	.partial()
 	.strict();
@@ -376,11 +412,96 @@ export const PATCH = async ({ request, params, locals }) => {
 		return json({ ok: true, alterado: false, mensagem: 'Nada mudou.' });
 	}
 
-	const [atualizado] = await banco
-		.update(event)
-		.set({ ...mudancas, updatedAt: new Date() })
-		.where(eq(event.id, atual.id))
-		.returning();
+	// "Esta e as próximas": as ocorrências seguintes recebem a mesma mudança.
+	const emSerie = dados.escopo === 'futuras' && atual.seriesId !== null;
+	const seguintes = emSerie
+		? (await ocorrenciasDesde(banco, atual.seriesId!, atual.startsAt)).filter(
+				(o) => o.id !== atual.id
+			)
+		: [];
+
+	if (seguintes.length > 0) {
+		const grupos = [...new Set(seguintes.map((o) => o.groupId))];
+		if (grupos.some((g) => !can(actor, 'event.manage', { groupId: g }))) {
+			return json(
+				{ erro: 'Sem permissão para editar todas as próximas ocorrências.' },
+				{ status: 403 }
+			);
+		}
+		if (dados.rsvpOptions) {
+			for (const o of seguintes) {
+				const erroOpcoes = await validarTrocaDeOpcoes(
+					banco,
+					o.id,
+					lerOpcoes(o.rsvpOptions),
+					dados.rsvpOptions
+				);
+				if (erroOpcoes) return json({ erro: erroOpcoes.erro }, { status: erroOpcoes.status });
+			}
+		}
+	}
+
+	/** A mesma mudança, adaptada a outra ocorrência (horário desloca igual). */
+	const inicioAtual = atual.startsAt;
+	function mudancasPara(o: typeof event.$inferSelect): Partial<typeof event.$inferInsert> {
+		const m: Partial<typeof event.$inferInsert> = {};
+		for (const campo of [
+			'eventTypeId',
+			'title',
+			'description',
+			'location',
+			'responsiblePersonId',
+			'groupId',
+			'rsvpEnabled',
+			'rsvpOptions'
+		] as const) {
+			if (campo in mudancas) (m as Record<string, unknown>)[campo] = mudancas[campo];
+		}
+		if (dados.startsAt !== undefined || dados.endsAt !== undefined) {
+			const desvio = inicio.getTime() - inicioAtual.getTime();
+			const novoInicio = new Date(o.startsAt.getTime() + desvio);
+			m.startsAt = novoInicio;
+			m.endsAt = fim ? new Date(novoInicio.getTime() + (fim.getTime() - inicio.getTime())) : null;
+		}
+		if (cancelando && o.status !== 'cancelled') {
+			m.status = 'cancelled';
+			m.cancelledAt = mudancas.cancelledAt;
+			m.cancelledByPersonId = actor.personId;
+			m.cancelReason = mudancas.cancelReason;
+		}
+		if (reativando && o.status === 'cancelled') {
+			m.status = 'scheduled';
+			m.cancelledAt = null;
+			m.cancelledByPersonId = null;
+			m.cancelReason = null;
+		}
+		return m;
+	}
+
+	const agoraEdicao = new Date();
+	const atualizado = await banco.transaction(async (tx) => {
+		const [salvo] = await tx
+			.update(event)
+			.set({ ...mudancas, updatedAt: agoraEdicao })
+			.where(eq(event.id, atual.id))
+			.returning();
+		for (const o of seguintes) {
+			const m = mudancasPara(o);
+			if (Object.keys(m).length === 0) continue;
+			await tx
+				.update(event)
+				.set({ ...m, updatedAt: agoraEdicao })
+				.where(eq(event.id, o.id));
+		}
+		// Cancelar "desta em diante" encerra a série: nada novo nasce depois.
+		if (emSerie && (cancelando || reativando)) {
+			await tx
+				.update(eventSeries)
+				.set({ endedAt: cancelando ? agoraEdicao : null, updatedAt: agoraEdicao })
+				.where(eq(eventSeries.id, atual.seriesId!));
+		}
+		return salvo;
+	});
 
 	if (!atualizado) {
 		return json({ erro: 'Não foi possível salvar o evento.' }, { status: 500 });
@@ -393,17 +514,22 @@ export const PATCH = async ({ request, params, locals }) => {
 		entity: 'event',
 		entityId: atual.id,
 		before: antes,
-		after: depois
+		after: {
+			...depois,
+			...(emSerie && { escopo: 'futuras', ocorrenciasSeguintes: seguintes.length })
+		}
 	});
 
+	const extra = seguintes.length > 0 ? ` (e mais ${seguintes.length} ocorrência(s) seguintes)` : '';
 	return json({
 		ok: true,
 		alterado: true,
+		ocorrenciasAlteradas: 1 + seguintes.length,
 		mensagem: cancelando
-			? 'Evento cancelado. As respostas de presença continuam guardadas.'
+			? `Evento cancelado${extra}. As respostas de presença continuam guardadas.`
 			: reativando
-				? 'Evento reativado.'
-				: 'Evento atualizado.',
+				? `Evento reativado${extra}.`
+				: `Evento atualizado${extra}.`,
 		evento: {
 			id: atualizado.id,
 			title: atualizado.title,

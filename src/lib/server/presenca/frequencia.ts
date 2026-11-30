@@ -1,3 +1,4 @@
+import { listarEstagios } from '../pessoas/jornada';
 import { and, asc, eq, gte, inArray, isNull, lte, ne } from 'drizzle-orm';
 import type { Database } from '../db';
 import {
@@ -78,6 +79,11 @@ export type DadosFrequencia = {
 	atuais: Array<{ personId: string; groupId: string; desde: Date }>;
 	/** Histórico de estágio na jornada (visitante → recorrente → membro). */
 	estagios?: Array<{ personId: string; de: string | null; para: string; em: Date }>;
+	/**
+	 * Estágios que contam como membro (Onda 3: inclui os criados pela
+	 * liderança que dão acesso de membro). Sem isto, vale `STATUS_MEMBRO`.
+	 */
+	estagiosDeMembro?: ReadonlySet<string>;
 	pessoas: PessoaF[];
 };
 
@@ -100,6 +106,7 @@ type Indice = {
 };
 
 export function indexar(dados: DadosFrequencia): Indice {
+	const deMembro = dados.estagiosDeMembro ?? STATUS_MEMBRO;
 	const mudancasPorPessoa = new Map<string, Array<{ para: string | null; em: Date }>>();
 	for (const m of dados.mudancas) {
 		const lista = mudancasPorPessoa.get(m.personId) ?? [];
@@ -153,9 +160,9 @@ export function indexar(dados: DadosFrequencia): Indice {
 					estagio = m.para;
 					encontrouAteData = true;
 				}
-				if (encontrouAteData) return estagio !== null && STATUS_MEMBRO.has(estagio);
+				if (encontrouAteData) return estagio !== null && deMembro.has(estagio);
 				const primeiro = lista[0]!;
-				if (primeiro.de !== null) return STATUS_MEMBRO.has(primeiro.de);
+				if (primeiro.de !== null) return deMembro.has(primeiro.de);
 				return false;
 			}
 			const p = pessoasMap.get(personId);
@@ -575,10 +582,11 @@ export async function carregarDados(
 		]);
 
 	const comPapelMembro = new Set(papeisMembro.map((r) => r.personId));
+	const estagiosDeMembro = await estagiosQueSaoMembro(banco, teamId);
 	const pessoas: PessoaF[] = pessoasRaw.map((p) => ({
 		id: p.id,
 		nome: p.nome,
-		ehMembro: p.status ? STATUS_MEMBRO.has(p.status) : comPapelMembro.has(p.id),
+		ehMembro: p.status ? estagiosDeMembro.has(p.status) : comPapelMembro.has(p.id),
 		membroDesde: p.joinedAt ?? null
 	}));
 
@@ -598,8 +606,18 @@ export async function carregarDados(
 		mudancas,
 		atuais,
 		estagios,
+		estagiosDeMembro,
 		pessoas
 	};
+}
+
+/** Estágios que contam como membro: os de papel base `membro` e os legados. */
+export async function estagiosQueSaoMembro(banco: Database, teamId: string): Promise<Set<string>> {
+	const estagios = await listarEstagios(banco, teamId);
+	return new Set([
+		...STATUS_MEMBRO,
+		...estagios.filter((e) => e.baseRole === 'membro').map((e) => e.key)
+	]);
 }
 
 /** Período a partir de `?de=AAAA-MM-DD&ate=AAAA-MM-DD`; padrão: últimos 90 dias. */
