@@ -19,12 +19,12 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 ---
 
-## Estado atual da produção (revisão `b9ee85d`)
+## Estado atual da produção (revisão `6e587db`)
 
 **No ar e conferido:**
 
-- **Frontend (`eagles-app-pg`):** publicado em `https://eagles-app-pg.web.app` (Ciclo 4, 101 arquivos, prévia Open Graph `/og-eagles.jpg` em `1200×630`, headers de cache e segurança conferidos).
-- **API na VPS (`164.152.195.199`):** serviço Compose no Easypanel (`docker-compose.yml` na raiz) rodando `eagles_eagles-api-api-1`, `eagles_eagles-api-db-1` e `eagles_eagles-api-backup-1`, com migrações `0000`–`0011` aplicadas automaticamente.
+- **Frontend (`eagles-app-pg`):** publicado em `https://eagles-app-pg.web.app` (Ciclo 4 + agenda Lista/Mês/Semana e público-alvo do evento, 121 arquivos, prévia Open Graph `/og-eagles.jpg` em `1200×630`, headers de cache e segurança conferidos).
+- **API na VPS (`164.152.195.199`):** serviço Compose no Easypanel (`docker-compose.yml` na raiz) rodando `eagles_eagles-api-api-1`, `eagles_eagles-api-db-1` e `eagles_eagles-api-backup-1`, com migrações `0000`–`0020` aplicadas automaticamente.
 - **HTTPS e roteamento na VPS:** o container Caddy existente (`nexus-itam-cluster-caddy-1`, `/home/ubuntu/nexus-itam/Caddyfile`) está conectado à rede Docker `eagles_eagles-api_default` e faz proxy reverso de `api.164-152-195-199.sslip.io` para `eagles_eagles-api-api-1:3000` sem expor porta HTTP pública e mantendo o `nexus-itam` intacto.
 - **Health e CORS verificados:** `GET https://api.164-152-195-199.sslip.io/api/health` responde `200 OK` (`{"status":"ok","banco":true,"latenciaMs":...}`) e `Access-Control-Allow-Origin: https://eagles-app-pg.web.app`.
 
