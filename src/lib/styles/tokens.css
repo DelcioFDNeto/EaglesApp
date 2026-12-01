@@ -75,6 +75,34 @@
 
 	--cor-foco: #a91825;
 
+	/* --- Identidade dos módulos (navegação) ---------------------------------
+	   Cada módulo tem um tom para o ícone da navegação: reconhecer pela cor e
+	   pela forma é mais rápido que ler (ajuda quem usa pouco o app). O tom
+	   NUNCA é o único sinal: o rótulo está sempre ao lado (ou na dica).
+	   Claro: ícone ≥ 4,2:1 sobre o fundo tingido; branco ≥ 4,9:1 sobre o tom. */
+	--mod-inicio: #a91825;
+	--mod-eventos: #c2410c;
+	--mod-grupos: #0f766e;
+	--mod-escalas: #4338ca;
+	--mod-tarefas: #6d28d9;
+	--mod-comunicacao: #0369a1;
+	--mod-draft: #be185d;
+	--mod-pessoas: #15803d;
+	--mod-frequencia: #1d4ed8;
+	--mod-financeiro: #a16207;
+	--mod-assistente: #a21caf;
+	--mod-lideranca: #741221;
+	--mod-neutro: #57534e;
+	/* Quanto do tom entra no fundo do ícone e do indicador ativo. */
+	--mod-mistura: 12%;
+	/* Texto/ícone sobre o tom cheio (ícone do módulo ativo). */
+	--mod-sobre: #ffffff;
+
+	/* Cartão de saudação do menu: o vermelho da marca em degradê curto. */
+	--cor-destaque-de: #a91825;
+	--cor-destaque-ate: #741221;
+	--cor-sobre-destaque: #ffffff;
+
 	/* Elevação sutil e com deslocamento real (nunca halo sem offset). */
 	--sombra-1: 0 1px 2px rgba(88, 15, 32, 0.06), 0 1px 1px rgba(88, 15, 32, 0.03);
 	--sombra-2: 0 2px 4px rgba(88, 15, 32, 0.05), 0 10px 24px -12px rgba(88, 15, 32, 0.16);
@@ -121,6 +149,10 @@
 	--dur-entrada: 200ms;
 	--dur-etapa: 260ms;
 	--dur-gaveta: 420ms;
+	/* Indicador de item ativo que desliza (menu lateral, barra inferior). */
+	--dur-indicador: 240ms;
+	/* Conteúdo que entra ao trocar de tela (só o conteúdo; o menu fica parado). */
+	--dur-tela: 200ms;
 
 	--transicao: 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -159,6 +191,25 @@
 		--cor-erro-suave: #361116;
 
 		--cor-foco: #ef5a66;
+
+		--mod-inicio: #ef5a66;
+		--mod-eventos: #fb923c;
+		--mod-grupos: #2dd4bf;
+		--mod-escalas: #a5b4fc;
+		--mod-tarefas: #c4b5fd;
+		--mod-comunicacao: #7dd3fc;
+		--mod-draft: #f9a8d4;
+		--mod-pessoas: #86efac;
+		--mod-frequencia: #93c5fd;
+		--mod-financeiro: #fcd34d;
+		--mod-assistente: #f0abfc;
+		--mod-lideranca: #f47a84;
+		--mod-neutro: #d6d3d1;
+		--mod-mistura: 16%;
+		--mod-sobre: #1a0207;
+		--cor-destaque-de: #6b1422;
+		--cor-destaque-ate: #3a0f19;
+		--cor-sobre-destaque: #f4eeee;
 
 		--sombra-1: 0 1px 2px rgba(0, 0, 0, 0.45);
 		--sombra-2: 0 2px 6px rgba(0, 0, 0, 0.45), 0 12px 28px -12px rgba(0, 0, 0, 0.72);
@@ -199,6 +250,25 @@
 	--cor-erro-suave: #361116;
 
 	--cor-foco: #ef5a66;
+
+	--mod-inicio: #ef5a66;
+	--mod-eventos: #fb923c;
+	--mod-grupos: #2dd4bf;
+	--mod-escalas: #a5b4fc;
+	--mod-tarefas: #c4b5fd;
+	--mod-comunicacao: #7dd3fc;
+	--mod-draft: #f9a8d4;
+	--mod-pessoas: #86efac;
+	--mod-frequencia: #93c5fd;
+	--mod-financeiro: #fcd34d;
+	--mod-assistente: #f0abfc;
+	--mod-lideranca: #f47a84;
+	--mod-neutro: #d6d3d1;
+	--mod-mistura: 16%;
+	--mod-sobre: #1a0207;
+	--cor-destaque-de: #6b1422;
+	--cor-destaque-ate: #3a0f19;
+	--cor-sobre-destaque: #f4eeee;
 
 	--sombra-1: 0 1px 2px rgba(0, 0, 0, 0.45);
 	--sombra-2: 0 2px 6px rgba(0, 0, 0, 0.45), 0 12px 28px -12px rgba(0, 0, 0, 0.72);

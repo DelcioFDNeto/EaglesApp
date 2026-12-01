@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { estaAtivo, itensBarraInferior, itensNavegacao, usaMoldura } from '../../src/lib/navegacao';
+import {
+	contagemPendente,
+	estaAtivo,
+	itemDaRota,
+	itensBarraInferior,
+	itensNavegacao,
+	usaMoldura
+} from '../../src/lib/navegacao';
 import { ROLE_SEEDS } from '../../src/lib/server/policy/roles';
 
 const permissoesDe = (papel: string) => ROLE_SEEDS.find((r) => r.key === papel)!.permissions;
@@ -12,7 +19,8 @@ describe('navegação', () => {
 			'/eventos',
 			'/comunicacao',
 			'/perfil',
-			'/conta/sessoes'
+			'/conta/sessoes',
+			'/conta/senha'
 		]);
 	});
 
@@ -73,8 +81,39 @@ describe('navegação', () => {
 		]) {
 			expect(usaMoldura(r)).toBe(false);
 		}
-		for (const r of ['/pessoas/cadastros', '/inicio', '/eventos/1', '/conta/sessoes', '/menu']) {
+		for (const r of [
+			'/pessoas/cadastros',
+			'/inicio',
+			'/eventos/1',
+			'/conta/sessoes',
+			'/conta/senha',
+			'/menu'
+		]) {
 			expect(usaMoldura(r)).toBe(true);
 		}
+	});
+
+	it('todo item tem tom e descrição; administração aparece para quem só dá suporte a contas', () => {
+		for (const item of itensNavegacao(permissoesDe('lider'))) {
+			expect(item.tom, item.href).toBeTruthy();
+			expect(item.descricao.length, item.href).toBeGreaterThan(5);
+		}
+		expect(itensNavegacao(['account.manage']).map((i) => i.href)).toContain('/admin');
+	});
+
+	it('pendências viram contagem só nos módulos que as têm, e nunca negativa', () => {
+		const p = { escalasPropostas: 3, despesasPendentes: 0, sugestoesIaPendentes: -2 };
+		expect(contagemPendente('/responsabilidades', p)).toBe(3);
+		expect(contagemPendente('/financeiro', p)).toBe(0);
+		expect(contagemPendente('/assistente', p)).toBe(0);
+		expect(contagemPendente('/eventos', p)).toBe(0);
+		expect(contagemPendente('/financeiro', null)).toBe(0);
+	});
+
+	it('acha o módulo de uma subpágina (para o tom e a direção da transição)', () => {
+		const itens = itensNavegacao(permissoesDe('lider'));
+		expect(itemDaRota(itens, '/eventos/123/editar')?.href).toBe('/eventos');
+		expect(itemDaRota(itens, '/conta/senha')?.href).toBe('/conta/senha');
+		expect(itemDaRota(itens, '/notificacoes')).toBeUndefined();
 	});
 });

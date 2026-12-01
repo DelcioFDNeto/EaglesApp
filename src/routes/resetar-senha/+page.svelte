@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
@@ -6,11 +7,17 @@
 	import Marca from '$ui/Marca.svelte';
 	import { api } from '$lib/api';
 
-	const urlParams = new URL(page.url).searchParams;
-	let token = $derived(urlParams.get('token') ?? '');
+	let token = $state(page.url.searchParams.get('token') ?? '');
 	let erro = $state<string | undefined>(undefined);
 	let sucesso = $state<string | undefined>(undefined);
 	let enviando = $state(false);
+
+	onMount(() => {
+		// Remove o token da barra de endereço assim que a tela abre (evita ficar no histórico/Referer).
+		if (window.location.search.includes('token=')) {
+			window.history.replaceState(null, '', '/resetar-senha');
+		}
+	});
 
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();

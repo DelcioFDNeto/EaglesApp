@@ -1,11 +1,12 @@
 import { json } from '@sveltejs/kit';
-import { and, eq, isNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '$server/db';
-import { groupMember, person, personProfile, userAccount } from '$server/db/schema';
+import { userAccount } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { issueInvite } from '$server/auth/invite';
-import { naoEhMaster } from '$server/lideranca/regras';
+import { ehMaster } from '$server/lideranca/regras';
+import { carregarAlvo } from '$server/pessoas/alvo';
 import { audit } from '$server/audit/log';
 import { contatoEmUso, contatoSchema, MENSAGEM_CONTATO_EM_USO } from '$server/pessoas/contato';
 import {
@@ -42,27 +43,7 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 		return json({ erro: 'Identificador inválido.' }, { status: 400 });
 	}
 
-	const [alvo] = await banco
-		.select({
-			id: person.id,
-			nome: person.fullName,
-			groupId: groupMember.groupId,
-			perfilTelefone: personProfile.whatsapp,
-			perfilFone: personProfile.phone,
-			perfilEmail: personProfile.email
-		})
-		.from(person)
-		.leftJoin(groupMember, eq(groupMember.personId, person.id))
-		.leftJoin(personProfile, eq(personProfile.personId, person.id))
-		.where(
-			and(
-				eq(person.id, personId),
-				eq(person.teamId, actor.teamId),
-				isNull(person.deletedAt),
-				naoEhMaster(person.id)
-			)
-		)
-		.limit(1);
+	const alvo = await carregarAlvo(banco, actor.teamId, personId);
 
 	// Outra equipe ou inexistente: mesma resposta (anti-IDOR).
 	if (!alvo) {
@@ -75,6 +56,15 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 
 	if (alvo.id === actor.personId) {
 		return json({ erro: 'Você já tem acesso.' }, { status: 400 });
+	}
+
+	// Líder sem senha não pode ser convidado por conselheiro ou outro líder:
+	// o link de convite entregaria acesso total de liderança.
+	if (alvo.topo && !ehMaster(actor)) {
+		return json(
+			{ erro: 'Só o Master envia convite de acesso para a liderança.', codigo: 'alvo_lideranca' },
+			{ status: 403 }
+		);
 	}
 
 	const corpo = await request.json().catch(() => ({}));
@@ -110,9 +100,9 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 
 	// Contato de login: o que a conta já tem; senão, o informado agora; senão,
 	// o do perfil. O perfil é o melhor palpite — quem cadastrou digitou ali.
-	const email = conta?.email ?? parsed.data.email ?? alvo.perfilEmail?.toLowerCase() ?? null;
+	const email = conta?.email ?? parsed.data.email ?? alvo.perfil?.email?.toLowerCase() ?? null;
 	const telefone = conta?.telefone ?? parsed.data.telefone ?? null;
-	const telefoneDoPerfil = alvo.perfilTelefone ?? alvo.perfilFone ?? null;
+	const telefoneDoPerfil = alvo.perfil?.whatsapp ?? alvo.perfil?.phone ?? null;
 	// Telefone mal digitado no perfil é ignorado, não derruba o convite.
 	const telefoneLogin =
 		telefone ??

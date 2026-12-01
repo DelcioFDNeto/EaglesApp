@@ -1,20 +1,51 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import Abas from '$ui/Abas.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
+	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Interruptor from '$ui/Interruptor.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
+	import { rotuloAuditoria } from '$shared/auditoria';
 	import EstagiosJornada from './EstagiosJornada.svelte';
 	import CadastroConfig from './CadastroConfig.svelte';
+	import ContasSuporte from './ContasSuporte.svelte';
 
-	type Aba = 'flags' | 'jornada' | 'cadastro' | 'rbac' | 'auditoria';
+	type Aba = 'contas' | 'flags' | 'jornada' | 'cadastro' | 'rbac' | 'auditoria';
+	const ABAS: readonly Aba[] = ['contas', 'flags', 'jornada', 'cadastro', 'rbac', 'auditoria'];
 
-	let aba = $state<Aba>('flags');
+	// Suporte a contas é a tarefa mais comum da administração: abre nela.
+	// `?aba=contas&pessoa=<id>` (atalho da ficha da pessoa) já abre o painel dela.
+	const podeContas = $derived((sessao.dados?.permissoes ?? []).includes('account.manage'));
+	const abaPedida = page.url.searchParams.get('aba') as Aba | null;
+	const pessoaPedida = page.url.searchParams.get('pessoa');
+	let aba = $state<Aba>(
+		abaPedida && ABAS.includes(abaPedida)
+			? abaPedida
+			: (sessao.dados?.permissoes ?? []).includes('account.manage')
+				? 'contas'
+				: 'flags'
+	);
+	// Abriu direto em /admin antes da sessão carregar: escolhe a aba uma vez,
+	// quando as permissões chegam (nunca depois de a pessoa trocar de aba).
+	let abaDecidida = abaPedida !== null || sessao.dados !== null;
+	$effect(() => {
+		if (!sessao.dados) return;
+		if (!podeContas && aba === 'contas') {
+			aba = 'flags';
+			abaDecidida = true;
+			return;
+		}
+		if (abaDecidida) return;
+		abaDecidida = true;
+		if (podeContas && aba === 'flags') aba = 'contas';
+	});
 	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
 	let mensagem = $state<string | undefined>(undefined);
@@ -24,7 +55,9 @@
 	let salvandoFlagKey = $state<string | null>(null);
 
 	// RBAC
-	let catalogoPermissoes = $state<Array<{ key: string; descricao: string }>>([]);
+	let catalogoPermissoes = $state<Array<{ key: string; descricao: string; reservada?: boolean }>>(
+		[]
+	);
 	let papeis = $state<any[]>([]);
 	// Líder (e Master) não saem da atribuição comum: têm mandato e limite de 2.
 	const papeisAtribuiveis = $derived(papeis.filter((r) => !r.reservado));
@@ -57,7 +90,33 @@
 		self: 'Próprio'
 	};
 
+	// Confirmação antes de excluir papel ou revogar atribuição.
+	type PedidoAdmin =
+		| { tipo: 'papel'; id: string; nome: string }
+		| { tipo: 'atribuicao'; id: string; nome: string; papel: string };
+	let pedido = $state<PedidoAdmin | null>(null);
+	let confirmacaoAberta = $state(false);
+	let confirmando = $state(false);
+
+	function pedirConfirmacao(p: PedidoAdmin) {
+		pedido = p;
+		confirmacaoAberta = true;
+	}
+
+	async function confirmarPedido() {
+		if (!pedido) return;
+		confirmando = true;
+		try {
+			if (pedido.tipo === 'papel') await excluirPapel(pedido.id);
+			else await revogarAtribuicao(pedido.id);
+			confirmacaoAberta = false;
+		} finally {
+			confirmando = false;
+		}
+	}
+
 	const itensAba = $derived([
+		...(podeContas ? [{ valor: 'contas' as const, rotulo: 'Contas' }] : []),
 		{ valor: 'flags' as const, rotulo: 'Funcionalidades', contagem: flags.length },
 		{ valor: 'jornada' as const, rotulo: 'Jornada' },
 		{ valor: 'cadastro' as const, rotulo: 'Cadastro' },
@@ -70,11 +129,15 @@
 	});
 
 	async function carregarAuditoria() {
-		const qs = filtroEntidade ? `?entidade=${encodeURIComponent(filtroEntidade)}` : '';
-		const res = await api.get(`/api/admin/auditoria${qs}`);
-		if (res.ok) {
-			const d = await res.json();
-			registrosAuditoria = d.registros ?? [];
+		try {
+			const qs = filtroEntidade ? `?entidade=${encodeURIComponent(filtroEntidade)}` : '';
+			const res = await api.get(`/api/admin/auditoria${qs}`);
+			if (res.ok) {
+				const d = await res.json();
+				registrosAuditoria = d.registros ?? [];
+			}
+		} catch {
+			erro = 'Sem conexão para atualizar a auditoria.';
 		}
 	}
 
@@ -309,7 +372,8 @@
 		<header>
 			<h1>Administração</h1>
 			<p class="sub">
-				Funcionalidades, jornada, cadastro, papéis com escopo e trilha de auditoria imutável.
+				Suporte às contas, funcionalidades, jornada, cadastro, papéis com escopo e trilha de
+				auditoria imutável.
 			</p>
 		</header>
 
@@ -322,7 +386,9 @@
 			<Aviso tom="sucesso">{mensagem}</Aviso>
 		{/if}
 
-		{#if carregando}
+		{#if aba === 'contas'}
+			<ContasSuporte pessoaInicial={pessoaPedida} />
+		{:else if carregando}
 			<Esqueleto variante="lista" linhas={5} rotulo="Carregando administração" />
 		{:else if aba === 'flags'}
 			<section class="painel" aria-label="Chaves de funcionalidade">
@@ -394,7 +460,11 @@
 										</Botao>
 									{/if}
 									{#if !papel.isSystem}
-										<Botao variante="destrutivo" onclick={() => excluirPapel(papel.id)}>
+										<Botao
+											variante="destrutivo"
+											onclick={() =>
+												pedirConfirmacao({ tipo: 'papel', id: papel.id, nome: papel.name })}
+										>
 											Excluir
 										</Botao>
 									{/if}
@@ -410,8 +480,8 @@
 													type="checkbox"
 													checked={permsEditando.includes(perm.key)}
 													onchange={() => togglePermissao(perm.key)}
-													disabled={perm.key === 'rbac.manage'}
-													title={perm.key === 'rbac.manage' ? 'Exclusivo dos líderes' : undefined}
+													disabled={perm.reservada}
+													title={perm.reservada ? 'Exclusivo dos líderes' : undefined}
 												/>
 												<span>
 													<strong>{perm.key}</strong>
@@ -449,7 +519,16 @@
 										{#if a.roleKey === 'lider'}
 											<Botao variante="texto" href="/lideranca">Mandato</Botao>
 										{:else}
-											<Botao variante="destrutivo" onclick={() => revogarAtribuicao(a.id)}>
+											<Botao
+												variante="destrutivo"
+												onclick={() =>
+													pedirConfirmacao({
+														tipo: 'atribuicao',
+														id: a.id,
+														nome: a.personName,
+														papel: a.roleName
+													})}
+											>
 												Revogar
 											</Botao>
 										{/if}
@@ -542,6 +621,8 @@
 					<label for="filtro-entidade">Filtrar por entidade</label>
 					<select id="filtro-entidade" bind:value={filtroEntidade} onchange={carregarAuditoria}>
 						<option value="">Todas as entidades</option>
+						<option value="user_account">Contas de acesso</option>
+						<option value="person">Pessoas</option>
 						<option value="feature_flag">Funcionalidades</option>
 						<option value="journey_stage">Estágios da jornada</option>
 						<option value="custom_field_def">Campos do cadastro</option>
@@ -566,7 +647,9 @@
 						{#each registrosAuditoria as r (r.id)}
 							<li class="item">
 								<div class="badges">
-									<span class="chip chip-sistema">{r.action}</span>
+									<span class="chip chip-sistema" title={r.action}
+										>{rotuloAuditoria(r.action).rotulo}</span
+									>
 									<span class="chip chip-neutro">{r.entity}</span>
 								</div>
 								<span class="meta">
@@ -583,6 +666,25 @@
 		{/if}
 	</div>
 </main>
+
+{#if pedido}
+	<Confirmacao
+		bind:aberta={confirmacaoAberta}
+		titulo={pedido.tipo === 'papel'
+			? `Excluir o papel ${pedido.nome}?`
+			: `Revogar ${pedido.papel} de ${pedido.nome}?`}
+		rotuloConfirmar={pedido.tipo === 'papel' ? 'Excluir papel' : 'Revogar'}
+		tom="perigo"
+		carregando={confirmando}
+		aoConfirmar={confirmarPedido}
+	>
+		<p>
+			{pedido.tipo === 'papel'
+				? 'Quem tem este papel perde as permissões dele na hora. Fica registrado na auditoria.'
+				: `${pedido.nome} perde as permissões deste papel na hora. Dá para atribuir de novo depois.`}
+		</p>
+	</Confirmacao>
+{/if}
 
 <style>
 	header {

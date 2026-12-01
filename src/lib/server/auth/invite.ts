@@ -75,7 +75,9 @@ export async function lookupInvite(db: Database, token: string): Promise<InviteL
 
 	const { convite, pessoa, conta } = linha;
 
-	if (convite.revokedAt) return { ok: false, reason: 'revogado' };
+	if (convite.revokedAt || pessoa.deletedAt || conta?.disabledAt) {
+		return { ok: false, reason: 'revogado' };
+	}
 	if (convite.usedAt) return { ok: false, reason: 'usado' };
 	if (convite.expiresAt <= new Date()) return { ok: false, reason: 'expirado' };
 	if (conta?.passwordHash) return { ok: false, reason: 'ja_tem_conta' };

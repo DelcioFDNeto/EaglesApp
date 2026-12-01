@@ -205,6 +205,14 @@ export const GET = async ({ request, params, locals }) => {
 			/** Registrar ou revogar consentimento LGPD em nome da pessoa (Onda 3). */
 			podeGerirConsentimento:
 				can(actor, 'person.update', contexto) && alcancaAlvo(actor, alvo) && sensivel,
+			/** Remover do cadastro (restaurável). Nunca a si mesmo, nunca um líder. */
+			podeRemover:
+				can(actor, 'person.delete', contexto) &&
+				alcancaAlvo(actor, alvo) &&
+				!alvo.topo &&
+				alvo.id !== actor.personId,
+			/** Atalho para Administração → Contas (senha, bloqueio, aparelhos). */
+			podeGerirAcesso: can(actor, 'account.manage') && alvo.id !== actor.personId,
 			mudarDePg: {
 				destinos,
 				// Tirar de todos os PGs: só líderes, e só se a pessoa estiver em um.

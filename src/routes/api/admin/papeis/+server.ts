@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
 import {
@@ -16,7 +16,8 @@ import { isPermission, PERMISSIONS } from '$server/policy/permissions';
 import {
 	PAPEIS_RESERVADOS,
 	PAPEL_MASTER,
-	PERMISSAO_RESERVADA_A_LIDERES
+	PERMISSOES_RESERVADAS_A_LIDERES,
+	temPermissaoReservada
 } from '$server/policy/roles';
 import { ehMaster, naoEhMaster } from '$server/lideranca/regras';
 
@@ -88,13 +89,22 @@ export const GET = async ({ request, locals }) => {
 		.innerJoin(personTable, eq(personTable.id, personRole.personId))
 		.innerJoin(role, eq(role.id, personRole.roleId))
 		.leftJoin(groupTable, eq(groupTable.id, personRole.scopeId))
-		.where(and(eq(role.teamId, actor.teamId), veMaster ? undefined : naoEhMaster(personTable.id)))
+		.where(
+			and(
+				eq(role.teamId, actor.teamId),
+				// Removidas guardam os papéis (para restaurar como estavam), mas não valem.
+				isNull(personTable.deletedAt),
+				veMaster ? undefined : naoEhMaster(personTable.id)
+			)
+		)
 		.orderBy(asc(personTable.fullName), asc(role.name));
 
 	return json({
 		catalogoPermissoes: Object.entries(PERMISSIONS).map(([key, descricao]) => ({
 			key,
-			descricao
+			descricao,
+			// A tela trava estas: só o papel de líder as tem.
+			reservada: (PERMISSOES_RESERVADAS_A_LIDERES as readonly string[]).includes(key)
 		})),
 		papeis: papeis.map((r) => ({
 			id: r.id,
@@ -146,10 +156,10 @@ export const POST = async ({ request, locals }) => {
 		return json({ erro: `Permissões inválidas: ${invalidas.join(', ')}` }, { status: 400 });
 	}
 
-	if (dados.permissions.includes(PERMISSAO_RESERVADA_A_LIDERES)) {
+	if (temPermissaoReservada(dados.permissions)) {
 		return json(
 			{
-				erro: 'Gerenciar papéis e permissões é exclusivo dos líderes.',
+				erro: 'Gerenciar papéis e dar suporte a contas são exclusivos dos líderes.',
 				codigo: 'permissao_reservada'
 			},
 			{ status: 400 }

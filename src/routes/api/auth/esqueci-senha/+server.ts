@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
 import { env } from '$server/env';
-import { senhaReset, userAccount } from '$server/db/schema';
+import { person, senhaReset, userAccount } from '$server/db/schema';
 import { generateToken, hashToken } from '$server/auth/token';
 import { checkRateLimit, RULES } from '$server/auth/ratelimit';
 import { enviarEmailReset } from '$lib/server/auth/email';
@@ -51,7 +51,14 @@ export const POST = async ({ request, getClientAddress }) => {
 	const [conta] = await banco
 		.select({ personId: userAccount.personId, email: userAccount.email })
 		.from(userAccount)
-		.where(and(sql`lower(${userAccount.email}) = ${email}`, isNull(userAccount.disabledAt)))
+		.innerJoin(person, eq(person.id, userAccount.personId))
+		.where(
+			and(
+				sql`lower(${userAccount.email}) = ${email}`,
+				isNull(userAccount.disabledAt),
+				isNull(person.deletedAt)
+			)
+		)
 		.limit(1);
 
 	if (!conta?.email) {

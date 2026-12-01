@@ -1,7 +1,7 @@
 import { and, eq, gt, isNull, lt, ne, or } from 'drizzle-orm';
 import type { Cookies } from '@sveltejs/kit';
 import type { Database } from '../db';
-import { session, userAccount } from '../db/schema';
+import { person, session, userAccount } from '../db/schema';
 import { env } from '../env';
 import { generateToken, hashToken } from './token';
 
@@ -64,12 +64,14 @@ export async function validateSession(
 		.select({ sessao: session, conta: userAccount })
 		.from(session)
 		.innerJoin(userAccount, eq(session.accountId, userAccount.id))
+		.innerJoin(person, eq(person.id, userAccount.personId))
 		.where(
 			and(
 				eq(session.tokenHash, hashToken(token)),
 				isNull(session.revokedAt),
 				gt(session.expiresAt, new Date()),
-				isNull(userAccount.disabledAt)
+				isNull(userAccount.disabledAt),
+				isNull(person.deletedAt)
 			)
 		)
 		.limit(1);

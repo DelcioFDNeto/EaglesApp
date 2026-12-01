@@ -6,7 +6,7 @@ import { auditLog, role, rolePermission } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { isPermission } from '$server/policy/permissions';
-import { PAPEL_LIDER, PAPEL_MASTER, PERMISSAO_RESERVADA_A_LIDERES } from '$server/policy/roles';
+import { PAPEL_LIDER, PAPEL_MASTER, temPermissaoReservada } from '$server/policy/roles';
 import { ehMaster } from '$server/lideranca/regras';
 
 const atualizarPapelSchema = z.object({
@@ -78,10 +78,10 @@ export const PUT = async ({ request, params, locals }) => {
 	const dados = resultado.data;
 
 	// Quem distribui permissões tem, na prática, o nível de líder.
-	if (atual.key !== PAPEL_LIDER && dados.permissions?.includes(PERMISSAO_RESERVADA_A_LIDERES)) {
+	if (atual.key !== PAPEL_LIDER && temPermissaoReservada(dados.permissions ?? [])) {
 		return json(
 			{
-				erro: 'Gerenciar papéis e permissões é exclusivo dos líderes.',
+				erro: 'Gerenciar papéis e dar suporte a contas são exclusivos dos líderes.',
 				codigo: 'permissao_reservada'
 			},
 			{ status: 400 }

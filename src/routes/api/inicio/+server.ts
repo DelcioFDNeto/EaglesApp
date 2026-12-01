@@ -18,7 +18,8 @@ import {
 	personProfile,
 	personRole,
 	responsabilidade,
-	role
+	role,
+	userAccount
 } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere, type Actor } from '$server/policy/policy';
@@ -55,11 +56,18 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Sem permissão para acessar o início.' }, { status: 403 });
 	}
 
-	const [pessoa] = await banco
-		.select({ id: person.id, fullName: person.fullName })
-		.from(person)
-		.where(eq(person.id, actor.personId))
-		.limit(1);
+	const [[pessoa], [contaPropria]] = await Promise.all([
+		banco
+			.select({ id: person.id, fullName: person.fullName })
+			.from(person)
+			.where(eq(person.id, actor.personId))
+			.limit(1),
+		banco
+			.select({ trocarSenha: userAccount.mustChangePassword })
+			.from(userAccount)
+			.where(eq(userAccount.personId, actor.personId))
+			.limit(1)
+	]);
 
 	if (!pessoa) {
 		return json({ erro: 'Pessoa não encontrada.' }, { status: 404 });
@@ -221,7 +229,9 @@ export const GET = async ({ request, locals }) => {
 		// Só para Master e líderes: mandato vencendo/vencido ou vaga aberta.
 		avisoLideranca,
 		primeirosPassos: passos,
-		dashboard
+		dashboard,
+		// Senha provisória do suporte: a moldura lembra de criar a própria.
+		trocarSenha: contaPropria?.trocarSenha ?? false
 	});
 };
 

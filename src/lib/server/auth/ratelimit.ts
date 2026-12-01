@@ -56,7 +56,14 @@ export const RULES = {
 	/** Consultas de CEP por IP: cada uma vira uma chamada ao ViaCEP. */
 	cepPorIp: { limit: 40, windowSeconds: 600, blockSeconds: 600 },
 	/** Abrir o link com tokens errados: evita varrer tokens. */
-	linkPorIp: { limit: 30, windowSeconds: 600, blockSeconds: 1800 }
+	linkPorIp: { limit: 30, windowSeconds: 600, blockSeconds: 1800 },
+	/**
+	 * Troca da própria senha: confere a senha atual com Argon2id, então limita
+	 * quem tenta adivinhá-la com uma sessão roubada.
+	 */
+	trocaSenhaPorPessoa: { limit: 5, windowSeconds: 900, blockSeconds: 900 },
+	/** Ações de suporte que custam Argon2id (senha provisória), por quem as faz. */
+	suportePorAtor: { limit: 20, windowSeconds: 600, blockSeconds: 600 }
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitResult =

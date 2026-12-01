@@ -67,6 +67,30 @@ Contraste mínimo 4,5:1 texto normal sobre fundo claro e escuro. Mínimo 3:1 par
 
 > Regra: sombra só em superfície elevada (`--sombra-2`). Cartões planos usam apenas borda `--cor-linha` + fundo `--cor-superficie`.
 
+### Identidade dos módulos (navegação)
+
+Cada módulo tem um tom, usado **só no ícone** da navegação (menu lateral, barra inferior, grade do Menu, busca rápida). Reconhecer pela cor e pela forma é mais rápido do que ler, e ajuda quem usa pouco o app. O tom nunca é o único sinal: o rótulo está sempre ao lado (ou na dica do trilho recolhido). Texto e botões continuam com os tokens de marca e neutros.
+
+| Token               | Claro     | Escuro    | Módulo                   |
+| ------------------- | --------- | --------- | ------------------------ |
+| `--mod-inicio`      | `#A91825` | `#EF5A66` | Início                   |
+| `--mod-eventos`     | `#C2410C` | `#FB923C` | Eventos                  |
+| `--mod-grupos`      | `#0F766E` | `#2DD4BF` | Subgrupos                |
+| `--mod-escalas`     | `#4338CA` | `#A5B4FC` | Escalas                  |
+| `--mod-tarefas`     | `#6D28D9` | `#C4B5FD` | Tarefas                  |
+| `--mod-comunicacao` | `#0369A1` | `#7DD3FC` | Avisos                   |
+| `--mod-draft`       | `#BE185D` | `#F9A8D4` | Draft                    |
+| `--mod-pessoas`     | `#15803D` | `#86EFAC` | Pessoas                  |
+| `--mod-frequencia`  | `#1D4ED8` | `#93C5FD` | Frequência               |
+| `--mod-financeiro`  | `#A16207` | `#FCD34D` | Financeiro               |
+| `--mod-assistente`  | `#A21CAF` | `#F0ABFC` | Assistente               |
+| `--mod-lideranca`   | `#741221` | `#F47A84` | Liderança                |
+| `--mod-neutro`      | `#57534E` | `#D6D3D1` | Administração, sua conta |
+
+- Ícone sobre o fundo tingido (`.tile-mod`, `--mod-mistura` = 12% claro / 16% escuro): ≥ 4,2:1. Ícone `--mod-sobre` sobre o tom cheio (`.tile-mod.cheio`, item ativo): ≥ 4,9:1.
+- O tom de cada item vem de `tom` em `src/lib/navegacao.ts`; no HTML, `style="--mod: var(--mod-eventos)"`.
+- Cartão de saudação do menu: `--cor-destaque-de` → `--cor-destaque-ate` (vermelho da marca em degradê curto) com `--cor-sobre-destaque` (≥ 7:1).
+
 ## 3. Tipografia
 
 | Escala         | Uso                             | Fonte     | Tamanho  | Peso    |
@@ -115,34 +139,42 @@ Conteúdo operacional sempre dentro de `.conteudo` (`margin-inline: auto`, paddi
 
 Transições **apenas** em propriedades compostas: `transform`, `opacity`, `background-color`, `border-color`. Proibido `transition: all`. Proibido animar `width`, `height`, `top`, `left`, `margin`, `padding` ou `box-shadow` contínuo pesado.
 
-| Token              | Valor                                  | Uso                                     |
-| ------------------ | -------------------------------------- | --------------------------------------- |
-| `--transicao`      | `150ms cubic-bezier(0.23, 1, 0.32, 1)` | Cor, borda, hover                       |
-| `--ease-saida`     | `cubic-bezier(0.23, 1, 0.32, 1)`       | Entrar e sair (padrão da UI)            |
-| `--ease-movimento` | `cubic-bezier(0.77, 0, 0.175, 1)`      | Algo que muda de lugar/tamanho          |
-| `--ease-gaveta`    | `cubic-bezier(0.32, 0.72, 0, 1)`       | Drawer / bottom sheet (curva tipo iOS)  |
-| `--dur-toque`      | 110ms                                  | Compressão tátil `:active`              |
-| `--dur-rapida`     | 150ms                                  | Troca de tela                           |
-| `--dur-entrada`    | 200ms                                  | `.surgir`: aviso, resultado, valor novo |
-| `--dur-etapa`      | 260ms                                  | Etapa de formulário em passos           |
-| `--dur-gaveta`     | 420ms                                  | Abertura/fechamento da gaveta           |
+| Token              | Valor                                  | Uso                                      |
+| ------------------ | -------------------------------------- | ---------------------------------------- |
+| `--transicao`      | `150ms cubic-bezier(0.23, 1, 0.32, 1)` | Cor, borda, hover                        |
+| `--ease-saida`     | `cubic-bezier(0.23, 1, 0.32, 1)`       | Entrar e sair (padrão da UI)             |
+| `--ease-movimento` | `cubic-bezier(0.77, 0, 0.175, 1)`      | Algo que muda de lugar/tamanho           |
+| `--ease-gaveta`    | `cubic-bezier(0.32, 0.72, 0, 1)`       | Drawer / bottom sheet (curva tipo iOS)   |
+| `--dur-toque`      | 110ms                                  | Compressão tátil `:active`               |
+| `--dur-rapida`     | 150ms                                  | Troca de tela                            |
+| `--dur-entrada`    | 200ms                                  | `.surgir`: aviso, resultado, valor novo  |
+| `--dur-etapa`      | 260ms                                  | Etapa de formulário em passos            |
+| `--dur-gaveta`     | 420ms                                  | Abertura/fechamento da gaveta            |
+| `--dur-indicador`  | 240ms                                  | Indicador ativo que desliza (menu/barra) |
+| `--dur-tela`       | 200ms                                  | Conteúdo que entra ao trocar de tela     |
 
 ### O que anima e o que não anima (filtro `animate`)
 
-| Frequência           | Exemplo                               | Decisão                                                                 |
-| -------------------- | ------------------------------------- | ----------------------------------------------------------------------- |
-| Dezenas de vezes/dia | Trocar de tela                        | Esmaecer 150 ms (View Transitions nativo); menu e barra parados         |
-| Dezenas de vezes/dia | Listas de dados                       | **Nada.** Dado que se lê não se mexe por estilo; sem cascata de entrada |
-| Ocasional            | Aviso sucesso/erro, valor que aparece | `.surgir` (220 ms, 4px + opacidade)                                     |
-| Uma vez por pessoa   | Etapas do cadastro                    | Entra no sentido em que a pessoa anda (24px, 280 ms)                    |
-| Raro                 | Ficha enviada                         | "Visto" se desenha e cartão chega (onde cabe capricho)                  |
-| Manipulação direta   | Arrastar nota 0–10                    | **Sem transição:** a barra segue o dedo na hora                         |
+| Frequência           | Exemplo                               | Decisão                                                                                                                                                                                                                           |
+| -------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dezenas de vezes/dia | Trocar de tela                        | Só o conteúdo entra (200 ms, 12–20 px + opacidade) na direção em que a pessoa andou: abrir detalhe → da direita; voltar → da esquerda; descer no menu → de baixo (no celular, módulo seguinte → da direita). Menu e barra parados |
+| Dezenas de vezes/dia | Item ativo do menu e da barra         | Indicador desliza até o novo item (`--dur-indicador`, `--ease-movimento`) e assume o tom do módulo. Sem quique                                                                                                                    |
+| Ocasional            | Recolher/abrir o menu lateral         | Pelo botão: View Transition de 280 ms (menu recorta, conteúdo acompanha). Pela tecla `[`: instantâneo                                                                                                                             |
+| Ocasional            | Abrir o "Menu" no celular             | Ladrilhos em cascata curta (atraso √n × 46 ms, máx. ~160 ms), nunca bloqueia o toque                                                                                                                                              |
+| Ocasional            | Notificação nova                      | O sino balança uma vez (560 ms). Nada em loop                                                                                                                                                                                     |
+| Raro                 | Trocar o tema pelo botão              | O novo tema se espalha em círculo a partir do botão (420 ms). Pelo teclado/busca: instantâneo                                                                                                                                     |
+| Dezenas de vezes/dia | Listas de dados                       | **Nada.** Dado que se lê não se mexe por estilo; sem cascata de entrada                                                                                                                                                           |
+| Ocasional            | Aviso sucesso/erro, valor que aparece | `.surgir` (220 ms, 4px + opacidade)                                                                                                                                                                                               |
+| Uma vez por pessoa   | Etapas do cadastro                    | Entra no sentido em que a pessoa anda (24px, 280 ms)                                                                                                                                                                              |
+| Raro                 | Ficha enviada                         | "Visto" se desenha e cartão chega (onde cabe capricho)                                                                                                                                                                            |
+| Manipulação direta   | Arrastar nota 0–10                    | **Sem transição:** a barra segue o dedo na hora                                                                                                                                                                                   |
 
 - Barras de proporção usam `transform: scaleX()`, nunca `width`.
 - Nenhuma biblioteca de animação: CSS e API nativa do navegador.
 - `@media (prefers-reduced-motion: reduce)` → desativar animações, exceto spinner (estado, não enfeite).
 - `@media (hover: hover)` → `:hover` só em dispositivo com apontador real (não prender hover no touch).
-- Atalhos de teclado e command palettes abrem instantaneamente (`0 ms`).
+- Atalhos de teclado e command palettes abrem instantaneamente (`0 ms`). Ação disparada pelo teclado nunca anima, mesmo quando a mesma ação pelo mouse anima.
+- Transições de tela ficam em `src/lib/transicoes.ts` (tipo em `<html data-vt>`) e `app.css` (seção "Transições de tela"). Nomes de transição: `.vt-conteudo`, `.vt-menu`, `.vt-barra`. O conteúdo antigo some na hora (animá-lo com a página rolada o faria voar desde a rolagem).
 - Zero loops infinitos (`pulse`/`glow`/`shimmer`) em elementos persistentes.
 
 ## 7. Regras de uso (anti "cara de IA")
@@ -158,19 +190,24 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 
 ## 8. Primitivas de interface (`src/lib/ui/`)
 
-| Componente              | Responsabilidade                                                                                           |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `Botao.svelte`          | Variantes `primario`, `secundario`, `fantasma`, `perigo`; `tamanho="compacto"`; spinner sem shift.         |
-| `Campo.svelte`          | Input 16px, busca limpa (`limpavel`), alternador de senha, erro/ajuda acessíveis.                          |
-| `Abas.svelte`           | Abas com indicador inferior deslizante em `transform`, rolagem horizontal limpa e `role="tablist"`.        |
-| `Segmentos.svelte`      | Controle segmentado com pílula deslizante em `transform` (`tablist` ou `radiogroup`).                      |
-| `Interruptor.svelte`    | Switch `role="switch"` acessível com pino deslizante em `transform` e alvo de toque ≥ 44 px.               |
-| `Gaveta.svelte`         | Bottom sheet interrompível por arraste (`--ease-gaveta`, zero `@keyframes` durante o arraste).             |
-| `PaletaComandos.svelte` | Busca rápida `Ctrl+K` / `⌘K` com abertura instantânea (`0 ms`), filtragem por teclado e rotas/ações.       |
-| `Toaster.svelte`        | Notificações efêmeras (`src/lib/toasts.svelte.ts`) no canto/topo, sem travar a leitura.                    |
-| `Esqueleto.svelte`      | Skeletons leves combinados ao layout (`inicio`, `lista`, `grade`, `perfil`, `detalhe`), sem shimmer.       |
-| `Vazio.svelte`          | Empty state limpo e acionável com ícone discreto, título, orientação e botão opcional.                     |
-| `Moldura.svelte`        | Sidebar com indicador ativo deslizante + tema + `Ctrl+K` no desktop; barra inferior + `Gaveta` no celular. |
+| Componente                 | Responsabilidade                                                                                                                                                                 |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Botao.svelte`             | Variantes `primario`, `secundario`, `fantasma`, `perigo`; `tamanho="compacto"`; spinner sem shift.                                                                               |
+| `Campo.svelte`             | Input 16px, busca limpa (`limpavel`), alternador de senha, erro/ajuda acessíveis.                                                                                                |
+| `Abas.svelte`              | Abas com indicador inferior deslizante em `transform`, rolagem horizontal limpa e `role="tablist"`.                                                                              |
+| `Segmentos.svelte`         | Controle segmentado com pílula deslizante em `transform` (`tablist` ou `radiogroup`).                                                                                            |
+| `Interruptor.svelte`       | Switch `role="switch"` acessível com pino deslizante em `transform` e alvo de toque ≥ 44 px.                                                                                     |
+| `Gaveta.svelte`            | Bottom sheet interrompível por arraste (`--ease-gaveta`, zero `@keyframes` durante o arraste).                                                                                   |
+| `PaletaComandos.svelte`    | Busca rápida `Ctrl+K` / `⌘K` com abertura instantânea (`0 ms`), filtragem por teclado e rotas/ações.                                                                             |
+| `Toaster.svelte`           | Notificações efêmeras (`src/lib/toasts.svelte.ts`) no canto/topo, sem travar a leitura.                                                                                          |
+| `Esqueleto.svelte`         | Skeletons leves combinados ao layout (`inicio`, `lista`, `grade`, `perfil`, `detalhe`), sem shimmer.                                                                             |
+| `Vazio.svelte`             | Empty state limpo e acionável com ícone discreto, título, orientação e botão opcional.                                                                                           |
+| `Moldura.svelte`           | Orquestra a navegação: `MenuLateral` (desktop), faixa da marca + `BarraInferior` + `Gaveta` com `MapaModulos` (celular), lembrete de senha provisória, "visitados recentemente". |
+| `nav/MenuLateral.svelte`   | Ícones com tom do módulo, indicador deslizante que muda de cor, pendências por módulo, cartão de saudação, recolhível em trilho de 76 px (tecla `[`) com dica flutuante.         |
+| `nav/BarraInferior.svelte` | 4 atalhos + "Menu"; pílula que desliza por `translateX(i × 100%)` (nada a medir).                                                                                                |
+| `nav/MapaModulos.svelte`   | Grade de ladrilhos coloridos por seção, recentes, conta, aparência e saída. Usada na gaveta e em `/menu`.                                                                        |
+| `nav/Saudacao.svelte`      | "Boa tarde, Ana", a data e o próximo encontro a um toque. Parado.                                                                                                                |
+| `Confirmacao.svelte`       | `<dialog>` nativo para ações importantes; `exigirTexto` pede que se digite o nome antes de remover. Entra em 200 ms (escala 0,96 + opacidade).                                   |
 
 ## 9. Marca, ícones e prévia de links
 

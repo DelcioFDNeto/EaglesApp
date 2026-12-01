@@ -27,8 +27,8 @@ type ErrosConvite = { senha?: string; confirmacao?: string };
 
 const schema = z
 	.object({
-		senha: z.string().min(1, 'Escolha uma senha.'),
-		confirmacao: z.string().min(1, 'Repita a senha.')
+		senha: z.string().min(1, 'Escolha uma senha.').max(200),
+		confirmacao: z.string().min(1, 'Repita a senha.').max(200)
 	})
 	.refine((d) => d.senha === d.confirmacao, {
 		path: ['confirmacao'],
@@ -132,12 +132,17 @@ export const POST = async ({ params, request, getClientAddress }) => {
 		email = existente.email;
 		await banco
 			.update(userAccount)
-			.set({ passwordHash, updatedAt: new Date() })
+			.set({
+				passwordHash,
+				mustChangePassword: false,
+				passwordChangedAt: new Date(),
+				updatedAt: new Date()
+			})
 			.where(eq(userAccount.id, contaId));
 	} else {
 		const [criada] = await banco
 			.insert(userAccount)
-			.values({ personId: convite.personId, passwordHash })
+			.values({ personId: convite.personId, passwordHash, passwordChangedAt: new Date() })
 			.returning({ id: userAccount.id });
 		if (!criada) {
 			return json({ erro: 'Não foi possível criar seu acesso. Tente de novo.' }, { status: 500 });

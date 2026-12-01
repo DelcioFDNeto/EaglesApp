@@ -61,6 +61,7 @@ export const PERMISSIONS = {
 	// --- Administração -------------------------------------------------------
 	'settings.manage': 'Alterar configurações do sistema',
 	'rbac.manage': 'Gerenciar papéis e permissões',
+	'account.manage': 'Dar suporte a contas de acesso (senha, bloqueio, desativação)',
 	'audit.view': 'Consultar a auditoria'
 } as const;
 

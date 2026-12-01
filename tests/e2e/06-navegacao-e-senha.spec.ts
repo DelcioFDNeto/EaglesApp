@@ -1,0 +1,117 @@
+import { expect, test } from '@playwright/test';
+import { entrarComo, monitorarErros, SENHA_DEV, verificarSemOverflow } from './helpers';
+
+/**
+ * Navegação nova (menu lateral recolhível, grade de módulos no celular) e
+ * troca da própria senha.
+ *
+ * Usa a Letícia (membro) para a troca de senha: nenhum outro teste entra com
+ * ela, então trocar a senha dela não afeta os demais.
+ */
+test.describe('E2E 06 — Navegação por módulos e troca de senha', () => {
+	test('menu lateral recolhe pelo botão e volta pela tecla "[", sem perder os rótulos acessíveis', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page, { permitir401Console: true });
+		await entrarComo(page, 'ana@eagles.local');
+
+		const alternar = page.getByRole('button', { name: /Recolher menu/i });
+		await expect(alternar).toHaveAttribute('aria-expanded', 'true');
+		await alternar.click();
+
+		const expandir = page.getByRole('button', { name: /Expandir menu/i });
+		await expect(expandir).toHaveAttribute('aria-expanded', 'false');
+		// No trilho os rótulos saem da tela, mas continuam sendo o nome do link e do botão Sair.
+		await expect(page.getByRole('link', { name: /^Eventos$/ })).toBeVisible();
+		await expect(page.getByRole('button', { name: /^Sair$/i })).toBeVisible();
+		await verificarSemOverflow(page, 'menu-recolhido');
+
+		// A preferência fica no aparelho.
+		await page.reload({ waitUntil: 'networkidle' });
+		await expect(page.getByRole('button', { name: /Expandir menu/i })).toBeVisible();
+
+		await page.locator('body').press('[');
+		await expect(page.getByRole('button', { name: /Recolher menu/i })).toHaveAttribute(
+			'aria-expanded',
+			'true'
+		);
+
+		// Indo a um módulo, o item fica marcado como página atual.
+		await page.getByRole('link', { name: /^Pessoas$/ }).click();
+		await expect(page).toHaveURL(/\/pessoas$/);
+		await expect(page.getByRole('link', { name: /^Pessoas$/ })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
+
+		erros.verificar();
+	});
+
+	test('no celular, "Menu" abre a grade de módulos e leva ao módulo escolhido', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page, { permitir401Console: true });
+		await page.setViewportSize({ width: 390, height: 844 });
+		await entrarComo(page, 'ana@eagles.local');
+
+		await page
+			.getByRole('navigation', { name: 'Atalhos' })
+			.getByRole('link', { name: 'Menu' })
+			.click();
+		const gaveta = page.getByRole('dialog', { name: 'Menu' });
+		await expect(gaveta).toBeVisible();
+		await expect(gaveta.getByRole('link', { name: /^Financeiro$/ })).toBeVisible();
+		await expect(gaveta.getByRole('link', { name: /Alterar senha/i })).toBeVisible();
+		await verificarSemOverflow(page, 'menu-movel');
+
+		await gaveta.getByRole('link', { name: /^Financeiro$/ }).click();
+		await expect(page).toHaveURL(/\/financeiro/);
+		await expect(gaveta).toHaveCount(0);
+
+		erros.verificar();
+	});
+
+	test('troca a própria senha conferindo a atual e entra com a nova', async ({ page }) => {
+		const erros = monitorarErros(page, { permitir401Console: true });
+		const NOVA_SENHA = 'uma frase nova e comprida';
+		let alterou = false;
+
+		try {
+			await entrarComo(page, 'leticia@eagles.local');
+			await page.goto('/conta/senha', { waitUntil: 'networkidle' });
+
+			await page.getByLabel('Senha atual').fill('não é a senha');
+			await page.getByRole('textbox', { name: 'Nova senha', exact: true }).fill(NOVA_SENHA);
+			await page.getByLabel('Repita a nova senha').fill(NOVA_SENHA);
+			await page.getByRole('button', { name: /Salvar nova senha/i }).click();
+			await expect(page.getByText('A senha atual não confere.')).toBeVisible();
+			// O 400 da senha errada é a resposta esperada; o navegador o registra no console.
+			const semO400 = erros.consoleErrors.filter((e) => !/status of 400/i.test(e));
+			erros.consoleErrors.splice(0, erros.consoleErrors.length, ...semO400);
+
+			await page.getByLabel('Senha atual').fill(SENHA_DEV);
+			await page.getByRole('button', { name: /Salvar nova senha/i }).click();
+			await expect(page.getByRole('heading', { name: 'Senha alterada' })).toBeVisible();
+			alterou = true;
+			await verificarSemOverflow(page, 'senha-alterada');
+
+			await page.getByRole('button', { name: /^Sair$/i }).click();
+			await expect(page).toHaveURL(/\/entrar/);
+			await entrarComo(page, 'leticia@eagles.local', NOVA_SENHA);
+			await expect(page).toHaveURL(/\/inicio/);
+
+			erros.verificar();
+		} finally {
+			// Idempotência: restaura a senha padrão de desenvolvimento ao final.
+			if (alterou) {
+				const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
+				if (token) {
+					await page.request.post('/api/conta/senha', {
+						headers: { Authorization: `Bearer ${token}` },
+						data: { senhaAtual: NOVA_SENHA, novaSenha: SENHA_DEV, desconectarOutros: false }
+					});
+				}
+			}
+		}
+	});
+});

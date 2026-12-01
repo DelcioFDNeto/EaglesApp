@@ -108,6 +108,15 @@ export const userAccount = pgTable(
 		lockedUntil: timestamp('locked_until', { withTimezone: true }),
 		lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
 
+		/**
+		 * Senha provisória definida pelo suporte (liderança): a pessoa é levada a
+		 * criar a própria senha logo depois de entrar. Quem definiu a provisória
+		 * não deve continuar sabendo a senha de ninguém.
+		 */
+		mustChangePassword: boolean('must_change_password').notNull().default(false),
+		/** Última vez que a senha foi definida (convite, redefinição, troca ou suporte). */
+		passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
+
 		disabledAt: timestamp('disabled_at', { withTimezone: true }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()

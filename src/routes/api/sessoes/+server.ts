@@ -4,16 +4,7 @@ import { db } from '$server/db';
 import { session, userAccount } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
-
-function descreverAparelho(ua: string | null): string {
-	if (!ua) return 'Dispositivo desconhecido';
-	if (/android/i.test(ua)) return 'Celular Android';
-	if (/iphone|ipad/i.test(ua)) return 'iPhone / iPad';
-	if (/windows/i.test(ua)) return 'Computador Windows';
-	if (/mac os|macintosh/i.test(ua)) return 'Mac';
-	if (/linux/i.test(ua)) return 'Computador Linux';
-	return ua.slice(0, 60);
-}
+import { descreverAparelho } from '$server/auth/aparelho';
 
 /**
  * Lista sessões ativas da conta autenticada.

@@ -1,11 +1,28 @@
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import type { Database } from '$server/db';
-import { featureFlag, session, userAccount } from '$server/db/schema';
+import { featureFlag, person, session, userAccount } from '$server/db/schema';
 import { loadActor } from '$server/policy/actor';
 import type { Actor } from '$server/policy/policy';
 import { validarToken, type JwtPayload } from '$lib/server/auth/jwt';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Rotas que uma conta com senha provisória (`must_change_password = true`)
+ * pode chamar antes de definir a própria senha. Todas as outras rotas da API
+ * são bloqueadas no servidor (`hooks.server.ts` e `autenticarAtor`).
+ */
+export const ROTAS_LIBERADAS_TROCA_SENHA = new Set([
+	'/api/conta/senha',
+	'/api/auth/logout',
+	'/api/auth/me',
+	'/api/inicio',
+	'/api/health'
+]);
+
+export function rotaLiberadaComSenhaProvisoria(pathname: string): boolean {
+	return ROTAS_LIBERADAS_TROCA_SENHA.has(pathname);
+}
 
 export function isUuid(valor: string | undefined | null): valor is string {
 	return typeof valor === 'string' && UUID_RE.test(valor);
@@ -59,21 +76,30 @@ export async function autenticarAtor(
 	// prova que ele ainda vale. Sem esta consulta, "sair" e "desconectar outros
 	// aparelhos" não teriam efeito até o JWT expirar.
 	const [viva] = await banco
-		.select({ id: session.id })
+		.select({ id: session.id, trocaObrigatoria: userAccount.mustChangePassword })
 		.from(session)
 		.innerJoin(userAccount, eq(session.accountId, userAccount.id))
+		.innerJoin(person, eq(person.id, userAccount.personId))
 		.where(
 			and(
 				eq(session.id, payload.sessionId),
 				eq(userAccount.personId, payload.personId),
 				isNull(session.revokedAt),
 				gt(session.expiresAt, new Date()),
-				isNull(userAccount.disabledAt)
+				isNull(userAccount.disabledAt),
+				isNull(person.deletedAt)
 			)
 		)
 		.limit(1);
 
 	if (!viva) return null;
+
+	// Garante bloqueio também em chamadas diretas (fora de hooks.server.ts)
+	// quando a conta entrou com senha provisória e ainda não a trocou.
+	if (viva.trocaObrigatoria) {
+		const caminho = new URL(request.url).pathname;
+		if (!rotaLiberadaComSenhaProvisoria(caminho)) return null;
+	}
 
 	const actor = await loadActor(banco, payload.personId);
 	if (!actor) return null;

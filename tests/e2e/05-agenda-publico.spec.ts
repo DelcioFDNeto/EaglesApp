@@ -30,7 +30,8 @@ test.describe('E2E 05 — Agenda em lista, mês e semana e público-alvo', () =>
 		await expect(page.getByText(/Público: Só para Pedro Henrique Vasconcelos/i)).toBeVisible();
 
 		await page.goto('/eventos', { waitUntil: 'networkidle' });
-		await expect(page.getByText(titulo)).toBeVisible();
+		// Só na lista da agenda: o menu também mostra o próximo encontro na saudação.
+		await expect(page.getByRole('main').getByText(titulo)).toBeVisible();
 
 		// Mês: o dia de hoje já vem selecionado e mostra o evento na agenda do dia.
 		await page.getByRole('button', { name: 'Mês', exact: true }).click();

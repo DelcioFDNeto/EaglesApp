@@ -9,7 +9,8 @@
  */
 
 import * as envPublico from '$env/static/public';
-import { buscarComCache } from '$lib/cache/sync';
+import { buscarComCache, limparCacheLocal } from '$lib/cache/sync';
+import { recentes } from '$lib/recentes.svelte';
 import type { AtributosPessoa } from '$shared/atributos';
 
 /**
@@ -44,6 +45,9 @@ export async function apiFetch(path: string, opts: RequestInit = {}): Promise<Re
 
 	if (res.status === 401 && typeof window !== 'undefined') {
 		localStorage.removeItem('eagles_token');
+		// Sessão encerrada remotamente ou expirada: limpa rastros em aparelho compartilhado.
+		recentes.limpar();
+		await limparCacheLocal().catch(() => {});
 		if (!window.location.pathname.startsWith('/entrar')) {
 			window.location.href = '/entrar';
 		}
@@ -212,6 +216,8 @@ export type Inicio = {
 	};
 	/** Visão resumida da tela inicial, ajustada às permissões da pessoa (§22). */
 	dashboard?: DashboardInicio;
+	/** Entrou com senha provisória do suporte e ainda não criou a própria. */
+	trocarSenha?: boolean;
 };
 
 export const apiCache = {

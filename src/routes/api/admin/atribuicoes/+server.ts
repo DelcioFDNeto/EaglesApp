@@ -68,6 +68,7 @@ export const POST = async ({ request, locals }) => {
 			and(
 				eq(personTable.id, dados.personId),
 				eq(personTable.teamId, actor.teamId),
+				isNull(personTable.deletedAt),
 				// O Master é invisível para a equipe: para ela, ele não existe.
 				ehMaster(actor) ? undefined : naoEhMaster(personTable.id)
 			)

@@ -35,6 +35,8 @@ const ROTAS_PUBLICAS: Record<string, string> = {
 	'api/auth/resetar-senha/+server.ts':
 		'Redefinição de senha: valida token de uso único e atualiza senha.',
 	'api/auth/logout/+server.ts': 'Logout: revoga a sessão do próprio token; idempotente.',
+	'api/conta/senha/+server.ts':
+		'Própria senha: exige sessão válida e a senha atual; o alvo é sempre a conta da sessão, então não há permissão de papel a declarar (visitantes também trocam a senha).',
 	'api/auth/solicitar-cadastro/+server.ts':
 		'Solicitação de acesso: registra interesse para convite posterior do conselheiro.',
 	'api/cadastro/publico/[token]/+server.ts':

@@ -21,6 +21,8 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import * as schema from '../../src/lib/server/db/schema';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 
@@ -138,5 +140,21 @@ describe('migrações × schema', () => {
 
 		expect(conferidos).toBeGreaterThan(0);
 		expect(faltando, faltando.join('\n')).toEqual([]);
+	});
+
+	it('timestamps no _journal.json são estritamente crescentes (Drizzle não pula migração em produção)', () => {
+		const caminho = resolve(process.cwd(), 'src/lib/server/db/migrations/meta/_journal.json');
+		const journal = JSON.parse(readFileSync(caminho, 'utf8')) as {
+			entries: Array<{ idx: number; tag: string; when: number }>;
+		};
+		expect(journal.entries.length).toBeGreaterThan(0);
+		for (let i = 1; i < journal.entries.length; i++) {
+			const anterior = journal.entries[i - 1]!;
+			const atual = journal.entries[i]!;
+			expect(
+				atual.when,
+				`${atual.tag} (when=${atual.when}) precisa ser maior que ${anterior.tag} (when=${anterior.when})`
+			).toBeGreaterThan(anterior.when);
+		}
 	});
 });

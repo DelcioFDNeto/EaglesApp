@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import Confirmacao from '$ui/Confirmacao.svelte';
+	import { recentes } from '$lib/recentes.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
@@ -53,7 +55,7 @@
 		return null;
 	}
 
-	const pessoaId = page.params.id ?? '';
+	const pessoaId = $derived(page.params.id ?? '');
 
 	let pessoa = $state<any>(null);
 	let permissoes = $state<{
@@ -61,6 +63,8 @@
 		podeEditarAtributos?: boolean;
 		estagiosPermitidos: Estagio[];
 		podeGerirConsentimento?: boolean;
+		podeRemover?: boolean;
+		podeGerirAcesso?: boolean;
 		mudarDePg?: { destinos: Array<{ id: string; nome: string }>; podeTirarDeTodos: boolean };
 	}>({
 		podeEditar: false,
@@ -69,6 +73,38 @@
 	});
 	let editandoAtributos = $state(false);
 	let historico = $state<any[]>([]);
+
+	// Remover do cadastro (exclusão lógica, restaurável em Administração → Contas).
+	let removerAberto = $state(false);
+	let removendo = $state(false);
+	let erroRemover = $state<string | undefined>(undefined);
+	let motivoRemocao = $state('');
+	const primeiroNomePessoa = $derived(
+		((pessoa?.nome as string) ?? '').trim().split(/\s+/)[0] ?? ''
+	);
+
+	async function removerPessoa() {
+		removendo = true;
+		erroRemover = undefined;
+		try {
+			const res = await api.post(`/api/pessoas/${pessoaId}/remover`, {
+				motivo: motivoRemocao.trim() || undefined
+			});
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroRemover = d.erro ?? 'Não foi possível remover.';
+				return;
+			}
+			removerAberto = false;
+			recentes.esquecer(`/pessoas/${pessoaId}`);
+			toasts.sucesso(d.mensagem ?? 'Pessoa removida.');
+			await goto('/pessoas');
+		} catch {
+			erroRemover = 'Sem conexão. Tente de novo quando a internet voltar.';
+		} finally {
+			removendo = false;
+		}
+	}
 	let historicoGrupos = $state<any[]>([]);
 
 	// Mudar de PG
@@ -106,13 +142,30 @@
 		observacoes: ''
 	});
 
-	onMount(carregar);
+	let seqCarga = 0;
 
-	async function carregar() {
+	$effect(() => {
+		const idAtual = pessoaId;
+		// Ao navegar direto entre fichas (ex.: Visitados recentemente), limpa estados da ficha anterior.
+		editando = false;
+		editandoAtributos = false;
+		removerAberto = false;
+		erroRemover = undefined;
+		motivoRemocao = '';
+		mensagem = undefined;
+		erro = undefined;
+		carregando = true;
+		pessoa = null;
+		carregar(idAtual);
+	});
+
+	async function carregar(idAlvo: string = pessoaId) {
+		const seq = ++seqCarga;
 		erro = undefined;
 		try {
-			const res = await api.get(`/api/pessoas/${pessoaId}`);
+			const res = await api.get(`/api/pessoas/${idAlvo}`);
 			const d = await res.json().catch(() => ({}));
+			if (seq !== seqCarga) return;
 			if (!res.ok) {
 				erro = d.erro ?? 'Não foi possível carregar a pessoa.';
 				return;
@@ -123,9 +176,10 @@
 			historicoGrupos = d.historicoGrupos ?? [];
 			estagios = d.estagios ?? [];
 		} catch {
+			if (seq !== seqCarga) return;
 			erro = 'Sem conexão. Não foi possível carregar a pessoa.';
 		} finally {
-			carregando = false;
+			if (seq === seqCarga) carregando = false;
 		}
 	}
 
@@ -660,9 +714,62 @@
 					</ol>
 				{/if}
 			</section>
+
+			{#if permissoes.podeGerirAcesso || permissoes.podeRemover}
+				<section class="bloco" aria-labelledby="titulo-acesso">
+					<h2 id="titulo-acesso">Acesso e cadastro</h2>
+					<p class="sub">
+						Senha esquecida, conta bloqueada, celular perdido ou saída da equipe: o suporte fica na
+						Administração, e tudo vai para a auditoria.
+					</p>
+					<div class="acoes-suporte">
+						{#if permissoes.podeGerirAcesso}
+							<Botao variante="secundario" href="/admin?aba=contas&pessoa={pessoaId}">
+								<span class="com-icone"><Icone nome="chave" tamanho={16} />Gerenciar acesso</span>
+							</Botao>
+						{/if}
+						{#if permissoes.podeRemover}
+							<Botao
+								variante="destrutivo"
+								onclick={() => {
+									motivoRemocao = '';
+									erroRemover = undefined;
+									removerAberto = true;
+								}}
+							>
+								<span class="com-icone"
+									><Icone nome="lixeira" tamanho={16} />Remover do cadastro</span
+								>
+							</Botao>
+						{/if}
+					</div>
+				</section>
+			{/if}
 		{/if}
 	</div>
 </main>
+
+{#if permissoes.podeRemover && pessoa}
+	<Confirmacao
+		bind:aberta={removerAberto}
+		titulo="Remover {pessoa.nome} do cadastro?"
+		rotuloConfirmar="Remover do cadastro"
+		tom="perigo"
+		exigirTexto={primeiroNomePessoa}
+		carregando={removendo}
+		erro={erroRemover}
+		aoConfirmar={removerPessoa}
+	>
+		<p>
+			{primeiroNomePessoa} some das listas, escalas e subgrupos e perde o acesso ao app. Presença, financeiro
+			e histórico ficam guardados, e dá para restaurar depois em Administração → Contas.
+		</p>
+		<label class="motivo-remocao" for="motivo-remocao">
+			<span>Motivo (opcional, fica na auditoria)</span>
+			<textarea id="motivo-remocao" rows="2" maxlength="300" bind:value={motivoRemocao}></textarea>
+		</label>
+	</Confirmacao>
+{/if}
 
 <style>
 	.lista-cadastro {
@@ -737,6 +844,32 @@
 
 	.bloco h2 {
 		font-size: var(--texto-lg);
+	}
+
+	.acoes-suporte {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--esp-2);
+	}
+
+	.com-icone {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--esp-2);
+	}
+
+	.motivo-remocao {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-texto-2);
+	}
+
+	.motivo-remocao textarea {
+		width: 100%;
+		resize: vertical;
 	}
 
 	.cabecalho-bloco {

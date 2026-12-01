@@ -22,7 +22,7 @@ const INVALIDO = 'Link inválido ou expirado. Peça um novo.';
 
 const schema = z.object({
 	token: z.string().min(1).max(200),
-	novaSenha: z.string().min(1, 'Escolha uma senha.')
+	novaSenha: z.string().min(1, 'Escolha uma senha.').max(200)
 });
 
 export const POST = async ({ request, getClientAddress }) => {
@@ -51,11 +51,14 @@ export const POST = async ({ request, getClientAddress }) => {
 		})
 		.from(senhaReset)
 		.innerJoin(person, eq(senhaReset.personId, person.id))
+		.innerJoin(userAccount, eq(userAccount.personId, person.id))
 		.where(
 			and(
 				eq(senhaReset.token, tokenHash),
 				isNull(senhaReset.usedAt),
-				gt(senhaReset.expiresAt, new Date())
+				gt(senhaReset.expiresAt, new Date()),
+				isNull(person.deletedAt),
+				isNull(userAccount.disabledAt)
 			)
 		)
 		.limit(1);
@@ -70,33 +73,51 @@ export const POST = async ({ request, getClientAddress }) => {
 		return json({ erro: PASSWORD_PROBLEM_MESSAGE[problema] }, { status: 400 });
 	}
 
-	// Consumo condicional: dois envios simultâneos do mesmo link, só um passa.
-	const [consumido] = await banco
-		.update(senhaReset)
-		.set({ usedAt: new Date() })
-		.where(and(eq(senhaReset.id, registro.id), isNull(senhaReset.usedAt)))
-		.returning({ id: senhaReset.id });
-
-	if (!consumido) {
-		return json({ erro: INVALIDO }, { status: 400 });
-	}
-
 	const passwordHash = await hashPassword(parsed.data.novaSenha);
+	const agora = new Date();
 
-	const [conta] = await banco
-		.update(userAccount)
-		.set({ passwordHash, failedAttempts: 0, lockedUntil: null, updatedAt: new Date() })
-		.where(eq(userAccount.personId, registro.personId))
-		.returning({ id: userAccount.id });
+	const conta = await banco.transaction(async (tx) => {
+		// Consumo condicional: dois envios simultâneos do mesmo link, só um passa.
+		const [consumido] = await tx
+			.update(senhaReset)
+			.set({ usedAt: agora })
+			.where(
+				and(
+					eq(senhaReset.id, registro.id),
+					isNull(senhaReset.usedAt),
+					gt(senhaReset.expiresAt, agora)
+				)
+			)
+			.returning({ id: senhaReset.id });
+
+		if (!consumido) return null;
+
+		const [atualizada] = await tx
+			.update(userAccount)
+			.set({
+				passwordHash,
+				failedAttempts: 0,
+				lockedUntil: null,
+				mustChangePassword: false,
+				passwordChangedAt: agora,
+				updatedAt: agora
+			})
+			.where(and(eq(userAccount.personId, registro.personId), isNull(userAccount.disabledAt)))
+			.returning({ id: userAccount.id });
+
+		if (!atualizada) return null;
+
+		await tx
+			.update(session)
+			.set({ revokedAt: agora })
+			.where(and(eq(session.accountId, atualizada.id), isNull(session.revokedAt)));
+
+		return atualizada;
+	});
 
 	if (!conta) {
 		return json({ erro: INVALIDO }, { status: 400 });
 	}
-
-	await banco
-		.update(session)
-		.set({ revokedAt: new Date() })
-		.where(and(eq(session.accountId, conta.id), isNull(session.revokedAt)));
 
 	await audit(banco, {
 		teamId: registro.teamId,

@@ -5,6 +5,7 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
 	import Marca from '$ui/Marca.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
@@ -302,6 +303,19 @@
 			<h1>{editando ? 'Editar perfil' : 'Meu perfil'}</h1>
 			<p class="sub">Preencha apenas o que fizer sentido agora. Seu cadastro evolui aos poucos.</p>
 		</header>
+
+		{#if !editando}
+			<nav class="atalhos-conta" aria-label="Segurança da conta">
+				<a href="/conta/senha" class="atalho-conta">
+					<Icone nome="chave" tamanho={16} />
+					Alterar senha
+				</a>
+				<a href="/conta/sessoes" class="atalho-conta">
+					<Icone nome="sessoes" tamanho={16} />
+					Aparelhos conectados
+				</a>
+			</nav>
+		{/if}
 
 		{#if erro}
 			<Aviso tom="erro">{erro}</Aviso>
@@ -619,6 +633,51 @@
 </main>
 
 <style>
+	.atalhos-conta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--esp-2);
+	}
+
+	.atalho-conta {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--esp-2);
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-3);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-cheio);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		text-decoration: none;
+		transition:
+			border-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.atalho-conta :global(svg) {
+		color: var(--cor-texto-2);
+	}
+
+	.atalho-conta:active {
+		transform: scale(0.97);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.atalho-conta:hover {
+			border-color: var(--cor-linha-forte);
+			opacity: 1;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.atalho-conta:active {
+			transform: none;
+		}
+	}
+
 	header {
 		display: flex;
 		flex-direction: column;

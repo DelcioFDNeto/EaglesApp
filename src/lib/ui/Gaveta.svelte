@@ -57,12 +57,15 @@
 		}
 	}
 
+	let alturaArraste = 360;
+
 	function iniciarArraste(e: PointerEvent) {
 		if (arrastando || !painelEl) return;
 		arrastando = true;
 		inicioY = e.clientY;
 		inicioTempo = performance.now();
 		deltaY = 0;
+		alturaArraste = painelEl.offsetHeight || 360;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		painelEl.style.transition = 'none';
 		if (fundoEl) fundoEl.style.transition = 'none';
@@ -75,8 +78,7 @@
 		deltaY = bruto < 0 ? bruto * 0.18 : bruto;
 		painelEl.style.transform = `translateY(${deltaY}px)`;
 		if (fundoEl && deltaY >= 0) {
-			const altura = painelEl.offsetHeight || 360;
-			const prog = Math.min(1, deltaY / altura);
+			const prog = Math.min(1, deltaY / alturaArraste);
 			fundoEl.style.opacity = String(1 - prog * 0.85);
 		}
 	}
@@ -89,11 +91,10 @@
 			fundoEl.style.transition = '';
 			fundoEl.style.opacity = '';
 		}
-		const altura = painelEl.offsetHeight || 360;
 		const tempo = Math.max(1, performance.now() - inicioTempo);
 		const velocidade = deltaY / tempo;
 
-		if (deltaY > altura * 0.35 || velocidade > 0.35) {
+		if (deltaY > alturaArraste * 0.35 || velocidade > 0.35) {
 			painelEl.style.transform = '';
 			fechar();
 		} else {

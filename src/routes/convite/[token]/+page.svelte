@@ -8,6 +8,7 @@
 	import Marca from '$ui/Marca.svelte';
 	import { MIN_PASSWORD_LENGTH } from '$shared/senha';
 	import { api } from '$lib/api';
+	import { sessao } from '$lib/sessao.svelte';
 
 	type Estado =
 		| { estado: 'carregando' }
@@ -51,6 +52,7 @@
 			const corpo = await res.json().catch(() => ({}));
 
 			if (res.ok && corpo.token) {
+				await sessao.limpar();
 				localStorage.setItem('eagles_token', corpo.token);
 				await goto('/inicio?boas-vindas=1', { replaceState: true });
 				return;

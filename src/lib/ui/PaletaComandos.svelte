@@ -2,9 +2,11 @@
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
 	import Icone, { type NomeIcone } from './Icone.svelte';
-	import { itensNavegacao } from '$lib/navegacao';
+	import { itensNavegacao, type TomModulo } from '$lib/navegacao';
+	import { recentes } from '$lib/recentes.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tema } from '$lib/tema.svelte';
+	import { pularProximaTransicao } from '$lib/transicoes';
 
 	/**
 	 * Paleta de comandos (Ctrl+K / ⌘K).
@@ -22,6 +24,9 @@
 		rotulo: string;
 		detalhe: string;
 		icone: NomeIcone;
+		tom: TomModulo;
+		/** Rótulo de grupo mostrado antes da primeira opção do grupo (sem busca). */
+		grupo?: string;
 		executar: () => void;
 	};
 
@@ -31,17 +36,32 @@
 			.normalize('NFD')
 			.replace(/\p{Diacritic}/gu, '');
 
+	function irPara(href: string) {
+		aberta = false;
+		pularProximaTransicao();
+		goto(href);
+	}
+
 	const opcoes = $derived.by((): Opcao[] => {
 		const perms = sessao.dados?.permissoes ?? [];
-		const rotas: Opcao[] = itensNavegacao(perms).map((item) => ({
+		const recentesOp: Opcao[] = recentes.itens.map((r, i) => ({
+			id: `recente:${r.href}`,
+			rotulo: r.titulo,
+			detalhe: r.modulo,
+			icone: r.icone,
+			tom: r.tom,
+			grupo: i === 0 ? 'Visitados recentemente' : undefined,
+			executar: () => irPara(r.href)
+		}));
+
+		const rotas: Opcao[] = itensNavegacao(perms).map((item, i) => ({
 			id: `rota:${item.href}`,
 			rotulo: item.rotulo,
-			detalhe: 'Ir para tela',
+			detalhe: item.descricao,
 			icone: item.icone,
-			executar: () => {
-				aberta = false;
-				goto(item.href);
-			}
+			tom: item.tom,
+			grupo: i === 0 ? 'Telas' : undefined,
+			executar: () => irPara(item.href)
 		}));
 
 		const extras: Opcao[] = [
@@ -50,10 +70,9 @@
 				rotulo: 'Notificações',
 				detalhe: 'Lembretes e avisos recebidos',
 				icone: 'sino',
-				executar: () => {
-					aberta = false;
-					goto('/notificacoes');
-				}
+				tom: 'inicio',
+				grupo: 'Ações',
+				executar: () => irPara('/notificacoes')
 			}
 		];
 
@@ -63,10 +82,8 @@
 				rotulo: 'Novo evento ou PG',
 				detalhe: 'Ação rápida',
 				icone: 'plus',
-				executar: () => {
-					aberta = false;
-					goto('/eventos/novo');
-				}
+				tom: 'eventos',
+				executar: () => irPara('/eventos/novo')
 			});
 		}
 
@@ -75,21 +92,23 @@
 			rotulo: 'Alternar tema claro / escuro',
 			detalhe: 'Aparência',
 			icone: tema.efetivo === 'escuro' ? 'sol' : 'lua',
+			tom: 'neutro',
 			executar: () => {
 				tema.alternar();
 				aberta = false;
 			}
 		});
 
-		return [...rotas, ...extras];
+		return [...recentesOp, ...rotas, ...extras];
 	});
 
 	const filtradas = $derived.by(() => {
 		const termo = normalizar(busca.trim());
 		if (!termo) return opcoes;
-		return opcoes.filter(
-			(o) => normalizar(o.rotulo).includes(termo) || normalizar(o.detalhe).includes(termo)
-		);
+		// Na busca, recentes não duplicam a tela de que vieram e não há grupos.
+		return opcoes
+			.filter((o) => normalizar(o.rotulo).includes(termo) || normalizar(o.detalhe).includes(termo))
+			.map((o) => ({ ...o, grupo: undefined }));
 	});
 
 	$effect(() => {
@@ -164,6 +183,9 @@
 					<li class="sem-match">Nenhum atalho para “{busca.trim()}”.</li>
 				{:else}
 					{#each filtradas as opcao, idx (opcao.id)}
+						{#if opcao.grupo}
+							<li class="grupo-rotulo" role="presentation">{opcao.grupo}</li>
+						{/if}
 						<li role="option" aria-selected={idx === indiceAtivo}>
 							<button
 								type="button"
@@ -172,7 +194,9 @@
 								onmouseenter={() => (indiceAtivo = idx)}
 								onclick={opcao.executar}
 							>
-								<span class="opcao-icone"><Icone nome={opcao.icone} tamanho={18} /></span>
+								<span class="opcao-icone tile-mod" style:--mod="var(--mod-{opcao.tom})">
+									<Icone nome={opcao.icone} tamanho={17} />
+								</span>
 								<span class="opcao-texto">
 									<strong>{opcao.rotulo}</strong>
 									<span>{opcao.detalhe}</span>
@@ -290,19 +314,17 @@
 	}
 
 	.opcao-icone {
-		display: inline-grid;
-		place-items: center;
-		width: 30px;
-		height: 30px;
-		border-radius: var(--raio-sm);
-		background: var(--cor-superficie-2);
-		color: var(--cor-texto-2);
-		flex: none;
+		width: 32px;
+		height: 32px;
 	}
 
-	.opcao.ativa .opcao-icone {
-		background: var(--cor-superficie);
-		color: var(--cor-marca);
+	.grupo-rotulo {
+		padding: var(--esp-2) var(--esp-3) 2px;
+		font-size: 0.6875rem;
+		font-weight: 700;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--cor-texto-3);
 	}
 
 	.opcao-texto {

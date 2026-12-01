@@ -28,7 +28,7 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs, eventos, p
 ## Operating Context
 
 - Encontros presenciais semanais em salões/residências com rede móvel instável.
-- Mobile-first como PWA na tela de início (Android e iPhone): barra inferior no celular, menu lateral de 256 px no desktop.
+- Mobile-first como PWA na tela de início (Android e iPhone): barra inferior + grade de módulos ("Menu") no celular, menu lateral de 256 px no desktop (recolhível em trilho de 76 px). Cada módulo tem um tom de ícone para ser reconhecido de relance.
 - Três eixos independentes: estágio na caminhada, autoridade, pertencimento (máximo um subgrupo ativo por pessoa).
 
 ## Capabilities and Constraints
@@ -70,30 +70,31 @@ Todas as telas do SPA são **modo Operate** (sistema, dashboard, formulários, a
 
 ### Autenticadas — dentro da Moldura (menu lateral desktop / barra inferior mobile)
 
-| Rota                   | Modo    | Função                                           | Nota visual                                          |
-| ---------------------- | ------- | ------------------------------------------------ | ---------------------------------------------------- |
-| `/inicio`              | Operate | Dashboard por papel (líder/conselheiro/membro)   | KPIs, próximos passos, pendências, responsabilidades |
-| `/eventos`             | Operate | Agenda (Lista / Mês / Semana) + filtros por tipo | Calendário, cards de evento, navegação de período    |
-| `/eventos/novo`        | Operate | Criar evento                                     | Formulário, datas, local, tipo, público-alvo         |
-| `/eventos/[id]`        | Operate | Detalhe do evento + chamada/RSVP                 | Informações, presença, comprovantes                  |
-| `/eventos/[id]/editar` | Operate | Editar evento                                    | Formulário pré-preenchido, motivo de cancelamento    |
-| `/eventos/tipos`       | Operate | Tipos de evento configuráveis                    | Lista, criação, edição                               |
-| `/frequencia`          | Operate | Relatórios de frequência                         | Filtros, tabelas, exportação                         |
-| `/draft`               | Operate | Draft de equipes (atributos 0–10)                | Gráfico radar, balanceamento de times                |
-| `/grupos`              | Operate | Subgrupos                                        | Lista, criação, arquivamento                         |
-| `/grupos/[id]`         | Operate | Detalhe do subgrupo + integrantes                | Transferência de pessoas                             |
-| `/pessoas`             | Operate | Cadastro e lista de pessoas                      | Busca, convite, cadastro rápido                      |
-| `/pessoas/[id]`        | Operate | Ficha da pessoa                                  | Histórico, frequência, atributos, consentimentos     |
-| `/responsabilidades`   | Operate | Escalas e tarefas                                | Criação, edição, confirmação                         |
-| `/comunicacao`         | Operate | Avisos, modelos WhatsApp, preferências           | Abas: avisos / modelos / preferências                |
-| `/financeiro`          | Operate | Livro-caixa, categorias, aprovação de despesas   | Filtros, lançamentos, comprovantes, CSV              |
-| `/assistente`          | Operate | Assistente de IA (desligado por padrão)          | Redação, atas, sugestões pendentes                   |
-| `/lideranca`           | Operate | Gestão de líderes e mandatos                     | Apenas líderes/Master                                |
-| `/admin`               | Operate | Administração (feature flags, papéis, auditoria) | Apenas Master/líderes autorizados                    |
-| `/perfil`              | Operate | Meu perfil + edição                              | Foto, dados, atributos Draft, frequência             |
-| `/conta/sessoes`       | Operate | Aparelhos conectados + sair                      | Revogação de sessões                                 |
-| `/menu`                | Operate | "Mais" da barra inferior mobile                  | Perfil, sessões, sair                                |
-| `/tarefas`             | Operate | Itens de ação extraídos de atas                  | Prazo, responsável, status                           |
+| Rota                   | Modo    | Função                                                                                     | Nota visual                                                              |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `/inicio`              | Operate | Dashboard por papel (líder/conselheiro/membro)                                             | KPIs, próximos passos, pendências, responsabilidades                     |
+| `/eventos`             | Operate | Agenda (Lista / Mês / Semana) + filtros por tipo                                           | Calendário, cards de evento, navegação de período                        |
+| `/eventos/novo`        | Operate | Criar evento                                                                               | Formulário, datas, local, tipo, público-alvo                             |
+| `/eventos/[id]`        | Operate | Detalhe do evento + chamada/RSVP                                                           | Informações, presença, comprovantes                                      |
+| `/eventos/[id]/editar` | Operate | Editar evento                                                                              | Formulário pré-preenchido, motivo de cancelamento                        |
+| `/eventos/tipos`       | Operate | Tipos de evento configuráveis                                                              | Lista, criação, edição                                                   |
+| `/frequencia`          | Operate | Relatórios de frequência                                                                   | Filtros, tabelas, exportação                                             |
+| `/draft`               | Operate | Draft de equipes (atributos 0–10)                                                          | Gráfico radar, balanceamento de times                                    |
+| `/grupos`              | Operate | Subgrupos                                                                                  | Lista, criação, arquivamento                                             |
+| `/grupos/[id]`         | Operate | Detalhe do subgrupo + integrantes                                                          | Transferência de pessoas                                                 |
+| `/pessoas`             | Operate | Cadastro e lista de pessoas                                                                | Busca, convite, cadastro rápido                                          |
+| `/pessoas/[id]`        | Operate | Ficha da pessoa                                                                            | Histórico, frequência, atributos, consentimentos                         |
+| `/responsabilidades`   | Operate | Escalas e tarefas                                                                          | Criação, edição, confirmação                                             |
+| `/comunicacao`         | Operate | Avisos, modelos WhatsApp, preferências                                                     | Abas: avisos / modelos / preferências                                    |
+| `/financeiro`          | Operate | Livro-caixa, categorias, aprovação de despesas                                             | Filtros, lançamentos, comprovantes, CSV                                  |
+| `/assistente`          | Operate | Assistente de IA (desligado por padrão)                                                    | Redação, atas, sugestões pendentes                                       |
+| `/lideranca`           | Operate | Gestão de líderes e mandatos                                                               | Apenas líderes/Master                                                    |
+| `/admin`               | Operate | Administração: **Contas** (suporte), funcionalidades, jornada, cadastro, papéis, auditoria | Apenas Master/líderes. `?aba=contas&pessoa=<id>` abre o painel da pessoa |
+| `/perfil`              | Operate | Meu perfil + edição                                                                        | Foto, dados, atributos Draft, frequência                                 |
+| `/conta/sessoes`       | Operate | Aparelhos conectados + sair                                                                | Revogação de sessões                                                     |
+| `/conta/senha`         | Operate | Alterar a própria senha / criar após provisória                                            | Medidor de força, desconectar outros aparelhos                           |
+| `/menu`                | Operate | "Menu" da barra inferior mobile                                                            | Grade de módulos, recentes, conta, aparência, sair                       |
+| `/tarefas`             | Operate | Itens de ação extraídos de atas                                                            | Prazo, responsável, status                                               |
 
 ### Sem sessão — fora da Moldura (PainelEntrada)
 

@@ -27,10 +27,22 @@ export const PAPEL_LIDER = 'lider';
 export const PAPEIS_RESERVADOS: readonly string[] = [PAPEL_MASTER, PAPEL_LIDER];
 
 /**
- * Só líderes e Master podem ter esta permissão: quem distribui permissões
- * teria, na prática, o mesmo nível dos líderes.
+ * Só líderes e Master podem ter estas permissões:
+ *
+ * - `rbac.manage`: quem distribui permissões teria, na prática, o mesmo nível
+ *   dos líderes;
+ * - `account.manage`: quem define a senha de alguém consegue entrar como essa
+ *   pessoa. Suporte a contas é tarefa do topo, não de papel personalizado.
  */
-export const PERMISSAO_RESERVADA_A_LIDERES: Permission = 'rbac.manage';
+export const PERMISSOES_RESERVADAS_A_LIDERES: readonly Permission[] = [
+	'rbac.manage',
+	'account.manage'
+];
+
+/** Alguma das permissões pedidas é exclusiva dos líderes? */
+export function temPermissaoReservada(permissoes: readonly string[]): boolean {
+	return permissoes.some((p) => (PERMISSOES_RESERVADAS_A_LIDERES as readonly string[]).includes(p));
+}
 
 export type RoleSeed = {
 	key: string;
@@ -102,6 +114,7 @@ export const ROLE_SEEDS: RoleSeed[] = [
 			'ai.use_finance',
 			'settings.manage',
 			'rbac.manage',
+			'account.manage',
 			'audit.view'
 		]
 	},

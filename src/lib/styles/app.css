@@ -299,11 +299,192 @@ input[type='radio'] {
 	animation: surgir var(--dur-entrada) var(--ease-saida) both;
 }
 
-/* Troca de tela (View Transitions nativo): esmaecer curto; navegação parada. */
+/* --- Transições de tela (View Transitions; tipos em src/lib/transicoes.ts) -
+   O navegador fotografa o antes e o depois e anima só transform/opacity.
+   O tipo fica em <html data-vt="..."> enquanto a transição dura. */
+
+.vt-conteudo {
+	view-transition-name: conteudo;
+}
+.vt-menu {
+	view-transition-name: menu-lateral;
+}
+.vt-barra {
+	view-transition-name: barra-inferior;
+}
+
+/* O tema revela a página inteira de uma vez: sem pedaços separados. */
+html[data-vt='tema'] .vt-conteudo,
+html[data-vt='tema'] .vt-menu,
+html[data-vt='tema'] .vt-barra {
+	view-transition-name: none;
+}
+
+/* A camada de View Transition nunca deve bloquear toques/cliques durante a troca. */
+::view-transition {
+	pointer-events: none;
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
 	animation-duration: var(--dur-rapida);
 	animation-timing-function: var(--ease-saida);
+}
+
+/* Menu e barra ficam parados: só o "depois", ao vivo — o indicador ativo
+   desliza dentro dele com a própria transição CSS. */
+html:not([data-vt='menu'])::view-transition-old(menu-lateral),
+::view-transition-old(barra-inferior) {
+	display: none;
+}
+html:not([data-vt='menu'])::view-transition-new(menu-lateral),
+::view-transition-new(barra-inferior) {
+	animation: none;
+}
+
+/* Navegação: o conteúdo antigo sai na hora (animá-lo com a página rolada o
+   faria voar desde a posição da rolagem); o novo entra na direção em que a
+   pessoa andou — para a frente ao abrir um detalhe, de baixo ao descer no menu. */
+html:is(
+		[data-vt='frente'],
+		[data-vt='tras'],
+		[data-vt='depois'],
+		[data-vt='antes'],
+		[data-vt='lado']
+	)::view-transition-group(conteudo) {
+	animation: none;
+}
+html:is(
+		[data-vt='frente'],
+		[data-vt='tras'],
+		[data-vt='depois'],
+		[data-vt='antes'],
+		[data-vt='lado']
+	)::view-transition-old(conteudo) {
+	display: none;
+}
+html:is(
+		[data-vt='frente'],
+		[data-vt='tras'],
+		[data-vt='depois'],
+		[data-vt='antes'],
+		[data-vt='lado']
+	)::view-transition-new(conteudo) {
+	animation: vt-entrar-baixo var(--dur-tela) var(--ease-saida) both;
+}
+html[data-vt='frente']::view-transition-new(conteudo) {
+	animation-name: vt-entrar-direita;
+}
+html[data-vt='tras']::view-transition-new(conteudo) {
+	animation-name: vt-entrar-esquerda;
+}
+html[data-vt='depois']::view-transition-new(conteudo) {
+	animation-name: vt-entrar-baixo;
+}
+html[data-vt='antes']::view-transition-new(conteudo) {
+	animation-name: vt-entrar-cima;
+}
+/* No celular a barra é horizontal: o módulo seguinte vem da direita. */
+@media (max-width: 959px) {
+	html[data-vt='depois']::view-transition-new(conteudo) {
+		animation-name: vt-entrar-direita;
+	}
+	html[data-vt='antes']::view-transition-new(conteudo) {
+		animation-name: vt-entrar-esquerda;
+	}
+}
+
+@keyframes vt-entrar-direita {
+	from {
+		opacity: 0;
+		transform: translateX(20px);
+	}
+}
+@keyframes vt-entrar-esquerda {
+	from {
+		opacity: 0;
+		transform: translateX(-20px);
+	}
+}
+@keyframes vt-entrar-baixo {
+	from {
+		opacity: 0;
+		transform: translateY(12px);
+	}
+}
+@keyframes vt-entrar-cima {
+	from {
+		opacity: 0;
+		transform: translateY(-12px);
+	}
+}
+
+/* Recolher/abrir o menu: menu e conteúdo mudam de tamanho juntos. As fotos
+   não esticam (object-fit: none); o menu recorta enquanto encolhe. */
+html[data-vt='menu']::view-transition-group(menu-lateral),
+html[data-vt='menu']::view-transition-group(conteudo) {
+	animation-duration: 280ms;
+	animation-timing-function: var(--ease-movimento);
+}
+html[data-vt='menu']::view-transition-group(menu-lateral) {
+	overflow: hidden;
+}
+html[data-vt='menu']::view-transition-old(menu-lateral),
+html[data-vt='menu']::view-transition-new(menu-lateral),
+html[data-vt='menu']::view-transition-old(conteudo),
+html[data-vt='menu']::view-transition-new(conteudo) {
+	height: 100%;
+	object-fit: none;
+	object-position: left top;
+	animation-duration: 280ms;
+	animation-timing-function: var(--ease-movimento);
+}
+html[data-vt='menu']::view-transition-old(conteudo),
+html[data-vt='menu']::view-transition-new(conteudo) {
+	object-position: center top;
+}
+
+/* Tema: o novo se espalha em círculo a partir do botão (ação rara). */
+html[data-vt='tema']::view-transition-old(root),
+html[data-vt='tema']::view-transition-new(root) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+html[data-vt='tema']::view-transition-new(root) {
+	animation: vt-revelar 420ms var(--ease-saida);
+}
+@keyframes vt-revelar {
+	from {
+		clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 0));
+	}
+	to {
+		clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 0));
+	}
+}
+
+/* --- Tom do módulo -------------------------------------------------------
+   Quem tem --mod (ex.: style="--mod: var(--mod-eventos)") ganha o fundo
+   tingido e o ícone na cor do módulo. */
+.tile-mod {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	border-radius: 9px;
+	background: color-mix(
+		in srgb,
+		var(--mod, var(--mod-neutro)) var(--mod-mistura),
+		var(--cor-superficie)
+	);
+	color: var(--mod, var(--mod-neutro));
+	transition:
+		background-color var(--transicao),
+		color var(--transicao),
+		transform var(--dur-toque) var(--ease-saida);
+}
+
+.tile-mod.cheio {
+	background: var(--mod, var(--mod-neutro));
+	color: var(--mod-sobre);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -331,6 +512,12 @@ input[type='radio'] {
 	::view-transition-old(*),
 	::view-transition-new(*) {
 		animation: none !important;
+	}
+
+	.tile-mod {
+		transition:
+			background-color 140ms ease,
+			color 140ms ease;
 	}
 }
 

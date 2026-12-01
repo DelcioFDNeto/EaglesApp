@@ -1,0 +1,176 @@
+<script lang="ts">
+	import Icone from '../Icone.svelte';
+
+	/**
+	 * Cartão de saudação do menu: o dia de hoje, um "boa tarde" com o nome da
+	 * pessoa e, se houver, o próximo encontro a um toque. Dá ao menu um lugar
+	 * de chegada (e não só uma lista), sem pedir nenhuma chamada a mais: os
+	 * dados vêm da sessão, que já veio do /api/inicio.
+	 *
+	 * Parado de propósito: é visto toda vez que o menu aparece.
+	 */
+	let {
+		nome,
+		proximoEvento = null
+	}: {
+		nome: string;
+		proximoEvento?: { id: string; titulo: string; inicio: string } | null;
+	} = $props();
+
+	const agora = new Date();
+	const hora = agora.getHours();
+	const cumprimento =
+		hora >= 5 && hora < 12 ? 'Bom dia' : hora >= 12 && hora < 18 ? 'Boa tarde' : 'Boa noite';
+	const hoje = new Intl.DateTimeFormat('pt-BR', {
+		weekday: 'long',
+		day: 'numeric',
+		month: 'long'
+	}).format(agora);
+
+	const primeiroNome = $derived(nome.trim().split(/\s+/)[0] ?? '');
+
+	function quando(iso: string): string {
+		const data = new Date(iso);
+		const horas =
+			data.getMinutes() === 0
+				? `${data.getHours()}h`
+				: `${data.getHours()}h${String(data.getMinutes()).padStart(2, '0')}`;
+		const dia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+		const diferenca = Math.round((dia(data) - dia(agora)) / 86_400_000);
+		if (diferenca === 0) return `hoje, ${horas}`;
+		if (diferenca === 1) return `amanhã, ${horas}`;
+		if (diferenca > 1 && diferenca < 7) {
+			const semana = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' })
+				.format(data)
+				.replace('.', '');
+			return `${semana}, ${horas}`;
+		}
+		return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' }).format(data);
+	}
+</script>
+
+<section class="saudacao" aria-label="Saudação">
+	<svg class="asa" viewBox="0 0 120 80" aria-hidden="true" focusable="false">
+		<path d="M120 8C86 10 58 28 44 80" />
+		<path d="M120 26C94 28 74 44 64 80" />
+		<path d="M120 44c-18 2-32 14-38 36" />
+	</svg>
+	<p class="dia">{hoje}</p>
+	<p class="ola">{cumprimento}{primeiroNome ? `, ${primeiroNome}` : ''}</p>
+	{#if proximoEvento}
+		<a href="/eventos/{proximoEvento.id}" class="proximo">
+			<Icone nome="calendario" tamanho={14} />
+			<span class="proximo-titulo">
+				<span class="visualmente-oculto">Próximo encontro: </span>{proximoEvento.titulo}
+			</span>
+			<span class="proximo-quando">{quando(proximoEvento.inicio)}</span>
+		</a>
+	{/if}
+</section>
+
+<style>
+	.saudacao {
+		position: relative;
+		isolation: isolate;
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: var(--esp-3) var(--esp-3) var(--esp-3);
+		border-radius: var(--raio-lg);
+		background: linear-gradient(140deg, var(--cor-destaque-de), var(--cor-destaque-ate));
+		color: var(--cor-sobre-destaque);
+	}
+
+	/* Três penas em traço fino, no canto: o desenho da asa, não um enfeite genérico. */
+	.asa {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		width: 120px;
+		height: 80px;
+		z-index: -1;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.2;
+		stroke-linecap: round;
+		opacity: 0.16;
+	}
+
+	.dia {
+		font-size: var(--texto-xs);
+		font-weight: 600;
+		opacity: 0.86;
+	}
+
+	/* "terça-feira, 1 de dezembro" → só a primeira letra maiúscula. */
+	.dia::first-letter {
+		text-transform: uppercase;
+	}
+
+	.ola {
+		font-family: var(--fonte-titulo);
+		font-size: var(--texto-lg);
+		font-weight: 800;
+		line-height: 1.25;
+		letter-spacing: -0.015em;
+		overflow-wrap: anywhere;
+	}
+
+	.proximo {
+		margin-top: var(--esp-2);
+		display: flex;
+		align-items: center;
+		gap: var(--esp-2);
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-3);
+		border-radius: var(--raio);
+		background: rgb(255 255 255 / 0.14);
+		color: inherit;
+		font-size: var(--texto-xs);
+		font-weight: 600;
+		text-decoration: none;
+		transition:
+			background-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.proximo :global(svg) {
+		flex: none;
+	}
+
+	.proximo-titulo {
+		flex: 1;
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.proximo-quando {
+		flex: none;
+		opacity: 0.9;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.proximo:active {
+		transform: scale(0.98);
+	}
+
+	.proximo:focus-visible {
+		outline-color: var(--cor-sobre-destaque);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.proximo:hover {
+			background: rgb(255 255 255 / 0.22);
+			opacity: 1;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.proximo:active {
+			transform: none;
+		}
+	}
+</style>

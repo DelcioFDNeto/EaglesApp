@@ -1,12 +1,14 @@
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit';
+import { json } from '@sveltejs/kit';
 import { sequence } from '@sveltejs/kit/hooks';
 import { building } from '$app/environment';
 import { iniciarManutencao } from '$server/manutencao';
 import { randomUUID } from 'node:crypto';
 import { db } from '$server/db';
-import { person } from '$server/db/schema';
-import { eq } from 'drizzle-orm';
+import { person, session, userAccount } from '$server/db/schema';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import { clearSessionCookie, SESSION_COOKIE, validateSession } from '$server/auth/session';
+import { autenticar, isUuid, rotaLiberadaComSenhaProvisoria } from '$lib/server/auth/middleware';
 import { loadActor } from '$server/policy/actor';
 import { PolicyDenied } from '$server/policy/policy';
 
@@ -52,6 +54,67 @@ const handleSessao: Handle = async ({ event, resolve }) => {
 			// de mandar e o usuário ver a tela de entrada em vez de um erro.
 			clearSessionCookie(event.cookies);
 		}
+	}
+
+	return resolve(event);
+};
+
+/**
+ * Enquanto a conta estiver com senha provisória (`must_change_password = true`),
+ * bloqueia qualquer chamada à API fora das rotas necessárias para trocar a
+ * senha ou sair — retorna 403 específico em vez de derrubar a sessão.
+ */
+const handleSenhaProvisoria: Handle = async ({ event, resolve }) => {
+	const { pathname } = event.url;
+	if (
+		!pathname.startsWith('/api/') ||
+		pathname.startsWith('/api/auth/') ||
+		rotaLiberadaComSenhaProvisoria(pathname)
+	) {
+		return resolve(event);
+	}
+
+	let personId: string | null = event.locals.actor?.personId ?? null;
+	let sessionId: string | null = event.locals.session?.id ?? null;
+
+	if (!personId) {
+		try {
+			const payload = autenticar(event.request);
+			if (isUuid(payload.personId) && isUuid(payload.sessionId)) {
+				personId = payload.personId;
+				sessionId = payload.sessionId;
+			}
+		} catch {
+			return resolve(event);
+		}
+	}
+
+	if (!personId || !sessionId) return resolve(event);
+
+	const banco = db();
+	const [pendente] = await banco
+		.select({ trocaObrigatoria: userAccount.mustChangePassword })
+		.from(session)
+		.innerJoin(userAccount, eq(session.accountId, userAccount.id))
+		.where(
+			and(
+				eq(session.id, sessionId),
+				eq(userAccount.personId, personId),
+				isNull(session.revokedAt),
+				gt(session.expiresAt, new Date()),
+				isNull(userAccount.disabledAt)
+			)
+		)
+		.limit(1);
+
+	if (pendente?.trocaObrigatoria) {
+		return json(
+			{
+				erro: 'Troque sua senha provisória antes de continuar.',
+				codigo: 'trocar_senha_obrigatoria'
+			},
+			{ status: 403 }
+		);
 	}
 
 	return resolve(event);
@@ -125,7 +188,12 @@ const handleCors: Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-export const handle: Handle = sequence(handleCors, handleSessao, handleSeguranca);
+export const handle: Handle = sequence(
+	handleCors,
+	handleSessao,
+	handleSenhaProvisoria,
+	handleSeguranca
+);
 
 /**
  * Roda uma vez quando o servidor sobe. Durante o `vite build` (análise e

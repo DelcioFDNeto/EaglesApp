@@ -1,6 +1,8 @@
 import { goto } from '$app/navigation';
 import { api, apiCache, type Inicio } from '$lib/api';
 import { limparCacheLocal } from '$lib/cache/sync';
+import type { Pendencias } from '$lib/navegacao';
+import { recentes } from '$lib/recentes.svelte';
 
 /**
  * Quem está usando o app: nome, permissões e contagem de notificações não lidas,
@@ -10,7 +12,24 @@ import { limparCacheLocal } from '$lib/cache/sync';
  * Isto só decide o que MOSTRAR. Quem decide o que a pessoa PODE é o servidor.
  */
 
-type DadosSessao = { nome: string; permissoes: string[]; notificacoesNaoLidas: number };
+type ProximoEvento = { id: string; titulo: string; inicio: string; local: string | null };
+
+type DadosSessao = {
+	nome: string;
+	permissoes: string[];
+	notificacoesNaoLidas: number;
+	/** Números ao lado dos módulos (só para quem organiza). */
+	pendencias: Pendencias | null;
+	/** Para o cartão de saudação do menu. */
+	proximoEvento: ProximoEvento | null;
+	/** Senha provisória do suporte: a moldura lembra de criar a própria. */
+	trocarSenha: boolean;
+};
+
+type CamposInicio = Pick<
+	Inicio,
+	'nome' | 'permissoes' | 'notificacoesNaoLidas' | 'dashboard' | 'proximoEvento' | 'trocarSenha'
+>;
 
 let dados = $state<DadosSessao | null>(null);
 let naoLidas = $state(0);
@@ -38,15 +57,25 @@ function sincronizarNaoLidasSilencioso() {
 		});
 }
 
-function aplicarInicio(inicio: Pick<Inicio, 'nome' | 'permissoes' | 'notificacoesNaoLidas'>) {
+function aplicarInicio(inicio: CamposInicio) {
 	if (typeof inicio.notificacoesNaoLidas === 'number') {
 		naoLidas = normalizarTotal(inicio.notificacoesNaoLidas);
 		buscouNaoLidas = true;
 	}
+	const painel = inicio.dashboard;
+	const evento = inicio.proximoEvento;
 	dados = {
 		nome: inicio.nome,
 		permissoes: inicio.permissoes,
-		notificacoesNaoLidas: naoLidas
+		notificacoesNaoLidas: naoLidas,
+		pendencias:
+			painel && (painel.perfil === 'lider' || painel.perfil === 'conselheiro')
+				? (painel.pendencias ?? null)
+				: null,
+		proximoEvento: evento
+			? { id: evento.id, titulo: evento.title, inicio: evento.startsAt, local: evento.location }
+			: null,
+		trocarSenha: inicio.trocarSenha === true
 	};
 	if (typeof inicio.notificacoesNaoLidas !== 'number') {
 		sincronizarNaoLidasSilencioso();
@@ -72,8 +101,13 @@ export const sessao = {
 	},
 
 	/** Atualiza com o que a tela inicial acabou de receber (evita outra chamada). */
-	definir(inicio: Pick<Inicio, 'nome' | 'permissoes' | 'notificacoesNaoLidas'>) {
+	definir(inicio: CamposInicio) {
 		aplicarInicio(inicio);
+	},
+
+	/** A pessoa criou a própria senha: some o lembrete da senha provisória. */
+	senhaTrocada() {
+		if (dados) dados = { ...dados, trocarSenha: false };
 	},
 
 	/** Carrega uma vez; chamadas seguintes reaproveitam a mesma promessa. */
@@ -94,6 +128,15 @@ export const sessao = {
 		return pendente;
 	},
 
+	/** Limpa dados da sessão anterior (troca de conta ou expiração em aparelho compartilhado). */
+	async limpar() {
+		recentes.limpar();
+		dados = null;
+		naoLidas = 0;
+		buscouNaoLidas = false;
+		await limparCacheLocal().catch(() => {});
+	},
+
 	async sair() {
 		try {
 			await api.post('/api/auth/logout');
@@ -101,12 +144,9 @@ export const sessao = {
 			// Mesmo sem conexão, a sessão local é encerrada.
 		} finally {
 			localStorage.removeItem('eagles_token');
-			dados = null;
-			naoLidas = 0;
-			buscouNaoLidas = false;
 			// Aparelho compartilhado: o próximo a entrar não pode ver, nem offline,
 			// o que ficou guardado da sessão anterior.
-			await limparCacheLocal().catch(() => {});
+			await this.limpar();
 			await goto('/entrar');
 		}
 	}

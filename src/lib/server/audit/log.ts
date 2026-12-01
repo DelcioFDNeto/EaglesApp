@@ -19,8 +19,17 @@ export type AuditAction =
 	| 'auth.conta_bloqueada'
 	| 'auth.senha_definida'
 	| 'auth.senha_alterada'
+	| 'auth.senha_alterada_falhou'
 	| 'auth.senha_redefinida'
 	| 'auth.sessoes_revogadas'
+	// Suporte a contas (Administração → Contas)
+	| 'auth.link_senha_emitido'
+	| 'auth.senha_provisoria'
+	| 'auth.conta_desbloqueada'
+	| 'auth.acesso_desativado'
+	| 'auth.acesso_reativado'
+	| 'auth.acesso_removido'
+	| 'auth.contato_alterado'
 	// Convite
 	| 'invite.emitido'
 	| 'invite.aceito'
@@ -29,6 +38,7 @@ export type AuditAction =
 	| 'person.criada'
 	| 'person.atualizada'
 	| 'person.removida'
+	| 'person.restaurada'
 	| 'person.estagio_alterado'
 	| 'person.atributos_atualizados'
 	| 'person.campos_atualizados'
@@ -99,18 +109,7 @@ export type AuditEntry = {
 };
 
 /** Campos que nunca podem ir para a auditoria, em qualquer nível do objeto. */
-const CAMPOS_PROIBIDOS = new Set([
-	'password',
-	'senha',
-	'passwordHash',
-	'password_hash',
-	'token',
-	'tokenHash',
-	'token_hash',
-	'totpSecret',
-	'totp_secret',
-	'secret'
-]);
+const CHAVE_SENSIVEL_RE = /senha|password|token|secret/i;
 
 /** Substitui valores sensíveis por um marcador, recursivamente. */
 export function redact(value: unknown, depth = 0): unknown {
@@ -119,7 +118,7 @@ export function redact(value: unknown, depth = 0): unknown {
 
 	const saida: Record<string, unknown> = {};
 	for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-		saida[k] = CAMPOS_PROIBIDOS.has(k) ? '[removido]' : redact(v, depth + 1);
+		saida[k] = CHAVE_SENSIVEL_RE.test(k) ? '[removido]' : redact(v, depth + 1);
 	}
 	return saida;
 }

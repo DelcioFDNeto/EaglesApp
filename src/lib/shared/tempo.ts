@@ -1,0 +1,42 @@
+/**
+ * Datas para leitura rápida ("há 3 dias", "agora há pouco"), em pt-BR.
+ * Puro (sem DOM): serve à tela e aos testes.
+ */
+
+const MINUTO = 60_000;
+const HORA = 60 * MINUTO;
+const DIA = 24 * HORA;
+
+export function tempoRelativo(
+	quando: string | Date | null | undefined,
+	agora: Date = new Date()
+): string | null {
+	if (!quando) return null;
+	const data = typeof quando === 'string' ? new Date(quando) : quando;
+	const ms = agora.getTime() - data.getTime();
+	if (!Number.isFinite(ms)) return null;
+
+	const futuro = ms < 0;
+	const d = Math.abs(ms);
+	const fmt = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' });
+	const sinal = futuro ? 1 : -1;
+
+	if (d < MINUTO) return futuro ? 'em instantes' : 'agora há pouco';
+	if (d < HORA) return fmt.format(sinal * Math.round(d / MINUTO), 'minute');
+	if (d < DIA) return fmt.format(sinal * Math.round(d / HORA), 'hour');
+	if (d < 30 * DIA) return fmt.format(sinal * Math.round(d / DIA), 'day');
+	if (d < 365 * DIA) return fmt.format(sinal * Math.round(d / (30 * DIA)), 'month');
+	return fmt.format(sinal * Math.round(d / (365 * DIA)), 'year');
+}
+
+export function dataHoraCurta(quando: string | Date | null | undefined): string | null {
+	if (!quando) return null;
+	const data = typeof quando === 'string' ? new Date(quando) : quando;
+	return data.toLocaleString('pt-BR', {
+		day: '2-digit',
+		month: '2-digit',
+		year: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit'
+	});
+}

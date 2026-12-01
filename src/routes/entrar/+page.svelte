@@ -5,6 +5,7 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Marca from '$ui/Marca.svelte';
 	import { api } from '$lib/api';
+	import { sessao } from '$lib/sessao.svelte';
 
 	let identificador = $state('');
 	let senha = $state('');
@@ -24,8 +25,10 @@
 			const data = await res.json().catch(() => ({}));
 
 			if (res.ok && data.token) {
+				await sessao.limpar();
 				localStorage.setItem('eagles_token', data.token);
-				await goto('/inicio');
+				// Senha provisória do suporte: primeiro, criar a própria.
+				await goto(data.trocarSenha ? '/conta/senha' : '/inicio');
 			} else {
 				erro = data.erro ?? 'Não foi possível entrar. Confira os dados e tente novamente.';
 			}

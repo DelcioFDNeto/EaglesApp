@@ -8,22 +8,39 @@
 	import Moldura from '$lib/ui/Moldura.svelte';
 	import PainelEntrada from '$lib/ui/PainelEntrada.svelte';
 	import Toaster from '$lib/ui/Toaster.svelte';
-	import { usaMoldura } from '$lib/navegacao';
+	import { itensNavegacao, usaMoldura } from '$lib/navegacao';
+	import { sessao } from '$lib/sessao.svelte';
 	import { tema } from '$lib/tema.svelte';
+	import {
+		consumirPuloTransicao,
+		direcaoDaNavegacao,
+		marcarTransicao,
+		movimentoReduzido,
+		suportaTransicao
+	} from '$lib/transicoes';
 
 	let { children }: { children: Snippet } = $props();
 
 	const comMoldura = $derived(usaMoldura(page.url.pathname));
 
+	// Troca de tela: o conteúdo entra na direção em que a pessoa andou (ver
+	// transicoes.ts e app.css). Menu e barra ficam parados.
 	onNavigate((navegacao) => {
-		if (!document.startViewTransition) return;
-		if (navegacao.from?.url.pathname === navegacao.to?.url.pathname) return;
-		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		const pular = consumirPuloTransicao();
+		const de = navegacao.from?.url.pathname;
+		const para = navegacao.to?.url.pathname;
+		if (pular || !de || !para || de === para) return;
+		if (!suportaTransicao() || movimentoReduzido()) return;
+
+		const tipo = direcaoDaNavegacao(de, para, itensNavegacao(sessao.dados?.permissoes ?? []));
 		return new Promise((resolver) => {
-			document.startViewTransition(async () => {
+			// O tipo vai no <html> antes da foto do "antes".
+			document.documentElement.dataset.vt = tipo;
+			const transicao = document.startViewTransition(async () => {
 				resolver();
 				await navegacao.complete;
 			});
+			marcarTransicao(tipo, transicao);
 		});
 	});
 

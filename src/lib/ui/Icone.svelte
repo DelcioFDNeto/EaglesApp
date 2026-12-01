@@ -16,7 +16,17 @@
 		| 'comando'
 		| 'calendario'
 		| 'pin'
-		| 'plus';
+		| 'plus'
+		| 'cadeado'
+		| 'cadeado_aberto'
+		| 'lixeira'
+		| 'restaurar'
+		| 'grade'
+		| 'painel'
+		| 'link'
+		| 'desligar'
+		| 'enviar'
+		| 'relogio';
 
 	export type NomeIcone = NomeIconeNav | NomeIconeExtra;
 
@@ -115,7 +125,31 @@
 			{ d: 'M8 14s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 9.9 8 14 8 14z' },
 			{ c: [8, 6.5, 1.4] }
 		],
-		plus: [{ d: 'M8 3.2v9.6M3.2 8h9.6' }]
+		plus: [{ d: 'M8 3.2v9.6M3.2 8h9.6' }],
+		chave: [{ c: [5.2, 10.8, 2.7] }, { d: 'M7.2 8.8 13.5 2.5M11.2 4.8l1.8 1.8M9.6 6.4l1.3 1.3' }],
+		cadeado: [{ r: [3, 7, 10, 7, 1.5] }, { d: 'M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2M8 9.8v1.4' }],
+		cadeado_aberto: [{ r: [3, 7, 10, 7, 1.5] }, { d: 'M5.2 7V5a2.8 2.8 0 0 1 5.4-1M8 9.8v1.4' }],
+		lixeira: [
+			{
+				d: 'M2.5 4.5h11M6.5 4.5V3a.8.8 0 0 1 .8-.8h1.4a.8.8 0 0 1 .8.8v1.5M4 4.5l.7 8.7a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9l.7-8.7M6.8 7v4.5M9.2 7v4.5'
+			}
+		],
+		restaurar: [{ d: 'M3.6 3.4v3.6h3.6' }, { d: 'M3.8 7A5 5 0 1 1 3.9 10.4' }],
+		grade: [
+			{ r: [2.5, 2.5, 4.5, 4.5, 1.2] },
+			{ r: [9, 2.5, 4.5, 4.5, 1.2] },
+			{ r: [2.5, 9, 4.5, 4.5, 1.2] },
+			{ r: [9, 9, 4.5, 4.5, 1.2] }
+		],
+		painel: [{ r: [2, 2.5, 12, 11, 1.6] }, { d: 'M6 2.5v11M3.6 5.5h.8M3.6 7.5h.8' }],
+		link: [
+			{
+				d: 'M6.8 9.2l2.4-2.4M7.6 4.6l1-1a2.6 2.6 0 0 1 3.7 3.7l-1 1M8.4 11.4l-1 1a2.6 2.6 0 0 1-3.7-3.7l1-1'
+			}
+		],
+		desligar: [{ d: 'M8 2v5.5' }, { d: 'M4.6 4.4a5 5 0 1 0 6.8 0' }],
+		enviar: [{ d: 'M14 2 7 9M14 2 9.5 14 7 9 2 6.5Z' }],
+		relogio: [{ c: [8, 8, 5.8] }, { d: 'M8 4.8V8l2.2 1.4' }]
 	};
 </script>
 
@@ -139,7 +173,7 @@
 	stroke-linecap="round"
 	stroke-linejoin="round"
 >
-	{#each FORMAS[nome] as f, i (i)}
+	{#each FORMAS[nome] ?? [] as f, i (i)}
 		{#if 'd' in f}
 			<path d={f.d} />
 		{:else if 'c' in f}

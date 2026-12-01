@@ -10,11 +10,12 @@ import { verifyPassword } from '$server/auth/password';
 import { createSession } from '$server/auth/session';
 import { checkRateLimit, clearRateLimit, RULES } from '$server/auth/ratelimit';
 import { gerarToken } from '$lib/server/auth/jwt';
+import { VALIDADE_SENHA_PROVISORIA_HORAS } from '$shared/contas';
 import { normalizarTelefone } from '$shared/telefone';
 
 const loginSchema = z.object({
-	identificador: z.string().trim().min(1),
-	senha: z.string().min(1)
+	identificador: z.string().trim().min(1).max(200),
+	senha: z.string().min(1).max(200)
 });
 
 function respostaBloqueada(retryAfterSeconds: number) {
@@ -50,7 +51,9 @@ export const POST = async ({ request, getClientAddress }) => {
 	const limiteIp = checkRateLimit(`login:ip:${ip}`, RULES.loginPorIp);
 	if (!limiteIp.allowed) return respostaBloqueada(limiteIp.retryAfterSeconds);
 
-	const chaveConta = `login:conta:${emailNormalizado}`;
+	const chaveIdentificador =
+		!identificador.includes('@') && telefoneLimpo.length >= 8 ? telefoneLimpo : emailNormalizado;
+	const chaveConta = `login:conta:${chaveIdentificador}`;
 	const limiteConta = checkRateLimit(chaveConta, RULES.loginPorConta);
 	if (!limiteConta.allowed) return respostaBloqueada(limiteConta.retryAfterSeconds);
 
@@ -63,6 +66,7 @@ export const POST = async ({ request, getClientAddress }) => {
 		.where(
 			and(
 				isNull(userAccount.disabledAt),
+				isNull(person.deletedAt),
 				or(
 					sql`lower(${userAccount.email}) = ${emailNormalizado}`,
 					telefoneLimpo.length >= 8
@@ -99,6 +103,20 @@ export const POST = async ({ request, getClientAddress }) => {
 		return json({ erro: 'E-mail/telefone ou senha incorretos.' }, { status: 401 });
 	}
 
+	if (
+		conta.mustChangePassword &&
+		conta.passwordChangedAt &&
+		Date.now() - conta.passwordChangedAt.getTime() > VALIDADE_SENHA_PROVISORIA_HORAS * 3_600_000
+	) {
+		return json(
+			{
+				erro: 'Esta senha provisória expirou. Peça uma nova à liderança.',
+				codigo: 'senha_provisoria_expirada'
+			},
+			{ status: 401 }
+		);
+	}
+
 	clearRateLimit(chaveConta);
 
 	const { record } = await createSession(banco, conta.id, { ip, userAgent });
@@ -125,6 +143,8 @@ export const POST = async ({ request, getClientAddress }) => {
 
 	return json({
 		token,
-		pessoa: { id: conta.personId, email: conta.email }
+		pessoa: { id: conta.personId, email: conta.email },
+		// Senha provisória definida pelo suporte: a tela leva direto a criar a própria.
+		trocarSenha: conta.mustChangePassword
 	});
 };
