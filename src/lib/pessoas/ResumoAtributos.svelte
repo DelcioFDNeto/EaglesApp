@@ -106,7 +106,7 @@
 								aria-label={`${a.rotulo}: ${nota === null ? 'não avaliado' : `${nota} de 10`}`}
 							>
 								{#if nota !== null}
-									<div class="preenchido" style={`width: ${nota * 10}%`}></div>
+									<div class="preenchido" style={`transform: scaleX(${nota / 10});`}></div>
 								{/if}
 							</div>
 						</li>
@@ -132,8 +132,7 @@
 
 		{#if atributos.avaliadoEm}
 			<p class="rodape-avaliacao">
-				Avaliado em {formatarData(atributos.avaliadoEm)}{#if atributos.avaliadoPor}
-					· por {atributos.avaliadoPor}{/if}
+				Avaliado em {formatarData(atributos.avaliadoEm)}{#if atributos.avaliadoPor}{' '}· por {atributos.avaliadoPor}{/if}
 			</p>
 		{/if}
 	</div>
@@ -181,6 +180,7 @@
 		font-family: var(--fonte-titulo);
 		font-size: var(--texto-lg);
 		color: var(--cor-marca);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.barras {
@@ -221,6 +221,7 @@
 	.nota-attr strong {
 		font-family: var(--fonte-titulo);
 		color: var(--cor-texto);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.nota-attr small {
@@ -236,9 +237,17 @@
 	}
 
 	.preenchido {
+		width: 100%;
 		height: 100%;
 		background: var(--cor-marca);
-		border-radius: var(--raio-cheio);
+		transform-origin: left center;
+		transition: transform 260ms var(--ease-saida);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.preenchido {
+			transition: none;
+		}
 	}
 
 	.ficha-fisica {

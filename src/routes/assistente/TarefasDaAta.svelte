@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Botao from '$ui/Botao.svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import Botao from '$ui/Botao.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	/**
 	 * Transforma as tarefas que o assistente achou na ata em tarefas de
@@ -86,8 +87,12 @@
 				}))
 			});
 			const d = await res.json().catch(() => ({}));
-			if (res.ok) criadas = d.tarefas.length;
-			else erro = d.erro ?? 'Não foi possível criar as tarefas.';
+			if (res.ok) {
+				criadas = d.tarefas.length;
+				toasts.sucesso(
+					d.tarefas.length === 1 ? '1 tarefa criada.' : `${d.tarefas.length} tarefas criadas.`
+				);
+			} else erro = d.erro ?? 'Não foi possível criar as tarefas.';
 		} catch {
 			erro = 'Sem conexão. Nenhuma tarefa foi criada.';
 		} finally {
@@ -213,8 +218,7 @@
 		font-weight: 600;
 	}
 	input[type='text'],
-	input[type='date'],
-	select {
+	input[type='date'] {
 		min-height: var(--toque-min);
 		padding: 0 var(--esp-3);
 		background: var(--cor-superficie);
@@ -230,5 +234,6 @@
 	select {
 		flex: 1;
 		min-width: 160px;
+		width: auto;
 	}
 </style>

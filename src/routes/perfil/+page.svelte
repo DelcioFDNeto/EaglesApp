@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Marca from '$ui/Marca.svelte';
+	import { toasts } from '$lib/toasts.svelte';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
 	import EditorAtributos from '$lib/pessoas/EditorAtributos.svelte';
 	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
@@ -60,6 +62,18 @@
 	});
 
 	const fotoOrigem = $derived(editando ? formFotoUrl.trim() : (perfil?.perfil?.fotoUrl ?? ''));
+	const temDadosPerfil = $derived(
+		Boolean(
+			perfil?.perfil?.telefone ||
+			perfil?.perfil?.whatsapp ||
+			perfil?.perfil?.email ||
+			perfil?.perfil?.dataNascimento ||
+			perfil?.perfil?.relacionamento ||
+			perfil?.perfil?.irmaos ||
+			perfil?.perfil?.vinculosFamiliares ||
+			perfil?.perfil?.observacoes
+		)
+	);
 
 	$effect(() => {
 		const origem = fotoOrigem;
@@ -131,6 +145,7 @@
 			if (res.ok && typeof dados.arquivo?.url === 'string') {
 				formFotoUrl = dados.arquivo.url;
 				mensagem = 'Foto enviada. Salve as alterações para atualizar seu perfil.';
+				toasts.sucesso('Foto enviada. Salve para concluir.');
 			} else {
 				erroFoto = dados.erro ?? 'Não foi possível enviar a foto.';
 			}
@@ -239,7 +254,8 @@
 			const res = await api.put('/api/pessoas/me', corpo);
 			const dados = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = 'Perfil atualizado com sucesso.';
+				mensagem = 'Perfil atualizado.';
+				toasts.sucesso('Perfil atualizado.');
 				editando = false;
 				await carregarPerfil(true);
 			} else {
@@ -295,10 +311,7 @@
 		{/if}
 
 		{#if carregando && !perfil}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando perfil…</p>
-			</div>
+			<Esqueleto variante="perfil" rotulo="Carregando perfil" />
 		{:else if perfil}
 			{#if editando}
 				<form
@@ -471,58 +484,62 @@
 						</div>
 					</div>
 
-					<dl class="dados">
-						{#if perfil.perfil?.telefone}
-							<div>
-								<dt>Telefone</dt>
-								<dd>{perfil.perfil.telefone}</dd>
-							</div>
-						{/if}
-						{#if perfil.perfil?.whatsapp}
-							<div>
-								<dt>WhatsApp</dt>
-								<dd>{perfil.perfil.whatsapp}</dd>
-							</div>
-						{/if}
-						{#if perfil.perfil?.email}
-							<div>
-								<dt>E-mail</dt>
-								<dd>{perfil.perfil.email}</dd>
-							</div>
-						{/if}
-						{#if perfil.perfil?.dataNascimento}
-							<div>
-								<dt>Nascimento</dt>
-								<dd>
-									{new Date(`${perfil.perfil.dataNascimento}T12:00:00`).toLocaleDateString('pt-BR')}
-								</dd>
-							</div>
-						{/if}
-						{#if perfil.perfil?.relacionamento}
-							<div>
-								<dt>Relacionamento</dt>
-								<dd>{perfil.perfil.relacionamento}</dd>
-							</div>
-						{/if}
-						{#if perfil.perfil?.irmaos}
-							<div>
-								<dt>Irmãos na comunidade</dt>
-								<dd>{perfil.perfil.irmaos}</dd>
-							</div>
-						{/if}
-						{#if perfil.perfil?.vinculosFamiliares}
-							<div>
-								<dt>Vínculos familiares</dt>
-								<dd>{perfil.perfil.vinculosFamiliares}</dd>
-							</div>
-						{/if}
-						{#if perfil.perfil?.observacoes}
-							<div>
-								<dt>Observações</dt>
-								<dd>{perfil.perfil.observacoes}</dd>
-							</div>
-						{/if}
-					</dl>
+					{#if temDadosPerfil}
+						<dl class="dados">
+							{#if perfil.perfil?.telefone}
+								<div>
+									<dt>Telefone</dt>
+									<dd>{perfil.perfil.telefone}</dd>
+								</div>
+							{/if}
+							{#if perfil.perfil?.whatsapp}
+								<div>
+									<dt>WhatsApp</dt>
+									<dd>{perfil.perfil.whatsapp}</dd>
+								</div>
+							{/if}
+							{#if perfil.perfil?.email}
+								<div>
+									<dt>E-mail</dt>
+									<dd>{perfil.perfil.email}</dd>
+								</div>
+							{/if}
+							{#if perfil.perfil?.dataNascimento}
+								<div>
+									<dt>Nascimento</dt>
+									<dd>
+										{new Date(`${perfil.perfil.dataNascimento}T12:00:00`).toLocaleDateString(
+											'pt-BR'
+										)}
+									</dd>
+								</div>
+							{/if}
+							{#if perfil.perfil?.relacionamento}
+								<div>
+									<dt>Relacionamento</dt>
+									<dd>{perfil.perfil.relacionamento}</dd>
+								</div>
+							{/if}
+							{#if perfil.perfil?.irmaos}
+								<div>
+									<dt>Irmãos na comunidade</dt>
+									<dd>{perfil.perfil.irmaos}</dd>
+								</div>
+							{/if}
+							{#if perfil.perfil?.vinculosFamiliares}
+								<div>
+									<dt>Vínculos familiares</dt>
+									<dd>{perfil.perfil.vinculosFamiliares}</dd>
+								</div>
+							{/if}
+							{#if perfil.perfil?.observacoes}
+								<div>
+									<dt>Observações</dt>
+									<dd>{perfil.perfil.observacoes}</dd>
+								</div>
+							{/if}
+						</dl>
+					{/if}
 
 					<div class="acoes">
 						<Botao onclick={() => (editando = true)} largura="cheia">Editar perfil</Botao>
@@ -547,6 +564,7 @@
 								onSalvo={(atributosAtualizados, msg) => {
 									if (perfil) perfil = { ...perfil, atributos: atributosAtualizados };
 									mensagem = msg;
+									toasts.sucesso(msg);
 									editandoAtributos = false;
 									carregarPerfil(true);
 								}}
@@ -629,16 +647,6 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
-	}
-
-	.campo-select select {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		font-size: 16px;
 	}
 
 	.acoes {
@@ -802,20 +810,7 @@
 		margin-left: auto;
 		font-size: var(--texto-xs);
 		color: var(--cor-texto-3);
-	}
-
-	.carregando {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.carregando p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.bloco-draft-form {
@@ -937,7 +932,12 @@
 		transition:
 			border-color var(--transicao),
 			color var(--transicao),
-			opacity var(--transicao);
+			opacity var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.botao-arquivo:active:not(.ocupado) {
+		transform: scale(0.97);
 	}
 
 	.botao-arquivo input[type='file'] {
@@ -962,10 +962,16 @@
 		cursor: not-allowed;
 	}
 
-	@media (hover: hover) {
+	@media (hover: hover) and (pointer: fine) {
 		.botao-arquivo:hover:not(.ocupado) {
 			border-color: var(--cor-marca);
 			color: var(--cor-marca);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.botao-arquivo:active:not(.ocupado) {
+			transform: none;
 		}
 	}
 

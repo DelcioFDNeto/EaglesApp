@@ -3,10 +3,12 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
 	import FormularioEvento, { type OpcoesFormulario } from '$lib/eventos/FormularioEvento.svelte';
 	import { paraInputLocal, type DadosFormulario } from '$lib/eventos/formulario';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	const eventoId = page.params.id ?? '';
 
@@ -100,6 +102,7 @@
 			const res = await api.patch(`/api/eventos/${eventoId}`, corpo);
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
+				toasts.sucesso('Evento atualizado.');
 				await goto(`/eventos/${eventoId}`);
 			} else {
 				erroServidor = d.erro ?? 'Não foi possível salvar o evento.';
@@ -118,17 +121,17 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<a href={`/eventos/${eventoId}`} class="voltar">← Voltar ao evento</a>
+		<a href={`/eventos/${eventoId}`} class="voltar">
+			<Icone nome="seta_esquerda" tamanho={16} />
+			<span>Voltar ao evento</span>
+		</a>
 
 		<header>
 			<h1>Editar evento</h1>
 		</header>
 
 		{#if carregando}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando…</p>
-			</div>
+			<Esqueleto variante="blocos" linhas={4} rotulo="Carregando formulário" />
 		{:else if erro}
 			<Aviso tom="erro">{erro}</Aviso>
 		{:else if opcoes && inicial}
@@ -146,24 +149,3 @@
 		{/if}
 	</div>
 </main>
-
-<style>
-	.voltar {
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		min-height: var(--toque-min);
-		display: inline-flex;
-		align-items: center;
-		align-self: flex-start;
-	}
-
-	.carregando {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-	}
-</style>

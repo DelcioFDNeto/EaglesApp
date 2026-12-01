@@ -177,6 +177,17 @@
 		background: var(--cor-marca);
 		/* Topo arredondado, base reta na linha de base. */
 		border-radius: 4px 4px 0 0;
+		transition: opacity var(--transicao);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.colunas:hover .barra {
+			opacity: 0.45;
+		}
+		.coluna:hover .barra,
+		.coluna:focus-visible .barra {
+			opacity: 1;
+		}
 	}
 
 	.valor {
@@ -184,6 +195,7 @@
 		transform: translateY(-4px);
 		font-size: var(--texto-xs);
 		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 		color: var(--cor-texto);
 		white-space: nowrap;
 	}
@@ -204,14 +216,26 @@
 		flex-direction: column;
 		gap: 2px;
 		padding: var(--esp-2) var(--esp-3);
-		background: var(--cor-superficie);
+		background: var(--cor-superficie-elevada);
 		border: 1px solid var(--cor-linha-forte);
 		border-radius: var(--raio);
 		box-shadow: var(--sombra-2);
 		font-size: var(--texto-xs);
+		font-variant-numeric: tabular-nums;
 		color: var(--cor-texto-2);
 		white-space: nowrap;
 		pointer-events: none;
+		transform-origin: bottom center;
+		opacity: 1;
+		transform: scale(1) translateY(0);
+		transition:
+			opacity 140ms var(--ease-saida),
+			transform 140ms var(--ease-saida);
+
+		@starting-style {
+			opacity: 0;
+			transform: scale(0.95) translateY(4px);
+		}
 	}
 
 	.dica strong {

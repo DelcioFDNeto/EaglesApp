@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import Abas from '$ui/Abas.svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api, buscarBlobUrl } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 	import AprovacoesFila from './AprovacoesFila.svelte';
 
 	type Aba = 'livro' | 'config';
@@ -104,6 +107,10 @@
 	let salvandoRegra = $state(false);
 
 	const categoriasDoTipo = $derived(categorias.filter((c) => c.kind === formKind));
+	const itensAba = $derived([
+		{ valor: 'livro' as const, rotulo: 'Livro-caixa' },
+		{ valor: 'config' as const, rotulo: 'Categorias e regras', contagem: categorias.length }
+	]);
 	const categoriasEntradaNaoDoacao = $derived(
 		categorias.filter((c) => c.kind === 'entrada' && !c.isDonation)
 	);
@@ -341,7 +348,9 @@
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = d.mensagem ?? 'Movimentação registrada.';
+				const okMsg = d.mensagem ?? 'Movimentação registrada.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 				formValorReais = '';
 				formDescricao = '';
 				formReceiptUrl = '';
@@ -372,7 +381,9 @@
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = d.mensagem ?? 'Estorno registrado.';
+				const okMsg = d.mensagem ?? 'Estorno registrado.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 				estornandoId = null;
 				motivoEstorno = '';
 				await carregarMovimentacoes();
@@ -401,6 +412,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Categoria criada.';
+				toasts.sucesso('Categoria criada.');
 				novaCatNome = '';
 				novaCatSlug = '';
 				novaCatDoacao = false;
@@ -434,6 +446,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Regra de contribuição criada.';
+				toasts.sucesso('Regra de contribuição criada.');
 				regraValorReais = '';
 				await carregarTudo();
 			} else {
@@ -462,6 +475,7 @@
 			a.download = 'prestacao-de-contas-eagles.csv';
 			a.click();
 			URL.revokeObjectURL(url);
+			toasts.sucesso('CSV exportado.');
 		} catch {
 			erro = 'Erro ao exportar CSV.';
 		}
@@ -501,28 +515,7 @@
 		</header>
 
 		{#if permissoes.podeGerenciarCategorias}
-			<div class="abas" role="tablist" aria-label="Seções do financeiro">
-				<button
-					type="button"
-					role="tab"
-					aria-selected={aba === 'livro'}
-					class="aba"
-					class:ativa={aba === 'livro'}
-					onclick={() => (aba = 'livro')}
-				>
-					Livro-caixa
-				</button>
-				<button
-					type="button"
-					role="tab"
-					aria-selected={aba === 'config'}
-					class="aba"
-					class:ativa={aba === 'config'}
-					onclick={() => (aba = 'config')}
-				>
-					Categorias e regras ({categorias.length})
-				</button>
-			</div>
+			<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções do financeiro" />
 		{/if}
 
 		{#if erro}
@@ -533,10 +526,7 @@
 		{/if}
 
 		{#if carregando}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando livro-caixa…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={4} rotulo="Carregando livro-caixa" />
 		{:else if aba === 'livro'}
 			{#if permissoes.podeRevisar || permissoes.podeConfigurarAprovacao}
 				<AprovacoesFila aoDecidir={carregarMovimentacoes} />
@@ -664,11 +654,17 @@
 			</section>
 
 			{#if movimentacoes.length === 0}
-				<div class="vazio">
-					<Marca tamanho={40} />
-					<h2>Nenhuma movimentação encontrada</h2>
-					<p>Os lançamentos registrados neste recorte aparecem aqui com histórico imutável.</p>
-				</div>
+				<Vazio
+					icone="financeiro"
+					titulo="Nenhuma movimentação encontrada"
+					texto={temFiltroAtivo
+						? 'Nenhum lançamento bate com os filtros escolhidos.'
+						: 'Os lançamentos registrados neste recorte aparecem aqui com histórico imutável.'}
+				>
+					{#if temFiltroAtivo}
+						<Botao variante="secundario" onclick={limparFiltros}>Limpar filtros</Botao>
+					{/if}
+				</Vazio>
 			{:else}
 				<ul class="lista">
 					{#each movimentacoes as m (m.id)}
@@ -749,7 +745,7 @@
 
 							{#if estornandoId === m.id}
 								<form
-									class="form-estorno"
+									class="form-estorno surgir"
 									onsubmit={(e) => {
 										e.preventDefault();
 										confirmarEstorno(m.id);
@@ -1035,34 +1031,9 @@
 		font-size: var(--texto-sm);
 	}
 
-	.abas {
-		display: flex;
-		gap: var(--esp-1);
-		border-bottom: 1px solid var(--cor-linha);
-		overflow-x: auto;
-	}
-
-	.aba {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: transparent;
-		border: none;
-		border-bottom: 2px solid transparent;
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-		cursor: pointer;
-		white-space: nowrap;
-	}
-
-	.aba.ativa {
-		color: var(--cor-marca);
-		border-bottom-color: var(--cor-marca);
-	}
-
 	.painel-resumo {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--esp-2);
 	}
 
@@ -1070,6 +1041,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+		min-width: 0;
 		padding: var(--esp-3) var(--esp-4);
 		background: var(--cor-superficie);
 		border: 1px solid var(--cor-linha);
@@ -1077,8 +1049,19 @@
 	}
 
 	.destaque-saldo {
+		grid-column: 1 / -1;
 		background: var(--cor-superficie-2);
 		border-color: var(--cor-linha-forte);
+	}
+
+	@media (min-width: 560px) {
+		.painel-resumo {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+
+		.destaque-saldo {
+			grid-column: auto;
+		}
 	}
 
 	.rotulo {
@@ -1131,9 +1114,7 @@
 		color: var(--cor-texto-2);
 	}
 
-	.filtros select,
-	.filtros input[type='date'],
-	.campo-select select {
+	.filtros input[type='date'] {
 		min-height: var(--toque-min);
 		padding: 0 var(--esp-3);
 		background: var(--cor-superficie);
@@ -1142,17 +1123,13 @@
 		border-radius: var(--raio);
 		font-size: 16px;
 		width: 100%;
-		transition:
-			border-color var(--transicao),
-			box-shadow var(--transicao);
+		transition: border-color var(--transicao);
 	}
 
-	.filtros select:focus-visible,
-	.filtros input[type='date']:focus-visible,
-	.campo-select select:focus-visible {
+	.filtros input[type='date']:focus-visible {
 		border-color: var(--cor-foco);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor-foco) 24%, transparent);
-		outline: none;
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 1px;
 	}
 
 	.filtros-acoes {
@@ -1283,9 +1260,10 @@
 		cursor: not-allowed;
 	}
 
-	@media (hover: hover) {
+	@media (hover: hover) and (pointer: fine) {
 		.link-comp:hover {
 			background: var(--cor-marca-suave);
+			opacity: 1;
 		}
 	}
 
@@ -1311,9 +1289,7 @@
 		font-size: var(--texto-sm);
 		width: 100%;
 		cursor: pointer;
-		transition:
-			border-color var(--transicao),
-			box-shadow var(--transicao);
+		transition: border-color var(--transicao);
 	}
 
 	.input-arquivo::file-selector-button {
@@ -1331,8 +1307,8 @@
 
 	.input-arquivo:focus-visible {
 		border-color: var(--cor-foco);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor-foco) 24%, transparent);
-		outline: none;
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 1px;
 	}
 
 	.input-arquivo:disabled {
@@ -1432,20 +1408,9 @@
 		cursor: pointer;
 	}
 
-	.carregando,
-	.vazio {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.carregando p,
-	.vazio p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		max-width: 36ch;
+	@media (prefers-reduced-motion: reduce) {
+		.botao-comp:active:not(:disabled) {
+			transform: none;
+		}
 	}
 </style>

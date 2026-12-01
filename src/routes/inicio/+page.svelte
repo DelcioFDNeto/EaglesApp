@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import Marca from '$ui/Marca.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
 	import InstalarPwa from '$ui/InstalarPwa.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
 
@@ -144,7 +146,6 @@
 		return itens;
 	});
 
-	// "sexta-feira, 27 de novembro" → "Sexta-feira, 27 de novembro" (só a primeira letra).
 	const hoje = (() => {
 		const t = new Intl.DateTimeFormat('pt-BR', {
 			weekday: 'long',
@@ -162,10 +163,6 @@
 		minute: '2-digit'
 	});
 
-	/**
-	 * Primeiros passos de quem organiza, na ordem em que um depende do outro.
-	 * Só entram os que se aplicam à pessoa; o bloco some quando tudo está feito.
-	 */
 	const passos = $derived.by(() => {
 		const p = inicio?.primeirosPassos;
 		if (!p) return [];
@@ -197,8 +194,10 @@
 			}
 		].filter((x): x is typeof x & { feito: boolean } => x.feito !== null);
 	});
+	const passosConcluidos = $derived(passos.filter((p) => p.feito).length);
+	const fracaoPassos = $derived(passos.length > 0 ? passosConcluidos / passos.length : 0);
 	const faltaAlgumPasso = $derived(passos.some((p) => !p.feito));
-	// Sem nada para a coluna da direita, o painel fica numa coluna só, centrada.
+
 	const temLateral = $derived(
 		(inicio?.proximasResponsabilidades?.length ?? 0) > 0 ||
 			Boolean(inicio?.ultimoAviso) ||
@@ -248,16 +247,11 @@
 
 <main class="conteudo" class:largo={usarLarguraAmpla}>
 	{#if carregando}
-		<div class="carregando" aria-live="polite">
-			<Marca tamanho={44} />
-			<p>Carregando…</p>
-		</div>
+		<Esqueleto variante="inicio" rotulo="Carregando início" />
 	{:else if erro}
-		<div class="vazio">
-			<h1>Não foi possível carregar</h1>
-			<p>{erro}</p>
+		<Vazio icone="inicio" titulo="Não foi possível carregar" texto={erro}>
 			<Botao onclick={carregarInicio}>Tentar novamente</Botao>
-		</div>
+		</Vazio>
 	{:else}
 		<div class="pilha">
 			{#if boasVindas}
@@ -309,12 +303,19 @@
 						</section>
 					{:else}
 						<section class="destaque sem-evento" aria-labelledby="titulo-sem-evento">
-							<h2 id="titulo-sem-evento">Nenhum encontro marcado</h2>
-							<p class="meta">
-								{podeCriarEvento
-									? 'Marque o próximo encontro para as pessoas confirmarem presença.'
-									: 'Quando o próximo encontro for marcado, ele aparece aqui para você confirmar presença em um toque.'}
-							</p>
+							<div class="sem-evento-topo">
+								<span class="icone-bloco" aria-hidden="true">
+									<Icone nome="calendario" tamanho={18} />
+								</span>
+								<div class="sem-evento-texto">
+									<h2 id="titulo-sem-evento">Nenhum encontro marcado</h2>
+									<p class="meta">
+										{podeCriarEvento
+											? 'Marque o próximo encontro para as pessoas confirmarem presença.'
+											: 'Quando o próximo encontro for marcado, ele aparece aqui para você confirmar presença em um toque.'}
+									</p>
+								</div>
+							</div>
 							{#if podeCriarEvento && !faltaAlgumPasso}
 								<Botao href="/eventos/novo">Marcar encontro</Botao>
 							{/if}
@@ -325,36 +326,36 @@
 						<section class="passos" aria-labelledby="titulo-passos">
 							<div class="cabecalho-bloco">
 								<h2 id="titulo-passos">Primeiros passos</h2>
-								<span class="progresso">
-									{passos.filter((p) => p.feito).length} de {passos.length}
+								<span class="progresso tabular">
+									{passosConcluidos} de {passos.length}
 								</span>
+							</div>
+							<div class="trilho-passos" aria-hidden="true">
+								<span class="trilho-fill" style="transform: scaleX({fracaoPassos});"></span>
 							</div>
 							<ol>
 								{#each passos as passo (passo.href)}
 									<li class:feito={passo.feito} class:atual={passo === proximoPasso}>
-										<span class="marcador" aria-hidden="true">
-											{#if passo.feito}
-												<svg viewBox="0 0 16 16" width="14" height="14">
-													<path
-														d="M3.5 8.5l3 3 6-7"
-														fill="none"
-														stroke="currentColor"
-														stroke-width="2"
-														stroke-linecap="round"
-														stroke-linejoin="round"
-													/>
-												</svg>
-											{/if}
-										</span>
-										<div class="passo-texto">
-											{#if passo.feito}
-												<strong>{passo.titulo}</strong>
-												<span>Feito</span>
-											{:else}
-												<a href={passo.href}>{passo.titulo}</a>
-												<span>{passo.texto}</span>
-											{/if}
-										</div>
+										{#if passo.feito}
+											<div class="passo-linha">
+												<span class="marcador" aria-hidden="true">
+													<Icone nome="check" tamanho={13} />
+												</span>
+												<div class="passo-texto">
+													<strong>{passo.titulo}</strong>
+													<span>Feito</span>
+												</div>
+											</div>
+										{:else}
+											<a href={passo.href} class="passo-linha passo-link">
+												<span class="marcador" aria-hidden="true"></span>
+												<div class="passo-texto">
+													<strong class="passo-titulo">{passo.titulo}</strong>
+													<span>{passo.texto}</span>
+												</div>
+												<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
+											</a>
+										{/if}
 									</li>
 								{/each}
 							</ol>
@@ -418,16 +419,7 @@
 										<strong>Draft de equipes</strong>
 										<span>Consulte os perfis e times salvos</span>
 									</div>
-									<svg class="seta" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-										<path
-											d="M6 3.5 10.5 8 6 12.5"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="1.6"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-										/>
-									</svg>
+									<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
 								</a>
 							{/if}
 						</section>
@@ -448,7 +440,7 @@
 												<strong>{item.titulo}</strong>
 												<span>{item.subtitulo}</span>
 											</div>
-											<span class="tag tag-proposta">
+											<span class="tag tag-proposta tabular">
 												{item.total}
 												{item.total === 1 ? 'pendente' : 'pendentes'}
 											</span>
@@ -494,6 +486,7 @@
 									<strong>{inicio.ultimoAviso.title}</strong>
 									<span class="trecho">{inicio.ultimoAviso.body}</span>
 								</div>
+								<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
 							</a>
 						</section>
 					{/if}
@@ -508,16 +501,7 @@
 									<strong>Draft de equipes</strong>
 									<span>Monte times equilibrados para provas e atividades</span>
 								</div>
-								<svg class="seta" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-									<path
-										d="M6 3.5 10.5 8 6 12.5"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="1.6"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									/>
-								</svg>
+								<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
 							</a>
 						</section>
 					{/if}
@@ -532,7 +516,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		margin-top: var(--esp-2);
 	}
 
 	.hoje {
@@ -557,8 +540,13 @@
 
 	@media (min-width: 720px) {
 		.indicadores {
-			grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 			gap: var(--esp-3);
+		}
+	}
+
+	@media (min-width: 1180px) {
+		.indicadores {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
 	}
 
@@ -577,7 +565,7 @@
 	.indicador {
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
+		gap: 3px;
 		min-height: var(--toque-min);
 		padding: var(--esp-3) var(--esp-4);
 		background: var(--cor-superficie);
@@ -588,30 +576,25 @@
 		transition:
 			background-color var(--transicao),
 			border-color var(--transicao),
-			transform var(--transicao);
-	}
-
-	@media (hover: hover) {
-		.indicador:hover {
-			background: var(--cor-superficie-2);
-			border-color: var(--cor-marca);
-		}
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
 	.indicador:active,
-	.linha-link:active {
+	.linha-link:active,
+	.passo-link:active {
 		transform: scale(0.985);
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.indicador:active,
-		.linha-link:active {
-			transform: none;
+	@media (hover: hover) and (pointer: fine) {
+		.indicador:hover {
+			background: var(--cor-superficie-2);
+			border-color: var(--cor-marca-borda);
+			opacity: 1;
 		}
 	}
 
 	.indicador .rotulo {
-		font-size: var(--texto-sm);
+		font-size: var(--texto-xs);
 		font-weight: 600;
 		color: var(--cor-texto-2);
 	}
@@ -620,7 +603,8 @@
 		font-family: var(--fonte-titulo);
 		font-size: var(--texto-xl);
 		font-weight: 800;
-		line-height: 1.2;
+		line-height: 1.15;
+		letter-spacing: -0.02em;
 		color: var(--cor-texto);
 		font-variant-numeric: tabular-nums;
 		overflow-wrap: anywhere;
@@ -632,12 +616,8 @@
 
 	.indicador .detalhe {
 		font-size: var(--texto-xs);
-		color: var(--cor-texto-2);
-	}
-
-	.seta {
-		flex: none;
-		color: var(--cor-texto-2);
+		color: var(--cor-texto-3);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.painel,
@@ -647,7 +627,6 @@
 		gap: var(--esp-5);
 	}
 
-	/* Desktop largo: o encontro e os passos à esquerda, o resto à direita. */
 	@media (min-width: 1180px) {
 		.painel.duas-colunas {
 			display: grid;
@@ -667,13 +646,38 @@
 		gap: var(--esp-3);
 		padding: var(--esp-5);
 		background: var(--cor-superficie);
-		border: 1px solid var(--cor-linha);
+		border: 1px solid var(--cor-marca-borda);
 		border-radius: var(--raio-lg);
-		box-shadow: var(--sombra-2);
+		box-shadow: var(--sombra-1);
 	}
 
 	.sem-evento {
+		border-color: var(--cor-linha);
 		box-shadow: none;
+	}
+
+	.sem-evento-topo {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--esp-3);
+	}
+
+	.icone-bloco {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		border-radius: var(--raio);
+		background: var(--cor-superficie-2);
+		color: var(--cor-texto-2);
+	}
+
+	.sem-evento-texto {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
 	}
 
 	.sem-evento :global(.botao) {
@@ -684,14 +688,14 @@
 		align-self: flex-start;
 		font-size: var(--texto-xs);
 		font-weight: 700;
-		padding: 2px 8px;
+		padding: 2px 9px;
 		border-radius: var(--raio-cheio);
 		background: var(--cor-marca-suave);
 		color: var(--cor-marca);
 	}
 
 	.destaque h2 {
-		font-size: var(--texto-xl);
+		font-size: var(--texto-lg);
 		margin: 0;
 	}
 
@@ -706,13 +710,29 @@
 	.passos {
 		display: flex;
 		flex-direction: column;
-		gap: var(--esp-3);
+		gap: var(--esp-2);
 	}
 
 	.progresso {
-		font-size: var(--texto-sm);
-		font-weight: 600;
+		font-size: var(--texto-xs);
+		font-weight: 700;
 		color: var(--cor-texto-2);
+	}
+
+	.trilho-passos {
+		height: 4px;
+		border-radius: var(--raio-cheio);
+		background: var(--cor-superficie-2);
+		overflow: hidden;
+	}
+
+	.trilho-fill {
+		display: block;
+		width: 100%;
+		height: 100%;
+		background: var(--cor-marca);
+		transform-origin: left center;
+		transition: transform 280ms var(--ease-saida);
 	}
 
 	.passos ol {
@@ -726,15 +746,28 @@
 		overflow: hidden;
 	}
 
-	.passos li {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--esp-3);
-		padding: var(--esp-3) var(--esp-4);
+	.passos li + li {
+		border-top: 1px solid var(--cor-linha-sutil);
 	}
 
-	.passos li + li {
-		border-top: 1px solid var(--cor-linha);
+	.passo-linha {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-3);
+		min-height: 54px;
+		padding: var(--esp-3) var(--esp-4);
+		color: var(--cor-texto);
+		text-decoration: none;
+		transition:
+			background-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.passo-link:hover {
+			background: var(--cor-superficie-2);
+			opacity: 1;
+		}
 	}
 
 	.marcador {
@@ -743,7 +776,6 @@
 		place-items: center;
 		width: 22px;
 		height: 22px;
-		margin-top: 1px;
 		border-radius: var(--raio-cheio);
 		border: 2px solid var(--cor-linha-forte);
 	}
@@ -759,33 +791,34 @@
 	}
 
 	.passo-texto {
+		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
 		min-width: 0;
 	}
 
-	.passo-texto a {
+	.passo-titulo {
+		font-size: var(--texto-sm);
 		font-weight: 700;
 		color: var(--cor-texto);
-		text-decoration: underline;
-		text-decoration-color: var(--cor-linha-forte);
-		text-underline-offset: 3px;
 	}
 
-	.atual .passo-texto a {
+	.atual .passo-titulo {
 		color: var(--cor-marca);
-		text-decoration-color: currentColor;
 	}
 
 	.passo-texto span {
-		font-size: var(--texto-sm);
+		font-size: var(--texto-xs);
 		color: var(--cor-texto-2);
 	}
 
 	.feito strong {
+		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
+		text-decoration: line-through;
+		text-decoration-color: var(--cor-linha-forte);
 	}
 
 	/* --- Blocos da direita --- */
@@ -804,7 +837,7 @@
 	}
 
 	.cabecalho-bloco h2 {
-		font-size: var(--texto-lg);
+		font-size: var(--texto-base);
 	}
 
 	.ver-tudo {
@@ -838,13 +871,14 @@
 		transition:
 			background-color var(--transicao),
 			border-color var(--transicao),
-			transform var(--transicao);
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
-	@media (hover: hover) {
+	@media (hover: hover) and (pointer: fine) {
 		.linha-link:hover {
 			background: var(--cor-superficie-2);
-			border-color: var(--cor-marca);
+			border-color: var(--cor-marca-borda);
+			opacity: 1;
 		}
 	}
 
@@ -856,15 +890,15 @@
 	}
 
 	.linha-texto strong {
-		font-size: var(--texto-base);
+		font-size: var(--texto-sm);
+		font-weight: 700;
 	}
 
 	.linha-texto span {
-		font-size: var(--texto-sm);
+		font-size: var(--texto-xs);
 		color: var(--cor-texto-2);
 	}
 
-	/* Três linhas do aviso, sem cortar palavra no meio com reticências manuais. */
 	.trecho {
 		display: -webkit-box;
 		-webkit-line-clamp: 3;
@@ -877,7 +911,7 @@
 		flex: none;
 		font-size: var(--texto-xs);
 		font-weight: 700;
-		padding: 2px 8px;
+		padding: 2px 9px;
 		border-radius: var(--raio-cheio);
 	}
 
@@ -892,21 +926,15 @@
 		color: var(--cor-aviso);
 	}
 
-	.vazio,
-	.carregando {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-7) var(--esp-4);
-	}
+	@media (prefers-reduced-motion: reduce) {
+		.indicador:active,
+		.linha-link:active,
+		.passo-link:active {
+			transform: none;
+		}
 
-	.vazio p,
-	.carregando p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		max-width: 36ch;
-		margin: 0;
+		.trilho-fill {
+			transition: none;
+		}
 	}
 </style>

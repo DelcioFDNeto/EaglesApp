@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import Abas from '$ui/Abas.svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	type Aba = 'minhas' | 'escala' | 'tipos';
 
@@ -68,6 +71,11 @@
 	const escalaAtiva = $derived(escalaEvento.filter((item) => item.status !== 'trocada'));
 
 	const eventoAtual = $derived(eventos.find((e) => e.id === eventoSelecionadoId) ?? null);
+	const itensAba = $derived([
+		{ valor: 'minhas' as const, rotulo: 'Minhas', contagem: minhasEscalas.length },
+		{ valor: 'escala' as const, rotulo: 'Escala por encontro' },
+		{ valor: 'tipos' as const, rotulo: 'Tipos', contagem: tipos.length }
+	]);
 
 	onMount(async () => {
 		const eventoParam = page.url.searchParams.get('eventoId');
@@ -165,6 +173,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Responsabilidade criada.';
+				toasts.sucesso('Responsabilidade criada.');
 				novoTipoNome = '';
 				novoTipoDescricao = '';
 				novoTipoIntervalo = '14';
@@ -186,6 +195,7 @@
 			const res = await api.delete(`/api/responsabilidades/${id}`);
 			if (res.ok) {
 				mensagem = 'Responsabilidade desativada.';
+				toasts.sucesso('Responsabilidade desativada.');
 				await carregarTudo();
 			} else {
 				const d = await res.json().catch(() => ({}));
@@ -214,6 +224,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Pessoa atribuída à escala.';
+				toasts.sucesso('Pessoa atribuída à escala.');
 				obsEscala = '';
 				await carregarEscalaDoEvento(eventoSelecionadoId);
 			} else {
@@ -260,7 +271,10 @@
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = d.mensagem ?? (descartarTodos ? 'Proposta descartada.' : 'Proposta confirmada.');
+				const okMsg =
+					d.mensagem ?? (descartarTodos ? 'Proposta descartada.' : 'Proposta confirmada.');
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 				await carregarEscalaDoEvento(eventoSelecionadoId);
 			} else {
 				erro = d.erro ?? 'Não foi possível atualizar a proposta.';
@@ -278,7 +292,9 @@
 		try {
 			const res = await api.patch(`/api/escalas/${id}`, { acao });
 			if (res.ok) {
-				mensagem = acao === 'confirmar' ? 'Atribuição confirmada.' : 'Marcada como cumprida.';
+				const okMsg = acao === 'confirmar' ? 'Atribuição confirmada.' : 'Marcada como cumprida.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 				await carregarEscalaDoEvento(eventoSelecionadoId);
 			} else {
 				const d = await res.json().catch(() => ({}));
@@ -336,6 +352,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Troca registrada com histórico preservado.';
+				toasts.sucesso('Troca registrada.');
 				trocandoId = null;
 				substitutoId = '';
 				motivoTroca = '';
@@ -414,38 +431,7 @@
 			</p>
 		</header>
 
-		<div class="abas" role="tablist" aria-label="Seções de responsabilidades">
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'minhas'}
-				class="aba"
-				class:ativa={aba === 'minhas'}
-				onclick={() => (aba = 'minhas')}
-			>
-				Minhas ({minhasEscalas.length})
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'escala'}
-				class="aba"
-				class:ativa={aba === 'escala'}
-				onclick={() => (aba = 'escala')}
-			>
-				Escala por encontro
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'tipos'}
-				class="aba"
-				class:ativa={aba === 'tipos'}
-				onclick={() => (aba = 'tipos')}
-			>
-				Tipos ({tipos.length})
-			</button>
-		</div>
+		<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções de responsabilidades" />
 
 		{#if erro}
 			<Aviso tom="erro">{erro}</Aviso>
@@ -455,18 +441,15 @@
 		{/if}
 
 		{#if carregando}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando responsabilidades…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={4} rotulo="Carregando responsabilidades" />
 		{:else if aba === 'minhas'}
 			<section class="painel" aria-label="Minhas responsabilidades">
 				{#if minhasEscalas.length === 0}
-					<div class="vazio">
-						<Marca tamanho={40} />
-						<h2>Nenhuma responsabilidade atribuída</h2>
-						<p>Quando você for escalado para um encontro, suas funções aparecem aqui.</p>
-					</div>
+					<Vazio
+						icone="escalas"
+						titulo="Nenhuma responsabilidade atribuída"
+						texto="Quando você for escalado para um encontro, suas funções aparecem aqui."
+					/>
 				{:else}
 					<ul class="lista">
 						{#each minhasEscalas as item (item.id)}
@@ -496,10 +479,11 @@
 		{:else if aba === 'escala'}
 			<section class="painel" aria-label="Escala por encontro">
 				{#if eventos.length === 0}
-					<div class="vazio">
-						<h2>Nenhum encontro cadastrado</h2>
-						<p>Crie um encontro primeiro para montar a escala de responsabilidades.</p>
-					</div>
+					<Vazio
+						icone="eventos"
+						titulo="Nenhum encontro cadastrado"
+						texto="Crie um encontro primeiro para montar a escala de responsabilidades."
+					/>
 				{:else}
 					<div class="campo-select">
 						<label for="seletor-evento">Encontro</label>
@@ -608,7 +592,7 @@
 
 										{#if trocandoId === item.id}
 											<form
-												class="form-troca"
+												class="form-troca surgir"
 												onsubmit={(e) => {
 													e.preventDefault();
 													confirmarTroca(item.id);
@@ -723,10 +707,11 @@
 		{:else}
 			<section class="painel" aria-label="Tipos de responsabilidade">
 				{#if tipos.length === 0}
-					<div class="vazio">
-						<h2>Nenhum tipo cadastrado</h2>
-						<p>Cadastre funções como Mensagem, Música, Lanche, Organização ou Recepção.</p>
-					</div>
+					<Vazio
+						icone="escalas"
+						titulo="Nenhum tipo cadastrado"
+						texto="Cadastre funções como Mensagem, Música, Lanche, Organização ou Recepção."
+					/>
 				{:else}
 					<ul class="lista">
 						{#each tipos as t (t.id)}
@@ -784,15 +769,6 @@
 </main>
 
 <style>
-	.voltar {
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		min-height: var(--toque-min);
-		display: inline-flex;
-		align-items: center;
-		align-self: flex-start;
-	}
-
 	header {
 		display: flex;
 		flex-direction: column;
@@ -802,31 +778,6 @@
 	.sub {
 		color: var(--cor-texto-2);
 		font-size: var(--texto-sm);
-	}
-
-	.abas {
-		display: flex;
-		gap: var(--esp-1);
-		border-bottom: 1px solid var(--cor-linha);
-		overflow-x: auto;
-	}
-
-	.aba {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: transparent;
-		border: none;
-		border-bottom: 2px solid transparent;
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-		cursor: pointer;
-		white-space: nowrap;
-	}
-
-	.aba.ativa {
-		color: var(--cor-marca);
-		border-bottom-color: var(--cor-marca);
 	}
 
 	.painel {
@@ -845,16 +796,6 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
-	}
-
-	.campo-select select {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		font-size: 16px;
 	}
 
 	.acoes-linha {
@@ -984,6 +925,20 @@
 		border-radius: var(--raio-sm);
 		color: var(--cor-texto);
 		cursor: pointer;
+		transition:
+			border-color var(--transicao),
+			background-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.sugestao-btn:active {
+		transform: scale(0.985);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.sugestao-btn:hover {
+			border-color: var(--cor-marca-borda);
+		}
 	}
 
 	.sugestao-btn.selecionada {
@@ -1042,20 +997,9 @@
 		color: var(--cor-texto-2);
 	}
 
-	.carregando,
-	.vazio {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.carregando p,
-	.vazio p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		max-width: 36ch;
+	@media (prefers-reduced-motion: reduce) {
+		.sugestao-btn:active {
+			transform: none;
+		}
 	}
 </style>

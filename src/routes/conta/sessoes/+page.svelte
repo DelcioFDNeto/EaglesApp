@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
-	import Botao from '$ui/Botao.svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import Botao from '$ui/Botao.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
 	import { api, apiCache } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	let sessoes: any[] = $state([]);
 	let carregando = $state(true);
@@ -52,6 +53,7 @@
 				await res.json().catch(() => ({}));
 				sessoes = sessoes.filter((s) => s.atual);
 				confirmando = false;
+				toasts.sucesso('Outros aparelhos desconectados.');
 			} else {
 				const dados = await res.json().catch(() => ({}));
 				erro = dados.erro ?? 'Não foi possível desconectar os outros aparelhos.';
@@ -81,9 +83,7 @@
 		</header>
 
 		{#if carregando}
-			<div class="carregando">
-				<p>Carregando dispositivos…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={3} rotulo="Carregando dispositivos" />
 		{:else if erro}
 			<Aviso tom="erro">{erro}</Aviso>
 			<Botao onclick={() => location.reload()} variante="texto">Tentar novamente</Botao>
@@ -239,13 +239,5 @@
 		display: flex;
 		gap: var(--esp-2);
 		flex-wrap: wrap;
-	}
-
-	.carregando {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		padding: var(--esp-6);
 	}
 </style>

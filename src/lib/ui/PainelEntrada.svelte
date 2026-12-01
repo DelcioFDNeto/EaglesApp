@@ -4,16 +4,10 @@
 	let { children }: { children: Snippet } = $props();
 </script>
 
-<!--
-	Telas de fora do app (entrar, convite, senha, pedir acesso). No celular, só
-	o formulário, como sempre. No desktop, a tela larga ganha um painel da
-	marca à esquerda: a mesma águia do ícone e da prévia de links, para quem
-	chega pelo convite reconhecer onde está.
--->
 <div class="entrada">
 	<aside class="painel-marca" aria-hidden="true">
 		<div class="marca-grande">
-			<img src="/icone-512.png" alt="" width="320" height="320" decoding="async" />
+			<img src="/icone-512.png" alt="" width="280" height="280" decoding="async" />
 			<p class="nome">Eagles</p>
 			<p class="frase">Encontros, PGs e escalas dos Eagles num só lugar.</p>
 		</div>
@@ -28,6 +22,10 @@
 		display: none;
 	}
 
+	.lado-formulario {
+		background: var(--cor-fundo);
+	}
+
 	@media (min-width: 960px) {
 		.entrada {
 			display: grid;
@@ -36,12 +34,13 @@
 		}
 
 		.painel-marca {
+			position: relative;
 			display: grid;
 			place-items: center;
 			padding: var(--esp-7);
-			/* O mesmo vermelho do fundo do ícone: a imagem se funde sem borda. */
 			background: #a91825;
-			color: #fff;
+			color: #ffffff;
+			border-right: 1px solid rgba(88, 15, 32, 0.25);
 		}
 
 		.marca-grande {
@@ -50,32 +49,31 @@
 			align-items: center;
 			text-align: center;
 			gap: var(--esp-2);
-			max-width: 26rem;
+			max-width: 24rem;
 		}
 
 		img {
-			width: min(320px, 70%);
+			width: min(280px, 66%);
 			height: auto;
 		}
 
 		.nome {
 			font-family: var(--fonte-titulo);
-			font-size: 3.5rem;
+			font-size: 3.25rem;
 			font-weight: 800;
 			letter-spacing: -0.04em;
 			line-height: 1;
 		}
 
-		/* A marca já está no painel: não repete no alto do formulário. */
 		.lado-formulario :global(header .marca) {
 			display: none;
 		}
 
 		.frase {
-			font-size: var(--texto-lg);
-			/* Branco levemente rosado: 4,5:1+ sobre o vermelho da marca. */
+			font-size: var(--texto-base);
 			color: #fbedee;
 			text-wrap: balance;
+			max-width: 30ch;
 		}
 	}
 </style>

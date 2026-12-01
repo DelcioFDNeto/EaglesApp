@@ -1,13 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Abas from '$ui/Abas.svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
 	import RadarAtributos from '$ui/RadarAtributos.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
 	import EditorAtributos from '$lib/pessoas/EditorAtributos.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 	import {
 		ATRIBUTOS,
 		FOCOS_DRAFT,
@@ -98,6 +101,11 @@
 	let removendoId = $state<string | null>(null);
 
 	const perfilPorId = $derived(new Map(perfis.map((p) => [p.id, p])));
+	const itensAba = $derived([
+		{ valor: 'perfis' as const, rotulo: 'Perfis', contagem: perfis.length },
+		{ valor: 'montar' as const, rotulo: 'Montar times' },
+		{ valor: 'salvos' as const, rotulo: 'Salvos', contagem: sessoes.length }
+	]);
 
 	const temMembrosAtivos = $derived(perfis.some((p) => ehMembroAtivo(p)));
 
@@ -225,7 +233,7 @@
 			return;
 		}
 		if (compararIds.length >= 3) {
-			mensagem = 'Você pode comparar até 3 pessoas ao mesmo tempo.';
+			toasts.aviso('Você pode comparar até 3 pessoas ao mesmo tempo.');
 			return;
 		}
 		compararIds = [...compararIds, id];
@@ -343,6 +351,7 @@
 				return;
 			}
 			mensagem = 'Draft salvo no histórico da equipe.';
+			toasts.sucesso('Draft salvo no histórico.');
 			const resSessoes = await api.get('/api/draft/sessoes');
 			if (resSessoes.ok) {
 				const dSessoes = await resSessoes.json().catch(() => ({}));
@@ -405,6 +414,7 @@
 			sessoes = sessoes.filter((s) => s.id !== id);
 			confirmandoRemocaoId = null;
 			mensagem = 'Draft removido.';
+			toasts.sucesso('Draft removido.');
 		} catch {
 			erro = 'Sem conexão. Nada foi removido.';
 		} finally {
@@ -416,11 +426,12 @@
 		try {
 			await navigator.clipboard.writeText(texto);
 			copiadoId = chave;
+			toasts.sucesso('Texto copiado.');
 			setTimeout(() => {
 				if (copiadoId === chave) copiadoId = null;
 			}, 2500);
 		} catch {
-			mensagem = 'Não foi possível copiar automaticamente. Use o botão do WhatsApp.';
+			toasts.erro('Não foi possível copiar. Use o botão do WhatsApp.');
 		}
 	}
 
@@ -451,44 +462,10 @@
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
 		<!-- Navegação por abas -->
-		<div class="abas" role="tablist" aria-label="Seções do Draft">
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'perfis'}
-				class="aba"
-				class:ativa={aba === 'perfis'}
-				onclick={() => (aba = 'perfis')}
-			>
-				Perfis ({perfis.length})
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'montar'}
-				class="aba"
-				class:ativa={aba === 'montar'}
-				onclick={() => (aba = 'montar')}
-			>
-				Montar times
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'salvos'}
-				class="aba"
-				class:ativa={aba === 'salvos'}
-				onclick={() => (aba = 'salvos')}
-			>
-				Salvos ({sessoes.length})
-			</button>
-		</div>
+		<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções do Draft" />
 
 		{#if carregando}
-			<div class="estado">
-				<Marca tamanho={44} />
-				<p>Carregando perfis do Draft…</p>
-			</div>
+			<Esqueleto variante="cartoes" linhas={4} rotulo="Carregando perfis do Draft" />
 		{:else if !erro}
 			{#if aba === 'perfis'}
 				<!-- Indicadores rápidos -->
@@ -516,8 +493,10 @@
 					<div class="campo-busca">
 						<Campo
 							id="busca-perfis"
+							tipo="search"
 							rotulo="Buscar por nome ou ponto forte"
 							placeholder="Ex.: Ana, corrida, memória bíblica…"
+							limpavel
 							autocomplete="off"
 							bind:valor={busca}
 						/>
@@ -652,10 +631,22 @@
 
 				<!-- Lista de perfis -->
 				{#if perfisFiltrados.length === 0}
-					<div class="estado">
-						<Marca tamanho={40} />
-						<p>Nenhuma pessoa encontrada com esses filtros.</p>
-					</div>
+					<Vazio
+						icone="busca"
+						titulo="Nenhuma pessoa encontrada"
+						texto="Ninguém corresponde aos filtros escolhidos."
+					>
+						<Botao
+							variante="secundario"
+							onclick={() => {
+								busca = '';
+								filtroGrupo = 'todos';
+								filtroEstagio = 'todos';
+							}}
+						>
+							Limpar filtros
+						</Botao>
+					</Vazio>
 				{:else}
 					<ul class="lista-perfis">
 						{#each perfisFiltrados as p (p.id)}
@@ -676,20 +667,22 @@
 
 									<div class="nota-media" class:sem-nota={p.atributos.media === null}>
 										<span class="rotulo-media">Média</span>
-										<strong>{formatarMedia(p.atributos.media)}</strong>
+										<strong class="tabular">{formatarMedia(p.atributos.media)}</strong>
 									</div>
 								</div>
 
-								<!-- 4 atributos em grade compacta -->
+								<!-- 4 atributos em faixa limpa (sem cards aninhados) -->
 								<div class="grade-4" aria-label={`Atributos de ${p.nome}`}>
 									{#each ATRIBUTOS as a (a.chave)}
 										{@const val = p.atributos[a.chave]}
 										<div class="celula-attr">
-											<span class="sigla">{a.sigla}</span>
-											<strong>{formatarNota(val)}</strong>
+											<div class="celula-topo">
+												<span class="sigla">{a.sigla}</span>
+												<strong class="tabular">{formatarNota(val)}</strong>
+											</div>
 											<div class="mini-trilho" aria-hidden="true">
 												{#if val !== null}
-													<div style={`width: ${val * 10}%`}></div>
+													<div style={`transform: scaleX(${val / 10});`}></div>
 												{/if}
 											</div>
 										</div>
@@ -753,13 +746,13 @@
 								</div>
 
 								{#if expandido && !editando}
-									<div class="painel-expandido">
+									<div class="painel-expandido surgir">
 										<ResumoAtributos nome={p.nome} atributos={p.atributos} compacto />
 									</div>
 								{/if}
 
 								{#if editando}
-									<div class="painel-expandido">
+									<div class="painel-expandido surgir">
 										<EditorAtributos
 											pessoaId={p.id}
 											pessoaNome={p.nome}
@@ -769,6 +762,7 @@
 													item.id === p.id ? { ...item, atributos: atributosAtualizados } : item
 												);
 												mensagem = `${p.nome.split(' ')[0]}: ${msg}`;
+												toasts.sucesso(mensagem);
 												editandoId = null;
 											}}
 											onCancelar={() => (editandoId = null)}
@@ -801,8 +795,10 @@
 
 					<Campo
 						id="busca-draft"
+						tipo="search"
 						rotulo="Filtrar participantes"
 						placeholder="Digite o nome…"
+						limpavel
 						autocomplete="off"
 						bind:valor={buscaDraft}
 					/>
@@ -1006,18 +1002,17 @@
 			{:else}
 				<!-- Aba Salvos -->
 				{#if sessoes.length === 0}
-					<div class="estado">
-						<Marca tamanho={44} />
-						<h2>Nenhum Draft salvo ainda</h2>
-						<p>
-							{podeSalvarDraft
-								? 'Monte os times na aba “Montar times” e salve aqui para toda a equipe consultar.'
-								: 'Quando a liderança ou os conselheiros salvarem um Draft, os times aparecerão aqui.'}
-						</p>
-						<Botao variante="secundario" onclick={() => (aba = 'montar')}
-							>Ir para Montar times</Botao
-						>
-					</div>
+					<Vazio
+						icone="draft"
+						titulo="Nenhum Draft salvo ainda"
+						texto={podeSalvarDraft
+							? 'Monte os times na aba “Montar times” e salve aqui para toda a equipe consultar.'
+							: 'Quando a liderança ou os conselheiros salvarem um Draft, os times aparecerão aqui.'}
+					>
+						<Botao variante="secundario" onclick={() => (aba = 'montar')}>
+							Ir para Montar times
+						</Botao>
+					</Vazio>
 				{:else}
 					<ul class="lista-salvos">
 						{#each sessoes as s (s.id)}
@@ -1118,38 +1113,6 @@
 		margin: 0;
 	}
 
-	.abas {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--esp-2);
-		border-bottom: 1px solid var(--cor-linha);
-		padding-bottom: var(--esp-2);
-	}
-
-	.aba {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-4);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio-cheio);
-		background: var(--cor-superficie);
-		color: var(--cor-texto-2);
-		font-family: inherit;
-		font-size: var(--texto-sm);
-		font-weight: 700;
-		cursor: pointer;
-	}
-
-	.aba.ativa {
-		border-color: var(--cor-marca);
-		background: var(--cor-marca);
-		color: var(--cor-sobre-marca);
-	}
-
-	.aba:focus-visible {
-		outline: 2px solid var(--cor-foco);
-		outline-offset: 2px;
-	}
-
 	.indicadores {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
@@ -1176,6 +1139,7 @@
 		font-family: var(--fonte-titulo);
 		font-size: var(--texto-2xl);
 		color: var(--cor-texto);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.detalhe {
@@ -1205,23 +1169,6 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
-	}
-
-	select {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		font-size: 16px;
-		font-family: inherit;
-	}
-
-	select:focus-visible {
-		border-color: var(--cor-foco);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor-foco) 24%, transparent);
-		outline: none;
 	}
 
 	.cabecalho-bloco {
@@ -1368,23 +1315,37 @@
 
 	.grade-4 {
 		display: grid;
-		grid-template-columns: repeat(4, 1fr);
-		gap: var(--esp-2);
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--esp-3);
+		padding-top: var(--esp-3);
+		border-top: 1px solid var(--cor-linha-sutil);
+	}
+
+	@media (min-width: 480px) {
+		.grade-4 {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
 	}
 
 	.celula-attr {
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
-		padding: var(--esp-2);
-		background: var(--cor-superficie-2);
-		border-radius: var(--raio-sm);
+		gap: 5px;
+		min-width: 0;
+	}
+
+	.celula-topo {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--esp-1);
 	}
 
 	.celula-attr .sigla {
 		font-size: var(--texto-xs);
 		font-weight: 700;
 		color: var(--cor-texto-3);
+		letter-spacing: 0.03em;
 	}
 
 	.celula-attr strong {
@@ -1395,14 +1356,17 @@
 
 	.mini-trilho {
 		height: 4px;
-		background: var(--cor-superficie-3);
+		background: var(--cor-superficie-2);
 		border-radius: var(--raio-cheio);
 		overflow: hidden;
 	}
 
 	.mini-trilho div {
+		width: 100%;
 		height: 100%;
 		background: var(--cor-marca);
+		transform-origin: left center;
+		transition: transform 240ms var(--ease-saida);
 	}
 
 	.tags-complemento {
@@ -1480,6 +1444,20 @@
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio);
 		cursor: pointer;
+		transition:
+			border-color var(--transicao),
+			background-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.item-selecao:active {
+		transform: scale(0.985);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.item-selecao:hover {
+			border-color: var(--cor-linha-forte);
+		}
 	}
 
 	.item-selecao.marcado {
@@ -1636,31 +1614,28 @@
 
 	.mover-select select {
 		min-height: var(--toque-min);
-		max-width: 140px;
-		font-size: 14px;
-		padding: 0 var(--esp-2);
+		max-width: 150px;
+		font-size: 16px;
+		width: auto;
 	}
 
 	.exportar-box {
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-3);
-		padding: var(--esp-4);
-		background: var(--cor-superficie-2);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio);
+		padding-top: var(--esp-4);
+		border-top: 1px solid var(--cor-linha);
 	}
 
 	.grade-times-salvos {
 		display: grid;
-		gap: var(--esp-3);
+		gap: var(--esp-4);
 		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		padding-top: var(--esp-3);
+		border-top: 1px solid var(--cor-linha-sutil);
 	}
 
 	.time-salvo {
-		padding: var(--esp-3);
-		background: var(--cor-superficie-2);
-		border-radius: var(--raio-sm);
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-1);
@@ -1677,20 +1652,13 @@
 		color: var(--cor-texto-2);
 	}
 
-	.estado {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.estado p {
-		margin: 0;
-		font-size: var(--texto-sm);
-		color: var(--cor-texto-2);
-		max-width: 40ch;
+	@media (prefers-reduced-motion: reduce) {
+		.mini-trilho div {
+			transition: none;
+		}
+		.item-selecao:active {
+			transform: none;
+		}
 	}
 
 	.visualmente-oculto {

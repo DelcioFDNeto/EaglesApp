@@ -6,11 +6,17 @@
 	let {
 		tom = 'info',
 		titulo = undefined,
-		children
-	}: { tom?: Tom; titulo?: string; children: Snippet } = $props();
+		class: classeExtra = '',
+		children,
+		...resto
+	}: {
+		tom?: Tom;
+		titulo?: string;
+		class?: string;
+		children: Snippet;
+		[key: string]: unknown;
+	} = $props();
 
-	// Todo tom tem ícone próprio: quem não distingue as cores continua
-	// distinguindo a mensagem (RNF-12).
 	const caminhos: Record<Tom, string> = {
 		info: 'M10 6.2v.6M10 9v5',
 		sucesso: 'M6 10.5l2.6 2.6L14 7.8',
@@ -19,13 +25,9 @@
 	};
 </script>
 
-<!-- A classe base é `caixa`, não `aviso`: um dos tons também se chama "aviso",
-     e classe base com o mesmo nome de um modificador é colisão de cascata. -->
-<div class="caixa tom-{tom}" role={tom === 'erro' ? 'alert' : 'status'}>
+<div class="caixa tom-{tom} {classeExtra}" role={tom === 'erro' ? 'alert' : 'status'} {...resto}>
 	<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-		{#if tom !== 'sucesso'}
-			<circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.4" />
-		{/if}
+		<circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.45" />
 		<path
 			d={caminhos[tom]}
 			fill="none"
@@ -51,19 +53,28 @@
 		border-radius: var(--raio);
 		font-size: var(--texto-sm);
 		line-height: 1.5;
-		/* Feedback: o aviso chega, não se materializa do nada (keyframes em app.css). */
-		animation: surgir var(--dur-entrada) var(--ease-saida) both;
+		opacity: 1;
+		transform: translateY(0);
+		transition:
+			opacity var(--dur-entrada) var(--ease-saida),
+			transform var(--dur-entrada) var(--ease-saida);
+
+		@starting-style {
+			opacity: 0;
+			transform: translateY(4px);
+		}
 	}
 
 	.caixa svg {
 		flex: none;
-		margin-top: 1px;
+		margin-top: 2px;
 	}
 
 	.corpo {
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-1);
+		min-width: 0;
 	}
 
 	strong {
@@ -78,19 +89,29 @@
 
 	.tom-sucesso {
 		background: var(--cor-sucesso-suave);
-		border-color: var(--cor-sucesso);
+		border-color: color-mix(in srgb, var(--cor-sucesso) 45%, transparent);
 		color: var(--cor-sucesso);
 	}
 
 	.tom-aviso {
 		background: var(--cor-aviso-suave);
-		border-color: var(--cor-aviso);
+		border-color: color-mix(in srgb, var(--cor-aviso) 45%, transparent);
 		color: var(--cor-aviso);
 	}
 
 	.tom-erro {
 		background: var(--cor-erro-suave);
-		border-color: var(--cor-erro);
+		border-color: color-mix(in srgb, var(--cor-erro) 45%, transparent);
 		color: var(--cor-erro);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.caixa {
+			transform: none;
+			@starting-style {
+				opacity: 0;
+				transform: none;
+			}
+		}
 	}
 </style>

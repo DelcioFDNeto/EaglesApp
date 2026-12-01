@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	type Tipo = {
 		id: string;
@@ -92,6 +95,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = `Tipo "${nome}" criado.`;
+				toasts.sucesso(`Tipo "${nome}" criado.`);
 				novoNome = '';
 				novaCor = COR_PADRAO;
 				await carregar();
@@ -121,6 +125,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = aviso;
+				toasts.sucesso(aviso);
 				editandoId = null;
 				await carregar();
 			} else {
@@ -205,7 +210,10 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<a href="/eventos" class="voltar">← Eventos</a>
+		<a href="/eventos" class="voltar">
+			<Icone nome="seta_esquerda" tamanho={16} />
+			<span>Eventos</span>
+		</a>
 
 		<header>
 			<h1>Tipos de evento</h1>
@@ -219,10 +227,7 @@
 		{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
 
 		{#if carregando}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={4} rotulo="Carregando tipos de evento" />
 		{:else}
 			{#if podeCriar}
 				<form class="novo" onsubmit={criar} novalidate>
@@ -244,11 +249,11 @@
 			{/if}
 
 			{#if tipos.length === 0}
-				<div class="vazio">
-					<Marca tamanho={44} />
-					<h2>Nenhum tipo ainda</h2>
-					<p>Crie o primeiro tipo para poder cadastrar eventos.</p>
-				</div>
+				<Vazio
+					icone="eventos"
+					titulo="Nenhum tipo ainda"
+					texto="Crie o primeiro tipo para poder cadastrar eventos."
+				/>
 			{:else}
 				<ul class="lista">
 					{#each ativos as t (t.id)}
@@ -277,15 +282,6 @@
 </main>
 
 <style>
-	.voltar {
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		min-height: var(--toque-min);
-		display: inline-flex;
-		align-items: center;
-		align-self: flex-start;
-	}
-
 	header {
 		display: flex;
 		flex-direction: column;
@@ -411,17 +407,5 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-3);
-	}
-
-	.carregando,
-	.vazio {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
 	}
 </style>

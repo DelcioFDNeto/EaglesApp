@@ -1,10 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Abas from '$ui/Abas.svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Interruptor from '$ui/Interruptor.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 	import EstagiosJornada from './EstagiosJornada.svelte';
 	import CadastroConfig from './CadastroConfig.svelte';
 
@@ -52,6 +56,14 @@
 		group: 'Subgrupo',
 		self: 'Próprio'
 	};
+
+	const itensAba = $derived([
+		{ valor: 'flags' as const, rotulo: 'Funcionalidades', contagem: flags.length },
+		{ valor: 'jornada' as const, rotulo: 'Jornada' },
+		{ valor: 'cadastro' as const, rotulo: 'Cadastro' },
+		{ valor: 'rbac' as const, rotulo: 'Papéis e permissões', contagem: papeis.length },
+		{ valor: 'auditoria' as const, rotulo: 'Auditoria', contagem: registrosAuditoria.length }
+	]);
 
 	onMount(() => {
 		carregarTudo();
@@ -128,7 +140,9 @@
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = d.mensagem ?? 'Configuração atualizada.';
+				const okMsg = d.mensagem ?? 'Configuração atualizada.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 				await carregarTudo();
 			} else {
 				erro = d.erro ?? 'Não foi possível alterar esta funcionalidade.';
@@ -168,6 +182,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Permissões do papel atualizadas.';
+				toasts.sucesso('Permissões atualizadas.');
 				editandoPapelId = null;
 				await carregarTudo();
 			} else {
@@ -195,6 +210,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Papel personalizado criado.';
+				toasts.sucesso('Papel criado.');
 				novoPapelKey = '';
 				novoPapelNome = '';
 				novoPapelDesc = '';
@@ -217,6 +233,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Papel removido.';
+				toasts.sucesso('Papel removido.');
 				await carregarTudo();
 			} else {
 				erro = d.erro ?? 'Não foi possível excluir este papel.';
@@ -240,7 +257,8 @@
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = 'Papel atribuído com sucesso.';
+				mensagem = 'Papel atribuído.';
+				toasts.sucesso('Papel atribuído.');
 				await carregarTudo();
 			} else {
 				erro = d.erro ?? 'Não foi possível atribuir o papel.';
@@ -260,6 +278,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Atribuição revogada.';
+				toasts.sucesso('Atribuição revogada.');
 				await carregarTudo();
 			} else {
 				erro = d.erro ?? 'Não foi possível revogar.';
@@ -294,58 +313,7 @@
 			</p>
 		</header>
 
-		<div class="abas" role="tablist" aria-label="Seções de administração">
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'flags'}
-				class="aba"
-				class:ativa={aba === 'flags'}
-				onclick={() => (aba = 'flags')}
-			>
-				Funcionalidades ({flags.length})
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'jornada'}
-				class="aba"
-				class:ativa={aba === 'jornada'}
-				onclick={() => (aba = 'jornada')}
-			>
-				Jornada
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'cadastro'}
-				class="aba"
-				class:ativa={aba === 'cadastro'}
-				onclick={() => (aba = 'cadastro')}
-			>
-				Cadastro
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'rbac'}
-				class="aba"
-				class:ativa={aba === 'rbac'}
-				onclick={() => (aba = 'rbac')}
-			>
-				Papéis e permissões ({papeis.length})
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'auditoria'}
-				class="aba"
-				class:ativa={aba === 'auditoria'}
-				onclick={() => (aba = 'auditoria')}
-			>
-				Auditoria ({registrosAuditoria.length})
-			</button>
-		</div>
+		<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções de administração" />
 
 		{#if erro}
 			<Aviso tom="erro">{erro}</Aviso>
@@ -355,10 +323,7 @@
 		{/if}
 
 		{#if carregando}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando administração…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={5} rotulo="Carregando administração" />
 		{:else if aba === 'flags'}
 			<section class="painel" aria-label="Chaves de funcionalidade">
 				<p class="nota">
@@ -382,19 +347,12 @@
 										</span>
 									{/if}
 								</div>
-								<button
-									type="button"
-									role="switch"
-									aria-checked={flag.enabled}
-									aria-label={`Alternar ${flag.nome}`}
-									class="interruptor"
-									class:ligado={flag.enabled}
-									disabled={salvandoFlagKey === flag.key}
+								<Interruptor
+									ligado={Boolean(flag.enabled)}
+									ocupado={salvandoFlagKey === flag.key}
+									rotuloAria={`Alternar ${flag.nome}`}
 									onclick={() => alternarFlag(flag)}
-								>
-									<span class="bolinha"></span>
-									<span class="estado-texto">{flag.enabled ? 'Ligada' : 'Desligada'}</span>
-								</button>
+								/>
 							</div>
 						</li>
 					{/each}
@@ -444,7 +402,7 @@
 							</div>
 
 							{#if editandoPapelId === papel.id}
-								<div class="editor-perms">
+								<div class="editor-perms surgir">
 									<div class="grade-perms">
 										{#each catalogoPermissoes as perm (perm.key)}
 											<label class="perm-check">
@@ -598,13 +556,11 @@
 				</div>
 
 				{#if registrosAuditoria.length === 0}
-					<div class="vazio">
-						<h2>Nenhum registro encontrado</h2>
-						<p>
-							Alterações em finanças, papéis, permissões e chaves aparecem aqui em ordem
-							cronológica.
-						</p>
-					</div>
+					<Vazio
+						icone="admin"
+						titulo="Nenhum registro encontrado"
+						texto="Alterações em finanças, papéis, permissões e chaves aparecem aqui em ordem cronológica."
+					/>
 				{:else}
 					<ul class="lista">
 						{#each registrosAuditoria as r (r.id)}
@@ -640,31 +596,6 @@
 	.desc {
 		color: var(--cor-texto-2);
 		font-size: var(--texto-sm);
-	}
-
-	.abas {
-		display: flex;
-		gap: var(--esp-1);
-		border-bottom: 1px solid var(--cor-linha);
-		overflow-x: auto;
-	}
-
-	.aba {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: transparent;
-		border: none;
-		border-bottom: 2px solid transparent;
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-		cursor: pointer;
-		white-space: nowrap;
-	}
-
-	.aba.ativa {
-		color: var(--cor-marca);
-		border-bottom-color: var(--cor-marca);
 	}
 
 	.painel,
@@ -748,35 +679,6 @@
 		color: var(--cor-texto-3);
 	}
 
-	.interruptor {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: var(--esp-2);
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		border-radius: var(--raio-cheio);
-		border: 1px solid var(--cor-linha-forte);
-		background: var(--cor-superficie-2);
-		color: var(--cor-texto);
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		cursor: pointer;
-	}
-
-	.interruptor.ligado {
-		background: var(--cor-sucesso-suave);
-		color: var(--cor-sucesso);
-		border-color: var(--cor-sucesso);
-	}
-
-	.bolinha {
-		width: 10px;
-		height: 10px;
-		border-radius: 50%;
-		background: currentColor;
-	}
-
 	.editor-perms {
 		padding-top: var(--esp-3);
 		border-top: 1px solid var(--cor-linha);
@@ -834,16 +736,6 @@
 		color: var(--cor-texto-2);
 	}
 
-	.campo-select select {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		font-size: 16px;
-	}
-
 	.grade-2 {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -864,22 +756,5 @@
 		border-radius: var(--raio-sm);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
-	}
-
-	.carregando,
-	.vazio {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.carregando p,
-	.vazio p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		max-width: 36ch;
 	}
 </style>

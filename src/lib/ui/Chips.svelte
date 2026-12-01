@@ -198,4 +198,10 @@
 		font-weight: 500;
 		color: var(--cor-erro);
 	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.chip:active {
+			transform: none;
+		}
+	}
 </style>

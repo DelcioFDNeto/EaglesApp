@@ -1,6 +1,6 @@
 @import './tokens.css';
 
-/* --- Reset enxuto --------------------------------------------------------- */
+/* --- Reset enxuto e base mobile-native ------------------------------------ */
 
 *,
 *::before,
@@ -13,9 +13,15 @@
 }
 
 html {
+	-webkit-tap-highlight-color: transparent;
 	-webkit-text-size-adjust: 100%;
+	overscroll-behavior: none;
+	accent-color: var(--cor-marca);
+	caret-color: var(--cor-marca);
 	/* Respeita a área segura do iPhone com notch */
 	padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+	scrollbar-color: var(--cor-linha-forte) transparent;
+	scrollbar-width: thin;
 }
 
 body {
@@ -26,8 +32,12 @@ body {
 	font-size: var(--texto-base);
 	line-height: 1.55;
 	-webkit-font-smoothing: antialiased;
-	/* Evita o "puxar para atualizar" acidental dentro do PWA */
-	overscroll-behavior-y: none;
+	overscroll-behavior: none;
+}
+
+::selection {
+	background: color-mix(in srgb, var(--cor-marca) 18%, transparent);
+	color: var(--cor-texto);
 }
 
 img,
@@ -45,6 +55,37 @@ select {
 	color: inherit;
 }
 
+/* Impede zoom automático do Safari no iPhone em qualquer controle de formulário. */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+textarea,
+select {
+	font-size: 16px;
+}
+
+/* Elimina atraso de clique no touch e evita seleção acidental de rótulo ao pressionar. */
+button,
+a,
+[role='button'],
+[role='tab'],
+[role='switch'],
+[role='radio'],
+summary {
+	touch-action: manipulation;
+}
+
+button,
+[role='button'],
+[role='tab'],
+[role='switch'],
+[role='radio'],
+summary {
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+/* --- Tipografia ----------------------------------------------------------- */
+
 h1,
 h2,
 h3,
@@ -54,10 +95,14 @@ h4 {
 	text-wrap: balance;
 	font-weight: 700;
 	letter-spacing: -0.02em;
+	overflow-wrap: break-word;
+	word-break: break-word;
 }
 
 h1 {
 	font-size: var(--texto-2xl);
+	font-weight: 800;
+	letter-spacing: -0.025em;
 }
 h2 {
 	font-size: var(--texto-xl);
@@ -68,39 +113,92 @@ h3 {
 
 p {
 	text-wrap: pretty;
+	overflow-wrap: break-word;
 }
 
 a {
 	color: var(--cor-marca);
-	text-underline-offset: 2px;
-}
-
-/* --- Proteção contra dados extremos (hardening) --------------------------- */
-/* Nomes, e-mails e textos longos não estouram cartões nem telas estreitas. */
-h1,
-h2,
-h3,
-h4 {
-	overflow-wrap: break-word;
-	word-break: break-word;
+	text-underline-offset: 3px;
+	overflow-wrap: anywhere;
+	max-width: 100%;
+	transition:
+		color var(--transicao),
+		opacity var(--transicao);
 }
 
 input,
-button,
-a {
-	overflow-wrap: anywhere;
+button {
 	max-width: 100%;
 }
 
-p,
-.caixa p,
-.vazio p,
-.legenda,
-.ajuda {
-	overflow-wrap: break-word;
+.tabular {
+	font-variant-numeric: tabular-nums;
 }
 
-/* --- Foco visível: requisito de acessibilidade, não enfeite ---------------- */
+/* --- Controles nativos consistentes em todo o app ------------------------- */
+
+select:not(.nativo-cru) {
+	appearance: none;
+	-webkit-appearance: none;
+	min-height: var(--toque-min);
+	padding: 0 2.5rem 0 var(--esp-3);
+	background-color: var(--cor-superficie);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%236c4f54' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 0.75rem center;
+	background-size: 16px 16px;
+	color: var(--cor-texto);
+	border: 1px solid var(--cor-linha-forte);
+	border-radius: var(--raio);
+	cursor: pointer;
+	transition:
+		border-color var(--transicao),
+		background-color var(--transicao);
+}
+
+textarea:not(.nativo-cru) {
+	padding: var(--esp-2) var(--esp-3);
+	background: var(--cor-superficie);
+	color: var(--cor-texto);
+	border: 1px solid var(--cor-linha-forte);
+	border-radius: var(--raio);
+	line-height: 1.5;
+	transition:
+		border-color var(--transicao),
+		background-color var(--transicao);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	select:not(.nativo-cru):not(:disabled):hover,
+	textarea:not(.nativo-cru):not(:disabled):hover {
+		border-color: var(--cor-texto-2);
+	}
+}
+
+select:not(.nativo-cru):focus-visible,
+textarea:not(.nativo-cru):focus-visible {
+	border-color: var(--cor-foco);
+	outline: 2px solid color-mix(in srgb, var(--cor-foco) 30%, transparent);
+	outline-offset: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-tema='claro']) select:not(.nativo-cru) {
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23cbb5b8' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+	}
+}
+
+:root[data-tema='escuro'] select:not(.nativo-cru) {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23cbb5b8' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+	accent-color: var(--cor-marca);
+	cursor: pointer;
+}
+
+/* --- Foco visível (WCAG 2.1 AA) ------------------------------------------- */
 
 :focus-visible {
 	outline: 2px solid var(--cor-foco);
@@ -108,45 +206,92 @@ p,
 	border-radius: var(--raio-sm);
 }
 
-/* --- Movimento ------------------------------------------------------------ */
+/* --- Interação global controlada por capacidade de apontador -------------- */
 
-/* Hover só em dispositivos que realmente têm apontador (evita "gruda" no touch). */
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
 	a:not(.botao):hover {
-		opacity: 0.85;
+		opacity: 0.86;
 	}
 }
 
-@media (prefers-reduced-motion: reduce) {
-	*,
-	*::before,
-	*::after {
-		animation-duration: 0.01ms;
-		animation-iteration-count: 1;
-		transition-duration: 0.01ms;
-		scroll-behavior: auto;
-	}
-	/* O spinner de carregamento nunca congela: é sinal de estado, não enfeite. */
-	.giro,
-	[class*='giro'],
-	.spinner,
-	[class*='spinner'] {
-		animation-duration: 700ms !important;
-		transition-duration: 160ms !important;
+/* Micro-deslocamento em ícones de seta e links de voltar. */
+.voltar {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--esp-1);
+	min-height: var(--toque-min);
+	font-size: var(--texto-sm);
+	font-weight: 600;
+	color: var(--cor-texto-2);
+	text-decoration: none;
+	align-self: flex-start;
+	transition:
+		color var(--transicao),
+		transform var(--dur-toque) var(--ease-saida);
+}
+
+.voltar:active {
+	transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.voltar:hover {
+		color: var(--cor-marca);
+		opacity: 1;
 	}
 }
 
-/* --- Movimento compartilhado ---------------------------------------------- */
-/*
- * Entradas curtas, só transform + opacity (rodam no compositor do celular).
- * O bloco de movimento reduzido acima já as zera para quem pediu.
- */
+.seta-icone {
+	flex: none;
+	color: var(--cor-texto-3);
+	transition:
+		transform var(--transicao),
+		color var(--transicao);
+}
 
-/* Algo que acabou de aparecer: um aviso, um resultado de busca, um valor novo. */
+@media (hover: hover) and (pointer: fine) {
+	a:hover > .seta-icone,
+	button:hover > .seta-icone,
+	.linha-interativa:hover .seta-icone {
+		transform: translateX(3px);
+		color: var(--cor-marca);
+	}
+}
+
+/* Compressão tátil unificada (vale em touch e mouse). */
+.tato {
+	transition:
+		transform var(--dur-toque) var(--ease-saida),
+		background-color var(--transicao),
+		border-color var(--transicao),
+		color var(--transicao);
+}
+
+.tato:active:not(:disabled):not([aria-disabled='true']) {
+	transform: scale(0.97);
+}
+
+/* --- Movimento compartilhado (compositor-only: transform + opacity) ------- */
+
+/* Entrada ocasional: aviso, painel recém-aberto, confirmação.
+   Nunca usar em listas de dados diárias ou tabelas operacionais. */
 @keyframes surgir {
 	from {
 		opacity: 0;
 		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes surgir-opacidade {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
 	}
 }
 
@@ -154,11 +299,7 @@ p,
 	animation: surgir var(--dur-entrada) var(--ease-saida) both;
 }
 
-/*
- * Troca de tela (View Transitions, nativo do navegador; ver +layout.svelte).
- * Telas trocam dezenas de vezes por dia: só um esmaecer curto, quase
- * imperceptível. Menu lateral e barra inferior ficam parados.
- */
+/* Troca de tela (View Transitions nativo): esmaecer curto; navegação parada. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
 	animation-duration: var(--dur-rapida);
@@ -166,6 +307,26 @@ p,
 }
 
 @media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		scroll-behavior: auto !important;
+	}
+
+	.surgir {
+		animation: surgir-opacidade 140ms ease both;
+	}
+
+	.tato:active:not(:disabled):not([aria-disabled='true']),
+	.voltar:active {
+		transform: none !important;
+	}
+
+	.seta-icone {
+		transform: none !important;
+		transition: color 140ms ease;
+	}
+
 	::view-transition-group(*),
 	::view-transition-old(*),
 	::view-transition-new(*) {
@@ -173,7 +334,7 @@ p,
 	}
 }
 
-/* --- Utilitários mínimos -------------------------------------------------- */
+/* --- Utilitários de layout ------------------------------------------------ */
 
 .visualmente-oculto {
 	position: absolute;
@@ -203,4 +364,31 @@ p,
 	max-width: 560px;
 	margin-inline: auto;
 	padding: var(--esp-4);
+}
+
+/* Cabeçalho padrão de tela operacional: mais espaço acima, compacto abaixo. */
+.cabecalho-tela {
+	display: flex;
+	flex-direction: column;
+	gap: var(--esp-1);
+}
+
+.cabecalho-tela .sub {
+	color: var(--cor-texto-2);
+	font-size: var(--texto-sm);
+	max-width: 68ch;
+}
+
+/* Rótulos / selos semânticos padronizados */
+.selo-ui {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 9px;
+	border-radius: var(--raio-cheio);
+	font-size: var(--texto-xs);
+	font-weight: 700;
+	line-height: 1.4;
+	white-space: nowrap;
+	flex-shrink: 0;
 }

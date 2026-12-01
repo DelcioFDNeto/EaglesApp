@@ -219,8 +219,7 @@
 		color: var(--cor-erro);
 		margin-left: 2px;
 	}
-	.campo input,
-	.campo select {
+	.campo input {
 		min-height: var(--toque-min);
 		padding: 0 var(--esp-3);
 		background: var(--cor-superficie);

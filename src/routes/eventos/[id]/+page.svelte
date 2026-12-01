@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
-	import Botao from '$ui/Botao.svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Botao from '$ui/Botao.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
 	import { api, buscarBlobUrl } from '$lib/api';
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
+	import { toasts } from '$lib/toasts.svelte';
 
 	interface BarcodeDetectorResultado {
 		rawValue?: string;
@@ -299,6 +301,7 @@
 		try {
 			await navigator.clipboard.writeText(qrAtivo.qrCode);
 			codigoCopiado = true;
+			toasts.sucesso('Código copiado.');
 			if (timerCopiado) clearTimeout(timerCopiado);
 			timerCopiado = setTimeout(() => {
 				codigoCopiado = false;
@@ -652,7 +655,8 @@
 			});
 			const data = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = 'Participação registrada com sucesso.';
+				mensagem = 'Participação registrada.';
+				toasts.sucesso('Participação registrada.');
 				editandoRsvp = false;
 				await carregarEvento();
 			} else {
@@ -789,7 +793,10 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<a href="/eventos" class="voltar">← Eventos</a>
+		<a href="/eventos" class="voltar">
+			<Icone nome="seta_esquerda" tamanho={16} />
+			<span>Eventos</span>
+		</a>
 
 		{#if erro}
 			<Aviso tom="erro">{erro}</Aviso>
@@ -799,10 +806,7 @@
 		{/if}
 
 		{#if carregando && !evento}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando evento…</p>
-			</div>
+			<Esqueleto variante="blocos" linhas={4} rotulo="Carregando evento" />
 		{:else if evento}
 			<header class="cabecalho-evento">
 				<div class="badges">
@@ -1765,6 +1769,24 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		cursor: pointer;
+		transition:
+			background-color var(--transicao),
+			border-color var(--transicao),
+			color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.filtro:active,
+	.opcao-label:active {
+		transform: scale(0.97);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.filtro:hover:not([aria-pressed='true']),
+		.opcao-label:hover:not(.selecionada) {
+			border-color: var(--cor-texto-3);
+			background: var(--cor-superficie-2);
+		}
 	}
 
 	.filtro[aria-pressed='true'] {
@@ -1867,6 +1889,10 @@
 		cursor: pointer;
 		font-size: var(--texto-sm);
 		font-weight: 500;
+		transition:
+			border-color var(--transicao),
+			background-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
 	.opcao-label.selecionada {
@@ -1948,22 +1974,6 @@
 		font-size: var(--texto-xs);
 		font-weight: 600;
 		color: var(--cor-texto-2);
-	}
-
-	.campo-validade select {
-		min-height: var(--toque-min);
-		padding: var(--esp-2) var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		font-size: 16px;
-		font-family: inherit;
-	}
-
-	.campo-validade select:focus-visible {
-		outline: 2px solid var(--cor-foco);
-		outline-offset: 2px;
 	}
 
 	.qr-apresentacao {
@@ -2187,6 +2197,7 @@
 		font-family: var(--fonte-titulo);
 		font-size: var(--texto-xl);
 		font-weight: 800;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.stat-label {
@@ -2242,17 +2253,10 @@
 		padding: var(--esp-2);
 	}
 
-	.carregando {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.carregando p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
+	@media (prefers-reduced-motion: reduce) {
+		.filtro:active,
+		.opcao-label:active {
+			transform: none;
+		}
 	}
 </style>

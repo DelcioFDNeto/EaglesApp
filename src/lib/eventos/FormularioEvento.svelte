@@ -531,8 +531,6 @@
 		margin-left: 2px;
 	}
 
-	select,
-	textarea,
 	.opcao-linha input,
 	.nova-opcao input {
 		background: var(--cor-superficie);
@@ -542,29 +540,15 @@
 		/* 16px evita o zoom automático do Safari no iPhone. */
 		font-size: 16px;
 		font-family: inherit;
-		transition:
-			border-color var(--transicao),
-			box-shadow var(--transicao);
-	}
-
-	select,
-	.opcao-linha input,
-	.nova-opcao input {
 		min-height: var(--toque-min);
 		padding: 0 var(--esp-3);
+		transition: border-color var(--transicao);
 	}
 
-	textarea {
-		padding: var(--esp-2) var(--esp-3);
-		resize: vertical;
-	}
-
-	select:focus-visible,
-	textarea:focus-visible,
 	input[type='text']:focus-visible {
 		border-color: var(--cor-foco);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor-foco) 24%, transparent);
-		outline: none;
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 1px;
 	}
 
 	[aria-invalid='true'] {
@@ -741,12 +725,26 @@
 		border-radius: var(--raio);
 		color: var(--cor-texto-2);
 		cursor: pointer;
+		transition:
+			color var(--transicao),
+			border-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
-	@media (hover: hover) {
+	.remover:active {
+		transform: scale(0.95);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
 		.remover:hover {
 			color: var(--cor-erro);
 			border-color: var(--cor-erro);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.remover:active {
+			transform: none;
 		}
 	}
 

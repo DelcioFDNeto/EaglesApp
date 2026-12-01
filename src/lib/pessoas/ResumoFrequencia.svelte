@@ -55,7 +55,7 @@
 				aria-valuenow={frequencia.pg.taxa}
 				aria-label="Presença nos PGs"
 			>
-				<div style="width: {frequencia.pg.taxa}%"></div>
+				<div style="transform: scaleX({frequencia.pg.taxa / 100});"></div>
 			</div>
 		{/if}
 
@@ -117,6 +117,7 @@
 		font-family: var(--fonte-titulo);
 		font-size: var(--texto-2xl);
 		font-weight: 800;
+		font-variant-numeric: tabular-nums;
 	}
 	.freq-resumo span {
 		font-size: var(--texto-sm);
@@ -129,9 +130,16 @@
 		overflow: hidden;
 	}
 	.freq-trilho div {
+		width: 100%;
 		height: 100%;
 		background: var(--cor-marca);
-		border-radius: var(--raio-cheio);
+		transform-origin: left center;
+		transition: transform 260ms var(--ease-saida);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.freq-trilho div {
+			transition: none;
+		}
 	}
 	.recentes {
 		list-style: none;

@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	const grupoId = page.params.id ?? '';
 
@@ -112,6 +115,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = d.mensagem;
+				if (d.mensagem) toasts.sucesso(d.mensagem);
 				editando = false;
 				await carregar();
 			} else {
@@ -165,6 +169,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = d.mensagem;
+				if (d.mensagem) toasts.sucesso(d.mensagem);
 				selecionados = [];
 				destino = '';
 				motivo = '';
@@ -195,7 +200,10 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<a href="/grupos" class="voltar">← Subgrupos</a>
+		<a href="/grupos" class="voltar">
+			<Icone nome="seta_esquerda" tamanho={16} />
+			<span>Subgrupos</span>
+		</a>
 
 		{#if editando}
 			<form class="painel" onsubmit={salvarEdicao}>
@@ -285,13 +293,10 @@
 		{/if}
 
 		{#if carregando && !grupo}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando grupo…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={4} rotulo="Carregando subgrupo" />
 		{:else if grupo}
 			<div class="grupo-resumo">
-				<p class="contagem">
+				<p class="contagem tabular">
 					{membros.length}
 					{membros.length === 1 ? 'integrante' : 'integrantes'}
 				</p>
@@ -305,9 +310,11 @@
 			</div>
 
 			{#if membros.length === 0}
-				<div class="vazio">
-					<p>Este subgrupo ainda não tem integrantes vinculados.</p>
-				</div>
+				<Vazio
+					icone="grupos"
+					titulo="Nenhum integrante ainda"
+					texto="Este subgrupo ainda não tem integrantes vinculados."
+				/>
 			{:else}
 				<ul class="lista-membros">
 					{#each membros as m (m.id)}
@@ -413,15 +420,6 @@
 </main>
 
 <style>
-	.voltar {
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		min-height: var(--toque-min);
-		display: inline-flex;
-		align-items: center;
-		align-self: flex-start;
-	}
-
 	header {
 		display: flex;
 		flex-direction: column;
@@ -497,34 +495,6 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
-	}
-
-	select,
-	textarea {
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		/* 16px evita o zoom automático do Safari no iPhone. */
-		font-size: 16px;
-		font-family: inherit;
-	}
-
-	select {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-	}
-
-	textarea {
-		padding: var(--esp-2) var(--esp-3);
-		resize: vertical;
-	}
-
-	select:focus-visible,
-	textarea:focus-visible {
-		border-color: var(--cor-foco);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor-foco) 24%, transparent);
-		outline: none;
 	}
 
 	.grupo-resumo {
@@ -704,21 +674,5 @@
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-2);
 		font-style: italic;
-	}
-
-	.vazio,
-	.carregando {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.vazio p,
-	.carregando p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
 	}
 </style>

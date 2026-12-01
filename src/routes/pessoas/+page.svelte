@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	type Acesso = 'ativo' | 'convidado' | 'sem_acesso';
 	type Pessoa = {
@@ -47,10 +50,16 @@
 		lider: 'Membro Eagles'
 	};
 
-	// Estágios configuráveis (Onda 3): rótulos e descrições vêm do servidor.
+	const DESCRICAO_ESTAGIO: Record<string, string> = {
+		visitante: 'Primeiro contato. Só vê os eventos.',
+		recorrente: 'Já participa dos PGs. Por enquanto, o mesmo acesso de visitante.',
+		membro: 'Entrada nos Eagles. Vê os subgrupos, as escalas e o próprio financeiro.'
+	};
+
 	let estagios = $state<EstagioInfo[]>([]);
 	const rotuloEstagio = (key: string) =>
 		estagios.find((e) => e.key === key)?.label ?? ROTULO_ESTAGIO[key] ?? key;
+
 	function descricaoEstagio(key: string): string {
 		if (key in DESCRICAO_ESTAGIO) return DESCRICAO_ESTAGIO[key]!;
 		const info = estagios.find((e) => e.key === key);
@@ -60,12 +69,6 @@
 				: 'O mesmo acesso de visitante.';
 		return info?.description ? `${info.description} ${acesso}` : acesso;
 	}
-
-	const DESCRICAO_ESTAGIO: Record<string, string> = {
-		visitante: 'Primeiro contato. Só vê os eventos.',
-		recorrente: 'Já participa dos PGs. Por enquanto, o mesmo acesso de visitante.',
-		membro: 'Entrada nos Eagles. Vê os subgrupos, as escalas e o próprio financeiro.'
-	};
 
 	const SEM_CONEXAO = 'Você está offline. Tente de novo quando houver conexão.';
 
@@ -117,9 +120,9 @@
 
 	onMount(carregar);
 
-	// Cadastro pelo link: quantas fichas esperam revisão (atalho no topo).
 	let fichasPendentes = $state<number | null>(null);
 	let temLink = $state(false);
+
 	async function carregarLink() {
 		try {
 			const res = await api.get('/api/cadastro/link');
@@ -172,6 +175,7 @@
 				pessoas = pessoas.map((p) =>
 					p.id === pessoa.id ? { ...p, acesso: 'convidado', temContato: true } : p
 				);
+				toasts.sucesso(`Convite gerado para ${pessoa.nome.split(' ')[0]}.`);
 				await tick();
 				document.getElementById('convite-pronto')?.focus();
 				return;
@@ -197,8 +201,8 @@
 		try {
 			await navigator.clipboard.writeText(convitePronto.url);
 			copiado = true;
+			toasts.sucesso('Link do convite copiado.');
 		} catch {
-			// Sem permissão de área de transferência: o link fica selecionável abaixo.
 			(document.getElementById('link-convite') as HTMLInputElement | null)?.select();
 		}
 	}
@@ -229,6 +233,7 @@
 			const criada = { id: data.pessoa.id as string, nome: data.pessoa.nome as string };
 			const tinhaContato = Boolean(telefone.trim() || email.trim());
 			sucessoCadastro = `${criada.nome} foi cadastrado(a).`;
+			toasts.sucesso(sucessoCadastro);
 			nome = telefone = email = '';
 			await carregar();
 
@@ -251,7 +256,7 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<header>
+		<header class="cabecalho-tela">
 			<h1>Pessoas</h1>
 			<p class="sub">
 				Cadastre quem chega e mande o convite pelo WhatsApp. A pessoa cria a própria senha pelo
@@ -260,7 +265,7 @@
 		</header>
 
 		{#if fichasPendentes !== null}
-			<a href="/pessoas/cadastros" class="atalho-link surgir">
+			<a href="/pessoas/cadastros" class="atalho-link">
 				<span class="atalho-texto">
 					<strong>Cadastro pelo link</strong>
 					<span>
@@ -271,8 +276,8 @@
 								: 'Crie um link para cada pessoa preencher a própria ficha'}
 					</span>
 				</span>
-				{#if fichasPendentes > 0}<span class="contador">{fichasPendentes}</span>{/if}
-				<span class="seta" aria-hidden="true">›</span>
+				{#if fichasPendentes > 0}<span class="contador tabular">{fichasPendentes}</span>{/if}
+				<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
 			</a>
 		{/if}
 
@@ -283,7 +288,7 @@
 		{#if convitePronto}
 			<section
 				id="convite-pronto"
-				class="convite-pronto"
+				class="convite-pronto surgir"
 				tabindex="-1"
 				aria-labelledby="titulo-convite"
 			>
@@ -319,50 +324,67 @@
 		{/if}
 
 		{#if carregando}
-			<div class="estado">
-				<Marca tamanho={44} />
-				<p>Carregando pessoas…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={5} rotulo="Carregando pessoas" />
 		{:else if !erro}
 			{#if pessoas.length > 0}
 				<div class="barra-lista">
-					<Campo id="busca" rotulo="Buscar por nome" bind:valor={busca} autocomplete="off" />
-					<p class="resumo">
+					<Campo
+						id="busca"
+						tipo="search"
+						rotulo="Buscar por nome"
+						placeholder="Digite o nome…"
+						limpavel
+						bind:valor={busca}
+						autocomplete="off"
+					/>
+					<p class="resumo tabular">
 						{pessoas.length}
 						{pessoas.length === 1 ? 'pessoa' : 'pessoas'}{#if semAcesso > 0}, {semAcesso} ainda sem acesso{/if}
 					</p>
 				</div>
 
 				{#if filtradas.length === 0}
-					<p class="sem-resultado">Ninguém com “{busca.trim()}” no nome.</p>
+					<Vazio
+						icone="busca"
+						titulo="Ninguém encontrado"
+						texto={`Ninguém com “${busca.trim()}” no nome.`}
+					>
+						<Botao variante="secundario" onclick={() => (busca = '')}>Limpar busca</Botao>
+					</Vazio>
 				{:else}
 					<ul class="lista">
 						{#each filtradas as p (p.id)}
 							<li class="pessoa">
 								<div class="linha">
 									<div class="info">
-										<a class="nome" href={`/pessoas/${p.id}`}>{p.nome}</a>
+										<a class="nome" href={`/pessoas/${p.id}`}>
+											<span>{p.nome}</span>
+											<Icone nome="chevron_direita" tamanho={15} class="seta-icone" />
+										</a>
 										<span class="detalhe">
 											{rotuloEstagio(p.status)} · {p.grupo ?? 'Sem subgrupo'}
 										</span>
 									</div>
-									<span class="chip chip-{p.acesso}">{ROTULO_ACESSO[p.acesso]}</span>
-								</div>
 
-								{#if p.podeConvidar && pedindoContatoId !== p.id}
-									<Botao
-										variante={p.acesso === 'convidado' ? 'secundario' : 'primario'}
-										carregando={convidandoId === p.id}
-										onclick={() => convidar(p)}
-										aria-label={`${p.acesso === 'convidado' ? 'Reenviar convite para' : 'Convidar'} ${p.nome}`}
-									>
-										{p.acesso === 'convidado' ? 'Reenviar convite' : 'Convidar'}
-									</Botao>
-								{/if}
+									<div class="lado-direito">
+										<span class="chip chip-{p.acesso}">{ROTULO_ACESSO[p.acesso]}</span>
+										{#if p.podeConvidar && pedindoContatoId !== p.id}
+											<Botao
+												variante="secundario"
+												tamanho="compacto"
+												carregando={convidandoId === p.id}
+												onclick={() => convidar(p)}
+												aria-label={`${p.acesso === 'convidado' ? 'Reenviar convite para' : 'Convidar'} ${p.nome}`}
+											>
+												{p.acesso === 'convidado' ? 'Reenviar' : 'Convidar'}
+											</Botao>
+										{/if}
+									</div>
+								</div>
 
 								{#if pedindoContatoId === p.id}
 									<form
-										class="pedir-contato"
+										class="pedir-contato surgir"
 										onsubmit={(e) => {
 											e.preventDefault();
 											convidar(p, { telefone: telefoneConvite });
@@ -397,15 +419,13 @@
 					</ul>
 				{/if}
 			{:else}
-				<div class="estado">
-					<Marca tamanho={44} />
-					<h2>Ninguém cadastrado ainda</h2>
-					<p>
-						{podeCadastrar
-							? 'Cadastre a primeira pessoa abaixo e mande o convite.'
-							: 'Quando a liderança cadastrar pessoas no seu grupo, elas aparecem aqui.'}
-					</p>
-				</div>
+				<Vazio
+					icone="pessoas"
+					titulo="Ninguém cadastrado ainda"
+					texto={podeCadastrar
+						? 'Cadastre a primeira pessoa abaixo e mande o convite.'
+						: 'Quando a liderança cadastrar pessoas no seu grupo, elas aparecem aqui.'}
+				/>
 			{/if}
 
 			{#if podeCadastrar}
@@ -498,23 +518,11 @@
 </main>
 
 <style>
-	header {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-1);
-	}
-
-	.sub {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		margin: 0;
-		text-wrap: pretty;
-	}
-
 	.atalho-link {
 		display: flex;
 		align-items: center;
 		gap: var(--esp-3);
+		min-height: 56px;
 		padding: var(--esp-3) var(--esp-4);
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio-lg);
@@ -523,12 +531,19 @@
 		text-decoration: none;
 		transition:
 			border-color var(--transicao),
-			background-color var(--transicao);
+			background-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.atalho-link:active {
+		transform: scale(0.985);
 	}
 
 	@media (hover: hover) and (pointer: fine) {
 		.atalho-link:hover {
-			border-color: var(--cor-marca);
+			border-color: var(--cor-marca-borda);
+			background: var(--cor-superficie-2);
+			opacity: 1;
 		}
 	}
 
@@ -555,11 +570,6 @@
 		color: var(--cor-sobre-marca);
 		font-size: var(--texto-xs);
 		font-weight: 800;
-	}
-
-	.atalho-link .seta {
-		color: var(--cor-texto-3);
-		font-size: var(--texto-lg);
 	}
 
 	h2 {
@@ -627,8 +637,7 @@
 		gap: var(--esp-2);
 	}
 
-	.resumo,
-	.sem-resultado {
+	.resumo {
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-3);
 		margin: 0;
@@ -650,16 +659,25 @@
 		background: var(--cor-superficie);
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio);
+		transition: border-color var(--transicao);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.pessoa:hover {
+			border-color: var(--cor-linha-forte);
+		}
 	}
 
 	.linha {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
-		gap: var(--esp-3);
+		flex-wrap: wrap;
+		gap: var(--esp-2) var(--esp-3);
 	}
 
 	.info {
+		flex: 1 1 200px;
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
@@ -667,19 +685,22 @@
 	}
 
 	.info .nome {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		align-self: flex-start;
 		font-weight: 700;
 		color: var(--cor-texto);
-		text-decoration: underline;
-		text-decoration-color: var(--cor-linha-forte);
-		text-underline-offset: 3px;
+		text-decoration: none;
 		overflow-wrap: anywhere;
-		/* Alvo de toque confortável sem inflar a linha (RNF de toque). */
 		padding-block: 4px;
+		transition: color var(--transicao);
 	}
 
-	@media (hover: hover) {
+	@media (hover: hover) and (pointer: fine) {
 		.info .nome:hover {
-			text-decoration-color: var(--cor-marca);
+			color: var(--cor-marca);
+			opacity: 1;
 		}
 	}
 
@@ -689,9 +710,16 @@
 		font-weight: 600;
 	}
 
+	.lado-direito {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--esp-2);
+	}
+
 	.chip {
 		flex: none;
-		padding: 2px 8px;
+		padding: 3px 9px;
 		border-radius: var(--raio-cheio);
 		font-size: var(--texto-xs);
 		font-weight: 700;
@@ -701,25 +729,24 @@
 	.chip-ativo {
 		background: var(--cor-sucesso-suave);
 		color: var(--cor-sucesso);
-		border: 1px solid var(--cor-sucesso);
 	}
 
 	.chip-convidado {
 		background: var(--cor-aviso-suave);
 		color: var(--cor-aviso);
-		border: 1px solid var(--cor-aviso);
 	}
 
 	.chip-sem_acesso {
 		background: var(--cor-superficie-2);
 		color: var(--cor-texto-2);
-		border: 1px solid var(--cor-linha);
 	}
 
 	.pedir-contato {
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-3);
+		padding-top: var(--esp-3);
+		border-top: 1px solid var(--cor-linha-sutil);
 	}
 
 	.acoes-linha {
@@ -758,24 +785,6 @@
 		color: var(--cor-texto-2);
 	}
 
-	select {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		/* 16px evita o zoom automático do Safari no iPhone. */
-		font-size: 16px;
-		font-family: inherit;
-	}
-
-	select:focus-visible {
-		border-color: var(--cor-foco);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor-foco) 24%, transparent);
-		outline: none;
-	}
-
 	select[aria-invalid='true'] {
 		border-color: var(--cor-erro);
 	}
@@ -812,6 +821,21 @@
 		padding: var(--esp-3);
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio);
+		background: var(--cor-superficie);
+		transition:
+			border-color var(--transicao),
+			background-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.papel label:active {
+		transform: scale(0.99);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.papel label:hover {
+			border-color: var(--cor-linha-forte);
+		}
 	}
 
 	.papel label:has(input:checked) {
@@ -840,23 +864,12 @@
 		height: 20px;
 		margin-top: 1px;
 		flex: none;
-		accent-color: var(--cor-marca);
 	}
 
-	/* --- Estados ----------------------------------------------------------- */
-
-	.estado {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.estado p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		max-width: 36ch;
+	@media (prefers-reduced-motion: reduce) {
+		.atalho-link:active,
+		.papel label:active {
+			transform: none;
+		}
 	}
 </style>

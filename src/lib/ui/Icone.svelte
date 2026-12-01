@@ -1,5 +1,24 @@
 <script lang="ts" module>
-	import type { NomeIcone } from '$lib/navegacao';
+	import type { NomeIcone as NomeIconeNav } from '$lib/navegacao';
+
+	export type NomeIconeExtra =
+		| 'busca'
+		| 'chevron_direita'
+		| 'chevron_esquerda'
+		| 'seta_esquerda'
+		| 'fechar'
+		| 'copiar'
+		| 'check'
+		| 'sol'
+		| 'lua'
+		| 'olho'
+		| 'olho_fechado'
+		| 'comando'
+		| 'calendario'
+		| 'pin'
+		| 'plus';
+
+	export type NomeIcone = NomeIconeNav | NomeIconeExtra;
 
 	type Forma =
 		| { d: string }
@@ -7,8 +26,8 @@
 		| { r: [number, number, number, number, number] };
 
 	/**
-	 * Ícones de traço, grade 16×16, mesmo desenho dos atalhos que a tela inicial
-	 * já usava. Traço em `currentColor`: herdam a cor do texto ao redor.
+	 * Ícones de traço, grade 16×16, peso consistente (1.5).
+	 * Traço em `currentColor`: herdam a cor do texto ao redor.
 	 */
 	const FORMAS: Record<NomeIcone, Forma[]> = {
 		inicio: [
@@ -61,23 +80,62 @@
 		],
 		perfil: [{ c: [8, 5.2, 2.6] }, { d: 'M3 13.5c.7-2.6 2.6-3.8 5-3.8s4.3 1.2 5 3.8' }],
 		sessoes: [{ r: [2, 2.5, 8, 11, 1.4] }, { d: 'M12 5.5h1.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H10' }],
-		mais: [{ c: [3.5, 8, 0.6] }, { c: [8, 8, 0.6] }, { c: [12.5, 8, 0.6] }],
-		sair: [{ d: 'M6 13.5H3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1H6M10.5 11l3-3-3-3M13.5 8H6.5' }]
+		mais: [{ c: [3.5, 8, 0.7] }, { c: [8, 8, 0.7] }, { c: [12.5, 8, 0.7] }],
+		sair: [{ d: 'M6 13.5H3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1H6M10.5 11l3-3-3-3M13.5 8H6.5' }],
+		busca: [{ c: [7.2, 7.2, 4.4] }, { d: 'M10.6 10.6 13.8 13.8' }],
+		chevron_direita: [{ d: 'M6 3.5 10.5 8 6 12.5' }],
+		chevron_esquerda: [{ d: 'M10 3.5 5.5 8 10 12.5' }],
+		seta_esquerda: [{ d: 'M12.5 8H3.8M7.5 4.2 3.7 8l3.8 3.8' }],
+		fechar: [{ d: 'M4 4l8 8M12 4l-8 8' }],
+		copiar: [
+			{ r: [5.5, 5.5, 8, 8, 1.3] },
+			{ d: 'M3.5 10.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v.5' }
+		],
+		check: [{ d: 'M3.5 8.5l3 3 6-7' }],
+		sol: [
+			{ c: [8, 8, 2.8] },
+			{
+				d: 'M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1'
+			}
+		],
+		lua: [{ d: 'M12.8 9.8A5.2 5.2 0 1 1 6.2 3.2a4.3 4.3 0 0 0 6.6 6.6Z' }],
+		olho: [{ d: 'M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4-6.2-4-6.2-4Z' }, { c: [8, 8, 1.8] }],
+		olho_fechado: [
+			{
+				d: 'M2.2 2.2l11.6 11.6M6.6 4.2A6.5 6.5 0 0 1 8 4c3.8 0 6.2 4 6.2 4a11 11 0 0 1-2.1 2.4M4.3 5.7A11 11 0 0 0 1.8 8s2.4 4 6.2 4c.9 0 1.7-.2 2.4-.5'
+			}
+		],
+		comando: [
+			{
+				d: 'M4.5 6.5a1.5 1.5 0 1 1 1.5-1.5v6a1.5 1.5 0 1 1-1.5-1.5h7a1.5 1.5 0 1 1-1.5 1.5v-6a1.5 1.5 0 1 1 1.5 1.5h-7Z'
+			}
+		],
+		calendario: [{ r: [2, 3, 12, 11, 1.5] }, { d: 'M5 1.5v3M11 1.5v3M2 6.5h12' }],
+		pin: [
+			{ d: 'M8 14s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 9.9 8 14 8 14z' },
+			{ c: [8, 6.5, 1.4] }
+		],
+		plus: [{ d: 'M8 3.2v9.6M3.2 8h9.6' }]
 	};
 </script>
 
 <script lang="ts">
-	let { nome, tamanho = 20 }: { nome: NomeIcone; tamanho?: number } = $props();
+	let {
+		nome,
+		tamanho = 20,
+		class: classe = ''
+	}: { nome: NomeIcone; tamanho?: number; class?: string } = $props();
 </script>
 
 <svg
+	class={classe || undefined}
 	viewBox="0 0 16 16"
 	width={tamanho}
 	height={tamanho}
 	aria-hidden="true"
 	fill="none"
 	stroke="currentColor"
-	stroke-width="1.4"
+	stroke-width="1.45"
 	stroke-linecap="round"
 	stroke-linejoin="round"
 >

@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
 	import EditorAtributos from '$lib/pessoas/EditorAtributos.svelte';
 	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
@@ -12,6 +13,7 @@
 	import ConsentimentosPessoa from '$lib/pessoas/ConsentimentosPessoa.svelte';
 	import { ATRIBUTOS_VAZIOS, type AtributosPessoa } from '$shared/atributos';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 	import { COMO_CONHECEU, DIAS, TALENTOS, TURNOS, formatarCep, rotuloDe } from '$shared/cadastro';
 
 	type Estagio = string;
@@ -165,6 +167,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = d.mensagem;
+				if (d.mensagem) toasts.sucesso(d.mensagem);
 				editando = false;
 				await carregar();
 			} else {
@@ -192,6 +195,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = d.mensagem;
+				if (d.mensagem) toasts.sucesso(d.mensagem);
 				novoPg = '';
 				motivoPg = '';
 				await carregar();
@@ -246,6 +250,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = d.mensagem;
+				if (d.mensagem) toasts.sucesso(d.mensagem);
 				destino = null;
 				motivo = '';
 				await carregar();
@@ -299,16 +304,16 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<a href="/pessoas" class="voltar">← Pessoas</a>
+		<a href="/pessoas" class="voltar">
+			<Icone nome="seta_esquerda" tamanho={16} />
+			<span>Pessoas</span>
+		</a>
 
 		{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
 		{#if carregando}
-			<div class="estado">
-				<Marca tamanho={44} />
-				<p>Carregando…</p>
-			</div>
+			<Esqueleto variante="perfil" rotulo="Carregando ficha" />
 		{:else if pessoa}
 			<header class="cabecalho">
 				<h1>{pessoa.nome}</h1>
@@ -684,15 +689,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	.voltar {
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		min-height: var(--toque-min);
-		display: inline-flex;
-		align-items: center;
-		align-self: flex-start;
-	}
-
 	.cabecalho {
 		display: flex;
 		flex-direction: column;
@@ -789,35 +785,6 @@
 		color: var(--cor-texto-2);
 	}
 
-	select {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		/* 16px evita o zoom automático do Safari no iPhone. */
-		font-size: 16px;
-		font-family: inherit;
-	}
-
-	textarea {
-		padding: var(--esp-2) var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		font-size: 16px;
-		font-family: inherit;
-		resize: vertical;
-	}
-
-	textarea:focus-visible {
-		border-color: var(--cor-foco);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor-foco) 24%, transparent);
-		outline: none;
-	}
-
 	.ajuda {
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-3);
@@ -884,15 +851,5 @@
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-2);
 		font-style: italic;
-	}
-
-	.estado {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
 	}
 </style>

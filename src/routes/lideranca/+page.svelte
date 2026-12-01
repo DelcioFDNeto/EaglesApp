@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Botao from '$ui/Botao.svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	type Situacao = 'em_dia' | 'renovacao_aberta' | 'vencido';
 	type Mandato = {
@@ -125,6 +126,7 @@
 				return;
 			}
 			mensagem = sucesso;
+			toasts.sucesso(sucesso);
 			nomeando = '';
 			trocandoId = null;
 			sucessor = '';
@@ -220,10 +222,7 @@
 		{/if}
 
 		{#if carregando}
-			<div class="estado">
-				<Marca tamanho={44} />
-				<p>Carregando a liderança…</p>
-			</div>
+			<Esqueleto variante="cartoes" linhas={2} rotulo="Carregando liderança" />
 		{:else if mandatos.length > 0 || vagas > 0}
 			<ul class="vagas" aria-label="Líderes">
 				{#each mandatos as m (m.id)}
@@ -537,24 +536,6 @@
 		color: var(--cor-texto-2);
 	}
 
-	select {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		/* 16px evita o zoom automático do Safari no iPhone. */
-		font-size: 16px;
-		font-family: inherit;
-	}
-
-	select:focus-visible {
-		border-color: var(--cor-foco);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor-foco) 24%, transparent);
-		outline: none;
-	}
-
 	.historico {
 		margin-top: var(--esp-3);
 		padding-top: var(--esp-4);
@@ -590,19 +571,5 @@
 		font-size: var(--texto-xs);
 		color: var(--cor-texto-3);
 		font-variant-numeric: tabular-nums;
-	}
-
-	.estado {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.estado p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
 	}
 </style>

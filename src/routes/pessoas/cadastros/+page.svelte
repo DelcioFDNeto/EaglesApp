@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import Botao from '$ui/Botao.svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Botao from '$ui/Botao.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	type Pendente = {
 		id: string;
@@ -114,6 +116,7 @@
 		try {
 			await navigator.clipboard.writeText(url);
 			copiado = true;
+			toasts.sucesso('Link copiado.');
 			setTimeout(() => (copiado = false), 2000);
 		} catch {
 			erro = 'Não deu para copiar. Toque e segure no link para copiar.';
@@ -134,7 +137,10 @@
 
 <main class="conteudo largo">
 	<div class="pilha">
-		<a href="/pessoas" class="voltar">← Pessoas</a>
+		<a href="/pessoas" class="voltar">
+			<Icone nome="seta_esquerda" tamanho={16} />
+			<span>Pessoas</span>
+		</a>
 		<header>
 			<h1>Cadastros pelo link</h1>
 			<p class="sub">
@@ -147,10 +153,7 @@
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
 		{#if carregando}
-			<div class="estado">
-				<Marca tamanho={44} />
-				<p>Carregando…</p>
-			</div>
+			<Esqueleto variante="cartoes" linhas={2} rotulo="Carregando cadastros" />
 		{:else if !erro}
 			<div class="colunas">
 				<div class="coluna">
@@ -274,7 +277,7 @@
 												</span>
 											</span>
 											{#if p.menor}<span class="selo">Menor</span>{/if}
-											<span class="seta" aria-hidden="true">›</span>
+											<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
 										</a>
 									</li>
 								{/each}
@@ -309,15 +312,6 @@
 </main>
 
 <style>
-	.voltar {
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		min-height: var(--toque-min);
-		display: inline-flex;
-		align-items: center;
-		align-self: flex-start;
-	}
-
 	header {
 		display: flex;
 		flex-direction: column;
@@ -453,13 +447,19 @@
 		text-decoration: none;
 		transition:
 			border-color var(--transicao),
-			background-color var(--transicao);
+			background-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.item:active {
+		transform: scale(0.985);
 	}
 
 	@media (hover: hover) and (pointer: fine) {
 		.item:hover {
-			border-color: var(--cor-marca);
+			border-color: var(--cor-marca-borda);
 			background: var(--cor-superficie-2);
+			opacity: 1;
 		}
 	}
 
@@ -506,11 +506,6 @@
 	.selo-descartado {
 		background: var(--cor-superficie-2);
 		color: var(--cor-texto-2);
-	}
-
-	.seta {
-		color: var(--cor-texto-3);
-		font-size: var(--texto-lg);
 	}
 
 	.decididos li {
@@ -563,12 +558,9 @@
 		transform-origin: left center;
 	}
 
-	.estado {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-		color: var(--cor-texto-2);
+	@media (prefers-reduced-motion: reduce) {
+		.item:active {
+			transform: none;
+		}
 	}
 </style>

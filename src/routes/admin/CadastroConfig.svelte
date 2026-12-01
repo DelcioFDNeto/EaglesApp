@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	/**
 	 * Cadastro configurável (ESCOPO §11/§21, Onda 3): campos padrão
@@ -81,8 +83,10 @@
 		try {
 			const res = await api.put('/api/cadastro/configuracao', { obrigatoriosPadrao: obrigatorios });
 			const d = await res.json().catch(() => ({}));
-			if (res.ok) mensagem = 'Campos obrigatórios atualizados.';
-			else erro = d.erro ?? 'Não foi possível salvar.';
+			if (res.ok) {
+				mensagem = 'Campos obrigatórios atualizados.';
+				toasts.sucesso('Campos obrigatórios atualizados.');
+			} else erro = d.erro ?? 'Não foi possível salvar.';
 		} catch {
 			erro = 'Não foi possível salvar.';
 		} finally {
@@ -108,7 +112,9 @@
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = `Campo "${d.campo.rotulo}" criado.`;
+				const okMsg = `Campo "${d.campo.rotulo}" criado.`;
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 				novoRotulo = '';
 				novoAjuda = '';
 				novoOpcoes = '';
@@ -133,6 +139,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = ok;
+				toasts.sucesso(ok);
 				await carregar();
 			} else {
 				erro = d.erro ?? 'Não foi possível atualizar o campo.';
@@ -150,7 +157,7 @@
 	{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
 	{#if carregando}
-		<p class="nota">Carregando configuração do cadastro…</p>
+		<Esqueleto variante="lista" linhas={3} rotulo="Carregando configuração do cadastro" />
 	{:else if !ativo}
 		<Aviso tom="info" titulo="Cadastro configurável desligado">
 			O cadastro segue com os campos de sempre e só o nome é obrigatório. Para escolher campos
@@ -382,16 +389,5 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
-	}
-	.campo-select select,
-	.campo-select textarea {
-		min-height: var(--toque-min);
-		padding: var(--esp-2) var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		font-size: 16px;
-		font-family: inherit;
 	}
 </style>

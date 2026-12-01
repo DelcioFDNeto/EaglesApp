@@ -2,10 +2,19 @@
 	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
+	import Segmentos from '$ui/Segmentos.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 
 	type Visao = 'lista' | 'mes' | 'semana';
+
+	const OPCOES_VISAO = [
+		{ valor: 'lista', rotulo: 'Lista' },
+		{ valor: 'mes', rotulo: 'Mês' },
+		{ valor: 'semana', rotulo: 'Semana' }
+	] as const;
 
 	const dois = (n: number) => String(n).padStart(2, '0');
 
@@ -59,7 +68,6 @@
 		{ chave: 'sab', rotulo: 'S' }
 	];
 
-	/** Eventos agrupados pelo dia local em que começam. */
 	const eventosPorDia = $derived.by(() => {
 		const mapa = new Map<string, any[]>();
 		for (const evento of eventosFiltrados) {
@@ -125,7 +133,7 @@
 		})
 	);
 
-	onMount(async () => {
+	async function carregar() {
 		carregando = true;
 		erro = undefined;
 		try {
@@ -143,11 +151,13 @@
 			erro =
 				e.message === 'sem_conexao'
 					? 'Você está offline. Os eventos podem estar desatualizados.'
-					: 'Erro ao carregar eventos.';
+					: 'Não foi possível carregar os eventos.';
 		} finally {
 			carregando = false;
 		}
-	});
+	}
+
+	onMount(carregar);
 
 	function formatarData(data: string | null) {
 		if (!data) return 'Data não definida';
@@ -223,51 +233,18 @@
 
 				<div class="detalhes">
 					<span class="meta">
-						<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-							<rect
-								x="2"
-								y="3"
-								width="12"
-								height="11"
-								rx="1.5"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.3"
-							/>
-							<path
-								d="M5 1.5v3M11 1.5v3M2 6.5h12"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.3"
-								stroke-linecap="round"
-							/>
-						</svg>
+						<Icone nome="calendario" tamanho={14} />
 						{formatarData(e.startsAt)}
 					</span>
 					{#if e.location}
 						<span class="meta">
-							<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-								<path
-									d="M8 14s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 9.9 8 14 8 14z"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.3"
-								/>
-								<circle
-									cx="8"
-									cy="6.5"
-									r="1.4"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.3"
-								/>
-							</svg>
+							<Icone nome="pin" tamanho={14} />
 							{e.location}
 						</span>
 					{/if}
 				</div>
 			</div>
-			<span class="seta" aria-hidden="true">›</span>
+			<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
 		</a>
 	</li>
 {/snippet}
@@ -278,103 +255,91 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<header>
-			<h1>Eventos</h1>
-			<p class="sub">
-				PGs, encontros e compromissos dos Eagles. Toque para ver detalhes e confirmar presença.
-			</p>
-			{#if podeCriar}
-				<div class="acoes-cabecalho">
-					<Botao href="/eventos/novo">Novo evento</Botao>
-					<a href="/eventos/tipos" class="link-secundario">Tipos de evento</a>
+		<header class="cabecalho-tela">
+			<div class="cabecalho-topo">
+				<div>
+					<h1>Eventos</h1>
+					<p class="sub">
+						PGs, encontros e compromissos dos Eagles. Toque para ver detalhes e confirmar presença.
+					</p>
 				</div>
-			{/if}
+				{#if podeCriar}
+					<div class="acoes-cabecalho">
+						<Botao href="/eventos/novo">Novo evento</Botao>
+						<a href="/eventos/tipos" class="link-secundario">Tipos de evento</a>
+					</div>
+				{/if}
+			</div>
 		</header>
 
 		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+			<Aviso tom="erro">
+				{erro}
+				<button type="button" class="link-acao" onclick={carregar}>Tentar novamente</button>
+			</Aviso>
 		{/if}
 
-		{#if !carregando && eventos.length > 0}
-			<div class="visoes" role="group" aria-label="Modo de visualização da agenda">
-				<button
-					type="button"
-					class="aba"
-					class:ativa={visao === 'lista'}
-					aria-pressed={visao === 'lista'}
-					onclick={() => mudarVisao('lista')}
-				>
-					Lista
-				</button>
-				<button
-					type="button"
-					class="aba"
-					class:ativa={visao === 'mes'}
-					aria-pressed={visao === 'mes'}
-					onclick={() => mudarVisao('mes')}
-				>
-					Mês
-				</button>
-				<button
-					type="button"
-					class="aba"
-					class:ativa={visao === 'semana'}
-					aria-pressed={visao === 'semana'}
-					onclick={() => mudarVisao('semana')}
-				>
-					Semana
-				</button>
-			</div>
-		{/if}
+		{#if !carregando && (eventos.length > 0 || tipos.length > 0)}
+			<div class="controles-agenda">
+				{#if eventos.length > 0}
+					<Segmentos
+						opcoes={OPCOES_VISAO}
+						valor={visao}
+						rotuloGrupo="Modo de visualização da agenda"
+						aoTrocar={mudarVisao}
+					/>
+				{/if}
 
-		{#if !carregando && tipos.length > 0}
-			<div class="filtros-tipo" role="group" aria-label="Filtrar por tipo de evento">
-				<button
-					type="button"
-					class="pill"
-					class:ativa={tipoFiltro === ''}
-					aria-pressed={tipoFiltro === ''}
-					onclick={() => (tipoFiltro = '')}
-				>
-					Todos
-				</button>
-				{#each tipos as t (t.id)}
-					<button
-						type="button"
-						class="pill"
-						class:ativa={tipoFiltro === t.id}
-						aria-pressed={tipoFiltro === t.id}
-						onclick={() => (tipoFiltro = t.id)}
-					>
-						<span class="ponto" style="--cor: {t.color ?? '#A91825'}" aria-hidden="true"></span>
-						{t.name}
-					</button>
-				{/each}
+				{#if tipos.length > 0}
+					<div class="filtros-tipo" role="group" aria-label="Filtrar por tipo de evento">
+						<button
+							type="button"
+							class="pill"
+							class:ativa={tipoFiltro === ''}
+							aria-pressed={tipoFiltro === ''}
+							onclick={() => (tipoFiltro = '')}
+						>
+							Todos
+						</button>
+						{#each tipos as t (t.id)}
+							<button
+								type="button"
+								class="pill"
+								class:ativa={tipoFiltro === t.id}
+								aria-pressed={tipoFiltro === t.id}
+								onclick={() => (tipoFiltro = t.id)}
+							>
+								<span class="ponto" style="--cor: {t.color ?? '#A91825'}" aria-hidden="true"></span>
+								{t.name}
+							</button>
+						{/each}
+					</div>
+				{/if}
 			</div>
 		{/if}
 
 		{#if carregando}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando eventos…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={4} rotulo="Carregando eventos" />
 		{:else if eventos.length === 0}
-			<div class="vazio">
-				<Marca tamanho={44} />
-				<h2>Ainda não há eventos</h2>
-				<p>
-					{podeCriar
-						? 'Crie o primeiro PG ou encontro para as pessoas poderem confirmar presença.'
-						: 'Não há encontros cadastrados no momento.'}
-				</p>
-			</div>
+			<Vazio
+				icone="eventos"
+				titulo="Nenhum evento por aqui"
+				texto={podeCriar
+					? 'Crie o primeiro PG ou encontro para as pessoas confirmarem presença.'
+					: 'Não há encontros marcados no momento.'}
+			>
+				{#if podeCriar}
+					<Botao href="/eventos/novo">Criar evento</Botao>
+				{/if}
+			</Vazio>
 		{:else if eventosFiltrados.length === 0}
-			<div class="vazio">
-				<Marca tamanho={44} />
-				<h2>Nenhum evento deste tipo</h2>
-				<p>Ainda não há encontros cadastrados com o filtro selecionado.</p>
+			<Vazio
+				icone="busca"
+				titulo="Nenhum evento deste tipo"
+				texto="Ainda não há encontros com o filtro escolhido."
+			>
 				<Botao variante="secundario" onclick={() => (tipoFiltro = '')}>Ver todos</Botao>
-			</div>
+			</Vazio>
 		{:else if visao === 'lista'}
 			<ul class="lista-eventos">
 				{#each eventosFiltrados as e (e.id)}
@@ -391,7 +356,7 @@
 							aria-label={visao === 'mes' ? 'Mês anterior' : 'Semana anterior'}
 							onclick={() => navegar(-1)}
 						>
-							‹
+							<Icone nome="chevron_esquerda" tamanho={18} />
 						</button>
 						<h2 id="calendario-titulo">{tituloPeriodo}</h2>
 						<button
@@ -400,7 +365,7 @@
 							aria-label={visao === 'mes' ? 'Próximo mês' : 'Próxima semana'}
 							onclick={() => navegar(1)}
 						>
-							›
+							<Icone nome="chevron_direita" tamanho={18} />
 						</button>
 					</div>
 					<button type="button" class="hoje" onclick={irHoje}>Hoje</button>
@@ -427,7 +392,7 @@
 								}`}
 								onclick={() => (diaSelecionado = dia.chave)}
 							>
-								<span class="numero">{dia.data.getDate()}</span>
+								<span class="numero tabular">{dia.data.getDate()}</span>
 								{#if dia.eventos.length > 0}
 									<span class="pontos" aria-hidden="true">
 										{#each dia.eventos.slice(0, 3) as evento (evento.id)}
@@ -436,7 +401,7 @@
 										{/each}
 									</span>
 									{#if dia.eventos.length > 3}
-										<span class="contagem" aria-hidden="true">{dia.eventos.length}</span>
+										<span class="contagem tabular" aria-hidden="true">{dia.eventos.length}</span>
 									{/if}
 								{/if}
 							</button>
@@ -479,16 +444,19 @@
 </main>
 
 <style>
-	header {
+	.cabecalho-topo {
 		display: flex;
 		flex-direction: column;
-		gap: var(--esp-1);
+		gap: var(--esp-3);
 	}
 
-	.sub {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		margin: 0;
+	@media (min-width: 720px) {
+		.cabecalho-topo {
+			flex-direction: row;
+			align-items: flex-start;
+			justify-content: space-between;
+			gap: var(--esp-4);
+		}
 	}
 
 	.acoes-cabecalho {
@@ -496,7 +464,7 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: var(--esp-3);
-		margin-top: var(--esp-2);
+		flex: none;
 	}
 
 	.link-secundario {
@@ -507,36 +475,22 @@
 		align-items: center;
 	}
 
-	.visoes {
-		display: flex;
-		align-self: flex-start;
-		gap: 2px;
-		padding: 3px;
-		background: var(--cor-superficie-2);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio-cheio);
-	}
-
-	.aba {
-		min-height: 36px;
-		padding: 0 var(--esp-3);
+	.link-acao {
+		margin-left: var(--esp-2);
+		padding: 0;
 		border: 0;
-		border-radius: var(--raio-cheio);
-		background: transparent;
-		color: var(--cor-texto-2);
+		background: none;
+		color: inherit;
 		font: inherit;
-		font-size: var(--texto-sm);
-		font-weight: 600;
+		font-weight: 700;
+		text-decoration: underline;
 		cursor: pointer;
-		transition:
-			background-color var(--transicao),
-			color var(--transicao);
 	}
 
-	.aba.ativa {
-		background: var(--cor-superficie);
-		color: var(--cor-marca);
-		box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
+	.controles-agenda {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
 	}
 
 	.filtros-tipo {
@@ -546,6 +500,7 @@
 	}
 
 	.pill {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		gap: var(--esp-2);
@@ -562,7 +517,26 @@
 		transition:
 			border-color var(--transicao),
 			background-color var(--transicao),
-			color var(--transicao);
+			color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.pill::before {
+		content: '';
+		position: absolute;
+		inset: -4px 0;
+	}
+
+	.pill:active {
+		transform: scale(0.96);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.pill:hover:not(.ativa) {
+			border-color: var(--cor-texto-3);
+			color: var(--cor-texto);
+			background: var(--cor-superficie-2);
+		}
 	}
 
 	.pill.ativa {
@@ -593,7 +567,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-3);
-		padding: var(--esp-3);
+		padding: var(--esp-4);
 		background: var(--cor-superficie);
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio-lg);
@@ -610,7 +584,7 @@
 	.navegacao {
 		display: flex;
 		align-items: center;
-		gap: var(--esp-1);
+		gap: var(--esp-2);
 		min-width: 0;
 	}
 
@@ -623,6 +597,9 @@
 
 	.nav-botao,
 	.hoje {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		min-width: var(--toque-min);
 		min-height: var(--toque-min);
 		border: 1px solid var(--cor-linha-forte);
@@ -630,19 +607,32 @@
 		background: var(--cor-superficie);
 		color: var(--cor-texto-2);
 		font: inherit;
-		font-size: var(--texto-base);
+		font-size: var(--texto-sm);
 		font-weight: 600;
 		cursor: pointer;
-	}
-
-	.nav-botao {
-		font-size: var(--texto-lg);
-		line-height: 1;
+		transition:
+			background-color var(--transicao),
+			border-color var(--transicao),
+			color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
 	.hoje {
 		padding: 0 var(--esp-3);
-		font-size: var(--texto-sm);
+	}
+
+	.nav-botao:active,
+	.hoje:active {
+		transform: scale(0.95);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.nav-botao:hover,
+		.hoje:hover {
+			background: var(--cor-superficie-2);
+			border-color: var(--cor-texto-3);
+			color: var(--cor-texto);
+		}
 	}
 
 	.dias-semana,
@@ -667,7 +657,7 @@
 		justify-content: flex-start;
 		gap: 3px;
 		min-height: 46px;
-		padding: 5px 2px;
+		padding: 6px 2px;
 		border: 1px solid transparent;
 		border-radius: var(--raio);
 		background: transparent;
@@ -676,10 +666,15 @@
 		cursor: pointer;
 		transition:
 			background-color var(--transicao),
-			border-color var(--transicao);
+			border-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
-	@media (hover: hover) {
+	.dia:active {
+		transform: scale(0.95);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
 		.dia:hover {
 			background: var(--cor-superficie-2);
 			border-color: var(--cor-linha);
@@ -796,13 +791,19 @@
 		color: var(--cor-texto);
 		transition:
 			border-color var(--transicao),
-			background-color var(--transicao);
+			background-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
-	@media (hover: hover) {
+	.evento-item:active {
+		transform: scale(0.985);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
 		.evento-item:hover {
-			border-color: var(--cor-marca);
+			border-color: var(--cor-marca-borda);
 			background: var(--cor-superficie-2);
+			opacity: 1;
 		}
 	}
 
@@ -825,8 +826,8 @@
 		font-size: var(--texto-xs);
 		font-weight: 700;
 		color: var(--cor-texto);
-		background: color-mix(in srgb, var(--cor) 18%, transparent);
-		border: 1px solid color-mix(in srgb, var(--cor) 45%, transparent);
+		background: color-mix(in srgb, var(--cor) 16%, transparent);
+		border: 1px solid color-mix(in srgb, var(--cor) 42%, transparent);
 		padding: 1px 8px;
 		border-radius: var(--raio-cheio);
 	}
@@ -885,29 +886,6 @@
 		color: var(--cor-erro);
 	}
 
-	.seta {
-		font-size: var(--texto-lg);
-		color: var(--cor-texto-3);
-		flex: none;
-	}
-
-	.carregando,
-	.vazio {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.carregando p,
-	.vazio p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		max-width: 36ch;
-	}
-
 	@media (min-width: 720px) {
 		.dias-semana,
 		.grade-mes {
@@ -937,6 +915,16 @@
 
 		.dia-semana .evento-item {
 			padding: var(--esp-2) var(--esp-3);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.pill:active,
+		.nav-botao:active,
+		.hoje:active,
+		.dia:active,
+		.evento-item:active {
+			transform: none;
 		}
 	}
 </style>

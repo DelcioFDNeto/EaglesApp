@@ -1,15 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Interruptor from '$ui/Interruptor.svelte';
+	import Segmentos from '$ui/Segmentos.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
-
-	/**
-	 * Tarefas — itens de ação das reuniões (Onda 4). Quem cuida do PG cria e
-	 * acompanha; o responsável marca quando concluiu. O servidor decide quem vê.
-	 */
+	import { toasts } from '$lib/toasts.svelte';
 
 	type Tarefa = {
 		id: string;
@@ -24,6 +23,12 @@
 		podeEditar: boolean;
 		podeConcluir: boolean;
 	};
+
+	const OPCOES_FILTRO = [
+		{ valor: 'aberta' as const, rotulo: 'Abertas' },
+		{ valor: 'concluida' as const, rotulo: 'Concluídas' },
+		{ valor: 'todas' as const, rotulo: 'Todas' }
+	] as const;
 
 	let tarefas = $state<Tarefa[]>([]);
 	let filtro = $state<'aberta' | 'concluida' | 'todas'>('aberta');
@@ -92,6 +97,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = d.mensagem;
+				if (d.mensagem) toasts.sucesso(d.mensagem);
 				await carregar();
 			} else {
 				erro = d.erro ?? 'Não foi possível atualizar a tarefa.';
@@ -118,7 +124,9 @@
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = d.mensagem;
+				const okMsg = d.mensagem ?? 'Tarefa criada.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 				novoTitulo = '';
 				novoDescricao = '';
 				novoResponsavel = '';
@@ -149,7 +157,7 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<header>
+		<header class="cabecalho-tela">
 			<h1>Tarefas</h1>
 			<p class="sub">O que ficou combinado nas reuniões e quem cuida de cada coisa.</p>
 		</header>
@@ -158,23 +166,20 @@
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
 		<div class="barra">
-			<div class="abas" role="group" aria-label="Mostrar">
-				{#each [['aberta', 'Abertas'], ['concluida', 'Concluídas'], ['todas', 'Todas']] as [valor, rotulo] (valor)}
-					<button
-						type="button"
-						class="aba"
-						aria-pressed={filtro === valor}
-						onclick={() => {
-							filtro = valor as typeof filtro;
-							carregar();
-						}}>{rotulo}</button
-					>
-				{/each}
-			</div>
-			<label class="check">
-				<input type="checkbox" bind:checked={somenteMinhas} onchange={carregar} />
-				Só as minhas
-			</label>
+			<Segmentos
+				opcoes={OPCOES_FILTRO}
+				valor={filtro}
+				rotuloGrupo="Mostrar"
+				aoTrocar={(v) => {
+					filtro = v;
+					carregar();
+				}}
+			/>
+			<Interruptor
+				bind:ligado={somenteMinhas}
+				rotulo="Só as minhas"
+				aoAlternar={() => carregar()}
+			/>
 		</div>
 
 		{#if podeCriar}
@@ -186,7 +191,7 @@
 					Dica: no Assistente, "Resumir ata" separa as tarefas da reunião e cria todas de uma vez.
 				</p>
 			{:else}
-				<form class="form" onsubmit={criar}>
+				<form class="form surgir" onsubmit={criar}>
 					<Campo
 						id="tarefa-titulo"
 						rotulo="O que precisa ser feito"
@@ -222,23 +227,24 @@
 					</div>
 					<div class="acoes">
 						<Botao tipo="submit" carregando={criando}>Criar tarefa</Botao>
-						<Botao variante="texto" desabilitado={criando} onclick={() => (abrirForm = false)}
-							>Cancelar</Botao
-						>
+						<Botao variante="texto" desabilitado={criando} onclick={() => (abrirForm = false)}>
+							Cancelar
+						</Botao>
 					</div>
 				</form>
 			{/if}
 		{/if}
 
 		{#if carregando}
-			<div class="estado">
-				<Marca tamanho={44} />
-				<p>Carregando…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={4} rotulo="Carregando tarefas" />
 		{:else if tarefas.length === 0}
-			<p class="vazio">
-				{filtro === 'aberta' ? 'Nenhuma tarefa aberta. Tudo em dia.' : 'Nenhuma tarefa aqui.'}
-			</p>
+			<Vazio
+				icone="tarefas"
+				titulo={filtro === 'aberta' ? 'Nenhuma tarefa aberta' : 'Nenhuma tarefa aqui'}
+				texto={filtro === 'aberta'
+					? 'Tudo em dia por aqui.'
+					: 'Tente trocar o filtro acima para ver outras tarefas.'}
+			/>
 		{:else}
 			<ul class="lista">
 				{#each tarefas as t (t.id)}
@@ -252,30 +258,43 @@
 								{#if t.prazo}
 									· <span class:atrasada>{atrasada ? 'Atrasada — ' : 'Prazo '}{data(t.prazo)}</span>
 								{/if}
-								{#if t.grupo}· {t.grupo.nome}{/if}
-								{#if t.origem === 'ata'}· da ata{/if}
-								{#if t.status === 'concluida'}· concluída{:else if t.status === 'cancelada'}·
-									cancelada{/if}
+								{#if t.grupo}
+									· {t.grupo.nome}{/if}
+								{#if t.origem === 'ata'}
+									· da ata{/if}
+								{#if t.status === 'concluida'}
+									· concluída{:else if t.status === 'cancelada'}
+									· cancelada{/if}
 							</p>
 						</div>
 						<div class="acoes">
 							{#if t.podeConcluir && t.status === 'aberta'}
-								<Botao carregando={salvandoId === t.id} onclick={() => mudar(t, 'concluida')}
-									>Concluir</Botao
+								<Botao
+									tamanho="compacto"
+									carregando={salvandoId === t.id}
+									onclick={() => mudar(t, 'concluida')}
 								>
+									Concluir
+								</Botao>
 							{:else if t.podeConcluir && t.status === 'concluida'}
 								<Botao
 									variante="texto"
+									tamanho="compacto"
 									carregando={salvandoId === t.id}
-									onclick={() => mudar(t, 'aberta')}>Reabrir</Botao
+									onclick={() => mudar(t, 'aberta')}
 								>
+									Reabrir
+								</Botao>
 							{/if}
 							{#if t.podeEditar && t.status === 'aberta'}
 								<Botao
 									variante="texto"
+									tamanho="compacto"
 									desabilitado={salvandoId === t.id}
-									onclick={() => mudar(t, 'cancelada')}>Cancelar</Botao
+									onclick={() => mudar(t, 'cancelada')}
 								>
+									Cancelar
+								</Botao>
 							{/if}
 						</div>
 					</li>
@@ -286,11 +305,6 @@
 </main>
 
 <style>
-	header {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-1);
-	}
 	.sub,
 	.meta {
 		color: var(--cor-texto-2);
@@ -302,37 +316,6 @@
 		align-items: center;
 		gap: var(--esp-3);
 		flex-wrap: wrap;
-	}
-	.abas {
-		display: flex;
-		gap: var(--esp-2);
-	}
-	.aba {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		border-radius: var(--raio-cheio);
-		border: 1px solid var(--cor-linha-forte);
-		background: var(--cor-superficie);
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		cursor: pointer;
-	}
-	.aba[aria-pressed='true'] {
-		background: var(--cor-marca);
-		border-color: var(--cor-marca);
-		color: var(--cor-sobre-marca);
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: var(--esp-2);
-		min-height: var(--toque-min);
-		font-size: var(--texto-sm);
-	}
-	.check input {
-		width: 20px;
-		height: 20px;
 	}
 	.form {
 		display: flex;
@@ -356,17 +339,7 @@
 	.campo label {
 		font-size: var(--texto-sm);
 		font-weight: 600;
-	}
-	.campo select,
-	.campo textarea {
-		min-height: var(--toque-min);
-		padding: var(--esp-2) var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		font-size: 16px;
-		font-family: inherit;
+		color: var(--cor-texto-2);
 	}
 	.acoes {
 		display: flex;
@@ -406,17 +379,5 @@
 	.atrasada {
 		color: var(--cor-erro);
 		font-weight: 700;
-	}
-	.vazio,
-	.estado {
-		color: var(--cor-texto-2);
-		text-align: center;
-		padding: var(--esp-6) var(--esp-4);
-	}
-	.estado {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--esp-3);
 	}
 </style>

@@ -1,10 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
+	import Interruptor from '$ui/Interruptor.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	let grupos: any[] = $state([]);
 	let podeGerenciar = $state(false);
@@ -31,13 +35,13 @@
 				podeGerenciar = Boolean(data.podeGerenciar);
 			} else {
 				const data = await res.json().catch(() => ({}));
-				erro = data.erro ?? 'Não foi possível carregar os grupos.';
+				erro = data.erro ?? 'Não foi possível carregar os subgrupos.';
 			}
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
-					? 'Você está offline. Os grupos podem estar desatualizados.'
-					: 'Erro ao carregar grupos.';
+					? 'Você está offline. Os subgrupos podem estar desatualizados.'
+					: 'Não foi possível carregar os subgrupos.';
 		} finally {
 			carregando = false;
 		}
@@ -45,7 +49,6 @@
 
 	async function criarGrupo() {
 		if (!novoNome.trim()) return;
-		// Código interno do subgrupo, tirado do nome: "Subgrupo A" → "subgrupo-a".
 		const base =
 			novoNome
 				.trim()
@@ -69,7 +72,8 @@
 			});
 			const data = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = 'Subgrupo criado com sucesso.';
+				mensagem = 'Subgrupo criado.';
+				toasts.sucesso('Subgrupo criado.');
 				novoNome = '';
 				novaDescricao = '';
 				await carregarGrupos();
@@ -80,7 +84,7 @@
 			erro =
 				e.message === 'sem_conexao'
 					? 'Você está offline. Tente novamente quando houver conexão.'
-					: 'Erro ao criar subgrupo.';
+					: 'Não foi possível criar o subgrupo.';
 		} finally {
 			criando = false;
 		}
@@ -93,11 +97,10 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<header>
+		<header class="cabecalho-tela">
 			<h1>Subgrupos</h1>
 			<p class="sub">
-				Cada membro pode participar de um subgrupo por vez. Toque em um subgrupo para ver os
-				integrantes.
+				Cada membro participa de um subgrupo por vez. Toque em um subgrupo para ver os integrantes.
 			</p>
 		</header>
 
@@ -109,24 +112,26 @@
 		{/if}
 
 		{#if podeGerenciar}
-			<label class="alternar">
-				<input type="checkbox" bind:checked={mostrarArquivados} onchange={carregarGrupos} />
-				<span>Mostrar subgrupos arquivados</span>
-			</label>
+			<div class="filtro-arquivados">
+				<Interruptor
+					bind:ligado={mostrarArquivados}
+					rotulo="Mostrar subgrupos arquivados"
+					aoAlternar={() => carregarGrupos()}
+				/>
+			</div>
 		{/if}
 
 		{#if carregando}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando subgrupos…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={4} rotulo="Carregando subgrupos" />
 		{:else}
 			{#if grupos.length === 0}
-				<div class="vazio">
-					<Marca tamanho={44} />
-					<h2>Ainda não há subgrupos</h2>
-					<p>Nenhum subgrupo foi cadastrado ainda. A liderança pode criar o primeiro abaixo.</p>
-				</div>
+				<Vazio
+					icone="grupos"
+					titulo="Ainda não há subgrupos"
+					texto={podeGerenciar
+						? 'Crie o primeiro subgrupo abaixo para organizar a equipe.'
+						: 'Nenhum subgrupo foi cadastrado ainda.'}
+				/>
 			{:else}
 				<ul class="lista-grupos">
 					{#each grupos as g (g.id)}
@@ -140,12 +145,12 @@
 									{#if g.description}
 										<p class="descricao">{g.description}</p>
 									{/if}
-									<p class="contagem">
+									<p class="contagem tabular">
 										{g.membroCount}
 										{g.membroCount === 1 ? 'membro' : 'membros'}
 									</p>
 								</div>
-								<span class="seta" aria-hidden="true">›</span>
+								<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
 							</a>
 						</li>
 					{/each}
@@ -172,21 +177,9 @@
 </main>
 
 <style>
-	.alternar {
-		display: inline-flex;
+	.filtro-arquivados {
+		display: flex;
 		align-items: center;
-		gap: var(--esp-2);
-		min-height: var(--toque-min);
-		font-size: var(--texto-sm);
-		font-weight: 500;
-		align-self: flex-start;
-		cursor: pointer;
-	}
-
-	.alternar input {
-		width: 20px;
-		height: 20px;
-		accent-color: var(--cor-marca);
 	}
 
 	.arquivado {
@@ -197,18 +190,6 @@
 		background: var(--cor-superficie-2);
 		color: var(--cor-texto-2);
 		border: 1px solid var(--cor-linha);
-	}
-
-	header {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-1);
-	}
-
-	.sub {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		margin: 0;
 	}
 
 	form {
@@ -238,13 +219,19 @@
 		color: var(--cor-texto);
 		transition:
 			border-color var(--transicao),
-			background-color var(--transicao);
+			background-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
-	@media (hover: hover) {
+	.grupo-item:active {
+		transform: scale(0.985);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
 		.grupo-item:hover {
-			border-color: var(--cor-marca);
+			border-color: var(--cor-marca-borda);
 			background: var(--cor-superficie-2);
+			opacity: 1;
 		}
 	}
 
@@ -280,11 +267,6 @@
 		font-weight: 600;
 	}
 
-	.seta {
-		font-size: var(--texto-lg);
-		color: var(--cor-texto-3);
-	}
-
 	.criar-grupo {
 		margin-top: var(--esp-3);
 		padding-top: var(--esp-4);
@@ -298,20 +280,9 @@
 		font-size: var(--texto-lg);
 	}
 
-	.carregando,
-	.vazio {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.carregando p,
-	.vazio p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		max-width: 36ch;
+	@media (prefers-reduced-motion: reduce) {
+		.grupo-item:active {
+			transform: none;
+		}
 	}
 </style>

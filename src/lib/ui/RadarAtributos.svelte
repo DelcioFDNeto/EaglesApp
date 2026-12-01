@@ -136,8 +136,7 @@
 				text-anchor={e.anchor}
 				class="rotulo-eixo"
 			>
-				{e.rotulo}{#if series.length === 1 && valorUnico !== null}
-					({valorUnico}){/if}
+				{`${e.rotulo}${series.length === 1 && valorUnico !== null ? ` (${valorUnico})` : ''}`}
 			</text>
 		{/each}
 	</svg>

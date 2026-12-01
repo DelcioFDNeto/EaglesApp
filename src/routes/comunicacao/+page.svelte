@@ -1,10 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Abas from '$ui/Abas.svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Interruptor from '$ui/Interruptor.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	type Aba = 'avisos' | 'modelos' | 'preferencias';
 
@@ -75,6 +79,12 @@
 	};
 
 	const HORAS = Array.from({ length: 24 }, (_, i) => i);
+
+	const itensAba = $derived([
+		{ valor: 'avisos' as const, rotulo: 'Avisos', contagem: anuncios.length },
+		{ valor: 'modelos' as const, rotulo: 'Modelos e WhatsApp' },
+		{ valor: 'preferencias' as const, rotulo: 'Preferências' }
+	]);
 
 	onMount(() => {
 		carregarTudo();
@@ -173,7 +183,9 @@
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = podePublicar && publicarAgora ? 'Aviso publicado.' : 'Rascunho salvo.';
+				const okMsg = podePublicar && publicarAgora ? 'Aviso publicado.' : 'Rascunho salvo.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 				novoTitulo = '';
 				novoCorpo = '';
 				novoEventoId = '';
@@ -195,7 +207,9 @@
 			const res = await api.patch(`/api/comunicacao/anuncios/${id}`, { status });
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = status === 'published' ? 'Aviso publicado.' : 'Aviso arquivado.';
+				const okMsg = status === 'published' ? 'Aviso publicado.' : 'Aviso arquivado.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 				await carregarTudo();
 			} else {
 				erro = d.erro ?? 'Não foi possível atualizar o aviso.';
@@ -212,6 +226,7 @@
 			const res = await api.delete(`/api/comunicacao/anuncios/${id}`);
 			if (res.ok) {
 				mensagem = 'Aviso removido.';
+				toasts.sucesso('Aviso removido.');
 				await carregarTudo();
 			} else {
 				const d = await res.json().catch(() => ({}));
@@ -268,6 +283,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Modelo salvo.';
+				toasts.sucesso('Modelo salvo.');
 				novoModeloNome = '';
 				novoModeloConteudo = '';
 				await carregarTudo();
@@ -313,7 +329,9 @@
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = d.mensagem ?? 'Preferências salvas.';
+				const okMsg = d.mensagem ?? 'Preferências salvas.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 			} else {
 				erro = d.erro ?? 'Não foi possível salvar suas preferências.';
 			}
@@ -335,7 +353,7 @@
 	async function copiarTexto(texto: string) {
 		try {
 			await navigator.clipboard.writeText(texto);
-			mensagem = 'Texto copiado para a área de transferência.';
+			toasts.sucesso('Texto copiado.');
 		} catch {
 			erro = 'Não foi possível copiar automaticamente. Selecione o texto manualmente.';
 		}
@@ -378,38 +396,7 @@
 			</p>
 		</header>
 
-		<div class="abas" role="tablist" aria-label="Seções de comunicação">
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'avisos'}
-				class="aba"
-				class:ativa={aba === 'avisos'}
-				onclick={() => (aba = 'avisos')}
-			>
-				Avisos ({anuncios.length})
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'modelos'}
-				class="aba"
-				class:ativa={aba === 'modelos'}
-				onclick={() => (aba = 'modelos')}
-			>
-				Modelos e WhatsApp
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={aba === 'preferencias'}
-				class="aba"
-				class:ativa={aba === 'preferencias'}
-				onclick={() => (aba = 'preferencias')}
-			>
-				Preferências
-			</button>
-		</div>
+		<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções de comunicação" />
 
 		{#if erro}
 			<Aviso tom="erro">{erro}</Aviso>
@@ -419,18 +406,15 @@
 		{/if}
 
 		{#if carregando}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando comunicação…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={4} rotulo="Carregando comunicação" />
 		{:else if aba === 'avisos'}
 			<section class="painel" aria-label="Avisos internos">
 				{#if anuncios.length === 0}
-					<div class="vazio">
-						<Marca tamanho={40} />
-						<h2>Nenhum aviso publicado</h2>
-						<p>Os avisos importantes da liderança e do seu subgrupo aparecem aqui.</p>
-					</div>
+					<Vazio
+						icone="comunicacao"
+						titulo="Nenhum aviso publicado"
+						texto="Os avisos importantes da liderança e do seu subgrupo aparecem aqui."
+					/>
 				{:else}
 					<ul class="lista">
 						{#each anuncios as a (a.id)}
@@ -738,22 +722,19 @@
 				>
 					<fieldset class="grupo-checks">
 						<legend>O que você quer receber</legend>
-						<label class="check-linha">
-							<input type="checkbox" bind:checked={prefAnuncios} />
-							<span>Avisos publicados para a comunidade ou meu subgrupo</span>
-						</label>
-						<label class="check-linha">
-							<input type="checkbox" bind:checked={prefEventos} />
-							<span>Lembretes de próximos encontros</span>
-						</label>
-						<label class="check-linha">
-							<input type="checkbox" bind:checked={prefRsvp} />
-							<span>Lembretes quando ainda não confirmei presença</span>
-						</label>
-						<label class="check-linha">
-							<input type="checkbox" bind:checked={prefResponsabilidades} />
-							<span>Lembretes quando estou escalado em uma responsabilidade</span>
-						</label>
+						<Interruptor
+							bind:ligado={prefAnuncios}
+							rotulo="Avisos publicados para a comunidade ou meu subgrupo"
+						/>
+						<Interruptor bind:ligado={prefEventos} rotulo="Lembretes de próximos encontros" />
+						<Interruptor
+							bind:ligado={prefRsvp}
+							rotulo="Lembretes quando ainda não confirmei presença"
+						/>
+						<Interruptor
+							bind:ligado={prefResponsabilidades}
+							rotulo="Lembretes quando estou escalado em uma responsabilidade"
+						/>
 					</fieldset>
 
 					<fieldset class="grupo-checks">
@@ -798,31 +779,6 @@
 		font-size: var(--texto-sm);
 	}
 
-	.abas {
-		display: flex;
-		gap: var(--esp-1);
-		border-bottom: 1px solid var(--cor-linha);
-		overflow-x: auto;
-	}
-
-	.aba {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: transparent;
-		border: none;
-		border-bottom: 2px solid transparent;
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-		cursor: pointer;
-		white-space: nowrap;
-	}
-
-	.aba.ativa {
-		color: var(--cor-marca);
-		border-bottom-color: var(--cor-marca);
-	}
-
 	.painel,
 	.form-bloco,
 	.bloco-gerador,
@@ -857,22 +813,6 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
-	}
-
-	.campo-select select,
-	.campo-textarea textarea,
-	.preview textarea {
-		padding: var(--esp-2) var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		font-size: 16px;
-		font-family: inherit;
-	}
-
-	.campo-select select {
-		min-height: var(--toque-min);
 	}
 
 	.dica-vars {
@@ -1012,22 +952,5 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: var(--esp-3);
-	}
-
-	.carregando,
-	.vazio {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.carregando p,
-	.vazio p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		max-width: 36ch;
 	}
 </style>

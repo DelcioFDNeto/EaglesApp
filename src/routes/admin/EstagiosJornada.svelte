@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 
 	/**
 	 * Estágios da jornada (ESCOPO §10, Onda 3). Os três de sistema mudam só
@@ -84,6 +86,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = ok;
+				toasts.sucesso(ok);
 				editandoId = null;
 				await carregar();
 			} else {
@@ -129,7 +132,9 @@
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = `Estágio "${d.estagio.label}" criado.`;
+				const okMsg = `Estágio "${d.estagio.label}" criado.`;
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 				novoLabel = '';
 				novoDescricao = '';
 				novoBaseRole = 'visitante';
@@ -156,7 +161,7 @@
 	{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
 	{#if carregando}
-		<p class="nota">Carregando estágios…</p>
+		<Esqueleto variante="lista" linhas={3} rotulo="Carregando estágios" />
 	{:else}
 		<ol class="lista">
 			{#each estagios as e (e.id)}
@@ -372,15 +377,6 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
-	}
-	.campo-select select {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		font-size: 16px;
 	}
 	input[type='color'] {
 		width: 64px;

@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Botao from '$ui/Botao.svelte';
+	import Abas from '$ui/Abas.svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Botao from '$ui/Botao.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
+	import { toasts } from '$lib/toasts.svelte';
 
 	type ItemNotificacao = {
 		id: string;
@@ -44,6 +47,11 @@
 	const podeAbrirAdmin = $derived(
 		(sessao.dados?.permissoes ?? []).some((p) => p === 'settings.manage' || p === 'rbac.manage')
 	);
+
+	const itensFiltro = $derived([
+		{ valor: 'todas' as const, rotulo: 'Todas' },
+		{ valor: 'nao_lidas' as const, rotulo: 'Não lidas', contagem: naoLidas }
+	]);
 
 	const ROTULO_TIPO: Record<ItemNotificacao['kind'], string> = {
 		evento: 'Encontro',
@@ -178,6 +186,7 @@
 			naoLidas = 0;
 			sessao.setNotificacoesNaoLidas(0);
 			mensagem = 'Todas as notificações foram marcadas como lidas.';
+			toasts.sucesso('Todas marcadas como lidas.');
 		} catch {
 			erro = 'Erro ao atualizar as notificações.';
 		} finally {
@@ -196,7 +205,9 @@
 				erro = d.erro ?? 'Não foi possível gerar os lembretes.';
 				return;
 			}
-			mensagem = d.mensagem ?? 'Verificação de lembretes concluída.';
+			const okMsg = d.mensagem ?? 'Verificação de lembretes concluída.';
+			mensagem = okMsg;
+			toasts.sucesso(okMsg);
 			await carregarNotificacoes(filtro);
 		} catch {
 			erro = 'Erro ao disparar lembretes.';
@@ -351,34 +362,15 @@
 		{/if}
 
 		{#if carregando}
-			<div class="carregando" aria-live="polite">
-				<Marca tamanho={44} />
-				<p>Carregando notificações…</p>
-			</div>
+			<Esqueleto variante="lista" linhas={4} rotulo="Carregando notificações" />
 		{:else}
 			<div class="barra-controles">
-				<div class="abas" role="tablist" aria-label="Filtrar notificações">
-					<button
-						type="button"
-						role="tab"
-						aria-selected={filtro === 'todas'}
-						class="aba"
-						class:ativa={filtro === 'todas'}
-						onclick={() => trocarFiltro('todas')}
-					>
-						Todas
-					</button>
-					<button
-						type="button"
-						role="tab"
-						aria-selected={filtro === 'nao_lidas'}
-						class="aba"
-						class:ativa={filtro === 'nao_lidas'}
-						onclick={() => trocarFiltro('nao_lidas')}
-					>
-						Não lidas ({naoLidas})
-					</button>
-				</div>
+				<Abas
+					itens={itensFiltro}
+					ativa={filtro}
+					rotuloLista="Filtrar notificações"
+					aoTrocar={trocarFiltro}
+				/>
 
 				<div class="acoes-topo">
 					{#if naoLidas > 0}
@@ -400,17 +392,15 @@
 			</div>
 
 			{#if notificacoes.length === 0}
-				<div class="vazio">
-					<Marca tamanho={40} />
-					<h2>
-						{filtro === 'nao_lidas' ? 'Nenhuma notificação pendente' : 'Nenhuma notificação ainda'}
-					</h2>
-					<p>
-						{filtro === 'nao_lidas'
-							? 'Você já leu tudo por aqui.'
-							: 'Quando houver lembretes de encontros, escalas, contribuições ou avisos, eles aparecerão aqui.'}
-					</p>
-				</div>
+				<Vazio
+					icone="sino"
+					titulo={filtro === 'nao_lidas'
+						? 'Nenhuma notificação pendente'
+						: 'Nenhuma notificação ainda'}
+					texto={filtro === 'nao_lidas'
+						? 'Você já leu tudo por aqui.'
+						: 'Quando houver lembretes de encontros, escalas, contribuições ou avisos, eles aparecerão aqui.'}
+				/>
 			{:else}
 				<ul class="lista" aria-label="Lista de notificações">
 					{#each notificacoes as item (item.id)}
@@ -534,38 +524,8 @@
 
 	.barra-controles {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
+		flex-direction: column;
 		gap: var(--esp-3);
-		border-bottom: 1px solid var(--cor-linha);
-		padding-bottom: var(--esp-2);
-	}
-
-	.abas {
-		display: flex;
-		gap: var(--esp-1);
-	}
-
-	.aba {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: transparent;
-		border: 0;
-		border-bottom: 2px solid transparent;
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-		cursor: pointer;
-		white-space: nowrap;
-		transition:
-			color var(--transicao),
-			border-color var(--transicao);
-	}
-
-	.aba.ativa {
-		color: var(--cor-marca);
-		border-bottom-color: var(--cor-marca);
 	}
 
 	.acoes-topo {
@@ -665,13 +625,19 @@
 		text-decoration: none;
 		transition:
 			border-color var(--transicao),
-			color var(--transicao);
+			color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
-	@media (hover: hover) {
+	.link-acao:active {
+		transform: scale(0.97);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
 		.link-acao:hover {
 			border-color: var(--cor-marca);
 			color: var(--cor-marca);
+			opacity: 1;
 		}
 	}
 
@@ -702,27 +668,9 @@
 		gap: var(--esp-2);
 	}
 
-	.vazio,
-	.carregando {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio-lg);
-		background: var(--cor-superficie);
-	}
-
-	.vazio h2 {
-		font-size: var(--texto-lg);
-	}
-
-	.vazio p,
-	.carregando p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		max-width: 40ch;
+	@media (prefers-reduced-motion: reduce) {
+		.link-acao:active {
+			transform: none;
+		}
 	}
 </style>

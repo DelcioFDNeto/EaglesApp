@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Abas, { type ItemAba } from '$ui/Abas.svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 	import PerguntaAssistente from './PerguntaAssistente.svelte';
 	import TarefasDaAta from './TarefasDaAta.svelte';
 
@@ -65,6 +68,17 @@
 
 	const pendentesCount = $derived(sugestoes.filter((s) => s.status === 'pendente').length);
 	const podeVerAnalises = $derived(permissoesIa.analitico || permissoesIa.financeiro);
+	const itensAba = $derived.by(() => {
+		const lista: ItemAba<Aba>[] = [];
+		if (permissoesIa.basico) {
+			lista.push({ valor: 'redigir', rotulo: 'Perguntar, redigir e ata' });
+		}
+		if (podeVerAnalises) {
+			lista.push({ valor: 'analises', rotulo: 'Análises e grupos' });
+		}
+		lista.push({ valor: 'sugestoes', rotulo: 'Sugestões', contagem: pendentesCount });
+		return lista;
+	});
 
 	const KIND_LABEL: Record<string, string> = {
 		redacao_aviso: 'Redação de aviso',
@@ -152,6 +166,7 @@
 		try {
 			await navigator.clipboard.writeText(texto);
 			copiado = true;
+			toasts.sucesso('Texto copiado.');
 			setTimeout(() => {
 				copiado = false;
 			}, 2500);
@@ -231,7 +246,9 @@
 			const res = await api.post(`/api/ia/sugestoes/${id}/decidir`, { decisao });
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = d.mensagem ?? 'Decisão registrada.';
+				const okMsg = d.mensagem ?? 'Decisão registrada.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
 				await carregarStatus();
 			} else {
 				erro = d.erro ?? 'Não foi possível registrar sua decisão.';
@@ -283,15 +300,13 @@
 		{/if}
 
 		{#if carregando}
-			<div class="carregando">
-				<Marca tamanho={44} />
-				<p>Carregando assistente…</p>
-			</div>
+			<Esqueleto variante="blocos" linhas={3} rotulo="Carregando assistente" />
 		{:else if semPermissao}
-			<section class="vazio">
-				<h2>Acesso restrito</h2>
-				<p>Seu perfil atual não inclui permissões para o assistente de IA.</p>
-			</section>
+			<Vazio
+				icone="assistente"
+				titulo="Acesso restrito"
+				texto="Seu perfil atual não inclui permissões para o assistente de IA."
+			/>
 		{:else}
 			{#if !iaAtiva}
 				<Aviso tom="aviso">
@@ -300,42 +315,7 @@
 				</Aviso>
 			{/if}
 
-			<div class="abas" role="tablist" aria-label="Seções do assistente de IA">
-				{#if permissoesIa.basico}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={aba === 'redigir'}
-						class="aba"
-						class:ativa={aba === 'redigir'}
-						onclick={() => (aba = 'redigir')}
-					>
-						Perguntar, redigir e ata
-					</button>
-				{/if}
-				{#if podeVerAnalises}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={aba === 'analises'}
-						class="aba"
-						class:ativa={aba === 'analises'}
-						onclick={() => (aba = 'analises')}
-					>
-						Análises e grupos
-					</button>
-				{/if}
-				<button
-					type="button"
-					role="tab"
-					aria-selected={aba === 'sugestoes'}
-					class="aba"
-					class:ativa={aba === 'sugestoes'}
-					onclick={() => (aba = 'sugestoes')}
-				>
-					Sugestões ({pendentesCount})
-				</button>
-			</div>
+			<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções do assistente de IA" />
 
 			{#if aba === 'redigir' && permissoesIa.basico}
 				<section class="painel" aria-label="Perguntas, redação de aviso e resumo de ata">
@@ -566,10 +546,11 @@
 			{:else}
 				<section class="painel" aria-label="Fila de revisão de sugestões da IA">
 					{#if sugestoes.length === 0}
-						<div class="vazio">
-							<h2>Nenhuma sugestão registrada</h2>
-							<p>Gere um rascunho ou análise nas outras abas para revisar e confirmar aqui.</p>
-						</div>
+						<Vazio
+							icone="assistente"
+							titulo="Nenhuma sugestão registrada"
+							texto="Gere um rascunho ou análise nas outras abas para revisar e confirmar aqui."
+						/>
 					{:else}
 						<ul class="lista">
 							{#each sugestoes as s (s.id)}
@@ -687,31 +668,6 @@
 		font-size: var(--texto-sm);
 	}
 
-	.abas {
-		display: flex;
-		gap: var(--esp-1);
-		border-bottom: 1px solid var(--cor-linha);
-		overflow-x: auto;
-	}
-
-	.aba {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		background: transparent;
-		border: none;
-		border-bottom: 2px solid transparent;
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-		cursor: pointer;
-		white-space: nowrap;
-	}
-
-	.aba.ativa {
-		color: var(--cor-marca);
-		border-bottom-color: var(--cor-marca);
-	}
-
 	.painel,
 	.bloco {
 		display: flex;
@@ -748,20 +704,6 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
-	}
-
-	.campo-select select,
-	.campo-textarea textarea {
-		width: 100%;
-		min-height: var(--toque-min);
-		padding: var(--esp-2) var(--esp-3);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		font-size: var(--texto-base);
-		font-family: inherit;
-		resize: vertical;
 	}
 
 	.previa {
@@ -902,23 +844,6 @@
 		padding: 0 var(--esp-3);
 		font-size: var(--texto-sm);
 		font-weight: 600;
-	}
-
-	.vazio,
-	.carregando {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: var(--esp-2);
-		padding: var(--esp-6) var(--esp-4);
-	}
-
-	.vazio p,
-	.carregando p {
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		max-width: 36ch;
 	}
 
 	.criterios-divisao {

@@ -406,6 +406,7 @@
 		font-family: var(--fonte-titulo);
 		font-size: var(--texto-base);
 		color: var(--cor-marca);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.valor-badge.vazio strong {
@@ -441,6 +442,29 @@
 		font-size: var(--texto-lg);
 		font-weight: 700;
 		cursor: pointer;
+		transition:
+			background-color var(--transicao),
+			border-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.btn-passo:active:not(:disabled),
+	.btn-limpar:active,
+	.btn-definir:active,
+	.pilula:active {
+		transform: scale(0.95);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.btn-passo:hover:not(:disabled),
+		.btn-limpar:hover,
+		.pilula:hover:not(.ativa) {
+			background: var(--cor-superficie-2);
+			border-color: var(--cor-texto-3);
+		}
+		.btn-definir:hover {
+			background: color-mix(in srgb, var(--cor-marca) 16%, transparent);
+		}
 	}
 
 	.btn-passo:disabled {
@@ -458,6 +482,10 @@
 		font-weight: 700;
 		font-family: inherit;
 		cursor: pointer;
+		transition:
+			background-color var(--transicao),
+			border-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
 	.btn-limpar {
@@ -498,28 +526,6 @@
 		color: var(--cor-texto-2);
 	}
 
-	select,
-	textarea {
-		padding: var(--esp-2) var(--esp-3);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio);
-		font-size: 16px;
-		font-family: inherit;
-	}
-
-	select {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-	}
-
-	textarea {
-		resize: vertical;
-	}
-
-	select:focus-visible,
-	textarea:focus-visible,
 	.btn-passo:focus-visible,
 	.btn-limpar:focus-visible,
 	.btn-definir:focus-visible,
@@ -546,6 +552,11 @@
 		font-weight: 700;
 		font-family: inherit;
 		cursor: pointer;
+		transition:
+			background-color var(--transicao),
+			border-color var(--transicao),
+			color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
 	.pilula.ativa {
@@ -558,5 +569,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--esp-2);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.btn-passo:active:not(:disabled),
+		.btn-limpar:active,
+		.btn-definir:active,
+		.pilula:active {
+			transform: none;
+		}
 	}
 </style>

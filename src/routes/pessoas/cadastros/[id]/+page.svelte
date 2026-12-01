@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import Botao from '$ui/Botao.svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import Botao from '$ui/Botao.svelte';
 	import Chips from '$ui/Chips.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
 	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 	import { COMO_CONHECEU, DIAS, TALENTOS, TURNOS, formatarCep, rotuloDe } from '$shared/cadastro';
 	import { ATRIBUTOS } from '$shared/atributos';
 	import { formatarTelefone } from '$shared/telefone';
@@ -65,9 +67,10 @@
 					: { estagio: estagio ?? 'visitante', grupoId: grupoId || null })
 			});
 			const d = await res.json().catch(() => ({}));
-			if (res.ok)
+			if (res.ok) {
 				aprovada = { personId: d.personId, mensagem: d.mensagem, podeConvidar: d.podeConvidar };
-			else erro = d.erro ?? 'Não foi possível aprovar.';
+				toasts.sucesso(d.mensagem ?? 'Ficha aprovada.');
+			} else erro = d.erro ?? 'Não foi possível aprovar.';
 		} catch {
 			erro = 'Sem conexão. Nada mudou.';
 		} finally {
@@ -123,13 +126,13 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<a href="/pessoas/cadastros" class="voltar">← Cadastros pelo link</a>
+		<a href="/pessoas/cadastros" class="voltar">
+			<Icone nome="seta_esquerda" tamanho={16} />
+			<span>Cadastros pelo link</span>
+		</a>
 
 		{#if carregando}
-			<div class="estado">
-				<Marca tamanho={44} />
-				<p>Carregando…</p>
-			</div>
+			<Esqueleto variante="blocos" linhas={4} rotulo="Carregando ficha" />
 		{:else if erro && !ficha}
 			<Aviso tom="erro">{erro}</Aviso>
 		{:else if ficha}
@@ -363,15 +366,6 @@
 </main>
 
 <style>
-	.voltar {
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		min-height: var(--toque-min);
-		display: inline-flex;
-		align-items: center;
-		align-self: flex-start;
-	}
-
 	header {
 		display: flex;
 		flex-direction: column;
@@ -519,7 +513,6 @@
 		color: var(--cor-texto-2);
 	}
 
-	select,
 	.descartar input {
 		min-height: var(--toque-min);
 		padding: 0 var(--esp-3);
@@ -552,14 +545,5 @@
 	.link {
 		font-weight: 600;
 		align-self: flex-start;
-	}
-
-	.estado {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-		color: var(--cor-texto-2);
 	}
 </style>
