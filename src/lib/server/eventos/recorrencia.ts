@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, gt, isNull, or, gte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, or } from 'drizzle-orm';
 import type { Database } from '$server/db';
-import { event, eventSeries } from '$server/db/schema';
+import { event, eventAudience, eventSeries } from '$server/db/schema';
 
 /**
  * Eventos e PGs recorrentes (ESCOPO §8) — Onda 4.
@@ -122,6 +122,7 @@ function novaOcorrencia(
 		location: modelo.location,
 		responsiblePersonId: modelo.responsiblePersonId,
 		groupId: modelo.groupId,
+		audienceScope: modelo.audienceScope,
 		status: 'scheduled',
 		rsvpEnabled: modelo.rsvpEnabled,
 		rsvpOptions: modelo.rsvpOptions,
@@ -175,6 +176,21 @@ export async function estenderSerie(
 		.values(posicoes.map((n) => novaOcorrencia(ultima, primeira.startsAt, frequencia, n)))
 		.onConflictDoNothing()
 		.returning({ id: event.id });
+
+	// O público-alvo acompanha a série: as ocorrências novas nascem com os
+	// mesmos alvos da última ocorrência (a que serviu de modelo).
+	if (criadas.length > 0) {
+		const alvos = await banco
+			.select({ groupId: eventAudience.groupId, personId: eventAudience.personId })
+			.from(eventAudience)
+			.where(eq(eventAudience.eventId, ultima.id));
+		if (alvos.length > 0) {
+			await banco
+				.insert(eventAudience)
+				.values(criadas.flatMap((c) => alvos.map((a) => ({ eventId: c.id, ...a }))));
+		}
+	}
+
 	return criadas.length;
 }
 

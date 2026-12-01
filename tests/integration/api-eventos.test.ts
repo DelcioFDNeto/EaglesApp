@@ -341,4 +341,164 @@ describe('M05 e M06 — Handlers reais de Eventos, RSVP, Presença e Check-in', 
 		const scanBody = await resScan.json();
 		expect(scanBody.personId).toBe(membroId);
 	});
+
+	it('público-alvo limita lista, detalhe e RSVP sem esconder da liderança (RF-05.5)', async () => {
+		const [gBeta] = await ctx.db
+			.insert(groupTable)
+			.values({ teamId: ctx.teamId, name: 'PG Beta', slug: 'pg-beta' })
+			.returning({ id: groupTable.id });
+		const grupoBetaId = gBeta!.id;
+		const membroBetaId = await criarPessoa(
+			ctx.teamId,
+			'Membro Bia',
+			'bia@eagles.test',
+			ctx.papeis.membro!,
+			'self'
+		);
+		await ctx.db
+			.insert(groupMember)
+			.values({ groupId: grupoBetaId, personId: membroBetaId, roleKey: 'membro' });
+		const tokenBeta = await tokenPara(ctx.db, membroBetaId);
+
+		const inicio = new Date(Date.now() + 2 * 86_400_000).toISOString();
+
+		// Evento criado sem público explícito herda o PG anfitrião (comportamento antigo).
+		const resPadrao = await eventoDetalheRoute.GET({
+			request: req('GET', `/api/eventos/${eventoId}`, tokenLider),
+			params: { id: eventoId },
+			locals: {}
+		} as any);
+		const padrao = await resPadrao.json();
+		expect(padrao.evento.publico.escopo).toBe('groups');
+		expect(padrao.evento.publico.grupos.map((g: any) => g.id)).toContain(grupoId);
+
+		// Evento só para o PG Beta.
+		const resBeta = await eventosRoute.POST({
+			request: req('POST', '/api/eventos', tokenLider, {
+				eventTypeId: tipoEventoId,
+				title: 'Encontro do PG Beta',
+				startsAt: inicio,
+				groupId: grupoId,
+				audience: { scope: 'groups', groupIds: [grupoBetaId] }
+			}),
+			locals: {}
+		} as any);
+		expect(resBeta.status).toBe(201);
+		const eventoBetaId = (await resBeta.json()).evento.id;
+
+		const listaAlpha = await (
+			await eventosRoute.GET({
+				request: req('GET', '/api/eventos', tokenMembro),
+				url: new URL('https://app.eagles.test/api/eventos'),
+				locals: {}
+			} as any)
+		).json();
+		expect(listaAlpha.eventos.map((e: any) => e.id)).not.toContain(eventoBetaId);
+
+		const detalheAlpha = await eventoDetalheRoute.GET({
+			request: req('GET', `/api/eventos/${eventoBetaId}`, tokenMembro),
+			params: { id: eventoBetaId },
+			locals: {}
+		} as any);
+		expect(detalheAlpha.status).toBe(403);
+
+		const rsvpAlpha = await inscricoesRoute.POST({
+			request: req('POST', `/api/eventos/${eventoBetaId}/inscricoes`, tokenMembro, {
+				option: 'confirmado'
+			}),
+			params: { id: eventoBetaId },
+			locals: {}
+		} as any);
+		expect(rsvpAlpha.status).toBe(403);
+
+		const listaBeta = await (
+			await eventosRoute.GET({
+				request: req('GET', '/api/eventos', tokenBeta),
+				url: new URL('https://app.eagles.test/api/eventos'),
+				locals: {}
+			} as any)
+		).json();
+		expect(listaBeta.eventos.map((e: any) => e.id)).toContain(eventoBetaId);
+
+		const detalheBeta = await eventoDetalheRoute.GET({
+			request: req('GET', `/api/eventos/${eventoBetaId}`, tokenBeta),
+			params: { id: eventoBetaId },
+			locals: {}
+		} as any);
+		expect(detalheBeta.status).toBe(200);
+		const corpoBeta = await detalheBeta.json();
+		expect(corpoBeta.evento.publico.escopo).toBe('groups');
+		expect(corpoBeta.evento.publico.grupos.map((g: any) => g.id)).toContain(grupoBetaId);
+
+		const rsvpBeta = await inscricoesRoute.POST({
+			request: req('POST', `/api/eventos/${eventoBetaId}/inscricoes`, tokenBeta, {
+				option: 'confirmado'
+			}),
+			params: { id: eventoBetaId },
+			locals: {}
+		} as any);
+		expect(rsvpBeta.status).toBe(200);
+
+		// Evento por pessoas: só o convidado vê, e a liderança continua vendo.
+		const resPessoas = await eventosRoute.POST({
+			request: req('POST', '/api/eventos', tokenLider, {
+				eventTypeId: tipoEventoId,
+				title: 'Conversa individual',
+				startsAt: inicio,
+				audience: { scope: 'people', personIds: [membroId] }
+			}),
+			locals: {}
+		} as any);
+		expect(resPessoas.status).toBe(201);
+		const eventoPessoasId = (await resPessoas.json()).evento.id;
+
+		const listaBetaDepois = await (
+			await eventosRoute.GET({
+				request: req('GET', '/api/eventos', tokenBeta),
+				url: new URL('https://app.eagles.test/api/eventos'),
+				locals: {}
+			} as any)
+		).json();
+		expect(listaBetaDepois.eventos.map((e: any) => e.id)).not.toContain(eventoPessoasId);
+
+		const detalheConvidado = await eventoDetalheRoute.GET({
+			request: req('GET', `/api/eventos/${eventoPessoasId}`, tokenMembro),
+			params: { id: eventoPessoasId },
+			locals: {}
+		} as any);
+		expect(detalheConvidado.status).toBe(200);
+		const corpoConvidado = await detalheConvidado.json();
+		expect(corpoConvidado.evento.publico.escopo).toBe('people');
+
+		const detalheLider = await eventoDetalheRoute.GET({
+			request: req('GET', `/api/eventos/${eventoPessoasId}`, tokenLider),
+			params: { id: eventoPessoasId },
+			locals: {}
+		} as any);
+		expect(detalheLider.status).toBe(200);
+
+		// Trocar o público pela edição vale para quem entra e para quem sai.
+		const resEdicao = await eventoDetalheRoute.PATCH({
+			request: req('PATCH', `/api/eventos/${eventoPessoasId}`, tokenLider, {
+				audience: { scope: 'people', personIds: [membroBetaId] }
+			}),
+			params: { id: eventoPessoasId },
+			locals: {}
+		} as any);
+		expect(resEdicao.status).toBe(200);
+
+		const detalheAlphaDepois = await eventoDetalheRoute.GET({
+			request: req('GET', `/api/eventos/${eventoPessoasId}`, tokenMembro),
+			params: { id: eventoPessoasId },
+			locals: {}
+		} as any);
+		expect(detalheAlphaDepois.status).toBe(403);
+
+		const detalheBetaDepois = await eventoDetalheRoute.GET({
+			request: req('GET', `/api/eventos/${eventoPessoasId}`, tokenBeta),
+			params: { id: eventoPessoasId },
+			locals: {}
+		} as any);
+		expect(detalheBetaDepois.status).toBe(200);
+	});
 });

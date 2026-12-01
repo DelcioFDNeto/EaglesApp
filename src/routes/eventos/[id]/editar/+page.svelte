@@ -54,7 +54,16 @@
 					nome: ev.responsavelNome ?? 'Responsável atual'
 				});
 			}
-			opcoes = { ...o, tipos, pessoas };
+			// O público atual continua escolhível mesmo que o grupo tenha sido
+			// arquivado ou a pessoa tenha saído do escopo de quem edita.
+			const grupos = [...o.grupos];
+			for (const g of ev.publico?.grupos ?? []) {
+				if (!grupos.some((atual: any) => atual.id === g.id)) grupos.push(g);
+			}
+			for (const p of ev.publico?.pessoas ?? []) {
+				if (!pessoas.some((atual: any) => atual.id === p.id)) pessoas.push(p);
+			}
+			opcoes = { ...o, tipos, grupos, pessoas };
 
 			chavesComResposta = [...new Set<string>((d.inscricoes ?? []).map((i: any) => i.option))];
 			serie = d.evento.serie ?? null;
@@ -69,7 +78,10 @@
 				responsiblePersonId: ev.responsiblePersonId ?? '',
 				description: ev.description ?? '',
 				rsvpEnabled: ev.rsvpEnabled,
-				rsvpOptions: (ev.rsvpOptions ?? []).map((op: any) => ({ key: op.key, label: op.label }))
+				rsvpOptions: (ev.rsvpOptions ?? []).map((op: any) => ({ key: op.key, label: op.label })),
+				audienceScope: ev.publico?.escopo ?? 'all',
+				audienceGroupIds: (ev.publico?.grupos ?? []).map((g: any) => g.id),
+				audiencePersonIds: (ev.publico?.pessoas ?? []).map((p: any) => p.id)
 			};
 		} catch (e: any) {
 			erro =

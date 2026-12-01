@@ -36,7 +36,10 @@
 				responsiblePersonId: '',
 				description: '',
 				rsvpEnabled: true,
-				rsvpOptions: OPCOES_PADRAO.map((o) => ({ ...o }))
+				rsvpOptions: OPCOES_PADRAO.map((o) => ({ ...o })),
+				audienceScope: 'all',
+				audienceGroupIds: [],
+				audiencePersonIds: []
 			};
 		} catch (e: any) {
 			erro =

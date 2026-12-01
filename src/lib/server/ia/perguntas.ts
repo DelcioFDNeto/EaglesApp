@@ -13,6 +13,7 @@ import {
 } from '$server/db/schema';
 import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { filtroVisibilidadeEventos } from '$server/eventos/publico';
 import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
 import { consentimentosVigentesDe } from '$server/pessoas/consentimento';
 import { listarEstagios } from '$server/pessoas/jornada';
@@ -188,6 +189,7 @@ async function agenda(banco: Database, actor: Actor) {
 		can(actor, 'event.view', { personId: actor.personId }) ||
 		groupsWhere(actor, 'event.view').length > 0;
 	if (!pode) return SEM_PERMISSAO;
+	const visibilidade = await filtroVisibilidadeEventos(banco, actor);
 	const linhas = await banco
 		.select({
 			titulo: event.title,
@@ -201,7 +203,8 @@ async function agenda(banco: Database, actor: Actor) {
 			and(
 				eq(event.teamId, actor.teamId),
 				ne(event.status, 'cancelled'),
-				gte(event.startsAt, new Date())
+				gte(event.startsAt, new Date()),
+				visibilidade
 			)
 		)
 		.orderBy(asc(event.startsAt))

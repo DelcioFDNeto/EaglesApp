@@ -4,7 +4,13 @@ import { z } from 'zod';
 import { db } from '$server/db';
 import { checkinScan, event, eventCheckin, presence } from '$server/db/schema';
 import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
-import { can } from '$server/policy/policy';
+import { can, groupsWhere } from '$server/policy/policy';
+import {
+	carregarPublico,
+	estaNoPublico,
+	grupoAtualDaPessoa,
+	podeVerEvento
+} from '$server/eventos/publico';
 
 const scanSchema = z.object({
 	qrCode: z.string().trim().min(1)
@@ -50,7 +56,12 @@ export const POST = async ({ request, params, locals }) => {
 	}
 
 	const [evento] = await banco
-		.select({ id: event.id, groupId: event.groupId })
+		.select({
+			id: event.id,
+			groupId: event.groupId,
+			responsiblePersonId: event.responsiblePersonId,
+			audienceScope: event.audienceScope
+		})
 		.from(event)
 		.where(and(eq(event.id, eventoId), eq(event.teamId, actor.teamId)))
 		.limit(1);
@@ -59,8 +70,18 @@ export const POST = async ({ request, params, locals }) => {
 		return json({ erro: 'Evento não encontrado.' }, { status: 404 });
 	}
 
-	if (!can(actor, 'event.view', { groupId: evento.groupId, personId: actor.personId })) {
+	const publico = await carregarPublico(banco, evento);
+	if (!(await podeVerEvento(banco, actor, evento, publico))) {
 		return json({ erro: 'Sem permissão para fazer check-in neste evento.' }, { status: 403 });
+	}
+
+	const meuGrupoId = await grupoAtualDaPessoa(banco, actor.personId);
+	const gerenciaEvento =
+		can(actor, 'event.manage') ||
+		can(actor, 'event.manage', { groupId: evento.groupId }) ||
+		groupsWhere(actor, 'event.manage').some((id) => publico.groupIds.includes(id));
+	if (!estaNoPublico(publico, actor.personId, meuGrupoId) && !gerenciaEvento) {
+		return json({ erro: 'Este evento é só para o público escolhido.' }, { status: 403 });
 	}
 
 	const [checkin] = await banco

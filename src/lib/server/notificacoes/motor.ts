@@ -3,6 +3,7 @@ import type { Database } from '$server/db';
 import {
 	escala,
 	event as eventTable,
+	eventAudience,
 	eventRegistration,
 	featureFlag,
 	groupMember,
@@ -455,6 +456,7 @@ export async function gerarLembretesAutomaticos(
 				startsAt: eventTable.startsAt,
 				location: eventTable.location,
 				groupId: eventTable.groupId,
+				audienceScope: eventTable.audienceScope,
 				rsvpEnabled: eventTable.rsvpEnabled
 			})
 			.from(eventTable)
@@ -469,6 +471,25 @@ export async function gerarLembretesAutomaticos(
 
 		if (encontros.length > 0) {
 			const encontroIds = encontros.map((e) => e.id);
+			const alvos = await banco
+				.select({
+					eventId: eventAudience.eventId,
+					groupId: eventAudience.groupId,
+					personId: eventAudience.personId
+				})
+				.from(eventAudience)
+				.where(inArray(eventAudience.eventId, encontroIds));
+			const alvosPorEvento = new Map<string, { grupos: Set<string>; pessoas: Set<string> }>();
+			for (const alvo of alvos) {
+				const atual = alvosPorEvento.get(alvo.eventId) ?? {
+					grupos: new Set<string>(),
+					pessoas: new Set<string>()
+				};
+				if (alvo.groupId) atual.grupos.add(alvo.groupId);
+				if (alvo.personId) atual.pessoas.add(alvo.personId);
+				alvosPorEvento.set(alvo.eventId, atual);
+			}
+
 			const respostas = await banco
 				.select({
 					eventId: eventRegistration.eventId,
@@ -487,14 +508,28 @@ export async function gerarLembretesAutomaticos(
 
 			for (const ev of encontros) {
 				const rsvpMapa = respostasPorEvento.get(ev.id) ?? new Map<string, string>();
-				const publicoBase = ev.groupId ? (membrosPorGrupo.get(ev.groupId) ?? []) : membrosAtivosIds;
+				const alvosDoEvento = alvosPorEvento.get(ev.id);
+				const publicoBase = new Set<string>();
+				if (ev.audienceScope === 'all') {
+					for (const personId of membrosAtivosIds) publicoBase.add(personId);
+				} else if (ev.audienceScope === 'groups') {
+					for (const grupoId of alvosDoEvento?.grupos ?? []) {
+						for (const personId of membrosPorGrupo.get(grupoId) ?? []) {
+							publicoBase.add(personId);
+						}
+					}
+				} else {
+					for (const personId of alvosDoEvento?.pessoas ?? []) {
+						if (todosSet.has(personId)) publicoBase.add(personId);
+					}
+				}
 				const dataHora = formatarDataHoraCurta(ev.startsAt);
 
 				// 1. Lembrete de encontro nas próximas 24h
 				if (ev.startsAt <= em24h) {
 					const destinatarios = new Set<string>(publicoBase);
 					for (const [pid, opcao] of rsvpMapa.entries()) {
-						if (todosSet.has(pid) && opcao !== 'nao_vou') {
+						if (publicoBase.has(pid) && opcao !== 'nao_vou') {
 							destinatarios.add(pid);
 						}
 					}

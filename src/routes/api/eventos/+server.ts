@@ -7,6 +7,14 @@ import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { opcoesRsvpSchema, validarPeriodo, validarReferencias } from '$server/eventos/regras';
+import {
+	PUBLICO_PADRAO,
+	filtroVisibilidadeEventos,
+	normalizarPublico,
+	publicoSchema,
+	salvarPublico,
+	validarPublico
+} from '$server/eventos/publico';
 import { FREQUENCIAS, MAX_DIAS_SERIE, dataLocal, estenderSerie } from '$server/eventos/recorrencia';
 
 const criarEventoSchema = z.object({
@@ -18,6 +26,8 @@ const criarEventoSchema = z.object({
 	location: z.string().trim().max(200).optional(),
 	responsiblePersonId: z.string().uuid().optional(),
 	groupId: z.string().uuid().optional(),
+	/** Público-alvo (RF-05.5). Sem o campo, o evento é para a equipe toda. */
+	audience: publicoSchema.optional(),
 	rsvpEnabled: z.boolean().default(true),
 	rsvpOptions: opcoesRsvpSchema.optional(),
 	/**
@@ -62,6 +72,10 @@ export const GET = async ({ request, url, locals }) => {
 	if (tipo && isUuid(tipo)) where.push(eq(event.eventTypeId, tipo));
 	if (grupoId && isUuid(grupoId)) where.push(eq(event.groupId, grupoId));
 
+	// Público-alvo (RF-05.5): quem não é do público não vê o evento na lista.
+	const visibilidade = await filtroVisibilidadeEventos(banco, actor);
+	if (visibilidade) where.push(visibilidade);
+
 	const eventos = await banco
 		.select({
 			id: event.id,
@@ -76,6 +90,7 @@ export const GET = async ({ request, url, locals }) => {
 			rsvpOptions: event.rsvpOptions,
 			eventTypeId: event.eventTypeId,
 			groupId: event.groupId,
+			audienceScope: event.audienceScope,
 			responsiblePersonId: event.responsiblePersonId,
 			seriesId: event.seriesId,
 			createdAt: event.createdAt
@@ -125,6 +140,7 @@ export const GET = async ({ request, url, locals }) => {
 			eventType: tiposMap.get(e.eventTypeId) ?? null,
 			groupId: e.groupId,
 			groupName: e.groupId ? (gruposMap.get(e.groupId) ?? null) : null,
+			audienceScope: e.audienceScope,
 			responsiblePersonId: e.responsiblePersonId,
 			seriesId: e.seriesId,
 			createdAt: e.createdAt
@@ -169,6 +185,14 @@ export const POST = async ({ request, locals }) => {
 
 	const inicio = new Date(startsAt);
 	const fim = endsAt ? new Date(endsAt) : null;
+	/**
+	 * Sem público explícito, evento com PG anfitrião vale para aquele PG —
+	 * é o comportamento anterior à RF-05.5 e evita abrir um encontro de PG
+	 * para a equipe inteira por acidente.
+	 */
+	const publico = normalizarPublico(
+		resultado.data.audience ?? (groupId ? { scope: 'groups', groupIds: [groupId] } : PUBLICO_PADRAO)
+	);
 	const erroRegra =
 		validarPeriodo(inicio, fim) ??
 		(await validarReferencias(banco, actor.teamId, {
@@ -176,7 +200,8 @@ export const POST = async ({ request, locals }) => {
 			exigirTipoAtivo: true,
 			groupId: groupId ?? null,
 			responsiblePersonId: resultado.data.responsiblePersonId ?? null
-		}));
+		})) ??
+		(await validarPublico(banco, actor.teamId, publico));
 	if (erroRegra) {
 		return json({ erro: erroRegra.erro }, { status: erroRegra.status });
 	}
@@ -208,23 +233,29 @@ export const POST = async ({ request, locals }) => {
 				.returning({ id: eventSeries.id })
 		: [];
 
-	const [novoEvento] = await banco
-		.insert(event)
-		.values({
-			teamId: actor.teamId,
-			eventTypeId,
-			title: resultado.data.title,
-			description: resultado.data.description || null,
-			startsAt: inicio,
-			endsAt: fim,
-			location: resultado.data.location || null,
-			responsiblePersonId: resultado.data.responsiblePersonId ?? actor.personId,
-			groupId: groupId ?? null,
-			rsvpEnabled: resultado.data.rsvpEnabled,
-			...(resultado.data.rsvpOptions ? { rsvpOptions: resultado.data.rsvpOptions } : {}),
-			...(serie ? { seriesId: serie.id, seriesIndex: 0 } : {})
-		})
-		.returning();
+	const novoEvento = await banco.transaction(async (tx) => {
+		const [criado] = await tx
+			.insert(event)
+			.values({
+				teamId: actor.teamId,
+				eventTypeId,
+				title: resultado.data.title,
+				description: resultado.data.description || null,
+				startsAt: inicio,
+				endsAt: fim,
+				location: resultado.data.location || null,
+				responsiblePersonId: resultado.data.responsiblePersonId ?? actor.personId,
+				groupId: groupId ?? null,
+				audienceScope: publico.scope,
+				rsvpEnabled: resultado.data.rsvpEnabled,
+				...(resultado.data.rsvpOptions ? { rsvpOptions: resultado.data.rsvpOptions } : {}),
+				...(serie ? { seriesId: serie.id, seriesIndex: 0 } : {})
+			})
+			.returning();
+
+		if (criado) await salvarPublico(tx, criado.id, publico);
+		return criado;
+	});
 
 	if (!novoEvento) {
 		return json({ erro: 'Não foi possível criar o evento.' }, { status: 500 });
@@ -244,6 +275,7 @@ export const POST = async ({ request, locals }) => {
 			startsAt: novoEvento.startsAt,
 			groupId: novoEvento.groupId,
 			eventTypeId: novoEvento.eventTypeId,
+			audienceScope: novoEvento.audienceScope,
 			...(serie && {
 				serie: { id: serie.id, frequencia: recorrencia!.frequencia, ate: recorrencia!.ate ?? null },
 				ocorrencias
@@ -263,6 +295,7 @@ export const POST = async ({ request, locals }) => {
 				status: novoEvento.status,
 				rsvpEnabled: novoEvento.rsvpEnabled,
 				rsvpOptions: novoEvento.rsvpOptions,
+				audienceScope: novoEvento.audienceScope,
 				seriesId: novoEvento.seriesId,
 				createdAt: novoEvento.createdAt
 			},

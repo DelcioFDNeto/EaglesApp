@@ -874,6 +874,25 @@
 					<p class="meta">Responsável: {evento.responsavelNome}</p>
 				{/if}
 
+				{#if evento.publico}
+					<p class="meta publico-evento">
+						<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+							<circle cx="6" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3" />
+							<path
+								d="M2 13c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6M11 6.2a2 2 0 0 1 3 1.8M11.5 9.6c1.6.2 2.8 1.3 2.8 3.2"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.3"
+								stroke-linecap="round"
+							/>
+						</svg>
+						Público: {evento.publico.titulo}
+					</p>
+					{#if evento.publico.detalhe}
+						<p class="meta detalhe-publico">{evento.publico.detalhe}</p>
+					{/if}
+				{/if}
+
 				{#if evento.serie}
 					<p class="meta">
 						<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
@@ -1672,6 +1691,12 @@
 		gap: var(--esp-2);
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-2);
+	}
+
+	.detalhe-publico {
+		font-size: var(--texto-xs);
+		color: var(--cor-texto-3);
+		margin-left: calc(15px + var(--esp-2));
 	}
 
 	.acoes-topo {

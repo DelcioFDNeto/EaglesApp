@@ -4,6 +4,7 @@ import { db } from '$server/db';
 import { event as eventTable, eventAttachment, fileAsset } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
+import { podeVerEvento } from '$server/eventos/publico';
 import { audit } from '$server/audit/log';
 import { lerEntradaUpload, validarArquivo } from '$server/arquivos/validacao';
 
@@ -26,7 +27,9 @@ export const GET = async ({ request, params, locals }) => {
 	const [evento] = await banco
 		.select({
 			id: eventTable.id,
-			groupId: eventTable.groupId
+			groupId: eventTable.groupId,
+			responsiblePersonId: eventTable.responsiblePersonId,
+			audienceScope: eventTable.audienceScope
 		})
 		.from(eventTable)
 		.where(and(eq(eventTable.id, eventoId), eq(eventTable.teamId, actor.teamId)))
@@ -36,7 +39,7 @@ export const GET = async ({ request, params, locals }) => {
 		return json({ erro: 'Evento não encontrado.' }, { status: 404 });
 	}
 
-	if (!can(actor, 'event.view', { groupId: evento.groupId, personId: actor.personId })) {
+	if (!(await podeVerEvento(banco, actor, evento))) {
 		return json({ erro: 'Sem permissão para ver os anexos deste evento.' }, { status: 403 });
 	}
 

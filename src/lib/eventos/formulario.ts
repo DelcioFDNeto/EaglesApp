@@ -10,6 +10,9 @@
 /** `confirma`: a resposta conta como "vou"? (ver `$shared/rsvp`). */
 export type OpcaoRsvp = { key: string; label: string; confirma?: boolean };
 
+/** Público-alvo do evento (RF-05.5). */
+export type EscopoPublico = 'all' | 'groups' | 'people';
+
 export type DadosFormulario = {
 	title: string;
 	eventTypeId: string;
@@ -24,9 +27,13 @@ export type DadosFormulario = {
 	description: string;
 	rsvpEnabled: boolean;
 	rsvpOptions: OpcaoRsvp[];
+	/** Público-alvo: toda a equipe, subgrupos escolhidos ou pessoas escolhidas. */
+	audienceScope: EscopoPublico;
+	audienceGroupIds: string[];
+	audiencePersonIds: string[];
 };
 
-export type ErrosFormulario = Partial<Record<keyof DadosFormulario, string>>;
+export type ErrosFormulario = Partial<Record<keyof DadosFormulario | 'audience', string>>;
 
 /** As mesmas opções que o banco põe quando o evento é criado sem nenhuma. */
 export const OPCOES_PADRAO: OpcaoRsvp[] = [
@@ -109,6 +116,13 @@ export function validar(
 		}
 	}
 
+	if (dados.audienceScope === 'groups' && dados.audienceGroupIds.length === 0) {
+		erros.audience = 'Escolha pelo menos um subgrupo para o público do evento.';
+	}
+	if (dados.audienceScope === 'people' && dados.audiencePersonIds.length === 0) {
+		erros.audience = 'Escolha pelo menos uma pessoa para o público do evento.';
+	}
+
 	return erros;
 }
 
@@ -129,6 +143,11 @@ export function paraApi(dados: DadosFormulario, modo: 'criar' | 'editar'): Recor
 		location: texto(dados.location),
 		description: texto(dados.description),
 		responsiblePersonId: dados.responsiblePersonId || vazio,
+		audience: {
+			scope: dados.audienceScope,
+			groupIds: dados.audienceScope === 'groups' ? dados.audienceGroupIds : [],
+			personIds: dados.audienceScope === 'people' ? dados.audiencePersonIds : []
+		},
 		rsvpEnabled: dados.rsvpEnabled,
 		// Sem confirmação e sem opções: não mexe nas opções guardadas (o servidor
 		// exige ao menos uma, e elas voltam a valer se a confirmação for religada).

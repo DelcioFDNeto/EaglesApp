@@ -690,7 +690,14 @@ export const event = pgTable(
 		endsAt: timestamp('ends_at', { withTimezone: true }),
 		location: text('location'),
 		responsiblePersonId: uuid('responsible_person_id').references(() => person.id),
+		/** Subgrupo anfitrião (ex.: PG que se reúne). Não é o público-alvo. */
 		groupId: uuid('group_id').references(() => group.id),
+		/**
+		 * Público-alvo (RF-05.5): `all` = equipe toda, `groups` = subgrupos
+		 * escolhidos, `people` = pessoas escolhidas. Os alvos ficam em
+		 * `event_audience`; `all` não tem linhas.
+		 */
+		audienceScope: text('audience_scope').notNull().default('all'),
 		status: text('status').notNull().default('scheduled'), // scheduled, ongoing, completed, cancelled
 		/**
 		 * Cancelar não apaga nada: as confirmações de presença ficam no
@@ -726,6 +733,33 @@ export const event = pgTable(
 		uniqueIndex('event_series_index_unique_idx')
 			.on(t.seriesId, t.seriesIndex)
 			.where(sql`${t.seriesId} is not null`)
+	]
+);
+
+/**
+ * Público-alvo de um evento (RF-05.5). Cada linha aponta para UM alvo:
+ * um subgrupo (`group_id`) ou uma pessoa (`person_id`), nunca os dois.
+ *
+ * `event.audience_scope = 'all'` não usa esta tabela. A restrição garante que
+ * não existam linhas órfãs quando o escopo é "todos".
+ */
+export const eventAudience = pgTable(
+	'event_audience',
+	{
+		id: pk(),
+		eventId: uuid('event_id')
+			.notNull()
+			.references(() => event.id, { onDelete: 'cascade' }),
+		groupId: uuid('group_id').references(() => group.id, { onDelete: 'cascade' }),
+		personId: uuid('person_id').references(() => person.id, { onDelete: 'cascade' }),
+		createdAt: createdAt()
+	},
+	(t) => [
+		index('event_audience_event_idx').on(t.eventId),
+		index('event_audience_group_idx').on(t.groupId),
+		index('event_audience_person_idx').on(t.personId),
+		uniqueIndex('event_audience_group_unique_idx').on(t.eventId, t.groupId),
+		uniqueIndex('event_audience_person_unique_idx').on(t.eventId, t.personId)
 	]
 );
 
@@ -955,7 +989,14 @@ export const eventRelations = relations(event, ({ one, many }) => ({
 	group: one(group, { fields: [event.groupId], references: [group.id] }),
 	registrations: many(eventRegistration),
 	presences: many(presence),
-	checkins: many(eventCheckin)
+	checkins: many(eventCheckin),
+	audience: many(eventAudience)
+}));
+
+export const eventAudienceRelations = relations(eventAudience, ({ one }) => ({
+	event: one(event, { fields: [eventAudience.eventId], references: [event.id] }),
+	group: one(group, { fields: [eventAudience.groupId], references: [group.id] }),
+	person: one(person, { fields: [eventAudience.personId], references: [person.id] })
 }));
 
 export const eventRegistrationRelations = relations(eventRegistration, ({ one }) => ({

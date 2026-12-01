@@ -25,6 +25,7 @@ import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import type { Database } from '$server/db';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { avisoDeLideranca } from '$server/lideranca/mandatos';
+import { filtroVisibilidadeEventos } from '$server/eventos/publico';
 import {
 	estagiosQueSaoMembro,
 	carregarDados,
@@ -65,6 +66,7 @@ export const GET = async ({ request, locals }) => {
 	}
 
 	const agora = new Date();
+	const visibilidade = await filtroVisibilidadeEventos(banco, actor);
 	const [proximoEvento] = await banco
 		.select({
 			id: event.id,
@@ -77,7 +79,12 @@ export const GET = async ({ request, locals }) => {
 		.from(event)
 		.leftJoin(eventType, eq(eventType.id, event.eventTypeId))
 		.where(
-			and(eq(event.teamId, actor.teamId), ne(event.status, 'cancelled'), gte(event.startsAt, agora))
+			and(
+				eq(event.teamId, actor.teamId),
+				ne(event.status, 'cancelled'),
+				gte(event.startsAt, agora),
+				visibilidade
+			)
 		)
 		.orderBy(asc(event.startsAt))
 		.limit(1);

@@ -65,6 +65,57 @@
 	let formEl: HTMLFormElement | undefined = $state();
 
 	const comResposta = $derived(new Set(chavesComResposta));
+	let buscaPublico = $state('');
+
+	const semAcento = (t: string) =>
+		t
+			.normalize('NFD')
+			.replace(/[\u0300-\u036f]/g, '')
+			.toLowerCase();
+
+	const pessoasPublico = $derived(
+		buscaPublico.trim()
+			? opcoes.pessoas.filter((p) => semAcento(p.nome).includes(semAcento(buscaPublico.trim())))
+			: opcoes.pessoas
+	);
+
+	function alternarAlvo(lista: string[], id: string): string[] {
+		return lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id];
+	}
+
+	function limparAlvos(escopo: 'all' | 'groups' | 'people') {
+		if (escopo === 'all') {
+			dados.audienceGroupIds = [];
+			dados.audiencePersonIds = [];
+		}
+		erros.audience = undefined;
+	}
+
+	let grupoAnterior = $state(dados.groupId);
+
+	/**
+	 * O PG anfitrião é o padrão do público ao criar um evento: um encontro de
+	 * PG não deve nascer aberto para a equipe inteira. Quem quiser ampliar
+	 * escolhe “Toda a equipe” logo abaixo.
+	 */
+	function aoMudarGrupo() {
+		if (modo === 'criar') {
+			if (dados.groupId && dados.audienceScope === 'all') {
+				dados.audienceScope = 'groups';
+				dados.audienceGroupIds = [dados.groupId];
+				erros.audience = undefined;
+			} else if (
+				!dados.groupId &&
+				dados.audienceScope === 'groups' &&
+				dados.audienceGroupIds.length === 1 &&
+				dados.audienceGroupIds[0] === grupoAnterior
+			) {
+				dados.audienceScope = 'all';
+				dados.audienceGroupIds = [];
+			}
+		}
+		grupoAnterior = dados.groupId;
+	}
 
 	function adicionarOpcao() {
 		const rotulo = novaOpcao.trim();
@@ -143,6 +194,7 @@
 		<select
 			id="grupo"
 			bind:value={dados.groupId}
+			onchange={aoMudarGrupo}
 			aria-required={!opcoes.podeSemGrupo || undefined}
 			aria-invalid={erros.groupId ? 'true' : undefined}
 			aria-describedby={erros.groupId ? 'grupo-erro' : 'grupo-ajuda'}
@@ -160,7 +212,8 @@
 			<p id="grupo-erro" class="erro" role="alert">{erros.groupId}</p>
 		{:else}
 			<p id="grupo-ajuda" class="ajuda">
-				Opcional. Deixe em “Equipe toda” para PGs e encontros abertos a todos os Eagles.
+				Onde o evento acontece. Não é o público-alvo: quem pode ver e responder fica em
+				“Público-alvo”.
 			</p>
 		{/if}
 	</div>
@@ -212,6 +265,108 @@
 			placeholder="O que vai acontecer, o que levar, recados…"
 		></textarea>
 	</div>
+
+	<fieldset class="publico" aria-describedby="publico-ajuda">
+		<legend>Público-alvo</legend>
+		<p id="publico-ajuda" class="ajuda">
+			Quem pode ver o evento e confirmar presença. Quem fica de fora não recebe lembretes.
+		</p>
+
+		<div class="opcoes-escopo">
+			<label class="alternar">
+				<input
+					type="radio"
+					name="publico"
+					value="all"
+					bind:group={dados.audienceScope}
+					onchange={() => limparAlvos('all')}
+				/>
+				<span>Toda a equipe</span>
+			</label>
+			<label class="alternar">
+				<input
+					type="radio"
+					name="publico"
+					value="groups"
+					bind:group={dados.audienceScope}
+					onchange={() => limparAlvos('groups')}
+				/>
+				<span>Subgrupos específicos</span>
+			</label>
+			<label class="alternar">
+				<input
+					type="radio"
+					name="publico"
+					value="people"
+					bind:group={dados.audienceScope}
+					onchange={() => limparAlvos('people')}
+				/>
+				<span>Pessoas específicas</span>
+			</label>
+		</div>
+
+		{#if dados.audienceScope === 'groups'}
+			{#if opcoes.grupos.length === 0}
+				<p class="ajuda">Não há subgrupos disponíveis para você escolher.</p>
+			{:else}
+				<ul class="lista-publico">
+					{#each opcoes.grupos as g (g.id)}
+						<li>
+							<label class="alvo">
+								<input
+									type="checkbox"
+									checked={dados.audienceGroupIds.includes(g.id)}
+									onchange={() =>
+										(dados.audienceGroupIds = alternarAlvo(dados.audienceGroupIds, g.id))}
+								/>
+								<span>{g.name}</span>
+							</label>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		{:else if dados.audienceScope === 'people'}
+			<div class="busca-publico">
+				<label for="busca-publico">Buscar pessoa</label>
+				<input
+					id="busca-publico"
+					type="search"
+					bind:value={buscaPublico}
+					placeholder="Digite parte do nome"
+					autocomplete="off"
+				/>
+			</div>
+			{#if pessoasPublico.length === 0}
+				<p class="ajuda">Ninguém encontrado com esse nome.</p>
+			{:else}
+				<ul class="lista-publico lista-rolavel">
+					{#each pessoasPublico as p (p.id)}
+						<li>
+							<label class="alvo">
+								<input
+									type="checkbox"
+									checked={dados.audiencePersonIds.includes(p.id)}
+									onchange={() =>
+										(dados.audiencePersonIds = alternarAlvo(dados.audiencePersonIds, p.id))}
+								/>
+								<span>{p.nome}</span>
+							</label>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if dados.audiencePersonIds.length > 0}
+				<p class="ajuda" aria-live="polite">
+					{dados.audiencePersonIds.length}
+					{dados.audiencePersonIds.length === 1 ? 'pessoa escolhida' : 'pessoas escolhidas'}.
+				</p>
+			{/if}
+		{/if}
+
+		{#if erros.audience}
+			<p id="publico-erro" class="erro" role="alert">{erros.audience}</p>
+		{/if}
+	</fieldset>
 
 	<fieldset class="rsvp">
 		<legend>Confirmação de presença</legend>
@@ -436,6 +591,78 @@
 		border-radius: var(--raio-lg);
 		background: var(--cor-superficie);
 		min-width: 0;
+	}
+
+	.publico {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+		padding: var(--esp-4);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-lg);
+		background: var(--cor-superficie);
+		min-width: 0;
+	}
+
+	.opcoes-escopo {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
+	}
+
+	.lista-publico {
+		list-style: none;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
+	}
+
+	.lista-rolavel {
+		max-height: 240px;
+		overflow-y: auto;
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio);
+		padding: var(--esp-2);
+	}
+
+	.alvo {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-2);
+		min-height: var(--toque-min);
+		font-size: var(--texto-sm);
+		cursor: pointer;
+	}
+
+	.alvo input {
+		width: 20px;
+		height: 20px;
+		accent-color: var(--cor-marca);
+		flex: none;
+	}
+
+	.busca-publico {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
+	}
+
+	.busca-publico label {
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-texto-2);
+	}
+
+	.busca-publico input {
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-3);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		border: 1px solid var(--cor-linha-forte);
+		border-radius: var(--raio);
+		font-size: 16px;
+		font-family: inherit;
 	}
 
 	legend {

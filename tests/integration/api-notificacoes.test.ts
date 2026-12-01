@@ -10,6 +10,7 @@ import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
 	event as eventTable,
+	eventAudience,
 	eventRegistration,
 	eventType,
 	featureFlag,
@@ -299,12 +300,18 @@ describe('§19 — Notificações in-app, lembretes automáticos, gatilhos e Web
 				teamId: ctx.teamId,
 				eventTypeId: tipoEventoId,
 				groupId: grupoAId,
+				audienceScope: 'groups',
 				title: 'Encontro PG Águia',
 				location: 'Auditório',
 				startsAt: new Date(agoraDia.getTime() + 18 * 3_600_000),
 				rsvpEnabled: true
 			})
 			.returning({ id: eventTable.id });
+
+		await ctx.db.insert(eventAudience).values({
+			eventId: eventoProximo!.id,
+			groupId: grupoAId
+		});
 
 		const resEscala = await escalasRoute.POST({
 			request: req('POST', '/api/escalas', tokenConselheiro, {

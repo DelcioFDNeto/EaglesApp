@@ -10,6 +10,7 @@ import {
 } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
+import { podeVerEvento } from '$server/eventos/publico';
 import { audit } from '$server/audit/log';
 import { cabecalhoContentDisposition } from '$server/arquivos/validacao';
 
@@ -56,10 +57,18 @@ export const GET = async ({ request, params, locals }) => {
 			can(actor, 'person.view', { personId: actor.personId }) ||
 			groupsWhere(actor, 'person.view').length > 0;
 	} else if (row.scope === 'evento_anexo') {
-		autorizado =
-			can(actor, 'event.view') ||
-			can(actor, 'event.view', { personId: actor.personId }) ||
-			groupsWhere(actor, 'event.view').length > 0;
+		const [dono] = await banco
+			.select({
+				id: eventTable.id,
+				groupId: eventTable.groupId,
+				responsiblePersonId: eventTable.responsiblePersonId,
+				audienceScope: eventTable.audienceScope
+			})
+			.from(eventAttachment)
+			.innerJoin(eventTable, eq(eventTable.id, eventAttachment.eventId))
+			.where(eq(eventAttachment.fileAssetId, row.id))
+			.limit(1);
+		autorizado = dono ? await podeVerEvento(banco, actor, dono) : false;
 	} else if (row.scope === 'comprovante') {
 		autorizado =
 			can(actor, 'finance.view_all') ||

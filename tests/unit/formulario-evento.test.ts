@@ -20,6 +20,9 @@ const base = (extra: Partial<DadosFormulario> = {}): DadosFormulario => ({
 	description: '',
 	rsvpEnabled: true,
 	rsvpOptions: [...OPCOES_PADRAO],
+	audienceScope: 'groups',
+	audienceGroupIds: ['pg-a'],
+	audiencePersonIds: [],
 	...extra
 });
 
@@ -90,5 +93,22 @@ describe('formulário de evento', () => {
 		expect(editar.groupId).toBeNull();
 		expect(editar.endsAt).toBeNull();
 		expect(editar.startsAt).toBe(deInputLocal('2026-12-03T19:30'));
+	});
+
+	it('público-alvo exige ao menos um alvo e envia só o escopo escolhido', () => {
+		const ctx = { podeSemGrupo: true };
+		expect(validar(base({ audienceGroupIds: [] }), ctx).audience).toBe(
+			'Escolha pelo menos um subgrupo para o público do evento.'
+		);
+		expect(validar(base({ audienceScope: 'people' }), ctx).audience).toBe(
+			'Escolha pelo menos uma pessoa para o público do evento.'
+		);
+		expect(validar(base({ audienceScope: 'all' }), ctx).audience).toBeUndefined();
+
+		const paraPessoas = paraApi(
+			base({ audienceScope: 'people', audiencePersonIds: ['p-1'], audienceGroupIds: ['pg-a'] }),
+			'criar'
+		);
+		expect(paraPessoas.audience).toEqual({ scope: 'people', groupIds: [], personIds: ['p-1'] });
 	});
 });

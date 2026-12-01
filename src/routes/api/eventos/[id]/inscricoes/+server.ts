@@ -4,7 +4,13 @@ import { z } from 'zod';
 import { db } from '$server/db';
 import { event, eventRegistration, rsvpHistory } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
-import { can } from '$server/policy/policy';
+import { can, groupsWhere } from '$server/policy/policy';
+import {
+	carregarPublico,
+	estaNoPublico,
+	grupoAtualDaPessoa,
+	podeVerEvento
+} from '$server/eventos/publico';
 
 const fazerInscricaoSchema = z.object({
 	option: z.string().trim().min(1).max(50),
@@ -47,6 +53,8 @@ export const POST = async ({ request, params, locals }) => {
 		.select({
 			id: event.id,
 			groupId: event.groupId,
+			responsiblePersonId: event.responsiblePersonId,
+			audienceScope: event.audienceScope,
 			rsvpEnabled: event.rsvpEnabled,
 			rsvpOptions: event.rsvpOptions,
 			status: event.status
@@ -59,8 +67,18 @@ export const POST = async ({ request, params, locals }) => {
 		return json({ erro: 'Evento não encontrado.' }, { status: 404 });
 	}
 
-	if (!can(actor, 'event.view', { groupId: evento.groupId, personId: actor.personId })) {
+	const publico = await carregarPublico(banco, evento);
+	if (!(await podeVerEvento(banco, actor, evento, publico))) {
 		return json({ erro: 'Sem permissão para confirmar presença neste evento.' }, { status: 403 });
+	}
+
+	const meuGrupoId = await grupoAtualDaPessoa(banco, actor.personId);
+	const gerenciaEvento =
+		can(actor, 'event.manage') ||
+		can(actor, 'event.manage', { groupId: evento.groupId }) ||
+		groupsWhere(actor, 'event.manage').some((id) => publico.groupIds.includes(id));
+	if (!estaNoPublico(publico, actor.personId, meuGrupoId) && !gerenciaEvento) {
+		return json({ erro: 'Este evento é só para o público escolhido.' }, { status: 403 });
 	}
 
 	if (!evento.rsvpEnabled || evento.status === 'cancelled') {

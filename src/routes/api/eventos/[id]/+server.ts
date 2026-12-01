@@ -24,6 +24,17 @@ import {
 	validarTrocaDeOpcoes
 } from '$server/eventos/regras';
 import {
+	PUBLICO_PADRAO,
+	carregarPublico,
+	normalizarPublico,
+	podeVerEvento,
+	publicoSchema,
+	resumoPublico,
+	salvarPublico,
+	validarPublico,
+	type PublicoSalvo
+} from '$server/eventos/publico';
+import {
 	ROTULO_FREQUENCIA,
 	contarProximas,
 	ocorrenciasDesde,
@@ -63,6 +74,7 @@ export const GET = async ({ request, params, locals }) => {
 			rsvpOptions: event.rsvpOptions,
 			eventTypeId: event.eventTypeId,
 			groupId: event.groupId,
+			audienceScope: event.audienceScope,
 			responsiblePersonId: event.responsiblePersonId,
 			seriesId: event.seriesId,
 			seriesIndex: event.seriesIndex,
@@ -76,7 +88,8 @@ export const GET = async ({ request, params, locals }) => {
 		return json({ erro: 'Evento não encontrado.' }, { status: 404 });
 	}
 
-	if (!can(actor, 'event.view', { groupId: evento.groupId, personId: actor.personId })) {
+	const publico = await carregarPublico(banco, evento);
+	if (!(await podeVerEvento(banco, actor, evento, publico))) {
 		return json({ erro: 'Sem permissão para ver este evento.' }, { status: 403 });
 	}
 
@@ -123,6 +136,8 @@ export const GET = async ({ request, params, locals }) => {
 			: null;
 
 	const podeVerSensivel = can(actor, 'person.view_sensitive', { groupId: evento.groupId });
+	const podeGerenciar = can(actor, 'event.manage', { groupId: evento.groupId });
+	const resumoDoPublico = resumoPublico(publico, podeGerenciar);
 
 	const idsComNome = [evento.responsiblePersonId, evento.cancelledByPersonId].filter(
 		(id): id is string => id !== null
@@ -204,6 +219,14 @@ export const GET = async ({ request, params, locals }) => {
 			eventType: tipo ?? null,
 			groupId: evento.groupId,
 			grupoNome: grupoRow?.name ?? null,
+			audienceScope: evento.audienceScope,
+			publico: {
+				escopo: publico.scope,
+				titulo: resumoDoPublico.titulo,
+				detalhe: resumoDoPublico.detalhe,
+				grupos: publico.grupos,
+				pessoas: podeGerenciar ? publico.pessoas : []
+			},
 			responsiblePersonId: evento.responsiblePersonId,
 			responsavelNome: nomeDe(evento.responsiblePersonId),
 			serie,
@@ -221,7 +244,7 @@ export const GET = async ({ request, params, locals }) => {
 		checkinQrAtivo,
 		meuCheckin,
 		permissoesEvento: {
-			podeGerenciarEvento: can(actor, 'event.manage', { groupId: evento.groupId }),
+			podeGerenciarEvento: podeGerenciar,
 			podeRegistrarPresenca: can(actor, 'attendance.record', { groupId: evento.groupId }),
 			podeVerRelatorio: can(actor, 'attendance.report', { groupId: evento.groupId }),
 			podeGerenciarEscala: can(actor, 'responsibility.manage', { groupId: evento.groupId })
@@ -253,6 +276,7 @@ const editarEventoSchema = z
 		location: z.string().trim().max(200).nullable(),
 		responsiblePersonId: z.string().uuid().nullable(),
 		groupId: z.string().uuid().nullable(),
+		audience: publicoSchema.optional(),
 		status: z.enum(STATUS_EVENTO),
 		motivoCancelamento: z.string().trim().max(500).nullable(),
 		rsvpEnabled: z.boolean(),
@@ -276,6 +300,7 @@ const CAMPOS_AUDITADOS = [
 	'location',
 	'responsiblePersonId',
 	'groupId',
+	'audienceScope',
 	'status',
 	'cancelReason',
 	'rsvpEnabled',
@@ -352,6 +377,15 @@ export const PATCH = async ({ request, params, locals }) => {
 		dados.responsiblePersonId !== undefined &&
 		dados.responsiblePersonId !== atual.responsiblePersonId;
 
+	const publicoAtual = dados.audience ? await carregarPublico(banco, atual) : null;
+	const publicoNovo = dados.audience ? normalizarPublico(dados.audience) : null;
+	const mudaPublico =
+		publicoNovo !== null &&
+		publicoAtual !== null &&
+		(publicoNovo.scope !== publicoAtual.scope ||
+			[...publicoNovo.groupIds].sort().join(',') !== [...publicoAtual.groupIds].sort().join(',') ||
+			[...publicoNovo.personIds].sort().join(',') !== [...publicoAtual.personIds].sort().join(','));
+
 	const erroRegra =
 		validarPeriodo(inicio, fim) ??
 		(await validarReferencias(banco, actor.teamId, {
@@ -360,6 +394,7 @@ export const PATCH = async ({ request, params, locals }) => {
 			groupId: mudaGrupo ? dados.groupId : undefined,
 			responsiblePersonId: mudaResponsavel ? dados.responsiblePersonId : undefined
 		})) ??
+		(publicoNovo ? await validarPublico(banco, actor.teamId, publicoNovo) : null) ??
 		(dados.rsvpOptions
 			? await validarTrocaDeOpcoes(banco, atual.id, lerOpcoes(atual.rsvpOptions), dados.rsvpOptions)
 			: null);
@@ -383,6 +418,7 @@ export const PATCH = async ({ request, params, locals }) => {
 	if (dados.responsiblePersonId !== undefined)
 		mudancas.responsiblePersonId = dados.responsiblePersonId;
 	if (dados.groupId !== undefined) mudancas.groupId = dados.groupId;
+	if (publicoNovo) mudancas.audienceScope = publicoNovo.scope;
 	if (dados.rsvpEnabled !== undefined) mudancas.rsvpEnabled = dados.rsvpEnabled;
 	if (dados.rsvpOptions !== undefined) mudancas.rsvpOptions = dados.rsvpOptions;
 	if (cancelando) {
@@ -406,6 +442,19 @@ export const PATCH = async ({ request, params, locals }) => {
 			antes[campo] = atual[campo];
 			depois[campo] = valorNovo;
 		}
+	}
+
+	if (mudaPublico && publicoAtual && publicoNovo) {
+		antes.publico = {
+			escopo: publicoAtual.scope,
+			grupos: publicoAtual.groupIds,
+			pessoas: publicoAtual.personIds
+		};
+		depois.publico = {
+			escopo: publicoNovo.scope,
+			grupos: publicoNovo.groupIds,
+			pessoas: publicoNovo.personIds
+		};
 	}
 
 	if (Object.keys(depois).length === 0) {
@@ -452,6 +501,7 @@ export const PATCH = async ({ request, params, locals }) => {
 			'location',
 			'responsiblePersonId',
 			'groupId',
+			'audienceScope',
 			'rsvpEnabled',
 			'rsvpOptions'
 		] as const) {
@@ -485,6 +535,9 @@ export const PATCH = async ({ request, params, locals }) => {
 			.set({ ...mudancas, updatedAt: agoraEdicao })
 			.where(eq(event.id, atual.id))
 			.returning();
+
+		if (publicoNovo && mudaPublico) await salvarPublico(tx, atual.id, publicoNovo);
+
 		for (const o of seguintes) {
 			const m = mudancasPara(o);
 			if (Object.keys(m).length === 0) continue;
@@ -492,6 +545,7 @@ export const PATCH = async ({ request, params, locals }) => {
 				.update(event)
 				.set({ ...m, updatedAt: agoraEdicao })
 				.where(eq(event.id, o.id));
+			if (publicoNovo && mudaPublico) await salvarPublico(tx, o.id, publicoNovo);
 		}
 		// Cancelar "desta em diante" encerra a série: nada novo nasce depois.
 		if (emSerie && (cancelando || reativando)) {
