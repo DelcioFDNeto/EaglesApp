@@ -29,6 +29,7 @@ export async function criarPessoa(
 		teamId: string;
 		porPersonId: string;
 		nome: string;
+		apelido: string | null | undefined;
 		nascimento?: string | null;
 		email: string | null;
 		telefone: string | null;
@@ -60,6 +61,7 @@ export async function criarPessoa(
 		birthDate: args.nascimento ?? null,
 		groupId: args.grupoId,
 		status: args.estagio,
+		apelido: args.apelido ?? null,
 		...(args.papelBase === 'membro' && { joinedAt: new Date() })
 	});
 

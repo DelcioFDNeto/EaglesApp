@@ -332,6 +332,14 @@
 								maxlength="120"
 							/>
 							<Campo
+								id="apelido"
+								rotulo="Como gosta de ser chamado"
+								bind:valor={ficha.apelido}
+								erro={erros.apelido}
+								ajuda="Apelido ou nome abreviado. Opcional — se deixar em branco, usa seu primeiro nome."
+								maxlength="80"
+							/>
+							<Campo
 								id="nascimento"
 								tipo="date"
 								rotulo="Data de nascimento"
@@ -557,6 +565,12 @@
 									<dt>Nome</dt>
 									<dd>{ficha.nome}</dd>
 								</div>
+								{#if ficha.apelido.trim()}
+									<div>
+										<dt>Como gosta de ser chamado</dt>
+										<dd>{ficha.apelido}</dd>
+									</div>
+								{/if}
 								<div>
 									<dt>Nascimento</dt>
 									<dd>{ficha.nascimento.split('-').reverse().join('/')} ({idade} anos)</dd>

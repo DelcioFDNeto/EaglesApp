@@ -21,6 +21,7 @@ export type Autoavaliacao = {
 
 export type Ficha = {
 	nome: string;
+	apelido: string;
 	nascimento: string;
 	email: string;
 	telefone: string;
@@ -46,6 +47,7 @@ export type Ficha = {
 
 export const FICHA_VAZIA: Ficha = {
 	nome: '',
+	apelido: '',
 	nascimento: '',
 	email: '',
 	telefone: '',
@@ -132,6 +134,9 @@ export function validarEtapa(etapa: Etapa, ficha: Ficha, hoje: Date = new Date()
 		if (ficha.nome.trim().split(/\s+/).filter(Boolean).length < 2) {
 			e.nome = 'Escreva seu nome e sobrenome.';
 		}
+		if (ficha.apelido.trim().length > 80) {
+			e.apelido = 'Use no máximo 80 caracteres.';
+		}
 		if (!dataDeNascimentoValida(ficha.nascimento, hoje)) {
 			e.nascimento = 'Informe sua data de nascimento.';
 		} else if (idadeEm(ficha.nascimento, hoje) < IDADE_MINIMA) {
@@ -183,6 +188,7 @@ export function etapaDoCampo(campo: string | null | undefined): Etapa | null {
 	if (!campo) return null;
 	const mapa: Record<string, Etapa> = {
 		nome: 'voce',
+		apelido: 'voce',
 		nascimento: 'voce',
 		telefone: 'contato',
 		email: 'contato',
@@ -198,6 +204,7 @@ export function paraEnvio(ficha: Ficha, hoje: Date = new Date()) {
 	if (ehMenor(ficha, hoje)) {
 		return {
 			nome: ficha.nome.trim(),
+			apelido: ficha.apelido.trim() || null,
 			nascimento: ficha.nascimento,
 			responsavel: { nome: ficha.responsavelNome.trim(), telefone: ficha.responsavelTelefone }
 		};
@@ -207,6 +214,7 @@ export function paraEnvio(ficha: Ficha, hoje: Date = new Date()) {
 	const peso = ficha.pesoKg ? numero(ficha.pesoKg) : null;
 	return {
 		nome: ficha.nome.trim(),
+		apelido: ficha.apelido.trim() || null,
 		nascimento: ficha.nascimento,
 		email: ficha.email.trim() || null,
 		telefone: ficha.telefone,

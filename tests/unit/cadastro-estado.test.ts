@@ -71,7 +71,7 @@ describe('cadastro em etapas (tela)', () => {
 			}),
 			HOJE
 		);
-		expect(Object.keys(corpo).sort()).toEqual(['nascimento', 'nome', 'responsavel']);
+		expect(Object.keys(corpo).sort()).toEqual(['apelido', 'nascimento', 'nome', 'responsavel']);
 	});
 
 	it('o corpo do adulto converte números e só manda a autoavaliação se houver', () => {

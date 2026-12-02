@@ -42,6 +42,7 @@ const atualizarPerfilSchema = z.object({
 	relacionamento: z.string().trim().max(80).optional().nullable(),
 	irmaos: z.string().trim().max(250).optional().nullable(),
 	vinculosFamiliares: z.string().trim().max(500).optional().nullable(),
+	apelido: z.string().trim().max(80).optional().nullable(),
 	// O estágio na jornada não muda aqui: é de líder/conselheiro, com histórico
 	// (POST /api/pessoas/[id]/estagio). Aceito e ignorado, por compatibilidade.
 	status: z.string().optional(),
@@ -133,6 +134,7 @@ export const GET = async ({ request, locals }) => {
 					status: perfil.status,
 					dataEntrada: perfil.joinedAt,
 					frequencia: perfil.frequency,
+					apelido: perfil.apelido,
 					observacoes: perfil.notes
 				}
 			: null,
@@ -234,6 +236,7 @@ export const PUT = async ({ request, locals }) => {
 		siblings: valor(dados.irmaos, perfilExistente?.siblings),
 		familyTies: valor(dados.vinculosFamiliares, perfilExistente?.familyTies),
 		notes: valor(dados.observacoes, perfilExistente?.notes),
+		apelido: valor(dados.apelido, perfilExistente?.apelido),
 		updatedAt: new Date()
 	};
 

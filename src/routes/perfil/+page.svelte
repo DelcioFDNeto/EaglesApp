@@ -50,6 +50,7 @@
 	let formIrmaos = $state('');
 	let formVinculosFamiliares = $state('');
 	let formObservacoes = $state('');
+	let formApelido = $state('');
 	let formAltura = $state('');
 	let formPeso = $state('');
 	let formLateralidade = $state<Lateralidade | ''>('');
@@ -189,6 +190,7 @@
 			formIrmaos = dados.perfil?.irmaos ?? '';
 			formVinculosFamiliares = dados.perfil?.vinculosFamiliares ?? '';
 			formObservacoes = dados.perfil?.observacoes ?? '';
+			formApelido = dados.perfil?.apelido ?? '';
 			formAltura = dados.atributos?.alturaCm != null ? String(dados.atributos.alturaCm) : '';
 			formPeso =
 				dados.atributos?.pesoKg != null
@@ -244,6 +246,7 @@
 			irmaos: formIrmaos.trim() || null,
 			vinculosFamiliares: formVinculosFamiliares.trim() || null,
 			observacoes: formObservacoes.trim() || null,
+			apelido: formApelido.trim() || null,
 			alturaCm,
 			pesoKg,
 			lateralidade: formLateralidade || null,
@@ -335,6 +338,12 @@
 					}}
 				>
 					<Campo id="nome" rotulo="Nome completo" bind:valor={formNome} obrigatorio />
+					<Campo
+						id="apelido"
+						rotulo="Como gosta de ser chamado"
+						ajuda="Apelido ou nome abreviado. Se deixar em branco, usa seu primeiro nome."
+						bind:valor={formApelido}
+					/>
 					<Campo id="telefone" rotulo="Telefone" tipo="tel" bind:valor={formTelefone} />
 					<Campo id="whatsapp" rotulo="WhatsApp" tipo="tel" bind:valor={formWhatsapp} />
 					<Campo id="email" rotulo="E-mail" tipo="email" bind:valor={formEmail} />
@@ -492,6 +501,9 @@
 
 						<div class="identidade">
 							<h2>{perfil.nome}</h2>
+							{#if perfil.perfil?.apelido}
+								<p class="apelido-exibicao">{perfil.perfil.apelido}</p>
+							{/if}
 							<span class={`chip chip-${perfil.perfil?.status ?? 'visitante'}`}>
 								{rotuloStatus(perfil.perfil?.status)}
 							</span>
@@ -526,6 +538,12 @@
 											'pt-BR'
 										)}
 									</dd>
+								</div>
+							{/if}
+							{#if perfil.perfil?.apelido}
+								<div>
+									<dt>Como gosta de ser chamado</dt>
+									<dd>{perfil.perfil.apelido}</dd>
 								</div>
 							{/if}
 							{#if perfil.perfil?.relacionamento}
@@ -759,6 +777,13 @@
 	.identidade h2 {
 		font-size: var(--texto-xl);
 		margin: 0;
+	}
+
+	.apelido-exibicao {
+		font-size: var(--texto-sm);
+		color: var(--cor-texto-2);
+		margin: var(--esp-1) 0 0;
+		font-style: italic;
 	}
 
 	.chip {

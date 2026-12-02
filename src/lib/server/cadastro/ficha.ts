@@ -48,6 +48,7 @@ const nota = z.number().int().min(NOTA_MIN).max(NOTA_MAX).nullable().optional();
 
 export const fichaSchema = z.object({
 	nome: z.string().trim().min(3, 'Escreva seu nome completo.').max(120, 'Nome longo demais.'),
+	apelido: texto(80),
 	nascimento: z.string().trim().min(1, 'Informe sua data de nascimento.'),
 	email: z
 		.union([z.string().trim().toLowerCase().email('Informe um e-mail válido.'), z.literal('')])
@@ -104,6 +105,7 @@ export type RespostasFicha = {
 	bairro: string | null;
 	cidade: string | null;
 	uf: string | null;
+	apelido: string | null;
 	comoConheceu: string | null;
 	convidadoPor: string | null;
 	dias: string[];
@@ -129,6 +131,7 @@ export type RespostasFicha = {
 
 export type FichaNormalizada = {
 	nome: string;
+	apelido: string | null;
 	nascimento: string;
 	menor: boolean;
 	email: string | null;
@@ -169,6 +172,7 @@ export function normalizarFicha(
 		// Ficha mínima: o resto da entrada é descartado aqui, antes de ser guardado.
 		return {
 			nome: entrada.nome,
+			apelido: entrada.apelido ?? null,
 			nascimento: entrada.nascimento,
 			menor: true,
 			email: null,
@@ -179,6 +183,7 @@ export function normalizarFicha(
 				bairro: null,
 				cidade: null,
 				uf: null,
+				apelido: null,
 				comoConheceu: null,
 				convidadoPor: null,
 				dias: [],
@@ -210,6 +215,7 @@ export function normalizarFicha(
 
 	return {
 		nome: entrada.nome,
+		apelido: entrada.apelido ?? null,
 		nascimento: entrada.nascimento,
 		menor: false,
 		email: entrada.email ?? null,
@@ -220,6 +226,7 @@ export function normalizarFicha(
 			bairro: null,
 			cidade: null,
 			uf: null,
+			apelido: entrada.apelido ?? null,
 			comoConheceu: entrada.comoConheceu ?? null,
 			convidadoPor: entrada.convidadoPor ?? null,
 			dias: unicos(entrada.dias),

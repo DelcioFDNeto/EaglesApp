@@ -471,6 +471,8 @@ export const personProfile = pgTable(
 		// Identidade
 		birthDate: date('birth_date'),
 		photoUrl: text('photo_url'),
+		/** Como a pessoa gosta de ser chamada no app (apelido, nome abreviado...). Opcional. */
+		apelido: text('apelido'),
 
 		// Relacionamento e família
 		relationshipStatus: text('relationship_status'), // solteiro, namorado, casado, etc.

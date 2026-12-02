@@ -154,6 +154,7 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 			teamId: actor.teamId,
 			porPersonId: actor.personId,
 			nome: r.nome,
+			apelido: respostas.apelido ?? null,
 			nascimento: r.nascimento,
 			email: r.email,
 			telefone: r.telefone,

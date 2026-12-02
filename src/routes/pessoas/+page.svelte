@@ -89,6 +89,7 @@
 
 	// Cadastro
 	let nome = $state('');
+	let apelido = $state('');
 	let telefone = $state('');
 	let email = $state('');
 	let grupoId = $state('');
@@ -217,6 +218,7 @@
 		try {
 			const res = await api.post('/api/pessoas', {
 				nome: nome.trim(),
+				apelido: apelido.trim() || undefined,
 				telefone: telefone.trim() || undefined,
 				email: email.trim() || undefined,
 				grupoId: grupoId || undefined,
@@ -234,7 +236,7 @@
 			const tinhaContato = Boolean(telefone.trim() || email.trim());
 			sucessoCadastro = `${criada.nome} foi cadastrado(a).`;
 			toasts.sucesso(sucessoCadastro);
-			nome = telefone = email = '';
+			nome = apelido = telefone = email = '';
 			await carregar();
 
 			if (convidarEmSeguida && tinhaContato) await convidar(criada);
@@ -448,6 +450,13 @@
 							erro={errosCadastro.nome}
 							autocomplete="off"
 							obrigatorio
+						/>
+						<Campo
+							id="apelido"
+							rotulo="Como gosta de ser chamado"
+							bind:valor={apelido}
+							ajuda="Apelido ou nome abreviado. Opcional — se deixar em branco, usa o primeiro nome."
+							maxlength="80"
 						/>
 						<Campo
 							id="telefone"

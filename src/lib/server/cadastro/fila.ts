@@ -87,6 +87,7 @@ function camposDoPerfil(r: RespostasFicha) {
 		bairro: r.bairro,
 		cidade: r.cidade,
 		uf: r.uf,
+		apelido: r.apelido,
 		comoConheceu: r.comoConheceu,
 		convidadoPor: r.convidadoPor,
 		diasDisponiveis: r.dias.length ? r.dias : null,

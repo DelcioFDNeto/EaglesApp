@@ -175,6 +175,7 @@ export const GET = async ({ request, params, locals }) => {
 						relacionamento: perfil?.relationshipStatus ?? null,
 						irmaos: perfil?.siblings ?? null,
 						vinculosFamiliares: perfil?.familyTies ?? null,
+						apelido: perfil?.apelido ?? null,
 						observacoes: perfil?.notes ?? null
 					}
 				: null,
@@ -275,7 +276,8 @@ const editarSchema = z
 		relacionamento: textoOpcional(80),
 		irmaos: textoOpcional(250),
 		vinculosFamiliares: textoOpcional(500),
-		observacoes: textoOpcional(1000)
+		observacoes: textoOpcional(1000),
+		apelido: textoOpcional(80)
 	})
 	.partial()
 	.strict();
@@ -288,7 +290,8 @@ const COLUNA = {
 	relacionamento: 'relationshipStatus',
 	irmaos: 'siblings',
 	vinculosFamiliares: 'familyTies',
-	observacoes: 'notes'
+	observacoes: 'notes',
+	apelido: 'apelido'
 } as const;
 
 export const PATCH = async ({ request, params, locals, getClientAddress }) => {
@@ -331,7 +334,8 @@ export const PATCH = async ({ request, params, locals, getClientAddress }) => {
 		relacionamento: perfil?.relationshipStatus ?? null,
 		irmaos: perfil?.siblings ?? null,
 		vinculosFamiliares: perfil?.familyTies ?? null,
-		observacoes: perfil?.notes ?? null
+		observacoes: perfil?.notes ?? null,
+		apelido: perfil?.apelido ?? null
 	};
 	for (const campo of Object.keys(COLUNA) as (keyof typeof COLUNA)[]) {
 		if (dados[campo] !== undefined) final[campo] = dados[campo];

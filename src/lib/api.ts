@@ -116,6 +116,7 @@ export type Perfil = {
 		status: string;
 		dataEntrada: string | null;
 		frequencia: number;
+		apelido: string | null;
 		observacoes: string | null;
 	} | null;
 	historico: Array<{

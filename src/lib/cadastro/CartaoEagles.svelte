@@ -52,6 +52,9 @@
 				<strong class:placeholder={!ficha.nome.trim()}>
 					{ficha.nome.trim() || 'Seu nome aqui'}
 				</strong>
+				{#if ficha.apelido.trim()}
+					<span class="apelido-cartao surgir">{ficha.apelido.trim()}</span>
+				{/if}
 				<span class="linha">
 					{#if linha}<span class="surgir">{linha}</span>{/if}
 				</span>
@@ -199,6 +202,12 @@
 		gap: 0 var(--esp-2);
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-2);
+	}
+
+	.apelido-cartao {
+		font-size: var(--texto-sm);
+		color: var(--cor-texto-2);
+		font-style: italic;
 	}
 
 	.talentos {

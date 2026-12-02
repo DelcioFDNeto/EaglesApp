@@ -168,6 +168,7 @@ export const GET = async ({ request, url, locals }) => {
 const cadastroSchema = z
 	.object({
 		nome: z.string().trim().min(2, 'Informe o nome.').max(120, 'Nome longo demais.'),
+		apelido: z.string().trim().max(80, 'Use no máximo 80 caracteres.').optional().nullable(),
 		grupoId: z.string().uuid().optional().nullable(),
 		/**
 		 * Estágio inicial na jornada. Visitante é o padrão: a porta de entrada.
@@ -195,7 +196,7 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 			{ status: 400 }
 		);
 	}
-	const { nome, grupoId, estagio, email, telefone } = parsed.data;
+	const { nome, apelido, grupoId, estagio, email, telefone } = parsed.data;
 	const mapa = await mapaDeEstagios(banco, actor.teamId);
 	const estagioDef = mapa.get(estagio);
 	if (!estagioDef || estagioDef.archivedAt) {
@@ -257,6 +258,7 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 			teamId: actor.teamId,
 			porPersonId: actor.personId,
 			nome,
+			apelido,
 			email,
 			telefone,
 			grupoId: grupoId ?? null,

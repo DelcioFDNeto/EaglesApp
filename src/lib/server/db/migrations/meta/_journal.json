@@ -155,6 +155,13 @@
       "when": 1797000001000,
       "tag": "0021_suporte_contas",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797100000000,
+      "tag": "0022_apelido_pessoa",
+      "breakpoints": true
     }
   ]
 }
