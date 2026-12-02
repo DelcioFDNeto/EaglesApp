@@ -3,6 +3,7 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
+	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
@@ -47,6 +48,7 @@
 	let pessoas = $state<Pessoa[]>([]);
 	let vagas = $state(0);
 	let podeNomear = $state(false);
+	let ehMaster = $state(false);
 	let carregando = $state(true);
 	let erro = $state<string | undefined>();
 	let mensagem = $state<string | undefined>();
@@ -55,6 +57,9 @@
 	let nomeando = $state('');
 	let trocandoId = $state<string | null>(null);
 	let sucessor = $state('');
+	let retirandoAlvo = $state<Mandato | null>(null);
+	let retirandoAberta = $state(false);
+	let erroRetirar = $state<string | undefined>(undefined);
 
 	// Data de início do mandato: define o ciclo de 2 anos (o acesso começa na
 	// nomeação). Limites vêm do servidor, no fuso da equipe.
@@ -102,6 +107,7 @@
 			historico = dados.historico ?? [];
 			vagas = dados.vagas ?? 0;
 			podeNomear = Boolean(dados.podeNomear);
+			ehMaster = Boolean(dados.ehMaster);
 			if (dados.datas) {
 				datas = dados.datas;
 				if (!inicioNomear) inicioNomear = datas.hoje;
@@ -169,6 +175,42 @@
 				? `${novo.nome} assumiu a liderança no lugar de ${primeiroNome(m.nome)}.`
 				: `O mandato de ${primeiroNome(m.nome)} foi encerrado.`
 		);
+	}
+
+	function pedirRetirada(m: Mandato) {
+		retirandoAlvo = m;
+		erroRetirar = undefined;
+		retirandoAberta = true;
+	}
+
+	async function confirmarRetirada() {
+		if (!retirandoAlvo) return;
+		const alvo = retirandoAlvo;
+		agindo = `retirar-${alvo.id}`;
+		erroRetirar = undefined;
+		erro = undefined;
+		mensagem = undefined;
+		try {
+			const res = await api.post(`/api/lideranca/${alvo.id}/encerrar`, {
+				sucessorId: null,
+				inicio: null
+			});
+			const dados = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroRetirar = dados.erro ?? 'Não foi possível retirar a liderança.';
+				return;
+			}
+			retirandoAberta = false;
+			trocandoId = null;
+			const okMsg = `Liderança de ${primeiroNome(alvo.nome)} retirada. A pessoa voltou a ter acesso de membro.`;
+			mensagem = okMsg;
+			toasts.sucesso(okMsg);
+			await carregar();
+		} catch {
+			erroRetirar = SEM_CONEXAO;
+		} finally {
+			agindo = null;
+		}
 	}
 
 	function primeiroNome(nome: string) {
@@ -250,6 +292,7 @@
 								{#if m.podeEncerrar && trocandoId !== m.id}
 									<Botao
 										variante="secundario"
+										desabilitado={agindo !== null}
 										onclick={() => {
 											trocandoId = m.id;
 											sucessor = '';
@@ -259,6 +302,16 @@
 									>
 										Indicar quem assume
 									</Botao>
+									{#if ehMaster}
+										<Botao
+											variante="destrutivo"
+											desabilitado={agindo !== null}
+											onclick={() => pedirRetirada(m)}
+											aria-label={`Retirar a liderança de ${m.nome}`}
+										>
+											Retirar liderança
+										</Botao>
+									{/if}
 								{/if}
 							</div>
 						{/if}
@@ -397,6 +450,24 @@
 		{/if}
 	</div>
 </main>
+
+{#if retirandoAlvo}
+	<Confirmacao
+		bind:aberta={retirandoAberta}
+		titulo={`Retirar a liderança de ${retirandoAlvo.nome}?`}
+		rotuloConfirmar="Retirar liderança"
+		tom="perigo"
+		exigirTexto={primeiroNome(retirandoAlvo.nome)}
+		carregando={agindo === `retirar-${retirandoAlvo.id}`}
+		erro={erroRetirar}
+		aoConfirmar={confirmarRetirada}
+	>
+		<p>
+			{primeiroNome(retirandoAlvo.nome)} deixa de ser líder agora (sem sucessor) e volta a ter acesso
+			de membro. A vaga ficará aberta em Liderança.
+		</p>
+	</Confirmacao>
+{/if}
 
 <style>
 	header {

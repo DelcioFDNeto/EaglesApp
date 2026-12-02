@@ -32,6 +32,10 @@ const ROTULOS: Record<string, { rotulo: string; tom: TomAuditoria }> = {
 	'person.atualizada': { rotulo: 'Cadastro editado', tom: 'neutro' },
 	'person.removida': { rotulo: 'Pessoa removida', tom: 'perigo' },
 	'person.restaurada': { rotulo: 'Pessoa restaurada', tom: 'bom' },
+	'person.excluida_permanentemente': {
+		rotulo: 'Pessoa excluída permanentemente',
+		tom: 'perigo'
+	},
 	'person.estagio_alterado': { rotulo: 'Estágio da jornada alterado', tom: 'neutro' },
 	'person.atributos_atualizados': { rotulo: 'Atributos do Draft avaliados', tom: 'neutro' },
 	'person.campos_atualizados': { rotulo: 'Campos do cadastro preenchidos', tom: 'neutro' },
@@ -74,6 +78,11 @@ const ROTULOS: Record<string, { rotulo: string; tom: TomAuditoria }> = {
 	'rbac.papel_atribuido': { rotulo: 'Papel atribuído', tom: 'neutro' },
 	'rbac.papel_removido': { rotulo: 'Papel removido', tom: 'atencao' },
 	'rbac.permissoes_alteradas': { rotulo: 'Permissões de papel alteradas', tom: 'atencao' },
+	'rbac.role_created': { rotulo: 'Papel personalizado criado', tom: 'bom' },
+	'rbac.role_updated': { rotulo: 'Permissões de papel alteradas', tom: 'atencao' },
+	'rbac.role_deleted': { rotulo: 'Papel personalizado excluído', tom: 'perigo' },
+	'rbac.assignment_granted': { rotulo: 'Papel atribuído', tom: 'neutro' },
+	'rbac.assignment_revoked': { rotulo: 'Atribuição de papel revogada', tom: 'atencao' },
 	'settings.alterada': { rotulo: 'Configuração alterada', tom: 'neutro' },
 	'feature_flag.alterada': { rotulo: 'Funcionalidade ligada ou desligada', tom: 'neutro' }
 };

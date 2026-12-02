@@ -98,6 +98,7 @@ export const PUT = async ({ request, params, locals }) => {
 		.sort();
 
 	let permsDepois = permsAntes;
+	let unicasParaGravar: string[] | null = null;
 
 	if (dados.permissions !== undefined) {
 		const invalidas = dados.permissions.filter((p) => !isPermission(p));
@@ -127,24 +128,31 @@ export const PUT = async ({ request, params, locals }) => {
 			}
 		}
 
-		await banco.delete(rolePermission).where(eq(rolePermission.roleId, id));
-		if (unicas.length > 0) {
-			await banco
-				.insert(rolePermission)
-				.values(unicas.map((permissionKey) => ({ roleId: id, permissionKey })));
-		}
+		unicasParaGravar = unicas;
 		permsDepois = unicas;
 	}
 
-	const [atualizado] = await banco
-		.update(role)
-		.set({
-			name: dados.name ?? atual.name,
-			description: dados.description !== undefined ? dados.description : atual.description,
-			updatedAt: new Date()
-		})
-		.where(eq(role.id, id))
-		.returning();
+	const atualizado = await banco.transaction(async (tx) => {
+		if (unicasParaGravar !== null) {
+			await tx.delete(rolePermission).where(eq(rolePermission.roleId, id));
+			if (unicasParaGravar.length > 0) {
+				await tx
+					.insert(rolePermission)
+					.values(unicasParaGravar.map((permissionKey) => ({ roleId: id, permissionKey })));
+			}
+		}
+
+		const [linha] = await tx
+			.update(role)
+			.set({
+				name: dados.name ?? atual.name,
+				description: dados.description !== undefined ? dados.description : atual.description,
+				updatedAt: new Date()
+			})
+			.where(eq(role.id, id))
+			.returning();
+		return linha;
+	});
 
 	await banco.insert(auditLog).values({
 		teamId: actor.teamId,

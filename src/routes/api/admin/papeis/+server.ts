@@ -12,9 +12,10 @@ import {
 } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
-import { isPermission, PERMISSIONS } from '$server/policy/permissions';
+import { ALL_PERMISSIONS, isPermission, PERMISSIONS } from '$server/policy/permissions';
 import {
 	PAPEIS_RESERVADOS,
+	PAPEL_LIDER,
 	PAPEL_MASTER,
 	PERMISSOES_RESERVADAS_A_LIDERES,
 	temPermissaoReservada
@@ -100,10 +101,11 @@ export const GET = async ({ request, locals }) => {
 		.orderBy(asc(personTable.fullName), asc(role.name));
 
 	return json({
+		ehMaster: veMaster,
 		catalogoPermissoes: Object.entries(PERMISSIONS).map(([key, descricao]) => ({
 			key,
 			descricao,
-			// A tela trava estas: só o papel de líder as tem.
+			// A tela trava estas nos demais papéis; só o papel de líder as recebe.
 			reservada: (PERMISSOES_RESERVADAS_A_LIDERES as readonly string[]).includes(key)
 		})),
 		papeis: papeis.map((r) => ({
@@ -112,9 +114,11 @@ export const GET = async ({ request, locals }) => {
 			name: r.name,
 			description: r.description,
 			isSystem: r.isSystem,
-			// Líder e Master não são atribuídos nem editados pela gestão comum.
+			// Líder e Master não são atribuídos pela gestão comum; só o Master ajusta o papel Líder.
 			reservado: PAPEIS_RESERVADOS.includes(r.key),
-			permissions: (mapaPerms.get(r.id) ?? []).sort()
+			podeEditarPermissoes: r.key !== PAPEL_MASTER && (veMaster || r.key !== PAPEL_LIDER),
+			permissions:
+				r.key === PAPEL_MASTER ? [...ALL_PERMISSIONS].sort() : (mapaPerms.get(r.id) ?? []).sort()
 		})),
 		atribuicoes
 	});

@@ -23,6 +23,7 @@
 	let { versao = 0, aoRestaurar }: { versao?: number; aoRestaurar: () => void } = $props();
 
 	let removidas = $state<Removida[] | null>(null);
+	let ehMaster = $state(false);
 	let aberto = $state(false);
 	let erro = $state<string | undefined>(undefined);
 
@@ -31,6 +32,16 @@
 	let reativarAcesso = $state(false);
 	let restaurando = $state(false);
 	let erroRestaurar = $state<string | undefined>(undefined);
+
+	let alvoExclusao = $state<Removida | null>(null);
+	let exclusaoAberta = $state(false);
+	let excluindo = $state(false);
+	let erroExclusao = $state<string | undefined>(undefined);
+	let motivoExclusao = $state('');
+
+	function primeiroNome(nome: string) {
+		return nome.trim().split(/\s+/)[0] ?? nome;
+	}
 
 	// Recarrega quando alguém é removido na lista de cima (versao muda).
 	$effect(() => {
@@ -43,8 +54,10 @@
 		try {
 			const res = await api.get('/api/pessoas/removidas');
 			const d = await res.json().catch(() => ({}));
-			if (res.ok) removidas = d.removidas ?? [];
-			else erro = d.erro ?? 'Não foi possível carregar as pessoas removidas.';
+			if (res.ok) {
+				removidas = d.removidas ?? [];
+				ehMaster = Boolean(d.ehMaster);
+			} else erro = d.erro ?? 'Não foi possível carregar as pessoas removidas.';
 		} catch {
 			erro = 'Sem conexão para carregar as pessoas removidas.';
 		}
@@ -55,6 +68,36 @@
 		reativarAcesso = false;
 		erroRestaurar = undefined;
 		confirmacaoAberta = true;
+	}
+
+	function pedirExclusaoPermanente(r: Removida) {
+		alvoExclusao = r;
+		motivoExclusao = '';
+		erroExclusao = undefined;
+		exclusaoAberta = true;
+	}
+
+	async function excluirPermanentemente() {
+		if (!alvoExclusao) return;
+		excluindo = true;
+		erroExclusao = undefined;
+		try {
+			const res = await api.post(`/api/pessoas/${alvoExclusao.id}/excluir-permanente`, {
+				motivo: motivoExclusao.trim() || undefined
+			});
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroExclusao = d.erro ?? 'Não foi possível excluir permanentemente.';
+				return;
+			}
+			exclusaoAberta = false;
+			toasts.sucesso(d.mensagem ?? 'Pessoa excluída permanentemente.');
+			await carregar();
+		} catch {
+			erroExclusao = 'Sem conexão. Tente de novo quando a internet voltar.';
+		} finally {
+			excluindo = false;
+		}
 	}
 
 	async function restaurar() {
@@ -108,9 +151,22 @@
 						</span>
 						{#if r.motivo}<span class="motivo">“{r.motivo}”</span>{/if}
 					</div>
-					<Botao variante="secundario" tamanho="compacto" onclick={() => pedirRestauracao(r)}>
-						<span class="com-icone"><Icone nome="restaurar" tamanho={16} />Restaurar</span>
-					</Botao>
+					<div class="acoes-item">
+						<Botao variante="secundario" tamanho="compacto" onclick={() => pedirRestauracao(r)}>
+							<span class="com-icone"><Icone nome="restaurar" tamanho={16} />Restaurar</span>
+						</Botao>
+						{#if ehMaster}
+							<Botao
+								variante="destrutivo"
+								tamanho="compacto"
+								onclick={() => pedirExclusaoPermanente(r)}
+							>
+								<span class="com-icone"
+									><Icone nome="lixeira" tamanho={16} />Excluir permanentemente</span
+								>
+							</Botao>
+						{/if}
+					</div>
 				</li>
 			{/each}
 		</ul>
@@ -136,6 +192,34 @@
 				<span>Reativar o acesso ao app (entra com a senha de antes)</span>
 			</label>
 		{/if}
+	</Confirmacao>
+{/if}
+
+{#if alvoExclusao}
+	<Confirmacao
+		bind:aberta={exclusaoAberta}
+		titulo="Excluir {alvoExclusao.nome} permanentemente?"
+		rotuloConfirmar="Excluir permanentemente"
+		tom="perigo"
+		exigirTexto={primeiroNome(alvoExclusao.nome)}
+		carregando={excluindo}
+		erro={erroExclusao}
+		aoConfirmar={excluirPermanentemente}
+	>
+		<p>
+			Esta ação não pode ser desfeita: apaga definitivamente {alvoExclusao.nome}, a conta de acesso
+			e todos os dados pessoais do banco. Só é permitida quando não há histórico financeiro,
+			registros na auditoria nem vínculos operacionais.
+		</p>
+		<label class="motivo-campo" for="motivo-exc-{alvoExclusao.id}">
+			<span>Motivo (opcional, fica na auditoria)</span>
+			<textarea
+				id="motivo-exc-{alvoExclusao.id}"
+				rows="2"
+				maxlength="300"
+				bind:value={motivoExclusao}
+			></textarea>
+		</label>
 	</Confirmacao>
 {/if}
 
@@ -225,6 +309,26 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--esp-2);
+	}
+
+	.acoes-item {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--esp-2);
+	}
+
+	.motivo-campo {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-texto-2);
+	}
+
+	.motivo-campo textarea {
+		width: 100%;
+		resize: vertical;
 	}
 
 	.opcao {

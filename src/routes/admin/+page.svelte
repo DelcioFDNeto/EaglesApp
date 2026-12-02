@@ -55,6 +55,7 @@
 	let salvandoFlagKey = $state<string | null>(null);
 
 	// RBAC
+	let ehMaster = $state(false);
 	let catalogoPermissoes = $state<Array<{ key: string; descricao: string; reservada?: boolean }>>(
 		[]
 	);
@@ -90,26 +91,41 @@
 		self: 'Próprio'
 	};
 
-	// Confirmação antes de excluir papel ou revogar atribuição.
+	// Confirmação antes de excluir papel, revogar atribuição ou retirar liderança.
 	type PedidoAdmin =
 		| { tipo: 'papel'; id: string; nome: string }
-		| { tipo: 'atribuicao'; id: string; nome: string; papel: string };
+		| { tipo: 'atribuicao'; id: string; nome: string; papel: string }
+		| { tipo: 'retirar_lideranca'; personId: string; nome: string };
 	let pedido = $state<PedidoAdmin | null>(null);
 	let confirmacaoAberta = $state(false);
 	let confirmando = $state(false);
+	let erroConfirmacao = $state<string | undefined>(undefined);
+
+	function primeiroNome(nome: string) {
+		return nome.trim().split(/\s+/)[0] ?? nome;
+	}
 
 	function pedirConfirmacao(p: PedidoAdmin) {
 		pedido = p;
+		erroConfirmacao = undefined;
 		confirmacaoAberta = true;
 	}
 
 	async function confirmarPedido() {
 		if (!pedido) return;
 		confirmando = true;
+		erroConfirmacao = undefined;
 		try {
-			if (pedido.tipo === 'papel') await excluirPapel(pedido.id);
-			else await revogarAtribuicao(pedido.id);
-			confirmacaoAberta = false;
+			if (pedido.tipo === 'papel') {
+				await excluirPapel(pedido.id);
+				confirmacaoAberta = false;
+			} else if (pedido.tipo === 'atribuicao') {
+				await revogarAtribuicao(pedido.id);
+				confirmacaoAberta = false;
+			} else {
+				const ok = await retirarLideranca(pedido.personId);
+				if (ok) confirmacaoAberta = false;
+			}
 		} finally {
 			confirmando = false;
 		}
@@ -164,6 +180,7 @@
 			}
 			if (resPapeis.ok) {
 				const d = await resPapeis.json();
+				ehMaster = Boolean(d.ehMaster);
 				catalogoPermissoes = d.catalogoPermissoes ?? [];
 				papeis = d.papeis ?? [];
 				atribuicoes = d.atribuicoes ?? [];
@@ -351,6 +368,27 @@
 		}
 	}
 
+	async function retirarLideranca(personId: string): Promise<boolean> {
+		erro = undefined;
+		mensagem = undefined;
+		try {
+			const res = await api.post('/api/lideranca/retirar', { personId });
+			const d = await res.json().catch(() => ({}));
+			if (res.ok) {
+				const okMsg = d.mensagem ?? 'Liderança retirada.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
+				await carregarTudo();
+				return true;
+			}
+			erroConfirmacao = d.erro ?? 'Não foi possível retirar a liderança.';
+			return false;
+		} catch {
+			erroConfirmacao = 'Sem conexão. Tente de novo quando a internet voltar.';
+			return false;
+		}
+	}
+
 	function formatarDataHora(iso: string | null) {
 		if (!iso) return '—';
 		return new Date(iso).toLocaleDateString('pt-BR', {
@@ -451,13 +489,16 @@
 									</span>
 								</div>
 								<div class="acoes-linha">
-									{#if papel.reservado}
-										<!-- Líder e Master têm regra própria: mandato de 2 anos, máximo 2. -->
-										<Botao variante="texto" href="/lideranca">Ver liderança</Botao>
-									{:else}
+									{#if papel.podeEditarPermissoes}
 										<Botao variante="texto" onclick={() => abrirEdicaoPapel(papel)}>
 											{editandoPapelId === papel.id ? 'Fechar' : 'Permissões'}
 										</Botao>
+									{/if}
+									{#if papel.key === 'lider'}
+										<!-- Líder tem regra própria de mandato (2 anos, máximo 2). -->
+										<Botao variante="texto" href="/lideranca">Ver liderança</Botao>
+									{:else if papel.key === 'master'}
+										<span class="meta">Acesso total do catálogo</span>
 									{/if}
 									{#if !papel.isSystem}
 										<Botao
@@ -473,15 +514,22 @@
 
 							{#if editandoPapelId === papel.id}
 								<div class="editor-perms surgir">
+									{#if papel.key === 'lider'}
+										<Aviso tom="info">
+											Você está editando as permissões do papel Líder. As alterações valem
+											imediatamente para os líderes com mandato ativo.
+										</Aviso>
+									{/if}
 									<div class="grade-perms">
 										{#each catalogoPermissoes as perm (perm.key)}
-											<label class="perm-check">
+											{@const bloqueada = Boolean(perm.reservada && papel.key !== 'lider')}
+											<label class="perm-check" class:perm-bloqueada={bloqueada}>
 												<input
 													type="checkbox"
 													checked={permsEditando.includes(perm.key)}
 													onchange={() => togglePermissao(perm.key)}
-													disabled={perm.reservada}
-													title={perm.reservada ? 'Exclusivo dos líderes' : undefined}
+													disabled={bloqueada}
+													title={bloqueada ? 'Exclusivo dos líderes' : undefined}
 												/>
 												<span>
 													<strong>{perm.key}</strong>
@@ -517,7 +565,22 @@
 											</span>
 										</div>
 										{#if a.roleKey === 'lider'}
-											<Botao variante="texto" href="/lideranca">Mandato</Botao>
+											<div class="acoes-linha">
+												<Botao variante="texto" href="/lideranca">Mandato</Botao>
+												{#if ehMaster}
+													<Botao
+														variante="destrutivo"
+														onclick={() =>
+															pedirConfirmacao({
+																tipo: 'retirar_lideranca',
+																personId: a.personId,
+																nome: a.personName
+															})}
+													>
+														Retirar liderança
+													</Botao>
+												{/if}
+											</div>
 										{:else}
 											<Botao
 												variante="destrutivo"
@@ -672,16 +735,26 @@
 		bind:aberta={confirmacaoAberta}
 		titulo={pedido.tipo === 'papel'
 			? `Excluir o papel ${pedido.nome}?`
-			: `Revogar ${pedido.papel} de ${pedido.nome}?`}
-		rotuloConfirmar={pedido.tipo === 'papel' ? 'Excluir papel' : 'Revogar'}
+			: pedido.tipo === 'retirar_lideranca'
+				? `Retirar a liderança de ${pedido.nome}?`
+				: `Revogar ${pedido.papel} de ${pedido.nome}?`}
+		rotuloConfirmar={pedido.tipo === 'papel'
+			? 'Excluir papel'
+			: pedido.tipo === 'retirar_lideranca'
+				? 'Retirar liderança'
+				: 'Revogar'}
 		tom="perigo"
+		exigirTexto={pedido.tipo === 'retirar_lideranca' ? primeiroNome(pedido.nome) : undefined}
 		carregando={confirmando}
+		erro={erroConfirmacao}
 		aoConfirmar={confirmarPedido}
 	>
 		<p>
 			{pedido.tipo === 'papel'
 				? 'Quem tem este papel perde as permissões dele na hora. Fica registrado na auditoria.'
-				: `${pedido.nome} perde as permissões deste papel na hora. Dá para atribuir de novo depois.`}
+				: pedido.tipo === 'retirar_lideranca'
+					? `${pedido.nome} deixa de ser líder agora (sem sucessor) e volta a ter acesso de membro. A vaga fica aberta em Liderança.`
+					: `${pedido.nome} perde as permissões deste papel na hora. Dá para atribuir de novo depois.`}
 		</p>
 	</Confirmacao>
 {/if}
@@ -800,6 +873,11 @@
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio-sm);
 		cursor: pointer;
+	}
+
+	.perm-bloqueada {
+		opacity: 0.6;
+		cursor: not-allowed;
 	}
 
 	.perm-check span {

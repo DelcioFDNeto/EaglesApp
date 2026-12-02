@@ -72,7 +72,9 @@
 	let detalhe = $state<Detalhe | null>(null);
 	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
-	let ocupado = $state<AcaoConta | 'remover' | null>(null);
+	let ocupado = $state<AcaoConta | 'remover' | 'excluir_permanente' | 'retirar_lideranca' | null>(
+		null
+	);
 
 	// Resultados mostrados no próprio painel.
 	let link = $state<{ link: string; expiraEm: string; whatsapp: string } | null>(null);
@@ -89,7 +91,7 @@
 
 	// Confirmação.
 	type Pedido = {
-		acao: AcaoConta | 'remover';
+		acao: AcaoConta | 'remover' | 'excluir_permanente' | 'retirar_lideranca';
 		titulo: string;
 		texto: string;
 		rotulo: string;
@@ -237,6 +239,8 @@
 	async function confirmar() {
 		if (!pedido) return;
 		if (pedido.acao === 'remover') return removerPessoa();
+		if (pedido.acao === 'excluir_permanente') return excluirPermanente();
+		if (pedido.acao === 'retirar_lideranca') return retirarLideranca();
 
 		const extra: Record<string, unknown> =
 			pedido.acao === 'senha_provisoria'
@@ -283,6 +287,50 @@
 			recentes.esquecer(`/pessoas/${conta.personId}`);
 			toasts.sucesso(d.mensagem ?? 'Pessoa removida.');
 			aoRemover();
+		} catch {
+			erroConfirmacao = 'Sem conexão. Tente de novo quando a internet voltar.';
+		} finally {
+			ocupado = null;
+		}
+	}
+
+	async function excluirPermanente() {
+		ocupado = 'excluir_permanente';
+		erroConfirmacao = undefined;
+		try {
+			const res = await api.post(`/api/pessoas/${conta.personId}/excluir-permanente`, {
+				motivo: motivo.trim() || undefined
+			});
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroConfirmacao = d.erro ?? 'Não foi possível excluir permanentemente.';
+				return;
+			}
+			confirmacaoAberta = false;
+			recentes.esquecer(`/pessoas/${conta.personId}`);
+			toasts.sucesso(d.mensagem ?? 'Pessoa excluída permanentemente.');
+			aoRemover();
+		} catch {
+			erroConfirmacao = 'Sem conexão. Tente de novo quando a internet voltar.';
+		} finally {
+			ocupado = null;
+		}
+	}
+
+	async function retirarLideranca() {
+		ocupado = 'retirar_lideranca';
+		erroConfirmacao = undefined;
+		try {
+			const res = await api.post('/api/lideranca/retirar', { personId: conta.personId });
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroConfirmacao = d.erro ?? 'Não foi possível retirar a liderança.';
+				return;
+			}
+			confirmacaoAberta = false;
+			toasts.sucesso(d.mensagem ?? 'Liderança retirada.');
+			await carregar();
+			aoMudar();
 		} catch {
 			erroConfirmacao = 'Sem conexão. Tente de novo quando a internet voltar.';
 		} finally {
@@ -611,6 +659,30 @@
 			</div>
 		{/if}
 
+		{#if ehMaster && conta.topo}
+			<section class="bloco" aria-labelledby="lid-{conta.personId}">
+				<h3 id="lid-{conta.personId}">Liderança</h3>
+				<div class="acoes">
+					<Botao
+						variante="destrutivo"
+						tamanho="compacto"
+						desabilitado={ocupado !== null}
+						onclick={() =>
+							pedir({
+								acao: 'retirar_lideranca',
+								titulo: `Retirar a liderança de ${conta.nome}?`,
+								texto: `${primeiroNome} deixa de ser líder agora (sem sucessor) e volta a ter acesso de membro. A vaga ficará aberta em Liderança.`,
+								rotulo: 'Retirar liderança',
+								perigo: true,
+								exigir: primeiroNome
+							})}
+					>
+						<span class="com-icone"><Icone nome="lideranca" tamanho={16} />Retirar liderança</span>
+					</Botao>
+				</div>
+			</section>
+		{/if}
+
 		{#if detalhe && detalhe.eventos.length > 0}
 			<section class="bloco" aria-labelledby="hist-{conta.personId}">
 				<h3 id="hist-{conta.personId}">Histórico de acesso</h3>
@@ -636,21 +708,44 @@
 				<span class="com-icone">Abrir ficha<Icone nome="chevron_direita" tamanho={15} /></span>
 			</Botao>
 			{#if podeRemoverPessoas && !conta.topo}
-				<Botao
-					variante="destrutivo"
-					tamanho="compacto"
-					onclick={() =>
-						pedir({
-							acao: 'remover',
-							titulo: `Remover ${conta.nome} do cadastro?`,
-							texto: `${primeiroNome} some das listas, escalas e subgrupos e perde o acesso ao app. Presença, financeiro e histórico ficam guardados, e dá para restaurar depois em "Pessoas removidas".`,
-							rotulo: 'Remover do cadastro',
-							perigo: true,
-							exigir: primeiroNome
-						})}
-				>
-					<span class="com-icone"><Icone nome="lixeira" tamanho={16} />Remover do cadastro</span>
-				</Botao>
+				<div class="rodape-acoes">
+					<Botao
+						variante="destrutivo"
+						tamanho="compacto"
+						desabilitado={ocupado !== null}
+						onclick={() =>
+							pedir({
+								acao: 'remover',
+								titulo: `Remover ${conta.nome} do cadastro?`,
+								texto: `${primeiroNome} some das listas, escalas e subgrupos e perde o acesso ao app. Presença, financeiro e histórico ficam guardados, e dá para restaurar depois em "Pessoas removidas".`,
+								rotulo: 'Remover do cadastro',
+								perigo: true,
+								exigir: primeiroNome
+							})}
+					>
+						<span class="com-icone"><Icone nome="lixeira" tamanho={16} />Remover do cadastro</span>
+					</Botao>
+					{#if ehMaster}
+						<Botao
+							variante="destrutivo"
+							tamanho="compacto"
+							desabilitado={ocupado !== null}
+							onclick={() =>
+								pedir({
+									acao: 'excluir_permanente',
+									titulo: `Excluir ${conta.nome} permanentemente?`,
+									texto: `Esta ação não pode ser desfeita: apaga definitivamente ${conta.nome}, a conta de acesso e todos os dados pessoais do banco. Só é permitida quando não há histórico financeiro, registros na auditoria nem vínculos operacionais.`,
+									rotulo: 'Excluir permanentemente',
+									perigo: true,
+									exigir: primeiroNome
+								})}
+						>
+							<span class="com-icone"
+								><Icone nome="lixeira" tamanho={16} />Excluir permanentemente</span
+							>
+						</Botao>
+					{/if}
+				</div>
 			{/if}
 		</div>
 	{/if}
@@ -668,7 +763,7 @@
 		aoConfirmar={confirmar}
 	>
 		<p>{pedido.texto}</p>
-		{#if pedido.acao === 'remover'}
+		{#if pedido.acao === 'remover' || pedido.acao === 'excluir_permanente'}
 			<label class="motivo" for="motivo-{conta.personId}">
 				<span>Motivo (opcional, fica na auditoria)</span>
 				<textarea id="motivo-{conta.personId}" rows="2" maxlength="300" bind:value={motivo}
@@ -854,6 +949,12 @@
 		gap: var(--esp-2);
 		padding-top: var(--esp-3);
 		border-top: 1px solid var(--cor-linha-sutil);
+	}
+
+	.rodape-acoes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--esp-2);
 	}
 
 	.motivo {

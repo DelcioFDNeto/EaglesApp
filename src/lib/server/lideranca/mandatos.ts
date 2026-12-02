@@ -545,3 +545,70 @@ export async function encerrarMandato(
 		throw erro;
 	}
 }
+
+/**
+ * Retira a liderança de uma pessoa pelo `personId` (ação exclusiva do Master).
+ * Encerra o mandato aberto sem sucessor — ou, se houver papel `lider` sem
+ * mandato aberto, remove o papel e garante retorno a `membro`.
+ */
+export async function retirarLiderancaDaPessoa(
+	db: Database,
+	actor: Actor,
+	personId: string
+): Promise<{ ok: true; nome: string } | Falha> {
+	if (!ehMaster(actor)) {
+		return falha(403, 'apenas_master', 'Só o Master pode retirar a liderança diretamente.');
+	}
+
+	const [alvo] = await db
+		.select({ id: person.id, nome: person.fullName })
+		.from(person)
+		.where(and(eq(person.id, personId), eq(person.teamId, actor.teamId), naoEhMaster(person.id)))
+		.limit(1);
+	if (!alvo) return falha(404, 'pessoa_nao_encontrada', 'Pessoa não encontrada.');
+
+	const [aberto] = await db
+		.select({ id: mandatoLider.id })
+		.from(mandatoLider)
+		.where(
+			and(
+				eq(mandatoLider.teamId, actor.teamId),
+				eq(mandatoLider.personId, personId),
+				isNull(mandatoLider.encerradoEm)
+			)
+		)
+		.limit(1);
+
+	if (aberto) {
+		const res = await encerrarMandato(db, actor, aberto.id, { sucessorId: null });
+		if (!res.ok) return res;
+		return { ok: true, nome: alvo.nome };
+	}
+
+	const papelLider = await idPapel(db, actor.teamId, PAPEL_LIDER);
+	const [atribLider] = await db
+		.select({ id: personRole.id })
+		.from(personRole)
+		.where(and(eq(personRole.personId, personId), eq(personRole.roleId, papelLider)))
+		.limit(1);
+
+	if (!atribLider) {
+		return falha(404, 'nao_e_lider', 'Esta pessoa não está na liderança.');
+	}
+
+	await db.transaction(async (tx) => {
+		await retirarPapelDeLider(tx, actor.teamId, personId);
+	});
+
+	await audit(db, {
+		teamId: actor.teamId,
+		actorPersonId: actor.personId,
+		action: 'lideranca.encerrado',
+		entity: 'person_role',
+		entityId: atribLider.id,
+		before: { personId },
+		after: { motivo: 'encerrado', semMandato: true }
+	});
+
+	return { ok: true, nome: alvo.nome };
+}
