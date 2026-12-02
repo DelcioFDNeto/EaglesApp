@@ -162,6 +162,13 @@
       "when": 1797100000000,
       "tag": "0022_apelido_pessoa",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797200000000,
+      "tag": "0023_anonimizacao_pessoa",
+      "breakpoints": true
     }
   ]
 }

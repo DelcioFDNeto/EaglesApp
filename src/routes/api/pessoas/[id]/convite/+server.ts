@@ -8,7 +8,7 @@ import { issueInvite } from '$server/auth/invite';
 import { ehMaster } from '$server/lideranca/regras';
 import { carregarAlvo } from '$server/pessoas/alvo';
 import { audit } from '$server/audit/log';
-import { contatoEmUso, contatoSchema, MENSAGEM_CONTATO_EM_USO } from '$server/pessoas/contato';
+import { buscarContatoEmUso, contatoSchema, mensagemContatoEmUso } from '$server/pessoas/contato';
 import {
 	formatarTelefone,
 	linkWhatsApp,
@@ -121,10 +121,14 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 		);
 	}
 
-	const emUso = await contatoEmUso(banco, { email, telefone: telefoneLogin }, alvo.id);
+	const emUso = await buscarContatoEmUso(banco, { email, telefone: telefoneLogin }, alvo.id);
 	if (emUso) {
 		return json(
-			{ erro: MENSAGEM_CONTATO_EM_USO[emUso], campo: emUso, codigo: 'contato_em_uso' },
+			{
+				erro: mensagemContatoEmUso(emUso, actor.teamId),
+				campo: emUso.campo,
+				codigo: 'contato_em_uso'
+			},
 			{ status: 409 }
 		);
 	}

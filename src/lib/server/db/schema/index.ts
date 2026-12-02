@@ -77,7 +77,9 @@ export const person = pgTable(
 
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
-		deletedAt: timestamp('deleted_at', { withTimezone: true })
+		deletedAt: timestamp('deleted_at', { withTimezone: true }),
+		/** Quando preenchido, o cadastro foi anonimizado definitivamente (LGPD): não volta mais nem aparece em Pessoas removidas. */
+		anonymizedAt: timestamp('anonymized_at', { withTimezone: true })
 	},
 	(t) => [index('person_team_idx').on(t.teamId), index('person_name_idx').on(t.teamId, t.fullName)]
 );

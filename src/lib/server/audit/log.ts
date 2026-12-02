@@ -40,6 +40,7 @@ export type AuditAction =
 	| 'person.removida'
 	| 'person.restaurada'
 	| 'person.excluida_permanentemente'
+	| 'person.anonimizada'
 	| 'person.estagio_alterado'
 	| 'person.atributos_atualizados'
 	| 'person.campos_atualizados'

@@ -1,7 +1,7 @@
 import { and, eq, ne, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database } from '../db';
-import { userAccount } from '../db/schema';
+import { person, userAccount } from '../db/schema';
 import { normalizarTelefone, telefoneValido } from '$shared/telefone';
 
 /**
@@ -25,6 +25,56 @@ export const contatoSchema = z.object({
 
 export type Contato = z.infer<typeof contatoSchema>;
 
+export type ContatoEmUso = {
+	campo: 'email' | 'telefone';
+	personId: string;
+	teamId: string;
+	nome: string;
+	removida: boolean;
+};
+
+/**
+ * Busca se o e-mail ou telefone já é o login de OUTRA pessoa, indicando
+ * também se o cadastro dela está em "Pessoas removidas".
+ */
+export async function buscarContatoEmUso(
+	db: Database,
+	contato: { email: string | null; telefone: string | null },
+	excetoPersonId?: string
+): Promise<ContatoEmUso | null> {
+	const condicoes: SQL[] = [];
+	if (contato.email) condicoes.push(sql`lower(${userAccount.email}) = ${contato.email}`);
+	if (contato.telefone) condicoes.push(eq(userAccount.phone, contato.telefone));
+	if (condicoes.length === 0) return null;
+
+	const [conta] = await db
+		.select({
+			email: userAccount.email,
+			telefone: userAccount.phone,
+			personId: person.id,
+			teamId: person.teamId,
+			nome: person.fullName,
+			deletedAt: person.deletedAt
+		})
+		.from(userAccount)
+		.innerJoin(person, eq(person.id, userAccount.personId))
+		.where(
+			and(or(...condicoes), excetoPersonId ? ne(userAccount.personId, excetoPersonId) : undefined)
+		)
+		.limit(1);
+
+	if (!conta) return null;
+	const campo: 'email' | 'telefone' =
+		contato.email && conta.email?.toLowerCase() === contato.email ? 'email' : 'telefone';
+	return {
+		campo,
+		personId: conta.personId,
+		teamId: conta.teamId,
+		nome: conta.nome,
+		removida: conta.deletedAt !== null
+	};
+}
+
 /**
  * O e-mail ou o telefone já é o login de OUTRA pessoa?
  *
@@ -37,24 +87,20 @@ export async function contatoEmUso(
 	contato: { email: string | null; telefone: string | null },
 	excetoPersonId?: string
 ): Promise<'email' | 'telefone' | null> {
-	const condicoes: SQL[] = [];
-	if (contato.email) condicoes.push(sql`lower(${userAccount.email}) = ${contato.email}`);
-	if (contato.telefone) condicoes.push(eq(userAccount.phone, contato.telefone));
-	if (condicoes.length === 0) return null;
-
-	const [conta] = await db
-		.select({ email: userAccount.email, telefone: userAccount.phone })
-		.from(userAccount)
-		.where(
-			and(or(...condicoes), excetoPersonId ? ne(userAccount.personId, excetoPersonId) : undefined)
-		)
-		.limit(1);
-
-	if (!conta) return null;
-	return contato.email && conta.email?.toLowerCase() === contato.email ? 'email' : 'telefone';
+	const uso = await buscarContatoEmUso(db, contato, excetoPersonId);
+	return uso ? uso.campo : null;
 }
 
 export const MENSAGEM_CONTATO_EM_USO = {
 	email: 'Este e-mail já é o acesso de outra pessoa do cadastro.',
 	telefone: 'Este telefone já é o acesso de outra pessoa do cadastro.'
 } as const;
+
+export function mensagemContatoEmUso(uso: ContatoEmUso, teamIdAtor?: string): string {
+	if (uso.removida && (!teamIdAtor || uso.teamId === teamIdAtor)) {
+		return uso.campo === 'email'
+			? `Este e-mail pertence ao cadastro removido de ${uso.nome}. Restaure-o em Administração → Contas em vez de criar outro.`
+			: `Este telefone pertence ao cadastro removido de ${uso.nome}. Restaure-o em Administração → Contas em vez de criar outro.`;
+	}
+	return MENSAGEM_CONTATO_EM_USO[uso.campo];
+}

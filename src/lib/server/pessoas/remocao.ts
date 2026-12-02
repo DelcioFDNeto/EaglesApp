@@ -2,11 +2,21 @@ import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../db';
 import {
 	auditLog,
+	customFieldValue,
+	eventAudience,
 	fileAsset,
+	groupMember,
+	invite,
 	mandatoLider,
+	notification,
+	notificationPreference,
 	person,
+	personAttribute,
+	personProfile,
 	personRole,
+	pushSubscription,
 	role,
+	senhaReset,
 	userAccount
 } from '../db/schema';
 import { naoEhMaster } from '../lideranca/regras';
@@ -100,7 +110,14 @@ export async function listarRemovidas(banco: Database, teamId: string): Promise<
 		})
 		.from(person)
 		.leftJoin(userAccount, eq(userAccount.personId, person.id))
-		.where(and(eq(person.teamId, teamId), isNotNull(person.deletedAt), naoEhMaster(person.id)))
+		.where(
+			and(
+				eq(person.teamId, teamId),
+				isNotNull(person.deletedAt),
+				isNull(person.anonymizedAt),
+				naoEhMaster(person.id)
+			)
+		)
 		.orderBy(desc(person.deletedAt))
 		.limit(200);
 
@@ -162,7 +179,7 @@ export async function listarRemovidas(banco: Database, teamId: string): Promise<
 	});
 }
 
-/** Pessoa removida da equipe (o Master nunca aparece). */
+/** Pessoa removida (e não anonimizada) da equipe (o Master nunca aparece). */
 export async function carregarRemovida(banco: Database, teamId: string, personId: string) {
 	const [p] = await banco
 		.select({ id: person.id, nome: person.fullName })
@@ -172,6 +189,7 @@ export async function carregarRemovida(banco: Database, teamId: string, personId
 				eq(person.id, personId),
 				eq(person.teamId, teamId),
 				isNotNull(person.deletedAt),
+				isNull(person.anonymizedAt),
 				naoEhMaster(person.id)
 			)
 		)
@@ -230,7 +248,14 @@ export async function carregarPessoaParaExclusaoPermanente(
 			deletedAt: person.deletedAt
 		})
 		.from(person)
-		.where(and(eq(person.id, personId), eq(person.teamId, teamId), naoEhMaster(person.id)))
+		.where(
+			and(
+				eq(person.id, personId),
+				eq(person.teamId, teamId),
+				isNull(person.anonymizedAt),
+				naoEhMaster(person.id)
+			)
+		)
 		.limit(1);
 	if (!p) return null;
 
@@ -379,9 +404,98 @@ export async function excluirPessoaPermanentemente(
 				ok: false,
 				codigo: 'possui_historico',
 				impedimentos: ['registros vinculados no banco'],
-				erro: 'Não é possível excluir permanentemente porque esta pessoa possui registros vinculados no histórico. Use a remoção reversível.'
+				erro: 'Não é possível excluir permanentemente porque esta pessoa possui registros vinculados no histórico. Use a remoção reversível ou anonimize definitivamente.'
 			};
 		}
 		throw erro;
 	}
+}
+
+export const NOME_CADASTRO_ANONIMIZADO = 'Cadastro excluído';
+
+/**
+ * Anonimização definitiva (LGPD): mantém apenas a linha anônima em `person`
+ * para preservar integridade referencial de financeiro (RN-21) e auditoria
+ * (RN-28), apagando conta de login (libera e-mail e telefone para reuso),
+ * perfil, fotos, atributos, campos extras, papéis e notificações, e tirando a
+ * pessoa de "Pessoas removidas". Irreversível.
+ */
+export async function anonimizarPessoaDefinitivamente(
+	banco: Database,
+	args: { personId: string; teamId: string; atorId: string; motivo: string | null }
+): Promise<{ liberouContato: boolean }> {
+	const agora = new Date();
+	return banco.transaction(async (tx) => {
+		const [atual] = await tx
+			.select({ deletedAt: person.deletedAt })
+			.from(person)
+			.where(and(eq(person.id, args.personId), eq(person.teamId, args.teamId)))
+			.limit(1);
+
+		const [conta] = await tx
+			.select({ id: userAccount.id, email: userAccount.email, phone: userAccount.phone })
+			.from(userAccount)
+			.where(eq(userAccount.personId, args.personId))
+			.limit(1);
+
+		const [membroGrupo] = await tx
+			.select({ groupId: groupMember.groupId })
+			.from(groupMember)
+			.where(eq(groupMember.personId, args.personId))
+			.limit(1);
+
+		await encerrarAcessos(tx, { personId: args.personId, contaId: conta?.id ?? null });
+
+		if (membroGrupo) {
+			await moverPessoa(tx, {
+				teamId: args.teamId,
+				personId: args.personId,
+				de: membroGrupo.groupId,
+				para: null,
+				motivo: args.motivo
+					? `Cadastro anonimizado: ${args.motivo}`
+					: 'Cadastro anonimizado definitivamente',
+				origem: 'manual',
+				porPersonId: args.atorId
+			});
+		}
+
+		// Apaga dados pessoais e credenciais (libera e-mail e telefone para reuso).
+		await tx.delete(userAccount).where(eq(userAccount.personId, args.personId));
+		await tx.delete(personProfile).where(eq(personProfile.personId, args.personId));
+		await tx
+			.delete(fileAsset)
+			.where(
+				and(
+					eq(fileAsset.teamId, args.teamId),
+					eq(fileAsset.ownerPersonId, args.personId),
+					eq(fileAsset.scope, 'perfil_foto')
+				)
+			);
+		await tx.delete(personAttribute).where(eq(personAttribute.personId, args.personId));
+		await tx.delete(customFieldValue).where(eq(customFieldValue.personId, args.personId));
+		await tx.delete(personRole).where(eq(personRole.personId, args.personId));
+		await tx.delete(invite).where(eq(invite.personId, args.personId));
+		await tx.delete(senhaReset).where(eq(senhaReset.personId, args.personId));
+		await tx.delete(notification).where(eq(notification.personId, args.personId));
+		await tx.delete(pushSubscription).where(eq(pushSubscription.personId, args.personId));
+		await tx
+			.delete(notificationPreference)
+			.where(eq(notificationPreference.personId, args.personId));
+		await tx.delete(eventAudience).where(eq(eventAudience.personId, args.personId));
+
+		await tx
+			.update(person)
+			.set({
+				fullName: NOME_CADASTRO_ANONIMIZADO,
+				birthDate: null,
+				notes: null,
+				deletedAt: atual?.deletedAt ?? agora,
+				anonymizedAt: agora,
+				updatedAt: agora
+			})
+			.where(and(eq(person.id, args.personId), eq(person.teamId, args.teamId)));
+
+		return { liberouContato: Boolean(conta?.email || conta?.phone) };
+	});
 }

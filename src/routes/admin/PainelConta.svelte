@@ -72,9 +72,9 @@
 	let detalhe = $state<Detalhe | null>(null);
 	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
-	let ocupado = $state<AcaoConta | 'remover' | 'excluir_permanente' | 'retirar_lideranca' | null>(
-		null
-	);
+	let ocupado = $state<
+		AcaoConta | 'remover' | 'excluir_permanente' | 'anonimizar' | 'retirar_lideranca' | null
+	>(null);
 
 	// Resultados mostrados no próprio painel.
 	let link = $state<{ link: string; expiraEm: string; whatsapp: string } | null>(null);
@@ -101,6 +101,7 @@
 	let pedido = $state<Pedido | null>(null);
 	let confirmacaoAberta = $state(false);
 	let erroConfirmacao = $state<string | undefined>(undefined);
+	let oferecerAnonimizacao = $state(false);
 	let motivo = $state('');
 
 	const primeiroNome = $derived(conta.nome.trim().split(/\s+/)[0] ?? conta.nome);
@@ -233,6 +234,7 @@
 		pedido = p;
 		motivo = '';
 		erroConfirmacao = undefined;
+		oferecerAnonimizacao = false;
 		confirmacaoAberta = true;
 	}
 
@@ -297,6 +299,7 @@
 	async function excluirPermanente() {
 		ocupado = 'excluir_permanente';
 		erroConfirmacao = undefined;
+		oferecerAnonimizacao = false;
 		try {
 			const res = await api.post(`/api/pessoas/${conta.personId}/excluir-permanente`, {
 				motivo: motivo.trim() || undefined
@@ -304,11 +307,36 @@
 			const d = await res.json().catch(() => ({}));
 			if (!res.ok) {
 				erroConfirmacao = d.erro ?? 'Não foi possível excluir permanentemente.';
+				if (d.codigo === 'possui_historico') oferecerAnonimizacao = true;
 				return;
 			}
 			confirmacaoAberta = false;
 			recentes.esquecer(`/pessoas/${conta.personId}`);
 			toasts.sucesso(d.mensagem ?? 'Pessoa excluída permanentemente.');
+			aoRemover();
+		} catch {
+			erroConfirmacao = 'Sem conexão. Tente de novo quando a internet voltar.';
+		} finally {
+			ocupado = null;
+		}
+	}
+
+	async function anonimizarPessoa() {
+		ocupado = 'anonimizar';
+		erroConfirmacao = undefined;
+		try {
+			const res = await api.post(`/api/pessoas/${conta.personId}/anonimizar`, {
+				motivo: motivo.trim() || undefined
+			});
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroConfirmacao = d.erro ?? 'Não foi possível anonimizar o cadastro.';
+				return;
+			}
+			confirmacaoAberta = false;
+			oferecerAnonimizacao = false;
+			recentes.esquecer(`/pessoas/${conta.personId}`);
+			toasts.sucesso(d.mensagem ?? 'Cadastro anonimizado definitivamente.');
 			aoRemover();
 		} catch {
 			erroConfirmacao = 'Sem conexão. Tente de novo quando a internet voltar.';
@@ -770,6 +798,24 @@
 				></textarea>
 			</label>
 		{/if}
+		{#if pedido.acao === 'excluir_permanente' && oferecerAnonimizacao}
+			<div class="alt-anonimizar surgir">
+				<p>
+					<strong>Alternativa LGPD (irreversível):</strong> apaga conta, senha, telefone, e-mail, perfil
+					e foto — liberando o contato para reuso e removendo da lista — enquanto mantém íntegros o caixa
+					e a auditoria sem dados pessoais.
+				</p>
+				<Botao
+					variante="destrutivo"
+					tamanho="compacto"
+					carregando={ocupado === 'anonimizar'}
+					desabilitado={ocupado !== null && ocupado !== 'anonimizar'}
+					onclick={anonimizarPessoa}
+				>
+					Anonimizar definitivamente
+				</Botao>
+			</div>
+		{/if}
 	</Confirmacao>
 {/if}
 
@@ -969,5 +1015,19 @@
 	.motivo textarea {
 		width: 100%;
 		resize: vertical;
+	}
+
+	.alt-anonimizar {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--esp-2);
+		padding: var(--esp-3);
+		border-radius: var(--raio);
+		border: 1px solid var(--cor-aviso);
+		background: var(--cor-aviso-suave);
+		color: var(--cor-texto);
+		font-size: var(--texto-xs);
+		line-height: 1.45;
 	}
 </style>

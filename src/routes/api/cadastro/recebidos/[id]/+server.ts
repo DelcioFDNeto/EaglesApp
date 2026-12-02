@@ -67,6 +67,7 @@ export const GET = async ({ request, params, locals }) => {
 			motivoDescarte: r.motivoDescarte
 		},
 		duplicados,
+		podeRestaurar: can(actor, 'person.delete'),
 		// Só os estágios que quem revisa pode dar (membro: só líderes).
 		estagios: estagios
 			.filter(

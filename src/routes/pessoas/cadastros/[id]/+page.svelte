@@ -15,7 +15,10 @@
 	const id = page.params.id ?? '';
 
 	let ficha = $state<any>(null);
-	let duplicados = $state<Array<{ id: string; nome: string; motivo: string }>>([]);
+	let duplicados = $state<Array<{ id: string; nome: string; motivo: string; removida?: boolean }>>(
+		[]
+	);
+	let podeRestaurar = $state(false);
 	let estagios = $state<Array<{ key: string; label: string }>>([]);
 	let grupos = $state<Array<{ id: string; nome: string }>>([]);
 	let carregando = $state(true);
@@ -48,6 +51,7 @@
 			}
 			ficha = d.ficha;
 			duplicados = d.duplicados;
+			podeRestaurar = Boolean(d.podeRestaurar);
 			estagios = d.estagios;
 			grupos = d.grupos;
 		} catch {
@@ -279,23 +283,36 @@
 						<h2 id="titulo-dup">Pode já estar no cadastro</h2>
 						<p class="detalhe">
 							Juntar completa a ficha que já existe com o que veio agora, sem apagar nada do que a
-							liderança anotou.
+							liderança anotou.{duplicados.some((d) => d.removida)
+								? ' Para quem está em Pessoas removidas, você pode restaurar e completar a ficha em um toque.'
+								: ''}
 						</p>
 						<ul>
 							{#each duplicados as d (d.id)}
 								<li>
 									<span>
-										<a href={`/pessoas/${d.id}`} target="_blank" rel="noopener">{d.nome}</a>
+										{#if d.removida}
+											<span class="dup-nome">
+												<strong>{d.nome}</strong>
+												<span class="selo-removida">Removida</span>
+											</span>
+										{:else}
+											<a href={`/pessoas/${d.id}`} target="_blank" rel="noopener">{d.nome}</a>
+										{/if}
 										<span class="detalhe">{MOTIVO_DUPLICADO[d.motivo] ?? d.motivo}</span>
 									</span>
-									<Botao
-										variante="secundario"
-										carregando={agindo === 'juntar'}
-										desabilitado={agindo !== null}
-										onclick={() => aprovar(d.id)}
-									>
-										Juntar
-									</Botao>
+									{#if d.removida && !podeRestaurar}
+										<span class="detalhe">Restaurar requer liderança</span>
+									{:else}
+										<Botao
+											variante="secundario"
+											carregando={agindo === 'juntar'}
+											desabilitado={agindo !== null}
+											onclick={() => aprovar(d.id)}
+										>
+											{d.removida ? 'Restaurar e juntar' : 'Juntar'}
+										</Botao>
+									{/if}
 								</li>
 							{/each}
 						</ul>
@@ -486,6 +503,22 @@
 	.duplicados li > span {
 		display: flex;
 		flex-direction: column;
+	}
+
+	.dup-nome {
+		display: inline-flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--esp-2);
+	}
+
+	.selo-removida {
+		font-size: var(--texto-xs);
+		font-weight: 700;
+		padding: 1px 8px;
+		border-radius: var(--raio-cheio);
+		background: var(--cor-aviso-suave);
+		color: var(--cor-aviso);
 	}
 
 	.duplicados a {

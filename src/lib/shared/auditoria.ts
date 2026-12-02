@@ -36,6 +36,10 @@ const ROTULOS: Record<string, { rotulo: string; tom: TomAuditoria }> = {
 		rotulo: 'Pessoa excluída permanentemente',
 		tom: 'perigo'
 	},
+	'person.anonimizada': {
+		rotulo: 'Cadastro anonimizado definitivamente',
+		tom: 'perigo'
+	},
 	'person.estagio_alterado': { rotulo: 'Estágio da jornada alterado', tom: 'neutro' },
 	'person.atributos_atualizados': { rotulo: 'Atributos do Draft avaliados', tom: 'neutro' },
 	'person.campos_atualizados': { rotulo: 'Campos do cadastro preenchidos', tom: 'neutro' },

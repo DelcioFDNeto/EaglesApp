@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Database } from '../db';
 import {
 	cadastroRecebido,
@@ -30,13 +30,14 @@ export type PossivelDuplicado = {
 	id: string;
 	nome: string;
 	motivo: 'telefone' | 'email' | 'nome';
+	/** Cadastro está em "Pessoas removidas" (pode ser restaurado em vez de duplicado). */
+	removida: boolean;
 };
 
 /**
- * Quem já está no cadastro e pode ser a mesma pessoa: mesmo telefone, mesmo
- * e-mail (login ou contato) ou o mesmo nome escrito de outro jeito. É o caso
- * comum de um membro antigo, cadastrado pela liderança só com o nome, que
- * agora preencheu a própria ficha.
+ * Quem já está no cadastro (inclusive em "Pessoas removidas", exceto
+ * anonimizados) e pode ser a mesma pessoa: mesmo telefone, mesmo e-mail
+ * (login ou contato) ou o mesmo nome escrito de outro jeito.
  */
 export async function possiveisDuplicados(
 	banco: Database,
@@ -49,6 +50,7 @@ export async function possiveisDuplicados(
 		.select({
 			id: person.id,
 			nome: person.fullName,
+			deletedAt: person.deletedAt,
 			telefone: personProfile.phone,
 			whatsapp: personProfile.whatsapp,
 			email: personProfile.email,
@@ -58,26 +60,88 @@ export async function possiveisDuplicados(
 		.from(person)
 		.leftJoin(personProfile, eq(personProfile.personId, person.id))
 		.leftJoin(userAccount, eq(userAccount.personId, person.id))
-		.where(and(eq(person.teamId, teamId), isNull(person.deletedAt), naoEhMaster(person.id)));
+		.where(and(eq(person.teamId, teamId), isNull(person.anonymizedAt), naoEhMaster(person.id)));
 
 	const alvo = nomeComparavel(ficha.nome);
+	const emailAlvo = ficha.email?.toLowerCase() ?? null;
 	const vistos = new Map<string, PossivelDuplicado>();
 	for (const c of candidatos) {
 		let motivo: PossivelDuplicado['motivo'] | null = null;
 		if (ficha.telefone && [c.telefone, c.whatsapp, c.loginTelefone].includes(ficha.telefone)) {
 			motivo = 'telefone';
-		} else if (
-			ficha.email &&
-			[c.email, c.loginEmail].some((e) => e?.toLowerCase() === ficha.email)
-		) {
+		} else if (emailAlvo && [c.email, c.loginEmail].some((e) => e?.toLowerCase() === emailAlvo)) {
 			motivo = 'email';
-		} else if (nomeComparavel(c.nome) === alvo) {
+		} else if (alvo && nomeComparavel(c.nome) === alvo) {
 			motivo = 'nome';
 		}
-		if (motivo && !vistos.has(c.id)) vistos.set(c.id, { id: c.id, nome: c.nome, motivo });
+		if (motivo && !vistos.has(c.id)) {
+			vistos.set(c.id, { id: c.id, nome: c.nome, motivo, removida: c.deletedAt !== null });
+		}
 	}
 	const ordem = { telefone: 0, email: 1, nome: 2 };
-	return [...vistos.values()].sort((a, b) => ordem[a.motivo] - ordem[b.motivo]).slice(0, 5);
+	return [...vistos.values()]
+		.sort((a, b) => ordem[a.motivo] - ordem[b.motivo] || Number(a.removida) - Number(b.removida))
+		.slice(0, 5);
+}
+
+export type RemovidaSemelhante = {
+	id: string;
+	nome: string;
+	motivo: 'telefone' | 'email' | 'nome';
+	temConta: boolean;
+};
+
+/**
+ * Busca pessoas em "Pessoas removidas" (não anonimizadas) que batem por
+ * telefone, e-mail (login ou perfil) ou nome normalizado — usado no cadastro
+ * manual para oferecer "Restaurar" antes de criar um duplicado.
+ */
+export async function buscarRemovidasSemelhantes(
+	banco: Database,
+	teamId: string,
+	dados: { nome: string; email: string | null; telefone: string | null }
+): Promise<RemovidaSemelhante[]> {
+	const candidatas = await banco
+		.select({
+			id: person.id,
+			nome: person.fullName,
+			contaId: userAccount.id,
+			telefone: personProfile.phone,
+			whatsapp: personProfile.whatsapp,
+			email: personProfile.email,
+			loginTelefone: userAccount.phone,
+			loginEmail: userAccount.email
+		})
+		.from(person)
+		.leftJoin(personProfile, eq(personProfile.personId, person.id))
+		.leftJoin(userAccount, eq(userAccount.personId, person.id))
+		.where(
+			and(
+				eq(person.teamId, teamId),
+				isNotNull(person.deletedAt),
+				isNull(person.anonymizedAt),
+				naoEhMaster(person.id)
+			)
+		);
+
+	const alvo = nomeComparavel(dados.nome);
+	const emailAlvo = dados.email?.toLowerCase() ?? null;
+	const vistos = new Map<string, RemovidaSemelhante>();
+	for (const c of candidatas) {
+		let motivo: RemovidaSemelhante['motivo'] | null = null;
+		if (dados.telefone && [c.telefone, c.whatsapp, c.loginTelefone].includes(dados.telefone)) {
+			motivo = 'telefone';
+		} else if (emailAlvo && [c.email, c.loginEmail].some((e) => e?.toLowerCase() === emailAlvo)) {
+			motivo = 'email';
+		} else if (alvo && nomeComparavel(c.nome) === alvo) {
+			motivo = 'nome';
+		}
+		if (motivo && !vistos.has(c.id)) {
+			vistos.set(c.id, { id: c.id, nome: c.nome, motivo, temConta: c.contaId !== null });
+		}
+	}
+	const ordem = { telefone: 0, email: 1, nome: 2 };
+	return [...vistos.values()].sort((a, b) => ordem[a.motivo] - ordem[b.motivo]).slice(0, 3);
 }
 
 /** Colunas do perfil que a ficha preenche. */

@@ -100,6 +100,17 @@
 	let errosCadastro = $state<Record<string, string>>({});
 	let erroCadastro = $state<string | undefined>();
 	let sucessoCadastro = $state<string | undefined>();
+	type RemovidaEncontrada = {
+		id: string;
+		nome: string;
+		motivo: 'telefone' | 'email' | 'nome';
+		temConta: boolean;
+		contatoBloqueado: boolean;
+		podeRestaurar: boolean;
+		erro: string;
+	};
+	let removidaEncontrada = $state<RemovidaEncontrada | null>(null);
+	let restaurandoRemovida = $state(false);
 
 	const filtradas = $derived.by(() => {
 		const termo = busca
@@ -210,10 +221,15 @@
 
 	async function cadastrar(e: SubmitEvent) {
 		e.preventDefault();
+		await enviarCadastro(false);
+	}
+
+	async function enviarCadastro(ignorarRemovida: boolean) {
 		cadastrando = true;
 		errosCadastro = {};
 		erroCadastro = undefined;
 		sucessoCadastro = undefined;
+		removidaEncontrada = null;
 
 		try {
 			const res = await api.post('/api/pessoas', {
@@ -222,11 +238,21 @@
 				telefone: telefone.trim() || undefined,
 				email: email.trim() || undefined,
 				grupoId: grupoId || undefined,
-				estagio
+				estagio,
+				...(ignorarRemovida ? { ignorarRemovida: true } : {})
 			});
 			const data = await res.json().catch(() => ({}));
 
 			if (!res.ok) {
+				if (data.codigo === 'pessoa_removida_encontrada' && data.removida) {
+					removidaEncontrada = {
+						...data.removida,
+						contatoBloqueado: Boolean(data.contatoBloqueado),
+						podeRestaurar: Boolean(data.podeRestaurar),
+						erro: data.erro
+					};
+					return;
+				}
 				if (data.campo) errosCadastro = { [data.campo]: data.erro };
 				else erroCadastro = data.erro ?? 'Não foi possível cadastrar.';
 				return;
@@ -244,6 +270,32 @@
 			erroCadastro = SEM_CONEXAO;
 		} finally {
 			cadastrando = false;
+		}
+	}
+
+	async function restaurarEncontrada() {
+		if (!removidaEncontrada) return;
+		restaurandoRemovida = true;
+		erroCadastro = undefined;
+		try {
+			const res = await api.post(`/api/pessoas/${removidaEncontrada.id}/restaurar`, {
+				reativarAcesso: false
+			});
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroCadastro = d.erro ?? 'Não foi possível restaurar o cadastro.';
+				return;
+			}
+			const msg: string = d.mensagem ?? `${removidaEncontrada.nome} voltou ao cadastro.`;
+			sucessoCadastro = msg;
+			toasts.sucesso(msg);
+			removidaEncontrada = null;
+			nome = apelido = telefone = email = '';
+			await carregar();
+		} catch {
+			erroCadastro = SEM_CONEXAO;
+		} finally {
+			restaurandoRemovida = false;
 		}
 	}
 
@@ -440,6 +492,44 @@
 					{/if}
 					{#if erroCadastro}
 						<Aviso tom="erro">{erroCadastro}</Aviso>
+					{/if}
+					{#if removidaEncontrada}
+						<div class="aviso-removida surgir">
+							<Aviso tom="aviso" titulo="Cadastro removido encontrado">
+								{removidaEncontrada.erro}
+							</Aviso>
+							<div class="acoes-linha">
+								{#if removidaEncontrada.podeRestaurar}
+									<Botao
+										tamanho="compacto"
+										carregando={restaurandoRemovida}
+										desabilitado={cadastrando}
+										onclick={restaurarEncontrada}
+									>
+										Restaurar {removidaEncontrada.nome.split(' ')[0]}
+									</Botao>
+								{/if}
+								{#if !removidaEncontrada.contatoBloqueado}
+									<Botao
+										variante="secundario"
+										tamanho="compacto"
+										carregando={cadastrando}
+										desabilitado={restaurandoRemovida}
+										onclick={() => enviarCadastro(true)}
+									>
+										Criar outro cadastro mesmo assim
+									</Botao>
+								{/if}
+								<Botao
+									variante="texto"
+									tamanho="compacto"
+									desabilitado={restaurandoRemovida || cadastrando}
+									onclick={() => (removidaEncontrada = null)}
+								>
+									Cancelar
+								</Botao>
+							</div>
+						</div>
 					{/if}
 
 					<form onsubmit={cadastrar}>
@@ -762,6 +852,12 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--esp-2);
+	}
+
+	.aviso-removida {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
 	}
 
 	/* --- Cadastro ---------------------------------------------------------- */

@@ -12,6 +12,7 @@ import { tokenPara } from './helpers/token';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
 	auditLog,
+	cadastroRecebido,
 	financeCategory,
 	financeTransaction,
 	group as groupTable,
@@ -26,9 +27,14 @@ import { resetEnvCache } from '../../src/lib/server/env';
 import { loadActor } from '../../src/lib/server/policy/actor';
 import { can } from '../../src/lib/server/policy/policy';
 
+import * as anonimizarRoute from '../../src/routes/api/pessoas/[id]/anonimizar/+server';
 import * as excluirPermanenteRoute from '../../src/routes/api/pessoas/[id]/excluir-permanente/+server';
 import * as removerRoute from '../../src/routes/api/pessoas/[id]/remover/+server';
+import * as restaurarRoute from '../../src/routes/api/pessoas/[id]/restaurar/+server';
 import * as removidasRoute from '../../src/routes/api/pessoas/removidas/+server';
+import * as pessoasRoute from '../../src/routes/api/pessoas/+server';
+import * as recebidoIdRoute from '../../src/routes/api/cadastro/recebidos/[id]/+server';
+import * as aprovarRecebidoRoute from '../../src/routes/api/cadastro/recebidos/[id]/aprovar/+server';
 import * as liderancaRoute from '../../src/routes/api/lideranca/+server';
 import * as retirarLiderancaRoute from '../../src/routes/api/lideranca/retirar/+server';
 import * as papeisRoute from '../../src/routes/api/admin/papeis/+server';
@@ -290,6 +296,266 @@ describe('Ações exclusivas do Master (exclusão permanente, retirar liderança
 			expect(
 				await ctx.db.select().from(personTable).where(eq(personTable.id, comAuditoriaId))
 			).toHaveLength(1);
+		});
+	});
+
+	describe('anonimização definitiva (LGPD, somente Master) e prevenção de duplicados', () => {
+		it('anonimiza cadastro com histórico financeiro e auditoria, libera contato e remove de Pessoas removidas', async () => {
+			const alvoId = await criarPessoaSemHash(
+				'Carlos Histórico',
+				'membro',
+				'self',
+				'carlos.hist@eagles.test'
+			);
+			await ctx.db
+				.update(userAccountTable)
+				.set({ phone: '91984928535' })
+				.where(eq(userAccountTable.personId, alvoId));
+			await ctx.db
+				.update(personProfile)
+				.set({ phone: '91984928535', email: 'carlos.hist@eagles.test' })
+				.where(eq(personProfile.personId, alvoId));
+			await ctx.db.insert(financeTransaction).values({
+				teamId: ctx.teamId,
+				categoryId: categoriaId,
+				kind: 'entrada',
+				amountCents: 2500,
+				occurredAt: new Date(),
+				description: 'Oferta teste',
+				responsiblePersonId: liderId,
+				personId: alvoId
+			});
+			await ctx.db.insert(auditLog).values({
+				teamId: ctx.teamId,
+				actorPersonId: alvoId,
+				action: 'auth.login',
+				entity: 'session'
+			});
+
+			// Líder não anonimiza (403).
+			const porLider = await anonimizarRoute.POST(
+				evento('POST', `/api/pessoas/${alvoId}/anonimizar`, {
+					token: tokenLider,
+					params: { id: alvoId }
+				})
+			);
+			expect(porLider.status).toBe(403);
+
+			// Exclusão física falha por histórico (409), mas anonimização definitiva conclui (200).
+			const fis = await excluirPermanenteRoute.POST(
+				evento('POST', `/api/pessoas/${alvoId}/excluir-permanente`, {
+					token: tokenMaster,
+					params: { id: alvoId }
+				})
+			);
+			expect(fis.status).toBe(409);
+
+			const anon = await anonimizarRoute.POST(
+				evento('POST', `/api/pessoas/${alvoId}/anonimizar`, {
+					token: tokenMaster,
+					params: { id: alvoId },
+					body: { motivo: 'Pedido LGPD' }
+				})
+			);
+			expect(anon.status).toBe(200);
+
+			const [p] = await ctx.db.select().from(personTable).where(eq(personTable.id, alvoId));
+			expect(p?.fullName).toBe('Cadastro excluído');
+			expect(p?.deletedAt).not.toBeNull();
+			expect(p?.anonymizedAt).not.toBeNull();
+			expect(
+				await ctx.db.select().from(userAccountTable).where(eq(userAccountTable.personId, alvoId))
+			).toHaveLength(0);
+			expect(
+				await ctx.db.select().from(personProfile).where(eq(personProfile.personId, alvoId))
+			).toHaveLength(0);
+
+			// Financeiro e auditoria permanecem íntegros; não aparece em removidas nem restaura.
+			expect(
+				await ctx.db
+					.select()
+					.from(financeTransaction)
+					.where(eq(financeTransaction.personId, alvoId))
+			).toHaveLength(1);
+			const removidas = await (
+				await removidasRoute.GET(evento('GET', '/api/pessoas/removidas', { token: tokenMaster }))
+			).json();
+			expect(removidas.removidas.some((r: any) => r.id === alvoId)).toBe(false);
+			const tentarRestaurar = await restaurarRoute.POST(
+				evento('POST', `/api/pessoas/${alvoId}/restaurar`, {
+					token: tokenMaster,
+					params: { id: alvoId },
+					body: {}
+				})
+			);
+			expect(tentarRestaurar.status).toBe(404);
+
+			// O mesmo telefone e e-mail ficaram livres para novo cadastro sem acusar duplicidade.
+			const novo = await pessoasRoute.POST(
+				evento('POST', '/api/pessoas', {
+					token: tokenMaster,
+					body: {
+						nome: 'Carlos Novo Cadastro',
+						telefone: '(91) 98492-8535',
+						email: 'carlos.hist@eagles.test'
+					}
+				})
+			);
+			expect(novo.status).toBe(201);
+		});
+
+		it('detecta pessoa removida no cadastro manual (contato em uso e semelhança) e permite homônimo explícito', async () => {
+			// Caso 1: removida COM conta (conflito de contato bloqueante com contexto de removida).
+			const comContaId = await criarPessoaSemHash(
+				'Délcio Removido Conta',
+				'visitante',
+				'self',
+				'delcio.rem@eagles.test'
+			);
+			await ctx.db
+				.update(userAccountTable)
+				.set({ phone: '91981112233' })
+				.where(eq(userAccountTable.personId, comContaId));
+			await removerRoute.POST(
+				evento('POST', `/api/pessoas/${comContaId}/remover`, {
+					token: tokenMaster,
+					params: { id: comContaId }
+				})
+			);
+
+			const dupContato = await pessoasRoute.POST(
+				evento('POST', '/api/pessoas', {
+					token: tokenMaster,
+					body: { nome: 'Outro Nome', telefone: '(91) 98111-2233' }
+				})
+			);
+			expect(dupContato.status).toBe(409);
+			const corpoDup = await dupContato.json();
+			expect(corpoDup.codigo).toBe('pessoa_removida_encontrada');
+			expect(corpoDup.contatoBloqueado).toBe(true);
+			expect(corpoDup.removida.id).toBe(comContaId);
+			expect(corpoDup.erro).toContain('cadastro removido de Délcio Removido Conta');
+
+			// Caso 2: removida SEM conta (telefone só no perfil / mesmo nome) → avisa e permite ignorar se homônimo.
+			const semContaId = await criarPessoaSemHash('Rafael Homônimo', 'visitante', 'self');
+			await ctx.db
+				.update(personProfile)
+				.set({ phone: '91982223344', whatsapp: '91982223344' })
+				.where(eq(personProfile.personId, semContaId));
+			await removerRoute.POST(
+				evento('POST', `/api/pessoas/${semContaId}/remover`, {
+					token: tokenMaster,
+					params: { id: semContaId }
+				})
+			);
+
+			const dupPerfil = await pessoasRoute.POST(
+				evento('POST', '/api/pessoas', {
+					token: tokenMaster,
+					body: { nome: 'Rafael Homônimo', telefone: '(91) 98222-3344' }
+				})
+			);
+			expect(dupPerfil.status).toBe(409);
+			const corpoPerfil = await dupPerfil.json();
+			expect(corpoPerfil.codigo).toBe('pessoa_removida_encontrada');
+			expect(corpoPerfil.contatoBloqueado).toBe(false);
+			expect(corpoPerfil.removida.id).toBe(semContaId);
+
+			const homonimoOk = await pessoasRoute.POST(
+				evento('POST', '/api/pessoas', {
+					token: tokenMaster,
+					body: {
+						nome: 'Rafael Homônimo',
+						telefone: '(91) 98222-3344',
+						ignorarRemovida: true
+					}
+				})
+			);
+			expect(homonimoOk.status).toBe(201);
+		});
+
+		it('fila do cadastro pelo link detecta pessoa removida e permite restaurar e completar a ficha', async () => {
+			const removidaLinkId = await criarPessoaSemHash('Paula Retorno', 'visitante', 'self');
+			await ctx.db
+				.update(personProfile)
+				.set({ phone: '91983334455', whatsapp: '91983334455' })
+				.where(eq(personProfile.personId, removidaLinkId));
+			await removerRoute.POST(
+				evento('POST', `/api/pessoas/${removidaLinkId}/remover`, {
+					token: tokenLider,
+					params: { id: removidaLinkId }
+				})
+			);
+
+			const [ficha] = await ctx.db
+				.insert(cadastroRecebido)
+				.values({
+					teamId: ctx.teamId,
+					nome: 'Paula Retorno',
+					telefone: '91983334455',
+					email: 'paula.retorno@eagles.test',
+					menor: false,
+					respostas: {
+						apelido: 'Paulinha',
+						cep: '66055000',
+						bairro: 'Nazaré',
+						cidade: 'Belém',
+						uf: 'PA',
+						comoConheceu: 'amigo',
+						convidadoPor: null,
+						dias: [],
+						turnos: [],
+						temConducao: null,
+						podeDarCarona: null,
+						talentos: [],
+						responsavel: null,
+						draft: null
+					}
+				})
+				.returning({ id: cadastroRecebido.id });
+
+			const detalhe = await (
+				await recebidoIdRoute.GET(
+					evento('GET', `/api/cadastro/recebidos/${ficha!.id}`, {
+						token: tokenLider,
+						params: { id: ficha!.id }
+					})
+				)
+			).json();
+			expect(detalhe.podeRestaurar).toBe(true);
+			expect(detalhe.duplicados).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({
+						id: removidaLinkId,
+						motivo: 'telefone',
+						removida: true
+					})
+				])
+			);
+
+			const aprovar = await aprovarRecebidoRoute.POST(
+				evento('POST', `/api/cadastro/recebidos/${ficha!.id}/aprovar`, {
+					token: tokenLider,
+					params: { id: ficha!.id },
+					body: { pessoaExistenteId: removidaLinkId }
+				})
+			);
+			expect(aprovar.status).toBe(200);
+			const corpoApr = await aprovar.json();
+			expect(corpoApr.restaurada).toBe(true);
+			expect(corpoApr.personId).toBe(removidaLinkId);
+
+			const [restaurada] = await ctx.db
+				.select()
+				.from(personTable)
+				.where(eq(personTable.id, removidaLinkId));
+			expect(restaurada?.deletedAt).toBeNull();
+			const [perfil] = await ctx.db
+				.select()
+				.from(personProfile)
+				.where(eq(personProfile.personId, removidaLinkId));
+			expect(perfil?.bairro).toBe('Nazaré');
+			expect(perfil?.apelido).toBe('Paulinha');
 		});
 	});
 

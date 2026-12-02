@@ -36,6 +36,8 @@
 	let alvoExclusao = $state<Removida | null>(null);
 	let exclusaoAberta = $state(false);
 	let excluindo = $state(false);
+	let anonimizando = $state(false);
+	let oferecerAnonimizacao = $state(false);
 	let erroExclusao = $state<string | undefined>(undefined);
 	let motivoExclusao = $state('');
 
@@ -74,6 +76,7 @@
 		alvoExclusao = r;
 		motivoExclusao = '';
 		erroExclusao = undefined;
+		oferecerAnonimizacao = false;
 		exclusaoAberta = true;
 	}
 
@@ -81,6 +84,7 @@
 		if (!alvoExclusao) return;
 		excluindo = true;
 		erroExclusao = undefined;
+		oferecerAnonimizacao = false;
 		try {
 			const res = await api.post(`/api/pessoas/${alvoExclusao.id}/excluir-permanente`, {
 				motivo: motivoExclusao.trim() || undefined
@@ -88,6 +92,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (!res.ok) {
 				erroExclusao = d.erro ?? 'Não foi possível excluir permanentemente.';
+				if (d.codigo === 'possui_historico') oferecerAnonimizacao = true;
 				return;
 			}
 			exclusaoAberta = false;
@@ -97,6 +102,30 @@
 			erroExclusao = 'Sem conexão. Tente de novo quando a internet voltar.';
 		} finally {
 			excluindo = false;
+		}
+	}
+
+	async function anonimizarDefinitivamente() {
+		if (!alvoExclusao) return;
+		anonimizando = true;
+		erroExclusao = undefined;
+		try {
+			const res = await api.post(`/api/pessoas/${alvoExclusao.id}/anonimizar`, {
+				motivo: motivoExclusao.trim() || undefined
+			});
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroExclusao = d.erro ?? 'Não foi possível anonimizar o cadastro.';
+				return;
+			}
+			exclusaoAberta = false;
+			oferecerAnonimizacao = false;
+			toasts.sucesso(d.mensagem ?? 'Cadastro anonimizado definitivamente.');
+			await carregar();
+		} catch {
+			erroExclusao = 'Sem conexão. Tente de novo quando a internet voltar.';
+		} finally {
+			anonimizando = false;
 		}
 	}
 
@@ -202,7 +231,7 @@
 		rotuloConfirmar="Excluir permanentemente"
 		tom="perigo"
 		exigirTexto={primeiroNome(alvoExclusao.nome)}
-		carregando={excluindo}
+		carregando={excluindo || anonimizando}
 		erro={erroExclusao}
 		aoConfirmar={excluirPermanentemente}
 	>
@@ -220,6 +249,24 @@
 				bind:value={motivoExclusao}
 			></textarea>
 		</label>
+		{#if oferecerAnonimizacao}
+			<div class="alt-anonimizar surgir">
+				<p>
+					<strong>Alternativa LGPD (irreversível):</strong> apaga conta, senha, telefone, e-mail, perfil
+					e foto — liberando o contato para reuso e removendo da lista — enquanto mantém íntegros o caixa
+					e a auditoria sem dados pessoais.
+				</p>
+				<Botao
+					variante="destrutivo"
+					tamanho="compacto"
+					carregando={anonimizando}
+					desabilitado={excluindo}
+					onclick={anonimizarDefinitivamente}
+				>
+					Anonimizar definitivamente
+				</Botao>
+			</div>
+		{/if}
 	</Confirmacao>
 {/if}
 
@@ -329,6 +376,20 @@
 	.motivo-campo textarea {
 		width: 100%;
 		resize: vertical;
+	}
+
+	.alt-anonimizar {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--esp-2);
+		padding: var(--esp-3);
+		border-radius: var(--raio);
+		border: 1px solid var(--cor-aviso);
+		background: var(--cor-aviso-suave);
+		color: var(--cor-texto);
+		font-size: var(--texto-xs);
+		line-height: 1.45;
 	}
 
 	.opcao {

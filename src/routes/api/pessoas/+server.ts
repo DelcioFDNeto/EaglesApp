@@ -18,7 +18,8 @@ import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { criarPessoa } from '$server/pessoas/criar';
-import { contatoEmUso, contatoSchema, MENSAGEM_CONTATO_EM_USO } from '$server/pessoas/contato';
+import { buscarContatoEmUso, contatoSchema, mensagemContatoEmUso } from '$server/pessoas/contato';
+import { buscarRemovidasSemelhantes } from '$server/cadastro/fila';
 import { ehLider, ehMaster, naoEhMaster } from '$server/lideranca/regras';
 import {
 	estagioParaApi,
@@ -175,7 +176,9 @@ const cadastroSchema = z
 		 * Cadastrar direto como membro é o mesmo que marcar a entrada nos
 		 * Eagles, então segue a regra da jornada (só líderes).
 		 */
-		estagio: z.string().trim().min(1).max(40).default('visitante')
+		estagio: z.string().trim().min(1).max(40).default('visitante'),
+		/** Confirmação explícita para criar outro cadastro mesmo havendo pessoa removida com mesmo nome/perfil. */
+		ignorarRemovida: z.boolean().optional().default(false)
 	})
 	.and(contatoSchema);
 
@@ -196,7 +199,7 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 			{ status: 400 }
 		);
 	}
-	const { nome, apelido, grupoId, estagio, email, telefone } = parsed.data;
+	const { nome, apelido, grupoId, estagio, email, telefone, ignorarRemovida } = parsed.data;
 	const mapa = await mapaDeEstagios(banco, actor.teamId);
 	const estagioDef = mapa.get(estagio);
 	if (!estagioDef || estagioDef.archivedAt) {
@@ -245,12 +248,61 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 		if (!grupo) return json({ erro: 'Subgrupo não encontrado ou arquivado.' }, { status: 404 });
 	}
 
-	const emUso = await contatoEmUso(banco, { email, telefone });
+	const emUso = await buscarContatoEmUso(banco, { email, telefone });
 	if (emUso) {
+		if (emUso.removida && emUso.teamId === actor.teamId) {
+			return json(
+				{
+					erro: mensagemContatoEmUso(emUso, actor.teamId),
+					campo: emUso.campo,
+					codigo: 'pessoa_removida_encontrada',
+					contatoBloqueado: true,
+					podeRestaurar: can(actor, 'person.delete'),
+					removida: {
+						id: emUso.personId,
+						nome: emUso.nome,
+						motivo: emUso.campo,
+						temConta: true
+					}
+				},
+				{ status: 409 }
+			);
+		}
 		return json(
-			{ erro: MENSAGEM_CONTATO_EM_USO[emUso], campo: emUso, codigo: 'contato_em_uso' },
+			{
+				erro: mensagemContatoEmUso(emUso, actor.teamId),
+				campo: emUso.campo,
+				codigo: 'contato_em_uso'
+			},
 			{ status: 409 }
 		);
+	}
+
+	if (!ignorarRemovida) {
+		const removidas = await buscarRemovidasSemelhantes(banco, actor.teamId, {
+			nome,
+			email,
+			telefone
+		});
+		const semelhante = removidas[0];
+		if (semelhante) {
+			const rotuloMotivo =
+				semelhante.motivo === 'telefone'
+					? 'mesmo telefone'
+					: semelhante.motivo === 'email'
+						? 'mesmo e-mail'
+						: 'mesmo nome';
+			return json(
+				{
+					erro: `Já existe um cadastro removido para ${semelhante.nome} (${rotuloMotivo}). Restaure o cadastro existente para não duplicar.`,
+					codigo: 'pessoa_removida_encontrada',
+					contatoBloqueado: false,
+					podeRestaurar: can(actor, 'person.delete'),
+					removida: semelhante
+				},
+				{ status: 409 }
+			);
+		}
 	}
 
 	const criada = await banco.transaction((tx) =>

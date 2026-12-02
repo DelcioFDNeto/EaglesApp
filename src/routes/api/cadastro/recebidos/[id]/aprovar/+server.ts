@@ -1,8 +1,8 @@
 import { json } from '@sveltejs/kit';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
-import { cadastroRecebido, group } from '$server/db/schema';
+import { cadastroRecebido, group, person, userAccount } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
@@ -10,7 +10,8 @@ import { fecharRecebido, gravarFicha } from '$server/cadastro/fila';
 import type { RespostasFicha } from '$server/cadastro/ficha';
 import { criarPessoa } from '$server/pessoas/criar';
 import { alcancaAlvo, carregarAlvo } from '$server/pessoas/alvo';
-import { contatoEmUso, MENSAGEM_CONTATO_EM_USO } from '$server/pessoas/contato';
+import { buscarContatoEmUso, mensagemContatoEmUso } from '$server/pessoas/contato';
+import { carregarRemovida } from '$server/pessoas/remocao';
 import { mapaDeEstagios, podeMudarEstagio } from '$server/pessoas/jornada';
 
 const schema = z
@@ -58,10 +59,90 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 	}
 	const respostas = r.respostas as RespostasFicha;
 
-	// --- Juntar com quem já existe ---
+	// --- Juntar com quem já existe (ativo ou em "Pessoas removidas") ---
 	if (pessoaExistenteId) {
 		const alvo = await carregarAlvo(banco, actor.teamId, pessoaExistenteId);
-		if (!alvo) return json({ erro: 'Pessoa não encontrada.' }, { status: 404 });
+		if (!alvo) {
+			const removida = await carregarRemovida(banco, actor.teamId, pessoaExistenteId);
+			if (!removida) return json({ erro: 'Pessoa não encontrada.' }, { status: 404 });
+			if (!can(actor, 'person.delete')) {
+				return json({ erro: 'Só líderes podem restaurar um cadastro removido.' }, { status: 403 });
+			}
+
+			const { preenchidos, temSenha } = await banco.transaction(async (tx) => {
+				const agora = new Date();
+				await tx
+					.update(person)
+					.set({ deletedAt: null, updatedAt: agora })
+					.where(eq(person.id, removida.id));
+
+				const [conta] = await tx
+					.select({
+						id: userAccount.id,
+						temSenha: userAccount.passwordHash,
+						desativada: userAccount.disabledAt
+					})
+					.from(userAccount)
+					.where(eq(userAccount.personId, removida.id))
+					.limit(1);
+
+				// Se a conta ainda não tinha senha, libera o convite sem reativar senhas antigas.
+				if (conta && !conta.temSenha && conta.desativada) {
+					await tx
+						.update(userAccount)
+						.set({ disabledAt: null, failedAttempts: 0, lockedUntil: null, updatedAt: agora })
+						.where(and(eq(userAccount.id, conta.id), isNotNull(userAccount.disabledAt)));
+				}
+
+				const campos = await gravarFicha(tx, {
+					teamId: actor.teamId,
+					personId: removida.id,
+					porPersonId: actor.personId,
+					recebido: r,
+					respostas,
+					pessoaNova: false
+				});
+				await fecharRecebido(tx, r.id, {
+					status: 'aprovado',
+					porPersonId: actor.personId,
+					personId: removida.id
+				});
+				return { preenchidos: campos, temSenha: Boolean(conta?.temSenha) };
+			});
+
+			await audit(banco, {
+				teamId: actor.teamId,
+				actorPersonId: actor.personId,
+				action: 'person.restaurada',
+				entity: 'person',
+				entityId: removida.id,
+				after: { acessoReativado: false, origem: 'cadastro_link' },
+				ip: getClientAddress(),
+				userAgent: request.headers.get('user-agent')
+			});
+			await audit(banco, {
+				teamId: actor.teamId,
+				actorPersonId: actor.personId,
+				action: 'cadastro.aprovado',
+				entity: 'person',
+				entityId: removida.id,
+				after: { modo: 'restaurar_e_juntar', campos: preenchidos },
+				ip: getClientAddress(),
+				userAgent: request.headers.get('user-agent')
+			});
+
+			const primeiro = removida.nome.split(' ')[0];
+			return json({
+				ok: true,
+				personId: removida.id,
+				restaurada: true,
+				mensagem: temSenha
+					? `${primeiro} foi restaurado(a) e a ficha foi completada. Se precisar reativar o acesso anterior, use Administração → Contas.`
+					: `${primeiro} foi restaurado(a) e a ficha foi completada.`,
+				podeConvidar: !r.menor && Boolean(r.email || r.telefone) && !temSenha
+			});
+		}
+
 		if (
 			!can(actor, 'person.update', { groupId: alvo.groupId, personId: alvo.id }) ||
 			!alcancaAlvo(actor, alvo)
@@ -138,11 +219,15 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 		if (!g) return json({ erro: 'Subgrupo não encontrado ou arquivado.' }, { status: 404 });
 	}
 
-	const emUso = await contatoEmUso(banco, { email: r.email, telefone: r.telefone });
+	const emUso = await buscarContatoEmUso(banco, { email: r.email, telefone: r.telefone });
 	if (emUso) {
+		const dica =
+			emUso.removida && emUso.teamId === actor.teamId
+				? 'Se for a mesma pessoa, use "Restaurar e juntar" acima.'
+				: 'Se for a mesma pessoa, use "Juntar com quem já está no cadastro".';
 		return json(
 			{
-				erro: `${MENSAGEM_CONTATO_EM_USO[emUso]} Se for a mesma pessoa, use "Juntar com quem já está no cadastro".`,
+				erro: `${mensagemContatoEmUso(emUso, actor.teamId)} ${dica}`,
 				codigo: 'contato_em_uso'
 			},
 			{ status: 409 }
