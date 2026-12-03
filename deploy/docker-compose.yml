@@ -51,6 +51,10 @@ services:
       # Sem isto, o rate limit veria todo mundo com o IP do proxy.
       ADDRESS_HEADER: X-Forwarded-For
       XFF_DEPTH: ${XFF_DEPTH:-1}
+      # adapter-node recusa corpos acima de 512 kB (padrão) com 413 ANTES do
+      # SvelteKit rodar — a resposta sai sem cabeçalho CORS e o navegador
+      # reporta "blocked by CORS". Uploads vão até 3 MB (foto, comprovante, termo).
+      BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-8M}
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_SECURE: ${SMTP_SECURE:-false}

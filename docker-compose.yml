@@ -49,6 +49,8 @@ services:
       # Sem isto, o rate limit veria todo mundo com o IP do proxy.
       ADDRESS_HEADER: X-Forwarded-For
       XFF_DEPTH: ${XFF_DEPTH:-1}
+      # Uploads até 3 MB: o padrão do adapter-node (512 kB) responderia 413 sem CORS.
+      BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-8M}
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_SECURE: ${SMTP_SECURE:-false}
