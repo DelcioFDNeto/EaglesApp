@@ -27,7 +27,8 @@ export type NomeIcone =
 	| 'chave'
 	| 'mais'
 	| 'sair'
-	| 'calendario';
+	| 'calendario'
+	| 'bolo';
 
 export type Secao = 'dia_a_dia' | 'cuidar' | 'administrar' | 'conta';
 
@@ -93,15 +94,6 @@ export function itensNavegacao(permissoes: readonly string[]): ItemNav[] {
 			tom: 'eventos',
 			descricao: 'Agenda, PGs, presença e chamada'
 		},
-		tem(permissoes, 'person.view') && {
-			href: '/eventos',
-			rotulo: 'Aniversariantes',
-			rotuloCurto: 'Aniversários',
-			icone: 'calendario',
-			secao: 'dia_a_dia',
-			tom: 'calendario',
-			descricao: 'Quem faz aniversário neste mês'
-		},
 		tem(permissoes, 'group.view') && {
 			href: '/grupos',
 			rotulo: 'Subgrupos',
@@ -146,6 +138,15 @@ export function itensNavegacao(permissoes: readonly string[]): ItemNav[] {
 			secao: 'dia_a_dia',
 			tom: 'draft',
 			descricao: 'Montar times equilibrados'
+		},
+		tem(permissoes, 'person.view') && {
+			href: '/aniversariantes',
+			rotulo: 'Aniversariantes',
+			rotuloCurto: 'Aniversários',
+			icone: 'bolo',
+			secao: 'dia_a_dia',
+			tom: 'calendario',
+			descricao: 'Quem faz aniversário neste mês'
 		},
 		tem(permissoes, 'person.create', 'person.invite') && {
 			href: '/pessoas',

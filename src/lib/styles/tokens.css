@@ -92,6 +92,7 @@
 	--mod-financeiro: #a16207;
 	--mod-assistente: #a21caf;
 	--mod-lideranca: #741221;
+	--mod-calendario: #db2777;
 	--mod-neutro: #57534e;
 	/* Quanto do tom entra no fundo do ícone e do indicador ativo. */
 	--mod-mistura: 12%;
@@ -204,6 +205,7 @@
 		--mod-financeiro: #fcd34d;
 		--mod-assistente: #f0abfc;
 		--mod-lideranca: #f47a84;
+		--mod-calendario: #f472b6;
 		--mod-neutro: #d6d3d1;
 		--mod-mistura: 16%;
 		--mod-sobre: #1a0207;
@@ -263,6 +265,7 @@
 	--mod-financeiro: #fcd34d;
 	--mod-assistente: #f0abfc;
 	--mod-lideranca: #f47a84;
+	--mod-calendario: #f472b6;
 	--mod-neutro: #d6d3d1;
 	--mod-mistura: 16%;
 	--mod-sobre: #1a0207;

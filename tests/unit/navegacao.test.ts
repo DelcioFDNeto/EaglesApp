@@ -101,6 +101,14 @@ describe('navegação', () => {
 		expect(itensNavegacao(['account.manage']).map((i) => i.href)).toContain('/admin');
 	});
 
+	it('não há hrefs duplicados na navegação (evita colisão de chave em listas)', () => {
+		for (const papel of ['visitante', 'membro', 'conselheiro', 'lider']) {
+			const hs = hrefs(papel);
+			const duplicados = hs.filter((h, i) => hs.indexOf(h) !== i);
+			expect(duplicados).toEqual([]);
+		}
+	});
+
 	it('pendências viram contagem só nos módulos que as têm, e nunca negativa', () => {
 		const p = { escalasPropostas: 3, despesasPendentes: 0, sugestoesIaPendentes: -2 };
 		expect(contagemPendente('/responsabilidades', p)).toBe(3);
