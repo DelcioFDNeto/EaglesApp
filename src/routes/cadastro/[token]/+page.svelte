@@ -268,9 +268,9 @@
 				<Botao href="/entrar" largura="cheia">
 					Já tenho acesso. Entrar
 				</Botao>
-				<Botao variante="texto" largura="cheia" onclick={() => (situacao = 'carregando')}
-					>Voltar ao início</Botao
-				>
+				<Botao variante="texto" largura="cheia" onclick={recomecar}>
+					Voltar ao início
+				</Botao>
 			</div>
 		</div>
 	{:else}
@@ -304,8 +304,6 @@
 						class="etapa"
 						data-direcao={direcao}
 						aria-labelledby="titulo-etapa"
-						in:fade={{ duration: 300 }}
-						out:fade={{ duration: 200 }}
 					>
 						<h1 id="titulo-etapa" tabindex="-1" bind:this={tituloEl}>
 							{etapa === 'inicio' ? 'Sua ficha nos Eagles' : TITULO_ETAPA[etapa]}
@@ -337,7 +335,7 @@
 								</div>
 							{/if}
 						{:else if etapa === 'voce'}
-							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+							<div class="etapa-campos">
 								<Campo
 									id="nome"
 									rotulo="Nome completo"
@@ -374,7 +372,7 @@
 								</Aviso>
 							{/if}
 						{:else if etapa === 'contato'}
-							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+							<div class="etapa-campos">
 								{#if menor}
 									<p class="sub">Quem responde por você: pai, mãe ou responsável.</p>
 									<Campo
@@ -420,7 +418,7 @@
 								{/if}
 							</div>
 						{:else if etapa === 'regiao'}
-							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+							<div class="etapa-campos">
 								<div class="motivo">
 									<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
 										<path
@@ -472,7 +470,7 @@
 								</div>
 							</div>
 						{:else if etapa === 'chegada'}
-							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+							<div class="etapa-campos">
 								<Chips
 									id="como"
 									rotulo="Como você conheceu os Eagles?"
@@ -488,7 +486,7 @@
 								/>
 							</div>
 						{:else if etapa === 'agenda'}
-							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+							<div class="etapa-campos">
 								<Chips
 									id="dias"
 									rotulo="Em que dias você consegue ir ao PG?"
@@ -521,7 +519,7 @@
 								{/if}
 							</div>
 						{:else if etapa === 'talentos'}
-							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+							<div class="etapa-campos">
 								<Chips
 									id="talentos"
 									rotulo="Do que você gosta ou sabe fazer?"
@@ -532,7 +530,7 @@
 								/>
 							</div>
 						{:else if etapa === 'draft'}
-							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+							<div class="etapa-campos">
 								<p class="sub">
 									Para montar times equilibrados nas gincanas e no Outside. Tudo opcional, e a
 									liderança confere depois.
@@ -589,7 +587,7 @@
 								{/each}
 							</div>
 						{:else if etapa === 'revisar'}
-							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+							<div class="etapa-campos">
 								<dl class="resumo">
 									<div>
 										<dt>Nome</dt>
@@ -1080,6 +1078,21 @@
 			opacity: 0;
 			transform: translateY(12px) scale(0.96);
 		}
+	}
+
+	/* Ações de sucesso no fim do cadastro */
+	.acoes-sucesso {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+		margin-top: var(--esp-4);
+	}
+
+	/* Wrapper dos campos dentro de cada etapa (mantém espaçamento igual ao .etapa) */
+	.etapa-campos {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
 	}
 
 	/* Movimento reduzido: o visto aparece já desenhado. */
