@@ -898,7 +898,7 @@ export async function gerarLembretesAniversario(
 						kind: 'aniversario',
 						title: `Aniversário hoje: ${nomeExibicao}`,
 						body: `${nomeExibicao} faz aniversário hoje. Parabéns! 🎂`,
-						href: '/eventos',
+						href: '/aniversariantes',
 						dedupeKey: `${dedupeBase}:${personId}:${aniversariante.id}`,
 						ignorarSilencio: true,
 						agora,
