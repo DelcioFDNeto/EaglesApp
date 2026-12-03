@@ -26,7 +26,8 @@ export type NomeIcone =
 	| 'sessoes'
 	| 'chave'
 	| 'mais'
-	| 'sair';
+	| 'sair'
+	| 'calendario';
 
 export type Secao = 'dia_a_dia' | 'cuidar' | 'administrar' | 'conta';
 
@@ -47,6 +48,7 @@ export type TomModulo =
 	| 'financeiro'
 	| 'assistente'
 	| 'lideranca'
+	| 'calendario'
 	| 'neutro';
 
 export type ItemNav = {
@@ -90,6 +92,15 @@ export function itensNavegacao(permissoes: readonly string[]): ItemNav[] {
 			secao: 'dia_a_dia',
 			tom: 'eventos',
 			descricao: 'Agenda, PGs, presença e chamada'
+		},
+		tem(permissoes, 'person.view') && {
+			href: '/eventos',
+			rotulo: 'Aniversariantes',
+			rotuloCurto: 'Aniversários',
+			icone: 'calendario',
+			secao: 'dia_a_dia',
+			tom: 'calendario',
+			descricao: 'Quem faz aniversário neste mês'
 		},
 		tem(permissoes, 'group.view') && {
 			href: '/grupos',
