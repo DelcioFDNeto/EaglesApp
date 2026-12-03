@@ -49,8 +49,14 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 		id: 'gemini',
 		rotulo: 'Google Gemini',
 		descricao: 'API oficial do Google AI Studio (rápido e com camada gratuita disponível).',
-		modeloPadrao: 'gemini-2.5-flash',
-		modelosSugeridos: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+		modeloPadrao: 'gemini-flash-latest',
+		modelosSugeridos: [
+			'gemini-flash-latest',
+			'gemini-3.8-flash',
+			'gemini-3.5-flash-lite',
+			'gemini-2.5-flash',
+			'gemini-2.5-pro'
+		],
 		baseUrlPadrao: 'https://generativelanguage.googleapis.com',
 		exigeChave: true,
 		exigeBaseUrl: false,
@@ -84,13 +90,14 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 	{
 		id: 'groq',
 		rotulo: 'Groq',
-		descricao: 'Inferência ultrarrápida para modelos abertos (Llama, Gemma, Qwen).',
+		descricao: 'Inferência ultrarrápida para modelos abertos (Llama, GPT-OSS, Qwen).',
 		modeloPadrao: 'llama-3.3-70b-versatile',
 		modelosSugeridos: [
 			'llama-3.3-70b-versatile',
 			'llama-3.1-8b-instant',
-			'qwen/qwen3-32b',
-			'openai/gpt-oss-20b'
+			'openai/gpt-oss-120b',
+			'openai/gpt-oss-20b',
+			'qwen/qwen3-32b'
 		],
 		baseUrlPadrao: 'https://api.groq.com/openai/v1',
 		exigeChave: true,

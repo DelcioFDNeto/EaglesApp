@@ -56,6 +56,8 @@
 	let iaTimeoutMs = $state(30_000);
 	let salvandoIa = $state(false);
 	let testandoIa = $state(false);
+	let carregandoModelosIa = $state(false);
+	let modelosRemotosIa = $state<string[]>([]);
 	let feedbackIa = $state<{ tom: 'sucesso' | 'erro' | 'info'; texto: string } | null>(null);
 
 	const metaIa = $derived(metadadoProvedorIa(iaProvedor));
@@ -186,6 +188,7 @@
 		iaBaseUrl = meta.exigeBaseUrl ? (meta.baseUrlPadrao ?? '') : '';
 		iaApiKey = '';
 		iaLimparChave = false;
+		modelosRemotosIa = [];
 		feedbackIa = null;
 	}
 
@@ -243,6 +246,42 @@
 			feedbackIa = { tom: 'erro', texto: 'Erro de rede ao testar o provedor de IA.' };
 		} finally {
 			testandoIa = false;
+		}
+	}
+
+	async function carregarModelosIa() {
+		carregandoModelosIa = true;
+		feedbackIa = null;
+		try {
+			const res = await api.post('/api/admin/integracoes/ia/modelos', payloadIa());
+			const d = await res.json().catch(() => ({}));
+			if (res.ok && d.ok) {
+				const lista: string[] = Array.isArray(d.modelos) ? d.modelos : [];
+				modelosRemotosIa = lista;
+				if (lista.length === 0) {
+					feedbackIa = {
+						tom: 'info',
+						texto: 'A conta respondeu, mas não retornou modelos de texto ativos.'
+					};
+				} else {
+					if (!lista.includes(iaModelo)) {
+						iaModelo = lista[0]!;
+					}
+					feedbackIa = {
+						tom: 'sucesso',
+						texto: `${lista.length} ${lista.length === 1 ? 'modelo disponível' : 'modelos disponíveis'} nesta conta. Selecione abaixo e clique em Testar conexão.`
+					};
+				}
+			} else {
+				feedbackIa = {
+					tom: 'erro',
+					texto: d.erro ?? 'Não foi possível listar os modelos deste provedor.'
+				};
+			}
+		} catch {
+			feedbackIa = { tom: 'erro', texto: 'Erro de rede ao consultar modelos do provedor.' };
+		} finally {
+			carregandoModelosIa = false;
 		}
 	}
 
@@ -483,44 +522,6 @@
 
 				{#if iaProvedor !== 'deterministico'}
 					<Campo
-						id="ia-modelo"
-						rotulo="Modelo"
-						bind:valor={iaModelo}
-						placeholder={metaIa.modeloPadrao}
-						obrigatorio
-					/>
-
-					{#if metaIa.modelosSugeridos.length > 0}
-						<div class="sugestoes" role="group" aria-label="Modelos sugeridos">
-							{#each metaIa.modelosSugeridos as sugestao (sugestao)}
-								<button
-									type="button"
-									class="pill"
-									class:pill-ativa={iaModelo === sugestao}
-									onclick={() => (iaModelo = sugestao)}
-								>
-									{sugestao}
-								</button>
-							{/each}
-						</div>
-					{/if}
-
-					{#if metaIa.permiteBaseUrlPersonalizada}
-						<Campo
-							id="ia-base-url"
-							rotulo={metaIa.exigeBaseUrl
-								? 'URL do servidor'
-								: 'URL base (opcional — padrão oficial)'}
-							bind:valor={iaBaseUrl}
-							placeholder={metaIa.baseUrlPadrao || 'https://api.exemplo.com/v1'}
-							obrigatorio={metaIa.exigeBaseUrl}
-							ajuda={iaProvedor === 'ollama'
-								? 'Na mesma VPS/Easypanel, use o serviço interno (ex.: http://ollama:11434) ou URL HTTPS com proxy.'
-								: undefined}
-						/>
-					{/if}
-
-					<Campo
 						id="ia-api-key"
 						rotulo={metaIa.exigeChave ? 'Chave de API (API Key)' : 'Chave / Token (opcional)'}
 						tipo="password"
@@ -539,6 +540,80 @@
 							<input type="checkbox" bind:checked={iaLimparChave} />
 							<span>Remover chave salva</span>
 						</label>
+					{/if}
+
+					{#if metaIa.exigeBaseUrl}
+						<Campo
+							id="ia-base-url"
+							rotulo="URL do servidor"
+							autocomplete="off"
+							bind:valor={iaBaseUrl}
+							placeholder={metaIa.baseUrlPadrao || 'https://api.exemplo.com/v1'}
+							obrigatorio
+							ajuda={iaProvedor === 'ollama'
+								? 'Na mesma VPS/Easypanel, use o serviço interno (ex.: http://ollama:11434) ou URL HTTPS com proxy.'
+								: undefined}
+						/>
+					{/if}
+
+					<div class="linha-teste">
+						<Campo
+							id="ia-modelo"
+							rotulo="Modelo"
+							autocomplete="off"
+							bind:valor={iaModelo}
+							placeholder={metaIa.modeloPadrao}
+							obrigatorio
+						/>
+						<Botao
+							variante="secundario"
+							onclick={carregarModelosIa}
+							carregando={carregandoModelosIa}
+						>
+							Carregar modelos da conta
+						</Botao>
+					</div>
+
+					{#if modelosRemotosIa.length > 0}
+						<div class="campo-select">
+							<label for="ia-modelo-remoto"
+								>Modelos liberados nesta chave ({modelosRemotosIa.length})</label
+							>
+							<select id="ia-modelo-remoto" bind:value={iaModelo}>
+								{#each modelosRemotosIa as m (m)}
+									<option value={m}>{m}</option>
+								{/each}
+							</select>
+						</div>
+					{:else if metaIa.modelosSugeridos.length > 0}
+						<div class="sugestoes" role="group" aria-label="Modelos sugeridos">
+							{#each metaIa.modelosSugeridos as sugestao (sugestao)}
+								<button
+									type="button"
+									class="pill"
+									class:pill-ativa={iaModelo === sugestao}
+									onclick={() => (iaModelo = sugestao)}
+								>
+									{sugestao}
+								</button>
+							{/each}
+						</div>
+					{/if}
+
+					{#if !metaIa.exigeBaseUrl && metaIa.permiteBaseUrlPersonalizada}
+						<details class="avancado" open={Boolean(iaBaseUrl.trim())}>
+							<summary>URL base personalizada (opcional — usa o endpoint oficial se vazio)</summary>
+							<div class="avancado-corpo">
+								<Campo
+									id="ia-base-url"
+									rotulo="URL base personalizada"
+									autocomplete="off"
+									bind:valor={iaBaseUrl}
+									placeholder={metaIa.baseUrlPadrao || 'https://api.exemplo.com/v1'}
+									ajuda={`Padrão oficial: ${metaIa.baseUrlPadrao ?? '—'}. Deixe em branco salvo se usar proxy.`}
+								/>
+							</div>
+						</details>
 					{/if}
 
 					<div class="campo-select">
@@ -1077,6 +1152,27 @@
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio);
 		background: var(--cor-superficie-2);
+	}
+
+	.avancado {
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio);
+		background: var(--cor-superficie-2);
+		padding: var(--esp-2) var(--esp-3);
+	}
+
+	.avancado summary {
+		min-height: var(--toque-min);
+		display: flex;
+		align-items: center;
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-texto-2);
+		cursor: pointer;
+	}
+
+	.avancado-corpo {
+		padding-top: var(--esp-2);
 	}
 
 	.subpainel legend {

@@ -32,6 +32,7 @@ import { resetEnvCache } from '../../src/lib/server/env';
 
 import * as integracoesRoute from '../../src/routes/api/admin/integracoes/+server';
 import * as iaConfigRoute from '../../src/routes/api/admin/integracoes/ia/+server';
+import * as iaModelosRoute from '../../src/routes/api/admin/integracoes/ia/modelos/+server';
 import * as iaTestarRoute from '../../src/routes/api/admin/integracoes/ia/testar/+server';
 import * as wppConfigRoute from '../../src/routes/api/admin/integracoes/whatsapp/+server';
 import * as wppTestarRoute from '../../src/routes/api/admin/integracoes/whatsapp/testar/+server';
@@ -182,6 +183,13 @@ describe('integrações (exclusivo Master), WhatsApp direto e notificações', (
 				(
 					await iaTestarRoute.POST(
 						req('/api/admin/integracoes/ia/testar', token, 'POST', { provedor: 'deterministico' })
+					)
+				).status
+			).toBe(403);
+			expect(
+				(
+					await iaModelosRoute.POST(
+						req('/api/admin/integracoes/ia/modelos', token, 'POST', { provedor: 'deterministico' })
 					)
 				).status
 			).toBe(403);

@@ -148,15 +148,77 @@ type ChamadaLlmParams = {
 	fetchImpl?: typeof fetch;
 };
 
-function normalizarUrlChatCompletions(provedor: ProvedorIa, baseUrlBruta?: string | null): string {
-	const meta = metadadoProvedorIa(provedor);
-	const base = (baseUrlBruta?.trim() || meta.baseUrlPadrao || '').replace(/\/+$/, '');
-	if (!base) throw new Error('URL base não configurada.');
-	if (base.endsWith('/chat/completions')) return base;
-	if (provedor === 'ollama') {
-		return base.endsWith('/v1') ? `${base}/chat/completions` : `${base}/v1/chat/completions`;
+/** Extrai mensagem amigável de erro de respostas JSON ou texto de provedores (nunca inclui chaves). */
+function extrairMensagemErroProvedor(textoBruto: string): string {
+	const limpo = textoBruto.trim();
+	if (!limpo) return '';
+	try {
+		const json = JSON.parse(limpo) as {
+			error?: { message?: string } | string;
+			message?: string;
+			detail?: string;
+		};
+		const msg =
+			(typeof json.error === 'string' ? json.error : json.error?.message) ||
+			json.message ||
+			json.detail ||
+			'';
+		if (msg) return msg.replace(/\s+/g, ' ').trim().slice(0, 220);
+	} catch {
+		// Texto plano
 	}
-	return `${base}/chat/completions`;
+	return limpo.replace(/\s+/g, ' ').slice(0, 180);
+}
+
+/** Normaliza a base URL de provedores OpenAI-compatíveis (Groq, OpenAI, OpenRouter, Ollama, etc.). */
+export function normalizarBaseOpenAiCompativel(
+	provedor: ProvedorIa,
+	baseUrlBruta?: string | null
+): string {
+	const meta = metadadoProvedorIa(provedor);
+	let base = (baseUrlBruta?.trim() || meta.baseUrlPadrao || '').replace(/\/+$/, '');
+	if (!base) throw new Error('URL base não configurada.');
+	base = base.replace(/\/chat\/completions$/i, '');
+
+	if (provedor === 'groq') {
+		if (/\/openai\/v1$/i.test(base)) return base;
+		if (/\/openai$/i.test(base)) return `${base}/v1`;
+		if (/\/v1$/i.test(base)) return base;
+		return `${base}/openai/v1`;
+	}
+	if (provedor === 'openai') {
+		return /\/v1$/i.test(base) ? base : `${base}/v1`;
+	}
+	if (provedor === 'openrouter') {
+		if (/\/api\/v1$/i.test(base) || /\/v1$/i.test(base)) return base;
+		if (/\/api$/i.test(base)) return `${base}/v1`;
+		return `${base}/api/v1`;
+	}
+	if (provedor === 'ollama') {
+		base = base.replace(/\/api(?:\/chat|\/tags)?$/i, '');
+		return /\/v1$/i.test(base) ? base : `${base}/v1`;
+	}
+	return base;
+}
+
+function normalizarUrlChatCompletions(provedor: ProvedorIa, baseUrlBruta?: string | null): string {
+	const raw = (baseUrlBruta?.trim() || '').replace(/\/+$/, '');
+	if (raw && /\/chat\/completions$/i.test(raw)) return raw;
+	return `${normalizarBaseOpenAiCompativel(provedor, baseUrlBruta)}/chat/completions`;
+}
+
+/** Normaliza a base URL da API Google Gemini (evita duplicação de `/v1beta`, `/models` ou `/openai`). */
+export function normalizarBaseGemini(baseUrlBruta?: string | null): string {
+	const base = (baseUrlBruta?.trim() || 'https://generativelanguage.googleapis.com').replace(
+		/\/+$/,
+		''
+	);
+	return base.replace(/\/v1(?:beta)?(?:\/(?:openai|models))?$/i, '');
+}
+
+function normalizarBaseAnthropic(baseUrlBruta?: string | null): string {
+	const base = (baseUrlBruta?.trim() || 'https://api.anthropic.com').replace(/\/+$/, '');
+	return base.replace(/\/v1(?:\/messages)?$/i, '');
 }
 
 function extrairTextoOpenAi(conteudo: unknown): string {
@@ -225,19 +287,22 @@ async function chamarOpenAiCompativel(params: ChamadaLlmParams): Promise<Respost
 	});
 
 	if (!res.ok) {
-		const textoErro = (await res.text().catch(() => '')).slice(0, 200);
-		console.error(`[IA:${config.IA_PROVEDOR}] HTTP ${res.status}`);
+		const textoBruto = await res.text().catch(() => '');
+		const msgProvedor = extrairMensagemErroProvedor(textoBruto);
+		console.error(
+			`[IA:${config.IA_PROVEDOR}] HTTP ${res.status} (${url} · modelo=${config.IA_MODELO})${msgProvedor ? `: ${msgProvedor}` : ''}`
+		);
 		return {
 			ok: false,
 			motivo: 'indisponivel',
 			detalhe:
 				res.status === 401 || res.status === 403
-					? 'Chave de API inválida ou sem permissão.'
+					? `Chave de API inválida ou sem permissão${msgProvedor ? ` (${msgProvedor})` : '.'}`
 					: res.status === 404
-						? 'Modelo ou endpoint não encontrado no provedor.'
+						? `Modelo ou endpoint não encontrado (HTTP 404)${msgProvedor ? `: ${msgProvedor}` : '.'} Clique em “Carregar modelos da conta” para escolher um modelo ativo.`
 						: res.status === 429
-							? 'Limite de requisições do provedor atingido.'
-							: `Provedor retornou HTTP ${res.status}${textoErro ? `: ${textoErro.slice(0, 100)}` : ''}`
+							? `Limite de requisições do provedor atingido${msgProvedor ? ` (${msgProvedor})` : '.'}`
+							: `Provedor retornou HTTP ${res.status}${msgProvedor ? `: ${msgProvedor}` : '.'}`
 		};
 	}
 
@@ -289,10 +354,7 @@ async function chamarGemini(params: ChamadaLlmParams): Promise<RespostaLlm> {
 		};
 	}
 
-	const base = (config.baseUrl?.trim() || 'https://generativelanguage.googleapis.com').replace(
-		/\/+$/,
-		''
-	);
+	const base = normalizarBaseGemini(config.baseUrl);
 	const modeloLimpo = config.IA_MODELO.replace(/^models\//, '');
 	const url = `${base}/v1beta/models/${encodeURIComponent(modeloLimpo)}:generateContent`;
 
@@ -317,16 +379,22 @@ async function chamarGemini(params: ChamadaLlmParams): Promise<RespostaLlm> {
 	});
 
 	if (!res.ok) {
-		console.error(`[IA:gemini] HTTP ${res.status}`);
+		const textoBruto = await res.text().catch(() => '');
+		const msgProvedor = extrairMensagemErroProvedor(textoBruto);
+		console.error(
+			`[IA:gemini] HTTP ${res.status} (${url} · modelo=${modeloLimpo})${msgProvedor ? `: ${msgProvedor}` : ''}`
+		);
 		return {
 			ok: false,
 			motivo: 'indisponivel',
 			detalhe:
 				res.status === 400 || res.status === 401 || res.status === 403
-					? 'Chave da API Gemini inválida ou modelo indisponível.'
-					: res.status === 429
-						? 'Limite de cota do Google Gemini atingido.'
-						: `Google Gemini retornou HTTP ${res.status}.`
+					? `Chave Gemini inválida ou requisição recusada${msgProvedor ? `: ${msgProvedor}` : '.'}`
+					: res.status === 404
+						? `Modelo “${modeloLimpo}” indisponível nesta chave (HTTP 404)${msgProvedor ? `: ${msgProvedor}` : '.'} Clique em “Carregar modelos da conta” para escolher um modelo ativo.`
+						: res.status === 429
+							? `Limite de cota do Google Gemini atingido${msgProvedor ? ` (${msgProvedor})` : '.'}`
+							: `Google Gemini retornou HTTP ${res.status}${msgProvedor ? `: ${msgProvedor}` : '.'}`
 		};
 	}
 
@@ -406,7 +474,7 @@ async function chamarAnthropic(params: ChamadaLlmParams): Promise<RespostaLlm> {
 	}
 
 	const fetchFn = params.fetchImpl ?? fetch;
-	const base = (config.baseUrl?.trim() || 'https://api.anthropic.com').replace(/\/+$/, '');
+	const base = normalizarBaseAnthropic(config.baseUrl);
 	const res = await fetchFn(`${base}/v1/messages`, {
 		method: 'POST',
 		headers: {
@@ -424,16 +492,22 @@ async function chamarAnthropic(params: ChamadaLlmParams): Promise<RespostaLlm> {
 	});
 
 	if (!res.ok) {
-		console.error(`[IA:anthropic] HTTP ${res.status}`);
+		const textoBruto = await res.text().catch(() => '');
+		const msgProvedor = extrairMensagemErroProvedor(textoBruto);
+		console.error(
+			`[IA:anthropic] HTTP ${res.status} (modelo=${config.IA_MODELO})${msgProvedor ? `: ${msgProvedor}` : ''}`
+		);
 		return {
 			ok: false,
 			motivo: 'indisponivel',
 			detalhe:
 				res.status === 401 || res.status === 403
-					? 'Chave da Anthropic inválida ou sem permissão.'
-					: res.status === 429
-						? 'Limite de uso da Anthropic atingido.'
-						: `Anthropic retornou HTTP ${res.status}.`
+					? `Chave da Anthropic inválida ou sem permissão${msgProvedor ? `: ${msgProvedor}` : '.'}`
+					: res.status === 404
+						? `Modelo “${config.IA_MODELO}” não encontrado na Anthropic${msgProvedor ? `: ${msgProvedor}` : '.'}`
+						: res.status === 429
+							? 'Limite de uso da Anthropic atingido.'
+							: `Anthropic retornou HTTP ${res.status}${msgProvedor ? `: ${msgProvedor}` : '.'}`
 		};
 	}
 
@@ -691,7 +765,7 @@ export async function testarConexaoIa(
 		config: { ...config, ativo: true },
 		system: 'Responda de forma mínima em português.',
 		user: 'Responda apenas: Conexão OK.',
-		maxTokens: 32,
+		maxTokens: 128,
 		temperatura: 0,
 		fetchImpl
 	});
@@ -714,4 +788,138 @@ export async function testarConexaoIa(
 		modelo: res.modelo,
 		resposta: res.texto.slice(0, 120)
 	};
+}
+
+/**
+ * Consulta ao vivo os modelos efetivamente disponíveis para a chave/servidor
+ * informado pelo Master, evitando erros 404 por modelo descontinuado ou restrito.
+ */
+export async function listarModelosIa(
+	config: ConfigProvedor,
+	fetchImpl: typeof fetch = fetch
+): Promise<{ ok: boolean; modelos: string[]; erro?: string }> {
+	if (config.IA_PROVEDOR === 'deterministico') {
+		return { ok: true, modelos: ['local'] };
+	}
+
+	try {
+		if (config.IA_PROVEDOR === 'gemini') {
+			const apiKey = config.apiKey?.trim();
+			if (!apiKey) return { ok: false, modelos: [], erro: 'Informe a chave da API Gemini.' };
+			const base = normalizarBaseGemini(config.baseUrl);
+			const res = await fetchImpl(`${base}/v1beta/models?pageSize=100`, {
+				headers: { 'x-goog-api-key': apiKey },
+				signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
+			});
+			if (!res.ok) {
+				const msg = extrairMensagemErroProvedor(await res.text().catch(() => ''));
+				return {
+					ok: false,
+					modelos: [],
+					erro: `Google Gemini retornou HTTP ${res.status}${msg ? `: ${msg}` : '.'}`
+				};
+			}
+			const data = (await res.json().catch(() => null)) as {
+				models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+			} | null;
+			const modelos = (data?.models ?? [])
+				.filter((m) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
+				.map((m) => (m.name ?? '').replace(/^models\//, '').trim())
+				.filter((id) => Boolean(id) && !/embedding|imagen|veo|aqa|tts/i.test(id))
+				.sort((a, b) => b.localeCompare(a));
+			return { ok: true, modelos };
+		}
+
+		if (config.IA_PROVEDOR === 'ollama') {
+			const base = normalizarBaseOpenAiCompativel('ollama', config.baseUrl).replace(/\/v1$/i, '');
+			const headers: Record<string, string> = {};
+			if (config.apiKey?.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
+			const res = await fetchImpl(`${base}/api/tags`, {
+				headers,
+				signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
+			});
+			if (!res.ok) {
+				const msg = extrairMensagemErroProvedor(await res.text().catch(() => ''));
+				return {
+					ok: false,
+					modelos: [],
+					erro: `Ollama retornou HTTP ${res.status}${msg ? `: ${msg}` : '.'}`
+				};
+			}
+			const data = (await res.json().catch(() => null)) as {
+				models?: Array<{ name?: string }>;
+			} | null;
+			const modelos = (data?.models ?? [])
+				.map((m) => m.name?.trim() ?? '')
+				.filter(Boolean)
+				.sort();
+			return { ok: true, modelos };
+		}
+
+		if (config.IA_PROVEDOR === 'anthropic') {
+			const apiKey = config.apiKey?.trim() || process.env.ANTHROPIC_API_KEY?.trim();
+			if (!apiKey) return { ok: false, modelos: [], erro: 'Informe a chave da API Anthropic.' };
+			const base = normalizarBaseAnthropic(config.baseUrl);
+			const res = await fetchImpl(`${base}/v1/models`, {
+				headers: {
+					'x-api-key': apiKey,
+					'anthropic-version': '2023-06-01'
+				},
+				signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
+			});
+			if (!res.ok) {
+				const msg = extrairMensagemErroProvedor(await res.text().catch(() => ''));
+				return {
+					ok: false,
+					modelos: [],
+					erro: `Anthropic retornou HTTP ${res.status}${msg ? `: ${msg}` : '.'}`
+				};
+			}
+			const data = (await res.json().catch(() => null)) as {
+				data?: Array<{ id?: string }>;
+			} | null;
+			const modelos = (data?.data ?? []).map((m) => m.id?.trim() ?? '').filter(Boolean);
+			return { ok: true, modelos };
+		}
+
+		// OpenAI, Groq, OpenRouter, OpenAI-compatível
+		const base = normalizarBaseOpenAiCompativel(config.IA_PROVEDOR, config.baseUrl);
+		const headers: Record<string, string> = {};
+		if (config.apiKey?.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
+		const res = await fetchImpl(`${base}/models`, {
+			headers,
+			signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
+		});
+		if (!res.ok) {
+			const msg = extrairMensagemErroProvedor(await res.text().catch(() => ''));
+			return {
+				ok: false,
+				modelos: [],
+				erro: `Provedor retornou HTTP ${res.status}${msg ? `: ${msg}` : '.'}`
+			};
+		}
+		const data = (await res.json().catch(() => null)) as {
+			data?: Array<{ id?: string; active?: boolean }>;
+		} | null;
+		const modelos = (data?.data ?? [])
+			.filter((m) => m.active !== false)
+			.map((m) => m.id?.trim() ?? '')
+			.filter(
+				(id) =>
+					Boolean(id) &&
+					!/whisper|tts|audio|embedding|moderation|dall-e|guard|safeguard|orpheus|playai/i.test(id)
+			)
+			.sort();
+		return { ok: true, modelos };
+	} catch (erro) {
+		const msg = erro instanceof Error ? erro.message : String(erro);
+		return {
+			ok: false,
+			modelos: [],
+			erro:
+				msg.includes('Timeout') || msg.includes('aborted')
+					? 'Tempo limite esgotado ao listar modelos.'
+					: 'Não foi possível alcançar o servidor do provedor para listar os modelos.'
+		};
+	}
 }

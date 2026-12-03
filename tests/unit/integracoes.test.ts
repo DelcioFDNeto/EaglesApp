@@ -7,6 +7,9 @@ import {
 } from '../../src/lib/server/segredos';
 import {
 	gerarRespostaLlm,
+	listarModelosIa,
+	normalizarBaseGemini,
+	normalizarBaseOpenAiCompativel,
 	redigirAvisoComLlm,
 	resumirAtaComLlm,
 	testarConexaoIa,
@@ -233,13 +236,21 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 		});
 		expect(resAnthropic.ok).toBe(true);
 
-		const fetchErroGroq = vi.fn(async () => new Response('erro', { status: 500 }));
+		const fetchErroGroq = vi.fn(
+			async () =>
+				new Response(
+					JSON.stringify({
+						error: { message: 'The model llama-antigo does not exist' }
+					}),
+					{ status: 404 }
+				)
+		);
 		const resGroq = await gerarRespostaLlm({
 			system: 'sys',
 			user: 'hi',
 			config: {
 				IA_PROVEDOR: 'groq',
-				IA_MODELO: 'llama-3.3-70b-versatile',
+				IA_MODELO: 'llama-antigo',
 				IA_ESFORCO: 'medium',
 				IA_TIMEOUT_MS: 10_000,
 				apiKey: 'gsk_test',
@@ -248,6 +259,86 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 			fetchImpl: fetchErroGroq as unknown as typeof fetch
 		});
 		expect(resGroq.ok).toBe(false);
+		if (!resGroq.ok) {
+			expect(resGroq.detalhe).toContain('The model llama-antigo does not exist');
+		}
+	});
+
+	it('normaliza URLs base parciais/duplicadas para Gemini, Groq, OpenAI, OpenRouter e Ollama', () => {
+		expect(normalizarBaseGemini('https://generativelanguage.googleapis.com/v1beta/')).toBe(
+			'https://generativelanguage.googleapis.com'
+		);
+		expect(normalizarBaseGemini('https://generativelanguage.googleapis.com/v1beta/openai')).toBe(
+			'https://generativelanguage.googleapis.com'
+		);
+		expect(normalizarBaseOpenAiCompativel('groq', 'https://api.groq.com')).toBe(
+			'https://api.groq.com/openai/v1'
+		);
+		expect(normalizarBaseOpenAiCompativel('groq', 'https://api.groq.com/openai/')).toBe(
+			'https://api.groq.com/openai/v1'
+		);
+		expect(normalizarBaseOpenAiCompativel('openai', 'https://api.openai.com')).toBe(
+			'https://api.openai.com/v1'
+		);
+		expect(normalizarBaseOpenAiCompativel('openrouter', 'https://openrouter.ai')).toBe(
+			'https://openrouter.ai/api/v1'
+		);
+		expect(normalizarBaseOpenAiCompativel('ollama', 'http://ollama:11434/api/chat')).toBe(
+			'http://ollama:11434/v1'
+		);
+	});
+
+	it('lista modelos ativos ao vivo no Gemini, Groq e Ollama filtrando áudio/embedding', async () => {
+		const geminiLista = await listarModelosIa(
+			{
+				IA_PROVEDOR: 'gemini',
+				IA_MODELO: 'gemini-flash-latest',
+				IA_ESFORCO: 'medium',
+				IA_TIMEOUT_MS: 10_000,
+				apiKey: 'AIzaSyTest',
+				ativo: true
+			},
+			(async () =>
+				new Response(
+					JSON.stringify({
+						models: [
+							{ name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+							{ name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
+							{
+								name: 'models/gemini-flash-latest',
+								supportedGenerationMethods: ['generateContent']
+							}
+						]
+					}),
+					{ status: 200 }
+				)) as unknown as typeof fetch
+		);
+		expect(geminiLista.ok).toBe(true);
+		expect(geminiLista.modelos).toEqual(['gemini-flash-latest', 'gemini-3.8-flash']);
+
+		const groqLista = await listarModelosIa(
+			{
+				IA_PROVEDOR: 'groq',
+				IA_MODELO: 'llama-3.3-70b-versatile',
+				IA_ESFORCO: 'medium',
+				IA_TIMEOUT_MS: 10_000,
+				apiKey: 'gsk_test',
+				ativo: true
+			},
+			(async () =>
+				new Response(
+					JSON.stringify({
+						data: [
+							{ id: 'llama-3.3-70b-versatile', active: true },
+							{ id: 'whisper-large-v3', active: true },
+							{ id: 'openai/gpt-oss-20b', active: true }
+						]
+					}),
+					{ status: 200 }
+				)) as unknown as typeof fetch
+		);
+		expect(groqLista.ok).toBe(true);
+		expect(groqLista.modelos).toEqual(['llama-3.3-70b-versatile', 'openai/gpt-oss-20b']);
 	});
 });
 
