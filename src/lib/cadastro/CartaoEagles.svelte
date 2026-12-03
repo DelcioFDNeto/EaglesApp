@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { buscarFotoUrl } from '$lib/api';
 	import { ATRIBUTOS } from '$shared/atributos';
 	import { TALENTOS, rotuloDe } from '$shared/cadastro';
 	import type { Ficha } from './estado';
@@ -34,6 +35,30 @@
 	);
 	const temAuto = $derived(Object.values(ficha.auto).some((n) => n !== null));
 	const talentosVisiveis = $derived(ficha.talentos.slice(0, 3));
+
+	let fotoResolvida = $state<string | null>(null);
+	let fotoFalhou = $state(false);
+
+	$effect(() => {
+		const origem = ficha.fotoUrl?.trim() ?? '';
+		fotoFalhou = false;
+		if (!origem) {
+			fotoResolvida = null;
+			return;
+		}
+		if (!origem.startsWith('/api/')) {
+			fotoResolvida = origem;
+			return;
+		}
+		let cancelado = false;
+		fotoResolvida = null;
+		void buscarFotoUrl(origem).then((url) => {
+			if (!cancelado) fotoResolvida = url;
+		});
+		return () => {
+			cancelado = true;
+		};
+	});
 </script>
 
 <article class="cartao" class:compacto aria-label="Prévia do seu cartão Eagles">
@@ -45,8 +70,15 @@
 
 	<div class="corpo">
 		<div class="identidade">
-			{#if ficha.fotoUrl}
-				<img src={ficha.fotoUrl} alt={`Foto de ${ficha.nome}`} class="avatar foto-perfil" />
+			{#if fotoResolvida && !fotoFalhou}
+				<img
+					src={fotoResolvida}
+					alt={`Foto de ${ficha.nome}`}
+					class="avatar foto-perfil"
+					onerror={() => {
+						fotoFalhou = true;
+					}}
+				/>
 			{:else}
 				<span class="avatar" class:vazio={!iniciais} aria-hidden="true">
 					{#if iniciais}<span class="surgir">{iniciais}</span>{/if}

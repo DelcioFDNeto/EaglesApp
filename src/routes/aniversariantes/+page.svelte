@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import AvatarFoto from '$ui/AvatarFoto.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
@@ -170,29 +171,29 @@
 {#snippet identidadeAniversariante(a: Aniversariante)}
 	{#if a.podeAbrirPerfil}
 		<a href={`/pessoas/${a.id}`} class="nome">
-			{#if a.fotoUrl}
-				<img src={a.fotoUrl} alt={`Foto de ${a.nome}`} class="foto-aniversariante" />
-			{/if}
-			{#if a.apelido}
-				<span class="apelido">{a.apelido}</span>
-			{/if}
-			<span class="nome-completo">{a.nome}</span>
-			{#if a.idade != null && a.idade > 0}
-				<span class="idade">({rotuloIdade(a.idade)})</span>
-			{/if}
+			<AvatarFoto src={a.fotoUrl} nome={a.nome} tamanho={34} />
+			<span class="texto-aniversariante">
+				{#if a.apelido}
+					<span class="apelido">{a.apelido}</span>
+				{/if}
+				<span class="nome-completo">{a.nome}</span>
+				{#if a.idade != null && a.idade > 0}
+					<span class="idade">({rotuloIdade(a.idade)})</span>
+				{/if}
+			</span>
 		</a>
 	{:else}
 		<span class="nome">
-			{#if a.fotoUrl}
-				<img src={a.fotoUrl} alt={`Foto de ${a.nome}`} class="foto-aniversariante" />
-			{/if}
-			{#if a.apelido}
-				<span class="apelido">{a.apelido}</span>
-			{/if}
-			<span class="nome-completo">{a.nome}</span>
-			{#if a.idade != null && a.idade > 0}
-				<span class="idade">({rotuloIdade(a.idade)})</span>
-			{/if}
+			<AvatarFoto src={a.fotoUrl} nome={a.nome} tamanho={34} />
+			<span class="texto-aniversariante">
+				{#if a.apelido}
+					<span class="apelido">{a.apelido}</span>
+				{/if}
+				<span class="nome-completo">{a.nome}</span>
+				{#if a.idade != null && a.idade > 0}
+					<span class="idade">({rotuloIdade(a.idade)})</span>
+				{/if}
+			</span>
 		</span>
 	{/if}
 {/snippet}
@@ -487,21 +488,17 @@
 		flex: 1;
 		min-width: 0;
 		display: flex;
-		flex-direction: column;
-		gap: 2px;
+		align-items: center;
+		gap: var(--esp-3);
 		text-decoration: none;
 		color: inherit;
 	}
 
-	.foto-aniversariante {
-		width: 32px;
-		height: 32px;
-		border-radius: var(--raio-cheio);
-		object-fit: cover;
-		background: var(--cor-superficie-2);
-		border: 1px solid var(--cor-linha);
-		margin-right: var(--esp-2);
-		flex: none;
+	.texto-aniversariante {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
 	}
 
 	@media (hover: hover) and (pointer: fine) {

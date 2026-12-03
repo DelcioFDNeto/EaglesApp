@@ -1,5 +1,5 @@
 import { goto } from '$app/navigation';
-import { api, apiCache, type Inicio } from '$lib/api';
+import { api, apiCache, limparCacheFotos, type Inicio } from '$lib/api';
 import { limparCacheLocal } from '$lib/cache/sync';
 import type { Pendencias } from '$lib/navegacao';
 import { recentes } from '$lib/recentes.svelte';
@@ -16,6 +16,7 @@ type ProximoEvento = { id: string; titulo: string; inicio: string; local: string
 
 type DadosSessao = {
 	nome: string;
+	papeis: string[];
 	permissoes: string[];
 	notificacoesNaoLidas: number;
 	/** Números ao lado dos módulos (só para quem organiza). */
@@ -28,7 +29,13 @@ type DadosSessao = {
 
 type CamposInicio = Pick<
 	Inicio,
-	'nome' | 'permissoes' | 'notificacoesNaoLidas' | 'dashboard' | 'proximoEvento' | 'trocarSenha'
+	| 'nome'
+	| 'papeis'
+	| 'permissoes'
+	| 'notificacoesNaoLidas'
+	| 'dashboard'
+	| 'proximoEvento'
+	| 'trocarSenha'
 >;
 
 let dados = $state<DadosSessao | null>(null);
@@ -74,6 +81,7 @@ function aplicarInicio(inicio: CamposInicio) {
 	const evento = inicio.proximoEvento;
 	dados = {
 		nome: inicio.nome,
+		papeis: inicio.papeis ?? [],
 		permissoes: inicio.permissoes,
 		notificacoesNaoLidas: naoLidas,
 		pendencias:
@@ -189,6 +197,7 @@ export const sessao = {
 	/** Limpa dados da sessão anterior (troca de conta ou expiração em aparelho compartilhado). */
 	async limpar() {
 		recentes.limpar();
+		limparCacheFotos();
 		dados = null;
 		naoLidas = 0;
 		buscouNaoLidas = false;

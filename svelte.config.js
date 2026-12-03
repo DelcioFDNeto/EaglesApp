@@ -105,10 +105,14 @@ const config = {
 				// frame-ancestors; lá ela vem por cabeçalho (firebase.json).
 				...(alvoApi ? { 'frame-ancestors': ['none'] } : {})
 			}
-		}
-		// CSRF: a verificação de origem em requisições mutantes é padrão do
-		// SvelteKit e fica ligada. Só configure `csrf.trustedOrigins` se um dia
-		// houver um domínio adicional legítimo enviando formulários.
+		},
+		// CSRF: na API separada (Firebase Hosting + VPS), uploads `multipart/form-data`
+		// vêm de `FRONTEND_URL`/`CORS_ORIGINS` (origem diferente da API). O bloqueio
+		// embutido do SvelteKit rejeita com 403 antes de `handleCors` rodar e sem
+		// cabeçalhos CORS. Por isso delegamos a validação de origem de formulários
+		// para `handleCors` em `src/hooks.server.ts`, validando contra as origens
+		// dinâmicas configuradas no ambiente.
+		...(alvoApi ? { csrf: { trustedOrigins: ['*'] } } : {})
 	}
 };
 

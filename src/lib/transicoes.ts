@@ -34,7 +34,11 @@ export function movimentoReduzido(): boolean {
 }
 
 export function suportaTransicao(): boolean {
-	return typeof document !== 'undefined' && typeof document.startViewTransition === 'function';
+	return (
+		typeof document !== 'undefined' &&
+		document.visibilityState === 'visible' &&
+		typeof document.startViewTransition === 'function'
+	);
 }
 
 /**
@@ -90,6 +94,8 @@ function limparEstadoTransicao(seq: number) {
 export function marcarTransicao(tipo: TipoTransicao, transicao: ViewTransition): void {
 	const seq = ++seqTransicao;
 	document.documentElement.dataset.vt = tipo;
+	transicao.ready.catch(() => {});
+	transicao.updateCallbackDone.catch(() => {});
 	transicao.finished.catch(() => {}).finally(() => limparEstadoTransicao(seq));
 }
 
@@ -112,6 +118,8 @@ export function comTransicao(
 	const transicao = document.startViewTransition(async () => {
 		await atualizar();
 	});
+	transicao.ready.catch(() => {});
+	transicao.updateCallbackDone.catch(() => {});
 	transicao.finished.catch(() => {}).finally(() => limparEstadoTransicao(seq));
 }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
+	import AvatarFoto from '$ui/AvatarFoto.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
@@ -1565,12 +1566,12 @@
 						<ul class="lista">
 							{#each presencas as p (p.id)}
 								<li class="item">
-									<div class="item-info">
-										{#if p.fotoUrl}
-											<img src={p.fotoUrl} alt={`Foto de ${p.nome}`} class="foto-presenca" />
-										{/if}
-										<strong>{p.nome}</strong>
-										<span class="subitem">{METODO_PRESENCA[p.metodo] ?? p.metodo}</span>
+									<div class="item-pessoa">
+										<AvatarFoto src={p.fotoUrl} nome={p.nome} tamanho={30} />
+										<div class="item-info">
+											<strong>{p.nome}</strong>
+											<span class="subitem">{METODO_PRESENCA[p.metodo] ?? p.metodo}</span>
+										</div>
 									</div>
 									<span class="chip status-presenca-{p.status}">
 										{STATUS_PRESENCA[p.status] ?? p.status}
@@ -2208,14 +2209,12 @@
 		color: var(--cor-texto-2);
 	}
 
-	.foto-presenca {
-		width: 28px;
-		height: 28px;
-		border-radius: var(--raio-cheio);
-		object-fit: cover;
-		background: var(--cor-superficie-2);
-		border: 1px solid var(--cor-linha);
-		margin-right: var(--esp-2);
+	.item-pessoa {
+		flex: 1;
+		min-width: 140px;
+		display: flex;
+		align-items: center;
+		gap: var(--esp-2);
 	}
 
 	.subbloco {

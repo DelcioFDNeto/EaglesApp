@@ -11,6 +11,11 @@ import { clearSessionCookie, SESSION_COOKIE, validateSession } from '$server/aut
 import { autenticar, isUuid, rotaLiberadaComSenhaProvisoria } from '$lib/server/auth/middleware';
 import { loadActor } from '$server/policy/actor';
 import { PolicyDenied } from '$server/policy/policy';
+import {
+	aplicarCabecalhosCors,
+	bloquearCsrfFormulario,
+	origensPermitidas
+} from '$server/http/cors';
 
 /**
  * Ponto por onde passa toda requisição.
@@ -140,51 +145,27 @@ const handleSeguranca: Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-/**
- * Origens que podem chamar a API pelo navegador.
- *
- * `CORS_ORIGINS` (lista separada por vírgula) cobre os endereços do mesmo
- * frontend: `<projeto>.web.app`, `<projeto>.firebaseapp.com` e o APK do
- * Capacitor (`https://localhost`). `FRONTEND_URL` entra sempre.
- * Fora de produção, o Vite local também é aceito.
- */
-function origensPermitidas(): Set<string> {
-	const lista = [process.env.FRONTEND_URL, ...(process.env.CORS_ORIGINS ?? '').split(',')]
-		.map((o) => o?.trim().replace(/\/+$/, ''))
-		.filter((o): o is string => Boolean(o));
-
-	if (process.env.NODE_ENV !== 'production') {
-		lista.push('http://localhost:5173', 'http://127.0.0.1:5173');
-	}
-	return new Set(lista);
-}
-
 const ORIGENS = origensPermitidas();
-
-function cabecalhosCors(headers: Headers, origin: string | null) {
-	// A resposta muda conforme a origem: sem Vary, um cache intermediário
-	// poderia servir a resposta de uma origem para outra.
-	headers.append('Vary', 'Origin');
-	if (origin && ORIGENS.has(origin)) {
-		headers.set('Access-Control-Allow-Origin', origin);
-		headers.set('Access-Control-Allow-Credentials', 'true');
-		headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-		headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-		headers.set('Access-Control-Max-Age', '600');
-	}
-}
 
 const handleCors: Handle = async ({ event, resolve }) => {
 	const origin = event.request.headers.get('origin');
+	const permitidas = process.env.NODE_ENV === 'test' ? origensPermitidas() : ORIGENS;
 
 	if (event.request.method === 'OPTIONS') {
 		const headers = new Headers();
-		cabecalhosCors(headers, origin);
+		aplicarCabecalhosCors(headers, origin, permitidas);
 		return new Response(null, { status: 204, headers });
 	}
 
+	if (bloquearCsrfFormulario(event.request, event.url.origin, permitidas)) {
+		return json(
+			{ erro: 'Origem não autorizada para envio de formulário.' },
+			{ status: 403, headers: { Vary: 'Origin' } }
+		);
+	}
+
 	const response = await resolve(event);
-	cabecalhosCors(response.headers, origin);
+	aplicarCabecalhosCors(response.headers, origin, permitidas);
 	return response;
 };
 

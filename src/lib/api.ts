@@ -47,6 +47,7 @@ export async function apiFetch(path: string, opts: RequestInit = {}): Promise<Re
 		localStorage.removeItem('eagles_token');
 		// Sessão encerrada remotamente ou expirada: limpa rastros em aparelho compartilhado.
 		recentes.limpar();
+		limparCacheFotos();
 		await limparCacheLocal().catch(() => {});
 		if (!window.location.pathname.startsWith('/entrar')) {
 			window.location.href = '/entrar';
@@ -64,6 +65,42 @@ export async function buscarBlobUrl(path: string): Promise<string | null> {
 	if (!res.ok) return null;
 	const blob = await res.blob();
 	return URL.createObjectURL(blob);
+}
+
+const cacheFotos = new Map<string, Promise<string | null>>();
+
+/**
+ * Resolve URL de foto (`/api/arquivos/...` autenticada ou `https://...` externa)
+ * com cache em memória na sessão para evitar requisições repetidas em listas.
+ */
+export function buscarFotoUrl(path: string | null | undefined): Promise<string | null> {
+	const limpa = path?.trim();
+	if (!limpa) return Promise.resolve(null);
+	if (!limpa.startsWith('/api/')) return Promise.resolve(limpa);
+
+	let promessa = cacheFotos.get(limpa);
+	if (!promessa) {
+		promessa = buscarBlobUrl(limpa)
+			.then((url) => {
+				if (!url) cacheFotos.delete(limpa);
+				return url;
+			})
+			.catch(() => {
+				cacheFotos.delete(limpa);
+				return null;
+			});
+		cacheFotos.set(limpa, promessa);
+	}
+	return promessa;
+}
+
+export function limparCacheFotos(): void {
+	for (const promessa of cacheFotos.values()) {
+		void promessa.then((url) => {
+			if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+		});
+	}
+	cacheFotos.clear();
 }
 
 /** Helpers tipados para verbos comuns */

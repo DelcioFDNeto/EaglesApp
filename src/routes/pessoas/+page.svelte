@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import AvatarFoto from '$ui/AvatarFoto.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
@@ -438,29 +439,17 @@
 						{#each filtradas as p (p.id)}
 							<li class="pessoa">
 								<div class="linha">
-									<div class="info">
-										<div class="info-avatar">
-											{#if p.fotoUrl}
-												<img src={p.fotoUrl} alt={`Foto de ${p.nome}`} class="foto-pessoa-lista" />
-											{:else}
-												<span class="avatar foto-pessoa-lista sem-foto" aria-hidden="true">
-													{p.nome
-														.trim()
-														.split(/\s+/)
-														.map((n) => n[0])
-														.join('')
-														.toUpperCase()
-														.slice(0, 2)}
-												</span>
-											{/if}
+									<div class="identidade-pessoa">
+										<AvatarFoto src={p.fotoUrl} nome={p.nome} tamanho={36} />
+										<div class="info">
+											<a class="nome" href={`/pessoas/${p.id}`}>
+												<span>{p.nome}</span>
+												<Icone nome="chevron_direita" tamanho={15} class="seta-icone" />
+											</a>
+											<span class="detalhe">
+												{rotuloEstagio(p.status)} · {p.grupo ?? 'Sem subgrupo'}
+											</span>
 										</div>
-										<a class="nome" href={`/pessoas/${p.id}`}>
-											<span>{p.nome}</span>
-											<Icone nome="chevron_direita" tamanho={15} class="seta-icone" />
-										</a>
-										<span class="detalhe">
-											{rotuloEstagio(p.status)} · {p.grupo ?? 'Sem subgrupo'}
-										</span>
 									</div>
 
 									<div class="lado-direito">
@@ -818,8 +807,16 @@
 		gap: var(--esp-2) var(--esp-3);
 	}
 
-	.info {
+	.identidade-pessoa {
 		flex: 1 1 200px;
+		display: flex;
+		align-items: center;
+		gap: var(--esp-3);
+		min-width: 0;
+	}
+
+	.info {
+		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
@@ -881,37 +878,6 @@
 	.chip-sem_acesso {
 		background: var(--cor-superficie-2);
 		color: var(--cor-texto-2);
-	}
-
-	.info-avatar {
-		flex: none;
-		width: 36px;
-		height: 36px;
-		border-radius: var(--raio-cheio);
-		overflow: hidden;
-		background: var(--cor-superficie-2);
-		border: 1px solid var(--cor-linha);
-		margin-right: var(--esp-2);
-	}
-
-	.info-avatar .foto-pessoa-lista {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		display: block;
-	}
-
-	.info-avatar .sem-foto {
-		width: 100%;
-		height: 100%;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		font-size: 0.6875rem;
-		font-weight: 700;
-		color: var(--cor-texto-2);
-		background: color-mix(in srgb, var(--cor-marca) 15%, transparent);
-		color: var(--cor-marca);
 	}
 
 	.pedir-contato {

@@ -7,6 +7,7 @@
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Marca from '$ui/Marca.svelte';
+	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
 	import EditorAtributos from '$lib/pessoas/EditorAtributos.svelte';
@@ -29,6 +30,7 @@
 	const MAX_FOTO_BYTES = 3 * 1024 * 1024;
 	const MIMES_FOTO = ['image/jpeg', 'image/png', 'image/webp'];
 
+	const ehMaster = $derived((sessao.dados?.papeis ?? []).includes('master'));
 	let perfil = $state<Perfil | null>(null);
 	let carregando = $state(true);
 	let editando = $state(false);
@@ -620,18 +622,20 @@
 						{/if}
 					</section>
 
-					<ResumoFrequencia pessoaId={perfil.id} titulo="Minha frequência" />
+					{#if sessao.dados && !ehMaster}
+						<ResumoFrequencia pessoaId={perfil.id} titulo="Minha frequência" />
 
-					<CamposPersonalizados pessoaId={perfil.id} proprio aoSalvar={(m) => (mensagem = m)} />
+						<CamposPersonalizados pessoaId={perfil.id} proprio aoSalvar={(m) => (mensagem = m)} />
 
-					<ConsentimentosPessoa
-						pessoaId={perfil.id}
-						proprio
-						aoMudar={(m) => {
-							mensagem = m;
-							carregarPerfil(true);
-						}}
-					/>
+						<ConsentimentosPessoa
+							pessoaId={perfil.id}
+							proprio
+							aoMudar={(m) => {
+								mensagem = m;
+								carregarPerfil(true);
+							}}
+						/>
+					{/if}
 
 					{#if perfil.historico && perfil.historico.length > 0}
 						<section class="historico">
