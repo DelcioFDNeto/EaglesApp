@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import type { Database } from '$server/db';
 import {
 	escala,
@@ -25,7 +25,7 @@ import { carregarConfigWhatsapp } from '$server/whatsapp/config';
 import { enviarWhatsappParaPessoa } from '$server/whatsapp/servico';
 
 export type NotificationKind =
-	'evento' | 'rsvp' | 'escala' | 'anuncio' | 'financeiro' | 'grupo' | 'sistema';
+	'evento' | 'rsvp' | 'escala' | 'anuncio' | 'financeiro' | 'grupo' | 'sistema' | 'aniversario';
 
 export type NotificarPessoaParams = {
 	teamId: string;
@@ -143,6 +143,7 @@ function categoriaHabilitada(
 		case 'grupo':
 		case 'financeiro':
 		case 'sistema':
+		case 'aniversario':
 			return true;
 	}
 }
@@ -784,6 +785,129 @@ export async function notificarAprovadoresDespesa(
 		return enviadas;
 	} catch (erro) {
 		console.error('[NOTIFICACOES] falha ao notificar aprovadores de despesa:', erro);
+		return 0;
+	}
+}
+
+/**
+ * Gera lembretes de aniversário para o dia atual (hora de São Paulo).
+ *
+ * Para cada equipe com `notificacoes_ativas = true`, busca pessoas ativas
+ * que fazem aniversário hoje e notifica todos os membros ativos da equipe.
+ * Ideal para ser disparado por um cron diário (ex.: 8h da manhã).
+ *
+ * Retorna o total de notificações criadas.
+ */
+export async function gerarLembretesAniversario(
+	banco: Database,
+	agora: Date = new Date(),
+	options?: { teamId?: string }
+): Promise<number> {
+	try {
+		const fmtData = new Intl.DateTimeFormat('en-CA', {
+			timeZone: FUSO_BR,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit'
+		});
+		const hojeLocal = fmtData.format(agora);
+		const [ano, mes, dia] = hojeLocal.split('-').map(Number);
+		if (!ano || !mes || !dia) return 0;
+
+		const filtrosFlag = [eq(featureFlag.key, 'notificacoes_ativas'), eq(featureFlag.enabled, true)];
+		if (options?.teamId) {
+			filtrosFlag.push(eq(featureFlag.teamId, options.teamId));
+		}
+
+		const equipesAtivas = await banco
+			.select({ teamId: featureFlag.teamId })
+			.from(featureFlag)
+			.where(and(...filtrosFlag));
+
+		let total = 0;
+
+		for (const { teamId } of equipesAtivas) {
+			const { todosIds, membrosAtivosIds } = await carregarPessoasAtivasDaEquipe(banco, teamId);
+			if (todosIds.length === 0) continue;
+
+			// Aniversariantes ativos da equipe que fazem aniversário hoje.
+			const aniversariantes = await banco
+				.select({
+					id: personTable.id,
+					fullName: personTable.fullName,
+					apelido: personProfile.apelido,
+					birthDate: personTable.birthDate
+				})
+				.from(personTable)
+				.innerJoin(personProfile, eq(personProfile.personId, personTable.id))
+				.where(
+					and(
+						eq(personTable.teamId, teamId),
+						isNull(personTable.deletedAt),
+						naoEhMaster(personTable.id),
+						isNotNull(personTable.birthDate)
+					)
+				);
+
+			// Filtra por mês e dia de aniversário (ignora o ano).
+			const aniversariantesHoje = aniversariantes.filter((a) => {
+				if (!a.birthDate) return false;
+				const nascimento = new Date(a.birthDate);
+				return nascimento.getMonth() + 1 === mes && nascimento.getDate() === dia;
+			});
+
+			if (aniversariantesHoje.length === 0) continue;
+
+			const dedupeKey = `aniversario:${teamId}:${hojeLocal}`;
+			let avisados = new Set<string>();
+
+			for (const aniversariante of aniversariantesHoje) {
+				const nomeExibicao =
+					aniversariante.apelido ?? aniversariante.fullName?.split(/\s+/)[0] ?? 'aniversariante';
+
+				// Notifica o próprio aniversariante.
+				const resSelf = await notificarPessoa(banco, {
+					teamId,
+					personId: aniversariante.id,
+					kind: 'aniversario',
+					title: 'Feliz aniversário!',
+					body: `Hoje é o seu dia, ${nomeExibicao}! 🎉`,
+					href: '/perfil',
+					dedupeKey: `${dedupeKey}:self:${aniversariante.id}`,
+					ignorarSilencio: true,
+					agora,
+					flagJaVerificada: true
+				});
+				if (resSelf.criada) total++;
+
+				// Notifica os demais membros da equipe.
+				for (const personId of membrosAtivosIds) {
+					if (personId === aniversariante.id) continue;
+					if (avisados.has(personId)) continue;
+
+					const res = await notificarPessoa(banco, {
+						teamId,
+						personId,
+						kind: 'aniversario',
+						title: `Aniversário hoje: ${nomeExibicao}`,
+						body: `${nomeExibicao} faz aniversário hoje. Parabéns! 🎂`,
+						href: `/pessoas/${aniversariante.id}`,
+						dedupeKey: `${dedupeKey}:${personId}:${aniversariante.id}`,
+						ignorarSilencio: true,
+						agora,
+						flagJaVerificada: true
+					});
+					if (res.criada) {
+						total++;
+						avisados.add(personId);
+					}
+				}
+			}
+		}
+
+		return total;
+	} catch (erro) {
+		console.error('[NOTIFICACOES] falha ao gerar lembretes de aniversário:', erro);
 		return 0;
 	}
 }

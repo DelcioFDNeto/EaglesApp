@@ -38,6 +38,7 @@
 	}
 
 	let eventos: any[] = $state([]);
+	let aniversariantes: any[] = $state([]);
 	let tipos: Array<{ id: string; name: string; slug: string; color: string | null }> = $state([]);
 	let tipoFiltro = $state('');
 	let visao = $state<Visao>('lista');
@@ -81,6 +82,16 @@
 		return mapa;
 	});
 
+	const aniversariantesPorDia = $derived.by(() => {
+		const mapa = new Map<number, any[]>();
+		for (const a of aniversariantes) {
+			const lista = mapa.get(a.dia) ?? [];
+			lista.push(a);
+			mapa.set(a.dia, lista);
+		}
+		return mapa;
+	});
+
 	const diasDoMes = $derived.by(() => {
 		const primeiro = inicioDoMes(referencia);
 		const inicioGrade = new Date(primeiro);
@@ -96,7 +107,8 @@
 				chave,
 				noMes: data.getMonth() === primeiro.getMonth(),
 				hoje: chave === hoje,
-				eventos: eventosPorDia.get(chave) ?? []
+				eventos: eventosPorDia.get(chave) ?? [],
+				aniversariantes: aniversariantesPorDia.get(data.getDate()) ?? []
 			};
 		});
 	});
@@ -107,11 +119,19 @@
 			const data = new Date(inicio);
 			data.setDate(inicio.getDate() + indice);
 			const chave = chaveDia(data);
-			return { data, chave, eventos: eventosPorDia.get(chave) ?? [] };
+			return {
+				data,
+				chave,
+				eventos: eventosPorDia.get(chave) ?? [],
+				aniversariantes: aniversariantesPorDia.get(data.getDate()) ?? []
+			};
 		});
 	});
 
 	const eventosDoDiaSelecionado = $derived(eventosPorDia.get(diaSelecionado) ?? []);
+	const aniversariantesDoDiaSelecionado = $derived(
+		aniversariantesPorDia.get(new Date(diaSelecionado).getDate()) ?? []
+	);
 
 	const tituloPeriodo = $derived.by(() => {
 		if (visao === 'semana') {
@@ -137,15 +157,26 @@
 		carregando = true;
 		erro = undefined;
 		try {
-			const res = await api.get('/api/eventos');
-			if (res.ok) {
-				const data = await res.json();
+			const [resEventos, resAniversariantes] = await Promise.all([
+				api.get('/api/eventos'),
+				api.get(
+					`/api/calendario/aniversariantes?mes=${referencia.getMonth() + 1}&ano=${referencia.getFullYear()}`
+				)
+			]);
+
+			if (resEventos.ok) {
+				const data = await resEventos.json();
 				eventos = data.eventos ?? [];
 				tipos = data.tipos ?? [];
 				podeCriar = Boolean(data.podeCriar);
 			} else {
-				const data = await res.json().catch(() => ({}));
+				const data = await resEventos.json().catch(() => ({}));
 				erro = data.erro ?? 'Não foi possível carregar os eventos.';
+			}
+
+			if (resAniversariantes.ok) {
+				const data = await resAniversariantes.json();
+				aniversariantes = data.aniversariantes ?? [];
 			}
 		} catch (e: any) {
 			erro =
@@ -386,10 +417,11 @@
 								class:fora={!dia.noMes}
 								class:hoje={dia.hoje}
 								class:selecionado={dia.chave === diaSelecionado}
+								class:aniversario={dia.aniversariantes.length > 0}
 								aria-pressed={dia.chave === diaSelecionado}
 								aria-label={`${rotuloDiaLongo(dia.data)}, ${dia.eventos.length} ${
 									dia.eventos.length === 1 ? 'evento' : 'eventos'
-								}`}
+								}${dia.aniversariantes.length > 0 ? `, aniversário de ${dia.aniversariantes.map((a) => a.nome).join(', ')}` : ''}`}
 								onclick={() => (diaSelecionado = dia.chave)}
 							>
 								<span class="numero tabular">{dia.data.getDate()}</span>
@@ -404,15 +436,47 @@
 										<span class="contagem tabular" aria-hidden="true">{dia.eventos.length}</span>
 									{/if}
 								{/if}
+								{#if dia.aniversariantes.length > 0}
+									<span class="pontos-aniversario" aria-hidden="true">
+										{#each dia.aniversariantes.slice(0, 3) as aniversariante (aniversariante.id)}
+											<span class="ponto-aniversario" title={aniversariante.nome}>🎂</span>
+										{/each}
+										{#if dia.aniversariantes.length > 3}
+											<span class="contagem tabular" aria-hidden="true"
+												>+{dia.aniversariantes.length - 3}</span
+											>
+										{/if}
+									</span>
+								{/if}
 							</button>
 						{/each}
 					</div>
 
 					<div class="agenda-dia">
 						<h3>{rotuloDiaSelecionado}</h3>
-						{#if eventosDoDiaSelecionado.length === 0}
+						{#if aniversariantesDoDiaSelecionado.length > 0}
+							<div class="bloco-aniversariantes">
+								<h4 class="titulo-aniversariantes">🎂 Aniversariantes de hoje</h4>
+								<ul class="lista-aniversariantes">
+									{#each aniversariantesDoDiaSelecionado as a (a.id)}
+										<li class="aniversariante-item">
+											<a href={`/pessoas/${a.id}`} class="nome-aniversariante">
+												{a.nome}
+												{#if a.idade > 0}<span class="idade-aniversariante"
+														>({a.idade} {a.idade === 1 ? 'ano' : 'anos'})</span
+													>{/if}
+											</a>
+											{#if a.apelido}
+												<span class="apelido-aniversariante">“{a.apelido}”</span>
+											{/if}
+										</li>
+									{/each}
+								</ul>
+							</div>
+						{/if}
+						{#if eventosDoDiaSelecionado.length === 0 && aniversariantesDoDiaSelecionado.length === 0}
 							<p class="sem-eventos">Nenhum evento neste dia.</p>
-						{:else}
+						{:else if eventosDoDiaSelecionado.length > 0}
 							<ul class="lista-eventos">
 								{#each eventosDoDiaSelecionado as e (e.id)}
 									{@render cartaoEvento(e)}
@@ -425,9 +489,29 @@
 						{#each diasDaSemana as dia (dia.chave)}
 							<section class="dia-semana" aria-labelledby={`dia-${dia.chave}`}>
 								<h3 id={`dia-${dia.chave}`}>{rotuloDiaLongo(dia.data)}</h3>
-								{#if dia.eventos.length === 0}
+								{#if dia.aniversariantes.length > 0}
+									<div class="bloco-aniversariantes">
+										<h4 class="titulo-aniversariantes">🎂 Aniversariantes</h4>
+										<ul class="lista-aniversariantes">
+											{#each dia.aniversariantes as a (a.id)}
+												<li class="aniversariante-item">
+													<a href={`/pessoas/${a.id}`} class="nome-aniversariante">
+														{a.nome}
+														{#if a.idade > 0}<span class="idade-aniversariante"
+																>({a.idade} {a.idade === 1 ? 'ano' : 'anos'})</span
+															>{/if}
+													</a>
+													{#if a.apelido}
+														<span class="apelido-aniversariante">“{a.apelido}”</span>
+													{/if}
+												</li>
+											{/each}
+										</ul>
+									</div>
+								{/if}
+								{#if dia.eventos.length === 0 && dia.aniversariantes.length === 0}
 									<p class="sem-eventos">Sem eventos.</p>
-								{:else}
+								{:else if dia.eventos.length > 0}
 									<ul class="lista-eventos">
 										{#each dia.eventos as e (e.id)}
 											{@render cartaoEvento(e)}
@@ -916,6 +1000,99 @@
 		.dia-semana .evento-item {
 			padding: var(--esp-2) var(--esp-3);
 		}
+	}
+
+	/* --- Aniversariantes no calendário --- */
+
+	.dia.aniversario {
+		border-color: var(--cor-marca);
+		background: color-mix(in srgb, var(--cor-marca) 8%, transparent);
+	}
+
+	.pontos-aniversario {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 2px;
+		min-height: 6px;
+		margin-top: 2px;
+	}
+
+	.ponto-aniversario {
+		width: 14px;
+		height: 14px;
+		border-radius: var(--raio-cheio);
+		background: var(--cor-marca);
+		color: #fff;
+		font-size: 10px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+	}
+
+	.bloco-aniversariantes {
+		margin-top: var(--esp-3);
+		padding: var(--esp-3) var(--esp-4);
+		background: color-mix(in srgb, var(--cor-marca) 10%, transparent);
+		border: 1px solid color-mix(in srgb, var(--cor-marca) 40%, transparent);
+		border-radius: var(--raio-lg);
+	}
+
+	.titulo-aniversariantes {
+		margin: 0 0 var(--esp-2) 0;
+		font-size: var(--texto-sm);
+		font-weight: 700;
+		color: var(--cor-marca);
+		display: flex;
+		align-items: center;
+		gap: var(--esp-1);
+	}
+
+	.lista-aniversariantes {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
+	}
+
+	.aniversariante-item {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--esp-2);
+		padding: var(--esp-1) var(--esp-2);
+		background: var(--cor-superficie);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio);
+		font-size: var(--texto-sm);
+	}
+
+	.nome-aniversariante {
+		color: var(--cor-texto);
+		font-weight: 600;
+		text-decoration: none;
+		display: flex;
+		align-items: baseline;
+		gap: var(--esp-1);
+	}
+
+	.nome-aniversariante:hover {
+		color: var(--cor-marca);
+	}
+
+	.idade-aniversariante {
+		font-size: var(--texto-xs);
+		color: var(--cor-texto-2);
+		font-weight: 500;
+	}
+
+	.apelido-aniversariante {
+		font-size: var(--texto-xs);
+		color: var(--cor-texto-2);
+		font-style: italic;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
