@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
+	import { fade } from 'svelte/transition';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
@@ -263,6 +264,14 @@
 					: 'A liderança vai conferir e te mandar pelo WhatsApp o convite para entrar no app.'}
 			</p>
 			<div class="cartao-final"><CartaoEagles {ficha} /></div>
+			<div class="acoes-sucesso">
+				<Botao href="/entrar" largura="cheia">
+					Já tenho acesso. Entrar
+				</Botao>
+				<Botao variante="texto" largura="cheia" onclick={() => (situacao = 'carregando')}
+					>Voltar ao início</Botao
+				>
+			</div>
 		</div>
 	{:else}
 		<div class="grade">
@@ -291,7 +300,13 @@
 				</header>
 
 				{#key etapa}
-					<section class="etapa" data-direcao={direcao} aria-labelledby="titulo-etapa">
+					<section
+						class="etapa"
+						data-direcao={direcao}
+						aria-labelledby="titulo-etapa"
+						in:fade={{ duration: 300 }}
+						out:fade={{ duration: 200 }}
+					>
 						<h1 id="titulo-etapa" tabindex="-1" bind:this={tituloEl}>
 							{etapa === 'inicio' ? 'Sua ficha nos Eagles' : TITULO_ETAPA[etapa]}
 						</h1>
@@ -322,31 +337,33 @@
 								</div>
 							{/if}
 						{:else if etapa === 'voce'}
-							<Campo
-								id="nome"
-								rotulo="Nome completo"
-								bind:valor={ficha.nome}
-								erro={erros.nome}
-								obrigatorio
-								autocomplete="name"
-								maxlength="120"
-							/>
-							<Campo
-								id="apelido"
-								rotulo="Como gosta de ser chamado"
-								bind:valor={ficha.apelido}
-								erro={erros.apelido}
-								ajuda="Apelido ou nome abreviado. Opcional — se deixar em branco, usa seu primeiro nome."
-								maxlength="80"
-							/>
-							<Campo
-								id="nascimento"
-								tipo="date"
-								rotulo="Data de nascimento"
-								bind:valor={ficha.nascimento}
-								erro={erros.nascimento}
-								obrigatorio
-							/>
+							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+								<Campo
+									id="nome"
+									rotulo="Nome completo"
+									bind:valor={ficha.nome}
+									erro={erros.nome}
+									obrigatorio
+									autocomplete="name"
+									maxlength="120"
+								/>
+								<Campo
+									id="apelido"
+									rotulo="Como gosta de ser chamado"
+									bind:valor={ficha.apelido}
+									erro={erros.apelido}
+									ajuda="Apelido ou nome abreviado. Opcional — se deixar em branco, usa seu primeiro nome."
+									maxlength="80"
+								/>
+								<Campo
+									id="nascimento"
+									tipo="date"
+									rotulo="Data de nascimento"
+									bind:valor={ficha.nascimento}
+									erro={erros.nascimento}
+									obrigatorio
+								/>
+							</div>
 							{#if idade !== null && idade >= 16}
 								<p class="idade surgir">{idade} anos</p>
 							{/if}
@@ -357,256 +374,269 @@
 								</Aviso>
 							{/if}
 						{:else if etapa === 'contato'}
-							{#if menor}
-								<p class="sub">Quem responde por você: pai, mãe ou responsável.</p>
-								<Campo
-									id="responsavelNome"
-									rotulo="Nome do responsável"
-									bind:valor={ficha.responsavelNome}
-									erro={erros.responsavelNome}
-									obrigatorio
-									maxlength="120"
-								/>
-								<Campo
-									id="responsavelTelefone"
-									tipo="tel"
-									inputmode="tel"
-									rotulo="Telefone do responsável"
-									bind:valor={ficha.responsavelTelefone}
-									erro={erros.responsavelTelefone}
-									obrigatorio
-									ajuda="Com DDD, ex.: (91) 99999-0001."
-								/>
-							{:else}
-								<Campo
-									id="telefone"
-									tipo="tel"
-									inputmode="tel"
-									rotulo="Celular (WhatsApp)"
-									bind:valor={ficha.telefone}
-									erro={erros.telefone}
-									obrigatorio
-									autocomplete="tel"
-									ajuda="É por ele que chega o convite para entrar no app."
-								/>
-								<Campo
-									id="email"
-									tipo="email"
-									inputmode="email"
-									rotulo="E-mail"
-									bind:valor={ficha.email}
-									erro={erros.email}
-									autocomplete="email"
-									ajuda="Opcional."
-								/>
-							{/if}
-						{:else if etapa === 'regiao'}
-							<div class="motivo">
-								<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
-									<path
-										d="M8 14s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 9.9 8 14 8 14z"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="1.4"
+							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+								{#if menor}
+									<p class="sub">Quem responde por você: pai, mãe ou responsável.</p>
+									<Campo
+										id="responsavelNome"
+										rotulo="Nome do responsável"
+										bind:valor={ficha.responsavelNome}
+										erro={erros.responsavelNome}
+										obrigatorio
+										maxlength="120"
 									/>
-									<circle
-										cx="8"
-										cy="6.5"
-										r="1.4"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="1.4"
+									<Campo
+										id="responsavelTelefone"
+										tipo="tel"
+										inputmode="tel"
+										rotulo="Telefone do responsável"
+										bind:valor={ficha.responsavelTelefone}
+										erro={erros.responsavelTelefone}
+										obrigatorio
+										ajuda="Com DDD, ex.: (91) 99999-0001."
 									/>
-								</svg>
-								<p>{MOTIVO_CEP}</p>
+								{:else}
+									<Campo
+										id="telefone"
+										tipo="tel"
+										inputmode="tel"
+										rotulo="Celular (WhatsApp)"
+										bind:valor={ficha.telefone}
+										erro={erros.telefone}
+										obrigatorio
+										autocomplete="tel"
+										ajuda="É por ele que chega o convite para entrar no app."
+									/>
+									<Campo
+										id="email"
+										tipo="email"
+										inputmode="email"
+										rotulo="E-mail"
+										bind:valor={ficha.email}
+										erro={erros.email}
+										autocomplete="email"
+										ajuda="Opcional."
+									/>
+								{/if}
 							</div>
-							<div class="campo-cep">
-								<label for="cep">CEP <span class="obrigatorio" aria-hidden="true">*</span></label>
-								<input
-									id="cep"
-									inputmode="numeric"
-									autocomplete="postal-code"
-									placeholder="00000-000"
-									value={ficha.cep}
-									oninput={mascararCep}
-									aria-invalid={erros.cep ? 'true' : undefined}
-									aria-describedby="cep-situacao"
-								/>
-								<p id="cep-situacao" class="situacao-cep" aria-live="polite">
-									{#if erros.cep}
-										<span class="erro">{erros.cep}</span>
-									{:else if estadoCep === 'buscando'}
-										Procurando…
-									{:else if estadoCep === 'achado' && ficha.regiao}
-										<span class="achado surgir">
-											{[ficha.regiao.bairro, `${ficha.regiao.cidade}/${ficha.regiao.uf}`]
-												.filter(Boolean)
-												.join(' · ')}
-										</span>
-									{:else if estadoCep === 'nao_existe'}
-										<span class="erro">Não encontramos esse CEP. Confira os números.</span>
-									{:else if estadoCep === 'indisponivel'}
-										Não deu para conferir agora, mas pode seguir.
-									{/if}
-								</p>
+						{:else if etapa === 'regiao'}
+							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+								<div class="motivo">
+									<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+										<path
+											d="M8 14s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 9.9 8 14 8 14z"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="1.4"
+										/>
+										<circle
+											cx="8"
+											cy="6.5"
+											r="1.4"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="1.4"
+										/>
+									</svg>
+									<p>{MOTIVO_CEP}</p>
+								</div>
+								<div class="campo-cep">
+									<label for="cep">CEP <span class="obrigatorio" aria-hidden="true">*</span></label>
+									<input
+										id="cep"
+										inputmode="numeric"
+										autocomplete="postal-code"
+										placeholder="00000-000"
+										value={ficha.cep}
+										oninput={mascararCep}
+										aria-invalid={erros.cep ? 'true' : undefined}
+										aria-describedby="cep-situacao"
+									/>
+									<p id="cep-situacao" class="situacao-cep" aria-live="polite">
+										{#if erros.cep}
+											<span class="erro">{erros.cep}</span>
+										{:else if estadoCep === 'buscando'}
+											Procurando…
+										{:else if estadoCep === 'achado' && ficha.regiao}
+											<span class="achado surgir">
+												{[ficha.regiao.bairro, `${ficha.regiao.cidade}/${ficha.regiao.uf}`]
+													.filter(Boolean)
+													.join(' · ')}
+											</span>
+										{:else if estadoCep === 'nao_existe'}
+											<span class="erro">Não encontramos esse CEP. Confira os números.</span>
+										{:else if estadoCep === 'indisponivel'}
+											Não deu para conferir agora, mas pode seguir.
+										{/if}
+									</p>
+								</div>
 							</div>
 						{:else if etapa === 'chegada'}
-							<Chips
-								id="como"
-								rotulo="Como você conheceu os Eagles?"
-								opcoes={COMO_CONHECEU}
-								bind:selecionada={ficha.comoConheceu}
-							/>
-							<Campo
-								id="convidadoPor"
-								rotulo="Quem te convidou?"
-								bind:valor={ficha.convidadoPor}
-								maxlength="120"
-								ajuda="Opcional. Ajuda a liderança a te apresentar para quem você já conhece."
-							/>
+							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+								<Chips
+									id="como"
+									rotulo="Como você conheceu os Eagles?"
+									opcoes={COMO_CONHECEU}
+									bind:selecionada={ficha.comoConheceu}
+								/>
+								<Campo
+									id="convidadoPor"
+									rotulo="Quem te convidou?"
+									bind:valor={ficha.convidadoPor}
+									maxlength="120"
+									ajuda="Opcional. Ajuda a liderança a te apresentar para quem você já conhece."
+								/>
+							</div>
 						{:else if etapa === 'agenda'}
-							<Chips
-								id="dias"
-								rotulo="Em que dias você consegue ir ao PG?"
-								opcoes={DIAS}
-								multiplo
-								bind:selecionadas={ficha.dias}
-							/>
-							<Chips
-								id="turnos"
-								rotulo="Em que horários?"
-								opcoes={TURNOS}
-								multiplo
-								bind:selecionadas={ficha.turnos}
-							/>
-							<Chips
-								id="conducao"
-								rotulo="Você tem condução própria?"
-								opcoes={simNao}
-								bind:selecionada={conducao}
-							/>
-							{#if conducao === 'sim'}
-								<div class="surgir">
-									<Chips
-										id="carona"
-										rotulo="Pode dar carona de vez em quando?"
-										opcoes={simNao}
-										bind:selecionada={carona}
+							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+								<Chips
+									id="dias"
+									rotulo="Em que dias você consegue ir ao PG?"
+									opcoes={DIAS}
+									multiplo
+									bind:selecionadas={ficha.dias}
+								/>
+								<Chips
+									id="turnos"
+									rotulo="Em que horários?"
+									opcoes={TURNOS}
+									multiplo
+									bind:selecionadas={ficha.turnos}
+								/>
+								<Chips
+									id="conducao"
+									rotulo="Você tem condução própria?"
+									opcoes={simNao}
+									bind:selecionada={conducao}
+								/>
+								{#if conducao === 'sim'}
+									<div class="surgir">
+										<Chips
+											id="carona"
+											rotulo="Pode dar carona de vez em quando?"
+											opcoes={simNao}
+											bind:selecionada={carona}
+										/>
+									</div>
+								{/if}
+							</div>
+						{:else if etapa === 'talentos'}
+							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+								<Chips
+									id="talentos"
+									rotulo="Do que você gosta ou sabe fazer?"
+									ajuda="Marque quantos quiser. Ajuda a montar as escalas dos encontros."
+									opcoes={TALENTOS}
+									multiplo
+									bind:selecionadas={ficha.talentos}
+								/>
+							</div>
+						{:else if etapa === 'draft'}
+							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+								<p class="sub">
+									Para montar times equilibrados nas gincanas e no Outside. Tudo opcional, e a
+									liderança confere depois.
+								</p>
+								<div class="dois">
+									<Campo
+										id="altura"
+										inputmode="numeric"
+										rotulo="Altura (cm)"
+										bind:valor={ficha.alturaCm}
+										erro={erros.alturaCm}
+										placeholder="170"
+									/>
+									<Campo
+										id="peso"
+										inputmode="numeric"
+										rotulo="Peso (kg)"
+										bind:valor={ficha.pesoKg}
+										erro={erros.pesoKg}
+										placeholder="70"
 									/>
 								</div>
-							{/if}
-						{:else if etapa === 'talentos'}
-							<Chips
-								id="talentos"
-								rotulo="Do que você gosta ou sabe fazer?"
-								ajuda="Marque quantos quiser. Ajuda a montar as escalas dos encontros."
-								opcoes={TALENTOS}
-								multiplo
-								bind:selecionadas={ficha.talentos}
-							/>
-						{:else if etapa === 'draft'}
-							<p class="sub">
-								Para montar times equilibrados nas gincanas e no Outside. Tudo opcional, e a
-								liderança confere depois.
-							</p>
-							<div class="dois">
-								<Campo
-									id="altura"
-									inputmode="numeric"
-									rotulo="Altura (cm)"
-									bind:valor={ficha.alturaCm}
-									erro={erros.alturaCm}
-									placeholder="170"
+								<Chips
+									id="lado"
+									rotulo="Lado dominante"
+									opcoes={lateralidades}
+									bind:selecionada={ficha.lateralidade}
 								/>
-								<Campo
-									id="peso"
-									inputmode="numeric"
-									rotulo="Peso (kg)"
-									bind:valor={ficha.pesoKg}
-									erro={erros.pesoKg}
-									placeholder="70"
+								<Chips
+									id="camiseta"
+									rotulo="Tamanho de camiseta"
+									opcoes={camisetas}
+									bind:selecionada={ficha.tamanhoCamiseta}
 								/>
+								<div class="campo-texto">
+									<label for="fortes">Seus pontos fortes</label>
+									<textarea
+										id="fortes"
+										rows="2"
+										maxlength="280"
+										bind:value={ficha.pontosFortes}
+										placeholder="Ex.: corrida, memória para versículos, estratégia"
+									></textarea>
+								</div>
+								<h2 class="sub-titulo">Como você se avalia?</h2>
+								<p class="sub">De 0 a 10, com sinceridade. Não é prova: é só um ponto de partida.</p>
+								{#each ATRIBUTOS as a (a.chave)}
+									<NotaEixo
+										id={`auto-${a.chave}`}
+										rotulo={a.rotulo}
+										descricao={a.descricao}
+										bind:valor={ficha.auto[a.chave]}
+									/>
+								{/each}
 							</div>
-							<Chips
-								id="lado"
-								rotulo="Lado dominante"
-								opcoes={lateralidades}
-								bind:selecionada={ficha.lateralidade}
-							/>
-							<Chips
-								id="camiseta"
-								rotulo="Tamanho de camiseta"
-								opcoes={camisetas}
-								bind:selecionada={ficha.tamanhoCamiseta}
-							/>
-							<div class="campo-texto">
-								<label for="fortes">Seus pontos fortes</label>
-								<textarea
-									id="fortes"
-									rows="2"
-									maxlength="280"
-									bind:value={ficha.pontosFortes}
-									placeholder="Ex.: corrida, memória para versículos, estratégia"
-								></textarea>
-							</div>
-							<h2 class="sub-titulo">Como você se avalia?</h2>
-							<p class="sub">De 0 a 10, com sinceridade. Não é prova: é só um ponto de partida.</p>
-							{#each ATRIBUTOS as a (a.chave)}
-								<NotaEixo
-									id={`auto-${a.chave}`}
-									rotulo={a.rotulo}
-									descricao={a.descricao}
-									bind:valor={ficha.auto[a.chave]}
-								/>
-							{/each}
 						{:else if etapa === 'revisar'}
-							<dl class="resumo">
-								<div>
-									<dt>Nome</dt>
-									<dd>{ficha.nome}</dd>
-								</div>
-								{#if ficha.apelido.trim()}
+							<div class="etapa-campos" in:fade={{ duration: 300 }}>
+								<dl class="resumo">
 									<div>
-										<dt>Como gosta de ser chamado</dt>
-										<dd>{ficha.apelido}</dd>
+										<dt>Nome</dt>
+										<dd>{ficha.nome}</dd>
 									</div>
-								{/if}
-								<div>
-									<dt>Nascimento</dt>
-									<dd>{ficha.nascimento.split('-').reverse().join('/')} ({idade} anos)</dd>
-								</div>
-								{#if menor}
+									{#if ficha.apelido.trim()}
+										<div>
+											<dt>Como gosta de ser chamado</dt>
+											<dd>{ficha.apelido}</dd>
+										</div>
+									{/if}
 									<div>
-										<dt>Responsável</dt>
-										<dd>{ficha.responsavelNome} · {ficha.responsavelTelefone}</dd>
+										<dt>Nascimento</dt>
+										<dd>{ficha.nascimento.split('-').reverse().join('/')} ({idade} anos)</dd>
 									</div>
-								{:else}
-									<div>
-										<dt>Contato</dt>
-										<dd>{[ficha.telefone, ficha.email].filter(Boolean).join(' · ')}</dd>
-									</div>
-									<div>
-										<dt>CEP</dt>
-										<dd>
-											{formatarCep(ficha.cep)}{ficha.regiao
-												? ` · ${ficha.regiao.bairro ?? ficha.regiao.cidade}`
-												: ''}
-										</dd>
-									</div>
-									{#if ficha.comoConheceu}<div>
-											<dt>Chegou</dt>
-											<dd>{rotuloDe(COMO_CONHECEU, ficha.comoConheceu)}</dd>
-										</div>{/if}
-									{#if ficha.dias.length}<div>
-											<dt>Dias</dt>
-											<dd>{ficha.dias.map((d) => rotuloDe(DIAS, d)).join(', ')}</dd>
-										</div>{/if}
-									{#if ficha.talentos.length}<div>
-											<dt>Talentos</dt>
-											<dd>{ficha.talentos.map((t) => rotuloDe(TALENTOS, t)).join(', ')}</dd>
-										</div>{/if}
-								{/if}
-							</dl>
+									{#if menor}
+										<div>
+											<dt>Responsável</dt>
+											<dd>{ficha.responsavelNome} · {ficha.responsavelTelefone}</dd>
+										</div>
+									{:else}
+										<div>
+											<dt>Contato</dt>
+											<dd>{[ficha.telefone, ficha.email].filter(Boolean).join(' · ')}</dd>
+										</div>
+										<div>
+											<dt>CEP</dt>
+											<dd>
+												{formatarCep(ficha.cep)}{ficha.regiao
+													? ` · ${ficha.regiao.bairro ?? ficha.regiao.cidade}`
+													: ''}
+											</dd>
+										</div>
+										{#if ficha.comoConheceu}<div>
+												<dt>Chegou</dt>
+												<dd>{rotuloDe(COMO_CONHECEU, ficha.comoConheceu)}</dd>
+											</div>{/if}
+										{#if ficha.dias.length}<div>
+												<dt>Dias</dt>
+												<dd>{ficha.dias.map((d) => rotuloDe(DIAS, d)).join(', ')}</dd>
+											</div>{/if}
+										{#if ficha.talentos.length}<div>
+												<dt>Talentos</dt>
+												<dd>{ficha.talentos.map((t) => rotuloDe(TALENTOS, t)).join(', ')}</dd>
+											</div>{/if}
+									{/if}
+								</dl>
 							<button type="button" class="link" onclick={() => irPara('voce', 'tras')}
 								>Corrigir alguma coisa</button
 							>
@@ -627,6 +657,7 @@
 								{#if erros.aceite}<p class="erro" role="alert">{erros.aceite}</p>{/if}
 							{/if}
 							{#if erroEnvio}<Aviso tom="erro">{erroEnvio}</Aviso>{/if}
+							</div>
 						{/if}
 
 						{#if etapa !== 'inicio'}
@@ -1056,6 +1087,10 @@
 		.check circle,
 		.check path {
 			stroke-dashoffset: 0;
+		}
+		.etapa-campos {
+			animation: none;
+			opacity: 1;
 		}
 	}
 </style>
