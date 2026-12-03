@@ -26,8 +26,8 @@
 		type TamanhoCamiseta
 	} from '$shared/atributos';
 	import { api, apiCache, buscarBlobUrl, type Perfil } from '$lib/api';
+	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 
-	const MAX_FOTO_BYTES = 3 * 1024 * 1024;
 	const MIMES_FOTO = ['image/jpeg', 'image/png', 'image/webp'];
 
 	const ehMaster = $derived((sessao.dados?.papeis ?? []).includes('master'));
@@ -129,10 +129,6 @@
 			erroFoto = 'O arquivo selecionado está vazio.';
 			return;
 		}
-		if (arquivo.size > MAX_FOTO_BYTES) {
-			erroFoto = 'A imagem excede o limite máximo de 3 MB.';
-			return;
-		}
 		if (arquivo.type && !MIMES_FOTO.includes(arquivo.type)) {
 			erroFoto = 'Escolha uma imagem nos formatos JPEG, PNG ou WebP.';
 			return;
@@ -140,9 +136,14 @@
 
 		enviandoFoto = true;
 		try {
+			const foto = await reduzirFoto(arquivo);
+			if (foto.size > LIMITE_ARQUIVO) {
+				erroFoto = 'A imagem excede o limite máximo de 3 MB.';
+				return;
+			}
 			const formData = new FormData();
 			formData.append('scope', 'perfil_foto');
-			formData.append('file', arquivo);
+			formData.append('file', foto);
 
 			const res = await api.upload('/api/arquivos', formData);
 			const dados = await res.json().catch(() => ({}));
@@ -401,7 +402,7 @@
 										</Botao>
 									{/if}
 								</div>
-								<p class="ajuda-foto">JPEG, PNG ou WebP até 3 MB.</p>
+								<p class="ajuda-foto">JPEG, PNG ou WebP.</p>
 							</div>
 						</div>
 						{#if erroFoto}

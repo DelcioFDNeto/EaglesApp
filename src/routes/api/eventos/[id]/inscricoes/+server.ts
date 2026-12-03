@@ -5,6 +5,7 @@ import { db } from '$server/db';
 import { event, eventRegistration, rsvpHistory } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
+import { eventoEncerrado } from '$server/eventos/regras';
 import {
 	carregarPublico,
 	estaNoPublico,
@@ -57,7 +58,9 @@ export const POST = async ({ request, params, locals }) => {
 			audienceScope: event.audienceScope,
 			rsvpEnabled: event.rsvpEnabled,
 			rsvpOptions: event.rsvpOptions,
-			status: event.status
+			status: event.status,
+			startsAt: event.startsAt,
+			endsAt: event.endsAt
 		})
 		.from(event)
 		.where(and(eq(event.id, eventoId), eq(event.teamId, actor.teamId)))
@@ -83,6 +86,12 @@ export const POST = async ({ request, params, locals }) => {
 
 	if (!evento.rsvpEnabled || evento.status === 'cancelled') {
 		return json({ erro: 'Este evento não aceita confirmações no momento.' }, { status: 400 });
+	}
+	if (eventoEncerrado(evento)) {
+		return json(
+			{ erro: 'Este encontro já aconteceu. As confirmações estão encerradas.' },
+			{ status: 400 }
+		);
 	}
 
 	const opcoesValidas = Array.isArray(evento.rsvpOptions)

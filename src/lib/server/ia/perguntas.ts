@@ -14,6 +14,7 @@ import {
 import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { filtroVisibilidadeEventos } from '$server/eventos/publico';
+import { dataLocal } from '$server/eventos/recorrencia';
 import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
 import { consentimentosVigentesDe } from '$server/pessoas/consentimento';
 import { listarEstagios } from '$server/pessoas/jornada';
@@ -292,7 +293,7 @@ async function tarefas(banco: Database, actor: Actor, p: Pseudonimos) {
 						.where(inArray(person.id, ids))
 				).map((x) => [x.id, x.nascimento])
 	);
-	const hoje = new Date().toISOString().slice(0, 10);
+	const hoje = dataLocal(new Date());
 	const saida = lista.slice(0, 40).map((t) => ({
 		titulo: t.titulo,
 		prazo: t.prazo,

@@ -178,6 +178,20 @@ describe('frequência dos PGs da equipe (membros ativos esperados)', () => {
 		expect(f.evolucao).toEqual([{ mes: '2026-09', chamadas: 3, taxa: 43 }]);
 	});
 
+	it('encontro na última noite do mês conta no mês dele, e não no seguinte', () => {
+		const virada = { ...encontroPg('virada', 1), inicio: new Date('2026-08-31T22:00:00-03:00') };
+		const { evolucao } = frequenciaDaEquipe(
+			{
+				...cenarioPgEquipe(),
+				eventos: [virada],
+				presencas: [{ eventId: 'virada', personId: 'ana', status: 'present' }]
+			},
+			undefined,
+			{ tipoSlug: 'pg' }
+		);
+		expect(evolucao.map((e) => e.mes)).toEqual(['2026-08']);
+	});
+
 	it('ficha individual: membro vê % dos PGs e Outside separado; visitante vê PGs sem faltas', () => {
 		const ana = frequenciaDaPessoa('ana', cenarioPgEquipe());
 		expect(ana.pg).toEqual({ esperados: 3, presencas: 2, taxa: 67 });

@@ -8,6 +8,7 @@
 	import Icone from '$ui/Icone.svelte';
 	import { api, buscarBlobUrl } from '$lib/api';
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
+	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 	import { toasts } from '$lib/toasts.svelte';
 
 	interface BarcodeDetectorResultado {
@@ -45,7 +46,6 @@
 		criadoEm: string;
 	};
 
-	const MAX_ANEXO_BYTES = 3 * 1024 * 1024;
 	const MIMES_ANEXO = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 
 	let evento = $state<any>(null);
@@ -174,6 +174,11 @@
 		completed: 'Concluído',
 		cancelled: 'Cancelado'
 	};
+
+	/** Passou e ninguém mudou o status: já aconteceu, não está mais "Agendado". */
+	const statusExibido = $derived(
+		evento?.status === 'scheduled' && evento.encerrado ? 'completed' : evento?.status
+	);
 
 	const STATUS_PRESENCA: Record<string, string> = {
 		present: 'Presente',
@@ -440,36 +445,35 @@
 		}
 	}
 
-	function selecionarArquivoAnexo(e: Event) {
+	async function selecionarArquivoAnexo(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
 		const selecionado = input.files?.[0] ?? null;
 		erroAnexo = undefined;
 		mensagemAnexo = undefined;
+		arquivoAnexo = null;
 
-		if (!selecionado) {
-			arquivoAnexo = null;
-			return;
-		}
+		if (!selecionado) return;
 		if (selecionado.size === 0) {
 			erroAnexo = 'O arquivo selecionado está vazio.';
-			arquivoAnexo = null;
-			input.value = '';
-			return;
-		}
-		if (selecionado.size > MAX_ANEXO_BYTES) {
-			erroAnexo = 'O arquivo excede o limite máximo de 3 MB.';
-			arquivoAnexo = null;
 			input.value = '';
 			return;
 		}
 		if (selecionado.type && !MIMES_ANEXO.includes(selecionado.type)) {
 			erroAnexo = 'Envie um PDF ou imagem (JPEG, PNG ou WebP).';
-			arquivoAnexo = null;
 			input.value = '';
 			return;
 		}
 
-		arquivoAnexo = selecionado;
+		const pronto = await reduzirFoto(selecionado);
+		// Escolheu outro arquivo enquanto este era reduzido.
+		if (input.files?.[0] !== selecionado) return;
+		if (pronto.size > LIMITE_ARQUIVO) {
+			erroAnexo = 'O arquivo excede o limite máximo de 3 MB.';
+			input.value = '';
+			return;
+		}
+
+		arquivoAnexo = pronto;
 	}
 
 	async function enviarAnexo() {
@@ -761,7 +765,7 @@
 			`Data: ${formatarData(evento.startsAt)}`,
 			evento.location ? `Local: ${evento.location}` : null,
 			escalas.length > 0
-				? `\n*Escala:*\n${escalas.map((e) => `• ${e.responsabilidadeNome}: ${e.pessoaNome}`).join('\n')}`
+				? `\n*Escala:*\n${escalas.map((e) => `• ${e.responsabilidadeNome}: ${e.nomeParaCompartilhar ?? e.pessoaNome}`).join('\n')}`
 				: null,
 			`\nConfirme presença no Eagles App: ${window.location.href}`
 		].filter(Boolean);
@@ -819,8 +823,8 @@
 					{#if evento.grupoNome}
 						<span class="status status-completed">{evento.grupoNome}</span>
 					{/if}
-					<span class="status status-{evento.status}">
-						{STATUS_EVENTO[evento.status] ?? evento.status}
+					<span class="status status-{statusExibido}">
+						{STATUS_EVENTO[statusExibido] ?? statusExibido}
 					</span>
 				</div>
 
@@ -893,7 +897,7 @@
 						</svg>
 						Público: {evento.publico.titulo}
 					</p>
-					{#if evento.publico.detalhe}
+					{#if evento.publico.detalhe && !evento.encerrado}
 						<p class="meta detalhe-publico">{evento.publico.detalhe}</p>
 					{/if}
 				{/if}
@@ -1025,8 +1029,14 @@
 									</span>
 								{/if}
 							</div>
-							<Botao variante="texto" onclick={() => (editandoRsvp = true)}>Alterar resposta</Botao>
+							{#if !evento.encerrado}
+								<Botao variante="texto" onclick={() => (editandoRsvp = true)}>
+									Alterar resposta
+								</Botao>
+							{/if}
 						</div>
+					{:else if evento.encerrado}
+						<p class="sub">Este encontro já aconteceu. As confirmações estão encerradas.</p>
 					{:else}
 						<h2>Sua participação</h2>
 						<form
@@ -1288,7 +1298,7 @@
 							/>
 						</div>
 						<div class="campo-extra">
-							<label for="anexo-arquivo">Arquivo (PDF, JPEG, PNG ou WebP até 3 MB)</label>
+							<label for="anexo-arquivo">Arquivo (imagem, ou PDF de até 3 MB)</label>
 							<input
 								id="anexo-arquivo"
 								bind:this={inputAnexoEl}

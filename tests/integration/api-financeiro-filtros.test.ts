@@ -414,6 +414,43 @@ describe('§13 & §14 — Financeiro (filtros, responsáveis, CSV filtrado e com
 		expect(csv2).not.toContain('Oferta Anônima Junho');
 	});
 
+	it('lançamento feito à noite fica no próprio dia, no filtro e no CSV', async () => {
+		const criado = await movsRoute.POST({
+			request: req('POST', '/api/financeiro/movimentacoes', tokenLider, {
+				kind: 'entrada',
+				categoryId: catDoacaoId,
+				amountCents: 700,
+				occurredAt: new Date('2026-07-31T22:30:00-03:00').toISOString(),
+				paymentMethod: 'pix',
+				description: 'Oferta da vigília'
+			}),
+			locals: {}
+		} as any);
+		expect(criado.status).toBe(201);
+
+		for (const [dia, aparece] of [
+			['2026-07-31', true],
+			['2026-08-01', false]
+		] as const) {
+			const qs = `de=${dia}&ate=${dia}`;
+			const lista = await movsRoute.GET({
+				request: req('GET', `/api/financeiro/movimentacoes?${qs}`, tokenLider),
+				url: new URL(`https://app.eagles.test/api/financeiro/movimentacoes?${qs}`),
+				locals: {}
+			} as any);
+			const { movimentacoes } = await lista.json();
+			expect(movimentacoes.some((m: any) => m.description === 'Oferta da vigília')).toBe(aparece);
+
+			const csv = await exportarRoute.GET({
+				request: req('GET', `/api/financeiro/exportar?${qs}`, tokenLider),
+				url: new URL(`https://app.eagles.test/api/financeiro/exportar?${qs}`),
+				locals: {}
+			} as any);
+			const linha = (await csv.text()).split('\n').find((l) => l.includes('Oferta da vigília'));
+			expect(linha?.includes('31/07/2026') ?? false).toBe(aparece);
+		}
+	});
+
 	it('aceita receiptUrl interno /api/arquivos/<uuid> e rejeita strings inválidas no POST', async () => {
 		const caminhoInterno = '/api/arquivos/550e8400-e29b-41d4-a716-446655440000';
 		const resInterno = await movsRoute.POST({

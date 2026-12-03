@@ -394,7 +394,7 @@
 			'',
 			...escalaAtiva.map(
 				(e) =>
-					`• ${e.responsabilidadeNome}: ${e.pessoaNome}${e.status === 'proposta' ? ' (proposta)' : ''}`
+					`• ${e.responsabilidadeNome}: ${e.nomeParaCompartilhar ?? e.pessoaNome}${e.status === 'proposta' ? ' (proposta)' : ''}`
 			)
 		].filter((l) => l !== null);
 

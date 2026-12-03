@@ -93,6 +93,7 @@
 	let whatsappConvitesAtivo = $state(false);
 
 	// Cadastro
+	let abrirCadastro = $state(false);
 	let nome = $state('');
 	let apelido = $state('');
 	let telefone = $state('');
@@ -240,6 +241,13 @@
 		}
 	}
 
+	async function mostrarCadastro() {
+		sucessoCadastro = undefined;
+		abrirCadastro = true;
+		await tick();
+		document.getElementById('nome')?.focus();
+	}
+
 	async function cadastrar(e: SubmitEvent) {
 		e.preventDefault();
 		await enviarCadastro(false);
@@ -283,6 +291,7 @@
 			const tinhaContato = Boolean(telefone.trim() || email.trim());
 			sucessoCadastro = `${criada.nome} foi cadastrado(a).`;
 			toasts.sucesso(sucessoCadastro);
+			abrirCadastro = false;
 			nome = apelido = telefone = email = '';
 			await carregar();
 
@@ -311,6 +320,7 @@
 			sucessoCadastro = msg;
 			toasts.sucesso(msg);
 			removidaEncontrada = null;
+			abrirCadastro = false;
 			nome = apelido = telefone = email = '';
 			await carregar();
 		} catch {
@@ -409,6 +419,152 @@
 		{#if carregando}
 			<Esqueleto variante="lista" linhas={5} rotulo="Carregando pessoas" />
 		{:else if !erro}
+			{#if podeCadastrar}
+				{#if sucessoCadastro}
+					<Aviso tom="sucesso">{sucessoCadastro}</Aviso>
+				{/if}
+				{#if !abrirCadastro}
+					<div>
+						<Botao onclick={mostrarCadastro}>Cadastrar pessoa</Botao>
+					</div>
+				{:else}
+					<section class="cadastro surgir" aria-labelledby="titulo-cadastro">
+						<h2 id="titulo-cadastro">Cadastrar pessoa</h2>
+						<p class="sub">Só o nome é obrigatório. O resto pode ser completado depois.</p>
+
+						{#if erroCadastro}
+							<Aviso tom="erro">{erroCadastro}</Aviso>
+						{/if}
+						{#if removidaEncontrada}
+							<div class="aviso-removida surgir">
+								<Aviso tom="aviso" titulo="Cadastro removido encontrado">
+									{removidaEncontrada.erro}
+								</Aviso>
+								<div class="acoes-linha">
+									{#if removidaEncontrada.podeRestaurar}
+										<Botao
+											tamanho="compacto"
+											carregando={restaurandoRemovida}
+											desabilitado={cadastrando}
+											onclick={restaurarEncontrada}
+										>
+											Restaurar {removidaEncontrada.nome.split(' ')[0]}
+										</Botao>
+									{/if}
+									{#if !removidaEncontrada.contatoBloqueado}
+										<Botao
+											variante="secundario"
+											tamanho="compacto"
+											carregando={cadastrando}
+											desabilitado={restaurandoRemovida}
+											onclick={() => enviarCadastro(true)}
+										>
+											Criar outro cadastro mesmo assim
+										</Botao>
+									{/if}
+									<Botao
+										variante="texto"
+										tamanho="compacto"
+										desabilitado={restaurandoRemovida || cadastrando}
+										onclick={() => (removidaEncontrada = null)}
+									>
+										Cancelar
+									</Botao>
+								</div>
+							</div>
+						{/if}
+
+						<form onsubmit={cadastrar}>
+							<Campo
+								id="nome"
+								rotulo="Nome completo"
+								bind:valor={nome}
+								erro={errosCadastro.nome}
+								autocomplete="off"
+								obrigatorio
+							/>
+							<Campo
+								id="apelido"
+								rotulo="Como gosta de ser chamado"
+								bind:valor={apelido}
+								ajuda="Apelido ou nome abreviado. Opcional — se deixar em branco, usa o primeiro nome."
+								maxlength="80"
+							/>
+							<Campo
+								id="telefone"
+								rotulo="Telefone (WhatsApp)"
+								tipo="tel"
+								inputmode="tel"
+								autocomplete="off"
+								ajuda="Com DDD. Vira o login da pessoa e o destino do convite."
+								bind:valor={telefone}
+								erro={errosCadastro.telefone}
+							/>
+							<Campo
+								id="email"
+								rotulo="E-mail"
+								tipo="email"
+								inputmode="email"
+								autocomplete="off"
+								bind:valor={email}
+								erro={errosCadastro.email}
+							/>
+
+							{#if grupos.length > 0}
+								<div class="campo-select">
+									<label for="grupo">Subgrupo</label>
+									<select
+										id="grupo"
+										bind:value={grupoId}
+										aria-invalid={errosCadastro.grupoId ? 'true' : undefined}
+										aria-describedby={errosCadastro.grupoId ? 'grupo-erro' : undefined}
+									>
+										<option value="">Sem subgrupo por enquanto</option>
+										{#each grupos as g (g.id)}
+											<option value={g.id}>{g.nome}</option>
+										{/each}
+									</select>
+									{#if errosCadastro.grupoId}
+										<p id="grupo-erro" class="erro-campo" role="alert">{errosCadastro.grupoId}</p>
+									{/if}
+								</div>
+							{/if}
+
+							{#if estagiosParaCadastro.length > 1}
+								<fieldset class="papel">
+									<legend>Em que ponto da caminhada a pessoa está</legend>
+									{#each estagiosParaCadastro as e (e)}
+										<label>
+											<input type="radio" name="estagio" value={e} bind:group={estagio} />
+											<span>
+												<strong>{rotuloEstagio(e)}</strong>
+												<small>{descricaoEstagio(e)}</small>
+											</span>
+										</label>
+									{/each}
+								</fieldset>
+							{/if}
+
+							<label class="marcar">
+								<input type="checkbox" bind:checked={convidarEmSeguida} />
+								<span>Gerar o convite logo depois (precisa de telefone ou e-mail)</span>
+							</label>
+
+							<div class="acoes-linha">
+								<Botao tipo="submit" carregando={cadastrando}>Cadastrar</Botao>
+								<Botao
+									variante="texto"
+									desabilitado={cadastrando}
+									onclick={() => (abrirCadastro = false)}
+								>
+									Cancelar
+								</Botao>
+							</div>
+						</form>
+					</section>
+				{/if}
+			{/if}
+
 			{#if pessoas.length > 0}
 				<div class="barra-lista">
 					<Campo
@@ -509,140 +665,9 @@
 					icone="pessoas"
 					titulo="Ninguém cadastrado ainda"
 					texto={podeCadastrar
-						? 'Cadastre a primeira pessoa abaixo e mande o convite.'
+						? 'Cadastre a primeira pessoa e mande o convite.'
 						: 'Quando a liderança cadastrar pessoas no seu grupo, elas aparecem aqui.'}
 				/>
-			{/if}
-
-			{#if podeCadastrar}
-				<section class="cadastro" aria-labelledby="titulo-cadastro">
-					<h2 id="titulo-cadastro">Cadastrar pessoa</h2>
-					<p class="sub">Só o nome é obrigatório. O resto pode ser completado depois.</p>
-
-					{#if sucessoCadastro}
-						<Aviso tom="sucesso">{sucessoCadastro}</Aviso>
-					{/if}
-					{#if erroCadastro}
-						<Aviso tom="erro">{erroCadastro}</Aviso>
-					{/if}
-					{#if removidaEncontrada}
-						<div class="aviso-removida surgir">
-							<Aviso tom="aviso" titulo="Cadastro removido encontrado">
-								{removidaEncontrada.erro}
-							</Aviso>
-							<div class="acoes-linha">
-								{#if removidaEncontrada.podeRestaurar}
-									<Botao
-										tamanho="compacto"
-										carregando={restaurandoRemovida}
-										desabilitado={cadastrando}
-										onclick={restaurarEncontrada}
-									>
-										Restaurar {removidaEncontrada.nome.split(' ')[0]}
-									</Botao>
-								{/if}
-								{#if !removidaEncontrada.contatoBloqueado}
-									<Botao
-										variante="secundario"
-										tamanho="compacto"
-										carregando={cadastrando}
-										desabilitado={restaurandoRemovida}
-										onclick={() => enviarCadastro(true)}
-									>
-										Criar outro cadastro mesmo assim
-									</Botao>
-								{/if}
-								<Botao
-									variante="texto"
-									tamanho="compacto"
-									desabilitado={restaurandoRemovida || cadastrando}
-									onclick={() => (removidaEncontrada = null)}
-								>
-									Cancelar
-								</Botao>
-							</div>
-						</div>
-					{/if}
-
-					<form onsubmit={cadastrar}>
-						<Campo
-							id="nome"
-							rotulo="Nome completo"
-							bind:valor={nome}
-							erro={errosCadastro.nome}
-							autocomplete="off"
-							obrigatorio
-						/>
-						<Campo
-							id="apelido"
-							rotulo="Como gosta de ser chamado"
-							bind:valor={apelido}
-							ajuda="Apelido ou nome abreviado. Opcional — se deixar em branco, usa o primeiro nome."
-							maxlength="80"
-						/>
-						<Campo
-							id="telefone"
-							rotulo="Telefone (WhatsApp)"
-							tipo="tel"
-							inputmode="tel"
-							autocomplete="off"
-							ajuda="Com DDD. Vira o login da pessoa e o destino do convite."
-							bind:valor={telefone}
-							erro={errosCadastro.telefone}
-						/>
-						<Campo
-							id="email"
-							rotulo="E-mail"
-							tipo="email"
-							inputmode="email"
-							autocomplete="off"
-							bind:valor={email}
-							erro={errosCadastro.email}
-						/>
-
-						{#if grupos.length > 0}
-							<div class="campo-select">
-								<label for="grupo">Subgrupo</label>
-								<select
-									id="grupo"
-									bind:value={grupoId}
-									aria-invalid={errosCadastro.grupoId ? 'true' : undefined}
-									aria-describedby={errosCadastro.grupoId ? 'grupo-erro' : undefined}
-								>
-									<option value="">Sem subgrupo por enquanto</option>
-									{#each grupos as g (g.id)}
-										<option value={g.id}>{g.nome}</option>
-									{/each}
-								</select>
-								{#if errosCadastro.grupoId}
-									<p id="grupo-erro" class="erro-campo" role="alert">{errosCadastro.grupoId}</p>
-								{/if}
-							</div>
-						{/if}
-
-						{#if estagiosParaCadastro.length > 1}
-							<fieldset class="papel">
-								<legend>Em que ponto da caminhada a pessoa está</legend>
-								{#each estagiosParaCadastro as e (e)}
-									<label>
-										<input type="radio" name="estagio" value={e} bind:group={estagio} />
-										<span>
-											<strong>{rotuloEstagio(e)}</strong>
-											<small>{descricaoEstagio(e)}</small>
-										</span>
-									</label>
-								{/each}
-							</fieldset>
-						{/if}
-
-						<label class="marcar">
-							<input type="checkbox" bind:checked={convidarEmSeguida} />
-							<span>Gerar o convite logo depois (precisa de telefone ou e-mail)</span>
-						</label>
-
-						<Botao tipo="submit" largura="cheia" carregando={cadastrando}>Cadastrar</Botao>
-					</form>
-				</section>
 			{/if}
 		{/if}
 	</div>
@@ -903,12 +928,18 @@
 	/* --- Cadastro ---------------------------------------------------------- */
 
 	.cadastro {
-		margin-top: var(--esp-3);
-		padding-top: var(--esp-4);
-		border-top: 1px solid var(--cor-linha);
+		padding: var(--esp-4);
+		background: var(--cor-superficie);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-lg);
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-3);
+	}
+
+	.cadastro .sub {
+		color: var(--cor-texto-2);
+		font-size: var(--texto-sm);
 	}
 
 	form {

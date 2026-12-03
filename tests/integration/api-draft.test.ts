@@ -327,6 +327,9 @@ describe('API de Atributos e Draft', () => {
 		expect(nomes).toContain('Ana Lider');
 		expect(nomes).toContain('Joao Membro');
 
+		// Menor sem consentimento sai do app só com as iniciais (ADR 0003).
+		expect(data.nomesRestritos).toEqual({ [id.menor!]: 'L. M.' });
+
 		// Nenhum dado sensível exposto (telefone, email, observações pastorais)
 		const serializado = JSON.stringify(data);
 		expect(serializado).not.toContain('91999990001');

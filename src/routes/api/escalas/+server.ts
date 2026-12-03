@@ -11,6 +11,7 @@ import {
 } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
+import { nomesRestritos } from '$server/pessoas/consentimento';
 import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
 
 const criarEscalaSchema = z.object({
@@ -22,7 +23,8 @@ const criarEscalaSchema = z.object({
 });
 
 /**
- * Lista escalas de um evento (?eventoId=...) ou da equipe.
+ * Lista escalas de um evento (?eventoId=...) ou da equipe. `nomeParaCompartilhar`
+ * é o que vai em texto para fora do app (ADR 0003).
  */
 export const GET = async ({ request, url, locals }) => {
 	const banco = db();
@@ -48,7 +50,7 @@ export const GET = async ({ request, url, locals }) => {
 		filtros.push(eq(escala.eventId, eventoId));
 	}
 
-	const escalas = await banco
+	const linhas = await banco
 		.select({
 			id: escala.id,
 			eventId: escala.eventId,
@@ -64,6 +66,7 @@ export const GET = async ({ request, url, locals }) => {
 			observacoes: escala.observacoes,
 			createdAt: escala.createdAt,
 			pessoaNome: personTable.fullName,
+			nascimento: personTable.birthDate,
 			responsabilidadeNome: responsabilidadeTable.nome
 		})
 		.from(escala)
@@ -72,6 +75,15 @@ export const GET = async ({ request, url, locals }) => {
 		.innerJoin(responsabilidadeTable, eq(responsabilidadeTable.id, escala.responsabilidadeId))
 		.where(and(...filtros))
 		.orderBy(asc(eventTable.startsAt), asc(escala.ordem), asc(responsabilidadeTable.nome));
+
+	const restritos = await nomesRestritos(
+		banco,
+		linhas.map((l) => ({ id: l.personId, nome: l.pessoaNome, nascimento: l.nascimento }))
+	);
+	const escalas = linhas.map(({ nascimento: _, ...l }) => ({
+		...l,
+		nomeParaCompartilhar: restritos.get(l.personId) ?? l.pessoaNome
+	}));
 
 	return json({ escalas });
 };

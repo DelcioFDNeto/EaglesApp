@@ -5,6 +5,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, desc, eq } from 'drizzle-orm';
+import sharp from 'sharp';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
@@ -445,6 +446,38 @@ describe('§8 / §11 / §25 — Uploads seguros, foto de perfil e anexos de even
 			.where(and(eq(auditLog.entityId, arquivoId), eq(auditLog.action, 'file.removido')))
 			.limit(1);
 		expect(logRem?.actorPersonId).toBe(membroId);
+	});
+
+	it('foto de perfil tirada com o celular em pé é salva em pé', async () => {
+		for (const formato of ['jpeg', 'webp'] as const) {
+			// Como a câmera grava: pixels deitados e uma etiqueta dizendo para girar.
+			const foto = await sharp({
+				create: { width: 40, height: 20, channels: 3, background: '#a91825' }
+			})
+				.withMetadata({ orientation: 6 })
+				.toFormat(formato)
+				.toBuffer();
+			const fd = new FormData();
+			fd.append('scope', 'perfil_foto');
+			fd.append(
+				'file',
+				new File([new Uint8Array(foto)], `foto.${formato}`, { type: `image/${formato}` })
+			);
+			const envio = await arquivosRoute.POST({
+				request: reqMultipart('/api/arquivos', tokenMembro, fd),
+				locals: {}
+			} as any);
+			expect(envio.status).toBe(201);
+			const { arquivo } = await envio.json();
+
+			const download = await arquivoRoute.GET({
+				request: reqJson('GET', arquivo.url, tokenMembro),
+				params: { id: arquivo.id },
+				locals: {}
+			} as any);
+			const salva = await sharp(await download.arrayBuffer()).metadata();
+			expect([salva.width, salva.height, salva.orientation ?? 1]).toEqual([20, 40, 1]);
+		}
 	});
 
 	it('envia, lista, baixa e remove anexo PDF em evento com controle de permissões e escopo de grupo', async () => {

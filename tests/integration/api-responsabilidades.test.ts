@@ -16,6 +16,7 @@ import {
 	groupMember,
 	person as personTable,
 	personRole as personRoleTable,
+	responsabilidade,
 	userAccount as userAccountTable
 } from '../../src/lib/server/db/schema';
 import { hashPassword } from '../../src/lib/server/auth/password';
@@ -252,5 +253,32 @@ describe('M07 — Responsabilidades e Escalas', () => {
 		const minhas = await resMinhas.json();
 		expect(minhas.escalas.length).toBeGreaterThanOrEqual(1);
 		expect(minhas.escalas.every((e: any) => e.status !== 'trocada')).toBe(true);
+	});
+
+	it('menor sem consentimento tem só as iniciais no texto para fora do app (ADR 0003)', async () => {
+		const [menor] = await ctx.db
+			.insert(personTable)
+			.values({
+				teamId: ctx.teamId,
+				fullName: 'Júlia da Silva Prado',
+				birthDate: `${new Date().getFullYear() - 14}-01-01`
+			})
+			.returning({ id: personTable.id });
+		const [tipo] = await ctx.db.select({ id: responsabilidade.id }).from(responsabilidade).limit(1);
+		await ctx.db
+			.insert(escala)
+			.values({ eventId: eventoId, responsabilidadeId: tipo!.id, personId: menor!.id });
+
+		const res = await escalasRoute.GET({
+			request: req('GET', `/api/escalas?eventoId=${eventoId}`, tokenMembro1),
+			url: new URL(`https://app.eagles.test/api/escalas?eventoId=${eventoId}`),
+			locals: {}
+		} as any);
+		const { escalas } = await res.json();
+		const dela = escalas.find((e: any) => e.personId === menor!.id);
+		expect(dela.nomeParaCompartilhar).toBe('J. S. P.');
+		expect(dela).not.toHaveProperty('nascimento');
+		const adulto = escalas.find((e: any) => e.personId !== menor!.id);
+		expect(adulto.nomeParaCompartilhar).toBe(adulto.pessoaNome);
 	});
 });

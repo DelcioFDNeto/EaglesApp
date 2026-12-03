@@ -8,9 +8,11 @@ import {
 } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
+import { eventoEncerrado, ordemDeAgenda } from '$server/eventos/regras';
 
 /**
- * Visão "Minhas responsabilidades" para o membro autenticado (RF-07.3).
+ * Visão "Minhas responsabilidades" para o membro autenticado (RF-07.3), com a
+ * próxima primeiro.
  */
 export const GET = async ({ request, locals }) => {
 	const banco = db();
@@ -30,6 +32,7 @@ export const GET = async ({ request, locals }) => {
 			eventId: escala.eventId,
 			eventoTitulo: eventTable.title,
 			eventoInicio: eventTable.startsAt,
+			eventoFim: eventTable.endsAt,
 			eventoLocal: eventTable.location,
 			responsabilidadeId: escala.responsabilidadeId,
 			responsabilidadeNome: responsabilidadeTable.nome,
@@ -49,5 +52,11 @@ export const GET = async ({ request, locals }) => {
 		)
 		.orderBy(asc(eventTable.startsAt));
 
-	return json({ escalas: itens });
+	const escalas = ordemDeAgenda(
+		itens.map(({ eventoFim, ...item }) => ({
+			...item,
+			encerrado: eventoEncerrado({ startsAt: item.eventoInicio, endsAt: eventoFim })
+		}))
+	);
+	return json({ escalas });
 };

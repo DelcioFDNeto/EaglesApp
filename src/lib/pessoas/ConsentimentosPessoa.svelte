@@ -4,6 +4,7 @@
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import { api, buscarBlobUrl } from '$lib/api';
+	import { reduzirFoto } from '$lib/imagem';
 
 	/**
 	 * Consentimento LGPD (ADR 0003, RN-30 a RN-35) — Onda 3.
@@ -123,7 +124,7 @@
 			let evidenciaArquivoId: string | null = null;
 			if (termo) {
 				const fd = new FormData();
-				fd.append('file', termo);
+				fd.append('file', await reduzirFoto(termo));
 				fd.append('scope', 'consentimento');
 				const up = await api.upload('/api/arquivos', fd);
 				const du = await up.json().catch(() => ({}));
@@ -277,7 +278,7 @@
 									placeholder="Ex.: mãe, pai, avó"
 								/>
 								<div class="campo">
-									<label for="termo-{e.tipo}">Termo assinado (foto ou PDF, até 3 MB)</label>
+									<label for="termo-{e.tipo}">Termo assinado (foto, ou PDF de até 3 MB)</label>
 									<input
 										id="termo-{e.tipo}"
 										type="file"

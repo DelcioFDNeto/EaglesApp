@@ -37,6 +37,7 @@
 | P-06 | Frequência de alguém: só a própria pessoa e quem tem `attendance.report` no PG dela (ou global). Colega de PG não vê.                                            | `[DEC]`, seção 4                               |
 | P-07 | Sinal de atenção: "não veio nos últimos N encontros" a partir de 2 faltas seguidas, com a data da última presença. É convite ao cuidado, não alerta disciplinar. | `[REQ]` §20 (destacar quem precisa de atenção) |
 | P-08 | Consulta limitada a 2 anos por vez.                                                                                                                              | `[DEC]`                                        |
+| P-09 | Terminado o encontro, ninguém responde mais: resposta tardia mudaria a Frequência. Sem término informado, vale 3 horas depois do início.                         | `[DEC]`                                        |
 
 ## Mudança que afeta o ciclo 3
 

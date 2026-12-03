@@ -16,14 +16,14 @@ const SOMENTE_DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function parseDataInicio(valor: string | null): Date | null {
 	if (!valor) return null;
-	const alvo = SOMENTE_DATA_RE.test(valor) ? `${valor}T00:00:00.000Z` : valor;
+	const alvo = SOMENTE_DATA_RE.test(valor) ? `${valor}T00:00:00.000-03:00` : valor;
 	const ts = Date.parse(alvo);
 	return Number.isNaN(ts) ? null : new Date(ts);
 }
 
 function parseDataFim(valor: string | null): Date | null {
 	if (!valor) return null;
-	const alvo = SOMENTE_DATA_RE.test(valor) ? `${valor}T23:59:59.999Z` : valor;
+	const alvo = SOMENTE_DATA_RE.test(valor) ? `${valor}T23:59:59.999-03:00` : valor;
 	const ts = Date.parse(alvo);
 	return Number.isNaN(ts) ? null : new Date(ts);
 }
@@ -115,7 +115,7 @@ export const GET = async ({ request, url, locals }) => {
 
 	const csv = gerarCsvPrestacaoDeContas(
 		visiveis.map((m) => ({
-			data: new Date(m.occurredAt).toLocaleDateString('pt-BR'),
+			data: new Date(m.occurredAt).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
 			tipo: m.kind,
 			categoria: m.categoryName,
 			descricao: m.description,

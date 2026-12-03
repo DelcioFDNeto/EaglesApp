@@ -113,6 +113,9 @@ async function evento(titulo: string, diasAtras: number, grupo: string | null) {
 	return e!.id;
 }
 
+/** Começou há uma hora: já tem chamada e ainda aceita resposta. */
+const ACONTECENDO = 1 / 24;
+
 const responder = (token: string, eventoId: string, option: string, guests = 0) =>
 	inscricoesRoute.POST(chamar(token, { body: { option, guests }, params: { id: eventoId } }));
 const marcar = (token: string, eventoId: string, personId: string, status = 'present') =>
@@ -223,7 +226,7 @@ describe('M06 — histórico de respostas, chamada e frequência', () => {
 
 	describe('chamada', () => {
 		it('lista o PG inteiro e quem respondeu, inclusive quem não usou o app', async () => {
-			const e = await evento('PG de quinta', 1, pg.A!);
+			const e = await evento('PG de quinta', ACONTECENDO, pg.A!);
 			await responder(tk.leticia!, e, 'confirmado'); // de outro PG, mas respondeu
 
 			const antes = await (
@@ -263,7 +266,7 @@ describe('M06 — histórico de respostas, chamada e frequência', () => {
 		});
 
 		it('num PG da equipe toda (sem subgrupo), a chamada lista todos os membros ativos e visitantes que responderam', async () => {
-			const ePg = await evento('PG geral da semana', 2, null);
+			const ePg = await evento('PG geral da semana', ACONTECENDO, null);
 			const semRsvp = await (
 				await presencaRoute.GET(chamar(tk.conselheiroGlobal!, { params: { id: ePg } }))
 			).json();

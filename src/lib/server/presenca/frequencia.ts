@@ -15,6 +15,7 @@ import {
 	presence,
 	role
 } from '../db/schema';
+import { dataLocal } from '../eventos/recorrencia';
 import { lerOpcoes } from '../eventos/regras';
 import { naoEhMaster } from '../lideranca/regras';
 import { chavesQueConfirmam } from '$shared/rsvp';
@@ -90,7 +91,7 @@ export type DadosFrequencia = {
 const VEIO = new Set(['present', 'late']);
 const pct = (parte: number, total: number) =>
 	total > 0 ? Math.round((parte / total) * 100) : null;
-const mesDe = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const mesDe = (d: Date) => dataLocal(d).slice(0, 7);
 
 // ---------------------------------------------------------------------------
 // Índices

@@ -6,7 +6,13 @@ import { event, eventSeries, eventType, group } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
-import { opcoesRsvpSchema, validarPeriodo, validarReferencias } from '$server/eventos/regras';
+import {
+	eventoEncerrado,
+	opcoesRsvpSchema,
+	ordemDeAgenda,
+	validarPeriodo,
+	validarReferencias
+} from '$server/eventos/regras';
 import {
 	PUBLICO_PADRAO,
 	filtroVisibilidadeEventos,
@@ -48,7 +54,8 @@ const criarEventoSchema = z.object({
 });
 
 /**
- * Lista eventos da equipe da pessoa autenticada.
+ * Lista eventos da equipe da pessoa autenticada, em ordem de agenda: o próximo
+ * encontro vem primeiro e os que já passaram ficam no fim.
  */
 export const GET = async ({ request, url, locals }) => {
 	const banco = db();
@@ -76,7 +83,7 @@ export const GET = async ({ request, url, locals }) => {
 	const visibilidade = await filtroVisibilidadeEventos(banco, actor);
 	if (visibilidade) where.push(visibilidade);
 
-	const eventos = await banco
+	const linhas = await banco
 		.select({
 			id: event.id,
 			title: event.title,
@@ -98,6 +105,10 @@ export const GET = async ({ request, url, locals }) => {
 		.from(event)
 		.where(and(...where))
 		.orderBy(asc(event.startsAt));
+	const agora = new Date();
+	const eventos = ordemDeAgenda(
+		linhas.map((e) => ({ ...e, encerrado: eventoEncerrado(e, agora) }))
+	);
 
 	const [tiposRaw, gruposRaw] = await Promise.all([
 		banco
@@ -134,6 +145,7 @@ export const GET = async ({ request, url, locals }) => {
 			endsAt: e.endsAt,
 			location: e.location,
 			status: e.status,
+			encerrado: e.encerrado,
 			cancelReason: e.cancelReason,
 			rsvpEnabled: e.rsvpEnabled,
 			rsvpOptions: e.rsvpOptions,

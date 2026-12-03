@@ -171,6 +171,29 @@ export function nomeParaCompartilhar(
 	return iniciais(nome) || 'Participante';
 }
 
+/**
+ * Nomes que mudam ao sair do app (`nomeParaCompartilhar`), por pessoa. Só traz
+ * os menores sem consentimento vigente: os demais vão com o próprio nome.
+ */
+export async function nomesRestritos(
+	banco: Database,
+	pessoas: ReadonlyArray<{ id: string; nome: string; nascimento: string | null }>
+): Promise<Map<string, string>> {
+	const menores = pessoas.filter(
+		(p) => p.nascimento !== null && idadeEm(p.nascimento) < MAIORIDADE
+	);
+	const vigentes = await consentimentosVigentesDe(
+		banco,
+		menores.map((p) => ({ id: p.id, birthDate: p.nascimento }))
+	);
+	const restritos = new Map<string, string>();
+	for (const p of menores) {
+		const nome = nomeParaCompartilhar(p.nome, p.nascimento, vigentes.get(p.id));
+		if (nome !== p.nome) restritos.set(p.id, nome);
+	}
+	return restritos;
+}
+
 export type DadosRemovidos = {
 	perfil: string[];
 	fotos: number;

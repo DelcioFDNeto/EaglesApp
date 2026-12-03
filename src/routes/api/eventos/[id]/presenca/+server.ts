@@ -79,6 +79,7 @@ export const GET = async ({ request, params, locals }) => {
 			})
 			.from(presence)
 			.innerJoin(person, eq(person.id, presence.personId))
+			.leftJoin(personProfile, eq(personProfile.personId, person.id))
 			.where(and(eq(presence.eventId, eventoId), eq(presence.personId, actor.personId)))
 			.limit(1);
 
@@ -92,6 +93,7 @@ export const GET = async ({ request, params, locals }) => {
 							id: minhaPresenca.id,
 							personId: minhaPresenca.personId,
 							nome: minhaPresenca.nome,
+							fotoUrl: minhaPresenca.fotoUrl,
 							telefone: null,
 							whatsapp: null,
 							status: minhaPresenca.status,
@@ -307,6 +309,7 @@ export const GET = async ({ request, params, locals }) => {
 			id: p.id,
 			personId: p.personId,
 			nome: p.nome,
+			fotoUrl: p.fotoUrl,
 			telefone: podeVerSensivel ? p.telefone : null,
 			whatsapp: podeVerSensivel ? p.whatsapp : null,
 			status: p.status,

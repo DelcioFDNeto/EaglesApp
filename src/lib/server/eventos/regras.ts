@@ -104,6 +104,30 @@ export function validarPeriodo(inicio: Date, fim: Date | null): ErroRegra | null
 	return null;
 }
 
+/** Sem término informado, o encontro conta como encerrado 3 horas depois do início. */
+const DURACAO_SEM_TERMINO_MS = 3 * 60 * 60_000;
+
+/**
+ * O encontro já terminou? Daí em diante ninguém responde mais: um "não vou"
+ * dado depois viraria falta avisada na Frequência.
+ */
+export function eventoEncerrado(
+	evento: { startsAt: Date; endsAt: Date | null },
+	agora: Date = new Date()
+): boolean {
+	const fim = evento.endsAt ?? new Date(evento.startsAt.getTime() + DURACAO_SEM_TERMINO_MS);
+	return fim < agora;
+}
+
+/**
+ * Ordem de agenda, a partir de uma lista em ordem de início: primeiro o que
+ * ainda vem, do mais perto ao mais longe; depois o que já passou, do mais
+ * recente ao mais antigo.
+ */
+export function ordemDeAgenda<T extends { encerrado: boolean }>(lista: T[]): T[] {
+	return [...lista.filter((e) => !e.encerrado), ...lista.filter((e) => e.encerrado).reverse()];
+}
+
 /**
  * Trocar as opções de resposta não pode apagar o histórico: uma opção que já
  * tem respostas pode mudar de rótulo, mas não sumir. Senão as respostas

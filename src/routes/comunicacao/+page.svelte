@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Abas from '$ui/Abas.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
@@ -24,6 +24,7 @@
 	let grupos = $state<any[]>([]);
 	let eventos = $state<any[]>([]);
 
+	let abrirAviso = $state(false);
 	let novoTitulo = $state('');
 	let novoCorpo = $state('');
 	let novoEscopo = $state<'all' | 'group' | 'status' | 'role'>('all');
@@ -224,6 +225,12 @@
 		}
 	}
 
+	async function mostrarAviso() {
+		abrirAviso = true;
+		await tick();
+		document.getElementById('titulo-aviso')?.focus();
+	}
+
 	async function criarAnuncio() {
 		if (!novoTitulo.trim() || !novoCorpo.trim()) return;
 		salvandoAnuncio = true;
@@ -258,6 +265,7 @@
 				novoTitulo = '';
 				novoCorpo = '';
 				novoEventoId = '';
+				abrirAviso = false;
 				await carregarTudo();
 			} else {
 				erro = d.erro ?? 'Não foi possível salvar o aviso.';
@@ -532,79 +540,12 @@
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando comunicação" />
 		{:else if aba === 'avisos'}
 			<section class="painel" aria-label="Avisos internos">
-				{#if anuncios.length === 0}
-					<Vazio
-						icone="comunicacao"
-						titulo="Nenhum aviso publicado"
-						texto="Os avisos importantes da liderança e do seu subgrupo aparecem aqui."
-					/>
-				{:else}
-					<ul class="lista">
-						{#each anuncios as a (a.id)}
-							<li class="item item-vertical">
-								<div class="item-topo">
-									<div class="item-info">
-										<div class="badges">
-											<span class="chip chip-publico">{rotuloPublico(a)}</span>
-											{#if a.status !== 'published'}
-												<span class="chip chip-{a.status}">
-													{STATUS_ANUNCIO[a.status] ?? a.status}
-												</span>
-											{/if}
-										</div>
-										<strong>{a.title}</strong>
-										<span class="meta">
-											Por {a.authorName}
-											{#if a.publishedAt}
-												· {formatarData(a.publishedAt)}{/if}
-										</span>
-									</div>
-								</div>
-
-								<p class="corpo-aviso">{a.body}</p>
-
-								<div class="acoes-item">
-									{#if podePublicar && wppStatus.enviarAvisos && a.status === 'published'}
-										<Botao
-											variante="texto"
-											carregando={enviandoAnuncioWppId === a.id}
-											onclick={() => enviarAnuncioDiretoWhatsapp(a.id)}
-										>
-											Enviar no WhatsApp
-										</Botao>
-									{/if}
-									<Botao
-										variante="texto"
-										onclick={() => abrirWhatsappTexto(`*${a.title}*\n\n${a.body}`)}
-									>
-										{wppStatus.enviarAvisos ? 'Abrir wa.me' : 'WhatsApp'}
-									</Botao>
-									<Botao variante="texto" onclick={() => copiarTexto(`${a.title}\n\n${a.body}`)}>
-										Copiar
-									</Botao>
-									{#if podePublicar && a.status === 'draft'}
-										<Botao variante="texto" onclick={() => alterarStatusAnuncio(a.id, 'published')}>
-											Publicar
-										</Botao>
-									{/if}
-									{#if podeCriar && a.status === 'published'}
-										<Botao variante="texto" onclick={() => alterarStatusAnuncio(a.id, 'archived')}>
-											Arquivar
-										</Botao>
-									{/if}
-									{#if podeCriar}
-										<Botao variante="destrutivo" onclick={() => removerAnuncio(a.id)}>
-											Excluir
-										</Botao>
-									{/if}
-								</div>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-
-				{#if podeCriar}
-					<section class="subsecao">
+				{#if podeCriar && !abrirAviso}
+					<div>
+						<Botao onclick={mostrarAviso}>Novo aviso</Botao>
+					</div>
+				{:else if podeCriar}
+					<section class="novo-aviso surgir">
 						<h2>Novo aviso</h2>
 						<form
 							class="form-bloco"
@@ -675,7 +616,7 @@
 									<select id="evento-aviso" bind:value={novoEventoId}>
 										<option value="">Sem vínculo</option>
 										{#each eventos as ev (ev.id)}
-											<option value={ev.id}>{ev.title}</option>
+											<option value={ev.id}>{ev.title} — {formatarData(ev.startsAt)}</option>
 										{/each}
 									</select>
 								</div>
@@ -705,11 +646,91 @@
 								{/if}
 							{/if}
 
-							<Botao tipo="submit" largura="cheia" carregando={salvandoAnuncio}>
-								{podePublicar && publicarAgora ? 'Publicar aviso' : 'Salvar rascunho'}
-							</Botao>
+							<div class="acoes-linha">
+								<Botao tipo="submit" carregando={salvandoAnuncio}>
+									{podePublicar && publicarAgora ? 'Publicar aviso' : 'Salvar rascunho'}
+								</Botao>
+								<Botao
+									variante="texto"
+									desabilitado={salvandoAnuncio}
+									onclick={() => (abrirAviso = false)}
+								>
+									Cancelar
+								</Botao>
+							</div>
 						</form>
 					</section>
+				{/if}
+
+				{#if anuncios.length === 0}
+					<Vazio
+						icone="comunicacao"
+						titulo="Nenhum aviso publicado"
+						texto="Os avisos importantes da liderança e do seu subgrupo aparecem aqui."
+					/>
+				{:else}
+					<ul class="lista">
+						{#each anuncios as a (a.id)}
+							<li class="item item-vertical">
+								<div class="item-topo">
+									<div class="item-info">
+										<div class="badges">
+											<span class="chip chip-publico">{rotuloPublico(a)}</span>
+											{#if a.status !== 'published'}
+												<span class="chip chip-{a.status}">
+													{STATUS_ANUNCIO[a.status] ?? a.status}
+												</span>
+											{/if}
+										</div>
+										<strong>{a.title}</strong>
+										<span class="meta">
+											Por {a.authorName}
+											{#if a.publishedAt}
+												· {formatarData(a.publishedAt)}{/if}
+										</span>
+									</div>
+								</div>
+
+								<p class="corpo-aviso">{a.body}</p>
+
+								<div class="acoes-item">
+									{#if podePublicar && wppStatus.enviarAvisos && a.status === 'published'}
+										<Botao
+											variante="texto"
+											carregando={enviandoAnuncioWppId === a.id}
+											onclick={() => enviarAnuncioDiretoWhatsapp(a.id)}
+										>
+											Enviar no WhatsApp
+										</Botao>
+									{/if}
+									<Botao
+										variante="texto"
+										onclick={() => abrirWhatsappTexto(`*${a.title}*\n\n${a.body}`)}
+									>
+										{wppStatus.enviarAvisos ? 'Abrir wa.me' : 'WhatsApp'}
+									</Botao>
+									<Botao variante="texto" onclick={() => copiarTexto(`${a.title}\n\n${a.body}`)}>
+										Copiar
+									</Botao>
+									{#if podePublicar && a.status === 'draft'}
+										<Botao variante="texto" onclick={() => alterarStatusAnuncio(a.id, 'published')}>
+											Publicar
+										</Botao>
+									{/if}
+									{#if podeCriar && a.status === 'published'}
+										<Botao variante="texto" onclick={() => alterarStatusAnuncio(a.id, 'archived')}>
+											Arquivar
+										</Botao>
+									{/if}
+									{#if podeCriar}
+										<Botao variante="destrutivo" onclick={() => removerAnuncio(a.id)}>
+											Excluir
+										</Botao>
+									{/if}
+								</div>
+							</li>
+						{/each}
+					</ul>
 				{/if}
 			</section>
 		{:else if aba === 'modelos'}
@@ -746,7 +767,7 @@
 							<label for="seletor-evento-texto">Encontro de referência</label>
 							<select id="seletor-evento-texto" bind:value={eventoParaTextoId}>
 								{#each eventos as ev (ev.id)}
-									<option value={ev.id}>{ev.title}</option>
+									<option value={ev.id}>{ev.title} — {formatarData(ev.startsAt)}</option>
 								{/each}
 							</select>
 						</div>
@@ -985,13 +1006,15 @@
 	.painel,
 	.form-bloco,
 	.bloco-gerador,
+	.novo-aviso,
 	.preview {
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-3);
 	}
 
-	.bloco-gerador {
+	.bloco-gerador,
+	.novo-aviso {
 		padding: var(--esp-4);
 		background: var(--cor-superficie);
 		border: 1px solid var(--cor-linha);
@@ -1009,6 +1032,7 @@
 	}
 
 	.bloco-gerador h2,
+	.novo-aviso h2,
 	.subsecao h2 {
 		font-size: var(--texto-lg);
 	}

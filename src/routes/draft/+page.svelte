@@ -74,6 +74,7 @@
 	let podeSalvarDraft = $state(false);
 	let podeAbrirFicha = $state(false);
 	let sessoes = $state<SessaoSalva[]>([]);
+	let nomesRestritos = $state<Record<string, string>>({});
 
 	// Filtros da aba Perfis
 	let busca = $state('');
@@ -184,9 +185,7 @@
 	);
 
 	const textoWhatsAppAtual = $derived(
-		timesMontados.length >= 2
-			? mensagemWhatsAppDraft(tituloDraft, timesMontados, observacaoDraft)
-			: ''
+		timesMontados.length >= 2 ? textoParaWhatsApp(tituloDraft, timesMontados, observacaoDraft) : ''
 	);
 
 	onMount(carregar);
@@ -209,6 +208,7 @@
 			podeAvaliar = Boolean(dPerfis.podeAvaliar);
 			podeSalvarDraft = Boolean(dPerfis.podeSalvarDraft);
 			podeAbrirFicha = Boolean(dPerfis.podeAbrirFicha);
+			nomesRestritos = dPerfis.nomesRestritos ?? {};
 
 			if (resSessoes.ok) {
 				const dSessoes = await resSessoes.json().catch(() => ({}));
@@ -420,6 +420,19 @@
 		} finally {
 			removendoId = null;
 		}
+	}
+
+	/** Menor sem autorização vai para fora do app só com as iniciais (ADR 0003). */
+	function textoParaWhatsApp(
+		titulo: string,
+		times: Array<{ nome: string; membros: Array<{ personId: string; nome: string }> }>,
+		observacao: string | null
+	) {
+		const comNomes = times.map((t) => ({
+			nome: t.nome,
+			membros: t.membros.map((m) => ({ nome: nomesRestritos[m.personId] ?? m.nome }))
+		}));
+		return mensagemWhatsAppDraft(titulo, comNomes, observacao);
 	}
 
 	async function copiarTexto(texto: string, chave: string) {
@@ -1016,7 +1029,7 @@
 				{:else}
 					<ul class="lista-salvos">
 						{#each sessoes as s (s.id)}
-							{@const textoZap = mensagemWhatsAppDraft(s.titulo, s.times, s.observacao)}
+							{@const textoZap = textoParaWhatsApp(s.titulo, s.times, s.observacao)}
 							<li class="salvo-card">
 								<div class="cabecalho-bloco">
 									<div>

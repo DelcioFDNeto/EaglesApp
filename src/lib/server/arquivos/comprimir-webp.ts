@@ -26,9 +26,13 @@ export async function comprimirParaWebP(params: {
 		// Obtém metadados para saber se já é WebP e as dimensões atuais
 		const meta = await imagem.metadata();
 
-		// Se já é WebP e já está dentro dos limites, não comprime novamente
+		// Se já é WebP, de pé e dentro dos limites, não comprime novamente
 		// (evita perda acumulativa de qualidade)
-		if (meta.format === 'webp' && (meta.width ?? 0) <= larguraMaxima) {
+		if (
+			meta.format === 'webp' &&
+			(meta.width ?? 0) <= larguraMaxima &&
+			(meta.orientation ?? 1) === 1
+		) {
 			const tamanhoAtual = bytes.length;
 			if (tamanhoAtual <= 3 * 1024 * 1024) {
 				return {
@@ -41,7 +45,9 @@ export async function comprimirParaWebP(params: {
 			}
 		}
 
-		let pipeline = imagem.resize(larguraMaxima, larguraMaxima, {
+		// O WebP sai sem metadados: sem girar aqui, a foto tirada com o celular
+		// em pé ficaria deitada para sempre.
+		let pipeline = imagem.autoOrient().resize(larguraMaxima, larguraMaxima, {
 			fit: 'inside',
 			withoutEnlargement: true
 		});

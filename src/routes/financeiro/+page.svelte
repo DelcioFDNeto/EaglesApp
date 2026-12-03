@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import Abas from '$ui/Abas.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
@@ -7,12 +7,12 @@
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api, buscarBlobUrl } from '$lib/api';
+	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 	import { toasts } from '$lib/toasts.svelte';
 	import AprovacoesFila from './AprovacoesFila.svelte';
 
 	type Aba = 'livro' | 'config';
 
-	const MAX_COMPROVANTE_BYTES = 3 * 1024 * 1024;
 	const TIPOS_COMPROVANTE_ACEITOS = new Set([
 		'image/jpeg',
 		'image/png',
@@ -70,6 +70,10 @@
 	let filtroGrupoId = $state('');
 
 	// Novo lançamento
+	let abrirLancamento = $state(false);
+	const podeAbrirLancamento = $derived(
+		(permissoes.podeLancar || permissoes.podePedir) && categorias.length > 0
+	);
 	let formKind = $state<'entrada' | 'saida'>('entrada');
 	let formCategoryId = $state('');
 	let formValorReais = $state('');
@@ -139,6 +143,8 @@
 		group: 'Movimentações do seu grupo e suas contribuições',
 		own: 'Suas contribuições registradas'
 	};
+
+	const dataCurta = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 
 	function formatarCentavos(cents: number): string {
 		const inteiro = Math.trunc(cents);
@@ -264,16 +270,16 @@
 			input.value = '';
 			return;
 		}
-		if (arquivo.size > MAX_COMPROVANTE_BYTES) {
-			erro = 'O comprovante deve ter no máximo 3 MB.';
-			input.value = '';
-			return;
-		}
 
 		enviandoComprovante = true;
 		try {
+			const comprovante = await reduzirFoto(arquivo);
+			if (comprovante.size > LIMITE_ARQUIVO) {
+				erro = 'O comprovante deve ter no máximo 3 MB.';
+				return;
+			}
 			const formData = new FormData();
-			formData.append('file', arquivo);
+			formData.append('file', comprovante);
 			formData.append('scope', 'comprovante');
 			const res = await api.upload('/api/arquivos', formData);
 			const d = await res.json().catch(() => ({}));
@@ -322,6 +328,12 @@
 		}
 	}
 
+	async function mostrarLancamento() {
+		abrirLancamento = true;
+		await tick();
+		document.getElementById(modoPedido ? 'tx-cat' : 'tx-tipo')?.focus();
+	}
+
 	async function lancarMovimentacao() {
 		const amountCents = parseReaisParaCentavos(formValorReais);
 		if (!amountCents) {
@@ -355,7 +367,7 @@
 				formDescricao = '';
 				formReceiptUrl = '';
 				comprovanteAnexadoNome = null;
-				if (inputComprovanteEl) inputComprovanteEl.value = '';
+				abrirLancamento = false;
 				await carregarMovimentacoes();
 			} else {
 				erro = d.erro ?? 'Não foi possível registrar a movimentação.';
@@ -554,12 +566,160 @@
 				</Aviso>
 			{/if}
 
-			<div class="acoes-linha">
-				<Botao variante="secundario" onclick={compartilharPrestacaoWhatsapp}>
-					Prestação no WhatsApp
-				</Botao>
-				<Botao variante="texto" onclick={exportarCsv}>Exportar CSV</Botao>
-			</div>
+			{#if abrirLancamento}
+				<section class="novo-lancamento surgir">
+					<h2>{modoPedido ? 'Pedir reembolso ou despesa' : 'Novo lançamento'}</h2>
+					{#if modoPedido}
+						<p class="sub">
+							Gastou algo pelo seu subgrupo? Peça aqui com o comprovante. O pedido passa pela
+							aprovação e você é avisado da decisão.
+						</p>
+					{/if}
+					<form
+						class="form-bloco"
+						onsubmit={(e) => {
+							e.preventDefault();
+							lancarMovimentacao();
+						}}
+					>
+						<div class="grade-2">
+							{#if !modoPedido}
+								<div class="campo-select">
+									<label for="tx-tipo">Tipo</label>
+									<select
+										id="tx-tipo"
+										bind:value={formKind}
+										onchange={() => {
+											const primeira = categorias.find((c) => c.kind === formKind);
+											formCategoryId = primeira?.id ?? '';
+										}}
+									>
+										<option value="entrada">Entrada</option>
+										<option value="saida">Saída / despesa</option>
+									</select>
+								</div>
+							{/if}
+							<div class="campo-select">
+								<label for="tx-cat">Categoria</label>
+								<select id="tx-cat" bind:value={formCategoryId}>
+									{#each categoriasDoTipo as c (c.id)}
+										<option value={c.id}>{c.name}</option>
+									{/each}
+								</select>
+							</div>
+						</div>
+
+						<div class="grade-2">
+							<Campo
+								id="tx-valor"
+								rotulo="Valor (R$)"
+								ajuda="Ex.: 45,00"
+								inputmode="text"
+								bind:valor={formValorReais}
+								obrigatorio
+							/>
+							<div class="campo-select">
+								<label for="tx-metodo">Forma de pagamento</label>
+								<select id="tx-metodo" bind:value={formMetodo}>
+									<option value="pix">PIX</option>
+									<option value="especie">Espécie</option>
+									<option value="cartao">Cartão</option>
+									<option value="transferencia">Transferência</option>
+									<option value="outro">Outro</option>
+								</select>
+							</div>
+						</div>
+
+						<Campo id="tx-desc" rotulo="Descrição" bind:valor={formDescricao} obrigatorio />
+
+						<div class="grade-2">
+							{#if grupos.length > 0}
+								<div class="campo-select">
+									<label for="tx-grupo">Subgrupo (opcional)</label>
+									<select id="tx-grupo" bind:value={formGroupId}>
+										<option value="">Geral dos Eagles</option>
+										{#each grupos as g (g.id)}
+											<option value={g.id}>{g.name}</option>
+										{/each}
+									</select>
+								</div>
+							{/if}
+							{#if eventos.length > 0}
+								<div class="campo-select">
+									<label for="tx-evento">Encontro (opcional)</label>
+									<select id="tx-evento" bind:value={formEventId}>
+										<option value="">Nenhum</option>
+										{#each eventos as ev (ev.id)}
+											<option value={ev.id}>{ev.title} — {dataCurta(ev.startsAt)}</option>
+										{/each}
+									</select>
+								</div>
+							{/if}
+						</div>
+
+						<div class="campo-comprovante">
+							<label for="tx-comp-arquivo">Anexar comprovante (opcional)</label>
+							<input
+								id="tx-comp-arquivo"
+								bind:this={inputComprovanteEl}
+								type="file"
+								accept="image/jpeg,image/png,image/webp,application/pdf"
+								class="input-arquivo"
+								disabled={enviandoComprovante || salvandoLancamento}
+								onchange={aoSelecionarComprovante}
+							/>
+							<p class="ajuda-campo" aria-live="polite">
+								{#if enviandoComprovante}
+									Enviando comprovante…
+								{:else}
+									Foto (JPG, PNG ou WebP), ou PDF de até 3 MB.
+								{/if}
+							</p>
+							{#if comprovanteAnexadoNome && formReceiptUrl.startsWith('/api/arquivos/')}
+								<div class="arquivo-anexado">
+									<span class="arquivo-nome">{comprovanteAnexadoNome}</span>
+									<Botao variante="texto" onclick={removerComprovanteAnexado}>Remover</Botao>
+								</div>
+							{/if}
+						</div>
+
+						<Campo
+							id="tx-comp"
+							rotulo="Link do comprovante (opcional)"
+							bind:valor={formReceiptUrl}
+						/>
+
+						<div class="acoes-linha">
+							<Botao
+								tipo="submit"
+								carregando={salvandoLancamento}
+								desabilitado={enviandoComprovante}
+							>
+								{modoPedido ? 'Enviar pedido' : 'Registrar movimentação'}
+							</Botao>
+							<Botao
+								variante="texto"
+								desabilitado={salvandoLancamento}
+								onclick={() => (abrirLancamento = false)}
+							>
+								Cancelar
+							</Botao>
+						</div>
+					</form>
+				</section>
+			{:else}
+				<div class="acoes-linha">
+					{#if podeAbrirLancamento}
+						<Botao onclick={mostrarLancamento}>
+							{modoPedido ? 'Pedir reembolso' : 'Novo lançamento'}
+						</Botao>
+					{/if}
+					<Botao variante="secundario" onclick={compartilharPrestacaoWhatsapp}>
+						Prestação no WhatsApp
+					</Botao>
+					<Botao variante="texto" onclick={exportarCsv}>Exportar CSV</Botao>
+				</div>
+			{/if}
 
 			<section class="filtros-secao" aria-label="Filtros do livro-caixa">
 				<div class="filtros">
@@ -629,7 +789,7 @@
 							>
 								<option value="">Todos</option>
 								{#each eventos as ev (ev.id)}
-									<option value={ev.id}>{ev.title}</option>
+									<option value={ev.id}>{ev.title} — {dataCurta(ev.startsAt)}</option>
 								{/each}
 							</select>
 						</div>
@@ -772,141 +932,6 @@
 						</li>
 					{/each}
 				</ul>
-			{/if}
-
-			{#if (permissoes.podeLancar || permissoes.podePedir) && categorias.length > 0}
-				<section class="subsecao">
-					<h2>{modoPedido ? 'Pedir reembolso ou despesa' : 'Novo lançamento'}</h2>
-					{#if modoPedido}
-						<p class="sub">
-							Gastou algo pelo seu subgrupo? Peça aqui com o comprovante. O pedido passa pela
-							aprovação e você é avisado da decisão.
-						</p>
-					{/if}
-					<form
-						class="form-bloco"
-						onsubmit={(e) => {
-							e.preventDefault();
-							lancarMovimentacao();
-						}}
-					>
-						<div class="grade-2">
-							{#if !modoPedido}
-								<div class="campo-select">
-									<label for="tx-tipo">Tipo</label>
-									<select
-										id="tx-tipo"
-										bind:value={formKind}
-										onchange={() => {
-											const primeira = categorias.find((c) => c.kind === formKind);
-											formCategoryId = primeira?.id ?? '';
-										}}
-									>
-										<option value="entrada">Entrada</option>
-										<option value="saida">Saída / despesa</option>
-									</select>
-								</div>
-							{/if}
-							<div class="campo-select">
-								<label for="tx-cat">Categoria</label>
-								<select id="tx-cat" bind:value={formCategoryId}>
-									{#each categoriasDoTipo as c (c.id)}
-										<option value={c.id}>{c.name}</option>
-									{/each}
-								</select>
-							</div>
-						</div>
-
-						<div class="grade-2">
-							<Campo
-								id="tx-valor"
-								rotulo="Valor (R$)"
-								ajuda="Ex.: 45,00"
-								inputmode="text"
-								bind:valor={formValorReais}
-								obrigatorio
-							/>
-							<div class="campo-select">
-								<label for="tx-metodo">Forma de pagamento</label>
-								<select id="tx-metodo" bind:value={formMetodo}>
-									<option value="pix">PIX</option>
-									<option value="especie">Espécie</option>
-									<option value="cartao">Cartão</option>
-									<option value="transferencia">Transferência</option>
-									<option value="outro">Outro</option>
-								</select>
-							</div>
-						</div>
-
-						<Campo id="tx-desc" rotulo="Descrição" bind:valor={formDescricao} obrigatorio />
-
-						<div class="grade-2">
-							{#if grupos.length > 0}
-								<div class="campo-select">
-									<label for="tx-grupo">Subgrupo (opcional)</label>
-									<select id="tx-grupo" bind:value={formGroupId}>
-										<option value="">Geral dos Eagles</option>
-										{#each grupos as g (g.id)}
-											<option value={g.id}>{g.name}</option>
-										{/each}
-									</select>
-								</div>
-							{/if}
-							{#if eventos.length > 0}
-								<div class="campo-select">
-									<label for="tx-evento">Encontro (opcional)</label>
-									<select id="tx-evento" bind:value={formEventId}>
-										<option value="">Nenhum</option>
-										{#each eventos as ev (ev.id)}
-											<option value={ev.id}>{ev.title}</option>
-										{/each}
-									</select>
-								</div>
-							{/if}
-						</div>
-
-						<div class="campo-comprovante">
-							<label for="tx-comp-arquivo">Anexar comprovante (opcional)</label>
-							<input
-								id="tx-comp-arquivo"
-								bind:this={inputComprovanteEl}
-								type="file"
-								accept="image/jpeg,image/png,image/webp,application/pdf"
-								class="input-arquivo"
-								disabled={enviandoComprovante || salvandoLancamento}
-								onchange={aoSelecionarComprovante}
-							/>
-							<p class="ajuda-campo" aria-live="polite">
-								{#if enviandoComprovante}
-									Enviando comprovante…
-								{:else}
-									JPG, PNG, WebP ou PDF (máx. 3 MB).
-								{/if}
-							</p>
-							{#if comprovanteAnexadoNome && formReceiptUrl.startsWith('/api/arquivos/')}
-								<div class="arquivo-anexado">
-									<span class="arquivo-nome">{comprovanteAnexadoNome}</span>
-									<Botao variante="texto" onclick={removerComprovanteAnexado}>Remover</Botao>
-								</div>
-							{/if}
-						</div>
-
-						<Campo
-							id="tx-comp"
-							rotulo="Link do comprovante (opcional)"
-							bind:valor={formReceiptUrl}
-						/>
-
-						<Botao
-							tipo="submit"
-							largura="cheia"
-							carregando={salvandoLancamento}
-							desabilitado={enviandoComprovante}
-						>
-							{modoPedido ? 'Enviar pedido' : 'Registrar movimentação'}
-						</Botao>
-					</form>
-				</section>
 			{/if}
 		{:else}
 			<section class="form-bloco">
@@ -1368,6 +1393,21 @@
 		color: var(--cor-texto-2);
 	}
 
+	.novo-lancamento {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+		padding: var(--esp-4);
+		background: var(--cor-superficie);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-lg);
+	}
+
+	.novo-lancamento .sub {
+		color: var(--cor-texto-2);
+		font-size: var(--texto-sm);
+	}
+
 	.subsecao {
 		padding-top: var(--esp-4);
 		border-top: 1px solid var(--cor-linha);
@@ -1376,7 +1416,7 @@
 		gap: var(--esp-3);
 	}
 
-	.subsecao h2,
+	.novo-lancamento h2,
 	.subsecao h3 {
 		font-size: var(--texto-lg);
 	}

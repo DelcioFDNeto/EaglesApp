@@ -17,6 +17,7 @@ import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import {
 	STATUS_EVENTO,
+	eventoEncerrado,
 	lerOpcoes,
 	opcoesRsvpSchema,
 	validarPeriodo,
@@ -206,6 +207,7 @@ export const GET = async ({ request, params, locals }) => {
 			endsAt: evento.endsAt,
 			location: evento.location,
 			status: evento.status,
+			encerrado: eventoEncerrado(evento),
 			cancelamento: evento.cancelledAt
 				? {
 						em: evento.cancelledAt,

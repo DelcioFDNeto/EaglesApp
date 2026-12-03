@@ -275,6 +275,30 @@ describe('M08 — Comunicação (anúncios, modelos WhatsApp e preferências)', 
 		expect(body.whatsappUrl.startsWith('https://wa.me/?text=')).toBe(true);
 	});
 
+	it('a mensagem do WhatsApp leva o horário de Brasília', async () => {
+		const [tipo] = await ctx.db.select({ id: eventType.id }).from(eventType).limit(1);
+		const [noturno] = await ctx.db
+			.insert(eventTable)
+			.values({
+				teamId: ctx.teamId,
+				eventTypeId: tipo!.id,
+				title: 'Vigília',
+				startsAt: new Date('2026-12-10T22:30:00-03:00')
+			})
+			.returning({ id: eventTable.id });
+
+		const res = await renderizarRoute.POST({
+			request: req('POST', '/api/comunicacao/renderizar', tokenMembroA, {
+				conteudo: '{{data}}',
+				eventoId: noturno!.id
+			}),
+			locals: {}
+		} as any);
+		const { texto } = await res.json();
+		expect(texto).toContain('10/12');
+		expect(texto).toContain('22:30');
+	});
+
 	it('mantém notificações desligadas por padrão (RN-29) e persiste preferências/janela de silêncio (F6)', async () => {
 		const resGet = await preferenciasRoute.GET({
 			request: req('GET', '/api/comunicacao/preferencias', tokenMembroA),

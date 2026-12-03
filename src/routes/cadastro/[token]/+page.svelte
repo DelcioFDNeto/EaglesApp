@@ -269,12 +269,8 @@
 			</p>
 			<div class="cartao-final"><CartaoEagles {ficha} /></div>
 			<div class="acoes-sucesso">
-				<Botao href="/entrar" largura="cheia">
-					Já tenho acesso. Entrar
-				</Botao>
-				<Botao variante="texto" largura="cheia" onclick={recomecar}>
-					Voltar ao início
-				</Botao>
+				<Botao href="/entrar" largura="cheia">Já tenho acesso. Entrar</Botao>
+				<Botao variante="texto" largura="cheia" onclick={recomecar}>Voltar ao início</Botao>
 			</div>
 		</div>
 	{:else}
@@ -304,11 +300,7 @@
 				</header>
 
 				{#key etapa}
-					<section
-						class="etapa"
-						data-direcao={direcao}
-						aria-labelledby="titulo-etapa"
-					>
+					<section class="etapa" data-direcao={direcao} aria-labelledby="titulo-etapa">
 						<h1 id="titulo-etapa" tabindex="-1" bind:this={tituloEl}>
 							{etapa === 'inicio' ? 'Sua ficha nos Eagles' : TITULO_ETAPA[etapa]}
 						</h1>
@@ -580,7 +572,9 @@
 									></textarea>
 								</div>
 								<h2 class="sub-titulo">Como você se avalia?</h2>
-								<p class="sub">De 0 a 10, com sinceridade. Não é prova: é só um ponto de partida.</p>
+								<p class="sub">
+									De 0 a 10, com sinceridade. Não é prova: é só um ponto de partida.
+								</p>
 								{#each ATRIBUTOS as a (a.chave)}
 									<NotaEixo
 										id={`auto-${a.chave}`}
@@ -639,26 +633,26 @@
 											</div>{/if}
 									{/if}
 								</dl>
-							<button type="button" class="link" onclick={() => irPara('voce', 'tras')}
-								>Corrigir alguma coisa</button
-							>
+								<button type="button" class="link" onclick={() => irPara('voce', 'tras')}
+									>Corrigir alguma coisa</button
+								>
 
-							{#if menor}
-								<Aviso tom="info">
-									Como você tem {idade} anos, a liderança vai combinar com seu responsável o uso dos seus
-									dados antes de completar a ficha.
-								</Aviso>
-							{:else}
-								<label class="aceite" class:invalido={erros.aceite}>
-									<input type="checkbox" bind:checked={ficha.aceite} />
-									<span>
-										Concordo que os Eagles guardem estes dados para organizar encontros, PGs e
-										escalas. Só a liderança vê. Posso pedir para corrigir ou apagar quando quiser.
-									</span>
-								</label>
-								{#if erros.aceite}<p class="erro" role="alert">{erros.aceite}</p>{/if}
-							{/if}
-							{#if erroEnvio}<Aviso tom="erro">{erroEnvio}</Aviso>{/if}
+								{#if menor}
+									<Aviso tom="info">
+										Como você tem {idade} anos, a liderança vai combinar com seu responsável o uso dos
+										seus dados antes de completar a ficha.
+									</Aviso>
+								{:else}
+									<label class="aceite" class:invalido={erros.aceite}>
+										<input type="checkbox" bind:checked={ficha.aceite} />
+										<span>
+											Concordo que os Eagles guardem estes dados para organizar encontros, PGs e
+											escalas. Só a liderança vê. Posso pedir para corrigir ou apagar quando quiser.
+										</span>
+									</label>
+									{#if erros.aceite}<p class="erro" role="alert">{erros.aceite}</p>{/if}
+								{/if}
+								{#if erroEnvio}<Aviso tom="erro">{erroEnvio}</Aviso>{/if}
 							</div>
 						{/if}
 

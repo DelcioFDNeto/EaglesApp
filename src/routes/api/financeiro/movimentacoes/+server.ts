@@ -39,14 +39,14 @@ function receiptUrlValida(valor: string): boolean {
 
 function parseDataInicio(valor: string | null): Date | null {
 	if (!valor) return null;
-	const alvo = SOMENTE_DATA_RE.test(valor) ? `${valor}T00:00:00.000Z` : valor;
+	const alvo = SOMENTE_DATA_RE.test(valor) ? `${valor}T00:00:00.000-03:00` : valor;
 	const ts = Date.parse(alvo);
 	return Number.isNaN(ts) ? null : new Date(ts);
 }
 
 function parseDataFim(valor: string | null): Date | null {
 	if (!valor) return null;
-	const alvo = SOMENTE_DATA_RE.test(valor) ? `${valor}T23:59:59.999Z` : valor;
+	const alvo = SOMENTE_DATA_RE.test(valor) ? `${valor}T23:59:59.999-03:00` : valor;
 	const ts = Date.parse(alvo);
 	return Number.isNaN(ts) ? null : new Date(ts);
 }

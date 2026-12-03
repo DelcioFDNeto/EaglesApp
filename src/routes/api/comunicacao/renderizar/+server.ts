@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { consentimentosVigentesDe, nomeParaCompartilhar } from '$server/pessoas/consentimento';
+import { nomesRestritos } from '$server/pessoas/consentimento';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
@@ -108,6 +108,7 @@ export const POST = async ({ request, locals }) => {
 
 		variaveis.evento = ev.title;
 		variaveis.data = new Date(ev.startsAt).toLocaleDateString('pt-BR', {
+			timeZone: 'America/Sao_Paulo',
 			weekday: 'short',
 			day: '2-digit',
 			month: '2-digit',
@@ -136,15 +137,15 @@ export const POST = async ({ request, locals }) => {
 
 		// Texto vai para fora do app: menor sem consentimento de
 		// compartilhamento externo aparece só pelas iniciais (ADR 0003).
-		const consentimentos = await consentimentosVigentesDe(
+		const restritos = await nomesRestritos(
 			banco,
-			itensEscala.map((i) => ({ id: i.pessoaId, birthDate: i.nascimento }))
+			itensEscala.map((i) => ({ id: i.pessoaId, nome: i.pessoaNome, nascimento: i.nascimento }))
 		);
 		variaveis.escala = formatarEscalaParaWhatsapp(
 			itensEscala.map((i) => ({
 				responsabilidadeNome: i.responsabilidadeNome,
 				status: i.status,
-				pessoaNome: nomeParaCompartilhar(i.pessoaNome, i.nascimento, consentimentos.get(i.pessoaId))
+				pessoaNome: restritos.get(i.pessoaId) ?? i.pessoaNome
 			}))
 		);
 	}

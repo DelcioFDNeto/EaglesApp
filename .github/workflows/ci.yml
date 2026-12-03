@@ -48,10 +48,4 @@ jobs:
         run: npm run build:api
 
       - name: Peso do bundle
-        run: |
-          TAMANHO=$(find .svelte-kit/output/client/_app/immutable/entry -name '*.js' -exec gzip -c {} \; | wc -c)
-          echo "JS de entrada, comprimido: $((TAMANHO / 1024)) KB"
-          if [ "$TAMANHO" -gt 102400 ]; then
-            echo "::error::JS de entrada passou de 100 KB comprimido (RNF-03)."
-            exit 1
-          fi
+        run: node deploy/peso-inicial.mjs

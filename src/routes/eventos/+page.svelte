@@ -64,6 +64,18 @@
 		tipoFiltro ? eventos.filter((e) => e.eventType?.id === tipoFiltro) : eventos
 	);
 
+	const porInicio = (a: any, b: any) => (a.startsAt < b.startsAt ? -1 : 1);
+
+	/** Terminou antes de hoje. O de hoje continua à mão: é quando se faz a chamada. */
+	function ficouParaTras(evento: any): boolean {
+		const data = diaDoEvento(evento);
+		return evento.encerrado && data !== null && chaveDia(data) < hojeChave;
+	}
+
+	const proximos = $derived(eventosFiltrados.filter((e) => !ficouParaTras(e)).sort(porInicio));
+	const anteriores = $derived(eventosFiltrados.filter(ficouParaTras));
+	let verAnteriores = $state(false);
+
 	const STATUS_EVENTO: Record<string, string> = {
 		scheduled: 'Agendado',
 		ongoing: 'Em andamento',
@@ -83,7 +95,7 @@
 
 	const eventosPorDia = $derived.by(() => {
 		const mapa = new Map<string, any[]>();
-		for (const evento of eventosFiltrados) {
+		for (const evento of [...eventosFiltrados].sort(porInicio)) {
 			const data = diaDoEvento(evento);
 			if (!data) continue;
 			const chave = chaveDia(data);
@@ -258,8 +270,9 @@
 		});
 	}
 
-	function rotuloStatus(status: string) {
-		return STATUS_EVENTO[status] ?? status;
+	/** Passou e ninguém mudou o status: já aconteceu, não está mais "Agendado". */
+	function statusDe(evento: any): string {
+		return evento.status === 'scheduled' && evento.encerrado ? 'completed' : evento.status;
 	}
 
 	function mudarVisao(nova: Visao) {
@@ -308,7 +321,9 @@
 					{#if e.groupName}
 						<span class="subgrupo-tag">{e.groupName}</span>
 					{/if}
-					<span class="status status-{e.status}">{rotuloStatus(e.status)}</span>
+					<span class="status status-{statusDe(e)}">
+						{STATUS_EVENTO[statusDe(e)] ?? e.status}
+					</span>
 				</div>
 
 				<strong>{e.title}</strong>
@@ -429,11 +444,32 @@
 				<Botao variante="secundario" onclick={() => (tipoFiltro = '')}>Ver todos</Botao>
 			</Vazio>
 		{:else if visao === 'lista'}
-			<ul class="lista-eventos">
-				{#each eventosFiltrados as e (e.id)}
-					{@render cartaoEvento(e)}
-				{/each}
-			</ul>
+			{#if proximos.length > 0}
+				<ul class="lista-eventos">
+					{#each proximos as e (e.id)}
+						{@render cartaoEvento(e)}
+					{/each}
+				</ul>
+			{:else}
+				<p class="sem-eventos">Nenhum encontro marcado daqui para a frente.</p>
+			{/if}
+
+			{#if anteriores.length > 0}
+				<details class="anteriores" bind:open={verAnteriores}>
+					<summary>
+						<span>Encontros anteriores</span>
+						<span class="total">{anteriores.length}</span>
+						<Icone nome="chevron_direita" tamanho={16} class="seta-detalhe" />
+					</summary>
+					{#if verAnteriores}
+						<ul class="lista-eventos">
+							{#each anteriores as e (e.id)}
+								{@render cartaoEvento(e)}
+							{/each}
+						</ul>
+					{/if}
+				</details>
+			{/if}
 		{:else}
 			<section class="calendario" aria-labelledby="calendario-titulo">
 				<div class="calendario-topo">
@@ -939,6 +975,52 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-2);
+	}
+
+	.anteriores summary {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-2);
+		min-height: 52px;
+		padding: 0 var(--esp-4);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio);
+		background: var(--cor-superficie);
+		font-size: var(--texto-sm);
+		font-weight: 700;
+		color: var(--cor-texto-2);
+		cursor: pointer;
+		list-style: none;
+	}
+
+	.anteriores summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.anteriores summary > span:first-of-type {
+		flex: 1;
+	}
+
+	.anteriores .total {
+		min-width: 24px;
+		padding: 1px 8px;
+		border-radius: var(--raio-cheio);
+		background: var(--cor-superficie-2);
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.anteriores summary :global(.seta-detalhe) {
+		color: var(--cor-texto-3);
+		transition: transform var(--dur-entrada) var(--ease-saida);
+	}
+
+	.anteriores[open] summary {
+		margin-bottom: var(--esp-2);
+	}
+
+	.anteriores[open] summary :global(.seta-detalhe) {
+		transform: rotate(90deg);
 	}
 
 	.evento-item {

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
+	event as eventTable,
 	eventType,
 	featureFlag,
 	group as groupTable,
@@ -270,6 +271,15 @@ describe('M05 e M06 — Handlers reais de Eventos, RSVP, Presença e Check-in', 
 		expect(listaLider.resumo.totalAusentes).toBe(0);
 		expect(listaLider.inscritosSemPresenca.map((p: any) => p.id)).toContain(membroId);
 
+		// Membro comum consulta a presença e vê só a própria
+		const resListaMembro = await presencaRoute.GET({
+			request: req('GET', `/api/eventos/${eventoId}/presenca`, tokenMembro),
+			params: { id: eventoId },
+			locals: {}
+		} as any);
+		expect(resListaMembro.status).toBe(200);
+		expect(await resListaMembro.json()).toMatchObject({ escopo: 'self', presencas: [] });
+
 		// Membro não acessa relatório geral (anti-vigilância)
 		const resRelatorioMembro = await relatorioRoute.GET({
 			request: req('GET', `/api/eventos/${eventoId}/relatorio-presenca`, tokenMembro),
@@ -289,6 +299,56 @@ describe('M05 e M06 — Handlers reais de Eventos, RSVP, Presença e Check-in', 
 		expect(relatorio.resumo.totalInscritos).toBe(1);
 		expect(relatorio.resumo.totalPresencas).toBe(1);
 		expect(relatorio.resumo.taxaPresenca).toBe(100);
+	});
+
+	it('depois que o encontro termina ninguém mais responde, e ele vai para o fim da agenda', async () => {
+		const HORA = 3_600_000;
+		const criar = async (title: string, inicio: number, fim: number | null) => {
+			const [e] = await ctx.db
+				.insert(eventTable)
+				.values({
+					teamId: ctx.teamId,
+					eventTypeId: tipoEventoId,
+					title,
+					startsAt: new Date(Date.now() + inicio * HORA),
+					endsAt: fim === null ? null : new Date(Date.now() + fim * HORA)
+				})
+				.returning({ id: eventTable.id });
+			return e!.id;
+		};
+		const semanaPassada = await criar('Semana passada', -170, -168);
+		const ontem = await criar('Ontem, sem término', -24, null);
+		const agora = await criar('Acontecendo agora, sem término', -2, null);
+
+		const responder = (id: string) =>
+			inscricoesRoute.POST({
+				request: req('POST', `/api/eventos/${id}/inscricoes`, tokenMembro, { option: 'nao_vou' }),
+				params: { id },
+				locals: {}
+			} as any);
+		expect((await responder(agora)).status).toBe(200);
+		for (const passado of [semanaPassada, ontem]) {
+			const res = await responder(passado);
+			expect(res.status).toBe(400);
+			expect((await res.json()).erro).toMatch(/já aconteceu/);
+		}
+
+		const { eventos } = await (
+			await eventosRoute.GET({
+				request: req('GET', '/api/eventos', tokenMembro),
+				url: new URL('https://app.eagles.test/api/eventos'),
+				locals: {}
+			} as any)
+		).json();
+		const meus = [semanaPassada, ontem, agora, eventoId];
+		expect(
+			eventos.filter((e: any) => meus.includes(e.id)).map((e: any) => [e.id, e.encerrado])
+		).toEqual([
+			[agora, false],
+			[eventoId, false],
+			[ontem, true],
+			[semanaPassada, true]
+		]);
 	});
 
 	it('bloqueia check-in QR quando feature flag está desligada (RN-14/RN-29) e impede forjar personId quando ligada', async () => {

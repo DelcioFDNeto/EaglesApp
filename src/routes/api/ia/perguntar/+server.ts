@@ -5,6 +5,7 @@ import { db } from '$server/db';
 import { aiInteractionLog } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
+import { dataLocal } from '$server/eventos/recorrencia';
 import {
 	AJUDA,
 	Pseudonimos,
@@ -64,8 +65,7 @@ export const POST = async ({ request, locals }) => {
 	}
 	const { pergunta } = parsed.data;
 
-	const inicioDoDia = new Date();
-	inicioDoDia.setHours(0, 0, 0, 0);
+	const inicioDoDia = new Date(`${dataLocal(new Date())}T00:00:00-03:00`);
 	const [uso] = await banco
 		.select({ total: count() })
 		.from(aiInteractionLog)

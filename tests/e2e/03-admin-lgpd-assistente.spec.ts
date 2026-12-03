@@ -70,6 +70,7 @@ test.describe('E2E 03 — Admin (catálogo, jornada, cadastro), LGPD, anúncios 
 
 		// 4. /comunicacao — publicar anúncio por papel RBAC
 		await page.goto('/comunicacao', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Novo aviso' }).click();
 		await page.getByRole('textbox', { name: /Título/i }).fill('Alinhamento de conselheiros E2E');
 		const selectEscopo = page
 			.locator('select')
