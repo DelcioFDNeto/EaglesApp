@@ -1680,7 +1680,7 @@ export const notification = pgTable(
 		personId: uuid('person_id')
 			.notNull()
 			.references(() => person.id, { onDelete: 'cascade' }),
-		/** 'evento' | 'rsvp' | 'escala' | 'anuncio' | 'financeiro' | 'grupo' | 'sistema' */
+		/** 'evento' | 'rsvp' | 'escala' | 'anuncio' | 'financeiro' | 'grupo' | 'sistema' | 'aniversario' */
 		kind: text('kind').notNull(),
 		title: text('title').notNull(),
 		body: text('body').notNull(),

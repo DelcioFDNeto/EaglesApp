@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Database } from '$server/db';
 import {
 	escala,
@@ -830,36 +830,43 @@ export async function gerarLembretesAniversario(
 			const { todosIds, membrosAtivosIds } = await carregarPessoasAtivasDaEquipe(banco, teamId);
 			if (todosIds.length === 0) continue;
 
-			// Aniversariantes ativos da equipe que fazem aniversário hoje.
+			// Aniversariantes ativos da equipe (sem conta desativada) que fazem aniversário hoje.
 			const aniversariantes = await banco
 				.select({
 					id: personTable.id,
 					fullName: personTable.fullName,
 					apelido: personProfile.apelido,
-					birthDate: personTable.birthDate
+					personBirthDate: personTable.birthDate,
+					profileBirthDate: personProfile.birthDate,
+					disabledAt: userAccount.disabledAt
 				})
 				.from(personTable)
-				.innerJoin(personProfile, eq(personProfile.personId, personTable.id))
+				.leftJoin(personProfile, eq(personProfile.personId, personTable.id))
+				.leftJoin(userAccount, eq(userAccount.personId, personTable.id))
 				.where(
 					and(
 						eq(personTable.teamId, teamId),
 						isNull(personTable.deletedAt),
 						naoEhMaster(personTable.id),
-						isNotNull(personTable.birthDate)
+						or(isNotNull(personTable.birthDate), isNotNull(personProfile.birthDate))
 					)
 				);
 
-			// Filtra por mês e dia de aniversário (ignora o ano).
+			// Filtra por mês e dia sem depender do fuso horário do servidor (AAAA-MM-DD direto).
 			const aniversariantesHoje = aniversariantes.filter((a) => {
-				if (!a.birthDate) return false;
-				const nascimento = new Date(a.birthDate);
-				return nascimento.getMonth() + 1 === mes && nascimento.getDate() === dia;
+				if (a.disabledAt !== null) return false;
+				const data = a.personBirthDate ?? a.profileBirthDate;
+				if (!data) return false;
+				const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(data.trim());
+				if (!match) return false;
+				const mesNasc = Number(match[2]);
+				const diaNasc = Number(match[3]);
+				return mesNasc === mes && diaNasc === dia;
 			});
 
 			if (aniversariantesHoje.length === 0) continue;
 
-			const dedupeKey = `aniversario:${teamId}:${hojeLocal}`;
-			let avisados = new Set<string>();
+			const dedupeBase = `aniversario:${teamId}:${hojeLocal}`;
 
 			for (const aniversariante of aniversariantesHoje) {
 				const nomeExibicao =
@@ -873,17 +880,17 @@ export async function gerarLembretesAniversario(
 					title: 'Feliz aniversário!',
 					body: `Hoje é o seu dia, ${nomeExibicao}! 🎉`,
 					href: '/perfil',
-					dedupeKey: `${dedupeKey}:self:${aniversariante.id}`,
+					dedupeKey: `${dedupeBase}:self:${aniversariante.id}`,
 					ignorarSilencio: true,
 					agora,
 					flagJaVerificada: true
 				});
 				if (resSelf.criada) total++;
 
-				// Notifica os demais membros da equipe.
+				// Notifica os demais membros ativos da equipe (cada par destinatário × aniversariante
+				// tem `dedupeKey` próprio, então múltiplos aniversariantes no mesmo dia funcionam).
 				for (const personId of membrosAtivosIds) {
 					if (personId === aniversariante.id) continue;
-					if (avisados.has(personId)) continue;
 
 					const res = await notificarPessoa(banco, {
 						teamId,
@@ -891,15 +898,14 @@ export async function gerarLembretesAniversario(
 						kind: 'aniversario',
 						title: `Aniversário hoje: ${nomeExibicao}`,
 						body: `${nomeExibicao} faz aniversário hoje. Parabéns! 🎂`,
-						href: `/pessoas/${aniversariante.id}`,
-						dedupeKey: `${dedupeKey}:${personId}:${aniversariante.id}`,
+						href: '/eventos',
+						dedupeKey: `${dedupeBase}:${personId}:${aniversariante.id}`,
 						ignorarSilencio: true,
 						agora,
 						flagJaVerificada: true
 					});
 					if (res.criada) {
 						total++;
-						avisados.add(personId);
 					}
 				}
 			}

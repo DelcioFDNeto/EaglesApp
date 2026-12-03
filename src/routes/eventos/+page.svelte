@@ -37,13 +37,25 @@
 		return Number.isNaN(data.getTime()) ? null : data;
 	}
 
+	type Aniversariante = {
+		id: string;
+		nome: string;
+		apelido: string | null;
+		idade: number | null;
+		dia: number;
+		mes: number;
+		podeAbrirPerfil?: boolean;
+	};
+
 	let eventos: any[] = $state([]);
-	let aniversariantes: any[] = $state([]);
+	let aniversariantesPorMes = $state<Record<string, Aniversariante[]>>({});
+	const mesesBuscados = new Set<string>();
 	let tipos: Array<{ id: string; name: string; slug: string; color: string | null }> = $state([]);
 	let tipoFiltro = $state('');
 	let visao = $state<Visao>('lista');
 	let referencia = $state(inicioDoMes(new Date()));
-	let diaSelecionado = $state(chaveDia(new Date()));
+	const hojeChave = chaveDia(new Date());
+	let diaSelecionado = $state(hojeChave);
 	let podeCriar = $state(false);
 	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
@@ -82,12 +94,16 @@
 		return mapa;
 	});
 
-	const aniversariantesPorDia = $derived.by(() => {
-		const mapa = new Map<number, any[]>();
-		for (const a of aniversariantes) {
-			const lista = mapa.get(a.dia) ?? [];
-			lista.push(a);
-			mapa.set(a.dia, lista);
+	const aniversariantesPorChave = $derived.by(() => {
+		const mapa = new Map<string, Aniversariante[]>();
+		for (const [chaveMes, itens] of Object.entries(aniversariantesPorMes)) {
+			const [anoStr] = chaveMes.split('-');
+			for (const a of itens) {
+				const chave = `${anoStr}-${dois(a.mes)}-${dois(a.dia)}`;
+				const lista = mapa.get(chave) ?? [];
+				lista.push(a);
+				mapa.set(chave, lista);
+			}
 		}
 		return mapa;
 	});
@@ -96,7 +112,6 @@
 		const primeiro = inicioDoMes(referencia);
 		const inicioGrade = new Date(primeiro);
 		inicioGrade.setDate(1 - primeiro.getDay());
-		const hoje = chaveDia(new Date());
 
 		return Array.from({ length: 42 }, (_, indice) => {
 			const data = new Date(inicioGrade);
@@ -106,9 +121,9 @@
 				data,
 				chave,
 				noMes: data.getMonth() === primeiro.getMonth(),
-				hoje: chave === hoje,
+				hoje: chave === hojeChave,
 				eventos: eventosPorDia.get(chave) ?? [],
-				aniversariantes: aniversariantesPorDia.get(data.getDate()) ?? []
+				aniversariantes: aniversariantesPorChave.get(chave) ?? []
 			};
 		});
 	});
@@ -123,15 +138,65 @@
 				data,
 				chave,
 				eventos: eventosPorDia.get(chave) ?? [],
-				aniversariantes: aniversariantesPorDia.get(data.getDate()) ?? []
+				aniversariantes: aniversariantesPorChave.get(chave) ?? []
 			};
 		});
 	});
 
 	const eventosDoDiaSelecionado = $derived(eventosPorDia.get(diaSelecionado) ?? []);
 	const aniversariantesDoDiaSelecionado = $derived(
-		aniversariantesPorDia.get(new Date(diaSelecionado).getDate()) ?? []
+		aniversariantesPorChave.get(diaSelecionado) ?? []
 	);
+
+	async function garantirAniversariantes(datas: Date[]) {
+		const pendentes: Array<{ ano: number; mes: number; chave: string }> = [];
+		const vistos = new Set<string>();
+		for (const d of datas) {
+			const ano = d.getFullYear();
+			const mes = d.getMonth() + 1;
+			const chave = `${ano}-${dois(mes)}`;
+			if (vistos.has(chave) || mesesBuscados.has(chave)) continue;
+			vistos.add(chave);
+			mesesBuscados.add(chave);
+			pendentes.push({ ano, mes, chave });
+		}
+		if (pendentes.length === 0) return;
+
+		await Promise.all(
+			pendentes.map(async ({ ano, mes, chave }) => {
+				try {
+					const res = await api.get(`/api/calendario/aniversariantes?mes=${mes}&ano=${ano}`);
+					if (res.ok) {
+						const data = await res.json();
+						aniversariantesPorMes = {
+							...aniversariantesPorMes,
+							[chave]: data.aniversariantes ?? []
+						};
+					} else if (res.status >= 500) {
+						mesesBuscados.delete(chave);
+					}
+				} catch {
+					mesesBuscados.delete(chave);
+				}
+			})
+		);
+	}
+
+	$effect(() => {
+		if (visao === 'semana') {
+			const inicio = inicioDaSemana(referencia);
+			const fim = new Date(inicio);
+			fim.setDate(inicio.getDate() + 6);
+			void garantirAniversariantes([inicio, fim]);
+		} else if (visao === 'mes') {
+			const primeiro = inicioDoMes(referencia);
+			const inicioGrade = new Date(primeiro);
+			inicioGrade.setDate(1 - primeiro.getDay());
+			const fimGrade = new Date(inicioGrade);
+			fimGrade.setDate(inicioGrade.getDate() + 41);
+			void garantirAniversariantes([inicioGrade, primeiro, fimGrade]);
+		}
+	});
 
 	const tituloPeriodo = $derived.by(() => {
 		if (visao === 'semana') {
@@ -157,12 +222,7 @@
 		carregando = true;
 		erro = undefined;
 		try {
-			const [resEventos, resAniversariantes] = await Promise.all([
-				api.get('/api/eventos'),
-				api.get(
-					`/api/calendario/aniversariantes?mes=${referencia.getMonth() + 1}&ano=${referencia.getFullYear()}`
-				)
-			]);
+			const resEventos = await api.get('/api/eventos');
 
 			if (resEventos.ok) {
 				const data = await resEventos.json();
@@ -174,10 +234,7 @@
 				erro = data.erro ?? 'Não foi possível carregar os eventos.';
 			}
 
-			if (resAniversariantes.ok) {
-				const data = await resAniversariantes.json();
-				aniversariantes = data.aniversariantes ?? [];
-			}
+			void garantirAniversariantes([referencia]);
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
@@ -456,16 +513,29 @@
 						<h3>{rotuloDiaSelecionado}</h3>
 						{#if aniversariantesDoDiaSelecionado.length > 0}
 							<div class="bloco-aniversariantes">
-								<h4 class="titulo-aniversariantes">🎂 Aniversariantes de hoje</h4>
+								<h4 class="titulo-aniversariantes">
+									🎂 {diaSelecionado === hojeChave
+										? 'Aniversariantes de hoje'
+										: 'Aniversariantes do dia'}
+								</h4>
 								<ul class="lista-aniversariantes">
 									{#each aniversariantesDoDiaSelecionado as a (a.id)}
 										<li class="aniversariante-item">
-											<a href={`/pessoas/${a.id}`} class="nome-aniversariante">
-												{a.nome}
-												{#if a.idade > 0}<span class="idade-aniversariante"
-														>({a.idade} {a.idade === 1 ? 'ano' : 'anos'})</span
-													>{/if}
-											</a>
+											{#if a.podeAbrirPerfil}
+												<a href={`/pessoas/${a.id}`} class="nome-aniversariante">
+													{a.nome}
+													{#if a.idade != null && a.idade > 0}<span class="idade-aniversariante"
+															>({a.idade} {a.idade === 1 ? 'ano' : 'anos'})</span
+														>{/if}
+												</a>
+											{:else}
+												<span class="nome-aniversariante">
+													{a.nome}
+													{#if a.idade != null && a.idade > 0}<span class="idade-aniversariante"
+															>({a.idade} {a.idade === 1 ? 'ano' : 'anos'})</span
+														>{/if}
+												</span>
+											{/if}
 											{#if a.apelido}
 												<span class="apelido-aniversariante">“{a.apelido}”</span>
 											{/if}
@@ -495,12 +565,21 @@
 										<ul class="lista-aniversariantes">
 											{#each dia.aniversariantes as a (a.id)}
 												<li class="aniversariante-item">
-													<a href={`/pessoas/${a.id}`} class="nome-aniversariante">
-														{a.nome}
-														{#if a.idade > 0}<span class="idade-aniversariante"
-																>({a.idade} {a.idade === 1 ? 'ano' : 'anos'})</span
-															>{/if}
-													</a>
+													{#if a.podeAbrirPerfil}
+														<a href={`/pessoas/${a.id}`} class="nome-aniversariante">
+															{a.nome}
+															{#if a.idade != null && a.idade > 0}<span class="idade-aniversariante"
+																	>({a.idade} {a.idade === 1 ? 'ano' : 'anos'})</span
+																>{/if}
+														</a>
+													{:else}
+														<span class="nome-aniversariante">
+															{a.nome}
+															{#if a.idade != null && a.idade > 0}<span class="idade-aniversariante"
+																	>({a.idade} {a.idade === 1 ? 'ano' : 'anos'})</span
+																>{/if}
+														</span>
+													{/if}
 													{#if a.apelido}
 														<span class="apelido-aniversariante">“{a.apelido}”</span>
 													{/if}
@@ -1079,8 +1158,10 @@
 		gap: var(--esp-1);
 	}
 
-	.nome-aniversariante:hover {
-		color: var(--cor-marca);
+	@media (hover: hover) and (pointer: fine) {
+		a.nome-aniversariante:hover {
+			color: var(--cor-marca);
+		}
 	}
 
 	.idade-aniversariante {

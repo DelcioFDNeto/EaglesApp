@@ -176,6 +176,13 @@
       "when": 1797300000000,
       "tag": "0024_integracoes_canais",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0025_notificacao_aniversario",
+      "breakpoints": true
     }
   ]
 }

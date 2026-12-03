@@ -15,7 +15,8 @@ const TIPOS_VALIDOS = new Set([
 	'anuncio',
 	'financeiro',
 	'grupo',
-	'sistema'
+	'sistema',
+	'aniversario'
 ]);
 
 const marcarLidasSchema = z.union([

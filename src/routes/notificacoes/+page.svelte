@@ -12,7 +12,8 @@
 
 	type ItemNotificacao = {
 		id: string;
-		kind: 'evento' | 'rsvp' | 'escala' | 'anuncio' | 'financeiro' | 'grupo' | 'sistema';
+		kind:
+			'evento' | 'rsvp' | 'escala' | 'anuncio' | 'financeiro' | 'grupo' | 'sistema' | 'aniversario';
 		title: string;
 		body: string;
 		href: string | null;
@@ -68,7 +69,8 @@
 		anuncio: 'Aviso',
 		financeiro: 'Financeiro',
 		grupo: 'Subgrupo',
-		sistema: 'Sistema'
+		sistema: 'Sistema',
+		aniversario: 'Aniversário'
 	};
 
 	const TIPOS_FILTRO: ReadonlyArray<{ valor: FiltroTipo; rotulo: string }> = [
@@ -78,6 +80,7 @@
 		{ valor: 'escala', rotulo: 'Escalas e tarefas' },
 		{ valor: 'anuncio', rotulo: 'Avisos' },
 		{ valor: 'financeiro', rotulo: 'Financeiro' },
+		{ valor: 'aniversario', rotulo: 'Aniversários' },
 		{ valor: 'sistema', rotulo: 'Sistema' }
 	];
 

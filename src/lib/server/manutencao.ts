@@ -3,7 +3,11 @@ import type { Database } from './db';
 import { senhaReset } from './db/schema';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
-import { gerarLembretesAutomaticos } from './notificacoes/motor';
+import {
+	gerarLembretesAniversario,
+	gerarLembretesAutomaticos,
+	horaEmSaoPaulo
+} from './notificacoes/motor';
 import { estenderSeriesAtivas } from './eventos/recorrencia';
 
 /**
@@ -100,6 +104,17 @@ export function iniciarManutencao(banco: () => Database): void {
 			}
 		} catch (erro) {
 			console.error('[MANUTENÇÃO] falha ao gerar lembretes automáticos', erro);
+		}
+		// Aniversariantes do dia: dispara automaticamente a partir das 8h (BRT), idempotente por dia.
+		if (horaEmSaoPaulo() >= 8) {
+			try {
+				const totalAniv = await gerarLembretesAniversario(banco());
+				if (totalAniv > 0) {
+					console.log(`[MANUTENÇÃO] ${totalAniv} lembrete(s) de aniversário gerado(s)`);
+				}
+			} catch (erro) {
+				console.error('[MANUTENÇÃO] falha ao gerar lembretes de aniversário', erro);
+			}
 		}
 	};
 
