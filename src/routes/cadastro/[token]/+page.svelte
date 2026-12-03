@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
-	import { fade } from 'svelte/transition';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
@@ -131,6 +130,11 @@
 		apagarRascunho(token);
 		ficha = structuredClone(FICHA_VAZIA);
 		rascunhoAchado = false;
+		situacao = 'preenchendo';
+		etapa = 'inicio';
+		erros = {};
+		erroEnvio = '';
+		ultimoCepBuscado = '';
 	}
 
 	// --- CEP: bairro e cidade aparecem ao completar os 8 números ---
@@ -1086,6 +1090,8 @@
 		flex-direction: column;
 		gap: var(--esp-2);
 		margin-top: var(--esp-4);
+		width: 100%;
+		max-width: 340px;
 	}
 
 	/* Wrapper dos campos dentro de cada etapa (mantém espaçamento igual ao .etapa) */
