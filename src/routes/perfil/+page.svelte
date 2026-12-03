@@ -145,9 +145,14 @@
 			const res = await api.upload('/api/arquivos', formData);
 			const dados = await res.json().catch(() => ({}));
 			if (res.ok && typeof dados.arquivo?.url === 'string') {
+				// Salva a foto automaticamente no perfil (fluxo de uma etapa)
+				await api.put('/api/pessoas/me', {
+					fotoUrl: dados.arquivo.url
+				});
 				formFotoUrl = dados.arquivo.url;
 				mensagem = 'Foto enviada. Salve as alterações para atualizar seu perfil.';
-				toasts.sucesso('Foto enviada. Salve para concluir.');
+				toasts.sucesso('Foto enviada.');
+				await carregarPerfil(true);
 			} else {
 				erroFoto = dados.erro ?? 'Não foi possível enviar a foto.';
 			}

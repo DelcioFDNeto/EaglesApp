@@ -74,7 +74,8 @@ export const GET = async ({ request, params, locals }) => {
 				status: presence.status,
 				registrationMethod: presence.registrationMethod,
 				registeredAt: presence.registeredAt,
-				nome: person.fullName
+				nome: person.fullName,
+				fotoUrl: personProfile.photoUrl
 			})
 			.from(presence)
 			.innerJoin(person, eq(person.id, presence.personId))
@@ -113,6 +114,7 @@ export const GET = async ({ request, params, locals }) => {
 			registeredByPersonId: presence.registeredByPersonId,
 			personId: person.id,
 			nome: person.fullName,
+			fotoUrl: personProfile.photoUrl,
 			telefone: personProfile.phone,
 			whatsapp: personProfile.whatsapp
 		})
@@ -126,6 +128,7 @@ export const GET = async ({ request, params, locals }) => {
 		.select({
 			id: person.id,
 			nome: person.fullName,
+			fotoUrl: personProfile.photoUrl,
 			telefone: personProfile.phone,
 			whatsapp: personProfile.whatsapp,
 			rsvpOption: eventRegistration.option

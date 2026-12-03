@@ -8,6 +8,7 @@ import { audit } from '$server/audit/log';
 import { MAIORIDADE, idadeEm, validarIdade } from '$server/pessoas/menores';
 import { consentimentosVigentes } from '$server/pessoas/consentimento';
 import { ehEscopoArquivo, lerEntradaUpload, validarArquivo } from '$server/arquivos/validacao';
+import { comprimirParaWebP, ehImagem } from '$server/arquivos/comprimir-webp';
 
 /**
  * Upload seguro de arquivos (fotos de perfil, comprovantes e anexos de eventos).
@@ -102,16 +103,43 @@ export const POST = async ({ request, locals }) => {
 		return json({ erro: validado.erro }, { status: 400 });
 	}
 
+	// Comprime fotos de perfil para WebP antes de salvar (economia de banda
+	// e armazenamento em base64 no banco). Outros escopos (comprovante,
+	// evento_anexo, consentimento) são salvos como recebidos.
+	let bytesParaSalvar = validado.bytes;
+	let mimeParaSalvar = validado.mimeType;
+	let tamanhoParaSalvar = validado.sizeBytes;
+	let nomeParaSalvar = validado.filename;
+
+	if (scope === 'perfil_foto' && ehImagem(validado.bytes)) {
+		const comprimido = await comprimirParaWebP({
+			bytes: validado.bytes,
+			qualidade: 85,
+			larguraMaxima: 800
+		});
+		if (comprimido.ok) {
+			bytesParaSalvar = comprimido.bytes;
+			mimeParaSalvar = comprimido.mimeType;
+			tamanhoParaSalvar = comprimido.sizeBytes;
+			const nomeBase = validado.filename.replace(/\.[^/.]+$/, '');
+			nomeParaSalvar = `${nomeBase}.webp`;
+		}
+	}
+
 	const [criado] = await banco
 		.insert(fileAsset)
 		.values({
 			teamId: actor.teamId,
 			scope,
 			ownerPersonId: scope === 'perfil_foto' ? actor.personId : null,
-			filename: validado.filename,
-			mimeType: validado.mimeType,
-			sizeBytes: validado.sizeBytes,
-			dataBase64: validado.dataBase64,
+			filename: nomeParaSalvar,
+			mimeType: mimeParaSalvar,
+			sizeBytes: tamanhoParaSalvar,
+			dataBase64: Buffer.from(
+				bytesParaSalvar.buffer,
+				bytesParaSalvar.byteOffset,
+				bytesParaSalvar.byteLength
+			).toString('base64'),
 			uploadedByPersonId: actor.personId
 		})
 		.returning({
@@ -166,9 +194,9 @@ export const POST = async ({ request, locals }) => {
 			arquivo: {
 				id: criado.id,
 				url: `/api/arquivos/${criado.id}`,
-				filename: criado.filename,
-				mimeType: criado.mimeType,
-				sizeBytes: criado.sizeBytes,
+				filename: nomeParaSalvar,
+				mimeType: mimeParaSalvar,
+				sizeBytes: tamanhoParaSalvar,
 				scope: criado.scope
 			}
 		},

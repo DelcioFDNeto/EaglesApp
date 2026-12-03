@@ -45,9 +45,13 @@
 
 	<div class="corpo">
 		<div class="identidade">
-			<span class="avatar" class:vazio={!iniciais} aria-hidden="true">
-				{#if iniciais}<span class="surgir">{iniciais}</span>{/if}
-			</span>
+			{#if ficha.fotoUrl}
+				<img src={ficha.fotoUrl} alt={`Foto de ${ficha.nome}`} class="avatar foto-perfil" />
+			{:else}
+				<span class="avatar" class:vazio={!iniciais} aria-hidden="true">
+					{#if iniciais}<span class="surgir">{iniciais}</span>{/if}
+				</span>
+			{/if}
 			<div class="nome-bloco">
 				<strong class:placeholder={!ficha.nome.trim()}>
 					{ficha.nome.trim() || 'Seu nome aqui'}
@@ -176,6 +180,20 @@
 	.avatar.vazio {
 		border: 2px dashed var(--cor-linha-forte);
 		background: none;
+	}
+
+	.foto-perfil {
+		width: 52px;
+		height: 52px;
+		border-radius: var(--raio-cheio);
+		object-fit: cover;
+		background: var(--cor-superficie-2);
+		border: 1px solid var(--cor-linha-forte);
+	}
+
+	.compacto .foto-perfil {
+		width: 40px;
+		height: 40px;
 	}
 
 	.nome-bloco {

@@ -43,6 +43,7 @@ export type Ficha = {
 	pontosFortes: string;
 	auto: Autoavaliacao;
 	aceite: boolean;
+	fotoUrl: string | null;
 };
 
 export const FICHA_VAZIA: Ficha = {
@@ -68,7 +69,8 @@ export const FICHA_VAZIA: Ficha = {
 	tamanhoCamiseta: null,
 	pontosFortes: '',
 	auto: { fisico: null, biblico: null, mental: null, coordenacaoMotora: null },
-	aceite: false
+	aceite: false,
+	fotoUrl: null
 };
 
 export type Etapa =

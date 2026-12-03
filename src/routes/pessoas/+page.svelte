@@ -18,6 +18,7 @@
 		acesso: Acesso;
 		temContato: boolean;
 		podeConvidar: boolean;
+		fotoUrl: string | null;
 	};
 	type ConvitePronto = {
 		personId: string;
@@ -438,6 +439,21 @@
 							<li class="pessoa">
 								<div class="linha">
 									<div class="info">
+										<div class="info-avatar">
+											{#if p.fotoUrl}
+												<img src={p.fotoUrl} alt={`Foto de ${p.nome}`} class="foto-pessoa-lista" />
+											{:else}
+												<span class="avatar foto-pessoa-lista sem-foto" aria-hidden="true">
+													{p.nome
+														.trim()
+														.split(/\s+/)
+														.map((n) => n[0])
+														.join('')
+														.toUpperCase()
+														.slice(0, 2)}
+												</span>
+											{/if}
+										</div>
 										<a class="nome" href={`/pessoas/${p.id}`}>
 											<span>{p.nome}</span>
 											<Icone nome="chevron_direita" tamanho={15} class="seta-icone" />
@@ -865,6 +881,37 @@
 	.chip-sem_acesso {
 		background: var(--cor-superficie-2);
 		color: var(--cor-texto-2);
+	}
+
+	.info-avatar {
+		flex: none;
+		width: 36px;
+		height: 36px;
+		border-radius: var(--raio-cheio);
+		overflow: hidden;
+		background: var(--cor-superficie-2);
+		border: 1px solid var(--cor-linha);
+		margin-right: var(--esp-2);
+	}
+
+	.info-avatar .foto-pessoa-lista {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+
+	.info-avatar .sem-foto {
+		width: 100%;
+		height: 100%;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 0.6875rem;
+		font-weight: 700;
+		color: var(--cor-texto-2);
+		background: color-mix(in srgb, var(--cor-marca) 15%, transparent);
+		color: var(--cor-marca);
 	}
 
 	.pedir-contato {

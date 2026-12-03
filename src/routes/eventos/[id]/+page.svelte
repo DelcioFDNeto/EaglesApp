@@ -1566,6 +1566,9 @@
 							{#each presencas as p (p.id)}
 								<li class="item">
 									<div class="item-info">
+										{#if p.fotoUrl}
+											<img src={p.fotoUrl} alt={`Foto de ${p.nome}`} class="foto-presenca" />
+										{/if}
 										<strong>{p.nome}</strong>
 										<span class="subitem">{METODO_PRESENCA[p.metodo] ?? p.metodo}</span>
 									</div>
@@ -2203,6 +2206,16 @@
 	.stat-label {
 		font-size: var(--texto-xs);
 		color: var(--cor-texto-2);
+	}
+
+	.foto-presenca {
+		width: 28px;
+		height: 28px;
+		border-radius: var(--raio-cheio);
+		object-fit: cover;
+		background: var(--cor-superficie-2);
+		border: 1px solid var(--cor-linha);
+		margin-right: var(--esp-2);
 	}
 
 	.subbloco {

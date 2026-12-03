@@ -170,6 +170,9 @@
 {#snippet identidadeAniversariante(a: Aniversariante)}
 	{#if a.podeAbrirPerfil}
 		<a href={`/pessoas/${a.id}`} class="nome">
+			{#if a.fotoUrl}
+				<img src={a.fotoUrl} alt={`Foto de ${a.nome}`} class="foto-aniversariante" />
+			{/if}
 			{#if a.apelido}
 				<span class="apelido">{a.apelido}</span>
 			{/if}
@@ -180,6 +183,9 @@
 		</a>
 	{:else}
 		<span class="nome">
+			{#if a.fotoUrl}
+				<img src={a.fotoUrl} alt={`Foto de ${a.nome}`} class="foto-aniversariante" />
+			{/if}
 			{#if a.apelido}
 				<span class="apelido">{a.apelido}</span>
 			{/if}
@@ -485,6 +491,17 @@
 		gap: 2px;
 		text-decoration: none;
 		color: inherit;
+	}
+
+	.foto-aniversariante {
+		width: 32px;
+		height: 32px;
+		border-radius: var(--raio-cheio);
+		object-fit: cover;
+		background: var(--cor-superficie-2);
+		border: 1px solid var(--cor-linha);
+		margin-right: var(--esp-2);
+		flex: none;
 	}
 
 	@media (hover: hover) and (pointer: fine) {

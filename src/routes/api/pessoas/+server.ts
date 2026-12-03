@@ -89,7 +89,8 @@ export const GET = async ({ request, url, locals }) => {
 			loginEmail: userAccount.email,
 			loginTelefone: userAccount.phone,
 			contatoTelefone: personProfile.phone,
-			contatoEmail: personProfile.email
+			contatoEmail: personProfile.email,
+			fotoUrl: personProfile.photoUrl
 		})
 		.from(person)
 		.leftJoin(personProfile, eq(personProfile.personId, person.id))
@@ -154,6 +155,7 @@ export const GET = async ({ request, url, locals }) => {
 				status: p.status ?? 'visitante',
 				groupId: p.groupId,
 				grupo: p.grupoNome,
+				fotoUrl: p.fotoUrl ?? null,
 				acesso,
 				// Sem isto a tela teria de pedir o contato antes de convidar.
 				temContato: Boolean(p.loginEmail || p.loginTelefone || p.contatoTelefone || p.contatoEmail),
