@@ -6,6 +6,7 @@ import { group, groupMember, person, personProfile, userAccount } from '$server/
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { MAIORIDADE, idadeEm } from '$shared/idade';
 
 const FUSO_BR = 'America/Sao_Paulo';
 
@@ -155,6 +156,7 @@ export const GET = async ({ request, url, locals }) => {
 			const podeVerSensivel =
 				can(actor, 'person.view_sensitive', contexto) || p.id === actor.personId;
 			const podeAbrirPerfil = can(actor, 'person.view', contexto) || p.id === actor.personId;
+			const ehMenor = birthDate ? idadeEm(birthDate) < MAIORIDADE : true;
 
 			return [
 				{
@@ -167,7 +169,8 @@ export const GET = async ({ request, url, locals }) => {
 					dataNascimento: podeVerSensivel ? birthDate : null,
 					dia: nasc.dia,
 					mes: nasc.mes,
-					fotoUrl: p.photoUrl ?? null,
+					// Foto de menor de idade só para quem vê dados sensíveis (ADR 0003).
+					fotoUrl: !ehMenor || podeVerSensivel ? (p.photoUrl ?? null) : null,
 					status: p.status ?? null,
 					grupo: p.grupoNome ?? null,
 					grupoId: p.groupId ?? null,
