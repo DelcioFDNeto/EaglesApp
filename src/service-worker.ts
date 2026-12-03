@@ -110,3 +110,63 @@ sw.addEventListener('fetch', (event) => {
 		})()
 	);
 });
+
+// ---------------------------------------------------------------------------
+// Web Push (alertas em segundo plano + abertura direta na tela da notificação)
+// ---------------------------------------------------------------------------
+
+sw.addEventListener('push', (event) => {
+	let dados: { title?: string; body?: string; href?: string; tag?: string; kind?: string } = {};
+	try {
+		dados = event.data ? (event.data.json() as typeof dados) : {};
+	} catch {
+		const texto = event.data?.text() ?? '';
+		if (texto) dados = { body: texto };
+	}
+
+	const title = dados.title?.trim() || 'Eagles App';
+	const body = dados.body?.trim() || 'Você tem uma nova notificação.';
+	const href =
+		typeof dados.href === 'string' && dados.href.startsWith('/') ? dados.href : '/notificacoes';
+	const tag = dados.tag?.trim() || `eagles-${dados.kind || 'alerta'}`;
+
+	event.waitUntil(
+		(async () => {
+			await sw.registration.showNotification(title, {
+				body,
+				icon: '/icone-192.png',
+				badge: '/marca-96.png',
+				tag,
+				data: { href }
+			});
+
+			// Avisa abas abertas para atualizar o contador do sino sem recarregar.
+			const janelas = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
+			for (const cliente of janelas) {
+				cliente.postMessage({ type: 'EAGLES_PUSH_RECEIVED', href, kind: dados.kind ?? null });
+			}
+		})()
+	);
+});
+
+sw.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	const data = (event.notification.data ?? {}) as { href?: string };
+	const href =
+		typeof data.href === 'string' && data.href.startsWith('/') ? data.href : '/notificacoes';
+	const destino = new URL(href, sw.location.origin).href;
+
+	event.waitUntil(
+		(async () => {
+			const janelas = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
+			for (const cliente of janelas) {
+				if (new URL(cliente.url).origin === sw.location.origin && 'focus' in cliente) {
+					await cliente.focus();
+					cliente.postMessage({ type: 'EAGLES_NAVIGATE', href });
+					return;
+				}
+			}
+			await sw.clients.openWindow(destino);
+		})()
+	);
+});

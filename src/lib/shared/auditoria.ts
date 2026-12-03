@@ -88,7 +88,11 @@ const ROTULOS: Record<string, { rotulo: string; tom: TomAuditoria }> = {
 	'rbac.assignment_granted': { rotulo: 'Papel atribuído', tom: 'neutro' },
 	'rbac.assignment_revoked': { rotulo: 'Atribuição de papel revogada', tom: 'atencao' },
 	'settings.alterada': { rotulo: 'Configuração alterada', tom: 'neutro' },
-	'feature_flag.alterada': { rotulo: 'Funcionalidade ligada ou desligada', tom: 'neutro' }
+	'feature_flag.alterada': { rotulo: 'Funcionalidade ligada ou desligada', tom: 'neutro' },
+	'integracao.ia_alterada': { rotulo: 'Provedor de IA configurado', tom: 'atencao' },
+	'integracao.whatsapp_alterada': { rotulo: 'Conexão WhatsApp configurada', tom: 'atencao' },
+	'integracao.push_alterada': { rotulo: 'Chaves Web Push atualizadas', tom: 'atencao' },
+	'whatsapp.enviado': { rotulo: 'Mensagem enviada via WhatsApp', tom: 'neutro' }
 };
 
 export function rotuloAuditoria(acao: string): { rotulo: string; tom: TomAuditoria } {

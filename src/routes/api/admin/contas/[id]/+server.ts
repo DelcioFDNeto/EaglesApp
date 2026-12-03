@@ -21,6 +21,8 @@ import {
 } from '$server/contas/suporte';
 import { ACOES_PERMITIDAS_NO_TOPO, estadoDaConta, type AcaoConta } from '$shared/contas';
 import { formatarTelefone } from '$shared/telefone';
+import { carregarConfigWhatsapp } from '$server/whatsapp/config';
+import { enviarMensagemWhatsapp } from '$server/whatsapp/servico';
 
 /**
  * A conta de acesso de UMA pessoa, para suporte.
@@ -104,7 +106,7 @@ export const GET = async ({ request, params, locals, getClientAddress }) => {
 };
 
 const acaoSchema = z.discriminatedUnion('acao', [
-	z.object({ acao: z.literal('link_senha') }),
+	z.object({ acao: z.literal('link_senha'), enviarWhatsappDireto: z.boolean().optional() }),
 	z.object({ acao: z.literal('senha_provisoria'), senha: z.string().min(1).max(200) }),
 	z.object({ acao: z.literal('desbloquear') }),
 	z.object({ acao: z.literal('desconectar') }),
@@ -234,17 +236,41 @@ async function executar(
 				nome: alvo.nome,
 				telefoneContato: telefone
 			});
+			let whatsappEnviado = false;
+			let whatsappErro: string | null = null;
+			if (dados.enviarWhatsappDireto && telefone) {
+				const cfgWpp = await carregarConfigWhatsapp(banco, ctx.actor.teamId);
+				if (cfgWpp.ativo && cfgWpp.enviarConvitesESenha) {
+					const envio = await enviarMensagemWhatsapp(banco, {
+						teamId: ctx.actor.teamId,
+						destino: telefone,
+						mensagem: emitido.mensagem,
+						tipo: 'link_senha',
+						actorPersonId: ctx.actor.personId,
+						config: cfgWpp
+					});
+					whatsappEnviado = envio.ok;
+					if (!envio.ok) whatsappErro = envio.erro;
+				} else {
+					whatsappErro = 'Envio direto pelo WhatsApp não está ativo nas integrações.';
+				}
+			}
 			await registrar(banco, ctx, conta, 'auth.link_senha_emitido', {
-				expiraEm: emitido.expiraEm.toISOString()
+				expiraEm: emitido.expiraEm.toISOString(),
+				...(whatsappEnviado && { enviadoViaWhatsapp: true })
 			});
 			return json({
 				ok: true,
 				acao,
-				mensagem: 'Link gerado. Envie para a pessoa pelo WhatsApp.',
+				mensagem: whatsappEnviado
+					? 'Link gerado e enviado diretamente pelo WhatsApp.'
+					: 'Link gerado. Envie para a pessoa pelo WhatsApp.',
 				link: emitido.link,
 				expiraEm: emitido.expiraEm,
 				textoWhatsApp: emitido.mensagem,
 				whatsapp: emitido.whatsapp,
+				whatsappEnviado,
+				whatsappErro,
 				estado: await estadoAtual(banco, alvo.id)
 			});
 		}

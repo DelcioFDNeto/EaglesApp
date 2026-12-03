@@ -5,11 +5,14 @@ import { db } from '$server/db';
 import { announcement, auditLog } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
+import { notificarAnuncioPublicado } from '$server/notificacoes/motor';
+import { enviarAnuncioNoWhatsapp } from '$server/whatsapp/servico';
 
 const patchAnuncioSchema = z.object({
 	title: z.string().trim().min(1).max(160).optional(),
 	body: z.string().trim().min(1).max(4000).optional(),
-	status: z.enum(['draft', 'published', 'archived']).optional()
+	status: z.enum(['draft', 'published', 'archived']).optional(),
+	enviarWhatsapp: z.boolean().optional()
 });
 
 /**
@@ -78,6 +81,8 @@ export const PATCH = async ({ request, params, locals }) => {
 		.where(eq(announcement.id, id))
 		.returning();
 
+	let whatsappResultado: Awaited<ReturnType<typeof enviarAnuncioNoWhatsapp>> | null = null;
+
 	if (novoStatus !== atual.status) {
 		await banco.insert(auditLog).values({
 			teamId: actor.teamId,
@@ -88,9 +93,30 @@ export const PATCH = async ({ request, params, locals }) => {
 			before: { status: atual.status },
 			after: { status: novoStatus }
 		});
+
+		if (novoStatus === 'published' && atualizado) {
+			try {
+				await notificarAnuncioPublicado(banco, atualizado, agora, {
+					skipWhatsapp: Boolean(dados.enviarWhatsapp)
+				});
+			} catch {
+				// Melhor esforço: falha de notificação não cancela publicação.
+			}
+			if (dados.enviarWhatsapp) {
+				try {
+					whatsappResultado = await enviarAnuncioNoWhatsapp(banco, {
+						teamId: actor.teamId,
+						anuncio: atualizado,
+						actorPersonId: actor.personId
+					});
+				} catch {
+					// Melhor esforço.
+				}
+			}
+		}
 	}
 
-	return json({ ok: true, anuncio: atualizado });
+	return json({ ok: true, anuncio: atualizado, whatsappResultado });
 };
 
 /**

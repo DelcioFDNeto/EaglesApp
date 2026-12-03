@@ -51,6 +51,7 @@
 	let busca = $state('');
 	let aberta = $state<string | null>(null);
 	let versaoRemovidas = $state(0);
+	let whatsappDiretoAtivo = $state(false);
 
 	const ESTADOS: ReadonlyArray<{ chave: EstadoConta; icone: NomeIcone }> = [
 		{ chave: 'ativo', icone: 'check' },
@@ -102,7 +103,10 @@
 		if (mostrarCarregando) carregando = true;
 		erro = undefined;
 		try {
-			const res = await api.get('/api/admin/contas');
+			const [res, resWpp] = await Promise.all([
+				api.get('/api/admin/contas'),
+				api.get('/api/comunicacao/whatsapp/status').catch(() => null)
+			]);
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) dados = d;
 			else
@@ -110,6 +114,10 @@
 					res.status === 403
 						? 'O suporte a contas é dos líderes.'
 						: (d.erro ?? 'Não foi possível carregar as contas.');
+			if (resWpp?.ok) {
+				const dw = await resWpp.json().catch(() => ({}));
+				whatsappDiretoAtivo = Boolean(dw.whatsapp?.enviarConvitesESenha);
+			}
 		} catch (e: any) {
 			erro =
 				e?.message === 'sem_conexao'
@@ -241,6 +249,7 @@
 								conta={c}
 								ehMaster={dados.ehMaster}
 								podeRemoverPessoas={dados.podeRemoverPessoas}
+								{whatsappDiretoAtivo}
 								aoMudar={() => carregar(false)}
 								aoRemover={aposRemover}
 							/>

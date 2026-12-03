@@ -16,9 +16,18 @@
 	import EstagiosJornada from './EstagiosJornada.svelte';
 	import CadastroConfig from './CadastroConfig.svelte';
 	import ContasSuporte from './ContasSuporte.svelte';
+	import IntegracoesMaster from './IntegracoesMaster.svelte';
 
-	type Aba = 'contas' | 'flags' | 'jornada' | 'cadastro' | 'rbac' | 'auditoria';
-	const ABAS: readonly Aba[] = ['contas', 'flags', 'jornada', 'cadastro', 'rbac', 'auditoria'];
+	type Aba = 'contas' | 'flags' | 'jornada' | 'cadastro' | 'rbac' | 'integracoes' | 'auditoria';
+	const ABAS: readonly Aba[] = [
+		'contas',
+		'flags',
+		'jornada',
+		'cadastro',
+		'rbac',
+		'integracoes',
+		'auditoria'
+	];
 
 	// Suporte a contas é a tarefa mais comum da administração: abre nela.
 	// `?aba=contas&pessoa=<id>` (atalho da ficha da pessoa) já abre o painel dela.
@@ -137,6 +146,7 @@
 		{ valor: 'jornada' as const, rotulo: 'Jornada' },
 		{ valor: 'cadastro' as const, rotulo: 'Cadastro' },
 		{ valor: 'rbac' as const, rotulo: 'Papéis e permissões', contagem: papeis.length },
+		...(ehMaster ? [{ valor: 'integracoes' as const, rotulo: 'Integrações' }] : []),
 		{ valor: 'auditoria' as const, rotulo: 'Auditoria', contagem: registrosAuditoria.length }
 	]);
 
@@ -181,6 +191,9 @@
 			if (resPapeis.ok) {
 				const d = await resPapeis.json();
 				ehMaster = Boolean(d.ehMaster);
+				if (!ehMaster && aba === 'integracoes') {
+					aba = podeContas ? 'contas' : 'flags';
+				}
 				catalogoPermissoes = d.catalogoPermissoes ?? [];
 				papeis = d.papeis ?? [];
 				atribuicoes = d.atribuicoes ?? [];
@@ -466,6 +479,8 @@
 			<EstagiosJornada />
 		{:else if aba === 'cadastro'}
 			<CadastroConfig aoIrParaFlags={() => (aba = 'flags')} />
+		{:else if aba === 'integracoes' && ehMaster}
+			<IntegracoesMaster />
 		{:else if aba === 'rbac'}
 			<section class="painel" aria-label="Papéis e permissões">
 				<h2>Papéis da equipe</h2>

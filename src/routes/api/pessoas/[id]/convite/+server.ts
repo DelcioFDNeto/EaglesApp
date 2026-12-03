@@ -9,6 +9,8 @@ import { ehMaster } from '$server/lideranca/regras';
 import { carregarAlvo } from '$server/pessoas/alvo';
 import { audit } from '$server/audit/log';
 import { buscarContatoEmUso, contatoSchema, mensagemContatoEmUso } from '$server/pessoas/contato';
+import { carregarConfigWhatsapp } from '$server/whatsapp/config';
+import { enviarMensagemWhatsapp } from '$server/whatsapp/servico';
 import {
 	formatarTelefone,
 	linkWhatsApp,
@@ -68,6 +70,11 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 	}
 
 	const corpo = await request.json().catch(() => ({}));
+	const enviarWhatsappDireto = Boolean(
+		corpo &&
+		typeof corpo === 'object' &&
+		(corpo as { enviarWhatsappDireto?: unknown }).enviarWhatsappDireto === true
+	);
 	const parsed = contatoSchema.safeParse(corpo ?? {});
 	if (!parsed.success) {
 		const issue = parsed.error.issues[0];
@@ -166,6 +173,26 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 		`Oi, ${primeiroNome}! Você foi convidado(a) para o app dos Eagles. ` +
 		`Toque no link para criar sua senha (vale até ${validade}):\n\n${convite.url}`;
 
+	let whatsappEnviado = false;
+	let whatsappErro: string | null = null;
+	if (enviarWhatsappDireto && telefoneLogin) {
+		const cfgWpp = await carregarConfigWhatsapp(banco, actor.teamId);
+		if (cfgWpp.ativo && cfgWpp.enviarConvitesESenha) {
+			const envio = await enviarMensagemWhatsapp(banco, {
+				teamId: actor.teamId,
+				destino: telefoneLogin,
+				mensagem,
+				tipo: 'convite',
+				actorPersonId: actor.personId,
+				config: cfgWpp
+			});
+			whatsappEnviado = envio.ok;
+			if (!envio.ok) whatsappErro = envio.erro;
+		} else {
+			whatsappErro = 'Envio direto de convites via WhatsApp não está ativo.';
+		}
+	}
+
 	return json(
 		{
 			ok: true,
@@ -175,7 +202,9 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 				? { tipo: 'telefone', valor: formatarTelefone(telefoneLogin) }
 				: { tipo: 'email', valor: email },
 			mensagem,
-			whatsapp: linkWhatsApp(mensagem, telefoneLogin)
+			whatsapp: linkWhatsApp(mensagem, telefoneLogin),
+			whatsappEnviado,
+			whatsappErro
 		},
 		{ status: 201 }
 	);

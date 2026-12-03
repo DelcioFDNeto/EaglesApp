@@ -52,6 +52,7 @@
 				// eslint-disable-next-line no-console
 				.catch((err) => console.warn('[SW] Falha ao registrar:', err));
 		}
+		return sessao.iniciarSincronizacaoNotificacoes();
 	});
 </script>
 

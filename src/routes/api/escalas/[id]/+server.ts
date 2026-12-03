@@ -6,10 +6,12 @@ import {
 	escala,
 	escalaHistorico,
 	event as eventTable,
-	person as personTable
+	person as personTable,
+	responsabilidade as responsabilidadeTable
 } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
+import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
 
 const patchEscalaSchema = z.discriminatedUnion('acao', [
 	z.object({
@@ -62,10 +64,14 @@ export const PATCH = async ({ request, params, locals }) => {
 		.select({
 			escala,
 			groupId: eventTable.groupId,
-			teamId: eventTable.teamId
+			teamId: eventTable.teamId,
+			eventoTitulo: eventTable.title,
+			eventoInicio: eventTable.startsAt,
+			responsabilidadeNome: responsabilidadeTable.nome
 		})
 		.from(escala)
 		.innerJoin(eventTable, eq(eventTable.id, escala.eventId))
+		.innerJoin(responsabilidadeTable, eq(responsabilidadeTable.id, escala.responsabilidadeId))
 		.where(and(eq(escala.id, escalaId), eq(eventTable.teamId, actor.teamId)))
 		.limit(1);
 
@@ -103,6 +109,18 @@ export const PATCH = async ({ request, params, locals }) => {
 			alteradoPorPersonId: actor.personId,
 			observacoes: dados.observacoes || 'Confirmada pela liderança'
 		});
+
+		if (atual.status === 'proposta' && atual.personId !== actor.personId) {
+			await notificarPessoa(banco, {
+				teamId: actor.teamId,
+				personId: atual.personId,
+				kind: 'escala',
+				title: `Escala confirmada: ${registro.responsabilidadeNome}`,
+				body: `Você foi confirmado(a) para "${registro.responsabilidadeNome}" em ${registro.eventoTitulo} (${formatarDataHoraCurta(registro.eventoInicio)}).`,
+				href: `/eventos/${atual.eventId}`,
+				dedupeKey: `escala:confirmada:${atual.id}`
+			});
+		}
 
 		return json({ ok: true, escala: atualizada });
 	}
@@ -200,6 +218,30 @@ export const PATCH = async ({ request, params, locals }) => {
 			alteradoPorPersonId: actor.personId,
 			observacoes: `Substituiu atribuição anterior${dados.motivo ? `: ${dados.motivo}` : ''}`
 		});
+
+		const dataHora = formatarDataHoraCurta(registro.eventoInicio);
+		if (dados.novoPersonId !== actor.personId) {
+			await notificarPessoa(banco, {
+				teamId: actor.teamId,
+				personId: dados.novoPersonId,
+				kind: 'escala',
+				title: `Nova escala (substituição): ${registro.responsabilidadeNome}`,
+				body: `Você assumiu "${registro.responsabilidadeNome}" em ${registro.eventoTitulo} (${dataHora}).`,
+				href: `/eventos/${atual.eventId}`,
+				dedupeKey: `escala:troca:novo:${novaEscala.id}`
+			});
+		}
+		if (atual.personId !== actor.personId) {
+			await notificarPessoa(banco, {
+				teamId: actor.teamId,
+				personId: atual.personId,
+				kind: 'escala',
+				title: `Troca de escala: ${registro.responsabilidadeNome}`,
+				body: `Sua atribuição em ${registro.eventoTitulo} (${dataHora}) foi substituída.`,
+				href: `/eventos/${atual.eventId}`,
+				dedupeKey: `escala:troca:anterior:${atual.id}`
+			});
+		}
 	}
 
 	return json({

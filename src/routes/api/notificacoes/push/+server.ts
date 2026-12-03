@@ -5,6 +5,11 @@ import { db } from '$server/db';
 import { pushSubscription } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere, type Actor } from '$server/policy/policy';
+import {
+	carregarConfigVapid,
+	enviarWebPushParaPessoa,
+	obterChavePublicaVapid
+} from '$server/notificacoes/push';
 
 const endpointSchema = z
 	.string()
@@ -58,7 +63,7 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Sem permissão para consultar assinaturas push.' }, { status: 403 });
 	}
 
-	const [assinaturas, notificacoesAtivasNoSistema] = await Promise.all([
+	const [assinaturas, notificacoesAtivasNoSistema, vapidPublicKey] = await Promise.all([
 		banco
 			.select({
 				id: pushSubscription.id,
@@ -70,10 +75,9 @@ export const GET = async ({ request, locals }) => {
 			.from(pushSubscription)
 			.where(eq(pushSubscription.personId, actor.personId))
 			.orderBy(desc(pushSubscription.updatedAt)),
-		flagAtiva(banco, actor.teamId, 'notificacoes_ativas')
+		flagAtiva(banco, actor.teamId, 'notificacoes_ativas'),
+		obterChavePublicaVapid(banco, actor.teamId)
 	]);
-
-	const vapidPublicKey = process.env.VAPID_PUBLIC_KEY?.trim() || null;
 
 	return json({
 		ativo: assinaturas.length > 0,
@@ -207,5 +211,64 @@ export const DELETE = async ({ request, url, locals }) => {
 		ok: true,
 		removidas: removidas.length,
 		mensagem: 'Assinatura de alertas removida.'
+	});
+};
+
+/**
+ * Envia uma notificação Web Push de teste para os aparelhos conectados da própria pessoa.
+ */
+export const PUT = async ({ request, locals }) => {
+	const banco = db();
+	const auth = await autenticarAtor(request, banco, locals?.actor);
+	if (!auth) {
+		return json({ erro: 'Não autenticado' }, { status: 401 });
+	}
+
+	const { actor } = auth;
+	if (!podeGerenciarProprioPush(actor)) {
+		return json({ erro: 'Sem permissão para testar alertas push.' }, { status: 403 });
+	}
+
+	const cfg = await carregarConfigVapid(banco, actor.teamId);
+	if (!cfg) {
+		return json(
+			{
+				erro: 'As chaves VAPID ainda não foram configuradas no servidor. Peça ao administrador do sistema em Integrações.'
+			},
+			{ status: 409 }
+		);
+	}
+
+	const resultado = await enviarWebPushParaPessoa(banco, {
+		teamId: actor.teamId,
+		personId: actor.personId,
+		config: cfg,
+		payload: {
+			title: 'Teste de alerta · Eagles',
+			body: 'Se você está vendo isto, os alertas push neste aparelho estão funcionando!',
+			href: '/notificacoes',
+			tag: `eagles-teste-${Date.now()}`,
+			kind: 'sistema'
+		}
+	});
+
+	if (resultado.enviados === 0) {
+		return json(
+			{
+				ok: false,
+				resultado,
+				erro:
+					resultado.removidas > 0
+						? 'A assinatura antiga deste aparelho expirou e foi removida. Ative os alertas novamente.'
+						: 'Nenhum aparelho ativo recebeu o teste. Verifique se os alertas estão ativados neste navegador.'
+			},
+			{ status: 400 }
+		);
+	}
+
+	return json({
+		ok: true,
+		resultado,
+		mensagem: `Alerta de teste enviado para ${resultado.enviados} ${resultado.enviados === 1 ? 'aparelho' : 'aparelhos'}.`
 	});
 };

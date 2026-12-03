@@ -26,6 +26,8 @@
 		whatsapp: string;
 		expiraEm: string;
 		login: { tipo: 'telefone' | 'email'; valor: string };
+		whatsappEnviado?: boolean;
+		whatsappErro?: string | null;
 	};
 
 	const ROTULO_ACESSO: Record<Acesso, string> = {
@@ -86,6 +88,7 @@
 	let erroConvite = $state<string | undefined>();
 	let convitePronto = $state<ConvitePronto | null>(null);
 	let copiado = $state(false);
+	let whatsappConvitesAtivo = $state(false);
 
 	// Cadastro
 	let nome = $state('');
@@ -165,6 +168,14 @@
 			if (!estagiosParaCadastro.includes(estagio)) estagio = 'visitante';
 			if (!grupoId && grupos.length === 1) grupoId = grupos[0]!.id;
 			if (podeCadastrar) carregarLink();
+			api
+				.get('/api/comunicacao/whatsapp/status')
+				.then(async (rw) => {
+					if (!rw.ok) return;
+					const dw = await rw.json().catch(() => ({}));
+					whatsappConvitesAtivo = Boolean(dw.whatsapp?.enviarConvitesESenha);
+				})
+				.catch(() => {});
 		} catch {
 			erro = SEM_CONEXAO;
 		} finally {
@@ -177,7 +188,11 @@
 		erroConvite = undefined;
 		copiado = false;
 		try {
-			const res = await api.post(`/api/pessoas/${pessoa.id}/convite`, contato ?? {});
+			const payload = {
+				...(contato ?? {}),
+				...(whatsappConvitesAtivo ? { enviarWhatsappDireto: true } : {})
+			};
+			const res = await api.post(`/api/pessoas/${pessoa.id}/convite`, payload);
 			const data = await res.json().catch(() => ({}));
 
 			if (res.ok) {
@@ -187,7 +202,11 @@
 				pessoas = pessoas.map((p) =>
 					p.id === pessoa.id ? { ...p, acesso: 'convidado', temContato: true } : p
 				);
-				toasts.sucesso(`Convite gerado para ${pessoa.nome.split(' ')[0]}.`);
+				toasts.sucesso(
+					data.whatsappEnviado
+						? `Convite enviado direto no WhatsApp para ${pessoa.nome.split(' ')[0]}.`
+						: `Convite gerado para ${pessoa.nome.split(' ')[0]}.`
+				);
 				await tick();
 				document.getElementById('convite-pronto')?.focus();
 				return;
@@ -347,6 +366,14 @@
 				aria-labelledby="titulo-convite"
 			>
 				<h2 id="titulo-convite">Convite pronto para {convitePronto.nome.split(' ')[0]}</h2>
+				{#if convitePronto.whatsappEnviado}
+					<Aviso tom="sucesso">Convite enviado diretamente pelo WhatsApp conectado.</Aviso>
+				{:else if convitePronto.whatsappErro}
+					<Aviso tom="aviso">
+						Envio automático indisponível ({convitePronto.whatsappErro}). Use o botão abaixo para
+						enviar pelo WhatsApp.
+					</Aviso>
+				{/if}
 				<p>
 					Vale até {dataCurta(convitePronto.expiraEm)} e funciona uma vez só. Depois de criar a senha,
 					{convitePronto.nome.split(' ')[0]} entra com o

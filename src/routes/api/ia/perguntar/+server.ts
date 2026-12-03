@@ -13,7 +13,9 @@ import {
 	coletarContexto,
 	responderDeterministico
 } from '$server/ia/perguntas';
-import { configProvedor, perguntarAoLlm } from '$server/ia/provedor';
+import { perguntarAoLlm } from '$server/ia/provedor';
+import { carregarConfigIa } from '$server/ia/config';
+import type { ProvedorIa } from '$shared/integracoes';
 
 /**
  * Pergunta em linguagem natural ao assistente (ESCOPO §20, Onda 4).
@@ -81,7 +83,7 @@ export const POST = async ({ request, locals }) => {
 		);
 	}
 
-	const config = configProvedor();
+	const config = await carregarConfigIa(banco, actor.teamId);
 	const classificados = classificarPergunta(pergunta);
 
 	// Sem tópico reconhecido: o determinístico explica o que sabe; o LLM recebe
@@ -106,7 +108,8 @@ export const POST = async ({ request, locals }) => {
 	const contexto = await coletarContexto(banco, actor, topicos, pseudonimos);
 	const semPermissao = topicos.filter((t) => contexto.topicos[t] === 'sem_permissao');
 
-	let provedor: 'anthropic' | 'deterministico' = 'deterministico';
+	let provedor: ProvedorIa = 'deterministico';
+	let modeloUsado: string | null = null;
 	let aviso: string | null = null;
 	let tokens = 0;
 	let texto: string;
@@ -114,7 +117,8 @@ export const POST = async ({ request, locals }) => {
 	if (config.ativo) {
 		const r = await perguntarAoLlm(pergunta, contexto, { config });
 		if (r.ok) {
-			provedor = 'anthropic';
+			provedor = config.IA_PROVEDOR;
+			modeloUsado = r.modelo;
 			texto = r.texto;
 			tokens = r.tokens;
 		} else {
@@ -141,6 +145,7 @@ export const POST = async ({ request, locals }) => {
 		topicos,
 		semPermissao,
 		provedor,
+		modelo: modeloUsado,
 		aviso
 	});
 };

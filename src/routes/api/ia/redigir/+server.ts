@@ -5,6 +5,8 @@ import { aiInteractionLog, aiSuggestion } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { redigirAviso, resumirAtaComTarefas } from '$server/ia/motor';
+import { carregarConfigIa } from '$server/ia/config';
+import { redigirAvisoComLlm, resumirAtaComLlm } from '$server/ia/provedor';
 
 const redigirSchema = z.discriminatedUnion('modo', [
 	z.object({
@@ -66,9 +68,26 @@ export const POST = async ({ request, locals }) => {
 
 	const dados = resultado.data;
 	const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+	const configIa = await carregarConfigIa(banco, actor.teamId);
 
 	if (dados.modo === 'aviso') {
-		const saida = redigirAviso(dados);
+		let saida = redigirAviso(dados);
+		let provedorUsado: string = 'deterministico';
+		let tokens = Math.ceil((dados.tema.length + dados.detalhes.length) / 4);
+		let avisoFallback: string | null = null;
+
+		if (configIa.ativo) {
+			const llm = await redigirAvisoComLlm(dados, { config: configIa });
+			if (llm.ok) {
+				saida = llm.resultado;
+				provedorUsado = configIa.IA_PROVEDOR;
+				tokens = llm.tokens || tokens;
+			} else {
+				avisoFallback =
+					'O provedor de IA externo não respondeu agora; o rascunho foi gerado pelo motor local.';
+			}
+		}
+
 		const [sugestao] = await banco
 			.insert(aiSuggestion)
 			.values({
@@ -87,15 +106,34 @@ export const POST = async ({ request, locals }) => {
 			actorPersonId: actor.personId,
 			kind: 'redacao_aviso',
 			permissionUsed: 'ai.use_basic',
-			provider: 'deterministico',
+			provider: provedorUsado,
 			promptSummary: `Redação de aviso: ${dados.tema.slice(0, 100)}`,
-			tokensEstimated: Math.ceil((dados.tema.length + dados.detalhes.length) / 4)
+			tokensEstimated: tokens
 		});
 
-		return json({ ok: true, sugestao, resultado: saida }, { status: 201 });
+		return json(
+			{ ok: true, sugestao, resultado: saida, provedor: provedorUsado, aviso: avisoFallback },
+			{ status: 201 }
+		);
 	}
 
-	const saida = resumirAtaComTarefas(dados.textoAta);
+	let saida = resumirAtaComTarefas(dados.textoAta);
+	let provedorUsado: string = 'deterministico';
+	let tokens = Math.ceil(dados.textoAta.length / 4);
+	let avisoFallback: string | null = null;
+
+	if (configIa.ativo) {
+		const llm = await resumirAtaComLlm(dados.textoAta, { config: configIa });
+		if (llm.ok) {
+			saida = llm.resultado;
+			provedorUsado = configIa.IA_PROVEDOR;
+			tokens = llm.tokens || tokens;
+		} else {
+			avisoFallback =
+				'O provedor de IA externo não respondeu agora; a ata foi organizada pelo motor local.';
+		}
+	}
+
 	const [sugestao] = await banco
 		.insert(aiSuggestion)
 		.values({
@@ -114,10 +152,13 @@ export const POST = async ({ request, locals }) => {
 		actorPersonId: actor.personId,
 		kind: 'resumo_ata',
 		permissionUsed: 'ai.use_basic',
-		provider: 'deterministico',
+		provider: provedorUsado,
 		promptSummary: `Resumo de ata (${dados.textoAta.length} chars)`,
-		tokensEstimated: Math.ceil(dados.textoAta.length / 4)
+		tokensEstimated: tokens
 	});
 
-	return json({ ok: true, sugestao, resultado: saida }, { status: 201 });
+	return json(
+		{ ok: true, sugestao, resultado: saida, provedor: provedorUsado, aviso: avisoFallback },
+		{ status: 201 }
+	);
 };

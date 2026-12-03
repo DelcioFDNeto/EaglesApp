@@ -1,0 +1,326 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+	criptografarSegredo,
+	descriptografarSegredo,
+	mascararSegredo,
+	validarUrlIntegracao
+} from '../../src/lib/server/segredos';
+import {
+	gerarRespostaLlm,
+	redigirAvisoComLlm,
+	resumirAtaComLlm,
+	testarConexaoIa,
+	type ConfigProvedor
+} from '../../src/lib/server/ia/provedor';
+import {
+	listarGruposWhatsapp,
+	mascararDestinoWhatsapp,
+	normalizarDestinoWhatsapp,
+	obterQrCodeWhatsapp,
+	verificarConexaoWhatsapp
+} from '../../src/lib/server/whatsapp/servico';
+import type { ConfigWhatsapp } from '../../src/lib/server/whatsapp/config';
+
+describe('segredos (AES-256-GCM e validação de URL)', () => {
+	it('cifra e decifra segredos com IV aleatório por chamada e rejeita adulteração', () => {
+		const original = 'sk-teste-super-secreto-9876';
+		const c1 = criptografarSegredo(original);
+		const c2 = criptografarSegredo(original);
+
+		expect(c1.startsWith('enc:v1:')).toBe(true);
+		expect(c1).not.toBe(c2);
+		expect(c1).not.toContain(original);
+		expect(descriptografarSegredo(c1)).toBe(original);
+		expect(descriptografarSegredo(c2)).toBe(original);
+
+		// Adultera o ciphertext: autenticação GCM deve falhar.
+		const adulterado = `${c1.slice(0, -4)}AAAA`;
+		expect(descriptografarSegredo(adulterado)).toBeNull();
+		expect(descriptografarSegredo('texto-sem-prefixo')).toBeNull();
+	});
+
+	it('mascara chaves mantendo apenas os últimos 4 caracteres', () => {
+		expect(mascararSegredo('AIzaSyABC123456789')).toBe('••••6789');
+		expect(mascararSegredo('curto')).toBe('••••••');
+		expect(mascararSegredo('')).toBeNull();
+	});
+
+	it('bloqueia SSRF de metadados/esquemas perigosos e permite serviços internos legítimos', () => {
+		expect(validarUrlIntegracao('https://api.openai.com/v1').ok).toBe(true);
+		expect(validarUrlIntegracao('http://ollama:11434').ok).toBe(true);
+		expect(validarUrlIntegracao('http://evolution:8080/').ok).toBe(true);
+
+		expect(validarUrlIntegracao('http://169.254.169.254/latest/meta-data').ok).toBe(false);
+		expect(validarUrlIntegracao('http://metadata.google.internal').ok).toBe(false);
+		expect(validarUrlIntegracao('http://0.0.0.0:3000').ok).toBe(false);
+		expect(validarUrlIntegracao('file:///etc/passwd').ok).toBe(false);
+		expect(validarUrlIntegracao('https://user:pass@api.exemplo.com').ok).toBe(false);
+		expect(validarUrlIntegracao('http://api.exemplo.com', { exigirHttps: true }).ok).toBe(false);
+	});
+});
+
+describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama)', () => {
+	it('chama Google Gemini enviando a chave no header x-goog-api-key (nunca na URL)', async () => {
+		const fetchMock = vi.fn(
+			async () =>
+				new Response(
+					JSON.stringify({
+						candidates: [{ content: { parts: [{ text: 'Olá do Gemini!' }] } }],
+						usageMetadata: { totalTokenCount: 25 }
+					}),
+					{ status: 200, headers: { 'Content-Type': 'application/json' } }
+				)
+		);
+
+		const cfg: ConfigProvedor = {
+			IA_PROVEDOR: 'gemini',
+			IA_MODELO: 'gemini-2.5-flash',
+			IA_ESFORCO: 'medium',
+			IA_TIMEOUT_MS: 10_000,
+			apiKey: 'AIzaSyTESTKEY9999',
+			ativo: true
+		};
+
+		const res = await gerarRespostaLlm({
+			system: 'Sistema',
+			user: 'Oi',
+			config: cfg,
+			fetchImpl: fetchMock as unknown as typeof fetch
+		});
+
+		expect(res.ok).toBe(true);
+		if (res.ok) {
+			expect(res.texto).toBe('Olá do Gemini!');
+			expect(res.tokens).toBe(25);
+		}
+
+		const [urlChamada, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+		expect(urlChamada).toContain('/v1beta/models/gemini-2.5-flash:generateContent');
+		expect(urlChamada).not.toContain('AIzaSyTESTKEY9999');
+		expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('AIzaSyTESTKEY9999');
+	});
+
+	it('chama Ollama normalizando /v1/chat/completions sem exigir API key', async () => {
+		const fetchMock = vi.fn(
+			async () =>
+				new Response(
+					JSON.stringify({
+						model: 'llama3.2',
+						choices: [{ message: { content: 'Resposta local do Ollama' } }],
+						usage: { total_tokens: 18 }
+					}),
+					{ status: 200, headers: { 'Content-Type': 'application/json' } }
+				)
+		);
+
+		const cfg: ConfigProvedor = {
+			IA_PROVEDOR: 'ollama',
+			IA_MODELO: 'llama3.2',
+			IA_ESFORCO: 'medium',
+			IA_TIMEOUT_MS: 10_000,
+			baseUrl: 'http://ollama:11434',
+			apiKey: null,
+			ativo: true
+		};
+
+		const res = await testarConexaoIa(cfg, fetchMock as unknown as typeof fetch);
+		expect(res.ok).toBe(true);
+		expect(res.resposta).toContain('Resposta local do Ollama');
+
+		const [urlChamada, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+		expect(urlChamada).toBe('http://ollama:11434/v1/chat/completions');
+		expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+	});
+
+	it('chama OpenRouter com headers HTTP-Referer e X-Title e extrai JSON de aviso e ata', async () => {
+		const fetchAviso = vi.fn(
+			async () =>
+				new Response(
+					JSON.stringify({
+						model: 'google/gemini-2.5-flash',
+						choices: [
+							{
+								message: {
+									content:
+										'```json\n{"tituloSugerido":"Retiro Eagles","textoApp":"Nosso retiro será sábado.","textoWhatsapp":"*Retiro Eagles*\\nNosso retiro será sábado."}\n```'
+								}
+							}
+						],
+						usage: { total_tokens: 40 }
+					}),
+					{ status: 200 }
+				)
+		);
+
+		const cfg: ConfigProvedor = {
+			IA_PROVEDOR: 'openrouter',
+			IA_MODELO: 'google/gemini-2.5-flash',
+			IA_ESFORCO: 'medium',
+			IA_TIMEOUT_MS: 10_000,
+			baseUrl: 'https://openrouter.ai/api/v1',
+			apiKey: 'sk-or-v1-test',
+			ativo: true
+		};
+
+		const aviso = await redigirAvisoComLlm(
+			{ tema: 'Retiro', detalhes: 'Sábado 8h no sítio', tom: 'acolhedor' },
+			{ config: cfg, fetchImpl: fetchAviso as unknown as typeof fetch }
+		);
+		expect(aviso.ok).toBe(true);
+		if (aviso.ok) {
+			expect(aviso.resultado.tituloSugerido).toBe('Retiro Eagles');
+			expect(aviso.resultado.textoWhatsapp).toContain('*Retiro Eagles*');
+		}
+		const [, init] = fetchAviso.mock.calls[0] as unknown as [string, RequestInit];
+		expect((init.headers as Record<string, string>)['X-Title']).toBe('Eagles App');
+
+		const fetchAta = vi.fn(
+			async () =>
+				new Response(
+					JSON.stringify({
+						choices: [
+							{
+								message: {
+									content: JSON.stringify({
+										resumo: 'Reunião definiu a data do retiro.',
+										decisoes: ['Retiro confirmado para sábado'],
+										tarefas: [{ descricao: 'Reservar transporte', responsavelSugerido: 'Lucas' }]
+									})
+								}
+							}
+						]
+					}),
+					{ status: 200 }
+				)
+		);
+
+		const ata = await resumirAtaComLlm('Decidimos fazer o retiro sábado. Lucas reserva ônibus.', {
+			config: cfg,
+			fetchImpl: fetchAta as unknown as typeof fetch
+		});
+		expect(ata.ok).toBe(true);
+		if (ata.ok) {
+			expect(ata.resultado.decisoes).toEqual(['Retiro confirmado para sábado']);
+			expect(ata.resultado.tarefas[0]?.responsavelSugerido).toBe('Lucas');
+		}
+	});
+
+	it('chama Anthropic e Groq e devolve ok=false sem lançar em HTTP 500', async () => {
+		const fetchOkAnthropic = vi.fn(
+			async () =>
+				new Response(
+					JSON.stringify({
+						model: 'claude-sonnet-4-5',
+						content: [{ type: 'text', text: 'OK Claude' }],
+						usage: { input_tokens: 5, output_tokens: 3 }
+					}),
+					{ status: 200 }
+				)
+		);
+
+		const resAnthropic = await gerarRespostaLlm({
+			system: 'sys',
+			user: 'hi',
+			config: {
+				IA_PROVEDOR: 'anthropic',
+				IA_MODELO: 'claude-sonnet-4-5',
+				IA_ESFORCO: 'medium',
+				IA_TIMEOUT_MS: 10_000,
+				apiKey: 'sk-ant-test',
+				ativo: true
+			},
+			fetchImpl: fetchOkAnthropic as unknown as typeof fetch
+		});
+		expect(resAnthropic.ok).toBe(true);
+
+		const fetchErroGroq = vi.fn(async () => new Response('erro', { status: 500 }));
+		const resGroq = await gerarRespostaLlm({
+			system: 'sys',
+			user: 'hi',
+			config: {
+				IA_PROVEDOR: 'groq',
+				IA_MODELO: 'llama-3.3-70b-versatile',
+				IA_ESFORCO: 'medium',
+				IA_TIMEOUT_MS: 10_000,
+				apiKey: 'gsk_test',
+				ativo: true
+			},
+			fetchImpl: fetchErroGroq as unknown as typeof fetch
+		});
+		expect(resGroq.ok).toBe(false);
+	});
+});
+
+describe('WhatsApp direto (normalização, mascaramento e diagnóstico)', () => {
+	it('normaliza números brasileiros e preserva JIDs de grupo', () => {
+		expect(normalizarDestinoWhatsapp('(91) 98492-8535')).toEqual({
+			ok: true,
+			valor: '5591984928535',
+			ehGrupo: false
+		});
+		expect(normalizarDestinoWhatsapp('+55 11 99999-0001')).toEqual({
+			ok: true,
+			valor: '5511999990001',
+			ehGrupo: false
+		});
+		expect(normalizarDestinoWhatsapp('120363012345678901@g.us')).toEqual({
+			ok: true,
+			valor: '120363012345678901@g.us',
+			ehGrupo: true
+		});
+		expect(normalizarDestinoWhatsapp('12345').ok).toBe(false);
+		expect(mascararDestinoWhatsapp('5591984928535')).toBe('••• 8535');
+	});
+
+	it('verifica status, gera QR Code e lista grupos na Evolution API', async () => {
+		const cfg: ConfigWhatsapp = {
+			provedor: 'evolution',
+			baseUrl: 'http://evolution:8080',
+			instancia: 'eagles',
+			phoneNumberId: null,
+			apiKey: 'evo-key-123',
+			grupoGeralJid: null,
+			gruposPorSubgrupo: {},
+			enviarLembretes: true,
+			enviarAvisos: true,
+			enviarConvitesESenha: true,
+			enviarModelos: true,
+			ativo: true
+		};
+
+		const status = await verificarConexaoWhatsapp(
+			cfg,
+			(async () =>
+				new Response(JSON.stringify({ instance: { state: 'open' } }), {
+					status: 200
+				})) as unknown as typeof fetch
+		);
+		expect(status.ok).toBe(true);
+		expect(status.conectado).toBe(true);
+
+		const qr = await obterQrCodeWhatsapp(
+			cfg,
+			(async () =>
+				new Response(JSON.stringify({ base64: 'AAAABBBB', pairingCode: '1234-5678' }), {
+					status: 200
+				})) as unknown as typeof fetch
+		);
+		expect(qr.ok).toBe(true);
+		expect(qr.qrBase64).toBe('data:image/png;base64,AAAABBBB');
+		expect(qr.pairingCode).toBe('1234-5678');
+
+		const grupos = await listarGruposWhatsapp(
+			cfg,
+			(async () =>
+				new Response(
+					JSON.stringify([
+						{ id: '12036301@g.us', subject: 'Eagles Geral', size: 42 },
+						{ id: '12036302@g.us', subject: 'PG Alfa', size: 12 }
+					]),
+					{ status: 200 }
+				)) as unknown as typeof fetch
+		);
+		expect(grupos.ok).toBe(true);
+		expect(grupos.grupos.map((g) => g.nome)).toEqual(['Eagles Geral', 'PG Alfa']);
+	});
+});

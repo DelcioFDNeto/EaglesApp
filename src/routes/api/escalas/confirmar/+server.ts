@@ -2,9 +2,16 @@ import { json } from '@sveltejs/kit';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
-import { auditLog, escala, escalaHistorico, event as eventTable } from '$server/db/schema';
+import {
+	auditLog,
+	escala,
+	escalaHistorico,
+	event as eventTable,
+	responsabilidade as responsabilidadeTable
+} from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
+import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
 
 const confirmarPropostaSchema = z.object({
 	propostaId: z.string().uuid(),
@@ -46,10 +53,14 @@ export const POST = async ({ request, locals }) => {
 	const itensProposta = await banco
 		.select({
 			escala,
-			groupId: eventTable.groupId
+			groupId: eventTable.groupId,
+			eventoTitulo: eventTable.title,
+			eventoInicio: eventTable.startsAt,
+			responsabilidadeNome: responsabilidadeTable.nome
 		})
 		.from(escala)
 		.innerJoin(eventTable, eq(eventTable.id, escala.eventId))
+		.innerJoin(responsabilidadeTable, eq(responsabilidadeTable.id, escala.responsabilidadeId))
 		.where(
 			and(
 				eq(escala.propostaId, propostaId),
@@ -104,6 +115,17 @@ export const POST = async ({ request, locals }) => {
 				alteradoPorPersonId: actor.personId,
 				observacoes: 'Proposta revisada e confirmada'
 			});
+			if (item.escala.personId !== actor.personId) {
+				await notificarPessoa(banco, {
+					teamId: actor.teamId,
+					personId: item.escala.personId,
+					kind: 'escala',
+					title: `Nova responsabilidade: ${item.responsabilidadeNome}`,
+					body: `Você foi escalado(a) para "${item.responsabilidadeNome}" em ${item.eventoTitulo} (${formatarDataHoraCurta(item.eventoInicio)}).`,
+					href: `/eventos/${item.escala.eventId}`,
+					dedupeKey: `escala:confirmada:${item.escala.id}`
+				});
+			}
 		}
 	}
 

@@ -15,6 +15,7 @@ import {
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { notificarAnuncioPublicado } from '$server/notificacoes/motor';
+import { enviarAnuncioNoWhatsapp } from '$server/whatsapp/servico';
 import { anuncioVisivel } from '$server/comunicacao/publico';
 import { PAPEL_MASTER } from '$server/policy/roles';
 import { listarEstagios } from '$server/pessoas/jornada';
@@ -29,7 +30,8 @@ const criarAnuncioSchema = z.object({
 	// Papel RBAC alvo quando audienceScope = 'role' (Onda 3).
 	targetRoleKey: z.string().trim().min(1).max(60).optional().nullable(),
 	eventId: z.string().uuid().optional().nullable(),
-	publicarAgora: z.boolean().default(false)
+	publicarAgora: z.boolean().default(false),
+	enviarWhatsapp: z.boolean().optional().default(false)
 });
 
 /**
@@ -257,6 +259,8 @@ export const POST = async ({ request, locals }) => {
 		return json({ erro: 'Não foi possível criar o aviso.' }, { status: 500 });
 	}
 
+	let whatsappResultado: Awaited<ReturnType<typeof enviarAnuncioNoWhatsapp>> | null = null;
+
 	if (dados.publicarAgora) {
 		await banco.insert(auditLog).values({
 			teamId: actor.teamId,
@@ -268,11 +272,25 @@ export const POST = async ({ request, locals }) => {
 		});
 
 		try {
-			await notificarAnuncioPublicado(banco, criado);
+			await notificarAnuncioPublicado(banco, criado, agora, {
+				skipWhatsapp: Boolean(dados.enviarWhatsapp)
+			});
 		} catch {
 			// Melhor esforço: falha de notificação nunca cancela o anúncio publicado.
 		}
+
+		if (dados.enviarWhatsapp) {
+			try {
+				whatsappResultado = await enviarAnuncioNoWhatsapp(banco, {
+					teamId: actor.teamId,
+					anuncio: criado,
+					actorPersonId: actor.personId
+				});
+			} catch {
+				// Melhor esforço: falha no WhatsApp nunca cancela o anúncio publicado.
+			}
+		}
 	}
 
-	return json({ ok: true, anuncio: criado }, { status: 201 });
+	return json({ ok: true, anuncio: criado, whatsappResultado }, { status: 201 });
 };

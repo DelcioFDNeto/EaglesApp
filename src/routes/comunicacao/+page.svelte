@@ -36,7 +36,33 @@
 	let estagiosAlvo = $state<Array<{ key: string; nome: string }>>([]);
 	let novoEventoId = $state('');
 	let publicarAgora = $state(true);
+	let enviarNoWhatsappAoPublicar = $state(true);
 	let salvandoAnuncio = $state(false);
+	let enviandoAnuncioWppId = $state<string | null>(null);
+
+	// WhatsApp direto (status público retornado pelo servidor)
+	let wppStatus = $state<{
+		ativo: boolean;
+		suportaGrupos: boolean;
+		enviarLembretes: boolean;
+		enviarAvisos: boolean;
+		enviarModelos: boolean;
+		temGrupoGeral: boolean;
+		gruposMapeados: string[];
+	}>({
+		ativo: false,
+		suportaGrupos: false,
+		enviarLembretes: false,
+		enviarAvisos: false,
+		enviarModelos: false,
+		temGrupoGeral: false,
+		gruposMapeados: []
+	});
+	let pessoas = $state<Array<{ id: string; nome: string }>>([]);
+	let destinoModeloTipo = $state<'grupo_geral' | 'subgrupo' | 'pessoa'>('grupo_geral');
+	let destinoModeloSubgrupoId = $state('');
+	let destinoModeloPessoaId = $state('');
+	let enviandoModeloWpp = $state(false);
 
 	// Modelos & WhatsApp
 	let modelos = $state<any[]>([]);
@@ -57,10 +83,14 @@
 
 	// Preferências (F6)
 	let notificacoesAtivasNoSistema = $state(false);
+	let pushDisponivel = $state(false);
+	let whatsappDisponivel = $state(false);
 	let prefAnuncios = $state(true);
 	let prefEventos = $state(true);
 	let prefRsvp = $state(true);
 	let prefResponsabilidades = $state(true);
+	let prefPush = $state(true);
+	let prefWhatsapp = $state(true);
 	let silencioInicio = $state(22);
 	let silencioFim = $state(7);
 	let salvandoPref = $state(false);
@@ -94,12 +124,13 @@
 		carregando = true;
 		erro = undefined;
 		try {
-			const [resAnuncios, resModelos, resPref, resEventos, resGrupos] = await Promise.all([
+			const [resAnuncios, resModelos, resPref, resEventos, resGrupos, resWpp] = await Promise.all([
 				api.get('/api/comunicacao/anuncios'),
 				api.get('/api/comunicacao/modelos'),
 				api.get('/api/comunicacao/preferencias'),
 				api.get('/api/eventos'),
-				api.get('/api/grupos')
+				api.get('/api/grupos'),
+				api.get('/api/comunicacao/whatsapp/status').catch(() => null)
 			]);
 
 			if (resAnuncios.ok) {
@@ -130,11 +161,15 @@
 			if (resPref.ok) {
 				const d = await resPref.json();
 				notificacoesAtivasNoSistema = Boolean(d.notificacoesAtivasNoSistema);
+				pushDisponivel = Boolean(d.pushDisponivel);
+				whatsappDisponivel = Boolean(d.whatsappDisponivel);
 				if (d.preferencias) {
 					prefAnuncios = d.preferencias.announcementsEnabled;
 					prefEventos = d.preferencias.eventRemindersEnabled;
 					prefRsvp = d.preferencias.rsvpRemindersEnabled;
 					prefResponsabilidades = d.preferencias.responsibilityRemindersEnabled;
+					prefPush = d.preferencias.pushEnabled !== false;
+					prefWhatsapp = d.preferencias.whatsappEnabled !== false;
 					silencioInicio = d.preferencias.quietStartHour;
 					silencioFim = d.preferencias.quietEndHour;
 				}
@@ -153,6 +188,30 @@
 				grupos = d.grupos ?? [];
 				if (!novoGrupoId && grupos.length > 0) {
 					novoGrupoId = grupos[0].id;
+				}
+			}
+
+			if (resWpp && resWpp.ok) {
+				const d = await resWpp.json();
+				if (d.whatsapp) {
+					wppStatus = { ...wppStatus, ...d.whatsapp };
+					if (!wppStatus.temGrupoGeral && wppStatus.gruposMapeados.length > 0) {
+						destinoModeloTipo = 'subgrupo';
+						destinoModeloSubgrupoId = wppStatus.gruposMapeados[0]!;
+					} else if (!wppStatus.temGrupoGeral && wppStatus.gruposMapeados.length === 0) {
+						destinoModeloTipo = 'pessoa';
+					}
+				}
+			}
+
+			if (podePublicar && wppStatus.enviarModelos && pessoas.length === 0) {
+				const resPessoas = await api.get('/api/pessoas').catch(() => null);
+				if (resPessoas?.ok) {
+					const dp = await resPessoas.json();
+					pessoas = (dp.pessoas ?? []).map((p: any) => ({ id: p.id, nome: p.nome }));
+					if (!destinoModeloPessoaId && pessoas.length > 0) {
+						destinoModeloPessoaId = pessoas[0]!.id;
+					}
 				}
 			}
 		} catch (e: any) {
@@ -179,11 +238,21 @@
 				targetStatus: novoEscopo === 'status' ? novoStatusAlvo : null,
 				targetRoleKey: novoEscopo === 'role' ? novoPapelAlvo : null,
 				eventId: novoEventoId || null,
-				publicarAgora: podePublicar && publicarAgora
+				publicarAgora: podePublicar && publicarAgora,
+				enviarWhatsapp:
+					podePublicar && publicarAgora && wppStatus.enviarAvisos && enviarNoWhatsappAoPublicar
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				const okMsg = podePublicar && publicarAgora ? 'Aviso publicado.' : 'Rascunho salvo.';
+				let okMsg = podePublicar && publicarAgora ? 'Aviso publicado.' : 'Rascunho salvo.';
+				if (d.whatsappResultado?.ok && d.whatsappResultado.enviados > 0) {
+					okMsg =
+						d.whatsappResultado.modo === 'grupo'
+							? 'Aviso publicado e enviado no grupo do WhatsApp.'
+							: `Aviso publicado e enviado no WhatsApp (${d.whatsappResultado.enviados}).`;
+				} else if (d.whatsappResultado && !d.whatsappResultado.ok && d.whatsappResultado.erro) {
+					okMsg = `Aviso publicado no app (WhatsApp: ${d.whatsappResultado.erro})`;
+				}
 				mensagem = okMsg;
 				toasts.sucesso(okMsg);
 				novoTitulo = '';
@@ -314,6 +383,58 @@
 		}
 	}
 
+	async function enviarAnuncioDiretoWhatsapp(anuncioId: string) {
+		enviandoAnuncioWppId = anuncioId;
+		erro = undefined;
+		mensagem = undefined;
+		try {
+			const res = await api.post('/api/comunicacao/whatsapp/enviar', {
+				modo: 'anuncio',
+				anuncioId
+			});
+			const d = await res.json().catch(() => ({}));
+			if (res.ok) {
+				const okMsg = d.mensagem ?? 'Aviso enviado pelo WhatsApp.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
+			} else {
+				erro = d.erro ?? 'Não foi possível enviar no WhatsApp. Use o botão Abrir wa.me.';
+			}
+		} catch {
+			erro = 'Erro de rede ao enviar no WhatsApp.';
+		} finally {
+			enviandoAnuncioWppId = null;
+		}
+	}
+
+	async function enviarModeloDiretoWhatsapp() {
+		if (!textoGerado.trim()) return;
+		enviandoModeloWpp = true;
+		erro = undefined;
+		mensagem = undefined;
+		try {
+			const payload =
+				destinoModeloTipo === 'grupo_geral'
+					? { modo: 'grupo_geral', mensagem: textoGerado.trim() }
+					: destinoModeloTipo === 'subgrupo'
+						? { modo: 'subgrupo', groupId: destinoModeloSubgrupoId, mensagem: textoGerado.trim() }
+						: { modo: 'pessoa', personId: destinoModeloPessoaId, mensagem: textoGerado.trim() };
+			const res = await api.post('/api/comunicacao/whatsapp/enviar', payload);
+			const d = await res.json().catch(() => ({}));
+			if (res.ok) {
+				const okMsg = d.mensagem ?? 'Mensagem enviada pelo WhatsApp.';
+				mensagem = okMsg;
+				toasts.sucesso(okMsg);
+			} else {
+				erro = d.erro ?? 'Não foi possível enviar diretamente pelo WhatsApp.';
+			}
+		} catch {
+			erro = 'Sem conexão ao enviar mensagem pelo WhatsApp.';
+		} finally {
+			enviandoModeloWpp = false;
+		}
+	}
+
 	async function salvarPreferencias() {
 		salvandoPref = true;
 		erro = undefined;
@@ -324,6 +445,8 @@
 				eventRemindersEnabled: prefEventos,
 				rsvpRemindersEnabled: prefRsvp,
 				responsibilityRemindersEnabled: prefResponsabilidades,
+				pushEnabled: prefPush,
+				whatsappEnabled: prefWhatsapp,
 				quietStartHour: Number(silencioInicio),
 				quietEndHour: Number(silencioFim)
 			});
@@ -441,11 +564,20 @@
 								<p class="corpo-aviso">{a.body}</p>
 
 								<div class="acoes-item">
+									{#if podePublicar && wppStatus.enviarAvisos && a.status === 'published'}
+										<Botao
+											variante="texto"
+											carregando={enviandoAnuncioWppId === a.id}
+											onclick={() => enviarAnuncioDiretoWhatsapp(a.id)}
+										>
+											Enviar no WhatsApp
+										</Botao>
+									{/if}
 									<Botao
 										variante="texto"
 										onclick={() => abrirWhatsappTexto(`*${a.title}*\n\n${a.body}`)}
 									>
-										WhatsApp
+										{wppStatus.enviarAvisos ? 'Abrir wa.me' : 'WhatsApp'}
 									</Botao>
 									<Botao variante="texto" onclick={() => copiarTexto(`${a.title}\n\n${a.body}`)}>
 										Copiar
@@ -565,6 +697,12 @@
 									<input type="checkbox" bind:checked={publicarAgora} />
 									<span>Publicar imediatamente para o público selecionado</span>
 								</label>
+								{#if publicarAgora && wppStatus.enviarAvisos}
+									<label class="check-linha">
+										<input type="checkbox" bind:checked={enviarNoWhatsappAoPublicar} />
+										<span>Disparar também pelo WhatsApp conectado</span>
+									</label>
+								{/if}
 							{/if}
 
 							<Botao tipo="submit" largura="cheia" carregando={salvandoAnuncio}>
@@ -622,8 +760,57 @@
 						<div class="preview">
 							<label for="texto-pronto">Pré-visualização editável</label>
 							<textarea id="texto-pronto" rows="6" bind:value={textoGerado}></textarea>
+							{#if podePublicar && wppStatus.enviarModelos}
+								<div class="envio-direto-wpp">
+									<div class="campo-select">
+										<label for="destino-wpp-tipo">Enviar diretamente pelo WhatsApp para</label>
+										<select id="destino-wpp-tipo" bind:value={destinoModeloTipo}>
+											{#if wppStatus.temGrupoGeral}
+												<option value="grupo_geral">Grupo geral dos Eagles</option>
+											{/if}
+											{#if wppStatus.gruposMapeados.length > 0}
+												<option value="subgrupo">Grupo de um subgrupo</option>
+											{/if}
+											{#if pessoas.length > 0}
+												<option value="pessoa">Uma pessoa específica</option>
+											{/if}
+										</select>
+									</div>
+									{#if destinoModeloTipo === 'subgrupo'}
+										<div class="campo-select">
+											<label for="destino-wpp-sub">Subgrupo</label>
+											<select id="destino-wpp-sub" bind:value={destinoModeloSubgrupoId}>
+												{#each grupos.filter( (g) => wppStatus.gruposMapeados.includes(g.id) ) as g (g.id)}
+													<option value={g.id}>{g.name}</option>
+												{/each}
+											</select>
+										</div>
+									{:else if destinoModeloTipo === 'pessoa' && pessoas.length > 0}
+										<div class="campo-select">
+											<label for="destino-wpp-pessoa">Pessoa</label>
+											<select id="destino-wpp-pessoa" bind:value={destinoModeloPessoaId}>
+												{#each pessoas as p (p.id)}
+													<option value={p.id}>{p.nome}</option>
+												{/each}
+											</select>
+										</div>
+									{/if}
+									<Botao
+										onclick={enviarModeloDiretoWhatsapp}
+										carregando={enviandoModeloWpp}
+										largura="cheia"
+									>
+										Enviar direto pelo WhatsApp
+									</Botao>
+								</div>
+							{/if}
 							<div class="acoes-linha">
-								<Botao onclick={() => abrirWhatsappTexto(textoGerado)}>Abrir no WhatsApp</Botao>
+								<Botao
+									variante={podePublicar && wppStatus.enviarModelos ? 'secundario' : 'primario'}
+									onclick={() => abrirWhatsappTexto(textoGerado)}
+								>
+									Abrir no WhatsApp (wa.me)
+								</Botao>
 								<Botao variante="secundario" onclick={() => copiarTexto(textoGerado)}>
 									Copiar texto
 								</Botao>
@@ -738,6 +925,22 @@
 					</fieldset>
 
 					<fieldset class="grupo-checks">
+						<legend>Canais de entrega</legend>
+						<Interruptor
+							bind:ligado={prefPush}
+							rotulo={pushDisponivel
+								? 'Alertas em segundo plano no aparelho (Web Push)'
+								: 'Alertas em segundo plano no aparelho (Web Push — ative em Notificações)'}
+						/>
+						<Interruptor
+							bind:ligado={prefWhatsapp}
+							rotulo={whatsappDisponivel
+								? 'Receber lembretes e avisos no meu WhatsApp'
+								: 'Receber lembretes no WhatsApp (quando ativado na equipe)'}
+						/>
+					</fieldset>
+
+					<fieldset class="grupo-checks">
 						<legend>Janela de silêncio</legend>
 						<p class="sub">Nenhuma notificação será enviada neste intervalo (padrão: 22h às 7h).</p>
 						<div class="grade-horas">
@@ -793,6 +996,16 @@
 		background: var(--cor-superficie);
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio-lg);
+	}
+
+	.envio-direto-wpp {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+		padding: var(--esp-3);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio);
+		background: var(--cor-superficie-2);
 	}
 
 	.bloco-gerador h2,

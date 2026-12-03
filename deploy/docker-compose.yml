@@ -57,12 +57,25 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       WHATSAPP_CONSELHEIRO: ${WHATSAPP_CONSELHEIRO:-}
-      # Assistente com Claude (opcional, Onda 4). Sem IA_PROVEDOR=anthropic e a
-      # chave, o assistente usa só o motor determinístico e nada sai da VPS.
+      # Assistente de IA (opcional — também configurável pelo Master em Administração → Integrações).
+      # Sem provedor configurado no banco ou aqui, roda só o motor determinístico local.
       IA_PROVEDOR: ${IA_PROVEDOR:-deterministico}
-      IA_MODELO: ${IA_MODELO:-claude-opus-5-5}
+      IA_MODELO: ${IA_MODELO:-}
+      IA_BASE_URL: ${IA_BASE_URL:-}
+      IA_API_KEY: ${IA_API_KEY:-}
       IA_ESFORCO: ${IA_ESFORCO:-medium}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      # Chave opcional para cifrar segredos de integrações no banco (padrão: deriva de JWT_SECRET).
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+      # Web Push VAPID (opcional — o Master também pode gerar direto em Administração → Integrações).
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       NODE_ENV: production
       PORT: 3000
     healthcheck:

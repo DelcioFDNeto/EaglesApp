@@ -169,6 +169,13 @@
       "when": 1797200000000,
       "tag": "0023_anonimizacao_pessoa",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797300000000,
+      "tag": "0024_integracoes_canais",
+      "breakpoints": true
     }
   ]
 }

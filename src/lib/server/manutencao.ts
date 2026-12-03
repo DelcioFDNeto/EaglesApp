@@ -21,7 +21,7 @@ import { estenderSeriesAtivas } from './eventos/recorrencia';
  */
 
 const A_CADA_10_MIN = 10 * 60_000;
-const A_CADA_1_H = 60 * 60_000;
+const A_CADA_30_MIN = 30 * 60_000;
 const A_CADA_6_H = 6 * 60 * 60_000;
 const DIAS_GUARDAR_RESET = 7;
 
@@ -103,10 +103,18 @@ export function iniciarManutencao(banco: () => Database): void {
 		}
 	};
 
-	const lembretes1h = setInterval(rodarLembretes, A_CADA_1_H);
+	// Primeira checagem de lembretes 90 s depois de subir (evita esperar 30 min após deploy).
+	const primeiroLembrete = setTimeout(rodarLembretes, 90_000);
+	const lembretes30m = setInterval(rodarLembretes, A_CADA_30_MIN);
 
-	for (const t of [memoria, primeira, banco6h, lembretes1h]) t.unref?.();
-	timers = [memoria, primeira as unknown as ReturnType<typeof setInterval>, banco6h, lembretes1h];
+	for (const t of [memoria, primeira, banco6h, primeiroLembrete, lembretes30m]) t.unref?.();
+	timers = [
+		memoria,
+		primeira as unknown as ReturnType<typeof setInterval>,
+		banco6h,
+		primeiroLembrete as unknown as ReturnType<typeof setInterval>,
+		lembretes30m
+	];
 }
 
 /** Apenas para testes. */

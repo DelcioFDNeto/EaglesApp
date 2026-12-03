@@ -2,6 +2,7 @@
 	import Botao from '$ui/Botao.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import { api } from '$lib/api';
+	import { metadadoProvedorIa } from '$shared/integracoes';
 
 	/**
 	 * Pergunta livre ao assistente (Onda 4). A resposta usa só o que a pessoa
@@ -22,7 +23,8 @@
 	let erro = $state<string | undefined>();
 	let resposta = $state<{
 		resposta: string;
-		provedor: 'anthropic' | 'deterministico';
+		provedor: string;
+		modelo?: string | null;
 		semPermissao: string[];
 		aviso: string | null;
 	} | null>(null);
@@ -100,8 +102,8 @@
 			{#if resposta.aviso}<Aviso tom="aviso">{resposta.aviso}</Aviso>{/if}
 			<p class="resposta">{resposta.resposta}</p>
 			<p class="meta">
-				{resposta.provedor === 'anthropic'
-					? 'Resposta escrita pelo Claude a partir dos seus dados (sem nomes nem contatos enviados).'
+				{resposta.provedor !== 'deterministico'
+					? `Resposta gerada via ${metadadoProvedorIa(resposta.provedor).rotulo}${resposta.modelo ? ` (${resposta.modelo})` : ''} com dados pseudonimizados (sem nomes nem contatos enviados).`
 					: 'Resposta direta dos dados do app.'}
 			</p>
 		</div>

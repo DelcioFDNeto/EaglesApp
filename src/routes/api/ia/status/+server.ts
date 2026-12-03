@@ -4,6 +4,8 @@ import { db } from '$server/db';
 import { aiSuggestion } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
+import { lerStatusPublicoIa } from '$server/ia/config';
+import { ehMaster } from '$server/lideranca/regras';
 
 /**
  * Retorna status da feature flag `ia_assistente`, permissões de IA do usuário (RN-26)
@@ -28,7 +30,10 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Sem permissão para usar o assistente de IA.' }, { status: 403 });
 	}
 
-	const iaAtiva = await flagAtiva(banco, actor.teamId, 'ia_assistente');
+	const [iaAtiva, provedorIa] = await Promise.all([
+		flagAtiva(banco, actor.teamId, 'ia_assistente'),
+		lerStatusPublicoIa(banco, actor.teamId)
+	]);
 
 	const todas = await banco
 		.select()
@@ -46,6 +51,8 @@ export const GET = async ({ request, locals }) => {
 
 	return json({
 		iaAtiva,
+		provedorIa,
+		ehMaster: ehMaster(actor),
 		permissoesIa: {
 			basico,
 			analitico,

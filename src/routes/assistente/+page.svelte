@@ -27,6 +27,13 @@
 	let semPermissao = $state(false);
 
 	let iaAtiva = $state(false);
+	let ehMaster = $state(false);
+	let provedorIa = $state<{
+		provedor: string;
+		rotulo: string;
+		modelo: string;
+		ativo: boolean;
+	} | null>(null);
 	let permissoesIa = $state<PermissoesIa>({
 		basico: false,
 		analitico: false,
@@ -117,6 +124,8 @@
 			}
 			const d = await res.json();
 			iaAtiva = Boolean(d.iaAtiva);
+			ehMaster = Boolean(d.ehMaster);
+			provedorIa = d.provedorIa ?? null;
 			permissoesIa = d.permissoesIa ?? permissoesIa;
 			sugestoes = d.sugestoes ?? [];
 
@@ -150,7 +159,9 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				resultadoAviso = d.resultado ?? null;
-				mensagem = 'Rascunho gerado. Revise antes de publicar ou enviar.';
+				mensagem = d.aviso
+					? `${d.aviso} Revise antes de publicar ou enviar.`
+					: 'Rascunho gerado. Revise antes de publicar ou enviar.';
 				await carregarStatus();
 			} else {
 				erro = d.erro ?? 'Não foi possível gerar o rascunho.';
@@ -191,7 +202,9 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				resultadoAta = d.resultado ?? null;
-				mensagem = 'Ata resumida e registrada na fila de revisão.';
+				mensagem = d.aviso
+					? `${d.aviso} Resultado registrado na fila de revisão.`
+					: 'Ata resumida e registrada na fila de revisão.';
 				await carregarStatus();
 			} else {
 				erro = d.erro ?? 'Não foi possível resumir a ata.';
@@ -290,6 +303,17 @@
 				Apoio para redação, atas e análises dentro do seu escopo. Nenhuma mudança é aplicada sem sua
 				confirmação.
 			</p>
+			{#if provedorIa}
+				<p class="sub">
+					Motor ativo: <strong>{provedorIa.rotulo}</strong>
+					{#if provedorIa.ativo && provedorIa.modelo}
+						· <code>{provedorIa.modelo}</code>
+					{/if}
+					{#if ehMaster}
+						· <a href="/admin?aba=integracoes">Configurar provedor</a>
+					{/if}
+				</p>
+			{/if}
 		</header>
 
 		{#if erro}

@@ -96,7 +96,12 @@ export type AuditAction =
 	| 'rbac.permissoes_alteradas'
 	// Sistema
 	| 'settings.alterada'
-	| 'feature_flag.alterada';
+	| 'feature_flag.alterada'
+	// Integrações (exclusivo Master)
+	| 'integracao.ia_alterada'
+	| 'integracao.whatsapp_alterada'
+	| 'integracao.push_alterada'
+	| 'whatsapp.enviado';
 
 export type AuditEntry = {
 	teamId?: string | null;
@@ -111,7 +116,8 @@ export type AuditEntry = {
 };
 
 /** Campos que nunca podem ir para a auditoria, em qualquer nível do objeto. */
-const CHAVE_SENSIVEL_RE = /senha|password|token|secret/i;
+const CHAVE_SENSIVEL_RE =
+	/senha|password|token|secret|apikey|api_key|chave|authorization|privatekey|private_key/i;
 
 /** Substitui valores sensíveis por um marcador, recursivamente. */
 export function redact(value: unknown, depth = 0): unknown {

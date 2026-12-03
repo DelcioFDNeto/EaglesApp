@@ -1232,6 +1232,10 @@ export const notificationPreference = pgTable(
 		quietStartHour: integer('quiet_start_hour').notNull().default(22),
 		/** Hora de fim da janela de silêncio (0-23, padrão 7h — F6). */
 		quietEndHour: integer('quiet_end_hour').notNull().default(7),
+		/** Entrega em segundo plano via Web Push quando o navegador está inscrito. */
+		pushEnabled: boolean('push_enabled').notNull().default(true),
+		/** Entrega direta de lembretes e avisos via WhatsApp (quando conectado pelo Master). */
+		whatsappEnabled: boolean('whatsapp_enabled').notNull().default(true),
 		updatedAt: updatedAt()
 	},
 	(t) => [uniqueIndex('notification_preference_person_idx').on(t.personId)]
@@ -1723,6 +1727,37 @@ export const notificationRelations = relations(notification, ({ one }) => ({
 
 export const pushSubscriptionRelations = relations(pushSubscription, ({ one }) => ({
 	person: one(person, { fields: [pushSubscription.personId], references: [person.id] })
+}));
+
+/**
+ * Histórico sanitizado de disparos diretos via WhatsApp (observabilidade do Master).
+ * Nunca armazena corpo completo de mensagens privadas, links de convite/senha ou tokens.
+ */
+export const whatsappDeliveryLog = pgTable(
+	'whatsapp_delivery_log',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		/** 'evolution' | 'meta_cloud' | 'uazapi' | 'webhook' */
+		provider: text('provider').notNull(),
+		/** 'lembrete' | 'aviso' | 'convite' | 'link_senha' | 'modelo' | 'teste' */
+		kind: text('kind').notNull(),
+		/** Destino mascarado (ex.: "••• 8535" ou "Grupo: Eagles Geral"). */
+		targetMasked: text('target_masked').notNull(),
+		/** 'enviado' | 'erro' | 'ignorado' */
+		status: text('status').notNull(),
+		errorMessage: text('error_message'),
+		actorPersonId: uuid('actor_person_id').references(() => person.id, { onDelete: 'set null' }),
+		createdAt: createdAt()
+	},
+	(t) => [index('whatsapp_delivery_log_team_created_idx').on(t.teamId, t.createdAt)]
+);
+
+export const whatsappDeliveryLogRelations = relations(whatsappDeliveryLog, ({ one }) => ({
+	team: one(team, { fields: [whatsappDeliveryLog.teamId], references: [team.id] }),
+	actor: one(person, { fields: [whatsappDeliveryLog.actorPersonId], references: [person.id] })
 }));
 
 // ---------------------------------------------------------------------------

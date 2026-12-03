@@ -57,12 +57,14 @@
 		conta,
 		ehMaster,
 		podeRemoverPessoas,
+		whatsappDiretoAtivo = false,
 		aoMudar,
 		aoRemover
 	}: {
 		conta: Resumo;
 		ehMaster: boolean;
 		podeRemoverPessoas: boolean;
+		whatsappDiretoAtivo?: boolean;
 		/** Algo mudou na conta: a lista recarrega os números. */
 		aoMudar: () => void;
 		/** A pessoa saiu do cadastro. */
@@ -77,7 +79,13 @@
 	>(null);
 
 	// Resultados mostrados no próprio painel.
-	let link = $state<{ link: string; expiraEm: string; whatsapp: string } | null>(null);
+	let link = $state<{
+		link: string;
+		expiraEm: string;
+		whatsapp: string;
+		whatsappEnviado?: boolean;
+		whatsappErro?: string | null;
+	} | null>(null);
 	let senhaDefinida = $state<string | null>(null);
 
 	// Formulários que abrem no lugar.
@@ -177,11 +185,17 @@
 		}
 	}
 
-	async function gerarLink() {
+	async function gerarLink(enviarDireto = false) {
 		link = null;
-		const r = await executar('link_senha');
+		const r = await executar('link_senha', enviarDireto ? { enviarWhatsappDireto: true } : {});
 		if (r.ok) {
-			link = { link: r.dados.link, expiraEm: r.dados.expiraEm, whatsapp: r.dados.whatsapp };
+			link = {
+				link: r.dados.link,
+				expiraEm: r.dados.expiraEm,
+				whatsapp: r.dados.whatsapp,
+				whatsappEnviado: Boolean(r.dados.whatsappEnviado),
+				whatsappErro: r.dados.whatsappErro ?? null
+			};
 		} else toasts.erro(r.erro);
 	}
 
@@ -427,12 +441,24 @@
 					<h3 id="senha-{conta.personId}">Senha</h3>
 					<div class="acoes">
 						{#if c.temSenha && !restrito('link_senha')}
+							{#if whatsappDiretoAtivo && c.telefone}
+								<Botao
+									tamanho="compacto"
+									carregando={ocupado === 'link_senha'}
+									desabilitado={desativada || (ocupado !== null && ocupado !== 'link_senha')}
+									onclick={() => gerarLink(true)}
+								>
+									<span class="com-icone"
+										><Icone nome="enviar" tamanho={16} />Enviar link no WhatsApp</span
+									>
+								</Botao>
+							{/if}
 							<Botao
 								variante="secundario"
 								tamanho="compacto"
 								carregando={ocupado === 'link_senha'}
 								desabilitado={desativada || (ocupado !== null && ocupado !== 'link_senha')}
-								onclick={gerarLink}
+								onclick={() => gerarLink(false)}
 							>
 								<span class="com-icone"
 									><Icone nome="link" tamanho={16} />Gerar link de nova senha</span
@@ -459,6 +485,14 @@
 
 					{#if link}
 						<div class="resultado surgir">
+							{#if link.whatsappEnviado}
+								<Aviso tom="sucesso">Link enviado diretamente pelo WhatsApp da equipe.</Aviso>
+							{:else if link.whatsappErro}
+								<Aviso tom="aviso">
+									Não foi possível enviar automaticamente ({link.whatsappErro}). Envie pelo link
+									abaixo.
+								</Aviso>
+							{/if}
 							<p>
 								Link pronto. Vale por {VALIDADE_LINK_SUPORTE_HORAS} horas (até {dataHoraCurta(
 									link.expiraEm

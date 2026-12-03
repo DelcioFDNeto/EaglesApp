@@ -35,26 +35,34 @@ let dados = $state<DadosSessao | null>(null);
 let naoLidas = $state(0);
 let pendente: Promise<void> | null = null;
 let buscouNaoLidas = false;
+let sincronizandoNaoLidas = false;
 
 function normalizarTotal(valor: number): number {
 	return Number.isFinite(valor) && valor > 0 ? Math.floor(valor) : 0;
 }
 
+async function buscarNaoLidas(): Promise<void> {
+	if (sincronizandoNaoLidas || typeof window === 'undefined') return;
+	if (!dados && !localStorage.getItem('eagles_token')) return;
+	sincronizandoNaoLidas = true;
+	try {
+		const res = await api.get('/api/notificacoes?apenasNaoLidas=1&limite=1');
+		if (!res.ok) return;
+		const corpo = (await res.json().catch(() => null)) as { naoLidas?: number } | null;
+		if (corpo && typeof corpo.naoLidas === 'number') {
+			sessao.setNotificacoesNaoLidas(corpo.naoLidas);
+		}
+	} catch {
+		// Offline ou indisponível: mantém o último valor conhecido.
+	} finally {
+		sincronizandoNaoLidas = false;
+	}
+}
+
 function sincronizarNaoLidasSilencioso() {
 	if (buscouNaoLidas || typeof window === 'undefined') return;
 	buscouNaoLidas = true;
-	api
-		.get('/api/notificacoes?apenasNaoLidas=1&limite=1')
-		.then(async (res) => {
-			if (!res.ok) return;
-			const corpo = (await res.json().catch(() => null)) as { naoLidas?: number } | null;
-			if (corpo && typeof corpo.naoLidas === 'number') {
-				sessao.setNotificacoesNaoLidas(corpo.naoLidas);
-			}
-		})
-		.catch(() => {
-			// Offline ou indisponível: mantém o último valor conhecido.
-		});
+	void buscarNaoLidas();
 }
 
 function aplicarInicio(inicio: CamposInicio) {
@@ -98,6 +106,56 @@ export const sessao = {
 		if (dados) {
 			dados = { ...dados, notificacoesNaoLidas: naoLidas };
 		}
+	},
+
+	/** Reconsulta silenciosamente o total de não lidas no servidor. */
+	atualizarNaoLidas(): Promise<void> {
+		return buscarNaoLidas();
+	},
+
+	/**
+	 * Mantém o sino atualizado sem recarregar a página: ao voltar para a aba,
+	 * recuperar conexão, receber um Web Push pelo Service Worker ou a cada 60 s
+	 * enquanto a aba estiver visível. Retorna a função de limpeza.
+	 */
+	iniciarSincronizacaoNotificacoes(): () => void {
+		if (typeof window === 'undefined') return () => {};
+
+		const atualizarSeVisivel = () => {
+			if (document.visibilityState === 'visible' && dados) {
+				void buscarNaoLidas();
+			}
+		};
+
+		const aoMensagemSw = (event: MessageEvent) => {
+			const msg = event.data as { type?: string; href?: string } | null;
+			if (!msg || typeof msg !== 'object') return;
+			if (msg.type === 'EAGLES_PUSH_RECEIVED') {
+				void buscarNaoLidas();
+			} else if (
+				msg.type === 'EAGLES_NAVIGATE' &&
+				typeof msg.href === 'string' &&
+				msg.href.startsWith('/')
+			) {
+				void goto(msg.href);
+			}
+		};
+
+		document.addEventListener('visibilitychange', atualizarSeVisivel);
+		window.addEventListener('online', atualizarSeVisivel);
+		if ('serviceWorker' in navigator) {
+			navigator.serviceWorker.addEventListener('message', aoMensagemSw);
+		}
+		const intervalo = window.setInterval(atualizarSeVisivel, 60_000);
+
+		return () => {
+			document.removeEventListener('visibilitychange', atualizarSeVisivel);
+			window.removeEventListener('online', atualizarSeVisivel);
+			if ('serviceWorker' in navigator) {
+				navigator.serviceWorker.removeEventListener('message', aoMensagemSw);
+			}
+			window.clearInterval(intervalo);
+		};
 	},
 
 	/** Atualiza com o que a tela inicial acabou de receber (evita outra chamada). */

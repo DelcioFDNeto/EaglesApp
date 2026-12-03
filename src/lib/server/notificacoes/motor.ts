@@ -14,11 +14,15 @@ import {
 	personRole,
 	responsabilidade,
 	role as roleTable,
+	rolePermission,
 	tarefa as tarefaTable,
 	userAccount
 } from '$server/db/schema';
 import { flagAtiva } from '$lib/server/auth/middleware';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { enviarWebPushParaPessoa } from './push';
+import { carregarConfigWhatsapp } from '$server/whatsapp/config';
+import { enviarWhatsappParaPessoa } from '$server/whatsapp/servico';
 
 export type NotificationKind =
 	'evento' | 'rsvp' | 'escala' | 'anuncio' | 'financeiro' | 'grupo' | 'sistema';
@@ -35,6 +39,8 @@ export type NotificarPessoaParams = {
 	agora?: Date;
 	/** Opcional: quando o chamador já validou `notificacoes_ativas` para a equipe. */
 	flagJaVerificada?: boolean;
+	/** Evita reenvio no WhatsApp quando o chamador já disparou para o grupo. */
+	skipWhatsapp?: boolean;
 };
 
 export type ResultadoNotificacao = {
@@ -175,7 +181,9 @@ export async function notificarPessoa(
 			rsvpRemindersEnabled: pref?.rsvpRemindersEnabled ?? true,
 			responsibilityRemindersEnabled: pref?.responsibilityRemindersEnabled ?? true,
 			quietStartHour: pref?.quietStartHour ?? 22,
-			quietEndHour: pref?.quietEndHour ?? 7
+			quietEndHour: pref?.quietEndHour ?? 7,
+			pushEnabled: pref?.pushEnabled ?? true,
+			whatsappEnabled: pref?.whatsappEnabled ?? true
 		};
 
 		if (!categoriaHabilitada(params.kind, prefs)) {
@@ -226,6 +234,43 @@ export async function notificarPessoa(
 
 		if (!inserida) {
 			return { criada: false, motivo: 'duplicada' };
+		}
+
+		// Entrega em segundo plano (Web Push + WhatsApp direto), melhor esforço:
+		// nunca bloqueia ou derruba a criação da notificação in-app.
+		const tituloLimpo = params.title.trim().slice(0, 160);
+		const corpoLimpo = params.body.trim().slice(0, 600);
+
+		if (prefs.pushEnabled) {
+			await enviarWebPushParaPessoa(banco, {
+				teamId: params.teamId,
+				personId: params.personId,
+				payload: {
+					title: tituloLimpo,
+					body: corpoLimpo,
+					href: params.href ?? '/notificacoes',
+					tag: params.dedupeKey ?? `eagles-${inserida.id}`,
+					kind: params.kind
+				}
+			}).catch(() => {});
+		}
+
+		if (!params.skipWhatsapp && prefs.whatsappEnabled) {
+			try {
+				const cfgWpp = await carregarConfigWhatsapp(banco, params.teamId);
+				if (cfgWpp.ativo && cfgWpp.enviarLembretes) {
+					const textoWpp = `*Eagles · ${tituloLimpo}*\n${corpoLimpo}`;
+					await enviarWhatsappParaPessoa(banco, {
+						teamId: params.teamId,
+						personId: params.personId,
+						mensagem: textoWpp,
+						tipo: 'lembrete',
+						config: cfgWpp
+					});
+				}
+			} catch {
+				// Melhor esforço: falha no WhatsApp não reverte a notificação.
+			}
 		}
 
 		return { criada: true, id: inserida.id };
@@ -306,7 +351,8 @@ export async function notificarAnuncioPublicado(
 		eventId: string | null;
 		authorPersonId: string;
 	},
-	agora: Date = new Date()
+	agora: Date = new Date(),
+	opcoes?: { skipWhatsapp?: boolean }
 ): Promise<number> {
 	try {
 		const ativa = await flagAtiva(banco, anuncio.teamId, 'notificacoes_ativas');
@@ -375,7 +421,8 @@ export async function notificarAnuncioPublicado(
 				href,
 				dedupeKey: `anuncio:${anuncio.id}`,
 				agora,
-				flagJaVerificada: true
+				flagJaVerificada: true,
+				skipWhatsapp: opcoes?.skipWhatsapp
 			});
 			if (res.criada) enviadas++;
 		}
@@ -659,4 +706,84 @@ export async function gerarLembretesAutomaticos(
 		tarefas: tarefasCount,
 		total: eventosCount + rsvpCount + escalasCount + tarefasCount
 	};
+}
+
+/**
+ * Notifica revisores/aprovadores (não Master) quando uma nova despesa entra
+ * em `pendente_aprovacao` (etapa de conselheiro ou líder).
+ */
+export async function notificarAprovadoresDespesa(
+	banco: Database,
+	args: {
+		teamId: string;
+		transactionId: string;
+		descricao: string;
+		valorFormatado: string;
+		groupId: string | null;
+		solicitantePersonId: string;
+		primeiraEtapa: 'conselheiro' | 'lider';
+	}
+): Promise<number> {
+	try {
+		const ativa = await flagAtiva(banco, args.teamId, 'notificacoes_ativas');
+		if (!ativa) return 0;
+
+		const permissaoAlvo =
+			args.primeiraEtapa === 'conselheiro' ? 'finance.review' : 'finance.approve';
+
+		const candidatos = await banco
+			.select({
+				personId: personRole.personId,
+				scopeType: personRole.scopeType,
+				scopeId: personRole.scopeId,
+				expiresAt: personRole.expiresAt,
+				disabledAt: userAccount.disabledAt
+			})
+			.from(personRole)
+			.innerJoin(roleTable, eq(roleTable.id, personRole.roleId))
+			.innerJoin(rolePermission, eq(rolePermission.roleId, roleTable.id))
+			.innerJoin(personTable, eq(personTable.id, personRole.personId))
+			.leftJoin(userAccount, eq(userAccount.personId, personTable.id))
+			.where(
+				and(
+					eq(roleTable.teamId, args.teamId),
+					inArray(rolePermission.permissionKey, [permissaoAlvo, 'finance.approve']),
+					isNull(personTable.deletedAt),
+					naoEhMaster(personTable.id)
+				)
+			);
+
+		const agora = new Date();
+		const destinatarios = new Set<string>();
+		for (const c of candidatos) {
+			if (c.disabledAt !== null) continue;
+			if (c.expiresAt && c.expiresAt <= agora) continue;
+			if (c.personId === args.solicitantePersonId) continue;
+			if (c.scopeType === 'global') {
+				destinatarios.add(c.personId);
+			} else if (c.scopeType === 'group' && args.groupId && c.scopeId === args.groupId) {
+				destinatarios.add(c.personId);
+			}
+		}
+
+		let enviadas = 0;
+		for (const personId of destinatarios) {
+			const res = await notificarPessoa(banco, {
+				teamId: args.teamId,
+				personId,
+				kind: 'financeiro',
+				title: 'Despesa aguardando aprovação',
+				body: `${args.descricao} — ${args.valorFormatado}. Revise em Financeiro.`,
+				href: '/financeiro',
+				dedupeKey: `financeiro:pendente:${args.transactionId}`,
+				agora,
+				flagJaVerificada: true
+			});
+			if (res.criada) enviadas++;
+		}
+		return enviadas;
+	} catch (erro) {
+		console.error('[NOTIFICACOES] falha ao notificar aprovadores de despesa:', erro);
+		return 0;
+	}
 }

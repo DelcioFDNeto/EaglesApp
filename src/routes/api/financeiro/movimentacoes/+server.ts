@@ -18,7 +18,7 @@ import {
 import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { calcularResumoFinanceiro, formatarCentavos } from '$server/financeiro/calculos';
-import { notificarPessoa } from '$server/notificacoes/motor';
+import { notificarAprovadoresDespesa, notificarPessoa } from '$server/notificacoes/motor';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { lerConfigAprovacao, planoDeEtapas } from '$server/financeiro/aprovacao';
 
@@ -493,6 +493,16 @@ export const POST = async ({ request, locals }) => {
 		} catch {
 			// Melhor esforço: nunca desfaz o lançamento financeiro.
 		}
+	} else if (criada.status === 'pendente_aprovacao' && plano.length > 0) {
+		await notificarAprovadoresDespesa(banco, {
+			teamId: actor.teamId,
+			transactionId: criada.id,
+			descricao: criada.description,
+			valorFormatado: formatarCentavos(criada.amountCents),
+			groupId: criada.groupId,
+			solicitantePersonId: actor.personId,
+			primeiraEtapa: plano[0]!
+		});
 	}
 
 	return json(
