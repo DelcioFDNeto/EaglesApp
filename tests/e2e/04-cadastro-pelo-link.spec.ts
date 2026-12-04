@@ -6,6 +6,8 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		browser,
 		page
 	}) => {
+		// Vários contextos (adulto, menor, 360 px, convite): mais que os 45 s padrão.
+		test.setTimeout(120_000);
 		const errosLider = monitorarErros(page);
 		await entrarComo(page, 'ana@eagles.local');
 
@@ -26,7 +28,14 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await verificarSemOverflow(page, 'cadastros-link-desktop');
 
 		// 2. Contexto deslogado: adulto preenche as 8 etapas reais (só o proxy ViaCEP é mockado para não depender de rede)
-		const ctxAdulto = await browser.newContext({ viewport: { width: 390, height: 844 } });
+		// Tema claro no aparelho: o cenário do cadastro continua escuro (Arena).
+		// O service worker do app repassaria a consulta de CEP direto ao servidor, por fora
+		// do mock abaixo (e o ViaCEP de verdade pode estar fora de alcance): bloqueado aqui.
+		const ctxAdulto = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			colorScheme: 'light',
+			serviceWorkers: 'block'
+		});
 		const pageAdulto = await ctxAdulto.newPage();
 		const errosAdulto = monitorarErros(pageAdulto);
 		await pageAdulto.route('**/api/cadastro/publico/*/cep/*', (route) =>
@@ -42,37 +51,52 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await verificarSemOverflow(pageAdulto, 'cadastro-publico-inicio-mobile');
 		await pageAdulto.getByRole('button', { name: /^Começar$/i }).click();
 
+		// A etapa que sai fica inerte e fora do leitor de tela: só um "Continuar" alcançável.
+		const continuar = async (proximoBotao: RegExp = /^Continuar$/i) => {
+			await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+			await expect(pageAdulto.getByRole('button', { name: proximoBotao })).toHaveCount(1);
+		};
+
+		const fundo = await pageAdulto
+			.locator('.arena')
+			.evaluate((e) => getComputedStyle(e).backgroundColor);
+		expect(fundo).toBe('rgb(20, 8, 11)');
+		const campo = await pageAdulto
+			.locator('#nome')
+			.evaluate((e) => getComputedStyle(e).backgroundColor);
+		expect(campo).not.toBe('rgb(255, 255, 255)');
+
 		// Etapa 1: você
 		await pageAdulto.locator('#nome').fill('Mariana Costa E2E');
 		await pageAdulto.locator('#nascimento').fill('2002-05-10');
 		await expect(pageAdulto.locator('p.idade')).toContainText(/\d+ anos/);
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar();
 
 		// Etapa 2: contato
 		await pageAdulto.locator('#telefone').fill('91988887766');
 		await pageAdulto.locator('#email').fill('mariana.e2e@eagles.local');
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar();
 
 		// Etapa 3: região (CEP)
 		await pageAdulto.locator('#cep').fill('66035140');
 		await expect(pageAdulto.locator('#cep-situacao')).toContainText(/Nazaré · Belém\/PA/i);
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar();
 
 		// Etapa 4: chegada (opcional, segue direto)
 		await pageAdulto.locator('#convidadoPor').fill('Ana Beatriz');
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar();
 
 		// Etapa 5: agenda
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar();
 
 		// Etapa 6: talentos
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar();
 
 		// Etapa 7: Draft
 		await pageAdulto.locator('#altura').fill('168');
 		await pageAdulto.locator('#peso').fill('60');
 		await pageAdulto.locator('#fortes').fill('Comunicação e estratégia');
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar(/Enviar minha ficha/i);
 
 		// Etapa 8: revisar e aceitar
 		await expect(pageAdulto.getByText('Mariana Costa E2E').first()).toBeVisible();

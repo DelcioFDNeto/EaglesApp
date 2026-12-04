@@ -141,11 +141,11 @@
 
 	@media (min-width: 960px) {
 		.silhueta {
-			width: min(64vw, 900px);
-			right: -10vw;
+			width: min(46vw, 660px);
+			right: -6vw;
 			top: auto;
-			bottom: -22vh;
-			opacity: 0.05;
+			bottom: -16vh;
+			opacity: 0.035;
 		}
 
 		.pena {

@@ -6,8 +6,12 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Marca from '$ui/Marca.svelte';
 	import Chips from '$ui/Chips.svelte';
+	import Arena from '$lib/arena/Arena.svelte';
 	import CartaoEagles from '$lib/cadastro/CartaoEagles.svelte';
 	import NotaEixo from '$lib/cadastro/NotaEixo.svelte';
+	import TrilhaVoo from '$lib/cadastro/TrilhaVoo.svelte';
+	import { entrarEtapa, sairEtapa } from '$lib/cadastro/transicoes';
+	import { movimentoReduzido } from '$lib/transicoes';
 	import {
 		FICHA_VAZIA,
 		TITULO_ETAPA,
@@ -58,6 +62,16 @@
 	const menor = $derived(ehMenor(ficha));
 	const idade = $derived(idadeDa(ficha));
 	let tituloEl: HTMLElement | undefined = $state();
+
+	/** Composição do cenário: abertura, etapas (a "câmera" anda a cada etapa) ou final. */
+	const cena = $derived(
+		situacao === 'enviado'
+			? 'final'
+			: situacao === 'preenchendo' && etapa !== 'inicio'
+				? 'etapas'
+				: 'abertura'
+	);
+	const reduzido = movimentoReduzido();
 
 	onMount(async () => {
 		try {
@@ -236,7 +250,7 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="tela">
+<Arena {cena} passo={posicao}>
 	{#if situacao === 'carregando'}
 		<div class="centro">
 			<Marca tamanho={48} />
@@ -277,401 +291,414 @@
 		<div class="grade">
 			<main class="formulario">
 				<header class="cabecalho">
-					<div class="marca-linha">
-						<Marca tamanho={30} comNome />
-						{#if etapa !== 'inicio'}
-							<span class="passo">{posicao} de {etapas.length - 1}</span>
-						{/if}
-					</div>
+					<Marca tamanho={30} comNome />
 					{#if etapa !== 'inicio'}
-						<div
-							class="progresso"
-							role="progressbar"
-							aria-label="Progresso da ficha"
-							aria-valuemin="0"
-							aria-valuemax={etapas.length - 1}
-							aria-valuenow={posicao}
-						>
-							<span style="transform: scaleX({posicao / (etapas.length - 1)})"></span>
-						</div>
+						<TrilhaVoo {posicao} total={etapas.length - 1} />
 						<!-- No celular, o cartão acompanha em versão compacta. -->
 						<div class="cartao-movel"><CartaoEagles {ficha} compacto /></div>
 					{/if}
 				</header>
 
-				{#key etapa}
-					<section class="etapa" data-direcao={direcao} aria-labelledby="titulo-etapa">
-						<h1 id="titulo-etapa" tabindex="-1" bind:this={tituloEl}>
-							{etapa === 'inicio' ? 'Sua ficha nos Eagles' : TITULO_ETAPA[etapa]}
-						</h1>
+				<!-- As duas etapas ficam na mesma célula enquanto uma sai e a outra entra. -->
+				<div class="palco">
+					{#key etapa}
+						<section
+							class="etapa cascata"
+							class:abertura={etapa === 'inicio'}
+							aria-labelledby="titulo-{etapa}"
+							in:entrarEtapa={{ direcao, reduzido }}
+							out:sairEtapa={{ direcao, reduzido }}
+						>
+							{#if etapa === 'inicio'}
+								<div class="heroi" aria-hidden="true">
+									<span class="halo"></span>
+									<img
+										src="/arte/aguia-cabeca.webp"
+										alt=""
+										width="371"
+										height="401"
+										decoding="async"
+									/>
+								</div>
+							{/if}
+							<h1 id="titulo-{etapa}" tabindex="-1" bind:this={tituloEl}>
+								{etapa === 'inicio' ? 'Sua ficha nos Eagles' : TITULO_ETAPA[etapa]}
+							</h1>
 
-						{#if etapa === 'inicio'}
-							<p class="sub">
-								Leva uns 3 minutos. O que você contar aqui vai só para a liderança conferir; nada
-								fica público.
-							</p>
-							<ul class="roteiro">
-								<li>Nome, nascimento e contato</li>
-								<li>CEP, para escolher locais perto de todo mundo</li>
-								<li>Como você chegou, seus horários e talentos</li>
-								<li>Seu cartão do Draft, para as gincanas</li>
-							</ul>
-							{#if rascunhoAchado}
-								<Aviso tom="info" titulo="Você já tinha começado">
-									Guardamos o que você preencheu neste aparelho.
-								</Aviso>
-								<div class="acoes">
-									<Botao largura="cheia" onclick={retomar}>Continuar de onde parei</Botao>
-									<Botao variante="texto" largura="cheia" onclick={recomecar}>Começar de novo</Botao
-									>
-								</div>
-							{:else}
-								<div class="acoes">
-									<Botao largura="cheia" onclick={() => irPara('voce', 'frente')}>Começar</Botao>
-								</div>
-							{/if}
-						{:else if etapa === 'voce'}
-							<div class="etapa-campos">
-								<Campo
-									id="nome"
-									rotulo="Nome completo"
-									bind:valor={ficha.nome}
-									erro={erros.nome}
-									obrigatorio
-									autocomplete="name"
-									maxlength="120"
-								/>
-								<Campo
-									id="apelido"
-									rotulo="Como gosta de ser chamado"
-									bind:valor={ficha.apelido}
-									erro={erros.apelido}
-									ajuda="Apelido ou nome abreviado. Opcional — se deixar em branco, usa seu primeiro nome."
-									maxlength="80"
-								/>
-								<Campo
-									id="nascimento"
-									tipo="date"
-									rotulo="Data de nascimento"
-									bind:valor={ficha.nascimento}
-									erro={erros.nascimento}
-									obrigatorio
-								/>
-							</div>
-							{#if idade !== null && idade >= 16}
-								<p class="idade surgir">{idade} anos</p>
-							{/if}
-							{#if menor && idade !== null && idade >= 16}
-								<Aviso tom="info" titulo="Menor de 18 anos">
-									Vamos pedir só o básico e o contato de um responsável. O resto a liderança combina
-									com ele pessoalmente, como pede a lei (LGPD).
-								</Aviso>
-							{/if}
-						{:else if etapa === 'contato'}
-							<div class="etapa-campos">
-								{#if menor}
-									<p class="sub">Quem responde por você: pai, mãe ou responsável.</p>
+							{#if etapa === 'inicio'}
+								<p class="sub">
+									Leva uns 3 minutos. O que você contar aqui vai só para a liderança conferir; nada
+									fica público.
+								</p>
+								<ol class="roteiro">
+									<li><span class="numero">1</span>Nome, nascimento e contato</li>
+									<li>
+										<span class="numero">2</span>CEP, para escolher locais perto de todo mundo
+									</li>
+									<li><span class="numero">3</span>Como você chegou, seus horários e talentos</li>
+									<li><span class="numero">4</span>Seu cartão do Draft, para as gincanas</li>
+								</ol>
+								{#if rascunhoAchado}
+									<Aviso tom="info" titulo="Você já tinha começado">
+										Guardamos o que você preencheu neste aparelho.
+									</Aviso>
+									<div class="acoes">
+										<Botao largura="cheia" onclick={retomar}>Continuar de onde parei</Botao>
+										<Botao variante="texto" largura="cheia" onclick={recomecar}
+											>Começar de novo</Botao
+										>
+									</div>
+								{:else}
+									<div class="acoes">
+										<Botao largura="cheia" onclick={() => irPara('voce', 'frente')}>Começar</Botao>
+									</div>
+								{/if}
+							{:else if etapa === 'voce'}
+								<div class="etapa-campos">
 									<Campo
-										id="responsavelNome"
-										rotulo="Nome do responsável"
-										bind:valor={ficha.responsavelNome}
-										erro={erros.responsavelNome}
+										id="nome"
+										rotulo="Nome completo"
+										bind:valor={ficha.nome}
+										erro={erros.nome}
 										obrigatorio
+										autocomplete="name"
 										maxlength="120"
 									/>
 									<Campo
-										id="responsavelTelefone"
-										tipo="tel"
-										inputmode="tel"
-										rotulo="Telefone do responsável"
-										bind:valor={ficha.responsavelTelefone}
-										erro={erros.responsavelTelefone}
+										id="apelido"
+										rotulo="Como gosta de ser chamado"
+										bind:valor={ficha.apelido}
+										erro={erros.apelido}
+										ajuda="Apelido ou nome abreviado. Opcional — se deixar em branco, usa seu primeiro nome."
+										maxlength="80"
+									/>
+									<Campo
+										id="nascimento"
+										tipo="date"
+										rotulo="Data de nascimento"
+										bind:valor={ficha.nascimento}
+										erro={erros.nascimento}
 										obrigatorio
-										ajuda="Com DDD, ex.: (91) 99999-0001."
 									/>
-								{:else}
-									<Campo
-										id="telefone"
-										tipo="tel"
-										inputmode="tel"
-										rotulo="Celular (WhatsApp)"
-										bind:valor={ficha.telefone}
-										erro={erros.telefone}
-										obrigatorio
-										autocomplete="tel"
-										ajuda="É por ele que chega o convite para entrar no app."
-									/>
-									<Campo
-										id="email"
-										tipo="email"
-										inputmode="email"
-										rotulo="E-mail"
-										bind:valor={ficha.email}
-										erro={erros.email}
-										autocomplete="email"
-										ajuda="Opcional."
-									/>
+								</div>
+								{#if idade !== null && idade >= 16}
+									<p class="idade surgir">{idade} anos</p>
 								{/if}
-							</div>
-						{:else if etapa === 'regiao'}
-							<div class="etapa-campos">
-								<div class="motivo">
-									<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
-										<path
-											d="M8 14s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 9.9 8 14 8 14z"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="1.4"
-										/>
-										<circle
-											cx="8"
-											cy="6.5"
-											r="1.4"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="1.4"
-										/>
-									</svg>
-									<p>{MOTIVO_CEP}</p>
-								</div>
-								<div class="campo-cep">
-									<label for="cep">CEP <span class="obrigatorio" aria-hidden="true">*</span></label>
-									<input
-										id="cep"
-										inputmode="numeric"
-										autocomplete="postal-code"
-										placeholder="00000-000"
-										value={ficha.cep}
-										oninput={mascararCep}
-										aria-invalid={erros.cep ? 'true' : undefined}
-										aria-describedby="cep-situacao"
-									/>
-									<p id="cep-situacao" class="situacao-cep" aria-live="polite">
-										{#if erros.cep}
-											<span class="erro">{erros.cep}</span>
-										{:else if estadoCep === 'buscando'}
-											Procurando…
-										{:else if estadoCep === 'achado' && ficha.regiao}
-											<span class="achado surgir">
-												{[ficha.regiao.bairro, `${ficha.regiao.cidade}/${ficha.regiao.uf}`]
-													.filter(Boolean)
-													.join(' · ')}
-											</span>
-										{:else if estadoCep === 'nao_existe'}
-											<span class="erro">Não encontramos esse CEP. Confira os números.</span>
-										{:else if estadoCep === 'indisponivel'}
-											Não deu para conferir agora, mas pode seguir.
-										{/if}
-									</p>
-								</div>
-							</div>
-						{:else if etapa === 'chegada'}
-							<div class="etapa-campos">
-								<Chips
-									id="como"
-									rotulo="Como você conheceu os Eagles?"
-									opcoes={COMO_CONHECEU}
-									bind:selecionada={ficha.comoConheceu}
-								/>
-								<Campo
-									id="convidadoPor"
-									rotulo="Quem te convidou?"
-									bind:valor={ficha.convidadoPor}
-									maxlength="120"
-									ajuda="Opcional. Ajuda a liderança a te apresentar para quem você já conhece."
-								/>
-							</div>
-						{:else if etapa === 'agenda'}
-							<div class="etapa-campos">
-								<Chips
-									id="dias"
-									rotulo="Em que dias você consegue ir ao PG?"
-									opcoes={DIAS}
-									multiplo
-									bind:selecionadas={ficha.dias}
-								/>
-								<Chips
-									id="turnos"
-									rotulo="Em que horários?"
-									opcoes={TURNOS}
-									multiplo
-									bind:selecionadas={ficha.turnos}
-								/>
-								<Chips
-									id="conducao"
-									rotulo="Você tem condução própria?"
-									opcoes={simNao}
-									bind:selecionada={conducao}
-								/>
-								{#if conducao === 'sim'}
-									<div class="surgir">
-										<Chips
-											id="carona"
-											rotulo="Pode dar carona de vez em quando?"
-											opcoes={simNao}
-											bind:selecionada={carona}
-										/>
-									</div>
-								{/if}
-							</div>
-						{:else if etapa === 'talentos'}
-							<div class="etapa-campos">
-								<Chips
-									id="talentos"
-									rotulo="Do que você gosta ou sabe fazer?"
-									ajuda="Marque quantos quiser. Ajuda a montar as escalas dos encontros."
-									opcoes={TALENTOS}
-									multiplo
-									bind:selecionadas={ficha.talentos}
-								/>
-							</div>
-						{:else if etapa === 'draft'}
-							<div class="etapa-campos">
-								<p class="sub">
-									Para montar times equilibrados nas gincanas e no Outside. Tudo opcional, e a
-									liderança confere depois.
-								</p>
-								<div class="dois">
-									<Campo
-										id="altura"
-										inputmode="numeric"
-										rotulo="Altura (cm)"
-										bind:valor={ficha.alturaCm}
-										erro={erros.alturaCm}
-										placeholder="170"
-									/>
-									<Campo
-										id="peso"
-										inputmode="numeric"
-										rotulo="Peso (kg)"
-										bind:valor={ficha.pesoKg}
-										erro={erros.pesoKg}
-										placeholder="70"
-									/>
-								</div>
-								<Chips
-									id="lado"
-									rotulo="Lado dominante"
-									opcoes={lateralidades}
-									bind:selecionada={ficha.lateralidade}
-								/>
-								<Chips
-									id="camiseta"
-									rotulo="Tamanho de camiseta"
-									opcoes={camisetas}
-									bind:selecionada={ficha.tamanhoCamiseta}
-								/>
-								<div class="campo-texto">
-									<label for="fortes">Seus pontos fortes</label>
-									<textarea
-										id="fortes"
-										rows="2"
-										maxlength="280"
-										bind:value={ficha.pontosFortes}
-										placeholder="Ex.: corrida, memória para versículos, estratégia"
-									></textarea>
-								</div>
-								<h2 class="sub-titulo">Como você se avalia?</h2>
-								<p class="sub">
-									De 0 a 10, com sinceridade. Não é prova: é só um ponto de partida.
-								</p>
-								{#each ATRIBUTOS as a (a.chave)}
-									<NotaEixo
-										id={`auto-${a.chave}`}
-										rotulo={a.rotulo}
-										descricao={a.descricao}
-										bind:valor={ficha.auto[a.chave]}
-									/>
-								{/each}
-							</div>
-						{:else if etapa === 'revisar'}
-							<div class="etapa-campos">
-								<dl class="resumo">
-									<div>
-										<dt>Nome</dt>
-										<dd>{ficha.nome}</dd>
-									</div>
-									{#if ficha.apelido.trim()}
-										<div>
-											<dt>Como gosta de ser chamado</dt>
-											<dd>{ficha.apelido}</dd>
-										</div>
-									{/if}
-									<div>
-										<dt>Nascimento</dt>
-										<dd>{ficha.nascimento.split('-').reverse().join('/')} ({idade} anos)</dd>
-									</div>
-									{#if menor}
-										<div>
-											<dt>Responsável</dt>
-											<dd>{ficha.responsavelNome} · {ficha.responsavelTelefone}</dd>
-										</div>
-									{:else}
-										<div>
-											<dt>Contato</dt>
-											<dd>{[ficha.telefone, ficha.email].filter(Boolean).join(' · ')}</dd>
-										</div>
-										<div>
-											<dt>CEP</dt>
-											<dd>
-												{formatarCep(ficha.cep)}{ficha.regiao
-													? ` · ${ficha.regiao.bairro ?? ficha.regiao.cidade}`
-													: ''}
-											</dd>
-										</div>
-										{#if ficha.comoConheceu}<div>
-												<dt>Chegou</dt>
-												<dd>{rotuloDe(COMO_CONHECEU, ficha.comoConheceu)}</dd>
-											</div>{/if}
-										{#if ficha.dias.length}<div>
-												<dt>Dias</dt>
-												<dd>{ficha.dias.map((d) => rotuloDe(DIAS, d)).join(', ')}</dd>
-											</div>{/if}
-										{#if ficha.talentos.length}<div>
-												<dt>Talentos</dt>
-												<dd>{ficha.talentos.map((t) => rotuloDe(TALENTOS, t)).join(', ')}</dd>
-											</div>{/if}
-									{/if}
-								</dl>
-								<button type="button" class="link" onclick={() => irPara('voce', 'tras')}
-									>Corrigir alguma coisa</button
-								>
-
-								{#if menor}
-									<Aviso tom="info">
-										Como você tem {idade} anos, a liderança vai combinar com seu responsável o uso dos
-										seus dados antes de completar a ficha.
+								{#if menor && idade !== null && idade >= 16}
+									<Aviso tom="info" titulo="Menor de 18 anos">
+										Vamos pedir só o básico e o contato de um responsável. O resto a liderança
+										combina com ele pessoalmente, como pede a lei (LGPD).
 									</Aviso>
-								{:else}
-									<label class="aceite" class:invalido={erros.aceite}>
-										<input type="checkbox" bind:checked={ficha.aceite} />
-										<span>
-											Concordo que os Eagles guardem estes dados para organizar encontros, PGs e
-											escalas. Só a liderança vê. Posso pedir para corrigir ou apagar quando quiser.
-										</span>
-									</label>
-									{#if erros.aceite}<p class="erro" role="alert">{erros.aceite}</p>{/if}
 								{/if}
-								{#if erroEnvio}<Aviso tom="erro">{erroEnvio}</Aviso>{/if}
-							</div>
-						{/if}
-
-						{#if etapa !== 'inicio'}
-							<div class="acoes">
-								{#if etapa === 'revisar'}
-									<Botao largura="cheia" carregando={enviando} onclick={enviar}
-										>Enviar minha ficha</Botao
+							{:else if etapa === 'contato'}
+								<div class="etapa-campos">
+									{#if menor}
+										<p class="sub">Quem responde por você: pai, mãe ou responsável.</p>
+										<Campo
+											id="responsavelNome"
+											rotulo="Nome do responsável"
+											bind:valor={ficha.responsavelNome}
+											erro={erros.responsavelNome}
+											obrigatorio
+											maxlength="120"
+										/>
+										<Campo
+											id="responsavelTelefone"
+											tipo="tel"
+											inputmode="tel"
+											rotulo="Telefone do responsável"
+											bind:valor={ficha.responsavelTelefone}
+											erro={erros.responsavelTelefone}
+											obrigatorio
+											ajuda="Com DDD, ex.: (91) 99999-0001."
+										/>
+									{:else}
+										<Campo
+											id="telefone"
+											tipo="tel"
+											inputmode="tel"
+											rotulo="Celular (WhatsApp)"
+											bind:valor={ficha.telefone}
+											erro={erros.telefone}
+											obrigatorio
+											autocomplete="tel"
+											ajuda="É por ele que chega o convite para entrar no app."
+										/>
+										<Campo
+											id="email"
+											tipo="email"
+											inputmode="email"
+											rotulo="E-mail"
+											bind:valor={ficha.email}
+											erro={erros.email}
+											autocomplete="email"
+											ajuda="Opcional."
+										/>
+									{/if}
+								</div>
+							{:else if etapa === 'regiao'}
+								<div class="etapa-campos">
+									<div class="motivo">
+										<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+											<path
+												d="M8 14s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 9.9 8 14 8 14z"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.4"
+											/>
+											<circle
+												cx="8"
+												cy="6.5"
+												r="1.4"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.4"
+											/>
+										</svg>
+										<p>{MOTIVO_CEP}</p>
+									</div>
+									<div class="campo-cep">
+										<label for="cep"
+											>CEP <span class="obrigatorio" aria-hidden="true">*</span></label
+										>
+										<input
+											id="cep"
+											inputmode="numeric"
+											autocomplete="postal-code"
+											placeholder="00000-000"
+											value={ficha.cep}
+											oninput={mascararCep}
+											aria-invalid={erros.cep ? 'true' : undefined}
+											aria-describedby="cep-situacao"
+										/>
+										<p id="cep-situacao" class="situacao-cep" aria-live="polite">
+											{#if erros.cep}
+												<span class="erro">{erros.cep}</span>
+											{:else if estadoCep === 'buscando'}
+												Procurando…
+											{:else if estadoCep === 'achado' && ficha.regiao}
+												<span class="achado surgir">
+													{[ficha.regiao.bairro, `${ficha.regiao.cidade}/${ficha.regiao.uf}`]
+														.filter(Boolean)
+														.join(' · ')}
+												</span>
+											{:else if estadoCep === 'nao_existe'}
+												<span class="erro">Não encontramos esse CEP. Confira os números.</span>
+											{:else if estadoCep === 'indisponivel'}
+												Não deu para conferir agora, mas pode seguir.
+											{/if}
+										</p>
+									</div>
+								</div>
+							{:else if etapa === 'chegada'}
+								<div class="etapa-campos">
+									<Chips
+										id="como"
+										rotulo="Como você conheceu os Eagles?"
+										opcoes={COMO_CONHECEU}
+										bind:selecionada={ficha.comoConheceu}
+									/>
+									<Campo
+										id="convidadoPor"
+										rotulo="Quem te convidou?"
+										bind:valor={ficha.convidadoPor}
+										maxlength="120"
+										ajuda="Opcional. Ajuda a liderança a te apresentar para quem você já conhece."
+									/>
+								</div>
+							{:else if etapa === 'agenda'}
+								<div class="etapa-campos">
+									<Chips
+										id="dias"
+										rotulo="Em que dias você consegue ir ao PG?"
+										opcoes={DIAS}
+										multiplo
+										bind:selecionadas={ficha.dias}
+									/>
+									<Chips
+										id="turnos"
+										rotulo="Em que horários?"
+										opcoes={TURNOS}
+										multiplo
+										bind:selecionadas={ficha.turnos}
+									/>
+									<Chips
+										id="conducao"
+										rotulo="Você tem condução própria?"
+										opcoes={simNao}
+										bind:selecionada={conducao}
+									/>
+									{#if conducao === 'sim'}
+										<div class="surgir">
+											<Chips
+												id="carona"
+												rotulo="Pode dar carona de vez em quando?"
+												opcoes={simNao}
+												bind:selecionada={carona}
+											/>
+										</div>
+									{/if}
+								</div>
+							{:else if etapa === 'talentos'}
+								<div class="etapa-campos">
+									<Chips
+										id="talentos"
+										rotulo="Do que você gosta ou sabe fazer?"
+										ajuda="Marque quantos quiser. Ajuda a montar as escalas dos encontros."
+										opcoes={TALENTOS}
+										multiplo
+										bind:selecionadas={ficha.talentos}
+									/>
+								</div>
+							{:else if etapa === 'draft'}
+								<div class="etapa-campos">
+									<p class="sub">
+										Para montar times equilibrados nas gincanas e no Outside. Tudo opcional, e a
+										liderança confere depois.
+									</p>
+									<div class="dois">
+										<Campo
+											id="altura"
+											inputmode="numeric"
+											rotulo="Altura (cm)"
+											bind:valor={ficha.alturaCm}
+											erro={erros.alturaCm}
+											placeholder="170"
+										/>
+										<Campo
+											id="peso"
+											inputmode="numeric"
+											rotulo="Peso (kg)"
+											bind:valor={ficha.pesoKg}
+											erro={erros.pesoKg}
+											placeholder="70"
+										/>
+									</div>
+									<Chips
+										id="lado"
+										rotulo="Lado dominante"
+										opcoes={lateralidades}
+										bind:selecionada={ficha.lateralidade}
+									/>
+									<Chips
+										id="camiseta"
+										rotulo="Tamanho de camiseta"
+										opcoes={camisetas}
+										bind:selecionada={ficha.tamanhoCamiseta}
+									/>
+									<div class="campo-texto">
+										<label for="fortes">Seus pontos fortes</label>
+										<textarea
+											id="fortes"
+											rows="2"
+											maxlength="280"
+											bind:value={ficha.pontosFortes}
+											placeholder="Ex.: corrida, memória para versículos, estratégia"
+										></textarea>
+									</div>
+									<h2 class="sub-titulo">Como você se avalia?</h2>
+									<p class="sub">
+										De 0 a 10, com sinceridade. Não é prova: é só um ponto de partida.
+									</p>
+									{#each ATRIBUTOS as a (a.chave)}
+										<NotaEixo
+											id={`auto-${a.chave}`}
+											rotulo={a.rotulo}
+											descricao={a.descricao}
+											bind:valor={ficha.auto[a.chave]}
+										/>
+									{/each}
+								</div>
+							{:else if etapa === 'revisar'}
+								<div class="etapa-campos">
+									<dl class="resumo">
+										<div>
+											<dt>Nome</dt>
+											<dd>{ficha.nome}</dd>
+										</div>
+										{#if ficha.apelido.trim()}
+											<div>
+												<dt>Como gosta de ser chamado</dt>
+												<dd>{ficha.apelido}</dd>
+											</div>
+										{/if}
+										<div>
+											<dt>Nascimento</dt>
+											<dd>{ficha.nascimento.split('-').reverse().join('/')} ({idade} anos)</dd>
+										</div>
+										{#if menor}
+											<div>
+												<dt>Responsável</dt>
+												<dd>{ficha.responsavelNome} · {ficha.responsavelTelefone}</dd>
+											</div>
+										{:else}
+											<div>
+												<dt>Contato</dt>
+												<dd>{[ficha.telefone, ficha.email].filter(Boolean).join(' · ')}</dd>
+											</div>
+											<div>
+												<dt>CEP</dt>
+												<dd>
+													{formatarCep(ficha.cep)}{ficha.regiao
+														? ` · ${ficha.regiao.bairro ?? ficha.regiao.cidade}`
+														: ''}
+												</dd>
+											</div>
+											{#if ficha.comoConheceu}<div>
+													<dt>Chegou</dt>
+													<dd>{rotuloDe(COMO_CONHECEU, ficha.comoConheceu)}</dd>
+												</div>{/if}
+											{#if ficha.dias.length}<div>
+													<dt>Dias</dt>
+													<dd>{ficha.dias.map((d) => rotuloDe(DIAS, d)).join(', ')}</dd>
+												</div>{/if}
+											{#if ficha.talentos.length}<div>
+													<dt>Talentos</dt>
+													<dd>{ficha.talentos.map((t) => rotuloDe(TALENTOS, t)).join(', ')}</dd>
+												</div>{/if}
+										{/if}
+									</dl>
+									<button type="button" class="link" onclick={() => irPara('voce', 'tras')}
+										>Corrigir alguma coisa</button
 									>
-								{:else}
-									<Botao largura="cheia" onclick={continuar}>Continuar</Botao>
-								{/if}
-								<Botao variante="texto" largura="cheia" desabilitado={enviando} onclick={voltar}
-									>Voltar</Botao
-								>
-							</div>
-						{/if}
-					</section>
-				{/key}
+
+									{#if menor}
+										<Aviso tom="info">
+											Como você tem {idade} anos, a liderança vai combinar com seu responsável o uso dos
+											seus dados antes de completar a ficha.
+										</Aviso>
+									{:else}
+										<label class="aceite" class:invalido={erros.aceite}>
+											<input type="checkbox" bind:checked={ficha.aceite} />
+											<span>
+												Concordo que os Eagles guardem estes dados para organizar encontros, PGs e
+												escalas. Só a liderança vê. Posso pedir para corrigir ou apagar quando
+												quiser.
+											</span>
+										</label>
+										{#if erros.aceite}<p class="erro" role="alert">{erros.aceite}</p>{/if}
+									{/if}
+									{#if erroEnvio}<Aviso tom="erro">{erroEnvio}</Aviso>{/if}
+								</div>
+							{/if}
+
+							{#if etapa !== 'inicio'}
+								<div class="acoes">
+									{#if etapa === 'revisar'}
+										<Botao largura="cheia" carregando={enviando} onclick={enviar}
+											>Enviar minha ficha</Botao
+										>
+									{:else}
+										<Botao largura="cheia" onclick={continuar}>Continuar</Botao>
+									{/if}
+									<Botao variante="texto" largura="cheia" desabilitado={enviando} onclick={voltar}
+										>Voltar</Botao
+									>
+								</div>
+							{/if}
+						</section>
+					{/key}
+				</div>
 			</main>
 
 			<!-- Desktop: o cartão inteiro, ao lado, acompanhando cada resposta. -->
@@ -680,13 +707,9 @@
 			</aside>
 		</div>
 	{/if}
-</div>
+</Arena>
 
 <style>
-	.tela {
-		min-height: 100dvh;
-	}
-
 	.centro {
 		min-height: 100dvh;
 		display: flex;
@@ -732,36 +755,6 @@
 		gap: var(--esp-3);
 	}
 
-	.marca-linha {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-
-	.passo {
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-		font-variant-numeric: tabular-nums;
-	}
-
-	/* Progresso: só transform (scaleX). Muda de tamanho na tela → curva de movimento. */
-	.progresso {
-		height: 6px;
-		border-radius: var(--raio-cheio);
-		background: var(--cor-marca-suave);
-		overflow: hidden;
-	}
-
-	.progresso span {
-		display: block;
-		height: 100%;
-		background: var(--cor-marca);
-		border-radius: var(--raio-cheio);
-		transform-origin: left center;
-		transition: transform 300ms var(--ease-movimento);
-	}
-
 	.cartao-movel {
 		display: block;
 	}
@@ -784,35 +777,80 @@
 		}
 	}
 
-	/* --- A etapa entra no sentido em que a pessoa anda (posição espacial). --- */
+	/* --- A etapa entra no sentido em que a pessoa anda (transicoes.ts). Enquanto
+	   uma sai e a outra entra, as duas dividem a mesma célula da grade. --- */
+	.palco {
+		display: grid;
+	}
+
 	.etapa {
+		grid-area: 1 / 1;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-4);
-		animation: etapa-frente var(--dur-etapa) var(--ease-saida) both;
-	}
-
-	.etapa[data-direcao='tras'] {
-		animation-name: etapa-tras;
-	}
-
-	@keyframes etapa-frente {
-		from {
-			opacity: 0;
-			transform: translateX(24px);
-		}
-	}
-
-	@keyframes etapa-tras {
-		from {
-			opacity: 0;
-			transform: translateX(-24px);
-		}
 	}
 
 	h1 {
 		font-size: var(--texto-2xl);
 		font-weight: 800;
+	}
+
+	/* --- Abertura: a águia da logo olha para o título. --- */
+	.heroi {
+		position: relative;
+		display: flex;
+		justify-content: flex-end;
+		height: 150px;
+		margin-bottom: calc(-1 * var(--esp-6));
+		pointer-events: none;
+	}
+
+	.heroi img {
+		position: relative;
+		width: 150px;
+		height: auto;
+		filter: drop-shadow(0 10px 24px rgb(0 0 0 / 0.45));
+		animation: aguia-pousa 900ms var(--ease-saida) both;
+	}
+
+	.halo {
+		position: absolute;
+		right: -40px;
+		top: -40px;
+		width: 240px;
+		height: 240px;
+		border-radius: 50%;
+		background: radial-gradient(circle, rgb(200 32 47 / 0.32), transparent 65%);
+	}
+
+	@keyframes aguia-pousa {
+		from {
+			opacity: 0;
+			transform: translateY(-18px) scale(1.06);
+		}
+	}
+
+	.abertura h1 {
+		position: relative;
+		max-width: 11ch;
+		font-size: 2.5rem;
+		line-height: 1.05;
+		letter-spacing: -0.035em;
+	}
+
+	@media (min-width: 960px) {
+		.heroi {
+			height: 190px;
+		}
+
+		.heroi img {
+			width: 190px;
+		}
+
+		.abertura h1 {
+			font-size: 3.25rem;
+		}
 	}
 
 	h1:focus {
@@ -828,12 +866,34 @@
 		color: var(--cor-texto-2);
 	}
 
+	/* O roteiro é uma sequência de verdade (as etapas da ficha): numerado. */
 	.roteiro {
+		list-style: none;
+		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--esp-2);
-		padding-left: var(--esp-5);
+		gap: var(--esp-3);
 		color: var(--cor-texto-2);
+	}
+
+	.roteiro li {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-3);
+	}
+
+	.numero {
+		flex: none;
+		display: inline-grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		border-radius: var(--raio-cheio);
+		border: 1px solid rgb(239 90 102 / 0.45);
+		color: #ef5a66;
+		font-family: var(--fonte-titulo);
+		font-weight: 800;
+		font-size: var(--texto-sm);
 	}
 
 	.idade {
@@ -1095,15 +1155,14 @@
 		gap: var(--esp-3);
 	}
 
-	/* Movimento reduzido: o visto aparece já desenhado. */
+	/* Movimento reduzido: o visto aparece já desenhado; a águia já pousada. */
 	@media (prefers-reduced-motion: reduce) {
 		.check circle,
 		.check path {
 			stroke-dashoffset: 0;
 		}
-		.etapa-campos {
+		.heroi img {
 			animation: none;
-			opacity: 1;
 		}
 	}
 </style>
