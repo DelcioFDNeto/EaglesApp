@@ -3,6 +3,10 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
 	plugins: [sveltekit()],
+	define: {
+		// Só o build da API (npm run build:api) liga o filtro "só /api" do hooks.server.ts.
+		__EAGLES_SOMENTE_API__: JSON.stringify(process.env.BUILD_TARGET === 'api')
+	},
 	test: {
 		include: ['tests/unit/**/*.test.ts', 'tests/integration/**/*.test.ts'],
 		environment: 'node',
