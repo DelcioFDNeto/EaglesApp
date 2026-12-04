@@ -45,7 +45,7 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs, eventos, p
 
 - Identificação: _Eagles_ na interface, manifesto PWA, prévia Open Graph; _Eagles App_ na documentação.
 - Voz e tom (pt-BR): humana, clara, acolhedora e direta — nunca jargão técnico, tom policialesco ou mensagens genéricas de sistema.
-- Ativos de marca: emblema da águia recortado de `Eagles.png` sobre `#A91825`; ícones PWA, `apple-touch-icon`, `favicon`, imagem Open Graph.
+- Ativos de marca: emblema da águia da logo sobre `#A91825`; águias ilustradas nas telas de entrada (`static/arte/`); ícones PWA, `apple-touch-icon`, `favicon`, imagem Open Graph.
 
 ## Product Principles
 

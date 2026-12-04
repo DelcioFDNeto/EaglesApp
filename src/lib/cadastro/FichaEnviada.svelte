@@ -37,7 +37,7 @@
 			<circle cx="26" cy="26" r="24" />
 			<path d="M15 27l7 7 15-16" />
 		</svg>
-		Ficha enviada!
+		<span>Ficha enviada!</span>
 	</h1>
 
 	<CartaoRevelado {ficha} {menor} />
@@ -75,15 +75,22 @@
 		flex-direction: column;
 		align-items: center;
 		gap: var(--esp-4);
-		padding: var(--esp-6) var(--esp-4);
+		padding: var(--esp-5) var(--esp-4) var(--esp-6);
+		/* Largura da águia que pousa no canto do cartão (CartaoRevelado). */
+		--aguia: clamp(140px, 43vw, 176px);
 	}
 
+	/* Celular: o título fica à esquerda, em duas linhas, e a águia à direita. */
 	.titulo {
-		display: inline-flex;
+		align-self: stretch;
+		display: flex;
 		align-items: center;
 		gap: var(--esp-2);
-		font-size: var(--texto-2xl);
-		text-align: center;
+		min-height: calc(var(--aguia) * 0.72);
+		padding-right: calc(var(--aguia) * 0.9);
+		font-size: clamp(1.75rem, 8.4vw, 2.25rem);
+		line-height: 1.05;
+		letter-spacing: -0.035em;
 		animation: surgir var(--dur-entrada) var(--ease-saida) both;
 	}
 
@@ -186,6 +193,42 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-2);
+	}
+
+	/* Desktop: o cartão com a águia de um lado, a confirmação e os passos do outro. */
+	@media (min-width: 960px) {
+		.final {
+			--aguia: 264px;
+			max-width: none;
+			display: grid;
+			grid-template-columns: 340px 420px;
+			grid-template-rows: 1fr auto auto 1fr;
+			justify-content: center;
+			column-gap: 6rem;
+			row-gap: var(--esp-4);
+		}
+
+		.final > :global(.palco-carta) {
+			grid-area: 1 / 1 / -1 / 2;
+			align-self: center;
+			margin-top: calc(var(--aguia) * 0.78);
+		}
+
+		.titulo {
+			grid-area: 2 / 2;
+			min-height: 0;
+			padding-right: 0;
+			font-size: 2.75rem;
+		}
+
+		.depois {
+			grid-area: 3 / 2;
+		}
+
+		.mensagem {
+			margin-inline: 0;
+			text-align: left;
+		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {

@@ -6,13 +6,9 @@
 </script>
 
 <!--
-	Marca do Eagles App: a águia da logo oficial (Eagles.png), recortada sem o
-	letreiro e posta num quadrado arredondado, como ícone de aplicativo. É a
-	mesma arte do ícone instalado e da prévia de links, para a pessoa reconhecer
-	o app em qualquer lugar.
-
-	Pendência de identidade: a arte original é um JPEG de 640px. Uma versão
-	vetorial deixaria a marca nítida em qualquer tamanho.
+	Marca do Eagles App: a águia da logo oficial, recortada sem o letreiro e posta
+	num quadrado arredondado, como ícone de aplicativo. É a mesma arte do ícone
+	instalado, para a pessoa reconhecer o app em qualquer lugar.
 -->
 <span class="marca" style="--t: {tamanho}px">
 	<img

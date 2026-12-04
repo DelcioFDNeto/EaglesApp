@@ -70,7 +70,7 @@
 <article class="cartao" class:compacto class:revelar aria-label="Prévia do seu cartão Eagles">
 	{#if !compacto}
 		<header class="faixa">
-			<img class="emblema" src="/arte/aguia-cabeca.webp" alt="" width="28" height="30" />
+			<img class="emblema" src="/arte/aguia-logo.webp" alt="" width="480" height="504" />
 			<span class="time">Eagles</span>
 			{#if ficha.tamanhoCamiseta}
 				<span class="camiseta surgir" title="Tamanho de camiseta">{ficha.tamanhoCamiseta}</span>
@@ -81,10 +81,10 @@
 	<div class="corpo">
 		<img
 			class="marca-dagua"
-			src="/arte/aguia-silhueta.svg"
+			src="/arte/aguia-marca-dagua.svg"
 			alt=""
 			width="742"
-			height="802"
+			height="779"
 			aria-hidden="true"
 		/>
 
@@ -237,6 +237,8 @@
 	/* --- Corpo -------------------------------------------------------------- */
 	.corpo {
 		position: relative;
+		/* Cartão baixo (menor de idade): a marca-d'água não sobe para a faixa. */
+		overflow: hidden;
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-3);
@@ -249,7 +251,7 @@
 		bottom: -56px;
 		width: 210px;
 		height: auto;
-		opacity: 0.05;
+		opacity: 0.09;
 		pointer-events: none;
 	}
 

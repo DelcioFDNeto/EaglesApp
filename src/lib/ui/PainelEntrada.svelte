@@ -1,27 +1,41 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { onMount } from 'svelte';
 	import Arena from '$lib/arena/Arena.svelte';
 
 	let { children }: { children: Snippet } = $props();
+
+	let aguia: HTMLImageElement | undefined = $state();
+	let chegou = $state(false);
+
+	// A águia entra quando a imagem carrega, e não no vazio. Sem `onload` nem `use:`
+	// na <img>: no HTML do servidor eles viram código embutido, que a CSP bloqueia.
+	onMount(() => {
+		if (aguia?.complete) chegou = true;
+		else aguia?.addEventListener('load', () => (chegou = true), { once: true });
+	});
 </script>
 
 <!--
 	Telas sem sessão (entrar, convite, esqueci/nova senha, pedir acesso) no
 	cenário Arena, o mesmo do cadastro pelo link: quem chega aos Eagles vê a
-	mesma casa do começo ao fim. Desktop: a águia planando à esquerda.
+	mesma casa do começo ao fim. Desktop: a águia das três estrelas à esquerda.
 -->
 <Arena cena="entrada">
 	<div class="entrada">
 		<aside class="painel-marca" aria-hidden="true">
 			<div class="marca-grande">
-				<span class="luz"></span>
+				<!-- lazy: no celular este painel não aparece e a imagem nem é baixada. -->
 				<img
-					class="planando"
-					src="/arte/aguia-planando.svg"
+					class="aguia"
+					class:chegou
+					src="/arte/aguia-tres-estrelas.webp"
 					alt=""
-					width="400"
-					height="200"
+					width="1240"
+					height="838"
+					loading="lazy"
 					decoding="async"
+					bind:this={aguia}
 				/>
 				<p class="nome">Eagles</p>
 				<p class="frase">Encontros, PGs e escalas dos Eagles num só lugar.</p>
@@ -59,35 +73,25 @@
 			align-items: center;
 			text-align: center;
 			gap: var(--esp-2);
-			max-width: 34rem;
+			max-width: 44rem;
 		}
 
-		/* A luz que a águia atravessa. */
-		.luz {
-			position: absolute;
-			left: 50%;
-			top: 22%;
-			width: 120%;
-			aspect-ratio: 1;
-			transform: translate(-50%, -50%);
-			border-radius: 50%;
-			background: radial-gradient(circle, rgb(200 32 47 / 0.34), transparent 62%);
-			pointer-events: none;
-		}
-
-		.planando {
-			position: relative;
-			width: min(460px, 100%);
+		.aguia {
+			width: 100%;
 			height: auto;
-			filter: drop-shadow(0 18px 30px rgb(0 0 0 / 0.45));
-			animation: entra-planando 1100ms var(--ease-saida) 100ms both;
+			opacity: 0;
 		}
 
-		/* Entra uma vez, vinda de baixo à esquerda, e fica. */
-		@keyframes entra-planando {
+		/* Entra uma vez, quando a imagem chega, e fica. */
+		.chegou {
+			opacity: 1;
+			animation: aguia-chega 900ms var(--ease-saida) both;
+		}
+
+		@keyframes aguia-chega {
 			from {
 				opacity: 0;
-				transform: translate(-70px, 50px) rotate(-8deg) scale(0.86);
+				transform: translateY(36px) scale(0.92);
 			}
 		}
 
@@ -123,7 +127,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.planando {
+		.chegou {
 			animation: none;
 		}
 	}

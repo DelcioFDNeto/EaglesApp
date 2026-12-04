@@ -24,7 +24,9 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE_APP = `eagles-app-${version}`;
 const CACHE_DADOS = `eagles-dados-${version}`;
 
-const ARQUIVOS_FIXOS = [...build, ...files];
+// Fora da instalação: a arte das telas de entrada e a prévia de links. Quem já
+// está no app não as vê, e elas são baixadas na hora em que aparecem.
+const ARQUIVOS_FIXOS = [...build, ...files.filter((f) => !/^\/(arte\/|og-)/.test(f))];
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
@@ -135,7 +137,7 @@ sw.addEventListener('push', (event) => {
 			await sw.registration.showNotification(title, {
 				body,
 				icon: '/icone-192.png',
-				badge: '/marca-96.png',
+				badge: '/selo-notificacao.png',
 				tag,
 				data: { href }
 			});

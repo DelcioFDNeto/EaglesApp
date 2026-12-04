@@ -1,18 +1,26 @@
 <script lang="ts">
 	/**
-	 * Brasão dos Eagles: a cabeça da logo ao centro e duas asas abertas atrás.
+	 * Brasão dos Eagles: a águia de frente, de asas abertas.
 	 * Decorativo (o nome "Eagles" ou o título da tela ficam no texto ao lado).
 	 *
-	 * `abrir`: as asas abrem uma vez ao aparecer, girando pela raiz, escondida
-	 * atrás da cabeça. A raiz da asa fica em 94,5% × 89% do desenho (asa.svg).
+	 * São três camadas do mesmo desenho (1912 × 1774): as asas ficam atrás do
+	 * corpo, e a direita é a esquerda espelhada. As posições em % são os recortes
+	 * dentro dele: mudar uma desencaixa a asa do ombro.
+	 *
+	 * `abrir`: as asas abrem uma vez ao aparecer, girando pelo ombro.
+	 * `lazy`: onde o brasão está escondido (convite no desktop), nada é baixado.
 	 */
 	let { tamanho = 120, abrir = false }: { tamanho?: number; abrir?: boolean } = $props();
 </script>
 
 <span class="brasao" class:abrir style="--t: {tamanho}px" aria-hidden="true">
-	<span class="asa esquerda"><img src="/arte/asa.svg" alt="" width="217" height="276" /></span>
-	<span class="asa direita"><img src="/arte/asa.svg" alt="" width="217" height="276" /></span>
-	<img class="cabeca" src="/arte/aguia-cabeca.webp" alt="" width="371" height="401" />
+	<span class="asa esquerda">
+		<img src="/arte/brasao-asa.webp" alt="" width="296" height="410" loading="lazy" />
+	</span>
+	<span class="asa direita">
+		<img src="/arte/brasao-asa.webp" alt="" width="296" height="410" loading="lazy" />
+	</span>
+	<img class="corpo" src="/arte/brasao-corpo.webp" alt="" width="326" height="412" loading="lazy" />
 </span>
 
 <style>
@@ -21,44 +29,50 @@
 		display: block;
 		flex: none;
 		width: var(--t);
-		height: calc(var(--t) * 0.84);
+		height: calc(var(--t) * 0.928);
+	}
+
+	.asa,
+	.corpo {
+		position: absolute;
 	}
 
 	.asa {
-		position: absolute;
-		top: 4%;
-		width: 46.2%;
+		top: 0.06%;
+		width: 46.29%;
 	}
 
 	.asa img,
-	.cabeca {
+	.corpo {
 		display: block;
-		width: 100%;
 		height: auto;
 	}
 
+	.asa img {
+		width: 100%;
+	}
+
 	.esquerda {
-		right: 51.2%;
-		transform-origin: 94.5% 89%;
+		left: 0;
+		transform-origin: 88% 66%;
 	}
 
 	.direita {
-		left: 51.2%;
-		transform-origin: 5.5% 89%;
+		left: 53.61%;
+		transform-origin: 12% 66%;
 	}
 
 	.direita img {
 		transform: scaleX(-1);
 	}
 
-	.cabeca {
-		position: absolute;
-		left: 22%;
-		bottom: 2%;
-		width: 56%;
+	.corpo {
+		left: 24.48%;
+		top: 30.55%;
+		width: 50.99%;
 	}
 
-	/* Abre uma vez: as asas saem de trás da cabeça e passam um pouco do ponto. */
+	/* Abre uma vez: as asas saem erguidas, de trás do corpo, e passam um pouco do ponto. */
 	.abrir .esquerda {
 		animation: abrir-esquerda 760ms var(--ease-saida) 140ms both;
 	}
@@ -67,18 +81,18 @@
 		animation: abrir-direita 760ms var(--ease-saida) 140ms both;
 	}
 
-	.abrir .cabeca {
-		animation: cabeca-chega 420ms var(--ease-saida) both;
+	.abrir .corpo {
+		animation: corpo-chega 420ms var(--ease-saida) both;
 	}
 
 	@keyframes abrir-esquerda {
 		0% {
 			opacity: 0;
-			transform: rotate(35deg);
+			transform: rotate(35deg) scale(0.8);
 		}
 		55% {
 			opacity: 1;
-			transform: rotate(-5deg);
+			transform: rotate(-4deg);
 		}
 		100% {
 			transform: rotate(0deg);
@@ -88,18 +102,18 @@
 	@keyframes abrir-direita {
 		0% {
 			opacity: 0;
-			transform: rotate(-35deg);
+			transform: rotate(-35deg) scale(0.8);
 		}
 		55% {
 			opacity: 1;
-			transform: rotate(5deg);
+			transform: rotate(4deg);
 		}
 		100% {
 			transform: rotate(0deg);
 		}
 	}
 
-	@keyframes cabeca-chega {
+	@keyframes corpo-chega {
 		from {
 			opacity: 0;
 			transform: translateY(6px) scale(0.96);
@@ -109,7 +123,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		.abrir .esquerda,
 		.abrir .direita,
-		.abrir .cabeca {
+		.abrir .corpo {
 			animation: none;
 		}
 	}

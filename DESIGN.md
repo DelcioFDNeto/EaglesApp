@@ -6,12 +6,12 @@ Fonte única de verdade para tokens de interface, arquitetura de UI e regras de 
 
 ## 1. Modo de operação
 
-| Superfície                                                                                                                   | Modo        | Regra                                                                                                                                                                               |
-| ---------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Telas autenticadas (`Moldura`): todas as rotas autenticadas                                                                  | **Operate** | Sistema/dashboard. Hierarquia tipográfica, superfícies limpas, alvos de toque ≥ 44 px, animação só onde tem propósito (feedback, estado, transição de tela), sem copy de marketing. |
-| Telas sem sessão (`PainelEntrada`): `/entrar`, `/convite/[token]`, `/esqueci-senha`, `/resetar-senha`, `/solicitar-cadastro` | **Arena**   | Fora da moldura, no cenário Arena. Desktop: águia planando no painel da esquerda, formulário à direita. Celular: cenário ao fundo; entrar e convite com o brasão no topo.           |
-| `/cadastro/[token]`, `/cadastro`                                                                                             | **Arena**   | Primeiro contato com os Eagles: cenário próprio, etapas que deslizam, escolhas com ícone, cartão de jogador ao vivo e revelado no final. Continua formulário: nada de landing.      |
-| `docs/site/*.html`                                                                                                           | **Read**    | Documentação estática.                                                                                                                                                              |
+| Superfície                                                                                                                   | Modo        | Regra                                                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Telas autenticadas (`Moldura`): todas as rotas autenticadas                                                                  | **Operate** | Sistema/dashboard. Hierarquia tipográfica, superfícies limpas, alvos de toque ≥ 44 px, animação só onde tem propósito (feedback, estado, transição de tela), sem copy de marketing.                              |
+| Telas sem sessão (`PainelEntrada`): `/entrar`, `/convite/[token]`, `/esqueci-senha`, `/resetar-senha`, `/solicitar-cadastro` | **Arena**   | Fora da moldura, no cenário Arena. Desktop: a águia das três estrelas no painel da esquerda, formulário à direita. Celular: cenário ao fundo; entrar com a águia de asas abertas e convite com o brasão no topo. |
+| `/cadastro/[token]`, `/cadastro`                                                                                             | **Arena**   | Primeiro contato com os Eagles: cenário próprio, etapas que deslizam, escolhas com ícone, cartão de jogador ao vivo e revelado no final. Continua formulário: nada de landing.                                   |
+| `docs/site/*.html`                                                                                                           | **Read**    | Documentação estática.                                                                                                                                                                                           |
 
 ## 2. Tokens de cor (WCAG 2.1 AA)
 
@@ -155,22 +155,22 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 
 ### O que anima e o que não anima (filtro `animate`)
 
-| Frequência           | Exemplo                               | Decisão                                                                                                                                                                                                                           |
-| -------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dezenas de vezes/dia | Trocar de tela                        | Só o conteúdo entra (200 ms, 12–20 px + opacidade) na direção em que a pessoa andou: abrir detalhe → da direita; voltar → da esquerda; descer no menu → de baixo (no celular, módulo seguinte → da direita). Menu e barra parados |
-| Dezenas de vezes/dia | Item ativo do menu e da barra         | Indicador desliza até o novo item (`--dur-indicador`, `--ease-movimento`) e assume o tom do módulo. Sem quique                                                                                                                    |
-| Ocasional            | Recolher/abrir o menu lateral         | Pelo botão: View Transition de 280 ms (menu recorta, conteúdo acompanha). Pela tecla `[`: instantâneo                                                                                                                             |
-| Ocasional            | Abrir o "Menu" no celular             | Ladrilhos em cascata curta (atraso √n × 46 ms, máx. ~160 ms), nunca bloqueia o toque                                                                                                                                              |
-| Ocasional            | Notificação nova                      | O sino balança uma vez (560 ms). Nada em loop                                                                                                                                                                                     |
-| Raro                 | Trocar o tema pelo botão              | O novo tema se espalha em círculo a partir do botão (420 ms). Pelo teclado/busca: instantâneo                                                                                                                                     |
-| Dezenas de vezes/dia | Listas de dados                       | **Nada.** Dado que se lê não se mexe por estilo; sem cascata de entrada                                                                                                                                                           |
-| Ocasional            | Aviso sucesso/erro, valor que aparece | `.surgir` (220 ms, 4px + opacidade)                                                                                                                                                                                               |
-| Uma vez por pessoa   | Etapas do cadastro (Arena)            | A etapa atual sai (32 px, 180 ms) e a nova entra (40 px + escala 0,985, 320 ms) no sentido em que a pessoa anda; as duas dividem a célula da grade e a que sai fica inerte. Blocos da nova em cascata (60 ms, até 300 ms)         |
-| Uma vez por pessoa   | Trilha de voo e "câmera" do cenário   | A águia da trilha avança por `translateX` (600 ms); as camadas do fundo deslocam um pouco a cada etapa (900 ms, `--ease-movimento`) e param                                                                                       |
-| Dezenas por ficha    | Escolhas do cadastro                  | Ao marcar: "pop" (0,96 → 1,03 → 1, 260 ms) e o visto se desenha (`stroke-dashoffset`). Ao desmarcar, só a cor volta                                                                                                               |
-| Raro                 | Ficha enviada (Arena)                 | Sequência única (~1,6 s): feixe de luz abre, o cartão chega de costas (brasão) e vira, um brilho passa, as barras enchem em cascata e 12 penas caem uma vez. Com mouse, o cartão inclina até 6°                                   |
-| Ocasional            | Entrada e convite (Arena)             | Desktop: a águia planando entra uma vez (1,1 s). Convite: o brasão abre as asas (760 ms). Conteúdo em cascata curta                                                                                                               |
-| Manipulação direta   | Arrastar nota 0–10                    | **Sem transição:** a barra segue o dedo na hora                                                                                                                                                                                   |
+| Frequência           | Exemplo                               | Decisão                                                                                                                                                                                                                                  |
+| -------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dezenas de vezes/dia | Trocar de tela                        | Só o conteúdo entra (200 ms, 12–20 px + opacidade) na direção em que a pessoa andou: abrir detalhe → da direita; voltar → da esquerda; descer no menu → de baixo (no celular, módulo seguinte → da direita). Menu e barra parados        |
+| Dezenas de vezes/dia | Item ativo do menu e da barra         | Indicador desliza até o novo item (`--dur-indicador`, `--ease-movimento`) e assume o tom do módulo. Sem quique                                                                                                                           |
+| Ocasional            | Recolher/abrir o menu lateral         | Pelo botão: View Transition de 280 ms (menu recorta, conteúdo acompanha). Pela tecla `[`: instantâneo                                                                                                                                    |
+| Ocasional            | Abrir o "Menu" no celular             | Ladrilhos em cascata curta (atraso √n × 46 ms, máx. ~160 ms), nunca bloqueia o toque                                                                                                                                                     |
+| Ocasional            | Notificação nova                      | O sino balança uma vez (560 ms). Nada em loop                                                                                                                                                                                            |
+| Raro                 | Trocar o tema pelo botão              | O novo tema se espalha em círculo a partir do botão (420 ms). Pelo teclado/busca: instantâneo                                                                                                                                            |
+| Dezenas de vezes/dia | Listas de dados                       | **Nada.** Dado que se lê não se mexe por estilo; sem cascata de entrada                                                                                                                                                                  |
+| Ocasional            | Aviso sucesso/erro, valor que aparece | `.surgir` (220 ms, 4px + opacidade)                                                                                                                                                                                                      |
+| Uma vez por pessoa   | Etapas do cadastro (Arena)            | A etapa atual sai (32 px, 180 ms) e a nova entra (40 px + escala 0,985, 320 ms) no sentido em que a pessoa anda; as duas dividem a célula da grade e a que sai fica inerte. Blocos da nova em cascata (60 ms, até 300 ms)                |
+| Uma vez por pessoa   | Trilha de voo e "câmera" do cenário   | A águia da trilha avança por `translateX` (600 ms); as camadas do fundo deslocam um pouco a cada etapa (900 ms, `--ease-movimento`) e param                                                                                              |
+| Dezenas por ficha    | Escolhas do cadastro                  | Ao marcar: "pop" (0,96 → 1,03 → 1, 260 ms) e o visto se desenha (`stroke-dashoffset`). Ao desmarcar, só a cor volta                                                                                                                      |
+| Raro                 | Ficha enviada (Arena)                 | Sequência única (~2 s): feixe de luz abre, o cartão chega de costas (brasão) e vira, as barras enchem em cascata, a águia pousa no canto dele com a estrela, um brilho passa e 12 penas caem uma vez. Com mouse, o cartão inclina até 6° |
+| Ocasional            | Entrada e convite (Arena)             | Desktop: a águia entra uma vez (900 ms), quando a imagem carrega. Convite: o brasão abre as asas (760 ms). Conteúdo em cascata curta                                                                                                     |
+| Manipulação direta   | Arrastar nota 0–10                    | **Sem transição:** a barra segue o dedo na hora                                                                                                                                                                                          |
 
 - Barras de proporção usam `transform: scaleX()`, nunca `width`.
 - Nenhuma biblioteca de animação: CSS e API nativa do navegador.
@@ -215,10 +215,11 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 
 ## 9. Marca, ícones e prévia de links
 
-- Arte: águia da `Eagles.png`, recortada sem o letreiro, sobre `#A91825`.
-- Ícones: `icone-192/512` (`any`, águia ~88% do quadro) e `icone-maskable-192/512` (~72%, área segura Android), `apple-touch-icon` (180), `favicon` (64).
+- Arte: águia da logo (o desenho da `Eagles.png`, em alta), recortada sem o letreiro, sobre `#A91825`.
+- Ícones: `icone-192/512` (`any`, águia com 80% da altura do quadro) e `icone-maskable-192/512` (65%, área segura Android), `apple-touch-icon` (180), `favicon` (64).
+- Barra de status do Android: `selo-notificacao.png` (96), branco sobre transparente. O sistema só usa a transparência; imagem opaca vira um quadrado branco.
 - Marca no app: `marca-96/192.png` em quadrado arredondado (`Marca.svelte`).
-- Prévia de links (WhatsApp): `og-eagles.jpg` (1200×630, < 100 KB) e metatags Open Graph em `src/app.html`, endereço absoluto de `PUBLIC_SITE_URL`.
+- Prévia de links (WhatsApp): `og-eagles.jpg` (1200×630, < 100 KB; tudo cabe no quadrado central, que vira a miniatura) e metatags Open Graph em `src/app.html`, endereço absoluto de `PUBLIC_SITE_URL`.
 - `theme-color` separado para claro (`#A91825`) e escuro (`#17090C`).
 - Pendente: logo vetorial (SVG) da cabeça completa, em cores.
 
@@ -226,14 +227,19 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 
 - `src/lib/arena/Arena.svelte` envolve a tela, força os tokens escuros com `.tema-escuro` (o bloco escuro de `tokens.css` vale também para essa classe) e `color-scheme: dark`. Cor base `#14080b`; ação principal `#c8202f` com texto branco (5,7:1), hover `#d92a3a`.
 - `ativarArena` (`src/lib/arena/arena.ts`) põe `arena-ativa` no `<html>` e troca o `theme-color` enquanto alguma tela da Arena está aberta; é contado, e a última a sair restaura tudo.
-- Camadas do fundo (decorativas): uma luz radial vinda do alto, a silhueta gigante da cabeça quase apagada e três penas. Nada em loop.
+- Camadas do fundo (decorativas): uma luz radial vinda do alto, a silhueta gigante da cabeça quase apagada e, no cadastro, três penas (no celular, uma). Na abertura do cadastro, a águia em mergulho atravessa o fundo uma vez (1,7 s). Nada em loop.
 
-### Arte em `static/arte/` (~32 KB, entra no cache do service worker)
+### Arte em `static/arte/` (~390 KB, baixada na tela em que aparece)
 
-| Arquivo                      | Origem                                                                                        | Onde aparece                                                 |
-| ---------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `aguia-cabeca.webp`          | Recorte da águia de `icone-512.png` (fundo vermelho removido por inundação a partir da borda) | Abertura do cadastro, trilha de voo, faixa do cartão, brasão |
-| `aguia-silhueta.svg`         | Contorno do recorte traçado em vetor (potrace)                                                | Fundo da Arena, marca-d'água do cartão                       |
-| `aguia-planando.svg`         | Desenho novo, no estilo e nas cores da logo                                                   | Painel da entrada (desktop), voo no fundo da abertura        |
-| `asa.svg`                    | Desenho novo (asa erguida de brasão; a direita é a mesma espelhada)                           | `BrasaoAguia`: entrar e convite no celular, verso do cartão  |
-| `pena.svg`, `pena-clara.svg` | Desenhos novos                                                                                | Fundo da Arena e chuva de penas do final                     |
+Recortes com fundo transparente das imagens da equipe (04/12/2026). Fica fora da instalação do app (`src/service-worker.ts`). Ao exportar de novo: o dobro do tamanho em que aparece, e WebP com transparência em qualidade 100 (menos que isso, o brilho vira degraus).
+
+| Arquivo                                | O que é                                                       | Onde aparece                                         |
+| -------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------- |
+| `aguia-logo.webp`                      | Cabeça da logo                                                | Abertura do cadastro, trilha de voo, faixa do cartão |
+| `aguia-marca-dagua.svg`                | A mesma cabeça em vetor, numa cor só                          | Fundo da Arena, marca-d'água do cartão               |
+| `aguia-tres-estrelas.webp`             | Águia com brilho e três estrelas                              | Telas de entrada no desktop                          |
+| `aguia-asas-abertas.webp`              | Águia de asas abertas, com brilho                             | `/entrar` no celular                                 |
+| `aguia-mergulho.webp`                  | Águia em mergulho                                             | Voo no fundo da abertura do cadastro                 |
+| `aguia-com-estrela.webp`               | Águia segurando a estrela                                     | Cartão revelado no fim do cadastro                   |
+| `brasao-asa.webp`, `brasao-corpo.webp` | Águia de frente em partes; a asa direita é a mesma, espelhada | `BrasaoAguia`: convite no celular, verso do cartão   |
+| `pena.webp`, `pena-clara.webp`         | Penas com a textura das águias                                | Fundo da Arena e chuva de penas do final             |

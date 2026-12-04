@@ -60,7 +60,7 @@ Cenário **Arena** desde 04/12/2026 (DESIGN.md §1, §6 e §9; desenho em `docs/
 - O progresso é uma trilha de voo: a águia avança de ponto em ponto. A cada etapa o fundo se desloca um pouco e para.
 - Escolhas em cartões com ícone, dias em botões redondos, o resto em pílulas: ao marcar, "pop" e visto desenhado.
 - O cartão do Draft é uma carta de jogador montada ao vivo; as notas de 0 a 10 **não** animam (seguem o dedo).
-- No final, o cartão é revelado uma vez: chega de costas (brasão), vira, um brilho passa, as barras enchem e penas caem. Depois, "O que acontece agora" em 3 passos.
+- No final, o cartão é revelado uma vez: chega de costas (brasão), vira, as barras enchem, a águia pousa nele com a estrela e penas caem. Depois, "O que acontece agora" em 3 passos.
 - Movimento reduzido: só esmaecer; o cartão já aparece de frente. Sem bibliotecas novas.
 
 ## Testes

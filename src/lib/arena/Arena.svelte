@@ -9,7 +9,7 @@
 	 *
 	 * As camadas do fundo são decorativas e ficam paradas: só se deslocam um
 	 * pouco quando a pessoa anda uma etapa (`passo`, a "câmera" anda e para) e
-	 * mudam de composição no final. Nada em loop. A águia planando atravessa o
+	 * mudam de composição no final. Nada em loop. A águia em mergulho atravessa o
 	 * fundo uma vez, na abertura do cadastro.
 	 */
 	type Cena = 'abertura' | 'etapas' | 'final' | 'entrada';
@@ -28,29 +28,31 @@
 		<div class="luz"></div>
 		<img
 			class="silhueta"
-			src="/arte/aguia-silhueta.svg"
+			src="/arte/aguia-marca-dagua.svg"
 			alt=""
 			width="742"
-			height="802"
+			height="779"
 			decoding="async"
 		/>
-		<img class="pena p1" src="/arte/pena.svg" alt="" width="40" height="120" decoding="async" />
-		<img
-			class="pena p2"
-			src="/arte/pena-clara.svg"
-			alt=""
-			width="40"
-			height="120"
-			decoding="async"
-		/>
-		<img class="pena p3" src="/arte/pena.svg" alt="" width="40" height="120" decoding="async" />
+		{#if cena !== 'entrada'}
+			<img class="pena p1" src="/arte/pena.webp" alt="" width="84" height="371" decoding="async" />
+			<img
+				class="pena p2"
+				src="/arte/pena-clara.webp"
+				alt=""
+				width="84"
+				height="368"
+				decoding="async"
+			/>
+			<img class="pena p3" src="/arte/pena.webp" alt="" width="84" height="371" decoding="async" />
+		{/if}
 		{#if cena === 'abertura'}
 			<img
 				class="voo"
-				src="/arte/aguia-planando.svg"
+				src="/arte/aguia-mergulho.webp"
 				alt=""
-				width="400"
-				height="200"
+				width="560"
+				height="586"
 				decoding="async"
 			/>
 		{/if}
@@ -103,7 +105,7 @@
 		width: min(118vw, 560px);
 		right: -26vw;
 		top: 8vh;
-		opacity: 0.045;
+		opacity: 0.055;
 		transform: translate3d(calc(var(--passo) * -10px), calc(var(--passo) * 5px), 0)
 			rotate(calc(var(--passo) * -0.7deg));
 		transition:
@@ -111,10 +113,16 @@
 			opacity 900ms var(--ease-saida);
 	}
 
+	/* No celular o texto ocupa a largura toda: só a pena do pé da tela aparece. */
 	.pena {
 		width: 22px;
 		opacity: 0.4;
 		transition: transform 900ms var(--ease-movimento);
+	}
+
+	.p1,
+	.p2 {
+		display: none;
 	}
 
 	.p1 {
@@ -126,7 +134,6 @@
 	.p2 {
 		right: 10vw;
 		top: 62vh;
-		width: 16px;
 		opacity: 0.28;
 		transform: translate3d(calc(var(--passo) * -9px), calc(var(--passo) * 3px), 0) rotate(22deg);
 	}
@@ -145,11 +152,16 @@
 			right: -6vw;
 			top: auto;
 			bottom: -16vh;
-			opacity: 0.035;
+			opacity: 0.06;
 		}
 
 		.pena {
 			width: 30px;
+		}
+
+		.p1,
+		.p2 {
+			display: block;
 		}
 
 		.p2 {
@@ -161,36 +173,43 @@
 		}
 	}
 
-	/* Abertura do cadastro: a águia planando atravessa o fundo uma vez. */
+	/* Abertura do cadastro: a águia mergulha do alto à direita para baixo à
+	   esquerda (para onde ela olha), uma vez, por trás do conteúdo. */
 	.voo {
-		left: 0;
-		top: 14vh;
-		width: min(70vw, 520px);
+		right: 0;
+		top: 0;
+		width: min(84vw, 560px);
 		opacity: 0;
-		animation: voo 2400ms cubic-bezier(0.33, 0.05, 0.3, 1) 250ms both;
+		animation: mergulho 1700ms cubic-bezier(0.4, 0.1, 0.5, 1) 300ms both;
 	}
 
-	@keyframes voo {
+	@keyframes mergulho {
 		0% {
 			opacity: 0;
-			transform: translate3d(-75%, 16vh, 0) scale(0.55) rotate(-9deg);
+			transform: translate3d(60%, -70%, 0) scale(0.6) rotate(8deg);
 		}
-		25% {
+		22% {
+			opacity: 0.42;
+		}
+		/* Atrás do texto, quase some. */
+		45%,
+		66% {
 			opacity: 0.2;
-		}
-		70% {
-			opacity: 0.16;
 		}
 		100% {
 			opacity: 0;
-			transform: translate3d(120vw, -12vh, 0) scale(0.95) rotate(5deg);
+			transform: translate3d(-105vw, 62vh, 0) scale(1.1) rotate(-6deg);
 		}
 	}
 
-	/* Final: a silhueta sobe e recua, e a luz se concentra no centro. */
+	/* Final: a silhueta sobe e cresce, e a luz se concentra no centro. */
 	[data-cena='final'] .silhueta {
-		opacity: 0.06;
-		transform: translate3d(-22vw, -12vh, 0) scale(1.2);
+		transform: translate3d(-12vw, 10vh, 0) scale(1.2);
+	}
+
+	/* No celular, aqui só caem as penas do cartão. */
+	[data-cena='final'] .pena {
+		opacity: 0;
 	}
 
 	[data-cena='final'] .luz {
@@ -202,13 +221,12 @@
 
 	@media (min-width: 960px) {
 		[data-cena='final'] .silhueta {
-			transform: translate3d(-38vw, -40vh, 0) scale(1.05);
+			transform: translate3d(-3vw, -14vh, 0) scale(1.12);
 		}
-	}
 
-	/* Entrada (login/convite): a cabeça fica parada atrás do formulário. */
-	[data-cena='entrada'] .silhueta {
-		opacity: 0.04;
+		[data-cena='final'] .pena {
+			opacity: 0.35;
+		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {

@@ -75,7 +75,7 @@
 <main>
 	<div class="cartao cascata">
 		<header>
-			<BrasaoAguia tamanho={112} abrir />
+			<BrasaoAguia tamanho={168} abrir />
 			{#if data.estado === 'valido'}
 				<h1>Oi, {data.nome.split(' ')[0]}!</h1>
 				<p class="sub">Escolha uma senha para entrar no Eagles.</p>

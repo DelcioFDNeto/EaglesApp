@@ -120,7 +120,7 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 2. **Domínio próprio substituindo `sslip.io` (`DEPLOY.md` §6):**
    - Opcional; atualizar DNS, `PUBLIC_API_URL`, `ORIGIN` e configuração do proxy quando houver domínio definitivo.
 3. **Marca e ícones vetoriais (SVG) (`DESIGN.md` / `README.md`):**
-   - Substituir as exportações derivadas do JPEG `Eagles.png` (640 px) por versão vetorial SVG nítida em cabeçalho, favicon e ícones PWA.
+   - Cabeçalho, favicon e ícones PWA já saem da logo em alta (04/12/2026). Falta só a versão vetorial em cores, para impressão grande.
 4. **Auditoria WCAG automatizada e piloto real (`README.md` / `docs/adr/0002-escopo-mvp.md`):**
    - A suíte E2E de fluxos críticos (`npm run test:e2e`, `playwright.config.ts` + `tests/e2e/`) já roda ponta a ponta contra Vite + PGlite sem Docker; resta adicionar auditoria automatizada de contraste WCAG AA.
    - Validar calibração de regras e usabilidade com dados reais durante o piloto de 3 semanas em um PG.

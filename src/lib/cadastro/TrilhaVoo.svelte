@@ -28,7 +28,7 @@
 			<span class="ponto" class:feito={i < posicao} style="--p: {p}"></span>
 		{/each}
 		<span class="voo"
-			><img src="/arte/aguia-cabeca.webp" alt="" width="28" height="30" decoding="async" /></span
+			><img src="/arte/aguia-logo.webp" alt="" width="480" height="504" decoding="async" /></span
 		>
 	</div>
 	<p class="rotulo" aria-hidden="true">Etapa {posicao} de {total}</p>

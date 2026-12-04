@@ -107,6 +107,14 @@
 		relogio = setTimeout(() => salvarRascunho(token, etapaAtual, instantaneo as Ficha), 400);
 	});
 
+	// A arte da tela final chega enquanto a pessoa revisa a ficha.
+	$effect(() => {
+		if (etapa !== 'revisar') return;
+		for (const arte of ['brasao-asa', 'brasao-corpo', 'aguia-com-estrela']) {
+			new Image().src = `/arte/${arte}.webp`;
+		}
+	});
+
 	async function irPara(proxima: Etapa, sentido: 'frente' | 'tras') {
 		direcao = sentido;
 		etapa = proxima;
@@ -302,10 +310,10 @@
 								<div class="heroi" aria-hidden="true">
 									<span class="halo"></span>
 									<img
-										src="/arte/aguia-cabeca.webp"
+										src="/arte/aguia-logo.webp"
 										alt=""
-										width="371"
-										height="401"
+										width="480"
+										height="504"
 										decoding="async"
 									/>
 								</div>

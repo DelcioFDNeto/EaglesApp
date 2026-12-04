@@ -3,7 +3,6 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import BrasaoAguia from '$lib/arena/BrasaoAguia.svelte';
 	import { api } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
 
@@ -47,7 +46,16 @@
 <main>
 	<div class="cartao cascata">
 		<header>
-			<BrasaoAguia tamanho={96} />
+			<!-- Só no celular: no desktop a águia grande está no painel ao lado. -->
+			<img
+				class="aguia"
+				src="/arte/aguia-asas-abertas.webp"
+				alt=""
+				width="760"
+				height="475"
+				loading="lazy"
+				decoding="async"
+			/>
 			<h1>Entrar</h1>
 			<p class="sub">Digite seu e-mail ou telefone e senha para acessar o Eagles.</p>
 		</header>
@@ -109,6 +117,19 @@
 		align-items: center;
 		gap: var(--esp-2);
 		text-align: center;
+	}
+
+	/* Em tela baixa a águia encolhe, para o botão "Entrar" continuar à vista. */
+	.aguia {
+		width: min(19rem, 84%, 38vh);
+		height: auto;
+		margin-block: -0.5rem;
+	}
+
+	@media (min-width: 960px) {
+		.aguia {
+			display: none;
+		}
 	}
 
 	h1 {

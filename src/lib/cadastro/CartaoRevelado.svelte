@@ -7,13 +7,13 @@
 
 	/**
 	 * O momento do fim do cadastro: o cartão chega de costas (verso com o
-	 * brasão), vira, um brilho passa uma vez, as barras enchem e penas caem por
-	 * trás. Tudo uma vez só; nada em loop.
+	 * brasão), vira, um brilho passa uma vez, as barras enchem, penas caem por
+	 * trás e a águia pousa no canto com a estrela. Tudo uma vez só; nada em loop.
 	 *
 	 * Com mouse, o cartão inclina um pouco seguindo o ponteiro (só `transform`,
 	 * escrito direto no elemento a cada quadro, sem estado reativo).
-	 * Movimento reduzido: o cartão já aparece de frente, sem feixe, brilho,
-	 * penas nem inclinação.
+	 * Movimento reduzido: o cartão já aparece de frente e a águia já pousada, sem
+	 * feixe, brilho, penas nem inclinação.
 	 */
 	let { ficha, menor }: { ficha: Ficha; menor: boolean } = $props();
 
@@ -75,14 +75,23 @@
 	<div class="chuva" aria-hidden="true">
 		{#each PENAS as p, i (i)}
 			<img
-				src={p.clara ? '/arte/pena-clara.svg' : '/arte/pena.svg'}
+				src={p.clara ? '/arte/pena-clara.webp' : '/arte/pena.webp'}
 				alt=""
-				width="40"
-				height="120"
+				width="84"
+				height={p.clara ? 368 : 371}
 				style="--x: {p.x}px; --d: {p.d}ms; --r: {p.r}deg; --s: {p.s}; --t: {p.t}ms"
 			/>
 		{/each}
 	</div>
+	<!-- Fica atrás do cartão: a borda de cima dele esconde os pés da estrela. -->
+	<img
+		class="aguia"
+		src="/arte/aguia-com-estrela.webp"
+		alt=""
+		width="600"
+		height="567"
+		decoding="async"
+	/>
 	<div class="inclinacao" bind:this={inclinacao}>
 		<div class="carta">
 			<div class="carta-frente">
@@ -90,7 +99,7 @@
 				<span class="brilho" aria-hidden="true"></span>
 			</div>
 			<div class="carta-verso" aria-hidden="true">
-				<BrasaoAguia tamanho={168} />
+				<BrasaoAguia tamanho={232} />
 				<span class="verso-nome">Eagles</span>
 			</div>
 		</div>
@@ -164,6 +173,27 @@
 		100% {
 			opacity: 0;
 			transform: translate(var(--x), 420px) rotate(calc(var(--r) + 170deg)) scale(var(--s));
+		}
+	}
+
+	/* A águia pousa no canto do cartão quando ele termina de virar. Quem usa o
+	   cartão deixa livre, acima dele, a altura de --aguia × 0,78. */
+	.aguia {
+		position: absolute;
+		z-index: -1;
+		right: -14px;
+		bottom: calc(100% - var(--esp-4) - var(--aguia, 160px) * 0.165);
+		width: var(--aguia, 160px);
+		height: auto;
+		max-width: none;
+		pointer-events: none;
+		animation: pousar 800ms var(--ease-saida) 1150ms both;
+	}
+
+	@keyframes pousar {
+		from {
+			opacity: 0;
+			transform: translate(56px, -64px) rotate(7deg) scale(0.82);
 		}
 	}
 
@@ -272,7 +302,8 @@
 		}
 
 		.carta,
-		.inclinacao {
+		.inclinacao,
+		.aguia {
 			animation: none;
 		}
 
