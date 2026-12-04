@@ -6,6 +6,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import {
+	auditLog,
+	cadastroRecebido,
+	draftSession,
 	fileAsset,
 	person,
 	personProfile,
@@ -77,7 +80,7 @@ describe('manutenção periódica', () => {
 				link('usado-ha-muito', atras(9), atras(10))
 			]);
 
-		expect(await limparBanco(ctx.db)).toEqual({ sessoes: 2, linksDeSenha: 2, fotos: 0 });
+		expect(await limparBanco(ctx.db)).toEqual({ sessoes: 2, linksDeSenha: 2, fotos: 0, nomes: 0 });
 
 		const sessoes = (await ctx.db.select({ t: session.tokenHash }).from(session)).map((s) => s.t);
 		expect(sessoes.sort()).toEqual(['vencida-ha-pouco', 'viva']);
@@ -85,7 +88,7 @@ describe('manutenção periódica', () => {
 		expect(links.sort()).toEqual(['aberto', 'usado-ontem']);
 
 		// Rodar de novo não remove mais nada.
-		expect(await limparBanco(ctx.db)).toEqual({ sessoes: 0, linksDeSenha: 0, fotos: 0 });
+		expect(await limparBanco(ctx.db)).toEqual({ sessoes: 0, linksDeSenha: 0, fotos: 0, nomes: 0 });
 		await ctx.db.delete(session).where(eq(session.accountId, contaId));
 	});
 
@@ -124,6 +127,54 @@ describe('manutenção periódica', () => {
 		expect((await limparBanco(ctx.db)).fotos).toBe(1);
 		const restantes = await ctx.db.select({ nome: fileAsset.filename }).from(fileAsset);
 		expect(restantes.map((r) => r.nome).sort()).toEqual(['atual', 'comprovante', 'recem-enviada']);
+	});
+
+	it('tira o nome de quem foi excluído antes de os registros perderem o nome', async () => {
+		const [excluida] = await ctx.db
+			.insert(person)
+			.values({ teamId: ctx.teamId, fullName: 'Cadastro excluído', anonymizedAt: atras(3) })
+			.returning({ id: person.id });
+		const foraDoBanco = crypto.randomUUID();
+		const registro = (entityId: string, before: Record<string, unknown>) => ({
+			teamId: ctx.teamId,
+			action: 'person.removida',
+			entity: 'person',
+			entityId,
+			before
+		});
+		await ctx.db
+			.insert(auditLog)
+			.values([
+				registro(excluida!.id, { nome: 'Carla Teste', estavaRemovida: true }),
+				registro(foraDoBanco, { nome: 'Davi Teste' }),
+				registro(personId, { nome: 'Ana Antiga' })
+			]);
+		const ana = { personId, nome: 'Ana Teste' };
+		await ctx.db.insert(draftSession).values({
+			teamId: ctx.teamId,
+			title: 'Gincana',
+			teams: [{ nome: 'Azul', membros: [{ personId: excluida!.id, nome: 'Carla Teste' }, ana] }],
+			createdByPersonId: personId
+		});
+		const aprovada = { teamId: ctx.teamId, status: 'aprovado', decididoEm: atras(4) };
+		await ctx.db.insert(cadastroRecebido).values([
+			{ ...aprovada, nome: 'Davi Teste' },
+			{ ...aprovada, nome: 'Ana Teste', personId }
+		]);
+
+		expect((await limparBanco(ctx.db)).nomes).toBe(2);
+		const depois = new Map(
+			(await ctx.db.select().from(auditLog)).map((r) => [r.entityId, r.before])
+		);
+		expect(depois.get(excluida!.id)).toEqual({ estavaRemovida: true });
+		expect(depois.get(foraDoBanco)).toEqual({});
+		expect(depois.get(personId)).toEqual({ nome: 'Ana Antiga' });
+		const [draft] = await ctx.db.select().from(draftSession);
+		expect(draft!.teams).toEqual([{ nome: 'Azul', membros: [ana] }]);
+		const fichas = (await ctx.db.select().from(cadastroRecebido)).map((f) => f.nome);
+		expect(fichas.sort()).toEqual(['Ana Teste', 'Cadastro excluído']);
+
+		expect((await limparBanco(ctx.db)).nomes).toBe(0);
 	});
 
 	it('o rate limit em memória não guarda entrada ociosa para sempre', () => {

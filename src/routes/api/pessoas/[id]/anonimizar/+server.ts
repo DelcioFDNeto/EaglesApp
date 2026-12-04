@@ -81,7 +81,7 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 		action: 'person.anonimizada',
 		entity: 'person',
 		entityId: alvo.id,
-		before: { nome: alvo.nome, estavaRemovida: alvo.removida },
+		before: { estavaRemovida: alvo.removida },
 		after: { motivo: parsed.data.motivo, liberouContato: resultado.liberouContato },
 		ip: getClientAddress(),
 		userAgent: request.headers.get('user-agent')

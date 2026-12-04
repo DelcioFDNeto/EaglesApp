@@ -238,7 +238,7 @@ Numeradas para rastreabilidade — `RN-xx` será referenciado em testes e crité
 
 - **RN-26** — A IA respeita rigorosamente as permissões de quem a invoca. Nenhuma resposta pode conter dado que o usuário não veria navegando pelo app. `[REQ]`
 - **RN-27** — Nenhuma ação administrativa sensível é executada pela IA sem confirmação humana. `[REQ]`
-- **RN-28** — Alterações em finanças, permissões, papéis, composição de grupos e exclusões geram registro de auditoria imutável. `[REQ]` `[DEC]`
+- **RN-28** — Alterações em finanças, permissões, papéis, composição de grupos e exclusões geram registro de auditoria imutável. A única mudança aceita é tirar o nome de quem foi excluído definitivamente (LGPD). `[REQ]` `[DEC]`
 - **RN-29** — Funcionalidades opcionais (check-in, aprovação de despesas, notificações, recursos de IA) precisam funcionar corretamente **desligadas** — esse é o estado padrão de instalação. `[DEC]`
 
 ---

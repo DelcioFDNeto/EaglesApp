@@ -25,6 +25,7 @@ import { PAPEL_LIDER, PAPEL_MASTER } from '../policy/roles';
 import { encerrarAcessos } from '../contas/suporte';
 import { moverPessoa } from '../grupos/transferencia';
 import type { Alvo } from './alvo';
+import { NOME_CADASTRO_ANONIMIZADO, apagarCopias } from './copias';
 
 /**
  * Remover e restaurar uma pessoa do cadastro.
@@ -382,6 +383,13 @@ export async function excluirPessoaPermanentemente(
 
 	try {
 		await banco.transaction(async (tx) => {
+			// As cópias saem antes do cadastro, e `apagarCopias` pede a marca de anonimizado.
+			await tx
+				.update(person)
+				.set({ anonymizedAt: new Date() })
+				.where(and(eq(person.id, args.personId), eq(person.teamId, args.teamId)));
+			await apagarCopias(tx, args.personId);
+
 			// Remove fotos de perfil órfãs desta pessoa (sem tocar em comprovantes/anexos/consentimentos).
 			await tx
 				.delete(fileAsset)
@@ -413,14 +421,12 @@ export async function excluirPessoaPermanentemente(
 	}
 }
 
-export const NOME_CADASTRO_ANONIMIZADO = 'Cadastro excluído';
-
 /**
  * Anonimização definitiva (LGPD): mantém apenas a linha anônima em `person`
  * para preservar integridade referencial de financeiro (RN-21) e auditoria
  * (RN-28), apagando conta de login (libera e-mail e telefone para reuso),
- * perfil, fotos, atributos, campos extras, papéis e notificações, e tirando a
- * pessoa de "Pessoas removidas". Irreversível.
+ * perfil, fotos, atributos, campos extras, papéis, notificações e as cópias do
+ * nome em outros registros, e tirando a pessoa de "Pessoas removidas". Irreversível.
  */
 export async function anonimizarPessoaDefinitivamente(
 	banco: Database,
@@ -462,6 +468,19 @@ export async function anonimizarPessoaDefinitivamente(
 			});
 		}
 
+		await tx
+			.update(person)
+			.set({
+				fullName: NOME_CADASTRO_ANONIMIZADO,
+				birthDate: null,
+				notes: null,
+				deletedAt: atual?.deletedAt ?? agora,
+				anonymizedAt: agora,
+				updatedAt: agora
+			})
+			.where(and(eq(person.id, args.personId), eq(person.teamId, args.teamId)));
+		await apagarCopias(tx, args.personId);
+
 		// Apaga dados pessoais e credenciais (libera e-mail e telefone para reuso).
 		await tx.delete(userAccount).where(eq(userAccount.personId, args.personId));
 		await tx.delete(personProfile).where(eq(personProfile.personId, args.personId));
@@ -486,18 +505,6 @@ export async function anonimizarPessoaDefinitivamente(
 			.delete(notificationPreference)
 			.where(eq(notificationPreference.personId, args.personId));
 		await tx.delete(eventAudience).where(eq(eventAudience.personId, args.personId));
-
-		await tx
-			.update(person)
-			.set({
-				fullName: NOME_CADASTRO_ANONIMIZADO,
-				birthDate: null,
-				notes: null,
-				deletedAt: atual?.deletedAt ?? agora,
-				anonymizedAt: agora,
-				updatedAt: agora
-			})
-			.where(and(eq(person.id, args.personId), eq(person.teamId, args.teamId)));
 
 		return { liberouContato: Boolean(conta?.email || conta?.phone) };
 	});

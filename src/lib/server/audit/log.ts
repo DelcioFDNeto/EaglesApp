@@ -5,7 +5,8 @@ import { auditLog } from '../db/schema';
  * Registro de auditoria (RN-28).
  *
  * Append-only garantido pelo BANCO: a migração 0001 instala gatilhos que
- * recusam UPDATE e DELETE nesta tabela. Aqui só se insere.
+ * recusam UPDATE e DELETE nesta tabela. Aqui só se insere. A exceção é o nome
+ * de quem foi excluído definitivamente, que sai dos registros (migração 0028).
  *
  * O que NÃO entra: senha, hash, token, e-mail e telefone de menor. O log
  * responde "quem mudou o quê e quando", não guarda o conteúdo sensível.

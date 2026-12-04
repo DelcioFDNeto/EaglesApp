@@ -7,7 +7,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { auditLog, person, personRole } from '../../src/lib/server/db/schema';
 
@@ -75,6 +75,53 @@ describe('auditoria é append-only (RN-28)', () => {
 
 	it('RECUSA delete', async () => {
 		await expect(ctx.db.execute(sql`delete from audit_log`)).rejects.toThrow(/append-only/i);
+	});
+
+	it('só aceita tirar o nome de quem não tem mais cadastro, e nada além do nome', async () => {
+		const registrar = async (entity: string, anonymizedAt: Date | null) => {
+			const [p] = await ctx.db
+				.insert(person)
+				.values({ teamId: ctx.teamId, fullName: 'Pessoa', anonymizedAt })
+				.returning({ id: person.id });
+			const [registro] = await ctx.db
+				.insert(auditLog)
+				.values({
+					teamId: ctx.teamId,
+					action: 'person.removida',
+					entity,
+					entityId: p!.id,
+					before: { nome: 'Ana', grupo: 'PG Águia' },
+					after: { motivo: 'Mudou de cidade' }
+				})
+				.returning({ id: auditLog.id });
+			return registro!.id;
+		};
+		const mudar = (id: string, mudanca: string) =>
+			ctx.db.execute(sql`update audit_log set ${sql.raw(mudanca)} where id = ${id}`);
+
+		const comCadastro = await registrar('person', null);
+		const deOutraCoisa = await registrar('group', new Date());
+		for (const id of [comCadastro, deOutraCoisa]) {
+			await expect(mudar(id, `before = before - 'nome'`)).rejects.toThrow(/append-only/i);
+		}
+
+		const excluida = await registrar('person', new Date());
+		for (const outraMudanca of [
+			`before = before - 'nome' - 'grupo'`,
+			`before = before - 'nome', after = null`,
+			`before = before - 'nome', action = 'person.restaurada'`,
+			`before = '{"nome": "Outra"}'`
+		]) {
+			await expect(mudar(excluida, outraMudanca)).rejects.toThrow(/append-only/i);
+		}
+
+		await mudar(excluida, `before = before - 'nome'`);
+		const [registro] = await ctx.db.select().from(auditLog).where(eq(auditLog.id, excluida));
+		expect(registro).toMatchObject({
+			before: { grupo: 'PG Águia' },
+			after: { motivo: 'Mudou de cidade' }
+		});
+		expect(registro!.before).not.toHaveProperty('nome');
 	});
 });
 

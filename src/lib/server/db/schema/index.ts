@@ -310,8 +310,8 @@ export const featureFlag = pgTable(
 /**
  * Auditoria append-only (RN-28).
  *
- * A migração 0000 revoga UPDATE e DELETE desta tabela para o usuário da
- * aplicação. Não é convenção de código — é permissão de banco.
+ * Gatilhos do banco recusam UPDATE e DELETE nesta tabela (migração 0001), menos
+ * para tirar o nome de quem foi excluído definitivamente (migração 0028).
  */
 export const auditLog = pgTable(
 	'audit_log',

@@ -84,7 +84,7 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 		action: 'person.excluida_permanentemente',
 		entity: 'person',
 		entityId: alvo.id,
-		before: { nome: alvo.nome, estavaRemovida: alvo.removida },
+		before: { estavaRemovida: alvo.removida },
 		after: { motivo: parsed.data.motivo },
 		ip: getClientAddress(),
 		userAgent: request.headers.get('user-agent')

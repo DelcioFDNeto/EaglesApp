@@ -2,6 +2,7 @@ import { and, isNotNull, lt, or } from 'drizzle-orm';
 import type { Database } from './db';
 import { fileAsset, senhaReset } from './db/schema';
 import { apagarFotosSemUso } from './arquivos/fotos';
+import { apagarCopiasAntigas } from './pessoas/copias';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
 import { iniciarFila, pararFila } from './notificacoes/fila';
@@ -18,6 +19,9 @@ import { estenderSeriesAtivas } from './eventos/recorrencia';
  *   - as tabelas de sessões e de links de redefinição de senha;
  *   - as fotos de perfil que ninguém usa mais.
  *
+ * Ela também apaga o nome que ficou nos registros de quem foi excluído
+ * definitivamente antes da migração 0028.
+ *
  * Roda dentro do próprio processo da API (iniciado em `hooks.server.ts`): para
  * uma VPS com uma instância, uma fila externa (pg-boss) seria peça a mais para
  * operar sem ganho. Cada tarefa é idempotente — duas instâncias rodando a mesma
@@ -29,7 +33,12 @@ const A_CADA_30_MIN = 30 * 60_000;
 const A_CADA_6_H = 6 * 60 * 60_000;
 const DIAS_GUARDAR_RESET = 7;
 
-export type ResultadoLimpeza = { sessoes: number; linksDeSenha: number; fotos: number };
+export type ResultadoLimpeza = {
+	sessoes: number;
+	linksDeSenha: number;
+	fotos: number;
+	nomes: number;
+};
 
 /** Remove o que já não serve a ninguém no banco. */
 export async function limparBanco(db: Database): Promise<ResultadoLimpeza> {
@@ -53,7 +62,9 @@ export async function limparBanco(db: Database): Promise<ResultadoLimpeza> {
 		lt(fileAsset.createdAt, new Date(Date.now() - 86_400_000))
 	);
 
-	return { sessoes, linksDeSenha: links.length, fotos };
+	const nomes = await apagarCopiasAntigas(db);
+
+	return { sessoes, linksDeSenha: links.length, fotos, nomes };
 }
 
 let timers: ReturnType<typeof setInterval>[] = [];
@@ -78,9 +89,9 @@ export function iniciarManutencao(banco: () => Database): void {
 	const rodarBanco = async () => {
 		try {
 			const r = await limparBanco(banco());
-			if (r.sessoes + r.linksDeSenha + r.fotos > 0) {
+			if (r.sessoes + r.linksDeSenha + r.fotos + r.nomes > 0) {
 				console.log(
-					`[MANUTENÇÃO] removidos: ${r.sessoes} sessões, ${r.linksDeSenha} links de senha e ${r.fotos} fotos sem uso`
+					`[MANUTENÇÃO] removidos: ${r.sessoes} sessões, ${r.linksDeSenha} links de senha, ${r.fotos} fotos sem uso e ${r.nomes} nomes de pessoas excluídas`
 				);
 			}
 		} catch (erro) {
