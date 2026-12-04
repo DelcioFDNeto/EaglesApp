@@ -16,6 +16,7 @@ import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
 	auditLog,
+	consent,
 	group as groupTable,
 	groupMember,
 	person as personTable,
@@ -395,6 +396,59 @@ describe('M02 — editar pessoa e jornada', () => {
 			expect(p?.birthDate).toBe('1995-06-10');
 			// O estágio não muda pelo próprio perfil.
 			expect((await estagioDe(id.membro!)).status).toBe('membro');
+		});
+
+		it('mudar a própria data de nascimento fica registrado', async () => {
+			const me = (body: unknown) => meRoute.PUT(chamar(tk.membro!, body, {}, 'PUT'));
+			const registros = () =>
+				ctx.db
+					.select({ after: auditLog.after })
+					.from(auditLog)
+					.where(and(eq(auditLog.entityId, id.membro!), eq(auditLog.actorPersonId, id.membro!)))
+					.orderBy(desc(auditLog.at));
+			const antes = (await registros()).length;
+
+			expect((await me({ dataNascimento: '1995-06-11' })).status).toBe(200);
+			expect((await registros())[0]?.after).toEqual({ campos: ['dataNascimento'] });
+
+			// O formulário manda a data sempre: sem mudança, nada a registrar.
+			expect((await me({ dataNascimento: '1995-06-11', apelido: 'Jo' })).status).toBe(200);
+			expect(await registros()).toHaveLength(antes + 1);
+		});
+
+		it('menor não muda nem apaga a própria data; quem muda é a liderança', async () => {
+			// Também conselheiro do PG: alcança a si mesmo pela ficha da pessoa.
+			const menor = await criar('Menor Com Conta', 'membro', { grupo: pgA, estagio: 'membro' });
+			await ctx.db.insert(personRoleTable).values({
+				personId: menor,
+				roleId: ctx.papeis.conselheiro!,
+				scopeType: 'group',
+				scopeId: pgA
+			});
+			const nascimento = nascidoHa(17);
+			await ctx.db
+				.update(personTable)
+				.set({ birthDate: nascimento })
+				.where(eq(personTable.id, menor));
+			await ctx.db.insert(consent).values({
+				teamId: ctx.teamId,
+				personId: menor,
+				kind: 'dados_cadastrais',
+				action: 'concedido',
+				grantedBy: 'responsavel',
+				guardianName: 'Marta',
+				guardianRelation: 'mãe',
+				collectedByPersonId: id.lider!
+			});
+			const token = await tokenPara(ctx.db, menor);
+			const me = (body: unknown) => meRoute.PUT(chamar(token, body, {}, 'PUT'));
+
+			for (const dataNascimento of ['1995-06-10', '', null]) {
+				expect((await me({ dataNascimento })).status).toBe(403);
+				expect((await editar(token, menor, { dataNascimento })).status).toBe(403);
+			}
+			expect((await me({ dataNascimento: nascimento, apelido: 'Lu' })).status).toBe(200);
+			expect((await editar(tk.lider!, menor, { dataNascimento: nascidoHa(16) })).status).toBe(200);
 		});
 	});
 

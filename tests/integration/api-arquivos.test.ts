@@ -12,9 +12,15 @@ import {
 	auditLog,
 	event as eventTable,
 	eventType,
+	fileAsset,
+	financeCategory,
+	financeTransaction,
 	group as groupTable,
+	groupMember,
 	person as personTable,
 	personRole as personRoleTable,
+	role,
+	rolePermission,
 	team as teamTable,
 	userAccount as userAccountTable
 } from '../../src/lib/server/db/schema';
@@ -131,6 +137,32 @@ async function criarPessoa(params: {
 	});
 
 	return p!.id;
+}
+
+async function enviarArquivo(
+	token: string,
+	scope: 'perfil_foto' | 'comprovante'
+): Promise<{ id: string; url: string }> {
+	const envio = await arquivosRoute.POST({
+		request: reqJson('POST', '/api/arquivos', token, {
+			scope,
+			filename: scope === 'perfil_foto' ? 'eu.png' : 'nota.pdf',
+			dataBase64: toBase64(scope === 'perfil_foto' ? PNG_VALIDO : PDF_VALIDO)
+		}),
+		locals: {}
+	} as any);
+	expect(envio.status).toBe(201);
+	return (await envio.json()).arquivo;
+}
+
+/** Status que a conta de `token` recebe ao abrir o arquivo. */
+async function abrirArquivo(arquivoId: string, token: string): Promise<number> {
+	const res = await arquivoRoute.GET({
+		request: reqJson('GET', `/api/arquivos/${arquivoId}`, token),
+		params: { id: arquivoId },
+		locals: {}
+	} as any);
+	return res.status;
 }
 
 describe('§8 / §11 / §25 — Uploads seguros, foto de perfil e anexos de evento', () => {
@@ -448,6 +480,31 @@ describe('§8 / §11 / §25 — Uploads seguros, foto de perfil e anexos de even
 		expect(logRem?.actorPersonId).toBe(membroId);
 	});
 
+	it('foto de perfil trocada ou removida não fica guardada', async () => {
+		const salvar = async (perfil: Record<string, unknown>) =>
+			expect(
+				(
+					await perfilMeRoute.PUT({
+						request: reqJson('PUT', '/api/pessoas/me', tokenMembro, perfil),
+						locals: {}
+					} as any)
+				).status
+			).toBe(200);
+
+		const antiga = await enviarArquivo(tokenMembro, 'perfil_foto');
+		await salvar({ fotoUrl: antiga.url });
+		const nova = await enviarArquivo(tokenMembro, 'perfil_foto');
+		await salvar({ fotoUrl: nova.url });
+		expect(await abrirArquivo(antiga.id, tokenMembro)).toBe(404);
+
+		// Salvar outros dados do perfil não mexe na foto.
+		await salvar({ apelido: 'Lu' });
+		expect(await abrirArquivo(nova.id, tokenMembro)).toBe(200);
+
+		await salvar({ fotoUrl: null });
+		expect(await abrirArquivo(nova.id, tokenMembro)).toBe(404);
+	});
+
 	it('foto de perfil tirada com o celular em pé é salva em pé', async () => {
 		for (const formato of ['jpeg', 'webp'] as const) {
 			// Como a câmera grava: pixels deitados e uma etiqueta dizendo para girar.
@@ -595,6 +652,32 @@ describe('§8 / §11 / §25 — Uploads seguros, foto de perfil e anexos de even
 		expect(resMenor.status).toBe(400);
 	});
 
+	it('foto de menor só abre para ele e para quem vê os dados sensíveis dele (ADR 0003)', async () => {
+		const [foto] = await ctx.db
+			.insert(fileAsset)
+			.values({
+				teamId: ctx.teamId,
+				scope: 'perfil_foto',
+				ownerPersonId: menorId,
+				filename: 'eu.png',
+				mimeType: 'image/png',
+				sizeBytes: PNG_VALIDO.byteLength,
+				dataBase64: toBase64(PNG_VALIDO),
+				uploadedByPersonId: menorId
+			})
+			.returning({ id: fileAsset.id });
+		const abrir = (token: string) => abrirArquivo(foto!.id, token);
+
+		expect(await abrir(tokenMembro)).toBe(403);
+		expect(await abrir(tokenMenor)).toBe(200);
+		expect(await abrir(tokenLider)).toBe(200);
+
+		// O conselheiro só abre quando o menor é do PG dele.
+		expect(await abrir(tokenConselheiroA)).toBe(403);
+		await ctx.db.insert(groupMember).values({ groupId: pgAId, personId: menorId });
+		expect(await abrir(tokenConselheiroA)).toBe(200);
+	});
+
 	it('bloqueia visitante ao tentar baixar ou enviar comprovante financeiro (403)', async () => {
 		// Visitante não pode enviar comprovante (403)
 		const resVisUpload = await arquivosRoute.POST({
@@ -636,5 +719,75 @@ describe('§8 / §11 / §25 — Uploads seguros, foto de perfil e anexos de even
 		} as any);
 		expect(resLiderDownload.status).toBe(200);
 		expect(resLiderDownload.headers.get('x-content-type-options')).toBe('nosniff');
+	});
+
+	describe('comprovante só abre para quem pode ver a movimentação dele', () => {
+		let categoriaId: string;
+		beforeAll(async () => {
+			const [categoria] = await ctx.db
+				.insert(financeCategory)
+				.values({ teamId: ctx.teamId, name: 'Lanche', slug: 'lanche', kind: 'saida' })
+				.returning({ id: financeCategory.id });
+			categoriaId = categoria!.id;
+		});
+
+		const lancar = (
+			receiptUrl: string,
+			responsiblePersonId: string,
+			personId: string,
+			groupId: string | null
+		) =>
+			ctx.db.insert(financeTransaction).values({
+				teamId: ctx.teamId,
+				categoryId: categoriaId,
+				kind: 'saida',
+				amountCents: 5000,
+				occurredAt: new Date(),
+				description: 'Lanche do encontro',
+				responsiblePersonId,
+				personId,
+				groupId,
+				receiptUrl
+			});
+
+		it('pedido de reembolso: quem pediu, a liderança e o conselheiro do PG', async () => {
+			const { id, url } = await enviarArquivo(tokenMembro, 'comprovante');
+			await lancar(url, membroId, membroId, pgBId);
+			expect(await abrirArquivo(id, tokenMembro)).toBe(200);
+			expect(await abrirArquivo(id, tokenLider)).toBe(200);
+			expect(await abrirArquivo(id, tokenConselheiroA)).toBe(403);
+
+			await lancar(url, membroId, membroId, pgAId);
+			expect(await abrirArquivo(id, tokenConselheiroA)).toBe(200);
+
+			// Outro membro não abre, nem citando o comprovante num pedido próprio.
+			expect(await abrirArquivo(id, tokenMenor)).toBe(403);
+			await lancar(url, menorId, menorId, null);
+			expect(await abrirArquivo(id, tokenMenor)).toBe(403);
+		});
+
+		it('lançamento do líder: quem contribuiu e quem decide sobre a despesa', async () => {
+			const { id, url } = await enviarArquivo(tokenLider, 'comprovante');
+			expect(await abrirArquivo(id, tokenMembro)).toBe(403);
+			await lancar(url, liderId, membroId, pgAId);
+			expect(await abrirArquivo(id, tokenMembro)).toBe(200);
+			expect(await abrirArquivo(id, tokenVisitante)).toBe(403);
+
+			// Papel criado pela equipe: só revisa despesas do PG, sem ver as finanças dele.
+			const [revisor] = await ctx.db
+				.insert(role)
+				.values({ teamId: ctx.teamId, key: 'revisor', name: 'Revisor' })
+				.returning({ id: role.id });
+			await ctx.db
+				.insert(rolePermission)
+				.values({ roleId: revisor!.id, permissionKey: 'finance.review' });
+			await ctx.db.insert(personRoleTable).values({
+				personId: visitanteId,
+				roleId: revisor!.id,
+				scopeType: 'group',
+				scopeId: pgAId
+			});
+			expect(await abrirArquivo(id, tokenVisitante)).toBe(200);
+		});
 	});
 });

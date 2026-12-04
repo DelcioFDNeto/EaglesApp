@@ -25,6 +25,7 @@
 		type Lateralidade,
 		type TamanhoCamiseta
 	} from '$shared/atributos';
+	import { MAIORIDADE, idadeEm } from '$shared/idade';
 	import { api, apiCache, buscarBlobUrl, type Perfil } from '$lib/api';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 
@@ -64,6 +65,10 @@
 		if (!formAltura.trim() || !Number.isInteger(n) || n < 100 || n > 250) return null;
 		return formatarAltura(n);
 	});
+
+	// A data de quem é menor só muda pela liderança: dela depende o consentimento do responsável.
+	const nascimentoSalvo = $derived(perfil?.perfil?.dataNascimento);
+	const ehMenor = $derived(Boolean(nascimentoSalvo) && idadeEm(nascimentoSalvo!) < MAIORIDADE);
 
 	const fotoOrigem = $derived(editando ? formFotoUrl.trim() : (perfil?.perfil?.fotoUrl ?? ''));
 	const temDadosPerfil = $derived(
@@ -254,7 +259,11 @@
 			whatsapp: formWhatsapp.trim() || null,
 			email: formEmail.trim() || null,
 			dataNascimento: formDataNascimento.trim() || null,
-			fotoUrl: formFotoUrl.trim() || null,
+			// Só vai se mudou aqui: um formulário aberto antes não traz de volta a foto já trocada.
+			fotoUrl:
+				formFotoUrl.trim() === (perfil?.perfil?.fotoUrl ?? '')
+					? undefined
+					: formFotoUrl.trim() || null,
 			relacionamento: formRelacionamento.trim() || null,
 			irmaos: formIrmaos.trim() || null,
 			vinculosFamiliares: formVinculosFamiliares.trim() || null,
@@ -364,6 +373,8 @@
 						id="dataNascimento"
 						rotulo="Data de nascimento"
 						tipo="date"
+						ajuda={ehMenor ? 'Para corrigir a data, fale com a liderança.' : undefined}
+						disabled={ehMenor}
 						bind:valor={formDataNascimento}
 					/>
 					<div class="campo-foto">

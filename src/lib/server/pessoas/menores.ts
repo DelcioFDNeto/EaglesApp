@@ -35,6 +35,10 @@ export const MENSAGEM_MENOR =
 	'(LGPD). Registre o consentimento de dados cadastrais na ficha da pessoa para liberar ' +
 	'contato, observações e dados de família.';
 
+/** A data decide se o consentimento do responsável é exigido: o menor não muda a própria. */
+export const MENSAGEM_DATA_MENOR =
+	'Quem tem menos de 18 anos não muda a própria data de nascimento. Peça a correção à liderança.';
+
 export const MENSAGEM_FOTO_MENOR =
 	'A foto de uma pessoa de 16 ou 17 anos exige o consentimento de foto dado pelo responsável ' +
 	'(LGPD), registrado na ficha da pessoa.';

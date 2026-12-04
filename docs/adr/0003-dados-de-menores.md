@@ -128,3 +128,11 @@ A lacuna acima foi fechada (`docs/07-roadmap-proximas-ondas.md`, Onda 3; migraç
 - **RN-35:** consentimento dado pelo responsável deixa de valer aos 18 anos e a ficha sinaliza a recoleta com o titular.
 - **IA:** menor só entra nas análises com `uso_ia` vigente.
 - **Interface:** a seção "Consentimentos (LGPD)" aparece na ficha de menores (e de quem já tem algum registro), mantendo a decisão da revisão de 18/08: sem menor cadastrado, nenhuma tela de consentimento parental aparece. O adulto vê e revoga os próprios consentimentos no `/perfil`.
+
+---
+
+## Atualização de implementação (04/12/2026)
+
+- **Data de nascimento:** ela define o regime do registro. Quem é menor pela data em vigor não muda nem apaga a própria; quem muda é a liderança. Toda mudança de data fica na auditoria, sem o valor.
+- **Foto de menor:** o arquivo só é entregue a ele e a quem tem `person.view_sensitive` sobre ele. Antes a regra valia só na lista de aniversariantes, e o link abria para qualquer membro.
+- **Foto trocada ou removida** (de qualquer idade): é apagada do banco ao salvar o perfil. A limpeza periódica apaga as que ficaram sem uso.

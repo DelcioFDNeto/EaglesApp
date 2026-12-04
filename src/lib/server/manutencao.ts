@@ -1,6 +1,7 @@
 import { and, isNotNull, lt, or } from 'drizzle-orm';
 import type { Database } from './db';
-import { senhaReset } from './db/schema';
+import { fileAsset, senhaReset } from './db/schema';
+import { apagarFotosSemUso } from './arquivos/fotos';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
 import { iniciarFila, pararFila } from './notificacoes/fila';
@@ -11,10 +12,11 @@ import { estenderSeriesAtivas } from './eventos/recorrencia';
 /**
  * Limpeza periódica da API.
  *
- * Sem isto, duas coisas só cresciam enquanto a API estivesse no ar:
+ * Sem isto, três coisas só cresciam enquanto a API estivesse no ar:
  *   - o mapa do rate limit em memória (uma entrada por IP e por e-mail
  *     tentado — um ataque de força bruta o faria crescer sem limite);
- *   - as tabelas de sessões e de links de redefinição de senha.
+ *   - as tabelas de sessões e de links de redefinição de senha;
+ *   - as fotos de perfil que ninguém usa mais.
  *
  * Roda dentro do próprio processo da API (iniciado em `hooks.server.ts`): para
  * uma VPS com uma instância, uma fila externa (pg-boss) seria peça a mais para
@@ -27,7 +29,7 @@ const A_CADA_30_MIN = 30 * 60_000;
 const A_CADA_6_H = 6 * 60 * 60_000;
 const DIAS_GUARDAR_RESET = 7;
 
-export type ResultadoLimpeza = { sessoes: number; linksDeSenha: number };
+export type ResultadoLimpeza = { sessoes: number; linksDeSenha: number; fotos: number };
 
 /** Remove o que já não serve a ninguém no banco. */
 export async function limparBanco(db: Database): Promise<ResultadoLimpeza> {
@@ -45,7 +47,13 @@ export async function limparBanco(db: Database): Promise<ResultadoLimpeza> {
 		)
 		.returning({ id: senhaReset.id });
 
-	return { sessoes, linksDeSenha: links.length };
+	// Um dia de folga: a foto recém-enviada ainda pode estar sendo salva no perfil.
+	const fotos = await apagarFotosSemUso(
+		db,
+		lt(fileAsset.createdAt, new Date(Date.now() - 86_400_000))
+	);
+
+	return { sessoes, linksDeSenha: links.length, fotos };
 }
 
 let timers: ReturnType<typeof setInterval>[] = [];
@@ -70,9 +78,9 @@ export function iniciarManutencao(banco: () => Database): void {
 	const rodarBanco = async () => {
 		try {
 			const r = await limparBanco(banco());
-			if (r.sessoes + r.linksDeSenha > 0) {
+			if (r.sessoes + r.linksDeSenha + r.fotos > 0) {
 				console.log(
-					`[MANUTENÇÃO] ${r.sessoes} sessões e ${r.linksDeSenha} links de senha antigos removidos`
+					`[MANUTENÇÃO] removidos: ${r.sessoes} sessões, ${r.linksDeSenha} links de senha e ${r.fotos} fotos sem uso`
 				);
 			}
 		} catch (erro) {

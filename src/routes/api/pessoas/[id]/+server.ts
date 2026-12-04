@@ -23,7 +23,13 @@ import {
 	type MapaEstagios
 } from '$server/pessoas/jornada';
 import { consentimentosVigentes } from '$server/pessoas/consentimento';
-import { CAMPOS_RESTRITOS_MENOR, MAIORIDADE, idadeEm, validarIdade } from '$server/pessoas/menores';
+import {
+	CAMPOS_RESTRITOS_MENOR,
+	MAIORIDADE,
+	MENSAGEM_DATA_MENOR,
+	idadeEm,
+	validarIdade
+} from '$server/pessoas/menores';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { podeTransferir } from '$server/grupos/transferencia';
 import { serializarAtributos } from '$server/draft/atributos';
@@ -341,6 +347,15 @@ export const PATCH = async ({ request, params, locals, getClientAddress }) => {
 		if (dados[campo] !== undefined) final[campo] = dados[campo];
 	}
 	const nascimento = dados.dataNascimento !== undefined ? dados.dataNascimento : alvo.birthDate;
+	const mudaNascimento = nascimento !== alvo.birthDate;
+	if (
+		mudaNascimento &&
+		alvo.id === actor.personId &&
+		alvo.birthDate !== null &&
+		idadeEm(alvo.birthDate) < MAIORIDADE
+	) {
+		return json({ erro: MENSAGEM_DATA_MENOR, campo: 'dataNascimento' }, { status: 403 });
+	}
 
 	const [[conta], [attrAtual]] = await Promise.all([
 		banco
@@ -390,8 +405,6 @@ export const PATCH = async ({ request, params, locals, getClientAddress }) => {
 		}
 	}
 	const mudaNome = dados.nome !== undefined && dados.nome !== alvo.nome;
-	const mudaNascimento =
-		dados.dataNascimento !== undefined && dados.dataNascimento !== alvo.birthDate;
 	if (mudaNome) camposMudados.push('nome');
 	if (mudaNascimento) camposMudados.push('dataNascimento');
 

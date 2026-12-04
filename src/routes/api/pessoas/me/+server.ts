@@ -3,6 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
 import {
+	fileAsset,
 	person,
 	personAttribute,
 	personProfile,
@@ -12,9 +13,17 @@ import {
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { naoEhMaster } from '$server/lideranca/regras';
-import { CAMPOS_RESTRITOS_MENOR, MAIORIDADE, idadeEm, validarIdade } from '$server/pessoas/menores';
+import { audit } from '$server/audit/log';
+import {
+	CAMPOS_RESTRITOS_MENOR,
+	MAIORIDADE,
+	MENSAGEM_DATA_MENOR,
+	idadeEm,
+	validarIdade
+} from '$server/pessoas/menores';
 import { consentimentosVigentes } from '$server/pessoas/consentimento';
 import { FLAG_CAMPOS, calcularPendencias, lerObrigatoriosPadrao } from '$server/cadastro/campos';
+import { apagarFotosSemUso } from '$server/arquivos/fotos';
 import { ehUrlFotoValida } from '$server/arquivos/validacao';
 import {
 	atributosBasicosSchema,
@@ -155,7 +164,7 @@ export const GET = async ({ request, locals }) => {
  * Atualiza o perfil da pessoa autenticada (cadastro progressivo).
  * Mudança de status só é permitida a quem tem `person.update` global (RN-04).
  */
-export const PUT = async ({ request, locals }) => {
+export const PUT = async ({ request, locals, getClientAddress }) => {
 	const banco = db();
 	const auth = await autenticarAtor(request, banco, locals?.actor);
 	if (!auth) {
@@ -224,13 +233,15 @@ export const PUT = async ({ request, locals }) => {
 	const valor = <T>(novo: string | null | undefined, atual: T | null | undefined) =>
 		novo !== undefined ? vazioParaNull(novo) : (atual ?? null);
 
+	// A data que vale é a de `person` (ADR 0003); o perfil guarda uma cópia.
+	const nascimentoAtual = eu?.birthDate ?? perfilExistente?.birthDate ?? null;
+
 	const perfilParaSalvar = {
 		personId: actor.personId,
 		phone: valor(dados.telefone, perfilExistente?.phone),
 		whatsapp: valor(dados.whatsapp, perfilExistente?.whatsapp),
 		email: valor(dados.email, perfilExistente?.email),
-		// A data que vale é a de `person` (ADR 0003); o perfil guarda uma cópia.
-		birthDate: valor(dados.dataNascimento, eu?.birthDate ?? perfilExistente?.birthDate),
+		birthDate: valor(dados.dataNascimento, nascimentoAtual),
 		photoUrl: valor(dados.fotoUrl, perfilExistente?.photoUrl),
 		relationshipStatus: valor(dados.relacionamento, perfilExistente?.relationshipStatus),
 		siblings: valor(dados.irmaos, perfilExistente?.siblings),
@@ -239,6 +250,14 @@ export const PUT = async ({ request, locals }) => {
 		apelido: valor(dados.apelido, perfilExistente?.apelido),
 		updatedAt: new Date()
 	};
+
+	const mudaNascimento = perfilParaSalvar.birthDate !== nascimentoAtual;
+	if (mudaNascimento && nascimentoAtual !== null && idadeEm(nascimentoAtual) < MAIORIDADE) {
+		return json(
+			{ erro: MENSAGEM_DATA_MENOR, detalhes: { dataNascimento: [MENSAGEM_DATA_MENOR] } },
+			{ status: 403 }
+		);
+	}
 
 	// Regra de idade (ADR 0003). Quem está logado tem conta com contato, então
 	// um menor sem consentimento do responsável não passa daqui.
@@ -334,6 +353,11 @@ export const PUT = async ({ request, locals }) => {
 			await tx.insert(personProfile).values(perfilParaSalvar);
 		}
 
+		// Foto trocada ou removida não fica guardada.
+		if (perfilParaSalvar.photoUrl !== (perfilExistente?.photoUrl ?? null)) {
+			await apagarFotosSemUso(tx, eq(fileAsset.ownerPersonId, actor.personId));
+		}
+
 		if (enviouAtributoBasico) {
 			const agora = new Date();
 			if (attrExistente) {
@@ -350,6 +374,19 @@ export const PUT = async ({ request, locals }) => {
 			}
 		}
 	});
+
+	if (mudaNascimento) {
+		await audit(banco, {
+			teamId: actor.teamId,
+			actorPersonId: actor.personId,
+			action: 'person.atualizada',
+			entity: 'person',
+			entityId: actor.personId,
+			after: { campos: ['dataNascimento'] },
+			ip: getClientAddress(),
+			userAgent: request.headers.get('user-agent')
+		});
+	}
 
 	return json({ ok: true, mensagem: 'Perfil atualizado com sucesso.' });
 };

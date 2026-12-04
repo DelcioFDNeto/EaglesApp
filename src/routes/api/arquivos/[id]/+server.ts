@@ -6,11 +6,14 @@ import {
 	event as eventTable,
 	eventAttachment,
 	fileAsset,
-	groupMember
+	financeTransaction,
+	groupMember,
+	person
 } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { podeVerEvento } from '$server/eventos/publico';
+import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
 import { audit } from '$server/audit/log';
 import { cabecalhoContentDisposition } from '$server/arquivos/validacao';
 
@@ -40,9 +43,13 @@ export const GET = async ({ request, params, locals }) => {
 			mimeType: fileAsset.mimeType,
 			sizeBytes: fileAsset.sizeBytes,
 			dataBase64: fileAsset.dataBase64,
-			uploadedByPersonId: fileAsset.uploadedByPersonId
+			uploadedByPersonId: fileAsset.uploadedByPersonId,
+			donoNascimento: person.birthDate,
+			donoGrupoId: groupMember.groupId
 		})
 		.from(fileAsset)
+		.leftJoin(person, eq(person.id, fileAsset.ownerPersonId))
+		.leftJoin(groupMember, eq(groupMember.personId, fileAsset.ownerPersonId))
 		.where(and(eq(fileAsset.id, arquivoId), eq(fileAsset.teamId, actor.teamId)))
 		.limit(1);
 
@@ -52,10 +59,17 @@ export const GET = async ({ request, params, locals }) => {
 
 	let autorizado = false;
 	if (row.scope === 'perfil_foto') {
-		autorizado =
-			can(actor, 'person.view') ||
-			can(actor, 'person.view', { personId: actor.personId }) ||
-			groupsWhere(actor, 'person.view').length > 0;
+		// Foto de menor: só ele e quem vê os dados sensíveis dele (ADR 0003).
+		const deMenor = row.donoNascimento !== null && idadeEm(row.donoNascimento) < MAIORIDADE;
+		autorizado = deMenor
+			? row.ownerPersonId === actor.personId ||
+				can(actor, 'person.view_sensitive', {
+					groupId: row.donoGrupoId,
+					personId: row.ownerPersonId
+				})
+			: can(actor, 'person.view') ||
+				can(actor, 'person.view', { personId: actor.personId }) ||
+				groupsWhere(actor, 'person.view').length > 0;
 	} else if (row.scope === 'evento_anexo') {
 		const [dono] = await banco
 			.select({
@@ -70,11 +84,29 @@ export const GET = async ({ request, params, locals }) => {
 			.limit(1);
 		autorizado = dono ? await podeVerEvento(banco, actor, dono) : false;
 	} else if (row.scope === 'comprovante') {
+		// Abre para quem vê a movimentação (RN-24) ou decide sobre ela. Só vale a que foi
+		// lançada por quem enviou o arquivo: citar o comprovante de outro não dá acesso.
+		const movimentacoes = await banco
+			.select({ groupId: financeTransaction.groupId, personId: financeTransaction.personId })
+			.from(financeTransaction)
+			.where(
+				and(
+					eq(financeTransaction.teamId, actor.teamId),
+					eq(financeTransaction.receiptUrl, `/api/arquivos/${row.id}`),
+					eq(financeTransaction.responsiblePersonId, row.uploadedByPersonId)
+				)
+			);
+		const vePropria = can(actor, 'finance.view_own', { personId: actor.personId });
 		autorizado =
+			row.uploadedByPersonId === actor.personId ||
 			can(actor, 'finance.view_all') ||
-			can(actor, 'finance.view_group') ||
-			groupsWhere(actor, 'finance.view_group').length > 0 ||
-			can(actor, 'finance.view_own', { personId: actor.personId });
+			movimentacoes.some(
+				({ groupId, personId }) =>
+					(vePropria && personId === actor.personId) ||
+					can(actor, 'finance.view_group', { groupId }) ||
+					can(actor, 'finance.review', { groupId }) ||
+					can(actor, 'finance.approve', { groupId })
+			);
 	} else if (row.scope === 'consentimento') {
 		// Termo assinado: quem vê dados sensíveis da pessoa a que ele pertence.
 		// Ainda sem vínculo (acabou de subir), só quem enviou ou a administração.

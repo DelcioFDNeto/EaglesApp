@@ -5,7 +5,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
-import { person, senhaReset, session, userAccount } from '../../src/lib/server/db/schema';
+import {
+	fileAsset,
+	person,
+	personProfile,
+	senhaReset,
+	session,
+	userAccount
+} from '../../src/lib/server/db/schema';
 import { iniciarManutencao, limparBanco, pararManutencao } from '../../src/lib/server/manutencao';
 import { checkRateLimit, pruneRateLimits, RULES } from '../../src/lib/server/auth/ratelimit';
 
@@ -70,7 +77,7 @@ describe('manutenção periódica', () => {
 				link('usado-ha-muito', atras(9), atras(10))
 			]);
 
-		expect(await limparBanco(ctx.db)).toEqual({ sessoes: 2, linksDeSenha: 2 });
+		expect(await limparBanco(ctx.db)).toEqual({ sessoes: 2, linksDeSenha: 2, fotos: 0 });
 
 		const sessoes = (await ctx.db.select({ t: session.tokenHash }).from(session)).map((s) => s.t);
 		expect(sessoes.sort()).toEqual(['vencida-ha-pouco', 'viva']);
@@ -78,8 +85,45 @@ describe('manutenção periódica', () => {
 		expect(links.sort()).toEqual(['aberto', 'usado-ontem']);
 
 		// Rodar de novo não remove mais nada.
-		expect(await limparBanco(ctx.db)).toEqual({ sessoes: 0, linksDeSenha: 0 });
+		expect(await limparBanco(ctx.db)).toEqual({ sessoes: 0, linksDeSenha: 0, fotos: 0 });
 		await ctx.db.delete(session).where(eq(session.accountId, contaId));
+	});
+
+	it('apaga as fotos de perfil sem uso, e só elas', async () => {
+		const arquivo = (filename: string, scope: string, createdAt: Date) => ({
+			teamId: ctx.teamId,
+			scope,
+			ownerPersonId: scope === 'perfil_foto' ? personId : null,
+			filename,
+			mimeType: 'image/png',
+			sizeBytes: 10,
+			dataBase64: 'AAAA',
+			uploadedByPersonId: personId,
+			createdAt
+		});
+		const [atual, trocada] = await ctx.db
+			.insert(fileAsset)
+			.values([
+				arquivo('atual', 'perfil_foto', atras(90)),
+				arquivo('trocada', 'perfil_foto', atras(90)),
+				// Acabou de subir: o perfil ainda pode estar sendo salvo.
+				arquivo('recem-enviada', 'perfil_foto', new Date()),
+				arquivo('comprovante', 'comprovante', atras(90))
+			])
+			.returning({ id: fileAsset.id });
+		const [outra] = await ctx.db
+			.insert(person)
+			.values({ teamId: ctx.teamId, fullName: 'Bia Teste' })
+			.returning({ id: person.id });
+		await ctx.db.insert(personProfile).values([
+			{ personId, photoUrl: `/api/arquivos/${atual!.id}` },
+			// Apontar para a foto que outra pessoa tirou não a mantém guardada.
+			{ personId: outra!.id, photoUrl: `/api/arquivos/${trocada!.id}` }
+		]);
+
+		expect((await limparBanco(ctx.db)).fotos).toBe(1);
+		const restantes = await ctx.db.select({ nome: fileAsset.filename }).from(fileAsset);
+		expect(restantes.map((r) => r.nome).sort()).toEqual(['atual', 'comprovante', 'recem-enviada']);
 	});
 
 	it('o rate limit em memória não guarda entrada ociosa para sempre', () => {
