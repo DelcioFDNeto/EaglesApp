@@ -1,8 +1,10 @@
 # Cadastro "Arena": a primeira impressão dos Eagles
 
 **Data:** 04/12/2026
-**Status:** aguardando aprovação
-**Tela:** `/cadastro/[token]` (cadastro pelo link, ver `docs/08-cadastro-pelo-link.md`)
+**Status:** aprovado com ampliação (login, convite e variações da águia), 04/12/2026
+**Telas:** `/cadastro/[token]` (cadastro pelo link, ver `docs/08-cadastro-pelo-link.md`), `/entrar`,
+`/convite/[token]` e, pelo layout que dividem, `/esqueci-senha`, `/resetar-senha` e
+`/solicitar-cadastro`
 **Direção escolhida:** A, "Arena" (decisão do usuário em 04/12/2026)
 
 ## Por quê
@@ -25,10 +27,14 @@ o cartão de jogador é "revelado".
 6. Final com revelação do cartão (vira, um brilho passa, as barras enchem, penas caem uma vez) e
    "o que acontece agora" em 3 passos.
 7. Responsivo de 360 a 1440 px e leve em celular simples.
+8. Entrada (login) e convite no mesmo cenário, com a águia de corpo inteiro e o brasão.
+9. Novas variações da águia, desenhadas a partir da logo (ver "Arte").
 
 ## Fora do escopo
 
-- Login (`/entrar`), convite e as demais telas públicas: ficam como estão.
+- `/esqueci-senha`, `/resetar-senha` e `/solicitar-cadastro`: ganham só o cenário, por dividirem o
+  layout com a entrada; o conteúdo e o comportamento ficam como estão.
+- Telas de dentro do app (com sessão): continuam seguindo o tema claro/escuro.
 - Campos, regras, validação, rascunho no aparelho, API, banco e o que é enviado: nada muda.
 - Baixar ou compartilhar o cartão como imagem; virar o cartão com toque; som; vibração.
 - Imagens de águia baixadas da internet: licença incerta e estilo diferente da logo. Toda a arte
@@ -40,7 +46,7 @@ o cartão de jogador é "revelado".
 - Atrapalhar quem preenche: toque que espera animação, foco perdido, botão que muda de lugar.
 - Texto ilegível sobre o cenário.
 - Cara genérica: degradê aleatório, brilho em tudo, animação em loop.
-- Quebrar o teste E2E do cadastro ou o rascunho salvo no aparelho.
+- Quebrar o teste E2E do cadastro, o login que todos os E2E usam ou o rascunho salvo no aparelho.
 
 ## Restrições
 
@@ -54,6 +60,8 @@ o cartão de jogador é "revelado".
 - Menores de 18: as mesmas 4 etapas de hoje; o cartão final mostra só nome e idade.
 - Mesmos rótulos e ids que o E2E usa (`#nome`, `p.idade`, `#cep-situacao`, `label.aceite`,
   "Começar", "Continuar", "Enviar minha ficha", "Ficha enviada!" etc.).
+- Login: o primeiro `input` da página continua sendo o identificador, há um só campo de senha, um
+  só botão `submit` e um só `alert` no erro (é o que o `entrarComo` dos E2E usa).
 
 ## Abordagens consideradas
 
@@ -159,22 +167,45 @@ Sequência única de ~1,6 s:
 
 - `static/cadastro/aguia.webp` (~21 KB): a águia da logo com fundo transparente, recortada da
   própria arte. O teste de recorte já foi feito, e as bordas saíram limpas.
-- Silhueta da águia traçada da logo, um caminho SVG de poucos KB, para as camadas grandes do
+- Silhueta da cabeça traçada da logo, um caminho SVG de poucos KB, para as camadas grandes do
   fundo e a marca-d'água do cartão. Fica nítida em qualquer tamanho.
+- **Variações novas (pedido do usuário), desenhadas em SVG no estilo da logo** (chapado, contorno
+  escuro, cabeça branca, corpo vinho e vermelho):
+  1. **Águia planando:** corpo inteiro, asas abertas com as penas da ponta separadas, cabeça e
+     cauda brancas. Usada na entrada (desktop), na abertura do cadastro e como voo ao fundo.
+  2. **Brasão de asas abertas:** a cabeça da logo ao centro e duas asas simétricas abertas atrás.
+     Usado no convite, no topo da entrada no celular, no verso do cartão e na tela final.
+  3. **Penas:** três formatos, para o fundo e a chuva de penas do final.
+- Essas variações são desenhadas à mão em código: ficam no estilo da logo, mas são mais simples
+  que o trabalho de um ilustrador. As capturas vão para o usuário conferir antes do fim. Se um dia
+  houver uma versão profissional, ela troca estas sem mexer nas telas.
 - Ícones das opções e do roteiro desenhados em SVG (traço, mesma grade e peso do `Icone.svelte`).
-- Penas desenhadas em SVG.
+
+### Entrada, convite e o layout que dividem (`PainelEntrada`)
+
+- O `PainelEntrada` vira o cenário Arena (mesmo invólucro `.arena`, mesmas camadas de fundo).
+- Desktop (≥ 960 px): à esquerda, a cena com a águia de corpo inteiro planando sobre a luz, o nome
+  "Eagles" e a frase; à direita, o formulário numa superfície escura levemente destacada.
+- Celular: o cenário ao fundo; no topo do formulário, o brasão de asas abertas no lugar da marca
+  pequena.
+- `/entrar`: ao abrir, a águia entra planando (uma vez, ~900 ms) e o formulário sobe em cascata
+  curta. Erro: o mesmo aviso de hoje. Nada segura o toque nem atrasa a ida para `/inicio`.
+- `/convite/[token]`: "Oi, Nome!" com o brasão abrindo as asas (uma vez) e a mesma cascata. O
+  restante (senha, confirmação, mensagens) fica igual.
+- `/esqueci-senha`, `/resetar-senha`, `/solicitar-cadastro`: só o cenário, sem animação extra.
 
 ### Documentação
 
-- `DESIGN.md` e `PRODUCT.md`: o cadastro passa a ser a exceção "Arena" (cenário próprio, regras de
-  movimento desta tela). O resto do app continua "Operate".
+- `DESIGN.md` e `PRODUCT.md`: o cadastro e as telas de entrada passam a ser a exceção "Arena"
+  (cenário próprio, regras de movimento destas telas). O resto do app continua "Operate".
 - `docs/08-cadastro-pelo-link.md`: a seção "Movimento" é atualizada.
 
 ### Verificação
 
-- `npm run format:check`, `npm run check`, `npm test`, `npm run build` e o E2E 04.
-- Capturas em 360, 390 e 1440 px de cada etapa e do final, com o aparelho em tema claro e escuro (o
-  cenário deve sair igual), checando que não há rolagem lateral.
+- `npm run format:check`, `npm run check`, `npm test`, `npm run build`, `npm run build:api` e os
+  E2E (o 04 e os que entram pelo login).
+- Capturas em 360, 390 e 1440 px de cada etapa, do final, da entrada e do convite, com o aparelho em
+  tema claro e escuro (o cenário deve sair igual), checando que não há rolagem lateral.
 - Conferência de contraste das cores novas e do modo "movimento reduzido".
 
 ## Decisões tomadas por quem constrói (para o usuário conferir)
@@ -184,6 +215,9 @@ Sequência única de ~1,6 s:
 3. Sem "virar o cartão" por toque; a virada acontece uma vez, na revelação.
 4. Talentos, turnos, condução e "como conheceu" viram cartões com ícone; dias viram botões
    redondos; o resto fica em pílulas.
+5. As três telas que dividem o layout com a entrada ganham o cenário, para a entrada não mudar de
+   cara no meio do caminho (ex.: "Esqueci minha senha").
+6. As variações da águia são: planando (corpo inteiro), brasão de asas abertas e penas.
 
 ## Fica com quem constrói
 
