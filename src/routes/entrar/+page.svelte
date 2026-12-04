@@ -3,7 +3,7 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import BrasaoAguia from '$lib/arena/BrasaoAguia.svelte';
 	import { api } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
 
@@ -45,9 +45,9 @@
 </svelte:head>
 
 <main>
-	<div class="cartao">
+	<div class="cartao cascata">
 		<header>
-			<Marca tamanho={56} comNome />
+			<BrasaoAguia tamanho={96} />
 			<h1>Entrar</h1>
 			<p class="sub">Digite seu e-mail ou telefone e senha para acessar o Eagles.</p>
 		</header>

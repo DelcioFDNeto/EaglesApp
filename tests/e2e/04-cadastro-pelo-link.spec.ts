@@ -10,6 +10,12 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		test.setTimeout(120_000);
 		const errosLider = monitorarErros(page);
 		await entrarComo(page, 'ana@eagles.local');
+		// Saindo da Arena (entrada → início), o app volta ao fundo e à cor de barra dele.
+		await expect(page.locator('html')).not.toHaveClass(/arena-ativa/);
+		await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+			'content',
+			'#FBF7F6'
+		);
 
 		// 1. Líder gera o link da equipe em /pessoas/cadastros
 		await page.goto('/pessoas/cadastros', { waitUntil: 'networkidle' });
@@ -190,6 +196,35 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await expect(gerarConviteBtn).toBeVisible();
 		await gerarConviteBtn.click();
 		await expect(page.getByRole('link', { name: /Mandar convite no WhatsApp/i })).toBeVisible();
+
+		// 5. A pessoa abre o convite (no cenário da Arena), cria a senha e entra no app
+		const href = await page
+			.getByRole('link', { name: /Mandar convite no WhatsApp/i })
+			.getAttribute('href');
+		const caminhoConvite = decodeURIComponent(href!).match(/\/convite\/[A-Za-z0-9_-]+/)![0];
+		const ctxConvite = await browser.newContext({ viewport: { width: 390, height: 844 } });
+		const pc = await ctxConvite.newPage();
+		const errosConvite = monitorarErros(pc);
+		await pc.goto(caminhoConvite, { waitUntil: 'networkidle' });
+		await expect(pc.getByRole('heading', { name: /Oi, Mariana!/ })).toBeVisible();
+		await expect(pc.locator('.arena')).toHaveCount(1);
+		await expect(pc.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+			'content',
+			'#14080b'
+		);
+		await verificarSemOverflow(pc, 'convite-mobile');
+		await pc.locator('#senha').fill('uma frase longa de teste 2026');
+		await pc.locator('#confirmacao').fill('uma frase longa de teste 2026');
+		await pc.getByRole('button', { name: /Criar meu acesso/i }).click();
+		await pc.waitForURL(/\/inicio/);
+		// A troca de tela termina depois de a URL mudar: a asserção espera a Arena sair.
+		await expect(pc.locator('html')).not.toHaveClass(/arena-ativa/);
+		await expect(pc.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+			'content',
+			'#FBF7F6'
+		);
+		errosConvite.verificar();
+		await ctxConvite.close();
 
 		errosLider.verificar();
 	});
