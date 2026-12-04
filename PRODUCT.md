@@ -66,7 +66,7 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs, eventos, p
 
 ## Mapa de telas por modo de operação
 
-Todas as telas do SPA são **modo Operate** (sistema, dashboard, formulários, admin). Nunca aplicar ritmo ou estética de landing page dentro de fluxos operacionais.
+As telas do SPA são **modo Operate** (sistema, dashboard, formulários, admin), menos as telas de entrada, que usam o cenário **Arena** (ver DESIGN.md §1 e §9). Nunca aplicar ritmo ou estética de landing page dentro de fluxos operacionais.
 
 ### Autenticadas — dentro da Moldura (menu lateral desktop / barra inferior mobile)
 
@@ -96,23 +96,23 @@ Todas as telas do SPA são **modo Operate** (sistema, dashboard, formulários, a
 | `/menu`                | Operate | "Menu" da barra inferior mobile                                                            | Grade de módulos, recentes, conta, aparência, sair                       |
 | `/tarefas`             | Operate | Itens de ação extraídos de atas                                                            | Prazo, responsável, status                                               |
 
-### Sem sessão — fora da Moldura (PainelEntrada)
+### Sem sessão — fora da Moldura (PainelEntrada, cenário Arena)
 
-| Rota                  | Modo    | Função                          | Nota visual                           |
-| --------------------- | ------- | ------------------------------- | ------------------------------------- |
-| `/entrar`             | Operate | Login (e-mail/telefone + senha) | Painel da marca à esquerda no desktop |
-| `/convite/[token]`    | Operate | Aceite de convite de uso único  | Definir senha, entrar                 |
-| `/esqueci-senha`      | Operate | Recuperação de senha            | Solicitar redefinição                 |
-| `/resetar-senha`      | Operate | Redefinir senha com token       | Nova senha                            |
-| `/solicitar-cadastro` | Operate | Pedir acesso                    | Nome, telefone/e-mail, justificativa  |
+| Rota                  | Modo  | Função                          | Nota visual                           |
+| --------------------- | ----- | ------------------------------- | ------------------------------------- |
+| `/entrar`             | Arena | Login (e-mail/telefone + senha) | Painel da marca à esquerda no desktop |
+| `/convite/[token]`    | Arena | Aceite de convite de uso único  | Definir senha, entrar                 |
+| `/esqueci-senha`      | Arena | Recuperação de senha            | Solicitar redefinição                 |
+| `/resetar-senha`      | Arena | Redefinir senha com token       | Nova senha                            |
+| `/solicitar-cadastro` | Arena | Pedir acesso                    | Nome, telefone/e-mail, justificativa  |
 
-### Sem sessão, layout próprio (cadastro público pelo link)
+### Sem sessão, layout próprio (cadastro público pelo link, cenário Arena)
 
-| Rota                | Modo    | Função                                  | Nota visual                       |
-| ------------------- | ------- | --------------------------------------- | --------------------------------- |
-| `/`                 | —       | Redireciona para `/inicio` ou `/entrar` | Marca centralizada                |
-| `/cadastro/[token]` | Operate | Cadastro pelo link (8 etapas públicas)  | Ficha + cartão de jogador ao vivo |
-| `/cadastro`         | Operate | Link de cadastro da equipe              | Público, sem sessão               |
+| Rota                | Modo  | Função                                  | Nota visual                       |
+| ------------------- | ----- | --------------------------------------- | --------------------------------- |
+| `/`                 | —     | Redireciona para `/inicio` ou `/entrar` | Marca centralizada                |
+| `/cadastro/[token]` | Arena | Cadastro pelo link (8 etapas públicas)  | Ficha + cartão de jogador ao vivo |
+| `/cadastro`         | Arena | Link de cadastro da equipe              | Público, sem sessão               |
 
 ### Read — documentação estática
 

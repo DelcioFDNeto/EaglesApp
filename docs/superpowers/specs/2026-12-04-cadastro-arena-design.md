@@ -1,7 +1,7 @@
 # Cadastro "Arena": a primeira impressão dos Eagles
 
 **Data:** 04/12/2026
-**Status:** aprovado com ampliação (login, convite e variações da águia), 04/12/2026
+**Status:** implementado em 04/12/2026 (plano: `docs/superpowers/plans/2026-12-04-cadastro-arena.md`)
 **Telas:** `/cadastro/[token]` (cadastro pelo link, ver `docs/08-cadastro-pelo-link.md`), `/entrar`,
 `/convite/[token]` e, pelo layout que dividem, `/esqueci-senha`, `/resetar-senha` e
 `/solicitar-cadastro`

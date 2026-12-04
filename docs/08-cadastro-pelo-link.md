@@ -54,7 +54,14 @@ Líder cria o link → manda no WhatsApp → a pessoa preenche (8 etapas, ~3 min
 
 ## Movimento
 
-Seguindo a skill `animate` (ver DESIGN.md §6): etapas entram no sentido em que a pessoa anda; a barra de progresso cresce por `scaleX`; cada informação surge no cartão quando é preenchida; as notas de 0 a 10 **não** animam (seguem o dedo); a tela de sucesso desenha o "visto". No app todo: troca de tela com esmaecer de 150 ms (View Transitions nativo) e avisos que surgem. Sem bibliotecas novas.
+Cenário **Arena** desde 04/12/2026 (DESIGN.md §1, §6 e §9; desenho em `docs/superpowers/specs/2026-12-04-cadastro-arena-design.md`): vinho escuro com a águia, igual em qualquer tema do aparelho.
+
+- A etapa atual sai e a nova entra no sentido em que a pessoa anda, com os blocos em cascata curta; a que sai fica inerte (um toque rápido nunca cai nela).
+- O progresso é uma trilha de voo: a águia avança de ponto em ponto. A cada etapa o fundo se desloca um pouco e para.
+- Escolhas em cartões com ícone, dias em botões redondos, o resto em pílulas: ao marcar, "pop" e visto desenhado.
+- O cartão do Draft é uma carta de jogador montada ao vivo; as notas de 0 a 10 **não** animam (seguem o dedo).
+- No final, o cartão é revelado uma vez: chega de costas (brasão), vira, um brilho passa, as barras enchem e penas caem. Depois, "O que acontece agora" em 3 passos.
+- Movimento reduzido: só esmaecer; o cartão já aparece de frente. Sem bibliotecas novas.
 
 ## Testes
 
