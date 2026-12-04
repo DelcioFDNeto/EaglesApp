@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { buscarFotoUrl } from '$lib/api';
-	import { ATRIBUTOS } from '$shared/atributos';
+	import { ATRIBUTOS, ROTULO_LATERALIDADE, type Lateralidade } from '$shared/atributos';
 	import { TALENTOS, rotuloDe } from '$shared/cadastro';
 	import { ICONES } from './icones';
 	import type { Ficha } from './estado';
@@ -16,12 +16,14 @@
 	 * (a tela final) elas enchem de zero até a nota, uma vez.
 	 *
 	 * Sem nota geral: a autoavaliação não é nota oficial (regra C-07).
+	 * `semDraft`: só nome e idade (menor de 18, que não preenche o Draft).
 	 */
 	let {
 		ficha,
 		compacto = false,
-		revelar = false
-	}: { ficha: Ficha; compacto?: boolean; revelar?: boolean } = $props();
+		revelar = false,
+		semDraft = false
+	}: { ficha: Ficha; compacto?: boolean; revelar?: boolean; semDraft?: boolean } = $props();
 
 	const idade = $derived(idadeDa(ficha));
 	const iniciais = $derived(
@@ -132,7 +134,7 @@
 			</div>
 		{/if}
 
-		{#if !compacto && talentosVisiveis.length > 0}
+		{#if !compacto && !semDraft && talentosVisiveis.length > 0}
 			<ul class="talentos" aria-label="Talentos">
 				{#each talentosVisiveis as t (t)}
 					<li class="surgir">
@@ -145,7 +147,7 @@
 			</ul>
 		{/if}
 
-		{#if temAuto || !compacto}
+		{#if !semDraft && (temAuto || !compacto)}
 			<dl class="eixos" class:apagado={!temAuto}>
 				{#each ATRIBUTOS as a, i (a.chave)}
 					{@const nota = ficha.auto[a.chave]}
@@ -167,14 +169,16 @@
 			{/if}
 		{/if}
 
-		{#if !compacto && (ficha.alturaCm || ficha.lateralidade)}
+		{#if !compacto && !semDraft && (ficha.alturaCm || ficha.lateralidade)}
 			<p class="medidas surgir">
 				{#if ficha.alturaCm}<span>{ficha.alturaCm} cm</span>{/if}
-				{#if ficha.lateralidade}<span>{ficha.lateralidade}</span>{/if}
+				{#if ficha.lateralidade}<span
+						>{ROTULO_LATERALIDADE[ficha.lateralidade as Lateralidade] ?? ficha.lateralidade}</span
+					>{/if}
 			</p>
 		{/if}
 
-		{#if !compacto && primeiroNome && !temAuto && talentosVisiveis.length === 0}
+		{#if !compacto && !semDraft && !revelar && primeiroNome && !temAuto && talentosVisiveis.length === 0}
 			<p class="legenda surgir">Que bom ter você aqui, {primeiroNome}! O cartão vai se montando.</p>
 		{/if}
 	</div>
@@ -459,7 +463,6 @@
 	.medidas {
 		display: flex;
 		gap: var(--esp-3);
-		text-transform: capitalize;
 	}
 
 	/* --- Compacto: a faixa do topo da tela no celular ----------------------- */

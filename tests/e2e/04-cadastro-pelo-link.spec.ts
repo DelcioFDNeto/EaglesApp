@@ -117,6 +117,8 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await pageAdulto.locator('label.aceite input[type="checkbox"]').check();
 		await pageAdulto.getByRole('button', { name: /Enviar minha ficha/i }).click();
 		await expect(pageAdulto.getByRole('heading', { name: /Ficha enviada!/i })).toBeVisible();
+		// O cartão é revelado (vira e mostra a frente com o nome).
+		await expect(pageAdulto.locator('.carta-frente').getByText('Mariana Costa E2E')).toBeVisible();
 		await verificarSemOverflow(pageAdulto, 'cadastro-publico-sucesso-mobile');
 		errosAdulto.verificar();
 		await ctxAdulto.close();
@@ -132,7 +134,11 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await ctx360.close();
 
 		// 3. Contexto deslogado: menor de 17 anos (ADR 0003 — só nome, nascimento e responsável)
-		const ctxMenor = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+		// Movimento reduzido: o cartão final aparece de frente na hora, sem nada preso invisível.
+		const ctxMenor = await browser.newContext({
+			viewport: { width: 1280, height: 800 },
+			reducedMotion: 'reduce'
+		});
 		const pageMenor = await ctxMenor.newPage();
 		const errosMenor = monitorarErros(pageMenor);
 		await pageMenor.goto(caminhoPublico, { waitUntil: 'networkidle' });
@@ -152,6 +158,20 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await expect(pageMenor.getByText(/Roberto Silva/i).first()).toBeVisible();
 		await pageMenor.getByRole('button', { name: /Enviar minha ficha/i }).click();
 		await expect(pageMenor.getByRole('heading', { name: /Ficha enviada!/i })).toBeVisible();
+		await expect(
+			pageMenor.locator('.carta-frente').getByText('Gabriel Silva Menor E2E')
+		).toBeVisible();
+		// A carta (o que gira) já está de frente e opaca, e nada acima dela ficou preso
+		// invisível no meio de uma animação (opacidade efetiva = produto até a raiz).
+		const carta = await pageMenor.locator('.carta').evaluate((e) => {
+			let opacidade = 1;
+			for (let n: Element | null = e; n; n = n.parentElement) {
+				opacidade *= Number(getComputedStyle(n).opacity);
+			}
+			return { opacidade, giro: getComputedStyle(e).transform };
+		});
+		expect(carta).toEqual({ opacidade: 1, giro: 'none' });
+		await expect(pageMenor.getByText('Ela fala com seu responsável')).toBeVisible();
 		errosMenor.verificar();
 		await ctxMenor.close();
 

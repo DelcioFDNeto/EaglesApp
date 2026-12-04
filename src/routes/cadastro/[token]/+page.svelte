@@ -8,6 +8,7 @@
 	import Arena from '$lib/arena/Arena.svelte';
 	import CartaoEagles from '$lib/cadastro/CartaoEagles.svelte';
 	import Escolhas from '$lib/cadastro/Escolhas.svelte';
+	import FichaEnviada from '$lib/cadastro/FichaEnviada.svelte';
 	import { ICONES } from '$lib/cadastro/icones';
 	import NotaEixo from '$lib/cadastro/NotaEixo.svelte';
 	import TrilhaVoo from '$lib/cadastro/TrilhaVoo.svelte';
@@ -274,30 +275,7 @@
 			<p>{erroLink}</p>
 		</div>
 	{:else if situacao === 'enviado'}
-		<div class="sucesso">
-			<svg class="check" viewBox="0 0 52 52" width="72" height="72" aria-hidden="true">
-				<circle cx="26" cy="26" r="24" fill="none" stroke="currentColor" stroke-width="3" />
-				<path
-					d="M15 27l7 7 15-16"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="4"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/>
-			</svg>
-			<h1>Ficha enviada!</h1>
-			<p>
-				{enviadoMenor
-					? 'A liderança vai conferir e falar com seu responsável pessoalmente.'
-					: 'A liderança vai conferir e te mandar pelo WhatsApp o convite para entrar no app.'}
-			</p>
-			<div class="cartao-final"><CartaoEagles {ficha} /></div>
-			<div class="acoes-sucesso">
-				<Botao href="/entrar" largura="cheia">Já tenho acesso. Entrar</Botao>
-				<Botao variante="texto" largura="cheia" onclick={recomecar}>Voltar ao início</Botao>
-			</div>
-		</div>
+		<FichaEnviada {ficha} menor={enviadoMenor} onrecomecar={recomecar} />
 	{:else}
 		<div class="grade">
 			<main class="formulario">
@@ -1231,72 +1209,6 @@
 		margin-top: var(--esp-2);
 	}
 
-	/* --- Sucesso: momento raro, cabe um pouco de capricho. --- */
-	.sucesso {
-		min-height: 100dvh;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: var(--esp-3);
-		padding: var(--esp-6) var(--esp-4);
-		text-align: center;
-	}
-
-	.sucesso p {
-		max-width: 36ch;
-		color: var(--cor-texto-2);
-	}
-
-	.check {
-		color: var(--cor-sucesso);
-	}
-
-	/* O "visto" se desenha: traço com dasharray, 500 ms, curva de saída. */
-	.check circle {
-		stroke-dasharray: 151;
-		stroke-dashoffset: 151;
-		animation: tracar 500ms var(--ease-saida) forwards;
-	}
-
-	.check path {
-		stroke-dasharray: 40;
-		stroke-dashoffset: 40;
-		animation: tracar 400ms var(--ease-saida) 250ms forwards;
-	}
-
-	@keyframes tracar {
-		to {
-			stroke-dashoffset: 0;
-		}
-	}
-
-	.cartao-final {
-		/* O cartão é o mesmo do preenchimento: alinhado à esquerda, não centralizado. */
-		text-align: left;
-		width: 100%;
-		max-width: 340px;
-		margin-top: var(--esp-4);
-		animation: cartao-chega 450ms var(--ease-saida) 350ms both;
-	}
-
-	@keyframes cartao-chega {
-		from {
-			opacity: 0;
-			transform: translateY(12px) scale(0.96);
-		}
-	}
-
-	/* Ações de sucesso no fim do cadastro */
-	.acoes-sucesso {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-2);
-		margin-top: var(--esp-4);
-		width: 100%;
-		max-width: 340px;
-	}
-
 	/* Wrapper dos campos dentro de cada etapa (mantém espaçamento igual ao .etapa) */
 	.etapa-campos {
 		display: flex;
@@ -1306,10 +1218,6 @@
 
 	/* Movimento reduzido: o visto aparece já desenhado; a águia já pousada. */
 	@media (prefers-reduced-motion: reduce) {
-		.check circle,
-		.check path {
-			stroke-dashoffset: 0;
-		}
 		.heroi img,
 		.idade,
 		.pino {
