@@ -2,18 +2,26 @@
 	import { buscarFotoUrl } from '$lib/api';
 	import { ATRIBUTOS } from '$shared/atributos';
 	import { TALENTOS, rotuloDe } from '$shared/cadastro';
+	import { ICONES } from './icones';
 	import type { Ficha } from './estado';
 	import { idadeDa } from './estado';
 
 	/**
-	 * O cartão da pessoa nos Eagles, montado ao vivo enquanto ela responde.
+	 * O cartão da pessoa nos Eagles, como carta de jogador, montado ao vivo
+	 * enquanto ela responde.
 	 *
-	 * Movimento (skill animate): cada informação SURGE quando é preenchida pela
-	 * primeira vez (220 ms, só opacidade e deslocamento). As barras da
-	 * autoavaliação NÃO animam: quem arrasta o controle precisa ver a barra
-	 * acompanhar o dedo na hora.
+	 * Movimento: cada informação SURGE quando é preenchida pela primeira vez.
+	 * As barras da autoavaliação NÃO animam enquanto se preenche: quem arrasta o
+	 * controle precisa ver a barra acompanhar o dedo na hora. Só com `revelar`
+	 * (a tela final) elas enchem de zero até a nota, uma vez.
+	 *
+	 * Sem nota geral: a autoavaliação não é nota oficial (regra C-07).
 	 */
-	let { ficha, compacto = false }: { ficha: Ficha; compacto?: boolean } = $props();
+	let {
+		ficha,
+		compacto = false,
+		revelar = false
+	}: { ficha: Ficha; compacto?: boolean; revelar?: boolean } = $props();
 
 	const idade = $derived(idadeDa(ficha));
 	const iniciais = $derived(
@@ -27,11 +35,7 @@
 	);
 	const primeiroNome = $derived(ficha.nome.trim().split(/\s+/)[0] ?? '');
 	const regiao = $derived(
-		ficha.regiao ? [ficha.regiao.bairro, ficha.regiao.cidade].filter(Boolean).join(' · ') : ''
-	);
-	// Uma frase só: com pedaços separados, a quebra de linha deixava um "·" solto.
-	const linha = $derived(
-		[idade !== null ? `${idade} anos` : '', regiao].filter(Boolean).join(' · ')
+		ficha.regiao ? [ficha.regiao.bairro, ficha.regiao.cidade].filter(Boolean).join(', ') : ''
 	);
 	const temAuto = $derived(Object.values(ficha.auto).some((n) => n !== null));
 	const talentosVisiveis = $derived(ficha.talentos.slice(0, 3));
@@ -61,46 +65,81 @@
 	});
 </script>
 
-<article class="cartao" class:compacto aria-label="Prévia do seu cartão Eagles">
-	<header class="faixa">
-		<img src="/marca-96.png" alt="" width="22" height="22" />
-		<span>EAGLES</span>
-		{#if ficha.tamanhoCamiseta}<span class="camiseta surgir">{ficha.tamanhoCamiseta}</span>{/if}
-	</header>
+<article class="cartao" class:compacto class:revelar aria-label="Prévia do seu cartão Eagles">
+	{#if !compacto}
+		<header class="faixa">
+			<img class="emblema" src="/arte/aguia-cabeca.webp" alt="" width="28" height="30" />
+			<span class="time">Eagles</span>
+			{#if ficha.tamanhoCamiseta}
+				<span class="camiseta surgir" title="Tamanho de camiseta">{ficha.tamanhoCamiseta}</span>
+			{/if}
+		</header>
+	{/if}
 
 	<div class="corpo">
+		<img
+			class="marca-dagua"
+			src="/arte/aguia-silhueta.svg"
+			alt=""
+			width="742"
+			height="802"
+			aria-hidden="true"
+		/>
+
 		<div class="identidade">
-			{#if fotoResolvida && !fotoFalhou}
-				<img
-					src={fotoResolvida}
-					alt={`Foto de ${ficha.nome}`}
-					class="avatar foto-perfil"
-					onerror={() => {
-						fotoFalhou = true;
-					}}
-				/>
-			{:else}
-				<span class="avatar" class:vazio={!iniciais} aria-hidden="true">
-					{#if iniciais}<span class="surgir">{iniciais}</span>{/if}
-				</span>
-			{/if}
+			<span class="anel" class:vazio={!iniciais && !fotoResolvida}>
+				{#if fotoResolvida && !fotoFalhou}
+					<img
+						src={fotoResolvida}
+						alt={`Foto de ${ficha.nome}`}
+						class="avatar foto-perfil"
+						onerror={() => {
+							fotoFalhou = true;
+						}}
+					/>
+				{:else}
+					<span class="avatar" aria-hidden="true">
+						{#if iniciais}<span class="surgir">{iniciais}</span>{/if}
+					</span>
+				{/if}
+			</span>
 			<div class="nome-bloco">
 				<strong class:placeholder={!ficha.nome.trim()}>
 					{ficha.nome.trim() || 'Seu nome aqui'}
 				</strong>
 				{#if ficha.apelido.trim()}
-					<span class="apelido-cartao surgir">{ficha.apelido.trim()}</span>
+					<span class="apelido surgir">“{ficha.apelido.trim()}”</span>
 				{/if}
-				<span class="linha">
-					{#if linha}<span class="surgir">{linha}</span>{/if}
-				</span>
+				{#if compacto}
+					<span class="linha-compacta">
+						{#if idade !== null}<span class="surgir">{idade} anos</span>{/if}
+						{#if regiao}<span class="surgir">{ficha.regiao?.bairro ?? ficha.regiao?.cidade}</span
+							>{/if}
+					</span>
+				{/if}
 			</div>
 		</div>
 
+		{#if !compacto && (idade !== null || regiao)}
+			<div class="selos">
+				{#if idade !== null}<span class="selo surgir">{idade} anos</span>{/if}
+				{#if regiao}
+					<span class="selo surgir">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONES.pino} /></svg>
+						{regiao}
+					</span>
+				{/if}
+			</div>
+		{/if}
+
 		{#if !compacto && talentosVisiveis.length > 0}
-			<ul class="talentos surgir" aria-label="Talentos">
+			<ul class="talentos" aria-label="Talentos">
 				{#each talentosVisiveis as t (t)}
-					<li class="surgir">{rotuloDe(TALENTOS, t)}</li>
+					<li class="surgir">
+						{#if ICONES[t]}<svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONES[t]} /></svg
+							>{/if}
+						{rotuloDe(TALENTOS, t)}
+					</li>
 				{/each}
 				{#if ficha.talentos.length > 3}<li class="mais">+{ficha.talentos.length - 3}</li>{/if}
 			</ul>
@@ -108,9 +147,9 @@
 
 		{#if temAuto || !compacto}
 			<dl class="eixos" class:apagado={!temAuto}>
-				{#each ATRIBUTOS as a (a.chave)}
+				{#each ATRIBUTOS as a, i (a.chave)}
 					{@const nota = ficha.auto[a.chave]}
-					<div class="eixo">
+					<div class="eixo" style="--i: {i}">
 						<dt title={a.rotulo}>{a.sigla}</dt>
 						<dd>
 							<span class="trilho" aria-hidden="true">
@@ -123,18 +162,15 @@
 			</dl>
 			{#if !compacto}
 				<p class="legenda">
-					{temAuto
-						? 'Sua autoavaliação. A liderança confere depois.'
-						: 'Seus pontos aparecem aqui.'}
+					{temAuto ? 'Autoavaliação. A liderança confere depois.' : 'Seus pontos aparecem aqui.'}
 				</p>
 			{/if}
 		{/if}
 
 		{#if !compacto && (ficha.alturaCm || ficha.lateralidade)}
-			<p class="extras surgir">
-				{[ficha.alturaCm ? `${ficha.alturaCm} cm` : '', ficha.lateralidade ?? '']
-					.filter(Boolean)
-					.join(' · ')}
+			<p class="medidas surgir">
+				{#if ficha.alturaCm}<span>{ficha.alturaCm} cm</span>{/if}
+				{#if ficha.lateralidade}<span>{ficha.lateralidade}</span>{/if}
 			</p>
 		{/if}
 
@@ -146,86 +182,112 @@
 
 <style>
 	.cartao {
-		--borda: color-mix(in srgb, var(--cor-marca) 35%, var(--cor-linha));
+		position: relative;
 		width: 100%;
 		max-width: 340px;
-		border: 1px solid var(--borda);
-		border-radius: 18px;
-		background: var(--cor-superficie);
-		box-shadow: var(--sombra-2);
+		border: 1px solid rgb(239 90 102 / 0.35);
+		border-radius: 20px;
+		background: linear-gradient(165deg, #2c0f17 0%, #1d0d11 52%, #160a0d 100%);
+		box-shadow:
+			inset 0 1px 0 rgb(244 238 238 / 0.06),
+			0 18px 40px -18px rgb(0 0 0 / 0.8);
 		overflow: hidden;
+		color: #f4eeee;
 	}
 
+	/* --- Faixa do time ------------------------------------------------------ */
 	.faixa {
 		display: flex;
 		align-items: center;
 		gap: var(--esp-2);
-		padding: var(--esp-2) var(--esp-4);
-		background: #a91825;
-		color: #fff;
-		font-family: var(--fonte-titulo);
-		font-size: var(--texto-xs);
-		font-weight: 800;
-		letter-spacing: 0.18em;
+		padding: 10px var(--esp-4);
+		background: linear-gradient(90deg, #a91825, #c8202f);
+		color: #ffffff;
 	}
 
-	.faixa img {
-		border-radius: 5px;
+	.emblema {
+		width: 28px;
+		height: auto;
+		filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
+	}
+
+	.time {
+		font-family: var(--fonte-titulo);
+		font-size: var(--texto-base);
+		font-weight: 800;
+		letter-spacing: -0.01em;
 	}
 
 	.camiseta {
 		margin-left: auto;
-		padding: 1px 8px;
-		border-radius: var(--raio-cheio);
-		background: rgb(255 255 255 / 0.18);
-		letter-spacing: 0.04em;
+		min-width: 30px;
+		padding: 2px 8px;
+		border-radius: 8px;
+		background: rgb(0 0 0 / 0.22);
+		font-family: var(--fonte-titulo);
+		font-size: var(--texto-sm);
+		font-weight: 800;
+		text-align: center;
 	}
 
+	/* --- Corpo -------------------------------------------------------------- */
 	.corpo {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-3);
 		padding: var(--esp-4);
 	}
 
+	.marca-dagua {
+		position: absolute;
+		right: -46px;
+		bottom: -56px;
+		width: 210px;
+		height: auto;
+		opacity: 0.05;
+		pointer-events: none;
+	}
+
 	.identidade {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: var(--esp-3);
 		min-width: 0;
 	}
 
-	.avatar {
+	.anel {
 		flex: none;
 		display: grid;
 		place-items: center;
-		width: 52px;
-		height: 52px;
+		width: 64px;
+		height: 64px;
+		padding: 3px;
 		border-radius: var(--raio-cheio);
-		background: var(--cor-marca-suave);
-		color: var(--cor-marca);
+		background: linear-gradient(140deg, #ef5a66, #a91825 60%, #580f20);
+	}
+
+	.anel.vazio {
+		background: none;
+		border: 2px dashed rgb(244 238 238 / 0.28);
+	}
+
+	.avatar {
+		display: grid;
+		place-items: center;
+		width: 100%;
+		height: 100%;
+		border-radius: var(--raio-cheio);
+		background: #1d0d11;
+		color: #ef5a66;
 		font-family: var(--fonte-titulo);
-		font-size: var(--texto-lg);
+		font-size: var(--texto-xl);
 		font-weight: 800;
 	}
 
-	.avatar.vazio {
-		border: 2px dashed var(--cor-linha-forte);
-		background: none;
-	}
-
 	.foto-perfil {
-		width: 52px;
-		height: 52px;
-		border-radius: var(--raio-cheio);
 		object-fit: cover;
-		background: var(--cor-superficie-2);
-		border: 1px solid var(--cor-linha-forte);
-	}
-
-	.compacto .foto-perfil {
-		width: 40px;
-		height: 40px;
 	}
 
 	.nome-bloco {
@@ -236,31 +298,59 @@
 
 	.nome-bloco strong {
 		font-family: var(--fonte-titulo);
-		font-size: var(--texto-lg);
-		line-height: 1.2;
+		font-size: var(--texto-xl);
+		font-weight: 800;
+		line-height: 1.15;
+		letter-spacing: -0.02em;
 		overflow-wrap: anywhere;
 	}
 
 	.placeholder {
-		color: var(--cor-texto-3);
+		color: rgb(244 238 238 / 0.45);
 		font-weight: 600;
 	}
 
-	.linha {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 var(--esp-2);
+	.apelido {
 		font-size: var(--texto-sm);
-		color: var(--cor-texto-2);
+		color: #cbb5b8;
 	}
 
-	.apelido-cartao {
-		font-size: var(--texto-sm);
-		color: var(--cor-texto-2);
-		font-style: italic;
+	/* Idade e bairro em selos separados (nada de "A · B · C"). */
+	.selos {
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.selo {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
+		padding: 3px 10px;
+		border-radius: var(--raio-cheio);
+		background: rgb(244 238 238 / 0.07);
+		font-size: var(--texto-xs);
+		font-weight: 600;
+		color: #e4d8d8;
+		overflow-wrap: anywhere;
+	}
+
+	.selo svg,
+	.talentos svg {
+		flex: none;
+		width: 13px;
+		height: 13px;
+		fill: none;
+		stroke: #ef5a66;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 
 	.talentos {
+		position: relative;
 		list-style: none;
 		padding: 0;
 		display: flex;
@@ -269,22 +359,34 @@
 	}
 
 	.talentos li {
-		padding: 2px 10px;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 3px 10px;
 		border-radius: var(--raio-cheio);
-		background: var(--cor-superficie-2);
+		border: 1px solid rgb(239 90 102 / 0.35);
 		font-size: var(--texto-xs);
 		font-weight: 600;
 	}
 
+	.talentos .mais {
+		border-style: dashed;
+		color: #cbb5b8;
+	}
+
+	/* --- Atributos (FIS, BIB, MEN, MOT) ------------------------------------- */
 	.eixos {
+		position: relative;
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 7px;
 		margin: 0;
+		padding-top: var(--esp-3);
+		border-top: 1px solid rgb(244 238 238 / 0.08);
 	}
 
 	.eixos.apagado {
-		opacity: 0.55;
+		opacity: 0.5;
 	}
 
 	.eixo {
@@ -295,16 +397,17 @@
 	}
 
 	dt {
+		font-family: var(--fonte-titulo);
 		font-size: var(--texto-xs);
 		font-weight: 800;
 		letter-spacing: 0.06em;
-		color: var(--cor-texto-2);
+		color: #cbb5b8;
 	}
 
 	dd {
 		margin: 0;
 		display: grid;
-		grid-template-columns: 1fr 20px;
+		grid-template-columns: 1fr 22px;
 		align-items: center;
 		gap: var(--esp-2);
 	}
@@ -313,7 +416,7 @@
 		display: block;
 		height: 8px;
 		border-radius: var(--raio-cheio);
-		background: var(--cor-marca-suave);
+		background: rgb(244 238 238 / 0.08);
 		overflow: hidden;
 	}
 
@@ -321,12 +424,25 @@
 	.barra {
 		display: block;
 		height: 100%;
-		background: var(--cor-marca);
 		border-radius: var(--raio-cheio);
+		background: linear-gradient(90deg, #a91825, #ef5a66);
 		transform-origin: left center;
 	}
 
+	/* Tela final: as barras enchem de zero até a nota, uma vez, em cascata. */
+	.revelar .barra {
+		animation: encher 700ms var(--ease-saida) both;
+		animation-delay: calc(900ms + var(--i) * 80ms);
+	}
+
+	@keyframes encher {
+		from {
+			transform: scaleX(0);
+		}
+	}
+
 	.nota {
+		font-family: var(--fonte-titulo);
 		font-size: var(--texto-sm);
 		font-weight: 800;
 		text-align: right;
@@ -334,21 +450,23 @@
 	}
 
 	.legenda,
-	.extras {
+	.medidas {
+		position: relative;
 		font-size: var(--texto-xs);
-		color: var(--cor-texto-2);
+		color: #cbb5b8;
 	}
 
-	/* --- Compacto: a faixa do topo da tela no celular --- */
+	.medidas {
+		display: flex;
+		gap: var(--esp-3);
+		text-transform: capitalize;
+	}
 
+	/* --- Compacto: a faixa do topo da tela no celular ----------------------- */
 	.compacto {
 		max-width: none;
 		border-radius: var(--raio-lg);
 		box-shadow: none;
-	}
-
-	.compacto .faixa {
-		display: none;
 	}
 
 	.compacto .corpo {
@@ -358,9 +476,17 @@
 		padding: var(--esp-2) var(--esp-3);
 	}
 
+	.compacto .marca-dagua {
+		display: none;
+	}
+
+	.compacto .anel {
+		width: 42px;
+		height: 42px;
+		padding: 2px;
+	}
+
 	.compacto .avatar {
-		width: 40px;
-		height: 40px;
 		font-size: var(--texto-sm);
 	}
 
@@ -372,9 +498,19 @@
 		font-size: var(--texto-base);
 	}
 
+	.linha-compacta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--esp-2);
+		font-size: var(--texto-sm);
+		color: #cbb5b8;
+	}
+
 	.compacto .eixos {
 		width: 96px;
 		gap: 3px;
+		padding-top: 0;
+		border-top: 0;
 	}
 
 	.compacto .eixo {
@@ -392,5 +528,11 @@
 
 	.compacto .trilho {
 		height: 5px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.revelar .barra {
+			animation: none;
+		}
 	}
 </style>
