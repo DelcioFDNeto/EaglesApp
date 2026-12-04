@@ -73,9 +73,9 @@
 
 	// Novo lançamento
 	let abrirLancamento = $state(false);
-	const podeAbrirLancamento = $derived(
-		(permissoes.podeLancar || permissoes.podePedir) && categorias.length > 0
-	);
+	// O botão aparece para quem pode lançar ou pedir, mesmo sem categoria: antes ele
+	// sumia e o módulo parecia só de leitura. Sem categoria, o formulário explica o que fazer.
+	const podeAbrirLancamento = $derived(permissoes.podeLancar || permissoes.podePedir);
 	let formKind = $state<'entrada' | 'saida'>('entrada');
 	let formCategoryId = $state('');
 	let formValorReais = $state('');
@@ -615,6 +615,29 @@
 								</select>
 							</div>
 						</div>
+
+						{#if categoriasDoTipo.length === 0}
+							<Aviso
+								tom="aviso"
+								titulo="Ainda não há categoria de {formKind === 'entrada' ? 'entrada' : 'saída'}"
+							>
+								{#if permissoes.podeGerenciarCategorias}
+									Crie uma em "Categorias e regras" e volte aqui para lançar.
+									<div class="acao-aviso">
+										<Botao
+											variante="secundario"
+											tamanho="compacto"
+											onclick={() => {
+												abrirLancamento = false;
+												aba = 'config';
+											}}>Criar categoria</Botao
+										>
+									</div>
+								{:else}
+									Peça à liderança para criar uma em "Categorias e regras".
+								{/if}
+							</Aviso>
+						{/if}
 
 						<div class="grade-2">
 							<Campo
@@ -1415,5 +1438,9 @@
 		.botao-comp:active:not(:disabled) {
 			transform: none;
 		}
+	}
+
+	.acao-aviso {
+		margin-top: var(--esp-2);
 	}
 </style>

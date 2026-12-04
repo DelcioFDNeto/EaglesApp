@@ -5,6 +5,7 @@ import { ALL_PERMISSIONS, PERMISSIONS } from '../policy/permissions';
 import { ROLE_SEEDS } from '../policy/roles';
 import { CATALOGO_FEATURE_FLAGS } from '../admin/flags';
 import { garantirEstagiosPadrao } from '../pessoas/jornada';
+import { garantirCategoriasIniciais } from '../financeiro/categorias-iniciais';
 
 /**
  * O mínimo para um banco recém-migrado funcionar: a equipe, o catálogo de
@@ -126,6 +127,9 @@ export async function garantirCatalogo(
 
 	// Estágios de sistema da jornada (visitante, recorrente, membro) — Onda 3.
 	await garantirEstagiosPadrao(db, teamId);
+
+	// Categorias do financeiro: sem elas, não há como lançar nada.
+	await garantirCategoriasIniciais(db, teamId);
 
 	return { teamId, papeis };
 }

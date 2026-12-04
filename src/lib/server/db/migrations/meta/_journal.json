@@ -204,6 +204,13 @@
       "when": 1797700000000,
       "tag": "0028_auditoria_sem_nome",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0029_categorias_iniciais",
+      "breakpoints": true
     }
   ]
 }

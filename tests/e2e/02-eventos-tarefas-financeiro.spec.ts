@@ -56,6 +56,16 @@ test.describe('E2E 02 — Eventos recorrentes, chamada rápida, tarefas e aprova
 		await expect(page.getByText(/Revisão do conselheiro|conselheiro/i).first()).toBeVisible();
 		await verificarSemOverflow(page, 'financeiro-etapas-desktop');
 
+		// 4. Lançar de verdade: o financeiro já nasce com categorias, então o
+		// "Novo lançamento" está à mão (antes, sem categoria, só dava para ver).
+		await page.getByRole('button', { name: /^Novo lançamento$/ }).click();
+		await page.locator('#tx-tipo').selectOption('entrada');
+		await page.locator('#tx-cat').selectOption({ label: 'Ofertas e doações' });
+		await page.locator('#tx-valor').fill('50,00');
+		await page.locator('#tx-desc').fill('Oferta do PG (E2E)');
+		await page.getByRole('button', { name: /Registrar movimentação/ }).click();
+		await expect(page.getByText('Oferta do PG (E2E)').first()).toBeVisible();
+
 		erros.verificar();
 	});
 });
