@@ -448,7 +448,7 @@
 					</ul>
 				</section>
 			{/if}
-		{:else}
+		{:else if !erro}
 			<Vazio
 				icone="lideranca"
 				titulo="Nenhum líder no momento"
