@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import BarraProgresso from '$ui/BarraProgresso.svelte';
+	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import GraficoMensal from '$ui/GraficoMensal.svelte';
 	import Segmentos from '$ui/Segmentos.svelte';
@@ -139,38 +141,30 @@
 				aria-label="Resumo de {tituloEscopo}"
 				class:recarregando={carregando}
 			>
-				<div class="indicador">
-					<span class="rotulo">Presença</span>
-					<strong class="tabular">{pct(dados.taxaPresenca)}</strong>
-					<span class="detalhe">
-						{dados.escopo === 'subgrupo' ? 'de quem era do subgrupo' : 'dos membros ativos'}
-					</span>
-				</div>
-				<div class="indicador">
-					<span class="rotulo">Chamadas feitas</span>
-					<strong class="tabular">{dados.chamadas}</strong>
-					<span class="detalhe">
-						{dados.semChamada > 0
-							? `${dados.semChamada} encontro(s) sem chamada`
-							: 'em todos os encontros'}
-					</span>
-				</div>
-				<div class="indicador">
-					<span class="rotulo">Por encontro</span>
-					<strong class="tabular">{num(dados.presencaMedia)}</strong>
-					<span class="detalhe">pessoas em média</span>
-				</div>
-				<div class="indicador">
-					<span class="rotulo">Confirmou e veio</span>
-					<strong class="tabular">
-						{c.confirmaram > 0 ? `${c.confirmaramEVieram} de ${c.confirmaram}` : '—'}
-					</strong>
-					<span class="detalhe">
-						{c.vieramSemConfirmar > 0
-							? `${c.vieramSemConfirmar} vieram sem confirmar`
-							: 'ninguém veio sem confirmar'}
-					</span>
-				</div>
+				<CardKpi
+					rotulo="Presença"
+					valor={pct(dados.taxaPresenca)}
+					detalhe={dados.escopo === 'subgrupo' ? 'de quem era do subgrupo' : 'dos membros ativos'}
+				/>
+				<CardKpi
+					rotulo="Chamadas feitas"
+					valor={dados.chamadas}
+					detalhe={dados.semChamada > 0
+						? `${dados.semChamada} encontro(s) sem chamada`
+						: 'em todos os encontros'}
+				/>
+				<CardKpi
+					rotulo="Por encontro"
+					valor={num(dados.presencaMedia)}
+					detalhe="pessoas em média"
+				/>
+				<CardKpi
+					rotulo="Confirmou e veio"
+					valor={c.confirmaram > 0 ? `${c.confirmaramEVieram} de ${c.confirmaram}` : '—'}
+					detalhe={c.vieramSemConfirmar > 0
+						? `${c.vieramSemConfirmar} vieram sem confirmar`
+						: 'ninguém veio sem confirmar'}
+				/>
 			</section>
 
 			{#if dados.chamadas === 0}
@@ -204,16 +198,11 @@
 										<a href={`/pessoas/${p.id}`}>{p.nome}</a>
 										<span class="numero tabular">{p.presencas} de {p.esperados}</span>
 									</div>
-									<div
-										class="trilho"
-										role="meter"
-										aria-valuemin="0"
-										aria-valuemax="100"
-										aria-valuenow={p.taxa ?? 0}
-										aria-label="Presença de {p.nome}"
-									>
-										<div class="preenchido" style="transform: scaleX({(p.taxa ?? 0) / 100});"></div>
-									</div>
+									<BarraProgresso
+										valor={p.taxa ?? 0}
+										rotulo={`Presença de ${p.nome}`}
+										papel="meter"
+									/>
 									{#if p.faltasSeguidas >= 2}
 										<span class="atencao">
 											<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -297,19 +286,11 @@
 									</button>
 									<span class="numero tabular">{pct(g.taxaPresenca)}</span>
 								</div>
-								<div
-									class="trilho"
-									role="meter"
-									aria-valuemin="0"
-									aria-valuemax="100"
-									aria-valuenow={g.taxaPresenca ?? 0}
-									aria-label="Presença em {g.grupo.nome}"
-								>
-									<div
-										class="preenchido"
-										style="transform: scaleX({(g.taxaPresenca ?? 0) / 100});"
-									></div>
-								</div>
+								<BarraProgresso
+									valor={g.taxaPresenca ?? 0}
+									rotulo={`Presença em ${g.grupo.nome}`}
+									papel="meter"
+								/>
 								<span class="detalhe">
 									{g.chamadas}
 									{g.chamadas === 1 ? 'chamada' : 'chamadas'}{#if g.presencaMedia !== null}
@@ -356,30 +337,6 @@
 		.indicadores {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
-	}
-
-	.indicador {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: var(--esp-3) var(--esp-4);
-		background: var(--cor-superficie);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio);
-	}
-
-	.indicador .rotulo {
-		font-size: var(--texto-xs);
-		color: var(--cor-texto-2);
-		font-weight: 600;
-	}
-
-	.indicador strong {
-		font-family: var(--fonte-titulo);
-		font-size: var(--texto-2xl);
-		font-weight: 800;
-		line-height: 1.2;
-		letter-spacing: -0.02em;
 	}
 
 	.detalhe {
@@ -487,21 +444,6 @@
 		color: var(--cor-texto-2);
 	}
 
-	.trilho {
-		height: 8px;
-		border-radius: var(--raio-cheio);
-		background: var(--cor-marca-suave);
-		overflow: hidden;
-	}
-
-	.preenchido {
-		width: 100%;
-		height: 100%;
-		background: var(--cor-marca);
-		transform-origin: left center;
-		transition: transform 280ms var(--ease-saida);
-	}
-
 	.atencao {
 		display: inline-flex;
 		align-items: center;
@@ -538,9 +480,6 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.preenchido {
-			transition: none;
-		}
 		.linha-nome a:active,
 		.link:active {
 			transform: none;

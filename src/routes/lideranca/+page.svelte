@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Confirmacao from '$ui/Confirmacao.svelte';
@@ -214,6 +215,12 @@
 		}
 	}
 
+	const TOM_SITUACAO: Record<Mandato['situacao'], TomBadge> = {
+		em_dia: 'sucesso',
+		renovacao_aberta: 'aviso',
+		vencido: 'erro'
+	};
+
 	function primeiroNome(nome: string) {
 		return nome.split(' ')[0];
 	}
@@ -272,7 +279,7 @@
 					<li class="cartao situacao-{m.situacao}">
 						<div class="topo">
 							<strong class="nome">{m.nome}</strong>
-							<span class="chip chip-{m.situacao}">{ROTULO_SITUACAO[m.situacao]}</span>
+							<BadgeStatus texto={ROTULO_SITUACAO[m.situacao]} tom={TOM_SITUACAO[m.situacao]} />
 						</div>
 						<div>
 							<p class="periodo">{data(m.inicio)} → {data(m.fim)}</p>
@@ -554,33 +561,6 @@
 	.periodo {
 		margin-top: 2px;
 		font-variant-numeric: tabular-nums;
-	}
-
-	.chip {
-		flex: none;
-		padding: 2px 8px;
-		border-radius: var(--raio-cheio);
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		white-space: nowrap;
-	}
-
-	.chip-em_dia {
-		background: var(--cor-sucesso-suave);
-		color: var(--cor-sucesso);
-		border: 1px solid var(--cor-sucesso);
-	}
-
-	.chip-renovacao_aberta {
-		background: var(--cor-aviso-suave);
-		color: var(--cor-aviso);
-		border: 1px solid var(--cor-aviso);
-	}
-
-	.chip-vencido {
-		background: var(--cor-erro-suave);
-		color: var(--cor-erro);
-		border: 1px solid var(--cor-erro);
 	}
 
 	.acoes {
