@@ -5,6 +5,7 @@
 	import Campo from '$ui/Campo.svelte';
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
 
@@ -447,6 +448,12 @@
 					</ul>
 				</section>
 			{/if}
+		{:else}
+			<Vazio
+				icone="lideranca"
+				titulo="Nenhum líder no momento"
+				texto="Quando alguém for nomeado líder, aparece aqui com o mandato e a situação."
+			/>
 		{/if}
 	</div>
 </main>

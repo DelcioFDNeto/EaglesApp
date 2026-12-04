@@ -329,6 +329,13 @@
 		align-items: center;
 		gap: var(--esp-2);
 		text-decoration: none;
+		transition:
+			transform var(--dur-toque) var(--ease-saida),
+			color var(--transicao);
+	}
+
+	.link-secundario:active:not(:disabled) {
+		transform: scale(0.97);
 	}
 
 	.link-secundario :global(svg) {
@@ -529,7 +536,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.nav-botao:active {
+		.nav-botao:active,
+		.link-secundario:active {
 			transform: none;
 		}
 	}

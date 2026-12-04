@@ -451,8 +451,14 @@
 		text-underline-offset: 3px;
 		overflow-wrap: anywhere;
 		transition:
+			transform var(--dur-toque) var(--ease-saida),
 			color var(--transicao),
 			text-decoration-color var(--transicao);
+	}
+
+	.linha-nome a:active:not(:disabled),
+	.link:active:not(:disabled) {
+		transform: scale(0.97);
 	}
 
 	@media (hover: hover) and (pointer: fine) {
@@ -534,6 +540,10 @@
 	@media (prefers-reduced-motion: reduce) {
 		.preenchido {
 			transition: none;
+		}
+		.linha-nome a:active,
+		.link:active {
+			transform: none;
 		}
 	}
 </style>
