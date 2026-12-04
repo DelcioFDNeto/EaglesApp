@@ -1,6 +1,6 @@
 # DESIGN.md — Eagles App
 
-Fonte única de verdade para tokens de interface, arquitetura de UI e regras de uso. Todas as telas do SPA são **modo Operate** (sistema, dashboard, formulários, admin). Nunca aplicar ritmo ou estética de landing page dentro de telas operacionais.
+Fonte única de verdade para tokens de interface, arquitetura de UI e regras de uso. As telas do SPA são **modo Operate** (sistema, dashboard, formulários, admin), com uma exceção: as telas de entrada usam o cenário **Arena** (§1). Nunca aplicar ritmo ou estética de landing page dentro de telas operacionais.
 
 > Sincronizado com [`src/lib/styles/tokens.css`](src/lib/styles/tokens.css) e [`src/lib/styles/app.css`](src/lib/styles/app.css).
 
@@ -9,8 +9,8 @@ Fonte única de verdade para tokens de interface, arquitetura de UI e regras de 
 | Superfície                                                                                                                   | Modo        | Regra                                                                                                                                                                               |
 | ---------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Telas autenticadas (`Moldura`): todas as rotas autenticadas                                                                  | **Operate** | Sistema/dashboard. Hierarquia tipográfica, superfícies limpas, alvos de toque ≥ 44 px, animação só onde tem propósito (feedback, estado, transição de tela), sem copy de marketing. |
-| Telas sem sessão (`PainelEntrada`): `/entrar`, `/convite/[token]`, `/esqueci-senha`, `/resetar-senha`, `/solicitar-cadastro` | **Operate** | Fora da moldura. Desktop: painel da marca à esquerda. Celular: centralizado e limpo.                                                                                                |
-| `/cadastro/[token]`, `/cadastro`                                                                                             | **Operate** | Formulário público de cadastro pelo link. Sem enfeite de landing.                                                                                                                   |
+| Telas sem sessão (`PainelEntrada`): `/entrar`, `/convite/[token]`, `/esqueci-senha`, `/resetar-senha`, `/solicitar-cadastro` | **Arena**   | Fora da moldura, no cenário Arena. Desktop: águia planando no painel da esquerda, formulário à direita. Celular: cenário ao fundo; entrar e convite com o brasão no topo.           |
+| `/cadastro/[token]`, `/cadastro`                                                                                             | **Arena**   | Primeiro contato com os Eagles: cenário próprio, etapas que deslizam, escolhas com ícone, cartão de jogador ao vivo e revelado no final. Continua formulário: nada de landing.      |
 | `docs/site/*.html`                                                                                                           | **Read**    | Documentação estática.                                                                                                                                                              |
 
 ## 2. Tokens de cor (WCAG 2.1 AA)
@@ -165,13 +165,17 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 | Raro                 | Trocar o tema pelo botão              | O novo tema se espalha em círculo a partir do botão (420 ms). Pelo teclado/busca: instantâneo                                                                                                                                     |
 | Dezenas de vezes/dia | Listas de dados                       | **Nada.** Dado que se lê não se mexe por estilo; sem cascata de entrada                                                                                                                                                           |
 | Ocasional            | Aviso sucesso/erro, valor que aparece | `.surgir` (220 ms, 4px + opacidade)                                                                                                                                                                                               |
-| Uma vez por pessoa   | Etapas do cadastro                    | Entra no sentido em que a pessoa anda (24px, 280 ms)                                                                                                                                                                              |
-| Raro                 | Ficha enviada                         | "Visto" se desenha e cartão chega (onde cabe capricho)                                                                                                                                                                            |
+| Uma vez por pessoa   | Etapas do cadastro (Arena)            | A etapa atual sai (32 px, 180 ms) e a nova entra (40 px + escala 0,985, 320 ms) no sentido em que a pessoa anda; as duas dividem a célula da grade e a que sai fica inerte. Blocos da nova em cascata (60 ms, até 300 ms)         |
+| Uma vez por pessoa   | Trilha de voo e "câmera" do cenário   | A águia da trilha avança por `translateX` (600 ms); as camadas do fundo deslocam um pouco a cada etapa (900 ms, `--ease-movimento`) e param                                                                                       |
+| Dezenas por ficha    | Escolhas do cadastro                  | Ao marcar: "pop" (0,96 → 1,03 → 1, 260 ms) e o visto se desenha (`stroke-dashoffset`). Ao desmarcar, só a cor volta                                                                                                               |
+| Raro                 | Ficha enviada (Arena)                 | Sequência única (~1,6 s): feixe de luz abre, o cartão chega de costas (brasão) e vira, um brilho passa, as barras enchem em cascata e 12 penas caem uma vez. Com mouse, o cartão inclina até 6°                                   |
+| Ocasional            | Entrada e convite (Arena)             | Desktop: a águia planando entra uma vez (1,1 s). Convite: o brasão abre as asas (760 ms). Conteúdo em cascata curta                                                                                                               |
 | Manipulação direta   | Arrastar nota 0–10                    | **Sem transição:** a barra segue o dedo na hora                                                                                                                                                                                   |
 
 - Barras de proporção usam `transform: scaleX()`, nunca `width`.
 - Nenhuma biblioteca de animação: CSS e API nativa do navegador.
-- `@media (prefers-reduced-motion: reduce)` → desativar animações, exceto spinner (estado, não enfeite).
+- `@media (prefers-reduced-motion: reduce)` → desativar animações, exceto spinner (estado, não enfeite). Na Arena: sem deslizar, virar, cascata, penas, feixe, brilho ou paralaxe; o cartão final aparece já de frente.
+- Opacidade animada nunca no mesmo elemento que tem `transform-style: preserve-3d`: ela achata o 3D e o verso deixa de esconder a frente (o cartão revelado anima a opacidade no invólucro).
 - `@media (hover: hover)` → `:hover` só em dispositivo com apontador real (não prender hover no touch).
 - Atalhos de teclado e command palettes abrem instantaneamente (`0 ms`). Ação disparada pelo teclado nunca anima, mesmo quando a mesma ação pelo mouse anima.
 - Transições de tela ficam em `src/lib/transicoes.ts` (tipo em `<html data-vt>`) e `app.css` (seção "Transições de tela"). Nomes de transição: `.vt-conteudo`, `.vt-menu`, `.vt-barra`. O conteúdo antigo some na hora (animá-lo com a página rolada o faria voar desde a rolagem).
@@ -216,4 +220,20 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 - Marca no app: `marca-96/192.png` em quadrado arredondado (`Marca.svelte`).
 - Prévia de links (WhatsApp): `og-eagles.jpg` (1200×630, < 100 KB) e metatags Open Graph em `src/app.html`, endereço absoluto de `PUBLIC_SITE_URL`.
 - `theme-color` separado para claro (`#A91825`) e escuro (`#17090C`).
-- Pendente: logo vetorial (SVG).
+- Pendente: logo vetorial (SVG) da cabeça completa, em cores.
+
+### Arena (cenário das telas de entrada)
+
+- `src/lib/arena/Arena.svelte` envolve a tela, força os tokens escuros com `.tema-escuro` (o bloco escuro de `tokens.css` vale também para essa classe) e `color-scheme: dark`. Cor base `#14080b`; ação principal `#c8202f` com texto branco (5,7:1), hover `#d92a3a`.
+- `ativarArena` (`src/lib/arena/arena.ts`) põe `arena-ativa` no `<html>` e troca o `theme-color` enquanto alguma tela da Arena está aberta; é contado, e a última a sair restaura tudo.
+- Camadas do fundo (decorativas): uma luz radial vinda do alto, a silhueta gigante da cabeça quase apagada e três penas. Nada em loop.
+
+### Arte em `static/arte/` (~32 KB, entra no cache do service worker)
+
+| Arquivo                      | Origem                                                                                        | Onde aparece                                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `aguia-cabeca.webp`          | Recorte da águia de `icone-512.png` (fundo vermelho removido por inundação a partir da borda) | Abertura do cadastro, trilha de voo, faixa do cartão, brasão |
+| `aguia-silhueta.svg`         | Contorno do recorte traçado em vetor (potrace)                                                | Fundo da Arena, marca-d'água do cartão                       |
+| `aguia-planando.svg`         | Desenho novo, no estilo e nas cores da logo                                                   | Painel da entrada (desktop), voo no fundo da abertura        |
+| `asa.svg`                    | Desenho novo (asa erguida de brasão; a direita é a mesma espelhada)                           | `BrasaoAguia`: entrar e convite no celular, verso do cartão  |
+| `pena.svg`, `pena-clara.svg` | Desenhos novos                                                                                | Fundo da Arena e chuva de penas do final                     |

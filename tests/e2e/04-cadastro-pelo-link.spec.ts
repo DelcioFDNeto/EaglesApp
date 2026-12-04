@@ -6,8 +6,16 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		browser,
 		page
 	}) => {
+		// Vários contextos (adulto, menor, 360 px, convite): mais que os 45 s padrão.
+		test.setTimeout(120_000);
 		const errosLider = monitorarErros(page);
 		await entrarComo(page, 'ana@eagles.local');
+		// Saindo da Arena (entrada → início), o app volta ao fundo e à cor de barra dele.
+		await expect(page.locator('html')).not.toHaveClass(/arena-ativa/);
+		await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+			'content',
+			'#FBF7F6'
+		);
 
 		// 1. Líder gera o link da equipe em /pessoas/cadastros
 		await page.goto('/pessoas/cadastros', { waitUntil: 'networkidle' });
@@ -26,7 +34,14 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await verificarSemOverflow(page, 'cadastros-link-desktop');
 
 		// 2. Contexto deslogado: adulto preenche as 8 etapas reais (só o proxy ViaCEP é mockado para não depender de rede)
-		const ctxAdulto = await browser.newContext({ viewport: { width: 390, height: 844 } });
+		// Tema claro no aparelho: o cenário do cadastro continua escuro (Arena).
+		// O service worker do app repassaria a consulta de CEP direto ao servidor, por fora
+		// do mock abaixo (e o ViaCEP de verdade pode estar fora de alcance): bloqueado aqui.
+		const ctxAdulto = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			colorScheme: 'light',
+			serviceWorkers: 'block'
+		});
 		const pageAdulto = await ctxAdulto.newPage();
 		const errosAdulto = monitorarErros(pageAdulto);
 		await pageAdulto.route('**/api/cadastro/publico/*/cep/*', (route) =>
@@ -42,49 +57,94 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await verificarSemOverflow(pageAdulto, 'cadastro-publico-inicio-mobile');
 		await pageAdulto.getByRole('button', { name: /^Começar$/i }).click();
 
+		// A etapa que sai fica inerte e fora do leitor de tela: só um "Continuar" alcançável.
+		const continuar = async (proximoBotao: RegExp = /^Continuar$/i) => {
+			await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+			await expect(pageAdulto.getByRole('button', { name: proximoBotao })).toHaveCount(1);
+		};
+
+		const fundo = await pageAdulto
+			.locator('.arena')
+			.evaluate((e) => getComputedStyle(e).backgroundColor);
+		expect(fundo).toBe('rgb(20, 8, 11)');
+		const campo = await pageAdulto
+			.locator('#nome')
+			.evaluate((e) => getComputedStyle(e).backgroundColor);
+		expect(campo).not.toBe('rgb(255, 255, 255)');
+
 		// Etapa 1: você
 		await pageAdulto.locator('#nome').fill('Mariana Costa E2E');
 		await pageAdulto.locator('#nascimento').fill('2002-05-10');
 		await expect(pageAdulto.locator('p.idade')).toContainText(/\d+ anos/);
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar();
 
 		// Etapa 2: contato
 		await pageAdulto.locator('#telefone').fill('91988887766');
 		await pageAdulto.locator('#email').fill('mariana.e2e@eagles.local');
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar();
 
 		// Etapa 3: região (CEP)
 		await pageAdulto.locator('#cep').fill('66035140');
 		await expect(pageAdulto.locator('#cep-situacao')).toContainText(/Nazaré · Belém\/PA/i);
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar();
 
 		// Etapa 4: chegada (opcional, segue direto)
 		await pageAdulto.locator('#convidadoPor').fill('Ana Beatriz');
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar();
 
-		// Etapa 5: agenda
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		// Etapa 5: agenda (várias: botões com aria-pressed; uma: rádio com setas)
+		const qua = pageAdulto.getByRole('button', { name: 'Qua', exact: true });
+		await qua.click();
+		await expect(qua).toHaveAttribute('aria-pressed', 'true');
+		const sim = pageAdulto.getByRole('radio', { name: /Sim/ }).first();
+		await sim.click();
+		await expect(sim).toHaveAttribute('aria-checked', 'true');
+		await sim.press('ArrowRight');
+		await expect(pageAdulto.getByRole('radio', { name: /Não/ }).first()).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
+		await continuar();
 
 		// Etapa 6: talentos
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		const musica = pageAdulto.getByRole('button', { name: /Música e louvor/ });
+		await musica.click();
+		await expect(musica).toHaveAttribute('aria-pressed', 'true');
+		await continuar();
 
 		// Etapa 7: Draft
 		await pageAdulto.locator('#altura').fill('168');
 		await pageAdulto.locator('#peso').fill('60');
 		await pageAdulto.locator('#fortes').fill('Comunicação e estratégia');
-		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await continuar(/Enviar minha ficha/i);
 
 		// Etapa 8: revisar e aceitar
 		await expect(pageAdulto.getByText('Mariana Costa E2E').first()).toBeVisible();
 		await pageAdulto.locator('label.aceite input[type="checkbox"]').check();
 		await pageAdulto.getByRole('button', { name: /Enviar minha ficha/i }).click();
 		await expect(pageAdulto.getByRole('heading', { name: /Ficha enviada!/i })).toBeVisible();
+		// O cartão é revelado (vira e mostra a frente com o nome).
+		await expect(pageAdulto.locator('.carta-frente').getByText('Mariana Costa E2E')).toBeVisible();
 		await verificarSemOverflow(pageAdulto, 'cadastro-publico-sucesso-mobile');
 		errosAdulto.verificar();
 		await ctxAdulto.close();
 
+		// 360 px com nome longo: cartão, trilha e opções quebram linha sem rolagem lateral.
+		const ctx360 = await browser.newContext({ viewport: { width: 360, height: 740 } });
+		const p360 = await ctx360.newPage();
+		await p360.goto(caminhoPublico, { waitUntil: 'networkidle' });
+		await p360.getByRole('button', { name: /^Começar$/i }).click();
+		await p360.locator('#nome').fill('Maria Aparecida dos Santos Albuquerque Figueiredo');
+		await p360.locator('#nascimento').fill('1999-01-20');
+		await verificarSemOverflow(p360, 'cadastro-360-nome-longo');
+		await ctx360.close();
+
 		// 3. Contexto deslogado: menor de 17 anos (ADR 0003 — só nome, nascimento e responsável)
-		const ctxMenor = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+		// Movimento reduzido: o cartão final aparece de frente na hora, sem nada preso invisível.
+		const ctxMenor = await browser.newContext({
+			viewport: { width: 1280, height: 800 },
+			reducedMotion: 'reduce'
+		});
 		const pageMenor = await ctxMenor.newPage();
 		const errosMenor = monitorarErros(pageMenor);
 		await pageMenor.goto(caminhoPublico, { waitUntil: 'networkidle' });
@@ -104,6 +164,20 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await expect(pageMenor.getByText(/Roberto Silva/i).first()).toBeVisible();
 		await pageMenor.getByRole('button', { name: /Enviar minha ficha/i }).click();
 		await expect(pageMenor.getByRole('heading', { name: /Ficha enviada!/i })).toBeVisible();
+		await expect(
+			pageMenor.locator('.carta-frente').getByText('Gabriel Silva Menor E2E')
+		).toBeVisible();
+		// A carta (o que gira) já está de frente e opaca, e nada acima dela ficou preso
+		// invisível no meio de uma animação (opacidade efetiva = produto até a raiz).
+		const carta = await pageMenor.locator('.carta').evaluate((e) => {
+			let opacidade = 1;
+			for (let n: Element | null = e; n; n = n.parentElement) {
+				opacidade *= Number(getComputedStyle(n).opacity);
+			}
+			return { opacidade, giro: getComputedStyle(e).transform };
+		});
+		expect(carta).toEqual({ opacidade: 1, giro: 'none' });
+		await expect(pageMenor.getByText('Ela fala com seu responsável')).toBeVisible();
 		errosMenor.verificar();
 		await ctxMenor.close();
 
@@ -122,6 +196,35 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await expect(gerarConviteBtn).toBeVisible();
 		await gerarConviteBtn.click();
 		await expect(page.getByRole('link', { name: /Mandar convite no WhatsApp/i })).toBeVisible();
+
+		// 5. A pessoa abre o convite (no cenário da Arena), cria a senha e entra no app
+		const href = await page
+			.getByRole('link', { name: /Mandar convite no WhatsApp/i })
+			.getAttribute('href');
+		const caminhoConvite = decodeURIComponent(href!).match(/\/convite\/[A-Za-z0-9_-]+/)![0];
+		const ctxConvite = await browser.newContext({ viewport: { width: 390, height: 844 } });
+		const pc = await ctxConvite.newPage();
+		const errosConvite = monitorarErros(pc);
+		await pc.goto(caminhoConvite, { waitUntil: 'networkidle' });
+		await expect(pc.getByRole('heading', { name: /Oi, Mariana!/ })).toBeVisible();
+		await expect(pc.locator('.arena')).toHaveCount(1);
+		await expect(pc.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+			'content',
+			'#14080b'
+		);
+		await verificarSemOverflow(pc, 'convite-mobile');
+		await pc.locator('#senha').fill('uma frase longa de teste 2026');
+		await pc.locator('#confirmacao').fill('uma frase longa de teste 2026');
+		await pc.getByRole('button', { name: /Criar meu acesso/i }).click();
+		await pc.waitForURL(/\/inicio/);
+		// A troca de tela termina depois de a URL mudar: a asserção espera a Arena sair.
+		await expect(pc.locator('html')).not.toHaveClass(/arena-ativa/);
+		await expect(pc.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+			'content',
+			'#FBF7F6'
+		);
+		errosConvite.verificar();
+		await ctxConvite.close();
 
 		errosLider.verificar();
 	});

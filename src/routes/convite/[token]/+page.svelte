@@ -5,7 +5,7 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import Marca from '$ui/Marca.svelte';
+	import BrasaoAguia from '$lib/arena/BrasaoAguia.svelte';
 	import { MIN_PASSWORD_LENGTH } from '$shared/senha';
 	import { api } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
@@ -73,9 +73,9 @@
 </svelte:head>
 
 <main>
-	<div class="cartao">
+	<div class="cartao cascata">
 		<header>
-			<Marca tamanho={56} />
+			<BrasaoAguia tamanho={112} abrir />
 			{#if data.estado === 'valido'}
 				<h1>Oi, {data.nome.split(' ')[0]}!</h1>
 				<p class="sub">Escolha uma senha para entrar no Eagles.</p>

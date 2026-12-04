@@ -11,6 +11,7 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 - **Frontend**: Firebase Hosting, publicado em `https://eagles-app-pg.web.app` (também `https://eagles-app-pg.firebaseapp.com`, projeto `eagles-app-pg`).
 - **API**: serviço Compose no Easypanel (`docker-compose.yml` na raiz), em `https://api.164-152-195-199.sslip.io`.
   O sslip.io é um DNS gratuito que resolve esse nome para o IP da VPS, e o proxy reverso Caddy (`nexus-itam-cluster-caddy-1`) emite o certificado HTTPS via Let's Encrypt sem derrubar o `nexus-itam`. Não precisa comprar domínio (ver §6 para trocar).
+  **Esse endereço é só da API:** o build da API (`npm run build:api`) responde apenas `/api/*`. Uma tela aberta nele (ex.: `/inicio`, ou um link de cadastro copiado quando alguém usava o app por ali) recebe `307` para o mesmo caminho em `FRONTEND_URL`; outros métodos fora de `/api` recebem `404`. Arquivos estáticos do build ainda são servidos, mas nenhuma tela abre. Regra em `src/lib/server/http/somente-api.ts`, ligada pela constante de build `__EAGLES_SOMENTE_API__` (`vite.config.ts`).
 - **Autenticação**: JWT no header `Authorization`, sempre conferido contra a
   sessão no banco (sair e desconectar aparelhos valem na hora).
 

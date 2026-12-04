@@ -16,6 +16,7 @@ import {
 	bloquearCsrfFormulario,
 	origensPermitidas
 } from '$server/http/cors';
+import { decidirSomenteApi } from '$server/http/somente-api';
 
 /**
  * Ponto por onde passa toda requisição.
@@ -31,6 +32,27 @@ import {
  * daria a falsa sensação de proteção sem saber o contexto (qual grupo? qual
  * pessoa?), e contexto é metade da decisão neste modelo.
  */
+
+/**
+ * No servidor da VPS (build da API), o endereço da API responde só /api/*.
+ * Uma tela aberta nele vai para o mesmo caminho no app (FRONTEND_URL), sem
+ * passar por sessão nem banco. Em desenvolvimento e nos testes, nada muda.
+ */
+const handleSomenteApi: Handle = async ({ event, resolve }) => {
+	if (typeof __EAGLES_SOMENTE_API__ === 'undefined' || !__EAGLES_SOMENTE_API__) {
+		return resolve(event);
+	}
+	const decisao = decidirSomenteApi(
+		event.request.method,
+		event.url,
+		process.env.FRONTEND_URL || process.env.PUBLIC_ORIGIN
+	);
+	if (decisao.tipo === 'seguir') return resolve(event);
+	if (decisao.tipo === 'redirecionar') {
+		return new Response(null, { status: 307, headers: { Location: decisao.para } });
+	}
+	return json({ erro: 'Este endereço é só da API dos Eagles.' }, { status: 404 });
+};
 
 const handleSessao: Handle = async ({ event, resolve }) => {
 	event.locals.requestId = randomUUID();
@@ -170,6 +192,7 @@ const handleCors: Handle = async ({ event, resolve }) => {
 };
 
 export const handle: Handle = sequence(
+	handleSomenteApi,
 	handleCors,
 	handleSessao,
 	handleSenhaProvisoria,

@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
+import { fixarHoraEmBrasilia } from './helpers/relogio';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
 	auditLog,
@@ -524,15 +525,22 @@ describe('integrações (exclusivo Master), WhatsApp direto e notificações', (
 			.returning({ id: financeCategory.id });
 		expect(cat?.id).toBeTruthy();
 
-		const notifAprov = await notificarAprovadoresDespesa(ctx.db, {
-			teamId: ctx.teamId,
-			transactionId: '01950000-0000-7000-8000-000000000111',
-			descricao: 'Compra de água',
-			valorFormatado: 'R$ 50,00',
-			groupId: id.grupo!,
-			solicitantePersonId: id.membro!,
-			primeiraEtapa: 'lider'
-		});
+		// Fora da janela de silêncio (22h–7h BRT): com a hora real, falhava à noite.
+		fixarHoraEmBrasilia(12);
+		let notifAprov: number;
+		try {
+			notifAprov = await notificarAprovadoresDespesa(ctx.db, {
+				teamId: ctx.teamId,
+				transactionId: '01950000-0000-7000-8000-000000000111',
+				descricao: 'Compra de água',
+				valorFormatado: 'R$ 50,00',
+				groupId: id.grupo!,
+				solicitantePersonId: id.membro!,
+				primeiraEtapa: 'lider'
+			});
+		} finally {
+			vi.useRealTimers();
+		}
 		expect(notifAprov).toBeGreaterThanOrEqual(1);
 
 		// 5. DELETE individual e limpeza de lidas (cria 2 notificações explícitas para testar sem depender de horário BRT)
