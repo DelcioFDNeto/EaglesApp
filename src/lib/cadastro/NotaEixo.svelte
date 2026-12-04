@@ -35,7 +35,9 @@
 			{#if valor === null}
 				<span class="vazio">sem nota</span>
 			{:else}
-				<strong>{valor}</strong><span class="palavra">{PALAVRA[valor]}</span>
+				<strong>{valor}</strong>
+				<!-- A palavra troca com esmaecer; o número e o trilho seguem o dedo na hora. -->
+				{#key PALAVRA[valor]}<span class="palavra">{PALAVRA[valor]}</span>{/key}
 			{/if}
 		</output>
 	</div>
@@ -69,7 +71,12 @@
 		padding: var(--esp-3) var(--esp-4);
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio-lg);
-		background: var(--cor-superficie);
+		background: rgb(244 238 238 / 0.03);
+		transition: border-color var(--transicao);
+	}
+
+	.nota:not(.sem) {
+		border-color: rgb(239 90 102 / 0.4);
 	}
 
 	.topo {
@@ -83,18 +90,37 @@
 		font-weight: 700;
 	}
 
+	output {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--esp-2);
+	}
+
 	output strong {
 		font-family: var(--fonte-titulo);
-		font-size: var(--texto-xl);
+		font-size: 1.75rem;
+		line-height: 1;
 		font-weight: 800;
 		color: var(--cor-marca);
 		font-variant-numeric: tabular-nums;
 	}
 
 	.palavra {
-		margin-left: var(--esp-1);
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-2);
+		animation: palavra-troca 150ms var(--ease-saida) both;
+	}
+
+	@keyframes palavra-troca {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.palavra {
+			animation: none;
+		}
 	}
 
 	.vazio {

@@ -396,7 +396,7 @@
 									/>
 								</div>
 								{#if idade !== null && idade >= 16}
-									<p class="idade surgir">{idade} anos</p>
+									<p class="idade">{idade} anos</p>
 								{/if}
 								{#if menor && idade !== null && idade >= 16}
 									<Aviso tom="info" titulo="Menor de 18 anos">
@@ -491,10 +491,15 @@
 											{:else if estadoCep === 'buscando'}
 												Procurando…
 											{:else if estadoCep === 'achado' && ficha.regiao}
-												<span class="achado surgir">
-													{[ficha.regiao.bairro, `${ficha.regiao.cidade}/${ficha.regiao.uf}`]
-														.filter(Boolean)
-														.join(' · ')}
+												<span class="achado">
+													<svg class="pino" viewBox="0 0 24 24" aria-hidden="true"
+														><path d={ICONES.pino} /></svg
+													>
+													<span class="surgir"
+														>{[ficha.regiao.bairro, `${ficha.regiao.cidade}/${ficha.regiao.uf}`]
+															.filter(Boolean)
+															.join(' · ')}</span
+													>
 												</span>
 											{:else if estadoCep === 'nao_existe'}
 												<span class="erro">Não encontramos esse CEP. Confira os números.</span>
@@ -698,7 +703,12 @@
 										</Aviso>
 									{:else}
 										<label class="aceite" class:invalido={erros.aceite}>
-											<input type="checkbox" bind:checked={ficha.aceite} />
+											<span class="caixa">
+												<input type="checkbox" bind:checked={ficha.aceite} />
+												<svg viewBox="0 0 16 16" aria-hidden="true"
+													><path d="M3.5 8.5l3 3 6-7" /></svg
+												>
+											</span>
 											<span>
 												Concordo que os Eagles guardem estes dados para organizar encontros, PGs e
 												escalas. Só a liderança vê. Posso pedir para corrigir ou apagar quando
@@ -958,6 +968,15 @@
 		color: var(--cor-marca);
 		font-family: var(--fonte-titulo);
 		font-weight: 800;
+		transform-origin: left center;
+		animation: idade-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+	}
+
+	@keyframes idade-pop {
+		from {
+			opacity: 0;
+			transform: scale(0.6);
+		}
 	}
 
 	.motivo {
@@ -1038,9 +1057,31 @@
 	}
 
 	.achado {
-		display: inline-block;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		font-weight: 700;
 		color: var(--cor-sucesso);
+	}
+
+	/* O pino cai no lugar quando o bairro é encontrado. */
+	.pino {
+		flex: none;
+		width: 18px;
+		height: 18px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		animation: pino-cai 460ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+	}
+
+	@keyframes pino-cai {
+		from {
+			opacity: 0;
+			transform: translateY(-10px);
+		}
 	}
 
 	.erro {
@@ -1066,8 +1107,9 @@
 		flex-direction: column;
 		margin: 0;
 		border: 1px solid var(--cor-linha);
+		border-top: 3px solid #c8202f;
 		border-radius: var(--raio-lg);
-		background: var(--cor-superficie);
+		background: rgb(244 238 238 / 0.03);
 		overflow: hidden;
 	}
 
@@ -1084,7 +1126,7 @@
 
 	.resumo dt {
 		font-size: var(--texto-sm);
-		color: var(--cor-texto-2);
+		color: var(--cor-texto-3);
 	}
 
 	.resumo dd {
@@ -1121,12 +1163,65 @@
 		border-color: var(--cor-erro);
 	}
 
-	.aceite input {
+	.aceite:has(input:checked) {
+		border-color: rgb(239 90 102 / 0.55);
+		background: rgb(200 32 47 / 0.08);
+	}
+
+	.caixa {
+		position: relative;
 		flex: none;
-		width: 22px;
-		height: 22px;
+		width: 24px;
+		height: 24px;
 		margin-top: 1px;
-		accent-color: var(--cor-marca);
+	}
+
+	.aceite input {
+		appearance: none;
+		-webkit-appearance: none;
+		display: block;
+		width: 24px;
+		height: 24px;
+		margin: 0;
+		border: 1.5px solid var(--cor-linha-forte);
+		border-radius: 7px;
+		background: transparent;
+		cursor: pointer;
+		transition:
+			background-color var(--transicao),
+			border-color var(--transicao);
+	}
+
+	.aceite input:checked {
+		background: #c8202f;
+		border-color: #c8202f;
+	}
+
+	.aceite input:focus-visible {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 2px;
+	}
+
+	.caixa svg {
+		position: absolute;
+		inset: 4px;
+		pointer-events: none;
+		fill: none;
+		stroke: #ffffff;
+		stroke-width: 2.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	/* O visto se desenha ao marcar. */
+	.caixa path {
+		stroke-dasharray: 14;
+		stroke-dashoffset: 14;
+		transition: stroke-dashoffset 260ms var(--ease-saida);
+	}
+
+	.aceite input:checked + svg path {
+		stroke-dashoffset: 0;
 	}
 
 	.acoes {
@@ -1215,8 +1310,13 @@
 		.check path {
 			stroke-dashoffset: 0;
 		}
-		.heroi img {
+		.heroi img,
+		.idade,
+		.pino {
 			animation: none;
+		}
+		.caixa path {
+			transition: none;
 		}
 	}
 </style>

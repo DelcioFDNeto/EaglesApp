@@ -632,3 +632,8 @@ html.arena-ativa body {
 		animation-delay: 0ms !important;
 	}
 }
+
+/* Campos na Arena: brilho da marca no foco (sombra parada, não animada). */
+.arena .campo input:focus-visible {
+	box-shadow: 0 0 0 4px rgb(239 90 102 / 0.16);
+}
