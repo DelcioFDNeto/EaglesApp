@@ -165,6 +165,16 @@ async function abrirArquivo(arquivoId: string, token: string): Promise<number> {
 	return res.status;
 }
 
+/** Status que a conta de `token` recebe ao apagar o arquivo. */
+async function apagarArquivo(arquivoId: string, token: string): Promise<number> {
+	const res = await arquivoRoute.DELETE({
+		request: reqJson('DELETE', `/api/arquivos/${arquivoId}`, token),
+		params: { id: arquivoId },
+		locals: {}
+	} as any);
+	return res.status;
+}
+
 describe('§8 / §11 / §25 — Uploads seguros, foto de perfil e anexos de evento', () => {
 	beforeAll(async () => {
 		process.env.DATABASE_URL = 'postgres://teste@localhost:5432/teste';
@@ -788,6 +798,19 @@ describe('§8 / §11 / §25 — Uploads seguros, foto de perfil e anexos de even
 				scopeId: pgAId
 			});
 			expect(await abrirArquivo(id, tokenVisitante)).toBe(200);
+		});
+
+		it('comprovante de uma movimentação não se apaga; sem uso, quem enviou apaga', async () => {
+			const usado = await enviarArquivo(tokenMembro, 'comprovante');
+			await lancar(usado.url, membroId, membroId, null);
+			expect(await apagarArquivo(usado.id, tokenMembro)).toBe(409);
+			expect(await apagarArquivo(usado.id, tokenLider)).toBe(409);
+			expect(await abrirArquivo(usado.id, tokenMembro)).toBe(200);
+
+			// Outra pessoa citar o arquivo num lançamento dela não o prende.
+			const semUso = await enviarArquivo(tokenMembro, 'comprovante');
+			await lancar(semUso.url, menorId, menorId, null);
+			expect(await apagarArquivo(semUso.id, tokenMembro)).toBe(200);
 		});
 	});
 });

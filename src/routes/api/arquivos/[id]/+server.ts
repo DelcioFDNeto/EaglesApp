@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
-import { db } from '$server/db';
+import { db, type Database } from '$server/db';
 import {
 	consent,
 	event as eventTable,
@@ -16,6 +16,26 @@ import { podeVerEvento } from '$server/eventos/publico';
 import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
 import { audit } from '$server/audit/log';
 import { cabecalhoContentDisposition } from '$server/arquivos/validacao';
+
+/**
+ * Movimentações que usam o comprovante. Só vale a que foi lançada por quem enviou o
+ * arquivo: citar o comprovante de outro não dá acesso a ele nem impede o dono de apagá-lo.
+ */
+function movimentacoesDoComprovante(
+	banco: Database,
+	arquivo: { id: string; teamId: string; uploadedByPersonId: string }
+) {
+	return banco
+		.select({ groupId: financeTransaction.groupId, personId: financeTransaction.personId })
+		.from(financeTransaction)
+		.where(
+			and(
+				eq(financeTransaction.teamId, arquivo.teamId),
+				eq(financeTransaction.receiptUrl, `/api/arquivos/${arquivo.id}`),
+				eq(financeTransaction.responsiblePersonId, arquivo.uploadedByPersonId)
+			)
+		);
+}
 
 /**
  * Entrega segura de arquivo autenticado com verificação de equipe e RBAC por escopo.
@@ -84,18 +104,8 @@ export const GET = async ({ request, params, locals }) => {
 			.limit(1);
 		autorizado = dono ? await podeVerEvento(banco, actor, dono) : false;
 	} else if (row.scope === 'comprovante') {
-		// Abre para quem vê a movimentação (RN-24) ou decide sobre ela. Só vale a que foi
-		// lançada por quem enviou o arquivo: citar o comprovante de outro não dá acesso.
-		const movimentacoes = await banco
-			.select({ groupId: financeTransaction.groupId, personId: financeTransaction.personId })
-			.from(financeTransaction)
-			.where(
-				and(
-					eq(financeTransaction.teamId, actor.teamId),
-					eq(financeTransaction.receiptUrl, `/api/arquivos/${row.id}`),
-					eq(financeTransaction.responsiblePersonId, row.uploadedByPersonId)
-				)
-			);
+		// Abre para quem vê a movimentação (RN-24) ou decide sobre ela.
+		const movimentacoes = await movimentacoesDoComprovante(banco, row);
 		const vePropria = can(actor, 'finance.view_own', { personId: actor.personId });
 		autorizado =
 			row.uploadedByPersonId === actor.personId ||
@@ -209,6 +219,14 @@ export const DELETE = async ({ request, params, locals }) => {
 				{ status: 409 }
 			);
 		}
+	}
+
+	// Comprovante já lançado também é prova: o financeiro não se apaga, se estorna (RN-21).
+	if (row.scope === 'comprovante' && (await movimentacoesDoComprovante(banco, row)).length > 0) {
+		return json(
+			{ erro: 'Este comprovante é de uma movimentação registrada e não pode ser removido.' },
+			{ status: 409 }
+		);
 	}
 
 	await banco
