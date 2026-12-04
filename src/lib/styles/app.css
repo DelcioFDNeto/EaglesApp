@@ -579,3 +579,56 @@ html[data-vt='tema']::view-transition-new(root) {
 	white-space: nowrap;
 	flex-shrink: 0;
 }
+
+/* --- Arena: cenário das telas de entrada (src/lib/arena) -------------------
+   Cadastro pelo link, entrar e convite: fundo vinho escuro, igual em qualquer
+   tema do aparelho. O <html> ganha `arena-ativa` enquanto uma delas está
+   aberta, para o "puxar" da página (iPhone) não mostrar o fundo claro. */
+
+html.arena-ativa,
+html.arena-ativa body {
+	background: #14080b;
+	color-scheme: dark;
+}
+
+/* Ação principal no vermelho da marca com texto branco (5,7:1). */
+.arena .botao.primario {
+	--cor-marca: #c8202f;
+	--cor-marca-hover: #d92a3a;
+	--cor-sobre-marca: #ffffff;
+}
+
+/* Conteúdo que chega em cascata curta: o que entra primeiro é lido primeiro.
+   Até o 6º bloco; o resto chega junto com ele. */
+@keyframes arena-subir {
+	from {
+		opacity: 0;
+		transform: translateY(12px);
+	}
+}
+
+.cascata > * {
+	animation: arena-subir 420ms var(--ease-saida) both;
+}
+.cascata > :nth-child(2) {
+	animation-delay: 60ms;
+}
+.cascata > :nth-child(3) {
+	animation-delay: 120ms;
+}
+.cascata > :nth-child(4) {
+	animation-delay: 180ms;
+}
+.cascata > :nth-child(5) {
+	animation-delay: 240ms;
+}
+.cascata > :nth-child(n + 6) {
+	animation-delay: 300ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cascata > * {
+		animation: surgir-opacidade 140ms ease both;
+		animation-delay: 0ms !important;
+	}
+}
