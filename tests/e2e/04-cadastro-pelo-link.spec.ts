@@ -86,10 +86,24 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await pageAdulto.locator('#convidadoPor').fill('Ana Beatriz');
 		await continuar();
 
-		// Etapa 5: agenda
+		// Etapa 5: agenda (várias: botões com aria-pressed; uma: rádio com setas)
+		const qua = pageAdulto.getByRole('button', { name: 'Qua', exact: true });
+		await qua.click();
+		await expect(qua).toHaveAttribute('aria-pressed', 'true');
+		const sim = pageAdulto.getByRole('radio', { name: /Sim/ }).first();
+		await sim.click();
+		await expect(sim).toHaveAttribute('aria-checked', 'true');
+		await sim.press('ArrowRight');
+		await expect(pageAdulto.getByRole('radio', { name: /Não/ }).first()).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
 		await continuar();
 
 		// Etapa 6: talentos
+		const musica = pageAdulto.getByRole('button', { name: /Música e louvor/ });
+		await musica.click();
+		await expect(musica).toHaveAttribute('aria-pressed', 'true');
 		await continuar();
 
 		// Etapa 7: Draft
@@ -106,6 +120,16 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await verificarSemOverflow(pageAdulto, 'cadastro-publico-sucesso-mobile');
 		errosAdulto.verificar();
 		await ctxAdulto.close();
+
+		// 360 px com nome longo: cartão, trilha e opções quebram linha sem rolagem lateral.
+		const ctx360 = await browser.newContext({ viewport: { width: 360, height: 740 } });
+		const p360 = await ctx360.newPage();
+		await p360.goto(caminhoPublico, { waitUntil: 'networkidle' });
+		await p360.getByRole('button', { name: /^Começar$/i }).click();
+		await p360.locator('#nome').fill('Maria Aparecida dos Santos Albuquerque Figueiredo');
+		await p360.locator('#nascimento').fill('1999-01-20');
+		await verificarSemOverflow(p360, 'cadastro-360-nome-longo');
+		await ctx360.close();
 
 		// 3. Contexto deslogado: menor de 17 anos (ADR 0003 — só nome, nascimento e responsável)
 		const ctxMenor = await browser.newContext({ viewport: { width: 1280, height: 800 } });

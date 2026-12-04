@@ -5,9 +5,10 @@
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Marca from '$ui/Marca.svelte';
-	import Chips from '$ui/Chips.svelte';
 	import Arena from '$lib/arena/Arena.svelte';
 	import CartaoEagles from '$lib/cadastro/CartaoEagles.svelte';
+	import Escolhas from '$lib/cadastro/Escolhas.svelte';
+	import { ICONES } from '$lib/cadastro/icones';
 	import NotaEixo from '$lib/cadastro/NotaEixo.svelte';
 	import TrilhaVoo from '$lib/cadastro/TrilhaVoo.svelte';
 	import { entrarEtapa, sairEtapa } from '$lib/cadastro/transicoes';
@@ -220,6 +221,16 @@
 		}
 	}
 
+	/** O que vem na ficha, na ordem das etapas (abertura). */
+	const ROTEIRO = [
+		{ icone: 'ficha', texto: 'Nome, nascimento e contato' },
+		{ icone: 'mapa', texto: 'CEP, para escolher locais perto de todo mundo' },
+		{ icone: 'agenda', texto: 'Como você chegou, seus horários e talentos' },
+		{ icone: 'cartao', texto: 'Seu cartão do Draft, para as gincanas' }
+	];
+	const ICONES_CONDUCAO = { sim: ICONES.carro!, nao: ICONES.a_pe! };
+	const ICONES_CARONA = { sim: ICONES.joinha!, nao: ICONES.nao! };
+
 	const simNao = [
 		{ chave: 'sim', rotulo: 'Sim' },
 		{ chave: 'nao', rotulo: 'Não' }
@@ -331,12 +342,15 @@
 									fica público.
 								</p>
 								<ol class="roteiro">
-									<li><span class="numero">1</span>Nome, nascimento e contato</li>
-									<li>
-										<span class="numero">2</span>CEP, para escolher locais perto de todo mundo
-									</li>
-									<li><span class="numero">3</span>Como você chegou, seus horários e talentos</li>
-									<li><span class="numero">4</span>Seu cartão do Draft, para as gincanas</li>
+									{#each ROTEIRO as item, i (item.icone)}
+										<li>
+											<span class="marco" aria-hidden="true">
+												<svg viewBox="0 0 24 24"><path d={ICONES[item.icone]} /></svg>
+												<span class="numero">{i + 1}</span>
+											</span>
+											{item.texto}
+										</li>
+									{/each}
 								</ol>
 								{#if rascunhoAchado}
 									<Aviso tom="info" titulo="Você já tinha começado">
@@ -492,10 +506,13 @@
 								</div>
 							{:else if etapa === 'chegada'}
 								<div class="etapa-campos">
-									<Chips
+									<Escolhas
 										id="como"
 										rotulo="Como você conheceu os Eagles?"
 										opcoes={COMO_CONHECEU}
+										formato="cartoes"
+										icones={ICONES}
+										minimo={220}
 										bind:selecionada={ficha.comoConheceu}
 									/>
 									<Campo
@@ -508,32 +525,42 @@
 								</div>
 							{:else if etapa === 'agenda'}
 								<div class="etapa-campos">
-									<Chips
+									<Escolhas
 										id="dias"
 										rotulo="Em que dias você consegue ir ao PG?"
 										opcoes={DIAS}
+										formato="redondos"
 										multiplo
 										bind:selecionadas={ficha.dias}
 									/>
-									<Chips
+									<Escolhas
 										id="turnos"
 										rotulo="Em que horários?"
 										opcoes={TURNOS}
+										formato="cartoes"
+										icones={ICONES}
+										minimo={96}
 										multiplo
 										bind:selecionadas={ficha.turnos}
 									/>
-									<Chips
+									<Escolhas
 										id="conducao"
 										rotulo="Você tem condução própria?"
 										opcoes={simNao}
+										formato="cartoes"
+										icones={ICONES_CONDUCAO}
+										minimo={96}
 										bind:selecionada={conducao}
 									/>
 									{#if conducao === 'sim'}
 										<div class="surgir">
-											<Chips
+											<Escolhas
 												id="carona"
 												rotulo="Pode dar carona de vez em quando?"
 												opcoes={simNao}
+												formato="cartoes"
+												icones={ICONES_CARONA}
+												minimo={96}
 												bind:selecionada={carona}
 											/>
 										</div>
@@ -541,11 +568,13 @@
 								</div>
 							{:else if etapa === 'talentos'}
 								<div class="etapa-campos">
-									<Chips
+									<Escolhas
 										id="talentos"
 										rotulo="Do que você gosta ou sabe fazer?"
 										ajuda="Marque quantos quiser. Ajuda a montar as escalas dos encontros."
 										opcoes={TALENTOS}
+										formato="cartoes"
+										icones={ICONES}
 										multiplo
 										bind:selecionadas={ficha.talentos}
 									/>
@@ -574,13 +603,13 @@
 											placeholder="70"
 										/>
 									</div>
-									<Chips
+									<Escolhas
 										id="lado"
 										rotulo="Lado dominante"
 										opcoes={lateralidades}
 										bind:selecionada={ficha.lateralidade}
 									/>
-									<Chips
+									<Escolhas
 										id="camiseta"
 										rotulo="Tamanho de camiseta"
 										opcoes={camisetas}
@@ -882,18 +911,43 @@
 		gap: var(--esp-3);
 	}
 
-	.numero {
+	/* Ícone do passo num quadrado, com o número dele no canto. */
+	.marco {
+		position: relative;
 		flex: none;
 		display: inline-grid;
 		place-items: center;
-		width: 32px;
-		height: 32px;
+		width: 40px;
+		height: 40px;
+		border-radius: 12px;
+		background: rgb(200 32 47 / 0.14);
+		border: 1px solid rgb(239 90 102 / 0.3);
+	}
+
+	.marco svg {
+		width: 22px;
+		height: 22px;
+		fill: none;
+		stroke: #ef5a66;
+		stroke-width: 1.75;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.numero {
+		position: absolute;
+		top: -7px;
+		left: -7px;
+		display: inline-grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
 		border-radius: var(--raio-cheio);
-		border: 1px solid rgb(239 90 102 / 0.45);
-		color: #ef5a66;
+		background: #c8202f;
+		color: #ffffff;
 		font-family: var(--fonte-titulo);
 		font-weight: 800;
-		font-size: var(--texto-sm);
+		font-size: 0.6875rem;
 	}
 
 	.idade {
