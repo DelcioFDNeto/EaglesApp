@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import {
 	auditLog,
+	cadastroPendente,
 	cadastroRecebido,
 	draftSession,
 	fileAsset,
@@ -80,7 +81,14 @@ describe('manutenção periódica', () => {
 				link('usado-ha-muito', atras(9), atras(10))
 			]);
 
-		expect(await limparBanco(ctx.db)).toEqual({ sessoes: 2, linksDeSenha: 2, fotos: 0, nomes: 0 });
+		expect(await limparBanco(ctx.db)).toEqual({
+			sessoes: 2,
+			linksDeSenha: 2,
+			fotos: 0,
+			nomes: 0,
+			pedidosDeAcesso: 0,
+			fichasDescartadas: 0
+		});
 
 		const sessoes = (await ctx.db.select({ t: session.tokenHash }).from(session)).map((s) => s.t);
 		expect(sessoes.sort()).toEqual(['vencida-ha-pouco', 'viva']);
@@ -88,7 +96,14 @@ describe('manutenção periódica', () => {
 		expect(links.sort()).toEqual(['aberto', 'usado-ontem']);
 
 		// Rodar de novo não remove mais nada.
-		expect(await limparBanco(ctx.db)).toEqual({ sessoes: 0, linksDeSenha: 0, fotos: 0, nomes: 0 });
+		expect(await limparBanco(ctx.db)).toEqual({
+			sessoes: 0,
+			linksDeSenha: 0,
+			fotos: 0,
+			nomes: 0,
+			pedidosDeAcesso: 0,
+			fichasDescartadas: 0
+		});
 		await ctx.db.delete(session).where(eq(session.accountId, contaId));
 	});
 
@@ -175,6 +190,91 @@ describe('manutenção periódica', () => {
 		expect(fichas.sort()).toEqual(['Ana Teste', 'Cadastro excluído']);
 
 		expect((await limparBanco(ctx.db)).nomes).toBe(0);
+	});
+
+	it('apaga pedidos de acesso e tira o nome de fichas descartadas depois de 90 dias', async () => {
+		await ctx.db.delete(cadastroRecebido);
+		await ctx.db.delete(cadastroPendente);
+
+		await ctx.db.insert(cadastroPendente).values([
+			{
+				nome: 'Pedido Antigo',
+				email: 'antigo@eagles.test',
+				telefone: '11999990001',
+				criadoEm: atras(100)
+			},
+			{
+				nome: 'Pedido Recente',
+				email: 'recente@eagles.test',
+				telefone: '11999990002',
+				criadoEm: atras(20)
+			}
+		]);
+
+		await ctx.db.insert(cadastroRecebido).values([
+			{
+				teamId: ctx.teamId,
+				status: 'descartado',
+				nome: 'Descartado Antigo',
+				criadoEm: atras(110),
+				decididoEm: atras(100)
+			},
+			{
+				teamId: ctx.teamId,
+				status: 'descartado',
+				nome: 'Cadastro excluído',
+				criadoEm: atras(120),
+				decididoEm: atras(115)
+			},
+			{
+				teamId: ctx.teamId,
+				status: 'descartado',
+				nome: 'Descartado Recente',
+				criadoEm: atras(95),
+				decididoEm: atras(20)
+			},
+			{
+				teamId: ctx.teamId,
+				status: 'pendente',
+				nome: 'Pendente Antiga',
+				criadoEm: atras(100)
+			},
+			{
+				teamId: ctx.teamId,
+				status: 'aprovado',
+				nome: 'Ana Aprovada',
+				personId,
+				criadoEm: atras(110),
+				decididoEm: atras(100)
+			}
+		]);
+
+		const res1 = await limparBanco(ctx.db);
+		expect(res1.pedidosDeAcesso).toBe(1);
+		expect(res1.fichasDescartadas).toBe(1);
+
+		const pedidosRestantes = await ctx.db
+			.select({ email: cadastroPendente.email })
+			.from(cadastroPendente);
+		expect(pedidosRestantes.map((p) => p.email)).toEqual(['recente@eagles.test']);
+
+		const nomesFichas = (
+			await ctx.db.select({ nome: cadastroRecebido.nome }).from(cadastroRecebido)
+		)
+			.map((f) => f.nome)
+			.sort();
+		expect(nomesFichas).toEqual([
+			'Ana Aprovada',
+			'Cadastro excluído',
+			'Cadastro excluído',
+			'Descartado Recente',
+			'Pendente Antiga'
+		]);
+
+		// Idempotência: rodar de novo não altera mais nada.
+		const res2 = await limparBanco(ctx.db);
+		expect(res2.pedidosDeAcesso).toBe(0);
+		expect(res2.fichasDescartadas).toBe(0);
 	});
 
 	it('o rate limit em memória não guarda entrada ociosa para sempre', () => {

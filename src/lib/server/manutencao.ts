@@ -1,8 +1,8 @@
-import { and, isNotNull, lt, or } from 'drizzle-orm';
+import { and, eq, isNotNull, lt, ne, or } from 'drizzle-orm';
 import type { Database } from './db';
-import { fileAsset, senhaReset } from './db/schema';
+import { cadastroPendente, cadastroRecebido, fileAsset, senhaReset } from './db/schema';
 import { apagarFotosSemUso } from './arquivos/fotos';
-import { apagarCopiasAntigas } from './pessoas/copias';
+import { NOME_CADASTRO_ANONIMIZADO, apagarCopiasAntigas } from './pessoas/copias';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
 import { iniciarFila, pararFila } from './notificacoes/fila';
@@ -13,11 +13,13 @@ import { estenderSeriesAtivas } from './eventos/recorrencia';
 /**
  * Limpeza periódica da API.
  *
- * Sem isto, três coisas só cresciam enquanto a API estivesse no ar:
+ * Sem isto, quatro coisas só cresciam enquanto a API estivesse no ar:
  *   - o mapa do rate limit em memória (uma entrada por IP e por e-mail
  *     tentado — um ataque de força bruta o faria crescer sem limite);
  *   - as tabelas de sessões e de links de redefinição de senha;
- *   - as fotos de perfil que ninguém usa mais.
+ *   - as fotos de perfil que ninguém usa mais;
+ *   - os pedidos de acesso ("Solicitar acesso") e o nome em fichas descartadas
+ *     com mais de 90 dias (LGPD: minimização e retenção limitada).
  *
  * Ela também apaga o nome que ficou nos registros de quem foi excluído
  * definitivamente antes da migração 0028.
@@ -32,12 +34,15 @@ const A_CADA_10_MIN = 10 * 60_000;
 const A_CADA_30_MIN = 30 * 60_000;
 const A_CADA_6_H = 6 * 60 * 60_000;
 const DIAS_GUARDAR_RESET = 7;
+const DIAS_GUARDAR_CADASTROS = 90;
 
 export type ResultadoLimpeza = {
 	sessoes: number;
 	linksDeSenha: number;
 	fotos: number;
 	nomes: number;
+	pedidosDeAcesso: number;
+	fichasDescartadas: number;
 };
 
 /** Remove o que já não serve a ninguém no banco. */
@@ -64,7 +69,33 @@ export async function limparBanco(db: Database): Promise<ResultadoLimpeza> {
 
 	const nomes = await apagarCopiasAntigas(db);
 
-	return { sessoes, linksDeSenha: links.length, fotos, nomes };
+	// Pedidos de "Solicitar acesso" e nomes em fichas descartadas vencem em 90 dias (LGPD).
+	const corteCadastros = new Date(Date.now() - DIAS_GUARDAR_CADASTROS * 86_400_000);
+	const pedidos = await db
+		.delete(cadastroPendente)
+		.where(lt(cadastroPendente.criadoEm, corteCadastros))
+		.returning({ id: cadastroPendente.id });
+
+	const descartadas = await db
+		.update(cadastroRecebido)
+		.set({ nome: NOME_CADASTRO_ANONIMIZADO })
+		.where(
+			and(
+				eq(cadastroRecebido.status, 'descartado'),
+				ne(cadastroRecebido.nome, NOME_CADASTRO_ANONIMIZADO),
+				lt(cadastroRecebido.decididoEm, corteCadastros)
+			)
+		)
+		.returning({ id: cadastroRecebido.id });
+
+	return {
+		sessoes,
+		linksDeSenha: links.length,
+		fotos,
+		nomes,
+		pedidosDeAcesso: pedidos.length,
+		fichasDescartadas: descartadas.length
+	};
 }
 
 let timers: ReturnType<typeof setInterval>[] = [];
@@ -89,9 +120,12 @@ export function iniciarManutencao(banco: () => Database): void {
 	const rodarBanco = async () => {
 		try {
 			const r = await limparBanco(banco());
-			if (r.sessoes + r.linksDeSenha + r.fotos + r.nomes > 0) {
+			if (
+				r.sessoes + r.linksDeSenha + r.fotos + r.nomes + r.pedidosDeAcesso + r.fichasDescartadas >
+				0
+			) {
 				console.log(
-					`[MANUTENÇÃO] removidos: ${r.sessoes} sessões, ${r.linksDeSenha} links de senha, ${r.fotos} fotos sem uso e ${r.nomes} nomes de pessoas excluídas`
+					`[MANUTENÇÃO] removidos: ${r.sessoes} sessões, ${r.linksDeSenha} links de senha, ${r.fotos} fotos sem uso, ${r.nomes} nomes de pessoas excluídas, ${r.pedidosDeAcesso} pedidos de acesso e ${r.fichasDescartadas} nomes de fichas descartadas`
 				);
 			}
 		} catch (erro) {
