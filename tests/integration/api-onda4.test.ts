@@ -3,7 +3,7 @@
  * etapas, perguntas abertas à IA (motor determinístico) e chamada rápida.
  */
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, asc, eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
@@ -28,6 +28,7 @@ import {
 } from '../../src/lib/server/db/schema';
 import { hashPassword } from '../../src/lib/server/auth/password';
 import { tokenPara } from './helpers/token';
+import { fixarHoraEmBrasilia } from './helpers/relogio';
 import { resetEnvCache } from '../../src/lib/server/env';
 import { estenderSerie, estenderSeriesAtivas } from '../../src/lib/server/eventos/recorrencia';
 import { gerarLembretesAutomaticos } from '../../src/lib/server/notificacoes/motor';
@@ -546,39 +547,52 @@ describe('Onda 4', () => {
 		});
 
 		it('acima do limite: o conselheiro revisa, a liderança aprova', async () => {
-			const tx = (await (await pedir(tk.membro!, 20_000, { groupId: pgA })).json()).movimentacao;
-			expect(tx.approvalLevels).toEqual(['conselheiro', 'lider']);
+			// O aviso de "Despesa aprovada" respeita a janela de silêncio (22h–7h BRT):
+			// com a hora real, este teste falhava à noite.
+			fixarHoraEmBrasilia(12);
+			try {
+				const tx = (await (await pedir(tk.membro!, 20_000, { groupId: pgA })).json()).movimentacao;
+				expect(tx.approvalLevels).toEqual(['conselheiro', 'lider']);
 
-			const r1 = await decidir(tk.conselheiro!, tx.id, 'aprovar');
-			expect((await r1.json()).proximaEtapa).toBe('lider');
-			let [salva] = await ctx.db
-				.select()
-				.from(financeTransaction)
-				.where(eq(financeTransaction.id, tx.id));
-			expect(salva!.status).toBe('pendente_aprovacao');
+				const r1 = await decidir(tk.conselheiro!, tx.id, 'aprovar');
+				expect((await r1.json()).proximaEtapa).toBe('lider');
+				let [salva] = await ctx.db
+					.select()
+					.from(financeTransaction)
+					.where(eq(financeTransaction.id, tx.id));
+				expect(salva!.status).toBe('pendente_aprovacao');
 
-			// O conselheiro não decide a etapa da liderança.
-			expect((await decidir(tk.conselheiro!, tx.id, 'aprovar')).status).toBe(403);
+				// O conselheiro não decide a etapa da liderança.
+				expect((await decidir(tk.conselheiro!, tx.id, 'aprovar')).status).toBe(403);
 
-			expect((await decidir(tk.lider!, tx.id, 'aprovar')).status).toBe(200);
-			[salva] = await ctx.db
-				.select()
-				.from(financeTransaction)
-				.where(eq(financeTransaction.id, tx.id));
-			expect(salva!.status).toBe('confirmada');
+				expect((await decidir(tk.lider!, tx.id, 'aprovar')).status).toBe(200);
+				[salva] = await ctx.db
+					.select()
+					.from(financeTransaction)
+					.where(eq(financeTransaction.id, tx.id));
+				expect(salva!.status).toBe('confirmada');
 
-			const etapas = await ctx.db
-				.select()
-				.from(financeApproval)
-				.where(eq(financeApproval.transactionId, tx.id));
-			expect(etapas.map((e) => e.level).sort()).toEqual(['conselheiro', 'lider']);
+				const etapas = await ctx.db
+					.select()
+					.from(financeApproval)
+					.where(eq(financeApproval.transactionId, tx.id));
+				expect(etapas.map((e) => e.level).sort()).toEqual(['conselheiro', 'lider']);
 
-			// Quem pediu é avisado.
-			const avisos = await ctx.db
-				.select()
-				.from(notification)
-				.where(and(eq(notification.personId, id.membro!), eq(notification.kind, 'financeiro')));
-			expect(avisos.some((a) => a.title === 'Despesa aprovada')).toBe(true);
+				// Quem pediu é avisado, desta despesa (outro teste do arquivo também gera
+				// "Despesa aprovada" para a mesma pessoa).
+				const avisos = await ctx.db
+					.select()
+					.from(notification)
+					.where(
+						and(
+							eq(notification.personId, id.membro!),
+							eq(notification.dedupeKey, `financeiro:decisao:${tx.id}`)
+						)
+					);
+				expect(avisos.map((a) => a.title)).toEqual(['Despesa aprovada']);
+			} finally {
+				vi.useRealTimers();
+			}
 		});
 
 		it('a liderança pode concluir tudo de uma vez; rejeição encerra', async () => {
