@@ -2,8 +2,10 @@
 	import { onDestroy, onMount, tick } from 'svelte';
 	import Abas from '$ui/Abas.svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import BadgeStatus from '$ui/BadgeStatus.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
+	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api, buscarBlobUrl } from '$lib/api';
@@ -544,20 +546,25 @@
 				<AprovacoesFila aoDecidir={carregarMovimentacoes} />
 			{/if}
 			<section class="painel-resumo" aria-label="Resumo financeiro">
-				<div class="metrica">
-					<span class="rotulo">Arrecadado</span>
-					<strong class="valor positivo">{formatarCentavos(resumo.arrecadadoCents)}</strong>
-				</div>
-				<div class="metrica">
-					<span class="rotulo">Despesas</span>
-					<strong class="valor">{formatarCentavos(resumo.despesasCents)}</strong>
-				</div>
-				<div class="metrica destaque-saldo">
-					<span class="rotulo">Saldo</span>
-					<strong class="valor" class:negativo={resumo.saldoCents < 0}>
-						{formatarCentavos(resumo.saldoCents)}
-					</strong>
-				</div>
+				<CardKpi
+					rotulo="Arrecadado"
+					valor={formatarCentavos(resumo.arrecadadoCents)}
+					tom="sucesso"
+					icone="financeiro"
+				/>
+				<CardKpi rotulo="Despesas" valor={formatarCentavos(resumo.despesasCents)} />
+				<CardKpi
+					rotulo="Saldo"
+					valor={formatarCentavos(resumo.saldoCents)}
+					detalhe={resumo.saldoCents < 0
+						? 'Saldo negativo'
+						: resumo.saldoCents > 0
+							? 'Saldo positivo'
+							: 'Saldo zerado'}
+					tom={resumo.saldoCents < 0 ? 'negativo' : resumo.saldoCents > 0 ? 'sucesso' : 'padrao'}
+					destaque
+					class={`destaque-saldo ${resumo.saldoCents < 0 ? 'saldo-negativo' : resumo.saldoCents > 0 ? 'saldo-positivo' : 'saldo-zerado'}`}
+				/>
 			</section>
 
 			{#if resumo.pendentesAprovacaoCents > 0}
@@ -832,20 +839,28 @@
 							<div class="item-topo">
 								<div class="item-info">
 									<div class="badges">
-										<span class="chip chip-{m.kind}">
-											{m.kind === 'entrada' ? 'Entrada' : 'Saída'}
-										</span>
-										<span class="chip chip-neutro">{m.categoryName}</span>
+										<BadgeStatus
+											texto={m.kind === 'entrada' ? 'Entrada' : 'Saída'}
+											tom={m.kind === 'entrada' ? 'sucesso' : 'marca'}
+											ponto
+											tamanho="compacto"
+										/>
+										<BadgeStatus texto={m.categoryName} tom="neutro" tamanho="compacto" />
 										{#if m.reversesTransactionId}
-											<span class="chip chip-estorno">Estorno</span>
+											<BadgeStatus texto="Estorno" tom="aviso" tamanho="compacto" />
 										{/if}
 										{#if m.jaEstornada}
-											<span class="chip chip-estorno">Estornada</span>
+											<BadgeStatus texto="Estornada" tom="aviso" tamanho="compacto" />
 										{/if}
 										{#if m.status === 'pendente_aprovacao'}
-											<span class="chip chip-pendente">Aguardando aprovação</span>
+											<BadgeStatus
+												texto="Aguardando aprovação"
+												tom="aviso"
+												icone="relogio"
+												tamanho="compacto"
+											/>
 										{:else if m.status === 'rejeitada'}
-											<span class="chip chip-rejeitada">Rejeitada</span>
+											<BadgeStatus texto="Rejeitada" tom="erro" tamanho="compacto" />
 										{/if}
 									</div>
 									<strong>{m.description}</strong>
@@ -1062,21 +1077,18 @@
 		gap: var(--esp-2);
 	}
 
-	.metrica {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		min-width: 0;
-		padding: var(--esp-3) var(--esp-4);
-		background: var(--cor-superficie);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio);
+	.painel-resumo :global(.destaque-saldo) {
+		grid-column: 1 / -1;
 	}
 
-	.destaque-saldo {
-		grid-column: 1 / -1;
-		background: var(--cor-superficie-2);
-		border-color: var(--cor-linha-forte);
+	.painel-resumo :global(.saldo-positivo) {
+		background: color-mix(in srgb, var(--cor-sucesso-suave) 55%, var(--cor-superficie));
+		border-color: color-mix(in srgb, var(--cor-sucesso) 35%, var(--cor-linha));
+	}
+
+	.painel-resumo :global(.saldo-negativo) {
+		background: color-mix(in srgb, var(--cor-erro-suave) 55%, var(--cor-superficie));
+		border-color: color-mix(in srgb, var(--cor-erro) 38%, var(--cor-linha));
 	}
 
 	@media (min-width: 560px) {
@@ -1084,34 +1096,18 @@
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 
-		.destaque-saldo {
+		.painel-resumo :global(.destaque-saldo) {
 			grid-column: auto;
 		}
 	}
 
-	.rotulo {
-		font-size: var(--texto-xs);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-	}
-
-	.valor,
 	.valor-linha {
 		font-family: var(--fonte-titulo);
 		font-variant-numeric: tabular-nums;
 	}
 
-	.valor {
-		font-size: var(--texto-xl);
-		font-weight: 800;
-	}
-
 	.positivo {
 		color: var(--cor-sucesso);
-	}
-
-	.negativo {
-		color: var(--cor-erro);
 	}
 
 	.filtros-secao {
@@ -1205,39 +1201,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--esp-1);
-	}
-
-	.chip {
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		padding: 2px 8px;
-		border-radius: var(--raio-cheio);
-	}
-
-	.chip-entrada {
-		background: var(--cor-sucesso-suave);
-		color: var(--cor-sucesso);
-	}
-
-	.chip-saida {
-		background: var(--cor-marca-suave);
-		color: var(--cor-marca);
-	}
-
-	.chip-neutro {
-		background: var(--cor-superficie-2);
-		color: var(--cor-texto-2);
-	}
-
-	.chip-estorno,
-	.chip-pendente {
-		background: var(--cor-aviso-suave);
-		color: var(--cor-aviso);
-	}
-
-	.chip-rejeitada {
-		background: var(--cor-erro-suave);
-		color: var(--cor-erro);
 	}
 
 	.meta {

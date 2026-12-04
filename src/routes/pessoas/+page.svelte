@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import AvatarFoto from '$ui/AvatarFoto.svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
@@ -36,6 +37,12 @@
 		ativo: 'Com acesso',
 		convidado: 'Convite enviado',
 		sem_acesso: 'Sem acesso'
+	};
+
+	const TOM_ACESSO: Record<Acesso, TomBadge> = {
+		ativo: 'sucesso',
+		convidado: 'aviso',
+		sem_acesso: 'neutro'
 	};
 
 	type Estagio = string;
@@ -577,8 +584,14 @@
 						autocomplete="off"
 					/>
 					<p class="resumo tabular">
-						{pessoas.length}
-						{pessoas.length === 1 ? 'pessoa' : 'pessoas'}{#if semAcesso > 0}, {semAcesso} ainda sem acesso{/if}
+						{#if busca.trim()}
+							{filtradas.length} de {pessoas.length}
+							{pessoas.length === 1 ? 'pessoa' : 'pessoas'}
+						{:else}
+							{pessoas.length}
+							{pessoas.length === 1 ? 'pessoa' : 'pessoas'}{#if semAcesso > 0}, {semAcesso} ainda sem
+								acesso{/if}
+						{/if}
 					</p>
 				</div>
 
@@ -596,7 +609,7 @@
 							<li class="pessoa">
 								<div class="linha">
 									<div class="identidade-pessoa">
-										<AvatarFoto src={p.fotoUrl} nome={p.nome} tamanho={36} />
+										<AvatarFoto src={p.fotoUrl} nome={p.nome} tamanho={40} />
 										<div class="info">
 											<a class="nome" href={`/pessoas/${p.id}`}>
 												<span>{p.nome}</span>
@@ -609,7 +622,7 @@
 									</div>
 
 									<div class="lado-direito">
-										<span class="chip chip-{p.acesso}">{ROTULO_ACESSO[p.acesso]}</span>
+										<BadgeStatus texto={ROTULO_ACESSO[p.acesso]} tom={TOM_ACESSO[p.acesso]} ponto />
 										{#if p.podeConvidar && pedindoContatoId !== p.id}
 											<Botao
 												variante="secundario"
@@ -858,7 +871,13 @@
 		text-decoration: none;
 		overflow-wrap: anywhere;
 		padding-block: 4px;
-		transition: color var(--transicao);
+		transition:
+			color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.info .nome:active {
+		transform: scale(0.985);
 	}
 
 	@media (hover: hover) and (pointer: fine) {
@@ -879,30 +898,6 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: var(--esp-2);
-	}
-
-	.chip {
-		flex: none;
-		padding: 3px 9px;
-		border-radius: var(--raio-cheio);
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		white-space: nowrap;
-	}
-
-	.chip-ativo {
-		background: var(--cor-sucesso-suave);
-		color: var(--cor-sucesso);
-	}
-
-	.chip-convidado {
-		background: var(--cor-aviso-suave);
-		color: var(--cor-aviso);
-	}
-
-	.chip-sem_acesso {
-		background: var(--cor-superficie-2);
-		color: var(--cor-texto-2);
 	}
 
 	.pedir-contato {
@@ -1044,6 +1039,7 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.atalho-link:active,
+		.info .nome:active,
 		.papel label:active {
 			transform: none;
 		}

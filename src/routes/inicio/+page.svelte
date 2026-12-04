@@ -2,9 +2,12 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
+	import BarraProgresso from '$ui/BarraProgresso.svelte';
 	import Botao from '$ui/Botao.svelte';
+	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
-	import Icone from '$ui/Icone.svelte';
+	import Icone, { type NomeIcone } from '$ui/Icone.svelte';
 	import InstalarPwa from '$ui/InstalarPwa.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
@@ -37,12 +40,15 @@
 		return valor === null ? '—' : valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 	}
 
+	type TomKpi = 'padrao' | 'marca' | 'sucesso' | 'aviso' | 'perigo' | 'negativo';
+
 	type KpiCard = {
 		href: string;
 		rotulo: string;
 		valor: string;
 		detalhe: string;
-		negativo?: boolean;
+		icone?: NomeIcone;
+		tom?: TomKpi;
 	};
 
 	const kpisLideranca = $derived.by((): KpiCard[] => {
@@ -59,7 +65,9 @@
 				detalhe:
 					f.chamadas > 0
 						? `${f.chamadas} ${f.chamadas === 1 ? 'chamada' : 'chamadas'}${f.mediaPresentes !== null ? ` · média ${formatarMedia(f.mediaPresentes)}` : ''}`
-						: 'Sem chamadas no período'
+						: 'Sem chamadas no período',
+				icone: 'frequencia',
+				tom: f.taxaPresenca !== null && f.taxaPresenca >= 75 ? 'sucesso' : 'padrao'
 			});
 		}
 		if (dashboard.pessoasNovas30d !== undefined) {
@@ -67,7 +75,8 @@
 				href: '/pessoas',
 				rotulo: 'Pessoas novas (30d)',
 				valor: String(dashboard.pessoasNovas30d),
-				detalhe: 'Visitantes e recorrentes'
+				detalhe: 'Visitantes e recorrentes',
+				icone: 'pessoas'
 			});
 		}
 		if (dashboard.subgrupos) {
@@ -78,7 +87,8 @@
 				href: '/grupos',
 				rotulo: 'Subgrupos ativos',
 				valor: String(s.ativos),
-				detalhe: `${aloc}${sem}`
+				detalhe: `${aloc}${sem}`,
+				icone: 'grupos'
 			});
 		}
 		if (dashboard.financeiro) {
@@ -88,7 +98,8 @@
 				rotulo: 'Saldo em caixa',
 				valor: formatarCentavos(fin.saldoCents),
 				detalhe: `Entradas ${formatarCentavos(fin.arrecadadoCents)}`,
-				negativo: fin.saldoCents < 0
+				icone: 'financeiro',
+				tom: fin.saldoCents < 0 ? 'negativo' : fin.saldoCents > 0 ? 'sucesso' : 'padrao'
 			});
 		}
 		return lista;
@@ -195,7 +206,6 @@
 		].filter((x): x is typeof x & { feito: boolean } => x.feito !== null);
 	});
 	const passosConcluidos = $derived(passos.filter((p) => p.feito).length);
-	const fracaoPassos = $derived(passos.length > 0 ? passosConcluidos / passos.length : 0);
 	const faltaAlgumPasso = $derived(passos.some((p) => !p.feito));
 
 	const temLateral = $derived(
@@ -239,6 +249,18 @@
 				return status;
 		}
 	}
+
+	function tomStatusEscala(status: string): TomBadge {
+		switch (status) {
+			case 'confirmada':
+			case 'cumprida':
+				return 'sucesso';
+			case 'proposta':
+				return 'aviso';
+			default:
+				return 'neutro';
+		}
+	}
 </script>
 
 <svelte:head>
@@ -276,11 +298,14 @@
 			{#if kpisLideranca.length > 0}
 				<section class="indicadores" aria-label="Indicadores da equipe">
 					{#each kpisLideranca as kpi (kpi.href)}
-						<a href={kpi.href} class="indicador">
-							<span class="rotulo">{kpi.rotulo}</span>
-							<strong class="valor" class:negativo={kpi.negativo}>{kpi.valor}</strong>
-							<span class="detalhe">{kpi.detalhe}</span>
-						</a>
+						<CardKpi
+							href={kpi.href}
+							rotulo={kpi.rotulo}
+							valor={kpi.valor}
+							detalhe={kpi.detalhe}
+							icone={kpi.icone}
+							tom={kpi.tom}
+						/>
 					{/each}
 				</section>
 			{/if}
@@ -289,7 +314,12 @@
 				<div class="coluna">
 					{#if inicio?.proximoEvento}
 						<section class="destaque" aria-labelledby="titulo-proximo-evento">
-							<span class="etiqueta">{inicio.proximoEvento.tipoNome ?? 'Próximo encontro'}</span>
+							<BadgeStatus
+								texto={inicio.proximoEvento.tipoNome ?? 'Próximo encontro'}
+								tom="marca"
+								icone="calendario"
+								class="etiqueta-evento"
+							/>
 							<h2 id="titulo-proximo-evento">{inicio.proximoEvento.title}</h2>
 							<p class="meta">
 								{formatadorData.format(new Date(inicio.proximoEvento.startsAt))}
@@ -330,9 +360,13 @@
 									{passosConcluidos} de {passos.length}
 								</span>
 							</div>
-							<div class="trilho-passos" aria-hidden="true">
-								<span class="trilho-fill" style="transform: scaleX({fracaoPassos});"></span>
-							</div>
+							<BarraProgresso
+								valor={passosConcluidos}
+								maximo={passos.length}
+								rotulo="Progresso dos primeiros passos"
+								textoValor={`${passosConcluidos} de ${passos.length}`}
+								altura="fina"
+							/>
 							<ol>
 								{#each passos as passo (passo.href)}
 									<li class:feito={passo.feito} class:atual={passo === proximoPasso}>
@@ -369,47 +403,50 @@
 							</div>
 							<div class="resumo-membro">
 								{#if dashboard.meuSubgrupo}
-									<a href={`/grupos/${dashboard.meuSubgrupo.id}`} class="indicador">
-										<span class="rotulo">Meu subgrupo</span>
-										<strong class="valor">{dashboard.meuSubgrupo.nome}</strong>
-										<span class="detalhe">Ver integrantes e encontros</span>
-									</a>
+									<CardKpi
+										href={`/grupos/${dashboard.meuSubgrupo.id}`}
+										rotulo="Meu subgrupo"
+										valor={dashboard.meuSubgrupo.nome}
+										detalhe="Ver integrantes e encontros"
+										icone="grupos"
+									/>
 								{:else}
-									<a href="/grupos" class="indicador">
-										<span class="rotulo">Meu subgrupo</span>
-										<strong class="valor">Sem subgrupo</strong>
-										<span class="detalhe">Ver subgrupos dos Eagles</span>
-									</a>
+									<CardKpi
+										href="/grupos"
+										rotulo="Meu subgrupo"
+										valor="Sem subgrupo"
+										detalhe="Ver subgrupos dos Eagles"
+										icone="grupos"
+									/>
 								{/if}
 
 								{#if dashboard.minhaFrequencia90d}
 									{@const freq = dashboard.minhaFrequencia90d}
-									<a href="/perfil" class="indicador">
-										<span class="rotulo">Minha frequência (90d)</span>
-										<strong class="valor">
-											{freq.taxa !== null ? `${freq.taxa}%` : '—'}
-										</strong>
-										<span class="detalhe">
-											{freq.esperados > 0
-												? `${freq.presencas} de ${freq.esperados} ${freq.esperados === 1 ? 'encontro' : 'encontros'}`
-												: 'Sem chamadas no período'}
-										</span>
-									</a>
+									<CardKpi
+										href="/perfil"
+										rotulo="Minha frequência (90d)"
+										valor={freq.taxa !== null ? `${freq.taxa}%` : '—'}
+										detalhe={freq.esperados > 0
+											? `${freq.presencas} de ${freq.esperados} ${freq.esperados === 1 ? 'encontro' : 'encontros'}`
+											: 'Sem chamadas no período'}
+										icone="frequencia"
+										tom={freq.taxa !== null && freq.taxa >= 75 ? 'sucesso' : 'padrao'}
+									/>
 								{/if}
 
 								{#if dashboard.minhasContribuicoes}
 									{@const contrib = dashboard.minhasContribuicoes}
-									<a href="/financeiro" class="indicador">
-										<span class="rotulo">Minhas contribuições</span>
-										<strong class="valor">{formatarCentavos(contrib.totalCents)}</strong>
-										<span class="detalhe">
-											{contrib.quantidade === 0
-												? 'Nenhum registro'
-												: contrib.quantidade === 1
-													? '1 registro confirmado'
-													: `${contrib.quantidade} registros confirmados`}
-										</span>
-									</a>
+									<CardKpi
+										href="/financeiro"
+										rotulo="Minhas contribuições"
+										valor={formatarCentavos(contrib.totalCents)}
+										detalhe={contrib.quantidade === 0
+											? 'Nenhum registro'
+											: contrib.quantidade === 1
+												? '1 registro confirmado'
+												: `${contrib.quantidade} registros confirmados`}
+										icone="financeiro"
+									/>
 								{/if}
 							</div>
 
@@ -440,10 +477,12 @@
 												<strong>{item.titulo}</strong>
 												<span>{item.subtitulo}</span>
 											</div>
-											<span class="tag tag-proposta tabular">
-												{item.total}
-												{item.total === 1 ? 'pendente' : 'pendentes'}
-											</span>
+											<BadgeStatus
+												texto={`${item.total} ${item.total === 1 ? 'pendente' : 'pendentes'}`}
+												tom="aviso"
+												ponto
+												class="tabular"
+											/>
 										</a>
 									</li>
 								{/each}
@@ -467,7 +506,10 @@
 													{r.eventoTitulo} · {formatadorData.format(new Date(r.eventoInicio))}
 												</span>
 											</div>
-											<span class="tag tag-{r.status}">{rotuloStatusEscala(r.status)}</span>
+											<BadgeStatus
+												texto={rotuloStatusEscala(r.status)}
+												tom={tomStatusEscala(r.status)}
+											/>
 										</a>
 									</li>
 								{/each}
@@ -562,62 +604,9 @@
 		}
 	}
 
-	.indicador {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		min-height: var(--toque-min);
-		padding: var(--esp-3) var(--esp-4);
-		background: var(--cor-superficie);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio);
-		text-decoration: none;
-		color: var(--cor-texto);
-		transition:
-			background-color var(--transicao),
-			border-color var(--transicao),
-			transform var(--dur-toque) var(--ease-saida);
-	}
-
-	.indicador:active,
 	.linha-link:active,
 	.passo-link:active {
 		transform: scale(0.985);
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.indicador:hover {
-			background: var(--cor-superficie-2);
-			border-color: var(--cor-marca-borda);
-			opacity: 1;
-		}
-	}
-
-	.indicador .rotulo {
-		font-size: var(--texto-xs);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-	}
-
-	.indicador .valor {
-		font-family: var(--fonte-titulo);
-		font-size: var(--texto-xl);
-		font-weight: 800;
-		line-height: 1.15;
-		letter-spacing: -0.02em;
-		color: var(--cor-texto);
-		font-variant-numeric: tabular-nums;
-		overflow-wrap: anywhere;
-	}
-
-	.indicador .valor.negativo {
-		color: var(--cor-erro);
-	}
-
-	.indicador .detalhe {
-		font-size: var(--texto-xs);
-		color: var(--cor-texto-3);
-		font-variant-numeric: tabular-nums;
 	}
 
 	.painel,
@@ -684,14 +673,8 @@
 		align-self: flex-start;
 	}
 
-	.etiqueta {
+	.destaque :global(.etiqueta-evento) {
 		align-self: flex-start;
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		padding: 2px 9px;
-		border-radius: var(--raio-cheio);
-		background: var(--cor-marca-suave);
-		color: var(--cor-marca);
 	}
 
 	.destaque h2 {
@@ -717,22 +700,6 @@
 		font-size: var(--texto-xs);
 		font-weight: 700;
 		color: var(--cor-texto-2);
-	}
-
-	.trilho-passos {
-		height: 4px;
-		border-radius: var(--raio-cheio);
-		background: var(--cor-superficie-2);
-		overflow: hidden;
-	}
-
-	.trilho-fill {
-		display: block;
-		width: 100%;
-		height: 100%;
-		background: var(--cor-marca);
-		transform-origin: left center;
-		transition: transform 280ms var(--ease-saida);
 	}
 
 	.passos ol {
@@ -907,34 +874,10 @@
 		overflow: hidden;
 	}
 
-	.tag {
-		flex: none;
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		padding: 2px 9px;
-		border-radius: var(--raio-cheio);
-	}
-
-	.tag-confirmada,
-	.tag-cumprida {
-		background: var(--cor-sucesso-suave);
-		color: var(--cor-sucesso);
-	}
-
-	.tag-proposta {
-		background: var(--cor-aviso-suave);
-		color: var(--cor-aviso);
-	}
-
 	@media (prefers-reduced-motion: reduce) {
-		.indicador:active,
 		.linha-link:active,
 		.passo-link:active {
 			transform: none;
-		}
-
-		.trilho-fill {
-			transition: none;
 		}
 	}
 </style>

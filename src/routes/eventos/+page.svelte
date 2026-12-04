@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
@@ -81,6 +82,13 @@
 		ongoing: 'Em andamento',
 		completed: 'Concluído',
 		cancelled: 'Cancelado'
+	};
+
+	const TOM_STATUS_EVENTO: Record<string, TomBadge> = {
+		scheduled: 'marca',
+		ongoing: 'sucesso',
+		completed: 'neutro',
+		cancelled: 'erro'
 	};
 
 	const DIAS_SEMANA = [
@@ -311,19 +319,31 @@
 {#snippet cartaoEvento(e: any)}
 	<li>
 		<a class="evento-item" href={`/eventos/${e.id}`}>
+			<span
+				class="evento-icone"
+				style="--cor: {e.eventType?.color ?? 'var(--cor-marca)'}"
+				aria-hidden="true"
+			>
+				<Icone nome="eventos" tamanho={16} />
+			</span>
 			<div class="evento-info">
 				<div class="topo-evento">
 					{#if e.eventType}
-						<span class="tipo" style="--cor: {e.eventType.color ?? '#A91825'}">
-							{e.eventType.name}
-						</span>
+						<BadgeStatus
+							texto={e.eventType.name}
+							cor={e.eventType.color ?? '#A91825'}
+							ponto
+							tamanho="compacto"
+						/>
 					{/if}
 					{#if e.groupName}
-						<span class="subgrupo-tag">{e.groupName}</span>
+						<BadgeStatus texto={e.groupName} tom="neutro" icone="grupos" tamanho="compacto" />
 					{/if}
-					<span class="status status-{statusDe(e)}">
-						{STATUS_EVENTO[statusDe(e)] ?? e.status}
-					</span>
+					<BadgeStatus
+						texto={STATUS_EVENTO[statusDe(e)] ?? e.status}
+						tom={TOM_STATUS_EVENTO[statusDe(e)] ?? 'neutro'}
+						tamanho="compacto"
+					/>
 				</div>
 
 				<strong>{e.title}</strong>
@@ -752,16 +772,6 @@
 		flex: none;
 	}
 
-	.subgrupo-tag {
-		font-size: var(--texto-xs);
-		font-weight: 600;
-		padding: 1px 8px;
-		border-radius: var(--raio-cheio);
-		background: var(--cor-superficie-2);
-		color: var(--cor-texto-2);
-		border: 1px solid var(--cor-linha);
-	}
-
 	.calendario {
 		display: flex;
 		flex-direction: column;
@@ -1052,6 +1062,20 @@
 		}
 	}
 
+	.evento-icone {
+		flex: none;
+		display: grid;
+		place-items: center;
+		align-self: flex-start;
+		margin-top: 2px;
+		width: 36px;
+		height: 36px;
+		border-radius: var(--raio);
+		background: color-mix(in srgb, var(--cor) 13%, var(--cor-superficie-2));
+		border: 1px solid color-mix(in srgb, var(--cor) 28%, var(--cor-linha));
+		color: color-mix(in srgb, var(--cor) 82%, var(--cor-texto));
+	}
+
 	.evento-info {
 		flex: 1;
 		display: flex;
@@ -1064,17 +1088,7 @@
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: var(--esp-2);
-	}
-
-	.tipo {
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		color: var(--cor-texto);
-		background: color-mix(in srgb, var(--cor) 16%, transparent);
-		border: 1px solid color-mix(in srgb, var(--cor) 42%, transparent);
-		padding: 1px 8px;
-		border-radius: var(--raio-cheio);
+		gap: var(--esp-1);
 	}
 
 	.evento-info strong {
@@ -1102,33 +1116,6 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--esp-1);
-	}
-
-	.status {
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		padding: 1px 8px;
-		border-radius: var(--raio-cheio);
-	}
-
-	.status-scheduled {
-		background: var(--cor-marca-suave);
-		color: var(--cor-marca);
-	}
-
-	.status-ongoing {
-		background: var(--cor-sucesso-suave);
-		color: var(--cor-sucesso);
-	}
-
-	.status-completed {
-		background: var(--cor-superficie-2);
-		color: var(--cor-texto-2);
-	}
-
-	.status-cancelled {
-		background: var(--cor-erro-suave);
-		color: var(--cor-erro);
 	}
 
 	@media (min-width: 720px) {
@@ -1160,6 +1147,11 @@
 
 		.dia-semana .evento-item {
 			padding: var(--esp-2) var(--esp-3);
+		}
+
+		.dia-semana .evento-icone {
+			width: 30px;
+			height: 30px;
 		}
 	}
 
