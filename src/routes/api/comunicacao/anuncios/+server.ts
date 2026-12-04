@@ -15,7 +15,7 @@ import {
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { notificarAnuncioPublicado } from '$server/notificacoes/motor';
-import { enviarAnuncioNoWhatsapp } from '$server/whatsapp/servico';
+import { enfileirarAvisoNoWhatsapp } from '$server/whatsapp/avisos';
 import { anuncioVisivel } from '$server/comunicacao/publico';
 import { PAPEL_MASTER } from '$server/policy/roles';
 import { listarEstagios } from '$server/pessoas/jornada';
@@ -259,7 +259,7 @@ export const POST = async ({ request, locals }) => {
 		return json({ erro: 'Não foi possível criar o aviso.' }, { status: 500 });
 	}
 
-	let whatsappResultado: Awaited<ReturnType<typeof enviarAnuncioNoWhatsapp>> | null = null;
+	let whatsappResultado: Awaited<ReturnType<typeof enfileirarAvisoNoWhatsapp>> | null = null;
 
 	if (dados.publicarAgora) {
 		await banco.insert(auditLog).values({
@@ -272,16 +272,14 @@ export const POST = async ({ request, locals }) => {
 		});
 
 		try {
-			await notificarAnuncioPublicado(banco, criado, agora, {
-				skipWhatsapp: Boolean(dados.enviarWhatsapp)
-			});
+			await notificarAnuncioPublicado(banco, criado, agora);
 		} catch {
 			// Melhor esforço: falha de notificação nunca cancela o anúncio publicado.
 		}
 
 		if (dados.enviarWhatsapp) {
 			try {
-				whatsappResultado = await enviarAnuncioNoWhatsapp(banco, {
+				whatsappResultado = await enfileirarAvisoNoWhatsapp(banco, {
 					teamId: actor.teamId,
 					anuncio: criado,
 					actorPersonId: actor.personId

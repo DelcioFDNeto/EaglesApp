@@ -63,7 +63,8 @@ export const GET = async ({ request, url, locals }) => {
 
 	const filtros = [
 		eq(notification.teamId, actor.teamId),
-		eq(notification.personId, actor.personId)
+		eq(notification.personId, actor.personId),
+		isNull(notification.deletedAt)
 	];
 	if (apenasNaoLidas) {
 		filtros.push(isNull(notification.readAt));
@@ -223,7 +224,8 @@ export const DELETE = async ({ request, url, locals }) => {
 
 	const filtros = [
 		eq(notification.teamId, actor.teamId),
-		eq(notification.personId, actor.personId)
+		eq(notification.personId, actor.personId),
+		isNull(notification.deletedAt)
 	];
 	if ('id' in alvo) {
 		filtros.push(eq(notification.id, alvo.id));
@@ -231,8 +233,12 @@ export const DELETE = async ({ request, url, locals }) => {
 		filtros.push(isNotNull(notification.readAt));
 	}
 
+	// Apaga o conteúdo e mantém a linha: sem a chave dela, a próxima rodada de
+	// lembretes criaria (e tocaria) o mesmo aviso de novo. Lida, sai das contagens.
+	const agora = new Date();
 	const removidas = await banco
-		.delete(notification)
+		.update(notification)
+		.set({ title: '', body: '', href: null, readAt: agora, deletedAt: agora })
 		.where(and(...filtros))
 		.returning({ id: notification.id });
 

@@ -252,12 +252,13 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				let okMsg = podePublicar && publicarAgora ? 'Aviso publicado.' : 'Rascunho salvo.';
-				if (d.whatsappResultado?.ok && d.whatsappResultado.enviados > 0) {
+				if (d.whatsappResultado?.ok) {
+					const n = d.whatsappResultado.mensagens;
 					okMsg =
 						d.whatsappResultado.modo === 'grupo'
-							? 'Aviso publicado e enviado no grupo do WhatsApp.'
-							: `Aviso publicado e enviado no WhatsApp (${d.whatsappResultado.enviados}).`;
-				} else if (d.whatsappResultado && !d.whatsappResultado.ok && d.whatsappResultado.erro) {
+							? 'Aviso publicado. Ele está sendo enviado no grupo do WhatsApp.'
+							: `Aviso publicado. Ele está sendo enviado no WhatsApp para ${n} ${n === 1 ? 'pessoa' : 'pessoas'}.`;
+				} else if (d.whatsappResultado?.erro) {
 					okMsg = `Aviso publicado no app (WhatsApp: ${d.whatsappResultado.erro})`;
 				}
 				mensagem = okMsg;
@@ -963,7 +964,10 @@
 
 					<fieldset class="grupo-checks">
 						<legend>Janela de silêncio</legend>
-						<p class="sub">Nenhuma notificação será enviada neste intervalo (padrão: 22h às 7h).</p>
+						<p class="sub">
+							Avisos e lembretes só chegam ao seu celular depois deste intervalo (padrão: 22h às
+							7h).
+						</p>
 						<div class="grade-horas">
 							<div class="campo-select">
 								<label for="silencio-inicio">Das</label>

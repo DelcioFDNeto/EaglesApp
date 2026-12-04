@@ -7,11 +7,8 @@ import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { carregarConfigWhatsapp } from '$server/whatsapp/config';
-import {
-	enviarAnuncioNoWhatsapp,
-	enviarMensagemWhatsapp,
-	enviarWhatsappParaPessoa
-} from '$server/whatsapp/servico';
+import { enfileirarAvisoNoWhatsapp } from '$server/whatsapp/avisos';
+import { enviarMensagemWhatsapp, enviarWhatsappParaPessoa } from '$server/whatsapp/servico';
 import { metadadoProvedorWhatsapp } from '$shared/integracoes';
 
 const enviarSchema = z.discriminatedUnion('modo', [
@@ -82,39 +79,37 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 			return json({ erro: 'Sem permissão para enviar este aviso no WhatsApp.' }, { status: 403 });
 		}
 
-		const res = await enviarAnuncioNoWhatsapp(banco, {
+		const res = await enfileirarAvisoNoWhatsapp(banco, {
 			teamId: actor.teamId,
 			anuncio: av,
 			actorPersonId: actor.personId
 		});
 
-		if (res.enviados > 0) {
-			await audit(banco, {
-				teamId: actor.teamId,
-				actorPersonId: actor.personId,
-				action: 'whatsapp.enviado',
-				entity: 'announcement',
-				entityId: av.id,
-				after: { modo: res.modo, enviados: res.enviados, falhas: res.falhas },
-				ip: getClientAddress(),
-				userAgent: request.headers.get('user-agent')
-			});
-		}
-
 		if (!res.ok) {
 			return json(
 				{ erro: res.erro ?? 'Não foi possível enviar no WhatsApp.', resultado: res },
-				{ status: 502 }
+				{ status: 409 }
 			);
 		}
+
+		await audit(banco, {
+			teamId: actor.teamId,
+			actorPersonId: actor.personId,
+			action: 'whatsapp.enviado',
+			entity: 'announcement',
+			entityId: av.id,
+			after: { modo: res.modo, mensagens: res.mensagens },
+			ip: getClientAddress(),
+			userAgent: request.headers.get('user-agent')
+		});
 
 		return json({
 			ok: true,
 			resultado: res,
 			mensagem:
 				res.modo === 'grupo'
-					? 'Aviso enviado no grupo do WhatsApp.'
-					: `Aviso enviado no WhatsApp para ${res.enviados} ${res.enviados === 1 ? 'pessoa' : 'pessoas'}${res.falhas > 0 ? ` (${res.falhas} falha${res.falhas > 1 ? 's' : ''})` : ''}.`
+					? 'O aviso está sendo enviado no grupo do WhatsApp.'
+					: `O aviso está sendo enviado no WhatsApp para ${res.mensagens} ${res.mensagens === 1 ? 'pessoa' : 'pessoas'}.`
 		});
 	}
 

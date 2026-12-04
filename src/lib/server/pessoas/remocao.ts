@@ -5,6 +5,7 @@ import {
 	customFieldValue,
 	eventAudience,
 	fileAsset,
+	filaEnvio,
 	groupMember,
 	invite,
 	mandatoLider,
@@ -71,6 +72,7 @@ export async function removerPessoa(
 				.where(eq(userAccount.id, conta.id));
 		}
 		await encerrarAcessos(tx, { personId: alvo.id, contaId: conta?.id ?? null });
+		await tx.delete(filaEnvio).where(eq(filaEnvio.personId, alvo.id));
 
 		let saiuDoGrupo: string | null = null;
 		if (alvo.groupId) {
@@ -478,6 +480,7 @@ export async function anonimizarPessoaDefinitivamente(
 		await tx.delete(invite).where(eq(invite.personId, args.personId));
 		await tx.delete(senhaReset).where(eq(senhaReset.personId, args.personId));
 		await tx.delete(notification).where(eq(notification.personId, args.personId));
+		await tx.delete(filaEnvio).where(eq(filaEnvio.personId, args.personId));
 		await tx.delete(pushSubscription).where(eq(pushSubscription.personId, args.personId));
 		await tx
 			.delete(notificationPreference)

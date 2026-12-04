@@ -5,8 +5,9 @@ import { db } from '$server/db';
 import { announcement, auditLog } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
+import { cancelarEnvios } from '$server/notificacoes/fila';
 import { notificarAnuncioPublicado } from '$server/notificacoes/motor';
-import { enviarAnuncioNoWhatsapp } from '$server/whatsapp/servico';
+import { enfileirarAvisoNoWhatsapp } from '$server/whatsapp/avisos';
 
 const patchAnuncioSchema = z.object({
 	title: z.string().trim().min(1).max(160).optional(),
@@ -81,7 +82,7 @@ export const PATCH = async ({ request, params, locals }) => {
 		.where(eq(announcement.id, id))
 		.returning();
 
-	let whatsappResultado: Awaited<ReturnType<typeof enviarAnuncioNoWhatsapp>> | null = null;
+	let whatsappResultado: Awaited<ReturnType<typeof enfileirarAvisoNoWhatsapp>> | null = null;
 
 	if (novoStatus !== atual.status) {
 		await banco.insert(auditLog).values({
@@ -94,17 +95,17 @@ export const PATCH = async ({ request, params, locals }) => {
 			after: { status: novoStatus }
 		});
 
-		if (novoStatus === 'published' && atualizado) {
+		if (novoStatus !== 'published') {
+			await cancelarEnvios(banco, actor.teamId, `anuncio:${id}`);
+		} else if (atualizado) {
 			try {
-				await notificarAnuncioPublicado(banco, atualizado, agora, {
-					skipWhatsapp: Boolean(dados.enviarWhatsapp)
-				});
+				await notificarAnuncioPublicado(banco, atualizado, agora);
 			} catch {
 				// Melhor esforço: falha de notificação não cancela publicação.
 			}
 			if (dados.enviarWhatsapp) {
 				try {
-					whatsappResultado = await enviarAnuncioNoWhatsapp(banco, {
+					whatsappResultado = await enfileirarAvisoNoWhatsapp(banco, {
 						teamId: actor.teamId,
 						anuncio: atualizado,
 						actorPersonId: actor.personId
@@ -151,6 +152,7 @@ export const DELETE = async ({ request, params, locals }) => {
 	}
 
 	await banco.delete(announcement).where(eq(announcement.id, id));
+	await cancelarEnvios(banco, actor.teamId, `anuncio:${id}`);
 
 	await banco.insert(auditLog).values({
 		teamId: actor.teamId,

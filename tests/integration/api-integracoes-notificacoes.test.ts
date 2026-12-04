@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
+import { esvaziarFila } from './helpers/fila';
 import { fixarHoraEmBrasilia } from './helpers/relogio';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
@@ -363,6 +364,11 @@ describe('integrações (exclusivo Master), WhatsApp direto e notificações', (
 			const dAnuncio = await resAnuncio.json();
 			expect(dAnuncio.whatsappResultado?.ok).toBe(true);
 			expect(dAnuncio.whatsappResultado?.modo).toBe('grupo');
+			await esvaziarFila(ctx.db);
+			expect(chamadasWpp.at(-1)?.body).toMatchObject({
+				number: '120363099999999@g.us',
+				text: '*Culto Especial*\n\nSábado às 19h na igreja!'
+			});
 
 			const logs = await ctx.db.select().from(whatsappDeliveryLog);
 			expect(logs.length).toBeGreaterThanOrEqual(3);

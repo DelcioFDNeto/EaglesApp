@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or } from 'drizzle-orm';
 import type { Database } from '$server/db';
 import {
 	escala,
@@ -20,9 +20,8 @@ import {
 } from '$server/db/schema';
 import { flagAtiva } from '$lib/server/auth/middleware';
 import { naoEhMaster } from '$server/lideranca/regras';
-import { enviarWebPushParaPessoa } from './push';
-import { carregarConfigWhatsapp } from '$server/whatsapp/config';
-import { enviarWhatsappParaPessoa } from '$server/whatsapp/servico';
+import { enfileirar, type NovoEnvio } from './fila';
+import { estaEmSilencio } from './silencio';
 
 export type NotificationKind =
 	'evento' | 'rsvp' | 'escala' | 'anuncio' | 'financeiro' | 'grupo' | 'sistema' | 'aniversario';
@@ -36,10 +35,16 @@ export type NotificarPessoaParams = {
 	href?: string | null;
 	dedupeKey?: string | null;
 	ignorarSilencio?: boolean;
+	/**
+	 * Lembrete que a rotina recalcula a cada 30 min. No silêncio ou acima do limite
+	 * diário ele é pulado, e volta de manhã com os dados do momento (o encontro pode
+	 * ter sido cancelado). Os demais avisos não voltariam: sempre entram no app.
+	 */
+	recalculado?: boolean;
 	agora?: Date;
 	/** Opcional: quando o chamador já validou `notificacoes_ativas` para a equipe. */
 	flagJaVerificada?: boolean;
-	/** Evita reenvio no WhatsApp quando o chamador já disparou para o grupo. */
+	/** Só app e push, sem mensagem no WhatsApp da pessoa. */
 	skipWhatsapp?: boolean;
 };
 
@@ -60,21 +65,8 @@ export type ResultadoLembretes = {
 
 const LIMITE_DIARIO_PADRAO = 5;
 const LIMITE_DIARIO_ALTA_PRIORIDADE = 10;
-const TIPOS_ALTA_PRIORIDADE = new Set<NotificationKind>(['escala', 'grupo', 'financeiro']);
+const TIPOS_ALTA_PRIORIDADE = new Set<string>(['escala', 'grupo', 'financeiro']);
 const FUSO_BR = 'America/Sao_Paulo';
-
-/**
- * Retorna a hora (0–23) no fuso `America/Sao_Paulo` para um instante dado.
- */
-export function horaEmSaoPaulo(agora: Date = new Date()): number {
-	const partes = new Intl.DateTimeFormat('en-US', {
-		timeZone: FUSO_BR,
-		hour: '2-digit',
-		hourCycle: 'h23'
-	}).formatToParts(agora);
-	const hora = Number(partes.find((p) => p.type === 'hour')?.value ?? '0');
-	return Number.isFinite(hora) ? hora % 24 : 0;
-}
 
 /**
  * Formata data/hora curta no fuso `America/Sao_Paulo` para textos de notificação.
@@ -87,27 +79,6 @@ export function formatarDataHoraCurta(data: Date): string {
 		hour: '2-digit',
 		minute: '2-digit'
 	}).format(data);
-}
-
-/**
- * Verifica se o horário atual está dentro da janela de silêncio da pessoa (padrão 22h–7h).
- * Suporta virada de meia-noite (ex.: 22 → 7) e aceita tanto hora inteira (0–23) quanto `Date`.
- */
-export function estaEmSilencio(
-	horaAtual: number | Date,
-	quietStartHour = 22,
-	quietEndHour = 7
-): boolean {
-	const hora =
-		horaAtual instanceof Date
-			? horaEmSaoPaulo(horaAtual)
-			: ((Math.floor(horaAtual) % 24) + 24) % 24;
-	const inicio = ((Math.floor(quietStartHour) % 24) + 24) % 24;
-	const fim = ((Math.floor(quietEndHour) % 24) + 24) % 24;
-
-	if (inicio === fim) return false;
-	if (inicio < fim) return hora >= inicio && hora < fim;
-	return hora >= inicio || hora < fim;
 }
 
 function intervaloDoDiaSaoPaulo(agora: Date): { inicio: Date; fim: Date } {
@@ -152,8 +123,10 @@ function categoriaHabilitada(
  * Cria uma notificação in-app respeitando:
  *   1. Feature flag `notificacoes_ativas` da equipe (RN-29, desligada por padrão);
  *   2. Preferências de categoria da pessoa;
- *   3. Janela de silêncio (padrão 22h–7h BRT), salvo `ignorarSilencio: true`;
- *   4. Limite diário anti-excesso (5 padrão; 10 para escala/grupo/financeiro);
+ *   3. Janela de silêncio (padrão 22h–7h BRT), salvo `ignorarSilencio: true`:
+ *      push e WhatsApp esperam o fim dela na fila de envio;
+ *   4. Limite diário anti-excesso (5 padrão; 10 para escala/grupo/financeiro):
+ *      acima dele, o aviso entra no app sem push nem WhatsApp;
  *   5. Deduplicação via índice único parcial `(person_id, dedupe_key)`.
  *
  * Melhor esforço: nunca lança exceção para não quebrar o fluxo chamador.
@@ -193,6 +166,7 @@ export async function notificarPessoa(
 
 		const agora = params.agora ?? new Date();
 		if (
+			params.recalculado &&
 			!params.ignorarSilencio &&
 			estaEmSilencio(agora, prefs.quietStartHour, prefs.quietEndHour)
 		) {
@@ -200,8 +174,8 @@ export async function notificarPessoa(
 		}
 
 		const { inicio, fim } = intervaloDoDiaSaoPaulo(agora);
-		const [contagem] = await banco
-			.select({ total: sql<number>`count(*)::int` })
+		const doDia = await banco
+			.select({ kind: notification.kind })
 			.from(notification)
 			.where(
 				and(
@@ -209,12 +183,18 @@ export async function notificarPessoa(
 					gte(notification.createdAt, inicio),
 					lt(notification.createdAt, fim)
 				)
-			);
+			)
+			.orderBy(asc(notification.createdAt), asc(notification.id));
 
+		// Os primeiros avisos do dia tocam no celular; depois deles, só os de alta prioridade.
+		const tocaram = doDia.filter(
+			(n, i) => i < LIMITE_DIARIO_PADRAO || TIPOS_ALTA_PRIORIDADE.has(n.kind)
+		).length;
 		const limite = TIPOS_ALTA_PRIORIDADE.has(params.kind)
 			? LIMITE_DIARIO_ALTA_PRIORIDADE
 			: LIMITE_DIARIO_PADRAO;
-		if ((contagem?.total ?? 0) >= limite) {
+		const toca = tocaram < limite;
+		if (!toca && params.recalculado) {
 			return { criada: false, motivo: 'limite_diario' };
 		}
 
@@ -237,41 +217,40 @@ export async function notificarPessoa(
 			return { criada: false, motivo: 'duplicada' };
 		}
 
-		// Entrega em segundo plano (Web Push + WhatsApp direto), melhor esforço:
-		// nunca bloqueia ou derruba a criação da notificação in-app.
 		const tituloLimpo = params.title.trim().slice(0, 160);
 		const corpoLimpo = params.body.trim().slice(0, 600);
-
-		if (prefs.pushEnabled) {
-			await enviarWebPushParaPessoa(banco, {
-				teamId: params.teamId,
-				personId: params.personId,
-				payload: {
+		const comum = {
+			teamId: params.teamId,
+			personId: params.personId,
+			referencia: params.dedupeKey,
+			respeitarSilencio: !params.ignorarSilencio
+		};
+		const envios: NovoEnvio[] = [];
+		if (toca && prefs.pushEnabled) {
+			envios.push({
+				...comum,
+				canal: 'push',
+				conteudo: {
 					title: tituloLimpo,
 					body: corpoLimpo,
 					href: params.href ?? '/notificacoes',
 					tag: params.dedupeKey ?? `eagles-${inserida.id}`,
 					kind: params.kind
 				}
-			}).catch(() => {});
+			});
 		}
-
-		if (!params.skipWhatsapp && prefs.whatsappEnabled) {
-			try {
-				const cfgWpp = await carregarConfigWhatsapp(banco, params.teamId);
-				if (cfgWpp.ativo && cfgWpp.enviarLembretes) {
-					const textoWpp = `*Eagles · ${tituloLimpo}*\n${corpoLimpo}`;
-					await enviarWhatsappParaPessoa(banco, {
-						teamId: params.teamId,
-						personId: params.personId,
-						mensagem: textoWpp,
-						tipo: 'lembrete',
-						config: cfgWpp
-					});
-				}
-			} catch {
-				// Melhor esforço: falha no WhatsApp não reverte a notificação.
-			}
+		if (toca && !params.skipWhatsapp && prefs.whatsappEnabled) {
+			envios.push({
+				...comum,
+				canal: 'whatsapp',
+				conteudo: { mensagem: `*Eagles · ${tituloLimpo}*\n${corpoLimpo}`, tipo: 'lembrete' }
+			});
+		}
+		try {
+			await enfileirar(banco, envios, agora);
+		} catch (erro) {
+			// Melhor esforço: a notificação no app já está criada.
+			console.error('[NOTIFICACOES] falha ao pôr na fila de envio:', erro);
 		}
 
 		return { criada: true, id: inserida.id };
@@ -352,8 +331,7 @@ export async function notificarAnuncioPublicado(
 		eventId: string | null;
 		authorPersonId: string;
 	},
-	agora: Date = new Date(),
-	opcoes?: { skipWhatsapp?: boolean }
+	agora: Date = new Date()
 ): Promise<number> {
 	try {
 		const ativa = await flagAtiva(banco, anuncio.teamId, 'notificacoes_ativas');
@@ -423,7 +401,8 @@ export async function notificarAnuncioPublicado(
 				dedupeKey: `anuncio:${anuncio.id}`,
 				agora,
 				flagJaVerificada: true,
-				skipWhatsapp: opcoes?.skipWhatsapp
+				// Aviso só vai para o WhatsApp quando quem publica pede (`enfileirarAvisoNoWhatsapp`).
+				skipWhatsapp: true
 			});
 			if (res.criada) enviadas++;
 		}
@@ -596,6 +575,7 @@ export async function gerarLembretesAutomaticos(
 							body: `Começa em ${dataHora}${ev.location ? ` · ${ev.location}` : ''}.`,
 							href: `/eventos/${ev.id}`,
 							dedupeKey: `lembrete:evento:${ev.id}:24h`,
+							recalculado: true,
 							ignorarSilencio: options?.ignorarSilencio,
 							agora,
 							flagJaVerificada: true
@@ -616,6 +596,7 @@ export async function gerarLembretesAutomaticos(
 							body: `O encontro será em ${dataHora}. Responda se você vai participar.`,
 							href: `/eventos/${ev.id}`,
 							dedupeKey: `lembrete:rsvp:${ev.id}`,
+							recalculado: true,
 							ignorarSilencio: options?.ignorarSilencio,
 							agora,
 							flagJaVerificada: true
@@ -657,6 +638,7 @@ export async function gerarLembretesAutomaticos(
 					body: `${item.eventoTitulo} em ${dataHora}${item.eventoLocal ? ` · ${item.eventoLocal}` : ''}.`,
 					href: `/eventos/${item.eventId}`,
 					dedupeKey: `lembrete:escala:${item.escalaId}`,
+					recalculado: true,
 					ignorarSilencio: options?.ignorarSilencio,
 					agora,
 					flagJaVerificada: true
@@ -692,6 +674,7 @@ export async function gerarLembretesAutomaticos(
 				body: t.titulo,
 				href: '/tarefas',
 				dedupeKey: `lembrete:tarefa:${t.id}:${t.prazo}`,
+				recalculado: true,
 				ignorarSilencio: options?.ignorarSilencio,
 				agora,
 				flagJaVerificada: true
@@ -889,6 +872,7 @@ export async function gerarLembretesAniversario(
 
 				// Notifica os demais membros ativos da equipe (cada par destinatário × aniversariante
 				// tem `dedupeKey` próprio, então múltiplos aniversariantes no mesmo dia funcionam).
+				// Só no app e no push: no WhatsApp, seria uma mensagem para cada membro.
 				for (const personId of membrosAtivosIds) {
 					if (personId === aniversariante.id) continue;
 
@@ -901,6 +885,7 @@ export async function gerarLembretesAniversario(
 						href: '/aniversariantes',
 						dedupeKey: `${dedupeBase}:${personId}:${aniversariante.id}`,
 						ignorarSilencio: true,
+						skipWhatsapp: true,
 						agora,
 						flagJaVerificada: true
 					});

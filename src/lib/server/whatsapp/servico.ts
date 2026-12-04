@@ -1,19 +1,14 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { Database } from '$server/db';
 import {
-	groupMember,
 	notificationPreference,
 	person as personTable,
 	personProfile,
-	personRole,
-	role as roleTable,
 	userAccount,
 	whatsappDeliveryLog
 } from '$server/db/schema';
-import { naoEhMaster } from '$server/lideranca/regras';
 import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
-import { consentimentosVigentes, consentimentosVigentesDe } from '$server/pessoas/consentimento';
-import { metadadoProvedorWhatsapp } from '$shared/integracoes';
+import { consentimentosVigentes } from '$server/pessoas/consentimento';
 import { carregarConfigWhatsapp, type ConfigWhatsapp } from './config';
 
 /**
@@ -32,7 +27,6 @@ export type TipoEnvioWhatsapp =
 	'lembrete' | 'aviso' | 'convite' | 'link_senha' | 'modelo' | 'teste';
 
 const TIMEOUT_WHATSAPP_MS = 15_000;
-const LIMITE_LOTE_INDIVIDUAL = 60;
 
 /**
  * Normaliza telefone brasileiro para E.164 somente dígitos (ex.: 5591984928535)
@@ -126,6 +120,7 @@ export async function listarLogsWhatsapp(banco: Database, teamId: string, limite
 
 /**
  * Dispara uma mensagem de texto diretamente pelo provedor configurado.
+ * `temporaria` marca a falha que vale tentar de novo (a fila de envio usa).
  */
 export async function enviarMensagemWhatsapp(
 	banco: Database,
@@ -139,7 +134,7 @@ export async function enviarMensagemWhatsapp(
 		config?: ConfigWhatsapp;
 		fetchImpl?: typeof fetch;
 	}
-): Promise<{ ok: true } | { ok: false; erro: string }> {
+): Promise<{ ok: true } | { ok: false; erro: string; temporaria?: boolean }> {
 	const cfg = params.config ?? (await carregarConfigWhatsapp(banco, params.teamId));
 	if (!cfg.ativo || cfg.provedor === 'desativado') {
 		return { ok: false, erro: 'Conexão direta com WhatsApp não está configurada.' };
@@ -253,7 +248,7 @@ export async function enviarMensagemWhatsapp(
 				errorMessage: erro,
 				actorPersonId: params.actorPersonId
 			});
-			return { ok: false, erro };
+			return { ok: false, erro, temporaria: res.status === 429 || res.status >= 500 };
 		}
 
 		await registrarLogEnvio(banco, {
@@ -267,10 +262,10 @@ export async function enviarMensagemWhatsapp(
 		return { ok: true };
 	} catch (erro) {
 		const msg = erro instanceof Error ? erro.message : String(erro);
-		const amigavel =
-			msg.includes('Timeout') || msg.includes('aborted')
-				? 'Tempo limite esgotado ao falar com o servidor WhatsApp.'
-				: 'Não foi possível conectar ao servidor WhatsApp.';
+		const esgotou = msg.includes('Timeout') || msg.includes('aborted');
+		const amigavel = esgotou
+			? 'Tempo limite esgotado ao falar com o servidor WhatsApp.'
+			: 'Não foi possível conectar ao servidor WhatsApp.';
 		console.error(`[WHATSAPP:${cfg.provedor}] erro de envio:`, msg);
 		await registrarLogEnvio(banco, {
 			teamId: params.teamId,
@@ -281,7 +276,8 @@ export async function enviarMensagemWhatsapp(
 			errorMessage: amigavel,
 			actorPersonId: params.actorPersonId
 		});
-		return { ok: false, erro: amigavel };
+		// Tempo esgotado não se repete: a mensagem pode ter saído, e chegaria em dobro.
+		return { ok: false, erro: amigavel, temporaria: !esgotou };
 	}
 }
 
@@ -598,6 +594,7 @@ export async function enviarWhatsappParaPessoa(
 			ok: false;
 			motivo: 'desativado' | 'preferencia' | 'lgpd_menor' | 'sem_telefone' | 'erro';
 			erro: string;
+			temporaria?: boolean;
 	  }
 > {
 	const cfg = params.config ?? (await carregarConfigWhatsapp(banco, params.teamId));
@@ -665,172 +662,6 @@ export async function enviarWhatsappParaPessoa(
 		config: cfg,
 		fetchImpl: params.fetchImpl
 	});
-	if (!res.ok) return { ok: false, motivo: 'erro', erro: res.erro };
+	if (!res.ok) return { ...res, motivo: 'erro' };
 	return { ok: true };
-}
-
-/**
- * Envia um aviso publicado para o grupo do WhatsApp correspondente (quando mapeado
- * e suportado pelo provedor) ou para os destinatários elegíveis do público-alvo.
- */
-export async function enviarAnuncioNoWhatsapp(
-	banco: Database,
-	params: {
-		teamId: string;
-		anuncio: {
-			title: string;
-			body: string;
-			audienceScope: string;
-			groupId: string | null;
-			targetStatus: string | null;
-			targetRoleKey?: string | null;
-		};
-		actorPersonId: string;
-		fetchImpl?: typeof fetch;
-	}
-): Promise<{
-	ok: boolean;
-	modo: 'grupo' | 'individual' | 'desativado';
-	enviados: number;
-	falhas: number;
-	erro?: string;
-}> {
-	const cfg = await carregarConfigWhatsapp(banco, params.teamId);
-	if (!cfg.ativo || !cfg.enviarAvisos) {
-		return {
-			ok: false,
-			modo: 'desativado',
-			enviados: 0,
-			falhas: 0,
-			erro: 'Envio de avisos pelo WhatsApp não está ativo.'
-		};
-	}
-
-	const texto = `*${params.anuncio.title}*\n\n${params.anuncio.body}`;
-	const meta = metadadoProvedorWhatsapp(cfg.provedor);
-
-	// 1. Se o provedor suporta grupos e há JID configurado para o escopo, envia 1 vez no grupo.
-	if (meta.suportaGrupos) {
-		const grupoJid =
-			params.anuncio.audienceScope === 'all'
-				? cfg.grupoGeralJid
-				: params.anuncio.audienceScope === 'group' && params.anuncio.groupId
-					? (cfg.gruposPorSubgrupo[params.anuncio.groupId] ?? null)
-					: null;
-
-		if (grupoJid) {
-			const res = await enviarMensagemWhatsapp(banco, {
-				teamId: params.teamId,
-				destino: grupoJid,
-				mensagem: texto,
-				tipo: 'aviso',
-				rotuloDestino:
-					params.anuncio.audienceScope === 'all' ? 'Grupo geral dos Eagles' : 'Grupo do subgrupo',
-				actorPersonId: params.actorPersonId,
-				config: cfg,
-				fetchImpl: params.fetchImpl
-			});
-			return res.ok
-				? { ok: true, modo: 'grupo', enviados: 1, falhas: 0 }
-				: { ok: false, modo: 'grupo', enviados: 0, falhas: 1, erro: res.erro };
-		}
-	}
-
-	// 2. Caso contrário (Meta Cloud API, público por estágio/papel, ou grupo sem JID),
-	// envia individualmente para quem tem telefone, consentimento e WhatsApp ativado.
-	const pessoas = await banco
-		.select({
-			id: personTable.id,
-			birthDate: personTable.birthDate,
-			profileBirthDate: personProfile.birthDate,
-			status: personProfile.status,
-			whatsapp: personProfile.whatsapp,
-			phone: personProfile.phone,
-			accountPhone: userAccount.phone,
-			disabledAt: userAccount.disabledAt,
-			whatsappEnabled: notificationPreference.whatsappEnabled,
-			announcementsEnabled: notificationPreference.announcementsEnabled
-		})
-		.from(personTable)
-		.leftJoin(personProfile, eq(personProfile.personId, personTable.id))
-		.leftJoin(userAccount, eq(userAccount.personId, personTable.id))
-		.leftJoin(notificationPreference, eq(notificationPreference.personId, personTable.id))
-		.where(
-			and(
-				eq(personTable.teamId, params.teamId),
-				isNull(personTable.deletedAt),
-				naoEhMaster(personTable.id)
-			)
-		);
-
-	let elegiveis = pessoas.filter(
-		(p) =>
-			p.disabledAt === null &&
-			p.whatsappEnabled !== false &&
-			p.announcementsEnabled !== false &&
-			Boolean(p.whatsapp || p.phone || p.accountPhone)
-	);
-
-	if (params.anuncio.audienceScope === 'group' && params.anuncio.groupId) {
-		const membros = await banco
-			.select({ personId: groupMember.personId })
-			.from(groupMember)
-			.where(eq(groupMember.groupId, params.anuncio.groupId));
-		const setMembros = new Set(membros.map((m) => m.personId));
-		elegiveis = elegiveis.filter((p) => setMembros.has(p.id));
-	} else if (params.anuncio.audienceScope === 'status' && params.anuncio.targetStatus) {
-		elegiveis = elegiveis.filter((p) => (p.status ?? 'visitante') === params.anuncio.targetStatus);
-	} else if (params.anuncio.audienceScope === 'role' && params.anuncio.targetRoleKey) {
-		const titulares = await banco
-			.select({ personId: personRole.personId, expiresAt: personRole.expiresAt })
-			.from(personRole)
-			.innerJoin(roleTable, eq(roleTable.id, personRole.roleId))
-			.where(
-				and(eq(roleTable.teamId, params.teamId), eq(roleTable.key, params.anuncio.targetRoleKey))
-			);
-		const agora = new Date();
-		const setTitulares = new Set(
-			titulares.filter((t) => !t.expiresAt || t.expiresAt > agora).map((t) => t.personId)
-		);
-		elegiveis = elegiveis.filter((p) => setTitulares.has(p.id));
-	}
-
-	// Filtra menores sem consentimento `dados_cadastrais` (ADR 0003).
-	const menores = elegiveis
-		.map((p) => ({ id: p.id, birthDate: p.birthDate ?? p.profileBirthDate }))
-		.filter((p) => p.birthDate !== null && idadeEm(p.birthDate) < MAIORIDADE);
-	const consentimentos = await consentimentosVigentesDe(banco, menores);
-	const bloqueadosLgpd = new Set(
-		menores.filter((m) => !consentimentos.get(m.id)?.has('dados_cadastrais')).map((m) => m.id)
-	);
-	const alvos = elegiveis.filter((p) => !bloqueadosLgpd.has(p.id)).slice(0, LIMITE_LOTE_INDIVIDUAL);
-
-	let enviados = 0;
-	let falhas = 0;
-	for (const alvo of alvos) {
-		const tel = alvo.whatsapp || alvo.phone || alvo.accountPhone;
-		if (!tel) continue;
-		const res = await enviarMensagemWhatsapp(banco, {
-			teamId: params.teamId,
-			destino: tel,
-			mensagem: texto,
-			tipo: 'aviso',
-			actorPersonId: params.actorPersonId,
-			config: cfg,
-			fetchImpl: params.fetchImpl
-		});
-		if (res.ok) enviados++;
-		else falhas++;
-	}
-
-	return {
-		ok: enviados > 0 || alvos.length === 0,
-		modo: 'individual',
-		enviados,
-		falhas,
-		erro:
-			alvos.length === 0
-				? 'Nenhum destinatário com telefone e WhatsApp ativo encontrado para este público.'
-				: undefined
-	};
 }

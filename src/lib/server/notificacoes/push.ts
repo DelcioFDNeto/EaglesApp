@@ -309,6 +309,8 @@ export async function enviarWebPushParaPessoa(
 						corpo,
 						{
 							TTL: 3600,
+							// Sem prazo, um servidor de push travado pararia a fila inteira.
+							timeout: 15_000,
 							vapidDetails: {
 								subject: cfg.subject,
 								publicKey: cfg.publicKey,

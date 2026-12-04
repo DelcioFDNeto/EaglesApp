@@ -3,11 +3,9 @@ import type { Database } from './db';
 import { senhaReset } from './db/schema';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
-import {
-	gerarLembretesAniversario,
-	gerarLembretesAutomaticos,
-	horaEmSaoPaulo
-} from './notificacoes/motor';
+import { iniciarFila, pararFila } from './notificacoes/fila';
+import { gerarLembretesAniversario, gerarLembretesAutomaticos } from './notificacoes/motor';
+import { horaEmSaoPaulo } from './notificacoes/silencio';
 import { estenderSeriesAtivas } from './eventos/recorrencia';
 
 /**
@@ -58,6 +56,10 @@ let timers: ReturnType<typeof setInterval>[] = [];
  */
 export function iniciarManutencao(banco: () => Database): void {
 	if (timers.length > 0) return;
+
+	iniciarFila(banco);
+	// O servidor avisa que vai desligar: termina o envio em curso e para.
+	process.once('sveltekit:shutdown', pararFila);
 
 	const memoria = setInterval(() => {
 		const removidos = pruneRateLimits();
@@ -134,6 +136,7 @@ export function iniciarManutencao(banco: () => Database): void {
 
 /** Apenas para testes. */
 export function pararManutencao(): void {
+	pararFila();
 	for (const t of timers) clearInterval(t);
 	timers = [];
 }

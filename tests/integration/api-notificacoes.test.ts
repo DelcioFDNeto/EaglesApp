@@ -28,10 +28,10 @@ import { hashPassword } from '../../src/lib/server/auth/password';
 import { tokenPara } from './helpers/token';
 import { resetEnvCache } from '../../src/lib/server/env';
 import {
-	estaEmSilencio,
 	gerarLembretesAutomaticos,
 	notificarPessoa
 } from '../../src/lib/server/notificacoes/motor';
+import { estaEmSilencio } from '../../src/lib/server/notificacoes/silencio';
 
 import * as notificacoesRoute from '../../src/routes/api/notificacoes/+server';
 import * as gerarRoute from '../../src/routes/api/notificacoes/gerar/+server';
@@ -422,13 +422,14 @@ describe('§19 — Notificações in-app, lembretes automáticos, gatilhos e Web
 		const hora23Brt = new Date('2026-11-28T02:00:00Z'); // 23:00 BRT de 27/11
 		const hora14Brt = new Date('2026-11-28T17:00:00Z'); // 14:00 BRT de 28/11
 
-		// 23h BRT → suprimida por janela de silêncio
+		// 23h BRT → lembrete recalculado é pulado (a próxima rodada o gera de manhã)
 		const emSilencio = await notificarPessoa(ctx.db, {
 			teamId: ctx.teamId,
 			personId: visitanteId,
 			kind: 'anuncio',
-			title: 'Aviso noturno',
+			title: 'Lembrete noturno',
 			body: 'Não deve incomodar de madrugada.',
+			recalculado: true,
 			agora: hora23Brt
 		});
 		expect(emSilencio).toEqual({ criada: false, motivo: 'silencio' });
@@ -444,7 +445,7 @@ describe('§19 — Notificações in-app, lembretes automáticos, gatilhos e Web
 		});
 		expect(optOut).toEqual({ criada: false, motivo: 'preferencia' });
 
-		// 14h BRT com categoria habilitada → cria até 5 no mesmo dia; 6ª bate no limite diário
+		// 14h BRT com categoria habilitada → 5 tocam no mesmo dia; o lembrete seguinte fica para amanhã
 		for (let i = 1; i <= 5; i++) {
 			const ok = await notificarPessoa(ctx.db, {
 				teamId: ctx.teamId,
@@ -461,8 +462,9 @@ describe('§19 — Notificações in-app, lembretes automáticos, gatilhos e Web
 			teamId: ctx.teamId,
 			personId: visitanteId,
 			kind: 'anuncio',
-			title: 'Aviso 6 (excesso)',
+			title: 'Lembrete 6 (excesso)',
 			body: 'Deve ser bloqueado pelo limite diário.',
+			recalculado: true,
 			agora: hora14Brt
 		});
 		expect(sexta).toEqual({ criada: false, motivo: 'limite_diario' });

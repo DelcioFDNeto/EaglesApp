@@ -1687,6 +1687,8 @@ export const notification = pgTable(
 		href: text('href'),
 		dedupeKey: text('dedupe_key'),
 		readAt: timestamp('read_at', { withTimezone: true }),
+		/** Apagada pela pessoa: sobra só a `dedupeKey`, que impede o lembrete de voltar. */
+		deletedAt: timestamp('deleted_at', { withTimezone: true }),
 		createdAt: createdAt()
 	},
 	(t) => [
@@ -1728,6 +1730,32 @@ export const notificationRelations = relations(notification, ({ one }) => ({
 export const pushSubscriptionRelations = relations(pushSubscription, ({ one }) => ({
 	person: one(person, { fields: [pushSubscription.personId], references: [person.id] })
 }));
+
+/**
+ * Web Push e WhatsApp que ainda não saíram (`$server/notificacoes/fila`).
+ * A linha some assim que a mensagem sai ou desiste: aqui só fica o pendente.
+ */
+export const filaEnvio = pgTable(
+	'fila_envio',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		/** Nulo quando o destino é um grupo do WhatsApp. */
+		personId: uuid('person_id').references(() => person.id, { onDelete: 'cascade' }),
+		/** 'push' | 'whatsapp' */
+		canal: text('canal').notNull(),
+		conteudo: jsonb('conteudo').notNull(),
+		/** O que gerou o envio (ex.: `anuncio:<id>`), para poder cancelar. */
+		referencia: text('referencia'),
+		respeitarSilencio: boolean('respeitar_silencio').notNull().default(true),
+		tentativas: integer('tentativas').notNull().default(0),
+		enviarEm: timestamp('enviar_em', { withTimezone: true }).notNull().defaultNow(),
+		createdAt: createdAt()
+	},
+	(t) => [index('fila_envio_canal_enviar_idx').on(t.canal, t.enviarEm)]
+);
 
 /**
  * Histórico sanitizado de disparos diretos via WhatsApp (observabilidade do Master).

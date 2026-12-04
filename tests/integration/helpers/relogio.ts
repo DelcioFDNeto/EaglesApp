@@ -1,9 +1,9 @@
 import { vi } from 'vitest';
 
 /**
- * Relógio fixo num horário de Brasília para testes que passam por
- * `notificarPessoa`: a janela de silêncio (22h–7h BRT) segura os avisos, e um
- * teste que usa a hora real falha à noite (em CI e em máquinas em UTC).
+ * Relógio fixo num horário de Brasília para testes que passam pela
+ * janela de silêncio (22h–7h BRT): ela pula lembretes e segura push e
+ * WhatsApp, e um teste que usa a hora real falha à noite (em CI e em UTC).
  *
  * Só `Date` é trocado, e ele continua andando: timers, promessas e o PGlite
  * seguem reais. Devolva o relógio com `vi.useRealTimers()`.
