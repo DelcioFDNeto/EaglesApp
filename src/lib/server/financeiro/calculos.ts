@@ -5,21 +5,14 @@
  * Nenhum float em cálculos de soma, subtração ou saldo.
  */
 
+import type { ResumoFinanceiro } from '$shared/financeiro/tipos';
 import { formatarCentavos } from '$shared/financeiro/dinheiro';
 
 // Moram em `$shared` para a tela usar as mesmas; daqui só reexporta.
 export { formatarCentavos, reaisParaCentavos } from '$shared/financeiro/dinheiro';
 
-export type ResumoFinanceiro = {
-	arrecadadoCents: number;
-	despesasCents: number;
-	/** Dinheiro que já existia antes do app: entra no saldo, não no arrecadado. */
-	saldoInicialCents: number;
-	/** Saldo inicial + arrecadado − despesas. */
-	saldoCents: number;
-	pendentesAprovacaoCents: number;
-	totalMovimentacoes: number;
-};
+// O tipo mora em `$shared` (a tela também lê o resumo).
+export type { ResumoFinanceiro };
 
 export type MovimentacaoParaCalculo = {
 	kind: 'entrada' | 'saida' | string;

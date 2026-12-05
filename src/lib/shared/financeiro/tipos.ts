@@ -14,6 +14,18 @@ export type ResumoContribuinte = {
 	mesesAtrasados: number;
 };
 
+/** Os totais de um conjunto de lançamentos (sem os de entre contas). */
+export type ResumoFinanceiro = {
+	arrecadadoCents: number;
+	despesasCents: number;
+	/** Dinheiro que já existia antes do app: entra no saldo, não no arrecadado. */
+	saldoInicialCents: number;
+	/** Saldo inicial + arrecadado − despesas. */
+	saldoCents: number;
+	pendentesAprovacaoCents: number;
+	totalMovimentacoes: number;
+};
+
 /** O que a pessoa pode fazer no financeiro; a tela só esconde o que a API já nega. */
 export type PermissoesFinanceiro = {
 	/** Vê todos os lançamentos e o saldo da equipe (líder e conselheiro com escopo global). */
@@ -130,4 +142,25 @@ export type PainelFinanceiro = {
 	aprovacoesPendentes: number | null;
 	/** Quem gerencia e a equipe ainda não tem nenhum lançamento. */
 	primeiroUso: boolean;
+};
+
+/** Uma categoria como GET /api/financeiro/categorias devolve (sem as de sistema). */
+export type CategoriaFinanceira = {
+	id: string;
+	name: string;
+	slug: string;
+	kind: 'entrada' | 'saida';
+	isDonation: boolean;
+	active: boolean;
+};
+
+export type TipoConta = 'caixa' | 'pix' | 'especie' | 'banco';
+
+/** Uma conta como GET /api/financeiro/contas devolve, com o saldo inicial que vale nela. */
+export type ContaFinanceira = {
+	id: string;
+	name: string;
+	kind: TipoConta;
+	active: boolean;
+	saldoInicial: { movimentacaoId: string; amountCents: number; occurredAt: string } | null;
 };

@@ -41,6 +41,11 @@ export function mesDe(instante: Date): Mes {
 	return montar(local.getUTCFullYear(), local.getUTCMonth() + 1);
 }
 
+/** O dia (`AAAA-MM-DD`) de um instante, no relógio de Brasília. */
+export function diaDe(instante: Date): string {
+	return new Date(instante.getTime() + FUSO_MS).toISOString().slice(0, 10);
+}
+
 export function somarMeses(mes: Mes, n: number): Mes {
 	const [ano, m] = partes(mes);
 	const total = ano * 12 + (m - 1) + n;

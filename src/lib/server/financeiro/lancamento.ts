@@ -30,6 +30,7 @@ import { flagAtiva } from '../auth/middleware';
 import { can, type Actor } from '../policy/policy';
 import { notificarAprovadoresDespesa, notificarPessoa } from '../notificacoes/motor';
 import { formatarCentavos } from '$shared/financeiro/dinheiro';
+import { contaPorMetodo, tiposDeContaDoMetodo } from '$shared/financeiro/contas';
 import { ehMes, mesDe, rotuloMes } from '$shared/financeiro/meses';
 import type { Mes } from '$shared/financeiro/tipos';
 import { lerConfigAprovacao, planoDeEtapas } from './aprovacao';
@@ -126,26 +127,8 @@ export type ResultadoLancamento =
 	| { ok: true; movimentacoes: FinanceTransactionRow[]; mensagem: string }
 	| { ok: false; status: 400 | 403 | 404 | 409; erro: string };
 
-/** Tipos de conta que recebem cada forma de pagamento. */
-function tiposDeContaDoMetodo(metodo: string): readonly string[] {
-	return metodo === 'especie' ? ['especie', 'caixa'] : ['banco', 'pix'];
-}
-
-/**
- * A conta de uma forma de pagamento: dinheiro vai para a espécie (ou caixa); as
- * outras formas, para o banco. Só contas ativas. Nenhuma: sem conta. Mais de uma:
- * quem lança escolhe.
- */
-export function contaPorMetodo(
-	contas: readonly { id: string; kind: string; active: boolean }[],
-	metodo: string
-): { contaId: string | null } | { erro: 'ambigua' } {
-	const tipos = tiposDeContaDoMetodo(metodo);
-	const candidatas = contas.filter((c) => c.active && tipos.includes(c.kind));
-	if (candidatas.length === 0) return { contaId: null };
-	if (candidatas.length === 1) return { contaId: candidatas[0]!.id };
-	return { erro: 'ambigua' };
-}
+// A regra da conta mora em `$shared` (a folha de lançamento também a usa).
+export { contaPorMetodo };
 
 /** A descrição que o servidor escreve quando quem lança deixa em branco. */
 export function descricaoAutomatica(a: {

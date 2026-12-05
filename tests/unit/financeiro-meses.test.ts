@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	diaDe,
 	ehMes,
 	limitesDoMes,
 	mesDe,
@@ -41,5 +42,14 @@ describe('meses no fuso de Brasília', () => {
 		expect(ehMes('2026-13')).toBe(false);
 		expect(ehMes('2026-1')).toBe(false);
 		expect(ehMes(202601)).toBe(false);
+	});
+});
+
+describe('dia no fuso de Brasília', () => {
+	it('22h de 4 de dezembro em Brasília ainda é dia 4', () => {
+		expect(diaDe(new Date('2026-12-05T01:00:00.000Z'))).toBe('2026-12-04');
+	});
+	it('meia-noite em Brasília já é o dia seguinte', () => {
+		expect(diaDe(new Date('2026-12-05T03:00:00.000Z'))).toBe('2026-12-05');
 	});
 });
