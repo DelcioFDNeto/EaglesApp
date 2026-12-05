@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
+	import BlocoData from '$ui/BlocoData.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
@@ -316,15 +317,11 @@
 	}
 </script>
 
-{#snippet cartaoEvento(e: any)}
+{#snippet cartaoEvento(e: any, compacto = false)}
 	<li>
-		<a class="evento-item" href={`/eventos/${e.id}`}>
-			<span
-				class="evento-icone"
-				style="--cor: {e.eventType?.color ?? 'var(--cor-marca)'}"
-				aria-hidden="true"
-			>
-				<Icone nome="eventos" tamanho={16} />
+		<a class="evento-item ingresso" href={`/eventos/${e.id}`}>
+			<span class="canhoto">
+				<BlocoData iso={e.startsAt} cor={e.eventType?.color ?? undefined} {compacto} />
 			</span>
 			<div class="evento-info">
 				<div class="topo-evento">
@@ -646,7 +643,7 @@
 								{:else if dia.eventos.length > 0}
 									<ul class="lista-eventos">
 										{#each dia.eventos as e (e.id)}
-											{@render cartaoEvento(e)}
+											{@render cartaoEvento(e, true)}
 										{/each}
 									</ul>
 								{/if}
@@ -1008,13 +1005,15 @@
 	}
 
 	.evento-item {
+		--borda-ingresso: var(--cor-linha);
+		--pad-y: var(--esp-3);
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--esp-3);
-		padding: var(--esp-3) var(--esp-4);
+		padding: var(--pad-y) var(--esp-4);
 		background: var(--cor-superficie);
-		border: 1px solid var(--cor-linha);
+		border: 1px solid var(--borda-ingresso);
 		border-radius: var(--raio);
 		text-decoration: none;
 		color: var(--cor-texto);
@@ -1030,24 +1029,52 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		.evento-item:hover {
-			border-color: var(--cor-marca-borda);
+			--borda-ingresso: var(--cor-marca-borda);
 			background: var(--cor-superficie-2);
 			opacity: 1;
 		}
 	}
 
-	.evento-icone {
+	/* Ingresso: o canhoto com a data, o picote tracejado e dois recortes no
+	   papel, em cima e embaixo do picote. */
+	.ingresso {
+		border-radius: var(--raio-lg);
+		box-shadow: var(--realce-cartao);
+	}
+
+	.canhoto {
+		position: relative;
 		flex: none;
-		display: grid;
-		place-items: center;
-		align-self: flex-start;
-		margin-top: 2px;
-		width: 36px;
-		height: 36px;
-		border-radius: var(--raio);
-		background: color-mix(in srgb, var(--cor) 13%, var(--cor-superficie-2));
-		border: 1px solid color-mix(in srgb, var(--cor) 28%, var(--cor-linha));
-		color: color-mix(in srgb, var(--cor) 82%, var(--cor-texto));
+		align-self: stretch;
+		display: flex;
+		align-items: center;
+		margin-block: calc(-1 * var(--pad-y));
+		padding-block: var(--pad-y);
+		padding-right: var(--esp-3);
+		border-right: 1.5px dashed var(--borda-ingresso);
+	}
+
+	.canhoto::before,
+	.canhoto::after {
+		content: '';
+		position: absolute;
+		right: -6.75px;
+		width: 12px;
+		height: 7px;
+		background: var(--cor-fundo);
+		border: 1px solid var(--borda-ingresso);
+	}
+
+	.canhoto::before {
+		top: -1px;
+		border-top: 0;
+		border-radius: 0 0 6px 6px;
+	}
+
+	.canhoto::after {
+		bottom: -1px;
+		border-bottom: 0;
+		border-radius: 6px 6px 0 0;
 	}
 
 	.evento-info {
@@ -1120,12 +1147,8 @@
 		}
 
 		.dia-semana .evento-item {
-			padding: var(--esp-2) var(--esp-3);
-		}
-
-		.dia-semana .evento-icone {
-			width: 30px;
-			height: 30px;
+			--pad-y: var(--esp-2);
+			padding: var(--pad-y) var(--esp-3);
 		}
 	}
 

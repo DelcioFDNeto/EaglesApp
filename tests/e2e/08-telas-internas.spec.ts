@@ -223,4 +223,25 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 
 		erros.verificar();
 	});
+
+	test('ingresso: data em bloco no Início e nos Eventos', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		const quando = daquiADias(12, 19, 30);
+		await criarEvento(page, 'Ingresso do PG (E2E)', quando);
+		const dia = String(quando.getDate()).padStart(2, '0');
+
+		await page.goto('/eventos', { waitUntil: 'networkidle' });
+		const item = page.locator('.evento-item', { hasText: 'Ingresso do PG (E2E)' });
+		await expect(item.locator('.bloco-data .dia')).toHaveText(dia);
+		await expect(item.locator('.bloco-data')).toHaveAttribute('aria-hidden', 'true');
+
+		// O Início mostra o encontro mais próximo, que pode ser de outro spec: só o formato.
+		await page.goto('/inicio', { waitUntil: 'networkidle' });
+		await expect(page.locator('.destaque .bloco-data .dia')).toHaveText(/^\d{2}$/);
+		await expect(page.locator('.destaque .bloco-data .mes')).toHaveText(/^[A-Z]{3}$/);
+		await expect(page.getByRole('link', { name: 'Confirmar presença' })).toBeVisible();
+
+		erros.verificar();
+	});
 });

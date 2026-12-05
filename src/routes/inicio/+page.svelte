@@ -4,6 +4,7 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
 	import BarraProgresso from '$ui/BarraProgresso.svelte';
+	import BlocoData from '$ui/BlocoData.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
@@ -309,20 +310,26 @@
 			<div class="painel" class:duas-colunas={temLateral}>
 				<div class="coluna">
 					{#if inicio?.proximoEvento}
-						<section class="destaque" aria-labelledby="titulo-proximo-evento">
-							<BadgeStatus
-								texto={inicio.proximoEvento.tipoNome ?? 'Próximo encontro'}
-								tom="marca"
-								icone="calendario"
-								class="etiqueta-evento"
-							/>
-							<h2 id="titulo-proximo-evento">{inicio.proximoEvento.title}</h2>
-							<p class="meta">
-								{formatadorData.format(new Date(inicio.proximoEvento.startsAt))}
-								{#if inicio.proximoEvento.location}
-									· {inicio.proximoEvento.location}
-								{/if}
-							</p>
+						<section class="destaque ingresso" aria-labelledby="titulo-proximo-evento">
+							<div class="ingresso-topo">
+								<BlocoData iso={inicio.proximoEvento.startsAt} />
+								<div class="ingresso-info">
+									<BadgeStatus
+										texto={inicio.proximoEvento.tipoNome ?? 'Próximo encontro'}
+										tom="marca"
+										icone="calendario"
+										class="etiqueta-evento"
+									/>
+									<h2 id="titulo-proximo-evento">{inicio.proximoEvento.title}</h2>
+									<p class="meta">
+										{formatadorData.format(new Date(inicio.proximoEvento.startsAt))}
+										{#if inicio.proximoEvento.location}
+											· {inicio.proximoEvento.location}
+										{/if}
+									</p>
+								</div>
+							</div>
+							<div class="picote" aria-hidden="true"></div>
 							<Botao href={`/eventos/${inicio.proximoEvento.id}`} largura="cheia">
 								Confirmar presença
 							</Botao>
@@ -611,7 +618,51 @@
 		background: var(--cor-superficie);
 		border: 1px solid var(--cor-marca-borda);
 		border-radius: var(--raio-lg);
-		box-shadow: var(--sombra-1);
+		box-shadow: var(--realce-cartao), var(--sombra-1);
+	}
+
+	/* Ingresso do próximo encontro: a data em bloco, e o picote com dois recortes
+	   separando o "Confirmar presença", como o canhoto de um ingresso. */
+	.ingresso-topo {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--esp-4);
+	}
+
+	.ingresso-info {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
+		min-width: 0;
+	}
+
+	.picote {
+		position: relative;
+		margin-inline: calc(-1 * var(--esp-5));
+		border-top: 1.5px dashed var(--cor-linha);
+	}
+
+	.picote::before,
+	.picote::after {
+		content: '';
+		position: absolute;
+		top: -6.75px;
+		width: 7px;
+		height: 12px;
+		background: var(--cor-fundo);
+		border: 1px solid var(--cor-marca-borda);
+	}
+
+	.picote::before {
+		left: -1px;
+		border-left: 0;
+		border-radius: 0 6px 6px 0;
+	}
+
+	.picote::after {
+		right: -1px;
+		border-right: 0;
+		border-radius: 6px 0 0 6px;
 	}
 
 	.sem-evento {
