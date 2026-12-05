@@ -3,6 +3,7 @@ import type { Database } from '$server/db';
 import {
 	escala,
 	event,
+	financeCategory,
 	financeTransaction,
 	group,
 	groupMember,
@@ -447,9 +448,11 @@ async function financeiro(banco: Database, actor: Actor) {
 			kind: financeTransaction.kind,
 			amountCents: financeTransaction.amountCents,
 			status: financeTransaction.status,
-			reversesTransactionId: financeTransaction.reversesTransactionId
+			reversesTransactionId: financeTransaction.reversesTransactionId,
+			systemKind: financeCategory.systemKind
 		})
 		.from(financeTransaction)
+		.innerJoin(financeCategory, eq(financeCategory.id, financeTransaction.categoryId))
 		.where(
 			and(eq(financeTransaction.teamId, actor.teamId), gte(financeTransaction.occurredAt, desde))
 		);

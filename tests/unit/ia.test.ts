@@ -121,6 +121,7 @@ describe('M10 — Motor assistivo de IA (puro)', () => {
 			resumo: {
 				arrecadadoCents: 100000,
 				despesasCents: 35000,
+				saldoInicialCents: 0,
 				saldoCents: 65000,
 				pendentesAprovacaoCents: 12000,
 				totalMovimentacoes: 5

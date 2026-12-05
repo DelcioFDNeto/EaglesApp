@@ -9,6 +9,7 @@ import {
 	escala,
 	event,
 	eventType,
+	financeCategory,
 	financeTransaction,
 	group,
 	groupMember,
@@ -579,9 +580,11 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 								kind: financeTransaction.kind,
 								amountCents: financeTransaction.amountCents,
 								status: financeTransaction.status,
-								reversesTransactionId: financeTransaction.reversesTransactionId
+								reversesTransactionId: financeTransaction.reversesTransactionId,
+								systemKind: financeCategory.systemKind
 							})
 							.from(financeTransaction)
+							.innerJoin(financeCategory, eq(financeCategory.id, financeTransaction.categoryId))
 							.where(eq(financeTransaction.teamId, actor.teamId));
 						const resumo = calcularResumoFinanceiro(movs);
 						return {

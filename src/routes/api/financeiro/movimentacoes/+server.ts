@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, desc, eq, gte, inArray, lte, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
 import {
@@ -16,11 +16,18 @@ import {
 	role as roleTable
 } from '$server/db/schema';
 import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
-import { can, groupsWhere } from '$server/policy/policy';
+import { can } from '$server/policy/policy';
 import { calcularResumoFinanceiro, formatarCentavos } from '$server/financeiro/calculos';
 import { notificarAprovadoresDespesa, notificarPessoa } from '$server/notificacoes/motor';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { lerConfigAprovacao, planoDeEtapas } from '$server/financeiro/aprovacao';
+import {
+	condicaoDeEscopo,
+	escopoFinanceiro,
+	permissoesFinanceiro,
+	podeVerMovimentacao,
+	semAcessoAoFinanceiro
+} from '$server/financeiro/visibilidade';
 
 const RECEIPT_ARQUIVO_RE =
 	/^\/api\/arquivos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,11 +82,13 @@ const criarMovimentacaoSchema = z.object({
 
 /**
  * Lista movimentações financeiras e calcula o painel Arrecadado → Despesas → Saldo (RF-08.4 / RF-08.5).
- * Aplica rigorosamente a visibilidade por nível (RN-24):
+ * Aplica rigorosamente a visibilidade por nível (RN-24), já na consulta (`visibilidade.ts`):
  *   - Líder (`finance.view_all`): tudo
  *   - Conselheiro (`finance.view_group`): grupos autorizados + próprias contribuições
  *   - Membro (`finance.view_own`): apenas próprias contribuições
  *   - Visitante: 403 (zero acesso financeiro)
+ *
+ * A lista traz até 200 linhas; o `resumo` soma tudo o que passa pelos filtros, no banco.
  */
 export const GET = async ({ request, url, locals }) => {
 	const banco = db();
@@ -89,22 +98,20 @@ export const GET = async ({ request, url, locals }) => {
 	}
 
 	const { actor } = auth;
-	const podeVerTudo = can(actor, 'finance.view_all');
-	const gruposVisiveis = groupsWhere(actor, 'finance.view_group');
-	const podeVerGrupoGlobal = can(actor, 'finance.view_group');
-	const podeVerProprio = can(actor, 'finance.view_own', { personId: actor.personId });
-
-	if (!podeVerTudo && !podeVerGrupoGlobal && gruposVisiveis.length === 0 && !podeVerProprio) {
+	const escopo = escopoFinanceiro(actor);
+	if (semAcessoAoFinanceiro(escopo)) {
 		return json({ erro: 'Sem permissão para acessar dados financeiros.' }, { status: 403 });
 	}
 
-	const escopoVisibilidade = podeVerTudo
+	const escopoVisibilidade = can(actor, 'finance.view_all')
 		? 'all'
-		: podeVerGrupoGlobal || gruposVisiveis.length > 0
+		: escopo.veTudo || escopo.grupos.length > 0
 			? 'group'
 			: 'own';
 
+	const condEscopo = condicaoDeEscopo(escopo, actor.personId);
 	const filtros = [eq(financeTransaction.teamId, actor.teamId)];
+	if (condEscopo) filtros.push(condEscopo);
 
 	const dataDe = parseDataInicio(url.searchParams.get('de'));
 	const dataAte = parseDataFim(url.searchParams.get('ate'));
@@ -159,7 +166,10 @@ export const GET = async ({ request, url, locals }) => {
 			eventTitle: eventTable.title,
 			groupId: financeTransaction.groupId,
 			groupName: groupTable.name,
-			createdAt: financeTransaction.createdAt
+			createdAt: financeTransaction.createdAt,
+			systemKind: financeCategory.systemKind,
+			referenceMonth: financeTransaction.referenceMonth,
+			transferId: financeTransaction.transferId
 		})
 		.from(financeTransaction)
 		.innerJoin(financeCategory, eq(financeCategory.id, financeTransaction.categoryId))
@@ -171,21 +181,24 @@ export const GET = async ({ request, url, locals }) => {
 		.orderBy(desc(financeTransaction.occurredAt), desc(financeTransaction.createdAt))
 		.limit(200);
 
-	// Filtra pelo escopo RN-24
-	const visiveis = linhas.filter((m) => {
-		if (podeVerTudo || podeVerGrupoGlobal) return true;
-		if (gruposVisiveis.length > 0) {
-			return (
-				(m.groupId !== null && gruposVisiveis.includes(m.groupId)) || m.personId === actor.personId
-			);
-		}
-		// Apenas `finance.view_own`
-		return m.personId === actor.personId;
-	});
+	// O escopo já veio na consulta; a mesma regra outra vez, de guarda.
+	const visiveis = linhas.filter((m) => podeVerMovimentacao(escopo, m, actor.personId));
 
-	const estornadasSet = new Set(
-		visiveis.map((m) => m.reversesTransactionId).filter((id): id is string => Boolean(id))
-	);
+	// O estorno pode ser de outro mês, fora dos filtros: pergunta ao banco.
+	const idsVisiveis = visiveis.map((m) => m.id);
+	const estornadasSet = new Set<string>();
+	if (idsVisiveis.length > 0) {
+		const estornos = await banco
+			.select({ original: financeTransaction.reversesTransactionId })
+			.from(financeTransaction)
+			.where(
+				and(
+					eq(financeTransaction.teamId, actor.teamId),
+					inArray(financeTransaction.reversesTransactionId, idsVisiveis)
+				)
+			);
+		for (const e of estornos) if (e.original) estornadasSet.add(e.original);
+	}
 
 	// Carrega nomes dos contribuintes quando houver
 	const contribIds = [
@@ -205,17 +218,7 @@ export const GET = async ({ request, url, locals }) => {
 		eq(financeTransaction.teamId, actor.teamId),
 		naoEhMaster(personTable.id)
 	];
-	if (!podeVerTudo && !podeVerGrupoGlobal) {
-		if (gruposVisiveis.length > 0) {
-			const condEscopo = or(
-				inArray(financeTransaction.groupId, gruposVisiveis),
-				eq(financeTransaction.personId, actor.personId)
-			);
-			if (condEscopo) filtrosResponsaveis.push(condEscopo);
-		} else {
-			filtrosResponsaveis.push(eq(financeTransaction.personId, actor.personId));
-		}
-	}
+	if (condEscopo) filtrosResponsaveis.push(condEscopo);
 
 	const responsaveisBrutos = await banco
 		.selectDistinct({
@@ -228,29 +231,25 @@ export const GET = async ({ request, url, locals }) => {
 
 	const responsaveis = responsaveisBrutos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
-	const resumo = calcularResumoFinanceiro(visiveis);
-	const aprovacaoDespesasAtiva = await flagAtiva(banco, actor.teamId, 'aprovacao_despesas');
+	// Totais sobre tudo o que passa pelos filtros, não só sobre a página (spec, seção 8).
+	const paraSomar = await banco
+		.select({
+			kind: financeTransaction.kind,
+			amountCents: financeTransaction.amountCents,
+			status: financeTransaction.status,
+			reversesTransactionId: financeTransaction.reversesTransactionId,
+			systemKind: financeCategory.systemKind
+		})
+		.from(financeTransaction)
+		.innerJoin(financeCategory, eq(financeCategory.id, financeTransaction.categoryId))
+		.where(and(...filtros));
+	const resumo = calcularResumoFinanceiro(paraSomar);
+	const permissoes = await permissoesFinanceiro(banco, actor);
 
 	return json({
 		escopoVisibilidade,
-		permissoesFinanceiro: {
-			podeLancar: can(actor, 'finance.create') || groupsWhere(actor, 'finance.create').length > 0,
-			podeAprovar: can(actor, 'finance.approve'),
-			podeEstornar: can(actor, 'finance.reverse'),
-			podeGerenciarCategorias: can(actor, 'finance.approve') || can(actor, 'settings.manage'),
-			aprovacaoDespesasAtiva,
-			// Onda 4: pedir reembolso (membro), revisar (conselheiro) e configurar etapas.
-			podePedir:
-				aprovacaoDespesasAtiva &&
-				!(can(actor, 'finance.create') || groupsWhere(actor, 'finance.create').length > 0) &&
-				can(actor, 'finance.request', { personId: actor.personId }),
-			podeRevisar:
-				can(actor, 'finance.review') ||
-				groupsWhere(actor, 'finance.review').length > 0 ||
-				can(actor, 'finance.approve') ||
-				groupsWhere(actor, 'finance.approve').length > 0,
-			podeConfigurarAprovacao: can(actor, 'settings.manage')
-		},
+		// `podeGerenciarCategorias` segue até a tela antiga sair (Task 13 do plano).
+		permissoesFinanceiro: { ...permissoes, podeGerenciarCategorias: permissoes.podeGerenciar },
 		resumo,
 		responsaveis,
 		movimentacoes: visiveis.map((m) => ({

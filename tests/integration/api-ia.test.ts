@@ -467,4 +467,37 @@ describe('M10 — Assistente de IA (RN-26, RN-27, RN-29 e LGPD)', () => {
 			).status
 		).toBe(400);
 	});
+
+	it('"entre contas" não vira a maior despesa no resumo financeiro da IA', async () => {
+		const [entreContas] = await ctx.db
+			.insert(financeCategory)
+			.values({
+				teamId: ctx.teamId,
+				name: 'Entre contas',
+				slug: 'entre-contas-saida',
+				kind: 'saida',
+				systemKind: 'transferencia'
+			})
+			.returning({ id: financeCategory.id });
+		await ctx.db.insert(financeTransaction).values({
+			teamId: ctx.teamId,
+			categoryId: entreContas!.id,
+			kind: 'saida',
+			amountCents: 9000,
+			occurredAt: new Date(),
+			paymentMethod: 'transferencia',
+			description: 'Espécie → Conta',
+			responsiblePersonId: liderId,
+			status: 'confirmada'
+		});
+
+		const res = await analisarRoute.POST({
+			request: req('POST', '/api/ia/analisar', tokenLider, { tipo: 'resumo_financeiro' }),
+			locals: {}
+		} as any);
+		expect(res.status).toBe(201);
+		const { resultado } = await res.json();
+		expect(resultado.destaques.join('\n')).not.toContain('Entre contas');
+		expect(resultado.destaques).toContain('Despesas: R$ 0,00');
+	});
 });
