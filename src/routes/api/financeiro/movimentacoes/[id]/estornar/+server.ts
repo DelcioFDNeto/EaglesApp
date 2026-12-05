@@ -97,7 +97,9 @@ export const POST = async ({ request, params, locals }) => {
 			eventId: original.eventId,
 			groupId: original.groupId,
 			status: 'confirmada',
-			reversesTransactionId: original.id
+			reversesTransactionId: original.id,
+			// O estorno de uma contribuição volta o mês dela (reabre o mês).
+			referenceMonth: original.referenceMonth
 		})
 		.returning();
 

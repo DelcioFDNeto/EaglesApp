@@ -61,3 +61,6 @@ export type LinhaMovimentacao = {
 	transferId: string | null;
 	jaEstornada: boolean;
 };
+
+/** A contribuição mensal da equipe: a categoria (uma só) e o mês em que começa a contar. */
+export type ConfigContribuicao = { categoriaId: string; inicio: Mes };
