@@ -5,7 +5,10 @@ import { ALL_PERMISSIONS, PERMISSIONS } from '../policy/permissions';
 import { ROLE_SEEDS } from '../policy/roles';
 import { CATALOGO_FEATURE_FLAGS } from '../admin/flags';
 import { garantirEstagiosPadrao } from '../pessoas/jornada';
-import { garantirCategoriasIniciais } from '../financeiro/categorias-iniciais';
+import {
+	garantirCategoriasIniciais,
+	garantirDadosFinanceiros
+} from '../financeiro/categorias-iniciais';
 
 /**
  * O mínimo para um banco recém-migrado funcionar: a equipe, o catálogo de
@@ -130,6 +133,8 @@ export async function garantirCatalogo(
 
 	// Categorias do financeiro: sem elas, não há como lançar nada.
 	await garantirCategoriasIniciais(db, teamId);
+	// Depois delas: Vendas, as categorias de sistema e as contas Conta e Espécie.
+	await garantirDadosFinanceiros(db, teamId);
 
 	return { teamId, papeis };
 }

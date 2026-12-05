@@ -1303,6 +1303,11 @@ export const financeCategory = pgTable(
 		kind: text('kind').notNull(),
 		isDonation: boolean('is_donation').notNull().default(false),
 		active: boolean('active').notNull().default(true),
+		/**
+		 * Categoria do sistema: 'saldo_inicial' | 'transferencia' ("entre contas").
+		 * Não aparece nos botões, não se edita e fica fora de arrecadado e despesas.
+		 */
+		systemKind: text('system_kind'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
@@ -1390,6 +1395,10 @@ export const financeTransaction = pgTable(
 		 * ordem: ex. `["conselheiro", "lider"]`. Null = não passou por aprovação.
 		 */
 		approvalLevels: jsonb('approval_levels'),
+		/** Mês (`AAAA-MM`) a que a contribuição mensal se refere; só na categoria mensal. */
+		referenceMonth: text('reference_month'),
+		/** Liga os dois lados de um "entre contas" (a saída de uma conta e a entrada na outra). */
+		transferId: uuid('transfer_id'),
 		createdAt: createdAt()
 	},
 	(t) => [
@@ -1398,9 +1407,47 @@ export const financeTransaction = pgTable(
 		index('finance_tx_group_idx').on(t.groupId),
 		index('finance_tx_event_idx').on(t.eventId),
 		index('finance_tx_person_idx').on(t.personId),
+		index('finance_tx_reference_idx').on(t.teamId, t.categoryId, t.personId, t.referenceMonth),
+		index('finance_tx_transfer_idx').on(t.transferId),
 		uniqueIndex('finance_tx_reverses_unique_idx')
 			.on(t.reversesTransactionId)
 			.where(sql`${t.reversesTransactionId} is not null`)
+	]
+);
+
+/**
+ * Quem contribui todo mês, por categoria mensal (spec 2026-12-05, seção 3). O
+ * início e o fim (opcional) são meses `AAAA-MM`; tirar alguém é dar um fim, e o
+ * histórico fica.
+ */
+export const financeContributor = pgTable(
+	'finance_contributor',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		personId: uuid('person_id')
+			.notNull()
+			.references(() => person.id, { onDelete: 'cascade' }),
+		categoryId: uuid('category_id')
+			.notNull()
+			.references(() => financeCategory.id),
+		startMonth: text('start_month').notNull(),
+		endMonth: text('end_month'),
+		createdByPersonId: uuid('created_by_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		index('finance_contributor_team_category_idx').on(t.teamId, t.categoryId),
+		uniqueIndex('finance_contributor_team_person_category_idx').on(
+			t.teamId,
+			t.personId,
+			t.categoryId
+		)
 	]
 );
 
@@ -1413,6 +1460,15 @@ export const financeCategoryRelations = relations(financeCategory, ({ one, many 
 	team: one(team, { fields: [financeCategory.teamId], references: [team.id] }),
 	transactions: many(financeTransaction),
 	rules: many(contributionRule)
+}));
+
+export const financeContributorRelations = relations(financeContributor, ({ one }) => ({
+	team: one(team, { fields: [financeContributor.teamId], references: [team.id] }),
+	person: one(person, { fields: [financeContributor.personId], references: [person.id] }),
+	category: one(financeCategory, {
+		fields: [financeContributor.categoryId],
+		references: [financeCategory.id]
+	})
 }));
 
 export const contributionRuleRelations = relations(contributionRule, ({ one }) => ({
