@@ -201,6 +201,11 @@
 	.tom-sucesso .icone-tom {
 		color: var(--cor-sucesso);
 	}
+	/* O visto se desenha ao chegar, como nas confirmações. */
+	.tom-sucesso .icone-tom path {
+		stroke-dasharray: 14;
+		animation: desenhar-visto 280ms var(--ease-saida) 80ms both;
+	}
 
 	.tom-erro {
 		border-color: color-mix(in srgb, var(--cor-erro) 45%, var(--cor-linha));
@@ -266,6 +271,9 @@
 		}
 		.toast.saindo {
 			transform: none;
+		}
+		.tom-sucesso .icone-tom path {
+			animation: none;
 		}
 	}
 </style>
