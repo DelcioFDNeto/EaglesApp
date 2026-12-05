@@ -64,3 +64,33 @@ export type LinhaMovimentacao = {
 
 /** A contribuição mensal da equipe: a categoria (uma só) e o mês em que começa a contar. */
 export type ConfigContribuicao = { categoriaId: string; inicio: Mes };
+
+/** Um mês na grade de contribuições. */
+export type CelulaMes = { pagoCents: number; situacao: SituacaoMes };
+
+/** Uma pessoa da lista de contribuintes, no mês pedido. */
+export type LinhaContribuinte = ResumoContribuinte & {
+	contribuinteId: string;
+	personId: string;
+	nome: string;
+	/** O início que vale: o maior entre o geral (configuração) e o da pessoa. */
+	inicio: Mes;
+	fim: Mes | null;
+	minimoCents: number | null;
+	/** Meses acabados, desde o início, sem chegar ao mínimo (os que `mesesAtrasados` conta). */
+	mesesEmAberto: Mes[];
+	/** Os 12 meses do ano do mês pedido. */
+	meses: Record<Mes, CelulaMes>;
+};
+
+export type ContribuicoesDoMes = {
+	config: ConfigContribuicao | null;
+	mes: Mes;
+	mesAtual: Mes;
+	/** Quem tem janela no ano do mês pedido, em ordem de nome. */
+	linhas: LinhaContribuinte[];
+	/** Líderes e conselheiros que ainda não estão na lista (só para quem vê tudo). */
+	foraDaLista: { personId: string; nome: string }[];
+	podeGerenciar: boolean;
+	podeLancar: boolean;
+};

@@ -56,6 +56,11 @@ export function condicaoDeEscopo(escopo: EscopoFinanceiro, personId: string): SQ
 	return sql`false`;
 }
 
+/** Quem lança no livro-caixa (em todo o financeiro ou em algum subgrupo). */
+export function podeLancarNoFinanceiro(actor: Actor): boolean {
+	return can(actor, 'finance.create') || groupsWhere(actor, 'finance.create').length > 0;
+}
+
 /** Quem gerencia o financeiro: contas, categorias, saldo inicial e contribuição mensal. */
 export function podeGerenciarFinanceiro(actor: Actor): boolean {
 	return can(actor, 'finance.approve') || can(actor, 'settings.manage');
@@ -66,8 +71,7 @@ export async function permissoesFinanceiro(
 	actor: Actor
 ): Promise<PermissoesFinanceiro> {
 	const aprovacaoDespesasAtiva = await flagAtiva(banco, actor.teamId, 'aprovacao_despesas');
-	const podeLancar =
-		can(actor, 'finance.create') || groupsWhere(actor, 'finance.create').length > 0;
+	const podeLancar = podeLancarNoFinanceiro(actor);
 	return {
 		veTudo: escopoFinanceiro(actor).veTudo,
 		podeLancar,
