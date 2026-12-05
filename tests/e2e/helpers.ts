@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 
 export const SENHA_DEV = 'eagles-desenvolvimento';
 export const MINOR_ID = '018f0000-0000-7000-8000-000000000999';
@@ -48,11 +48,47 @@ export function monitorarErros(
 	};
 }
 
+type EstadoSessao = Awaited<ReturnType<BrowserContext['storageState']>>;
+
+/**
+ * Sessões já abertas, por identificador. O servidor aceita 20 logins por IP a cada
+ * 5 minutos (`ratelimit.ts`); entrando uma vez por pessoa, a suíte fica longe disso.
+ * Vale para o worker inteiro (`workers: 1`). Só guarda sessões da senha padrão.
+ */
+const sessoes = new Map<string, EstadoSessao>();
+
+/** Devolve true se a sessão guardada ainda vale e já está aberta na página. */
+async function retomarSessao(page: Page, estado: EstadoSessao): Promise<boolean> {
+	const itens = estado.origins.flatMap((o) => o.localStorage);
+	const token = itens.find((i) => i.name === 'eagles_token')?.value;
+	if (!token) return false;
+	// Sessão encerrada no meio da suíte (ex.: "sair" no E2E 06): o servidor recusa.
+	const conferida = await page.request.get('/api/auth/me', {
+		headers: { Authorization: `Bearer ${token}` }
+	});
+	if (!conferida.ok()) return false;
+
+	await page.context().addCookies(estado.cookies);
+	// Uma página da mesma origem, sem lógica do app, só para gravar o localStorage.
+	await page.goto('/manifest.webmanifest');
+	await page.evaluate((lista) => {
+		for (const { name, value } of lista) localStorage.setItem(name, value);
+	}, itens);
+	await page.goto('/inicio', { waitUntil: 'networkidle' });
+	return true;
+}
+
 export async function entrarComo(
 	page: Page,
 	identificador: string,
 	senha: string = SENHA_DEV
 ): Promise<void> {
+	const guardada = senha === SENHA_DEV ? sessoes.get(identificador) : undefined;
+	if (guardada) {
+		if (await retomarSessao(page, guardada)) return;
+		sessoes.delete(identificador);
+	}
+
 	await page.goto('/entrar', { waitUntil: 'networkidle' });
 	await page
 		.locator('input[type="email"], input[name="identificador"], input')
@@ -62,6 +98,9 @@ export async function entrarComo(
 	await page.locator('button[type="submit"]').click();
 	await page.waitForURL(/\/inicio/, { timeout: 15_000 });
 	await page.waitForLoadState('networkidle');
+
+	if (process.env.E2E_CONTAR_LOGINS === '1') console.log(`[e2e] login real: ${identificador}`);
+	if (senha === SENHA_DEV) sessoes.set(identificador, await page.context().storageState());
 }
 
 export async function verificarSemOverflow(page: Page, contexto: string): Promise<void> {
