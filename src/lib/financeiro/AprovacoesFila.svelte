@@ -7,7 +7,14 @@
 	import { api, buscarBlobUrl } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
 
-	let { aoDecidir }: { aoDecidir?: () => void } = $props();
+	let {
+		aoDecidir,
+		sempreVisivel = false
+	}: {
+		aoDecidir?: () => void;
+		/** Na tela própria a fila aparece mesmo vazia ("Nada esperando por você."). */
+		sempreVisivel?: boolean;
+	} = $props();
 
 	type Item = {
 		id: string;
@@ -125,7 +132,7 @@
 	}
 </script>
 
-{#if carregado && (fila.length > 0 || podeConfigurar)}
+{#if carregado && (fila.length > 0 || podeConfigurar || sempreVisivel)}
 	<section class="fila" class:com-pendencias={fila.length > 0} aria-labelledby="titulo-fila">
 		<div class="topo">
 			<div class="titulo-grupo">

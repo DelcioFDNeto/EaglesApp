@@ -93,7 +93,8 @@ export const GET = async ({ request, url, locals }) => {
 			groupName: groupTable.name,
 			eventTitle: eventTable.title,
 			personId: financeTransaction.personId,
-			reversesTransactionId: financeTransaction.reversesTransactionId
+			reversesTransactionId: financeTransaction.reversesTransactionId,
+			sistema: financeCategory.systemKind
 		})
 		.from(financeTransaction)
 		.innerJoin(financeCategory, eq(financeCategory.id, financeTransaction.categoryId))
@@ -125,7 +126,8 @@ export const GET = async ({ request, url, locals }) => {
 			responsavel: m.responsibleName,
 			grupo: m.groupName,
 			evento: m.eventTitle,
-			estornoDe: m.reversesTransactionId
+			estornoDe: m.reversesTransactionId,
+			sistema: m.sistema
 		}))
 	);
 

@@ -135,7 +135,15 @@ export type LinhaExportacaoCsv = {
 	grupo?: string | null;
 	evento?: string | null;
 	estornoDe?: string | null;
+	/** Categoria de sistema: o saldo inicial e o "entre contas" não são entrada nem saída. */
+	sistema?: string | null;
 };
+
+function tipoNoCsv(l: LinhaExportacaoCsv): string {
+	if (l.sistema === 'saldo_inicial') return 'Saldo inicial';
+	if (l.sistema === 'transferencia') return 'Entre contas';
+	return l.tipo === 'entrada' ? 'Entrada' : 'Saída';
+}
 
 /**
  * Gera CSV compatível com Excel em pt-BR (separador `;` e BOM UTF-8).
@@ -159,7 +167,7 @@ export function gerarCsvPrestacaoDeContas(linhas: LinhaExportacaoCsv[]): string 
 		const sinal = l.tipo === 'saida' ? -l.valorCents : l.valorCents;
 		return [
 			l.data,
-			l.tipo === 'entrada' ? 'Entrada' : 'Saída',
+			tipoNoCsv(l),
 			l.categoria,
 			l.descricao,
 			l.metodo,
@@ -177,27 +185,5 @@ export function gerarCsvPrestacaoDeContas(linhas: LinhaExportacaoCsv[]): string 
 	return '\uFEFF' + [cabecalho.join(';'), ...corpo].join('\r\n');
 }
 
-/**
- * Gera resumo enxuto de prestação de contas pronto para compartilhar no WhatsApp (F5).
- * Não inclui contatos nem dados sensíveis (RN-33).
- */
-export function formatarPrestacaoWhatsapp(params: {
-	titulo: string;
-	resumo: ResumoFinanceiro;
-	periodo?: string;
-}): string {
-	const linhas = [
-		`*Prestação de contas — ${params.titulo}*`,
-		params.periodo ? `Período: ${params.periodo}` : null,
-		'',
-		params.resumo.saldoInicialCents !== 0
-			? `• Saldo inicial: ${formatarCentavos(params.resumo.saldoInicialCents)}`
-			: null,
-		`• Arrecadado: ${formatarCentavos(params.resumo.arrecadadoCents)}`,
-		`• Despesas: ${formatarCentavos(params.resumo.despesasCents)}`,
-		`• *Saldo: ${formatarCentavos(params.resumo.saldoCents)}*`,
-		`(${params.resumo.totalMovimentacoes} movimentações confirmadas)`
-	].filter((l) => l !== null);
-
-	return linhas.join('\n');
-}
+// O resumo do WhatsApp mora em `$shared` (a tela de lançamentos monta o mesmo texto).
+export { formatarPrestacaoWhatsapp } from '$shared/financeiro/prestacao';

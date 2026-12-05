@@ -11,7 +11,7 @@
 	import { api, buscarBlobUrl } from '$lib/api';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 	import { toasts } from '$lib/toasts.svelte';
-	import AprovacoesFila from './AprovacoesFila.svelte';
+	import AprovacoesFila from '$lib/financeiro/AprovacoesFila.svelte';
 
 	type Aba = 'livro' | 'config';
 

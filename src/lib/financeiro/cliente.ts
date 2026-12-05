@@ -202,3 +202,18 @@ export async function enviarComprovante(arquivo: File): Promise<string> {
 		throw new Error(d.erro ?? 'Não foi possível enviar o comprovante.');
 	return d.arquivo.url;
 }
+
+/** O CSV da prestação de contas com os mesmos filtros da lista. */
+export async function baixarCsv(params: URLSearchParams): Promise<Blob> {
+	let res: Response;
+	try {
+		res = await apiFetch(`/api/financeiro/exportar?${params.toString()}`, { method: 'GET' });
+	} catch {
+		throw new Error('Não foi possível exportar o CSV.');
+	}
+	if (!res.ok) {
+		const d = (await res.json().catch(() => ({}))) as { erro?: string };
+		throw new Error(d.erro ?? 'Não foi possível exportar o CSV.');
+	}
+	return res.blob();
+}

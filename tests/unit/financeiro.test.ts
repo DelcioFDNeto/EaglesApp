@@ -170,4 +170,25 @@ describe('Saldo inicial e "entre contas" (spec do painel, seção 8)', () => {
 		});
 		expect(semSaldoInicial).not.toContain('Saldo inicial');
 	});
+
+	it('CSV marca saldo inicial e entre contas, que não são entrada nem saída', () => {
+		const linha = {
+			data: '05/12/2026',
+			categoria: 'Sistema',
+			descricao: '',
+			metodo: 'outro',
+			valorCents: 5000,
+			status: 'confirmada',
+			responsavel: 'Ana'
+		};
+		const csv = gerarCsvPrestacaoDeContas([
+			{ ...linha, tipo: 'entrada', sistema: 'saldo_inicial' },
+			{ ...linha, tipo: 'saida', sistema: 'transferencia' },
+			{ ...linha, tipo: 'entrada', sistema: null }
+		]);
+		const [, inicial, entreContas, comum] = csv.split('\r\n');
+		expect(inicial!.split(';')[1]).toBe('Saldo inicial');
+		expect(entreContas!.split(';')[1]).toBe('Entre contas');
+		expect(comum!.split(';')[1]).toBe('Entrada');
+	});
 });
