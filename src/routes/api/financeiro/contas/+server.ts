@@ -5,13 +5,18 @@ import { db } from '$server/db';
 import { auditLog, financeAccount } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
+import { saldosIniciaisVigentes } from '$server/financeiro/contas';
 
 const criarContaSchema = z.object({
 	name: z.string().trim().min(1).max(80),
 	kind: z.enum(['caixa', 'pix', 'especie', 'banco']).default('caixa')
 });
 
-export const GET = async ({ request, locals }) => {
+/**
+ * Contas do caixa, cada uma com o saldo inicial que vale nela. `?todas=1` inclui as
+ * desativadas, só para quem gerencia o financeiro (tela de Ajustes).
+ */
+export const GET = async ({ request, url, locals }) => {
 	const banco = db();
 	const auth = await autenticarAtor(request, banco, locals?.actor);
 	if (!auth) {
@@ -28,13 +33,30 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Sem permissão para ver contas do caixa.' }, { status: 403 });
 	}
 
+	const todas =
+		url.searchParams.get('todas') === '1' &&
+		(can(actor, 'finance.approve') || can(actor, 'settings.manage'));
+
 	const contas = await banco
 		.select()
 		.from(financeAccount)
-		.where(and(eq(financeAccount.teamId, actor.teamId), eq(financeAccount.active, true)))
+		.where(
+			todas
+				? eq(financeAccount.teamId, actor.teamId)
+				: and(eq(financeAccount.teamId, actor.teamId), eq(financeAccount.active, true))
+		)
 		.orderBy(asc(financeAccount.name));
+	const saldosIniciais = await saldosIniciaisVigentes(banco, actor.teamId);
 
-	return json({ contas });
+	return json({
+		contas: contas.map((k) => ({
+			id: k.id,
+			name: k.name,
+			kind: k.kind,
+			active: k.active,
+			saldoInicial: saldosIniciais.get(k.id) ?? null
+		}))
+	});
 };
 
 export const POST = async ({ request, locals }) => {

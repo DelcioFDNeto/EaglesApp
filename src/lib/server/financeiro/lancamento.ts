@@ -162,6 +162,11 @@ export function descricaoAutomatica(a: {
 /** Relógio de celular um pouco adiantado não é "no futuro". */
 const FOLGA_FUTURO_MS = 60_000;
 
+/** Nenhum lançamento é no futuro: o saldo é o de hoje. */
+export function ehNoFuturo(data: Date, agora = new Date()): boolean {
+	return data.getTime() > agora.getTime() + FOLGA_FUTURO_MS;
+}
+
 function falha(status: 400 | 403 | 404 | 409, erro: string): ResultadoLancamento {
 	return { ok: false, status, erro };
 }
@@ -174,9 +179,7 @@ export async function registrarLancamento(
 	const dados = { ...entrada };
 	const agora = new Date();
 	const ocorreuEm = dados.occurredAt ? new Date(dados.occurredAt) : agora;
-	if (ocorreuEm.getTime() > agora.getTime() + FOLGA_FUTURO_MS) {
-		return falha(400, 'A data não pode ser no futuro.');
-	}
+	if (ehNoFuturo(ocorreuEm, agora)) return falha(400, 'A data não pode ser no futuro.');
 
 	const aprovacaoLigada = await flagAtiva(banco, actor.teamId, 'aprovacao_despesas');
 
