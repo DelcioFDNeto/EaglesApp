@@ -10,7 +10,7 @@
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import { buscarBlobUrl } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
-	import { agruparPorDia, type ItemLista } from './agrupar';
+	import { agruparPorDia, detalhesDaLinha, metaEntreContas, type ItemLista } from './agrupar';
 	import { estornar } from './cliente';
 	import { formatarCentavos } from '$shared/financeiro/dinheiro';
 	import type { LinhaMovimentacao } from '$shared/financeiro/tipos';
@@ -33,19 +33,6 @@
 
 	function valorComSinal(m: LinhaMovimentacao): string {
 		return `${m.kind === 'entrada' ? '+' : '−'} ${formatarCentavos(m.amountCents)}`;
-	}
-
-	function detalhes(m: LinhaMovimentacao): string {
-		const partes = [m.accountName ?? 'Sem conta'];
-		if (m.contributorName)
-			partes.push(`${m.kind === 'entrada' ? 'de' : 'para'} ${m.contributorName}`);
-		if (m.eventTitle && !ocultarEvento) partes.push(m.eventTitle);
-		if (m.groupName) partes.push(m.groupName);
-		// A descrição automática ("Vendas: Bazar") só repete a categoria e o evento.
-		const automatica = m.eventTitle ? `${m.categoryName}: ${m.eventTitle}` : null;
-		if (m.description && m.description !== m.categoryName && m.description !== automatica)
-			partes.push(m.description);
-		return partes.join(' · ');
 	}
 
 	function podeEstornarLinhas(movs: readonly LinhaMovimentacao[]): boolean {
@@ -126,10 +113,7 @@
 							<span class="titulo">{item.de} → {item.para}</span>
 							<strong class="valor tabular">{formatarCentavos(item.amountCents)}</strong>
 						</div>
-						<p class="meta">
-							Entre contas{#if item.movs[0].description}
-								· {item.movs[0].description}{/if}
-						</p>
+						<p class="meta">{metaEntreContas(item.movs)}</p>
 						{#if estorno || item.movs.some((m) => m.jaEstornada)}
 							<div class="selos">
 								{#if estorno}<BadgeStatus texto="Estorno" tom="aviso" tamanho="compacto" />{/if}
@@ -155,7 +139,7 @@
 								{valorComSinal(m)}
 							</strong>
 						</div>
-						<p class="meta">{detalhes(m)}</p>
+						<p class="meta">{detalhesDaLinha(m, ocultarEvento)}</p>
 						{#if m.reversesTransactionId || m.jaEstornada || m.status !== 'confirmada'}
 							<div class="selos">
 								{#if m.reversesTransactionId}

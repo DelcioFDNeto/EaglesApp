@@ -115,7 +115,7 @@
 							detalhe={painel.saldo.contas
 								.map((c) => `${c.nome} ${formatarCentavos(c.saldoCents)}`)
 								.join(' · ')}
-							tom={painel.saldo.totalCents < 0 ? 'negativo' : 'marca'}
+							tom={painel.saldo.totalCents < 0 ? 'negativo' : 'padrao'}
 							destaque
 							class="cartao-saldo"
 						/>
@@ -139,7 +139,7 @@
 							rotulo={ev.titulo}
 							valor={formatarCentavos(ev.resultadoCents)}
 							detalhe={`Entrou ${formatarCentavos(ev.entradasCents)} · saiu ${formatarCentavos(ev.saidasCents)}`}
-							tom={ev.resultadoCents < 0 ? 'negativo' : 'sucesso'}
+							tom={ev.resultadoCents < 0 ? 'negativo' : 'padrao'}
 							href={`/financeiro/eventos/${ev.eventoId}`}
 						/>
 					{/if}
@@ -239,6 +239,11 @@
 
 	.grade-painel :global(.cartao-saldo .valor) {
 		font-size: var(--texto-3xl, 2rem);
+	}
+
+	/* Os valores do detalhe (por conta, entrou e saiu) também são números. */
+	.grade-painel :global(.card-kpi .detalhe) {
+		font-variant-numeric: tabular-nums;
 	}
 
 	@media (min-width: 960px) {

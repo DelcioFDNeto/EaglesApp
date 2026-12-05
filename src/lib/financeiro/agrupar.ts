@@ -65,3 +65,40 @@ export function agruparPorDia(movs: readonly LinhaMovimentacao[]): DiaDaLista[] 
 		.sort(([a], [b]) => b.localeCompare(a))
 		.map(([dia, linhas]) => ({ dia, rotulo: rotular(dia), itens: linhas.map((l) => l.item) }));
 }
+
+// ---- O que a linha mostra abaixo do título ---------------------------------------
+
+/** Os textos que o servidor escreve sozinho e que só repetiriam o título da linha. */
+const AUTOMATICA_SALDO_INICIAL = /^Saldo inicial: /;
+const AUTOMATICA_ENTRE_CONTAS = /^Entre contas: .+ → .+$/;
+
+function descricaoDizAlgo(m: LinhaMovimentacao): boolean {
+	if (!m.description || m.description === m.categoryName) return false;
+	if (m.systemKind === 'saldo_inicial' && AUTOMATICA_SALDO_INICIAL.test(m.description))
+		return false;
+	// "Vendas: Bazar" só repete a categoria e o evento.
+	if (m.eventTitle && m.description === `${m.categoryName}: ${m.eventTitle}`) return false;
+	return true;
+}
+
+/**
+ * `Conta · de Marina · Bazar · PG Centro · <descrição>`: a conta, a pessoa, o evento (a
+ * tela do evento esconde o nome dele), o subgrupo e a descrição, quando diz algo novo.
+ */
+export function detalhesDaLinha(m: LinhaMovimentacao, ocultarEvento = false): string {
+	const partes = [m.accountName ?? 'Sem conta'];
+	if (m.contributorName)
+		partes.push(`${m.kind === 'entrada' ? 'de' : 'para'} ${m.contributorName}`);
+	if (m.eventTitle && !ocultarEvento) partes.push(m.eventTitle);
+	if (m.groupName) partes.push(m.groupName);
+	if (descricaoDizAlgo(m)) partes.push(m.description);
+	return partes.join(' · ');
+}
+
+/** `Entre contas`, ou `Entre contas · <descrição>` quando a descrição diz algo novo. */
+export function metaEntreContas(movs: readonly LinhaMovimentacao[]): string {
+	const descricao = movs[0]?.description ?? '';
+	return descricao && !AUTOMATICA_ENTRE_CONTAS.test(descricao)
+		? `Entre contas · ${descricao}`
+		: 'Entre contas';
+}

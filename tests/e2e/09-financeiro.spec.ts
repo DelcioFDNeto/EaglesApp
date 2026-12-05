@@ -128,7 +128,16 @@ test.describe('E2E 09 — Financeiro com painel', () => {
 		await entrarComo(page, 'ana@eagles.local');
 		await page.goto('/financeiro', { waitUntil: 'networkidle' });
 		await expect(page.getByRole('heading', { level: 1, name: 'Financeiro' })).toBeVisible();
-		await expect(page.locator('.card-kpi', { hasText: 'Saldo' })).toContainText('Espécie');
+		const saldo = page.locator('.card-kpi', { hasText: 'Saldo' });
+		await expect(saldo).toContainText('Espécie');
+		// Saldo positivo na cor do texto, como o "Resultado" das outras telas: vermelho é
+		// só para o negativo.
+		await expect(saldo.locator('.valor')).not.toContainText('-');
+		const corDoTexto = await page
+			.getByRole('link', { name: /Lançamentos de/ })
+			.locator('.valor')
+			.evaluate((el) => getComputedStyle(el).color);
+		await expect(saldo.locator('.valor')).toHaveCSS('color', corDoTexto);
 		await expect(page.getByRole('link', { name: 'Ajustes' })).toBeVisible();
 		await page.getByRole('link', { name: /Lançamentos de/ }).click();
 		await expect(page).toHaveURL(/\/financeiro\/lancamentos/);
@@ -151,9 +160,9 @@ test.describe('E2E 09 — Financeiro com painel', () => {
 		await folha.getByLabel('Valor').fill('80,00');
 		await folha.getByRole('button', { name: 'Salvar', exact: true }).click();
 		await page.goto('/financeiro/lancamentos', { waitUntil: 'networkidle' });
-		await expect(
-			page.locator('.item-lancamento', { hasText: 'Espécie → Conta' }).first()
-		).toContainText('R$ 80,00');
+		const linha = page.locator('.item-lancamento', { hasText: 'Espécie → Conta' }).first();
+		await expect(linha).toContainText('R$ 80,00');
+		await expect(linha.locator('.meta')).toHaveText('Entre contas');
 		erros.verificar();
 	});
 
