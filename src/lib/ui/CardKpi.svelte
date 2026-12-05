@@ -65,7 +65,8 @@
 		padding: var(--esp-3) var(--esp-4);
 		background: var(--cor-superficie);
 		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio);
+		border-radius: var(--raio-lg);
+		box-shadow: var(--realce-cartao);
 		color: var(--cor-texto);
 		text-decoration: none;
 		transition:
@@ -78,7 +79,7 @@
 	.card-kpi.destaque {
 		background: var(--cor-superficie-elevada);
 		border-color: var(--cor-linha-forte);
-		box-shadow: var(--sombra-1);
+		box-shadow: var(--realce-cartao), var(--sombra-1);
 	}
 
 	.card-kpi.clicavel {
@@ -93,7 +94,7 @@
 		.card-kpi.clicavel:hover {
 			border-color: var(--cor-linha-forte);
 			background: var(--cor-superficie-elevada);
-			box-shadow: var(--sombra-1);
+			box-shadow: var(--realce-cartao), var(--sombra-1);
 		}
 	}
 

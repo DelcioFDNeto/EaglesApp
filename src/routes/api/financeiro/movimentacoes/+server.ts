@@ -1,41 +1,28 @@
 import { json } from '@sveltejs/kit';
-import { and, desc, eq, gte, inArray, lte, or } from 'drizzle-orm';
-import { z } from 'zod';
+import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { db } from '$server/db';
 import {
-	auditLog,
-	contributionRule,
 	event as eventTable,
 	financeAccount,
 	financeCategory,
 	financeTransaction,
 	group as groupTable,
-	groupMember,
-	person as personTable,
-	personRole as personRoleTable,
-	role as roleTable
+	person as personTable
 } from '$server/db/schema';
-import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
-import { can, groupsWhere } from '$server/policy/policy';
-import { calcularResumoFinanceiro, formatarCentavos } from '$server/financeiro/calculos';
-import { notificarAprovadoresDespesa, notificarPessoa } from '$server/notificacoes/motor';
+import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
+import { can } from '$server/policy/policy';
+import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
 import { naoEhMaster } from '$server/lideranca/regras';
-import { lerConfigAprovacao, planoDeEtapas } from '$server/financeiro/aprovacao';
+import { lancamentoSchema, registrarLancamento } from '$server/financeiro/lancamento';
+import {
+	condicaoDeEscopo,
+	escopoFinanceiro,
+	permissoesFinanceiro,
+	podeVerMovimentacao,
+	semAcessoAoFinanceiro
+} from '$server/financeiro/visibilidade';
 
-const RECEIPT_ARQUIVO_RE =
-	/^\/api\/arquivos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SOMENTE_DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function receiptUrlValida(valor: string): boolean {
-	if (valor === '') return true;
-	if (RECEIPT_ARQUIVO_RE.test(valor)) return true;
-	try {
-		const parsed = new URL(valor);
-		return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-	} catch {
-		return false;
-	}
-}
 
 function parseDataInicio(valor: string | null): Date | null {
 	if (!valor) return null;
@@ -51,35 +38,15 @@ function parseDataFim(valor: string | null): Date | null {
 	return Number.isNaN(ts) ? null : new Date(ts);
 }
 
-const criarMovimentacaoSchema = z.object({
-	kind: z.enum(['entrada', 'saida']),
-	categoryId: z.string().uuid(),
-	accountId: z.string().uuid().optional().nullable(),
-	amountCents: z.number().int().positive('O valor deve ser maior que zero.'),
-	occurredAt: z.string().datetime().optional(),
-	paymentMethod: z.enum(['pix', 'especie', 'cartao', 'transferencia', 'outro']).default('pix'),
-	description: z.string().trim().min(1).max(400),
-	personId: z.string().uuid().optional().nullable(),
-	eventId: z.string().uuid().optional().nullable(),
-	groupId: z.string().uuid().optional().nullable(),
-	receiptUrl: z
-		.string()
-		.trim()
-		.max(2048)
-		.refine(receiptUrlValida, {
-			message: 'Informe uma URL http(s) válida ou anexe um comprovante.'
-		})
-		.optional()
-		.nullable()
-});
-
 /**
  * Lista movimentações financeiras e calcula o painel Arrecadado → Despesas → Saldo (RF-08.4 / RF-08.5).
- * Aplica rigorosamente a visibilidade por nível (RN-24):
+ * Aplica rigorosamente a visibilidade por nível (RN-24), já na consulta (`visibilidade.ts`):
  *   - Líder (`finance.view_all`): tudo
  *   - Conselheiro (`finance.view_group`): grupos autorizados + próprias contribuições
  *   - Membro (`finance.view_own`): apenas próprias contribuições
  *   - Visitante: 403 (zero acesso financeiro)
+ *
+ * A lista traz até 200 linhas; o `resumo` soma tudo o que passa pelos filtros, no banco.
  */
 export const GET = async ({ request, url, locals }) => {
 	const banco = db();
@@ -89,22 +56,20 @@ export const GET = async ({ request, url, locals }) => {
 	}
 
 	const { actor } = auth;
-	const podeVerTudo = can(actor, 'finance.view_all');
-	const gruposVisiveis = groupsWhere(actor, 'finance.view_group');
-	const podeVerGrupoGlobal = can(actor, 'finance.view_group');
-	const podeVerProprio = can(actor, 'finance.view_own', { personId: actor.personId });
-
-	if (!podeVerTudo && !podeVerGrupoGlobal && gruposVisiveis.length === 0 && !podeVerProprio) {
+	const escopo = escopoFinanceiro(actor);
+	if (semAcessoAoFinanceiro(escopo)) {
 		return json({ erro: 'Sem permissão para acessar dados financeiros.' }, { status: 403 });
 	}
 
-	const escopoVisibilidade = podeVerTudo
+	const escopoVisibilidade = can(actor, 'finance.view_all')
 		? 'all'
-		: podeVerGrupoGlobal || gruposVisiveis.length > 0
+		: escopo.veTudo || escopo.grupos.length > 0
 			? 'group'
 			: 'own';
 
+	const condEscopo = condicaoDeEscopo(escopo, actor.personId);
 	const filtros = [eq(financeTransaction.teamId, actor.teamId)];
+	if (condEscopo) filtros.push(condEscopo);
 
 	const dataDe = parseDataInicio(url.searchParams.get('de'));
 	const dataAte = parseDataFim(url.searchParams.get('ate'));
@@ -159,7 +124,10 @@ export const GET = async ({ request, url, locals }) => {
 			eventTitle: eventTable.title,
 			groupId: financeTransaction.groupId,
 			groupName: groupTable.name,
-			createdAt: financeTransaction.createdAt
+			createdAt: financeTransaction.createdAt,
+			systemKind: financeCategory.systemKind,
+			referenceMonth: financeTransaction.referenceMonth,
+			transferId: financeTransaction.transferId
 		})
 		.from(financeTransaction)
 		.innerJoin(financeCategory, eq(financeCategory.id, financeTransaction.categoryId))
@@ -171,21 +139,24 @@ export const GET = async ({ request, url, locals }) => {
 		.orderBy(desc(financeTransaction.occurredAt), desc(financeTransaction.createdAt))
 		.limit(200);
 
-	// Filtra pelo escopo RN-24
-	const visiveis = linhas.filter((m) => {
-		if (podeVerTudo || podeVerGrupoGlobal) return true;
-		if (gruposVisiveis.length > 0) {
-			return (
-				(m.groupId !== null && gruposVisiveis.includes(m.groupId)) || m.personId === actor.personId
-			);
-		}
-		// Apenas `finance.view_own`
-		return m.personId === actor.personId;
-	});
+	// O escopo já veio na consulta; a mesma regra outra vez, de guarda.
+	const visiveis = linhas.filter((m) => podeVerMovimentacao(escopo, m, actor.personId));
 
-	const estornadasSet = new Set(
-		visiveis.map((m) => m.reversesTransactionId).filter((id): id is string => Boolean(id))
-	);
+	// O estorno pode ser de outro mês, fora dos filtros: pergunta ao banco.
+	const idsVisiveis = visiveis.map((m) => m.id);
+	const estornadasSet = new Set<string>();
+	if (idsVisiveis.length > 0) {
+		const estornos = await banco
+			.select({ original: financeTransaction.reversesTransactionId })
+			.from(financeTransaction)
+			.where(
+				and(
+					eq(financeTransaction.teamId, actor.teamId),
+					inArray(financeTransaction.reversesTransactionId, idsVisiveis)
+				)
+			);
+		for (const e of estornos) if (e.original) estornadasSet.add(e.original);
+	}
 
 	// Carrega nomes dos contribuintes quando houver
 	const contribIds = [
@@ -205,17 +176,7 @@ export const GET = async ({ request, url, locals }) => {
 		eq(financeTransaction.teamId, actor.teamId),
 		naoEhMaster(personTable.id)
 	];
-	if (!podeVerTudo && !podeVerGrupoGlobal) {
-		if (gruposVisiveis.length > 0) {
-			const condEscopo = or(
-				inArray(financeTransaction.groupId, gruposVisiveis),
-				eq(financeTransaction.personId, actor.personId)
-			);
-			if (condEscopo) filtrosResponsaveis.push(condEscopo);
-		} else {
-			filtrosResponsaveis.push(eq(financeTransaction.personId, actor.personId));
-		}
-	}
+	if (condEscopo) filtrosResponsaveis.push(condEscopo);
 
 	const responsaveisBrutos = await banco
 		.selectDistinct({
@@ -228,29 +189,24 @@ export const GET = async ({ request, url, locals }) => {
 
 	const responsaveis = responsaveisBrutos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
-	const resumo = calcularResumoFinanceiro(visiveis);
-	const aprovacaoDespesasAtiva = await flagAtiva(banco, actor.teamId, 'aprovacao_despesas');
+	// Totais sobre tudo o que passa pelos filtros, não só sobre a página (spec, seção 8).
+	const paraSomar = await banco
+		.select({
+			kind: financeTransaction.kind,
+			amountCents: financeTransaction.amountCents,
+			status: financeTransaction.status,
+			reversesTransactionId: financeTransaction.reversesTransactionId,
+			systemKind: financeCategory.systemKind
+		})
+		.from(financeTransaction)
+		.innerJoin(financeCategory, eq(financeCategory.id, financeTransaction.categoryId))
+		.where(and(...filtros));
+	const resumo = calcularResumoFinanceiro(paraSomar);
+	const permissoes = await permissoesFinanceiro(banco, actor);
 
 	return json({
 		escopoVisibilidade,
-		permissoesFinanceiro: {
-			podeLancar: can(actor, 'finance.create') || groupsWhere(actor, 'finance.create').length > 0,
-			podeAprovar: can(actor, 'finance.approve'),
-			podeEstornar: can(actor, 'finance.reverse'),
-			podeGerenciarCategorias: can(actor, 'finance.approve') || can(actor, 'settings.manage'),
-			aprovacaoDespesasAtiva,
-			// Onda 4: pedir reembolso (membro), revisar (conselheiro) e configurar etapas.
-			podePedir:
-				aprovacaoDespesasAtiva &&
-				!(can(actor, 'finance.create') || groupsWhere(actor, 'finance.create').length > 0) &&
-				can(actor, 'finance.request', { personId: actor.personId }),
-			podeRevisar:
-				can(actor, 'finance.review') ||
-				groupsWhere(actor, 'finance.review').length > 0 ||
-				can(actor, 'finance.approve') ||
-				groupsWhere(actor, 'finance.approve').length > 0,
-			podeConfigurarAprovacao: can(actor, 'settings.manage')
-		},
+		permissoesFinanceiro: permissoes,
 		resumo,
 		responsaveis,
 		movimentacoes: visiveis.map((m) => ({
@@ -262,7 +218,8 @@ export const GET = async ({ request, url, locals }) => {
 };
 
 /**
- * Lança uma movimentação financeira (RN-20, RN-22, RN-23, RN-25, RN-28).
+ * Lança no livro-caixa (RN-20, RN-22, RN-23, RN-25, RN-28). As regras moram em
+ * `financeiro/lancamento.ts`; aqui só a entrada e a saída HTTP.
  */
 export const POST = async ({ request, locals }) => {
 	const banco = db();
@@ -271,8 +228,6 @@ export const POST = async ({ request, locals }) => {
 		return json({ erro: 'Não autenticado' }, { status: 401 });
 	}
 
-	const { actor } = auth;
-
 	let corpo: unknown;
 	try {
 		corpo = await request.json();
@@ -280,7 +235,7 @@ export const POST = async ({ request, locals }) => {
 		return json({ erro: 'Corpo da requisição inválido.' }, { status: 400 });
 	}
 
-	const resultado = criarMovimentacaoSchema.safeParse(corpo);
+	const resultado = lancamentoSchema.safeParse(corpo);
 	if (!resultado.success) {
 		return json(
 			{ erro: 'Dados inválidos.', detalhes: resultado.error.flatten().fieldErrors },
@@ -288,233 +243,16 @@ export const POST = async ({ request, locals }) => {
 		);
 	}
 
-	const dados = resultado.data;
-	const aprovacaoLigada = await flagAtiva(banco, actor.teamId, 'aprovacao_despesas');
-
-	// Onda 4: quem não lança (membro) pode PEDIR uma despesa/reembolso, que
-	// entra pendente na fila de aprovação. Só com o fluxo de aprovação ligado,
-	// só saída, no próprio nome e no próprio subgrupo (ou sem subgrupo).
-	const pedido =
-		!can(actor, 'finance.create', { groupId: dados.groupId ?? null }) &&
-		can(actor, 'finance.request', { personId: actor.personId });
-
-	if (pedido) {
-		if (!aprovacaoLigada) {
-			return json(
-				{ erro: 'Pedidos de reembolso dependem do fluxo de aprovação de despesas ligado.' },
-				{ status: 409 }
-			);
-		}
-		if (dados.kind !== 'saida') {
-			return json({ erro: 'Só despesas podem ser pedidas para aprovação.' }, { status: 400 });
-		}
-		if (dados.personId && dados.personId !== actor.personId) {
-			return json({ erro: 'O pedido é sempre em seu nome.' }, { status: 403 });
-		}
-		if (dados.groupId) {
-			const [meu] = await banco
-				.select({ id: groupMember.id })
-				.from(groupMember)
-				.where(
-					and(eq(groupMember.personId, actor.personId), eq(groupMember.groupId, dados.groupId))
-				)
-				.limit(1);
-			if (!meu) return json({ erro: 'Peça só para o seu subgrupo.' }, { status: 403 });
-		}
-		dados.personId = actor.personId;
-		dados.accountId = null;
-	} else if (!can(actor, 'finance.create', { groupId: dados.groupId ?? null })) {
-		return json(
-			{ erro: 'Você não tem permissão para lançar movimentações neste escopo.' },
-			{ status: 403 }
-		);
-	}
-
-	const [categoria] = await banco
-		.select()
-		.from(financeCategory)
-		.where(
-			and(
-				eq(financeCategory.id, dados.categoryId),
-				eq(financeCategory.teamId, actor.teamId),
-				eq(financeCategory.active, true)
-			)
-		)
-		.limit(1);
-
-	if (!categoria) {
-		return json({ erro: 'Categoria financeira não encontrada.' }, { status: 404 });
-	}
-
-	if (categoria.kind !== dados.kind) {
-		return json(
-			{ erro: `A categoria "${categoria.name}" é de ${categoria.kind}, não de ${dados.kind}.` },
-			{ status: 400 }
-		);
-	}
-
-	if (dados.groupId) {
-		const [g] = await banco
-			.select({ id: groupTable.id })
-			.from(groupTable)
-			.where(and(eq(groupTable.id, dados.groupId), eq(groupTable.teamId, actor.teamId)))
-			.limit(1);
-		if (!g) return json({ erro: 'Grupo não encontrado.' }, { status: 404 });
-	}
-
-	if (dados.eventId) {
-		const [e] = await banco
-			.select({ id: eventTable.id })
-			.from(eventTable)
-			.where(and(eq(eventTable.id, dados.eventId), eq(eventTable.teamId, actor.teamId)))
-			.limit(1);
-		if (!e) return json({ erro: 'Evento não encontrado.' }, { status: 404 });
-	}
-
-	if (dados.personId) {
-		const [p] = await banco
-			.select({ id: personTable.id })
-			.from(personTable)
-			.where(and(eq(personTable.id, dados.personId), eq(personTable.teamId, actor.teamId)))
-			.limit(1);
-		if (!p) return json({ erro: 'Pessoa não encontrada.' }, { status: 404 });
-	}
-
-	// RN-22: valida valor mínimo de contribuição (doação nunca tem mínimo)
-	if (dados.kind === 'entrada' && !categoria.isDonation) {
-		const regras = await banco
-			.select()
-			.from(contributionRule)
-			.where(
-				and(
-					eq(contributionRule.teamId, actor.teamId),
-					eq(contributionRule.categoryId, categoria.id),
-					eq(contributionRule.active, true)
-				)
-			);
-
-		if (regras.length > 0) {
-			let papeisContribuinte = new Set<string>();
-			if (dados.personId) {
-				const papeis = await banco
-					.select({ key: roleTable.key })
-					.from(personRoleTable)
-					.innerJoin(roleTable, eq(roleTable.id, personRoleTable.roleId))
-					.where(eq(personRoleTable.personId, dados.personId));
-				papeisContribuinte = new Set(papeis.map((p) => p.key));
-			}
-
-			const regraAplicavel =
-				regras.find((r) => r.roleKey !== null && papeisContribuinte.has(r.roleKey)) ??
-				regras.find((r) => r.roleKey === null);
-
-			if (regraAplicavel && dados.amountCents < regraAplicavel.minAmountCents) {
-				return json(
-					{
-						erro: `O valor mínimo para "${categoria.name}" é ${formatarCentavos(regraAplicavel.minAmountCents)}.`
-					},
-					{ status: 400 }
-				);
-			}
-		}
-	}
-
-	// RN-23 & RN-29: aprovação de despesas nasce desligada. Ligada, a despesa
-	// recebe o plano de etapas (Onda 4), congelado no lançamento.
-	const plano =
-		dados.kind === 'saida' && aprovacaoLigada
-			? planoDeEtapas(
-					await lerConfigAprovacao(banco, actor.teamId),
-					dados.amountCents,
-					{
-						revisa: !pedido && can(actor, 'finance.review', { groupId: dados.groupId ?? null }),
-						aprova: !pedido && can(actor, 'finance.approve', { groupId: dados.groupId ?? null })
-					},
-					pedido
-				)
-			: [];
-	const precisaAprovacao = plano.length > 0;
-
-	const statusInicial = precisaAprovacao ? 'pendente_aprovacao' : 'confirmada';
-
-	const [criada] = await banco
-		.insert(financeTransaction)
-		.values({
-			teamId: actor.teamId,
-			accountId: dados.accountId ?? null,
-			categoryId: dados.categoryId,
-			kind: dados.kind,
-			amountCents: dados.amountCents,
-			occurredAt: dados.occurredAt ? new Date(dados.occurredAt) : new Date(),
-			paymentMethod: dados.paymentMethod,
-			description: dados.description,
-			responsiblePersonId: actor.personId,
-			personId: dados.personId ?? null,
-			eventId: dados.eventId ?? null,
-			groupId: dados.groupId ?? null,
-			receiptUrl: dados.receiptUrl ? dados.receiptUrl : null,
-			status: statusInicial,
-			approvalLevels: precisaAprovacao ? plano : null
-		})
-		.returning();
-
-	if (!criada) {
-		return json({ erro: 'Não foi possível registrar a movimentação.' }, { status: 500 });
-	}
-
-	await banco.insert(auditLog).values({
-		teamId: actor.teamId,
-		actorPersonId: actor.personId,
-		action: 'finance.transaction_created',
-		entity: 'finance_transaction',
-		entityId: criada.id,
-		after: {
-			kind: criada.kind,
-			amountCents: criada.amountCents,
-			status: criada.status,
-			categoryId: criada.categoryId,
-			groupId: criada.groupId,
-			eventId: criada.eventId,
-			...(precisaAprovacao && { etapas: plano, pedido })
-		}
-	});
-
-	if (criada.personId && criada.status === 'confirmada' && criada.kind === 'entrada') {
-		try {
-			await notificarPessoa(banco, {
-				teamId: actor.teamId,
-				personId: criada.personId,
-				kind: 'financeiro',
-				title: 'Contribuição registrada',
-				body: `${categoria.name}: ${formatarCentavos(criada.amountCents)} (${criada.description}).`,
-				href: '/financeiro',
-				dedupeKey: `financeiro:mov:${criada.id}`
-			});
-		} catch {
-			// Melhor esforço: nunca desfaz o lançamento financeiro.
-		}
-	} else if (criada.status === 'pendente_aprovacao' && plano.length > 0) {
-		await notificarAprovadoresDespesa(banco, {
-			teamId: actor.teamId,
-			transactionId: criada.id,
-			descricao: criada.description,
-			valorFormatado: formatarCentavos(criada.amountCents),
-			groupId: criada.groupId,
-			solicitantePersonId: actor.personId,
-			primeiraEtapa: plano[0]!
-		});
-	}
+	const r = await registrarLancamento(banco, auth.actor, resultado.data);
+	if (!r.ok) return json({ erro: r.erro }, { status: r.status });
 
 	return json(
 		{
 			ok: true,
-			movimentacao: criada,
-			mensagem:
-				statusInicial === 'pendente_aprovacao'
-					? pedido
-						? 'Pedido enviado para aprovação. Você será avisado da decisão.'
-						: 'Despesa registrada e enviada para aprovação.'
-					: 'Movimentação registrada no livro-caixa.'
+			// `movimentacao` continua para quem já lia o lançamento único.
+			movimentacao: r.movimentacoes[0],
+			movimentacoes: r.movimentacoes,
+			mensagem: r.mensagem
 		},
 		{ status: 201 }
 	);

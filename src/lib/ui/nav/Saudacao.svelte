@@ -8,13 +8,17 @@
 	 * dados vêm da sessão, que já veio do /api/inicio.
 	 *
 	 * Parado de propósito: é visto toda vez que o menu aparece.
+	 *
+	 * `comoTitulo`: no Início o cumprimento é o título da tela (`h1`).
 	 */
 	let {
 		nome,
-		proximoEvento = null
+		proximoEvento = null,
+		comoTitulo = false
 	}: {
 		nome: string;
 		proximoEvento?: { id: string; titulo: string; inicio: string } | null;
+		comoTitulo?: boolean;
 	} = $props();
 
 	const agora = new Date();
@@ -49,14 +53,19 @@
 	}
 </script>
 
-<section class="saudacao" aria-label="Saudação">
-	<svg class="asa" viewBox="0 0 120 80" aria-hidden="true" focusable="false">
-		<path d="M120 8C86 10 58 28 44 80" />
-		<path d="M120 26C94 28 74 44 64 80" />
-		<path d="M120 44c-18 2-32 14-38 36" />
-	</svg>
+<section class="saudacao" class:titulo={comoTitulo} aria-label="Saudação">
+	<img
+		class="marca"
+		src="/arte/aguia-marca-dagua.svg"
+		alt=""
+		width="742"
+		height="779"
+		decoding="async"
+	/>
 	<p class="dia">{hoje}</p>
-	<p class="ola">{cumprimento}{primeiroNome ? `, ${primeiroNome}` : ''}</p>
+	<svelte:element this={comoTitulo ? 'h1' : 'p'} class="ola">
+		{cumprimento}{primeiroNome ? `, ${primeiroNome}` : ''}
+	</svelte:element>
 	{#if proximoEvento}
 		<a href="/eventos/{proximoEvento.id}" class="proximo">
 			<Icone nome="calendario" tamanho={14} />
@@ -82,19 +91,20 @@
 		color: var(--cor-sobre-destaque);
 	}
 
-	/* Três penas em traço fino, no canto: o desenho da asa, não um enfeite genérico. */
-	.asa {
+	/* A cabeça da águia em marca-d'água, cortada pela borda, atrás do texto. */
+	.marca {
 		position: absolute;
-		right: 0;
-		bottom: 0;
-		width: 120px;
-		height: 80px;
+		right: -16px;
+		bottom: -28px;
 		z-index: -1;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.2;
-		stroke-linecap: round;
-		opacity: 0.16;
+		width: 128px;
+		height: auto;
+		opacity: 0.18;
+		pointer-events: none;
+	}
+
+	.saudacao.titulo {
+		padding: var(--esp-4);
 	}
 
 	.dia {
@@ -115,6 +125,11 @@
 		line-height: 1.25;
 		letter-spacing: -0.015em;
 		overflow-wrap: anywhere;
+	}
+
+	.titulo .ola {
+		font-size: var(--texto-2xl);
+		letter-spacing: -0.025em;
 	}
 
 	.proximo {

@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
 import { auditLog, financeCategory } from '$server/db/schema';
@@ -44,7 +44,14 @@ export const GET = async ({ request, locals }) => {
 	const categorias = await banco
 		.select()
 		.from(financeCategory)
-		.where(and(eq(financeCategory.teamId, actor.teamId), eq(financeCategory.active, true)))
+		.where(
+			and(
+				eq(financeCategory.teamId, actor.teamId),
+				eq(financeCategory.active, true),
+				// As de sistema (saldo inicial, "entre contas") têm telas próprias.
+				isNull(financeCategory.systemKind)
+			)
+		)
 		.orderBy(asc(financeCategory.kind), asc(financeCategory.name));
 
 	return json({

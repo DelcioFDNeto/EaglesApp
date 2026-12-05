@@ -2,12 +2,13 @@ import { json } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
-import { financeApproval, financeTransaction } from '$server/db/schema';
+import { financeAccount, financeApproval, financeTransaction } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { formatarCentavos } from '$server/financeiro/calculos';
 import { notificarPessoa } from '$server/notificacoes/motor';
+import { contaPorMetodo, contasDoMetodo } from '$shared/financeiro/contas';
 import {
 	ROTULO_NIVEL,
 	ehParteDaDespesa,
@@ -19,7 +20,9 @@ import {
 
 const aprovarSchema = z.object({
 	decisao: z.enum(['aprovar', 'rejeitar']),
-	motivo: z.string().trim().max(300).optional()
+	motivo: z.string().trim().max(300).optional(),
+	/** A conta que paga, quando o pedido chegou sem conta e mais de uma serve. */
+	contaId: z.string().uuid().optional()
 });
 
 /**
@@ -94,7 +97,7 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 		);
 	}
 
-	const { decisao, motivo } = resultado.data;
+	const { decisao, motivo, contaId } = resultado.data;
 	if (decisao === 'rejeitar' && (!motivo || motivo.length < 3)) {
 		return json({ erro: 'Informe o motivo da rejeição.' }, { status: 400 });
 	}
@@ -104,6 +107,30 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 	const finaliza = decisao === 'rejeitar' || cobertas.at(-1) === plano.at(-1);
 	const novoStatus = decisao === 'rejeitar' ? 'rejeitada' : finaliza ? 'confirmada' : atual.status;
 	const agora = new Date();
+
+	// O pedido de membro chega sem conta. Confirmado, ele sai da conta da forma de
+	// pagamento (spec do painel, seção 4), como um lançamento: uma conta serve, vai
+	// nela; mais de uma, quem aprova escolhe; nenhuma, fica sem conta.
+	let contaFinal = atual.accountId;
+	if (novoStatus === 'confirmada' && atual.accountId === null) {
+		const contas = await banco
+			.select({ id: financeAccount.id, kind: financeAccount.kind, active: financeAccount.active })
+			.from(financeAccount)
+			.where(eq(financeAccount.teamId, actor.teamId));
+		if (contaId) {
+			if (!contasDoMetodo(contas, atual.paymentMethod).some((c) => c.id === contaId)) {
+				return json(
+					{ erro: 'Escolha uma conta que receba essa forma de pagamento.' },
+					{ status: 400 }
+				);
+			}
+			contaFinal = contaId;
+		} else {
+			const achada = contaPorMetodo(contas, atual.paymentMethod);
+			if ('erro' in achada) return json({ erro: 'Escolha a conta.' }, { status: 400 });
+			contaFinal = achada.contaId;
+		}
+	}
 
 	const atualizada = await banco.transaction(async (tx) => {
 		await tx.insert(financeApproval).values(
@@ -124,6 +151,7 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 				status: novoStatus,
 				approvedByPersonId: actor.personId,
 				approvedAt: agora,
+				accountId: contaFinal,
 				rejectionReason: decisao === 'rejeitar' ? (motivo ?? null) : null
 			})
 			.where(eq(financeTransaction.id, atual.id))

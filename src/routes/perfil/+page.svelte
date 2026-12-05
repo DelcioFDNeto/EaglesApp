@@ -9,6 +9,11 @@
 	import Marca from '$ui/Marca.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
+	import { conquista } from '$lib/conquistas/conquista.svelte';
+	import { fichaDraftCompleta } from '$lib/conquistas/regras';
+	import CartaoEagles from '$lib/cadastro/CartaoEagles.svelte';
+	import { ehMenor as fichaDeMenor } from '$lib/cadastro/estado';
+	import { fichaDoPerfil } from '$lib/cadastro/ficha-do-perfil';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
 	import EditorAtributos from '$lib/pessoas/EditorAtributos.svelte';
 	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
@@ -33,6 +38,8 @@
 
 	const ehMaster = $derived((sessao.dados?.papeis ?? []).includes('master'));
 	let perfil = $state<Perfil | null>(null);
+	// A carta de jogador do cadastro, no topo do perfil, só para ver.
+	const fichaCarta = $derived(perfil ? fichaDoPerfil(perfil) : null);
 	let carregando = $state(true);
 	let editando = $state(false);
 	let editandoAtributos = $state(false);
@@ -70,7 +77,8 @@
 	const nascimentoSalvo = $derived(perfil?.perfil?.dataNascimento);
 	const ehMenor = $derived(Boolean(nascimentoSalvo) && idadeEm(nascimentoSalvo!) < MAIORIDADE);
 
-	const fotoOrigem = $derived(editando ? formFotoUrl.trim() : (perfil?.perfil?.fotoUrl ?? ''));
+	// Fora da edição, quem mostra a foto é a carta (que já a baixa, com cache).
+	const fotoOrigem = $derived(editando ? formFotoUrl.trim() : '');
 	const temDadosPerfil = $derived(
 		Boolean(
 			perfil?.perfil?.telefone ||
@@ -252,6 +260,7 @@
 		}
 
 		salvando = true;
+		const fichaCompletaAntes = fichaDraftCompleta(perfil?.atributos);
 
 		const corpo: Record<string, unknown> = {
 			nome: formNome.trim() || undefined,
@@ -284,6 +293,9 @@
 				toasts.sucesso('Perfil atualizado.');
 				editando = false;
 				await carregarPerfil(true);
+				if (!fichaCompletaAntes && fichaDraftCompleta(perfil?.atributos)) {
+					conquista.celebrar('ficha-draft');
+				}
 			} else {
 				erro = dados.erro ?? 'Não foi possível atualizar o perfil.';
 			}
@@ -324,7 +336,7 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<header>
+		<header class="cabecalho-tela">
 			<h1>{editando ? 'Editar perfil' : 'Meu perfil'}</h1>
 			<p class="sub">Preencha apenas o que fizer sentido agora. Seu cadastro evolui aos poucos.</p>
 		</header>
@@ -514,88 +526,83 @@
 				</form>
 			{:else}
 				<section class="perfil-visual">
-					<div class="cabecalho-perfil">
-						{#if fotoExibida}
-							<img src={fotoExibida} alt={`Foto de ${perfil.nome}`} class="foto-perfil" />
-						{:else}
-							<div class="foto-perfil placeholder" aria-hidden="true">
-								<Marca tamanho={48} />
-							</div>
-						{/if}
-
-						<div class="identidade">
-							<h2>{perfil.nome}</h2>
-							{#if perfil.perfil?.apelido}
-								<p class="apelido-exibicao">{perfil.perfil.apelido}</p>
+					<div class="topo-perfil">
+						<div class="cabecalho-perfil">
+							{#if fichaCarta}
+								<CartaoEagles
+									ficha={fichaCarta}
+									contexto="perfil"
+									semDraft={fichaDeMenor(fichaCarta)}
+								/>
 							{/if}
 							<span class={`chip chip-${perfil.perfil?.status ?? 'visitante'}`}>
 								{rotuloStatus(perfil.perfil?.status)}
 							</span>
 						</div>
-					</div>
 
-					{#if temDadosPerfil}
-						<dl class="dados">
-							{#if perfil.perfil?.telefone}
-								<div>
-									<dt>Telefone</dt>
-									<dd>{perfil.perfil.telefone}</dd>
-								</div>
-							{/if}
-							{#if perfil.perfil?.whatsapp}
-								<div>
-									<dt>WhatsApp</dt>
-									<dd>{perfil.perfil.whatsapp}</dd>
-								</div>
-							{/if}
-							{#if perfil.perfil?.email}
-								<div>
-									<dt>E-mail</dt>
-									<dd>{perfil.perfil.email}</dd>
-								</div>
-							{/if}
-							{#if perfil.perfil?.dataNascimento}
-								<div>
-									<dt>Nascimento</dt>
-									<dd>
-										{new Date(`${perfil.perfil.dataNascimento}T12:00:00`).toLocaleDateString(
-											'pt-BR'
-										)}
-									</dd>
-								</div>
-							{/if}
-							{#if perfil.perfil?.apelido}
-								<div>
-									<dt>Como gosta de ser chamado</dt>
-									<dd>{perfil.perfil.apelido}</dd>
-								</div>
-							{/if}
-							{#if perfil.perfil?.relacionamento}
-								<div>
-									<dt>Relacionamento</dt>
-									<dd>{perfil.perfil.relacionamento}</dd>
-								</div>
-							{/if}
-							{#if perfil.perfil?.irmaos}
-								<div>
-									<dt>Irmãos na comunidade</dt>
-									<dd>{perfil.perfil.irmaos}</dd>
-								</div>
-							{/if}
-							{#if perfil.perfil?.vinculosFamiliares}
-								<div>
-									<dt>Vínculos familiares</dt>
-									<dd>{perfil.perfil.vinculosFamiliares}</dd>
-								</div>
-							{/if}
-							{#if perfil.perfil?.observacoes}
-								<div>
-									<dt>Observações</dt>
-									<dd>{perfil.perfil.observacoes}</dd>
-								</div>
-							{/if}
-						</dl>
-					{/if}
+						{#if temDadosPerfil}
+							<dl class="dados">
+								{#if perfil.perfil?.telefone}
+									<div>
+										<dt>Telefone</dt>
+										<dd>{perfil.perfil.telefone}</dd>
+									</div>
+								{/if}
+								{#if perfil.perfil?.whatsapp}
+									<div>
+										<dt>WhatsApp</dt>
+										<dd>{perfil.perfil.whatsapp}</dd>
+									</div>
+								{/if}
+								{#if perfil.perfil?.email}
+									<div>
+										<dt>E-mail</dt>
+										<dd>{perfil.perfil.email}</dd>
+									</div>
+								{/if}
+								{#if perfil.perfil?.dataNascimento}
+									<div>
+										<dt>Nascimento</dt>
+										<dd>
+											{new Date(`${perfil.perfil.dataNascimento}T12:00:00`).toLocaleDateString(
+												'pt-BR'
+											)}
+										</dd>
+									</div>
+								{/if}
+								{#if perfil.perfil?.apelido}
+									<div>
+										<dt>Como gosta de ser chamado</dt>
+										<dd>{perfil.perfil.apelido}</dd>
+									</div>
+								{/if}
+								{#if perfil.perfil?.relacionamento}
+									<div>
+										<dt>Relacionamento</dt>
+										<dd>{perfil.perfil.relacionamento}</dd>
+									</div>
+								{/if}
+								{#if perfil.perfil?.irmaos}
+									<div>
+										<dt>Irmãos na comunidade</dt>
+										<dd>{perfil.perfil.irmaos}</dd>
+									</div>
+								{/if}
+								{#if perfil.perfil?.vinculosFamiliares}
+									<div>
+										<dt>Vínculos familiares</dt>
+										<dd>{perfil.perfil.vinculosFamiliares}</dd>
+									</div>
+								{/if}
+								{#if perfil.perfil?.observacoes}
+									<div>
+										<dt>Observações</dt>
+										<dd>{perfil.perfil.observacoes}</dd>
+									</div>
+								{/if}
+							</dl>
+						{/if}
+					</div>
 
 					<div class="acoes">
 						<Botao onclick={() => (editando = true)} largura="cheia">Editar perfil</Botao>
@@ -722,12 +729,6 @@
 		}
 	}
 
-	header {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-1);
-	}
-
 	.sub {
 		color: var(--cor-texto-2);
 		font-size: var(--texto-sm);
@@ -765,14 +766,27 @@
 		gap: var(--esp-4);
 	}
 
+	/* A carta de jogador e os dados: empilhados no celular; lado a lado a partir de 720px. */
+	.topo-perfil {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-4);
+	}
+
 	.cabecalho-perfil {
 		display: flex;
+		flex-direction: column;
 		align-items: center;
-		gap: var(--esp-4);
-		padding: var(--esp-4);
-		background: var(--cor-superficie);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio-lg);
+		gap: var(--esp-2);
+	}
+
+	@media (min-width: 720px) {
+		.topo-perfil {
+			display: grid;
+			grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+			align-items: start;
+			gap: var(--esp-5);
+		}
 	}
 
 	.foto-perfil {
@@ -790,26 +804,6 @@
 
 	.foto-perfil.placeholder {
 		color: var(--cor-marca);
-	}
-
-	.identidade {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--esp-1);
-		min-width: 0;
-	}
-
-	.identidade h2 {
-		font-size: var(--texto-xl);
-		margin: 0;
-	}
-
-	.apelido-exibicao {
-		font-size: var(--texto-sm);
-		color: var(--cor-texto-2);
-		margin: var(--esp-1) 0 0;
-		font-style: italic;
 	}
 
 	.chip {

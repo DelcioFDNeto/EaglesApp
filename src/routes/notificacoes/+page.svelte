@@ -429,19 +429,19 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<header class="cabecalho">
-			<div>
-				<h1>Notificações</h1>
-				<p class="sub">
-					{#if naoLidas > 0}
-						Você tem {naoLidas}
-						{naoLidas === 1 ? 'notificação não lida' : 'notificações não lidas'}.
-					{:else}
-						Lembretes de encontros, presença, escalas e avisos da comunidade.
-					{/if}
-				</p>
+		<header class="cabecalho-tela">
+			<h1>Notificações</h1>
+			<p class="sub">
+				{#if naoLidas > 0}
+					Você tem {naoLidas}
+					{naoLidas === 1 ? 'notificação não lida' : 'notificações não lidas'}.
+				{:else}
+					Lembretes de encontros, presença, escalas e avisos da comunidade.
+				{/if}
+			</p>
+			<div class="acoes">
+				<a href="/comunicacao" class="link-preferencias"> Preferências e silêncio (22h–7h) </a>
 			</div>
-			<a href="/comunicacao" class="link-preferencias"> Preferências e silêncio (22h–7h) </a>
 		</header>
 
 		{#if !carregando && !notificacoesAtivasNoSistema}
@@ -531,6 +531,7 @@
 
 			{#if notificacoesVisiveis.length === 0}
 				<Vazio
+					aguia={!busca.trim() && filtroTipo === 'todos' ? 'asas' : undefined}
 					icone="sino"
 					titulo={filtro === 'nao_lidas'
 						? 'Nenhuma notificação pendente'
@@ -648,20 +649,6 @@
 </main>
 
 <style>
-	.cabecalho {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: var(--esp-3);
-	}
-
-	.cabecalho > div {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-1);
-	}
-
 	.sub {
 		color: var(--cor-texto-2);
 		font-size: var(--texto-sm);

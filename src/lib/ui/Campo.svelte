@@ -16,7 +16,7 @@
 	}: {
 		id: string;
 		rotulo: string;
-		tipo?: 'text' | 'email' | 'password' | 'tel' | 'date' | 'datetime-local' | 'search';
+		tipo?: 'text' | 'email' | 'password' | 'tel' | 'date' | 'datetime-local' | 'month' | 'search';
 		valor?: string;
 		erro?: string;
 		ajuda?: string;

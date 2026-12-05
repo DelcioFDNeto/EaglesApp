@@ -675,6 +675,7 @@
 				{/if}
 			{:else}
 				<Vazio
+					aguia="mergulho"
 					icone="pessoas"
 					titulo="Ninguém cadastrado ainda"
 					texto={podeCadastrar

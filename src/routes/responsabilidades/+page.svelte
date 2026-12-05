@@ -423,7 +423,7 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<header>
+		<header class="cabecalho-tela">
 			<h1>Responsabilidades</h1>
 			<p class="sub">
 				Acompanhe suas escalas, organize funções de cada encontro e revise sugestões antes de
@@ -446,6 +446,7 @@
 			<section class="painel" aria-label="Minhas responsabilidades">
 				{#if minhasEscalas.length === 0}
 					<Vazio
+						aguia="asas"
 						icone="escalas"
 						titulo="Nenhuma responsabilidade atribuída"
 						texto="Quando você for escalado para um encontro, suas funções aparecem aqui."
@@ -480,6 +481,7 @@
 			<section class="painel" aria-label="Escala por encontro">
 				{#if eventos.length === 0}
 					<Vazio
+						aguia="mergulho"
 						icone="eventos"
 						titulo="Nenhum encontro cadastrado"
 						texto="Crie um encontro primeiro para montar a escala de responsabilidades."
@@ -708,6 +710,7 @@
 			<section class="painel" aria-label="Tipos de responsabilidade">
 				{#if tipos.length === 0}
 					<Vazio
+						aguia="mergulho"
 						icone="escalas"
 						titulo="Nenhum tipo cadastrado"
 						texto="Cadastre funções como Mensagem, Música, Lanche, Organização ou Recepção."
@@ -769,12 +772,6 @@
 </main>
 
 <style>
-	header {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-1);
-	}
-
 	.sub {
 		color: var(--cor-texto-2);
 		font-size: var(--texto-sm);

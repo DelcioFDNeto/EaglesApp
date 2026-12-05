@@ -239,6 +239,7 @@
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando tarefas" />
 		{:else if tarefas.length === 0}
 			<Vazio
+				aguia={filtro === 'aberta' ? 'asas' : undefined}
 				icone="tarefas"
 				titulo={filtro === 'aberta' ? 'Nenhuma tarefa aberta' : 'Nenhuma tarefa aqui'}
 				texto={filtro === 'aberta'

@@ -48,13 +48,29 @@ test.describe('E2E 02 — Eventos recorrentes, chamada rápida, tarefas e aprova
 			await expect(page.getByText(tituloTarefa)).toBeVisible();
 		}
 
-		// 3. Financeiro com aprovação em etapas ligada
+		// 3. Financeiro com aprovação em etapas ligada: a fila fica em Aprovações e as
+		// etapas, em Ajustes.
 		await garantirFlagLigada(page, /Aprovação de despesas/i);
-		await page.goto('/financeiro', { waitUntil: 'networkidle' });
+		await page.goto('/financeiro/aprovacoes', { waitUntil: 'networkidle' });
 		await expect(page.getByText(/Aguardando sua decisão/i)).toBeVisible();
-		await page.getByRole('button', { name: /Etapas de aprovação/i }).click();
-		await expect(page.getByText(/Revisão do conselheiro|conselheiro/i).first()).toBeVisible();
+		await page.goto('/financeiro/ajustes', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('heading', { name: 'Aprovação de despesas' })).toBeVisible();
+		await expect(page.getByText('Conselheiro revisa antes da liderança')).toBeVisible();
+		await expect(page.getByLabel(/Aprovação da liderança a partir de/)).toBeVisible();
 		await verificarSemOverflow(page, 'financeiro-etapas-desktop');
+		await page.goto('/financeiro', { waitUntil: 'networkidle' });
+
+		// 4. Lançar de verdade, pela folha do [+] no painel.
+		await page.getByRole('button', { name: 'Novo lançamento' }).click();
+		const folha = page.getByRole('dialog', { name: 'Novo lançamento' });
+		await folha.getByRole('radio', { name: 'Entrada' }).click();
+		await folha.getByLabel('Valor').fill('50,00');
+		await folha.getByRole('radio', { name: 'Ofertas e doações' }).click();
+		await folha.getByText('Mais detalhes').click();
+		await folha.getByLabel('Descrição').fill('Oferta do PG (E2E)');
+		await folha.getByRole('button', { name: 'Salvar', exact: true }).click();
+		await page.goto('/financeiro/lancamentos', { waitUntil: 'networkidle' });
+		await expect(page.getByText('Oferta do PG (E2E)').first()).toBeVisible();
 
 		erros.verificar();
 	});

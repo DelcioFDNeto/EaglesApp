@@ -299,6 +299,35 @@ input[type='radio'] {
 	animation: surgir var(--dur-entrada) var(--ease-saida) both;
 }
 
+/* Confirmação: um "pop" curto, uma vez, quando a pessoa age (presença salva).
+   Nunca em listas de dados. */
+@keyframes pop {
+	0% {
+		transform: scale(0.96);
+	}
+	55% {
+		transform: scale(1.03);
+	}
+	100% {
+		transform: scale(1);
+	}
+}
+
+.pop {
+	animation: pop 260ms var(--ease-saida);
+}
+
+/* O visto que se desenha (VistoDesenhado e o aviso de sucesso): o traço tem
+   menos de 14 unidades, então o deslocamento de 14 o esconde inteiro. */
+@keyframes desenhar-visto {
+	from {
+		stroke-dashoffset: 14;
+	}
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
 /* --- Transições de tela (View Transitions; tipos em src/lib/transicoes.ts) -
    O navegador fotografa o antes e o depois e anima só transform/opacity.
    O tipo fica em <html data-vt="..."> enquanto a transição dura. */
@@ -498,6 +527,10 @@ html[data-vt='tema']::view-transition-new(root) {
 		animation: surgir-opacidade 140ms ease both;
 	}
 
+	.pop {
+		animation: none;
+	}
+
 	.tato:active:not(:disabled):not([aria-disabled='true']),
 	.voltar:active {
 		transform: none !important;
@@ -564,6 +597,39 @@ html[data-vt='tema']::view-transition-new(root) {
 	color: var(--cor-texto-2);
 	font-size: var(--texto-sm);
 	max-width: 68ch;
+}
+
+/* Ações da tela (ex.: "Novo evento"): abaixo do título no celular, à direita
+   no computador. */
+.cabecalho-tela .acoes {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--esp-2);
+}
+
+@media (min-width: 720px) {
+	.cabecalho-tela h1 {
+		font-size: var(--texto-3xl);
+		letter-spacing: -0.03em;
+	}
+
+	.cabecalho-tela:has(> .acoes) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		column-gap: var(--esp-4);
+		row-gap: var(--esp-1);
+	}
+
+	.cabecalho-tela:has(> .acoes) > :not(.acoes) {
+		grid-column: 1;
+	}
+
+	.cabecalho-tela:has(> .acoes) > .acoes {
+		grid-column: 2;
+		grid-row: 1 / span 2;
+		align-self: center;
+	}
 }
 
 /* Rótulos / selos semânticos padronizados */

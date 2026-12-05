@@ -571,6 +571,7 @@
 				<section class="painel" aria-label="Fila de revisão de sugestões da IA">
 					{#if sugestoes.length === 0}
 						<Vazio
+							aguia="asas"
 							icone="assistente"
 							titulo="Nenhuma sugestão registrada"
 							texto="Gere um rascunho ou análise nas outras abas para revisar e confirmar aqui."

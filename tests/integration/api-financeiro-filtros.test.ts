@@ -10,6 +10,8 @@ import { setTestDatabase } from '../../src/lib/server/db';
 import {
 	event as eventTable,
 	eventType as eventTypeTable,
+	financeCategory,
+	financeTransaction,
 	group as groupTable,
 	person as personTable,
 	personRole as personRoleTable,
@@ -501,5 +503,98 @@ describe('§13 & §14 — Financeiro (filtros, responsáveis, CSV filtrado e com
 			} as any);
 			expect(resInvalida.status).toBe(400);
 		}
+	});
+
+	describe('somas e escopo sobre tudo o que está no banco', () => {
+		let catRifaId: string;
+
+		async function listar(caminho: string, token: string) {
+			const res = await movsRoute.GET({
+				request: req('GET', caminho, token),
+				url: new URL(`https://app.eagles.test${caminho}`),
+				locals: {}
+			} as any);
+			expect(res.status).toBe(200);
+			return res.json();
+		}
+
+		beforeAll(async () => {
+			const [cat] = await ctx.db
+				.insert(financeCategory)
+				.values({ teamId: ctx.teamId, name: 'Rifa', slug: 'rifa', kind: 'entrada' })
+				.returning({ id: financeCategory.id });
+			catRifaId = cat!.id;
+			const base = Date.parse('2027-03-01T12:00:00.000Z');
+			await ctx.db.insert(financeTransaction).values(
+				Array.from({ length: 205 }, (_, i) => ({
+					teamId: ctx.teamId,
+					categoryId: catRifaId,
+					kind: 'entrada',
+					amountCents: 100,
+					occurredAt: new Date(base + i * 60_000),
+					description: `Rifa ${i + 1}`,
+					responsiblePersonId: liderId
+				}))
+			);
+		});
+
+		it('o resumo soma além das 200 linhas da página', async () => {
+			const corpo = await listar(
+				`/api/financeiro/movimentacoes?categoriaId=${catRifaId}`,
+				tokenLider
+			);
+			expect(corpo.movimentacoes).toHaveLength(200);
+			expect(corpo.resumo.arrecadadoCents).toBe(20500);
+		});
+
+		it('membro vê o que é dele mesmo com mais de 200 lançamentos mais novos da equipe', async () => {
+			await ctx.db.insert(financeTransaction).values({
+				teamId: ctx.teamId,
+				categoryId: catRifaId,
+				kind: 'entrada',
+				amountCents: 700,
+				occurredAt: new Date('2020-01-10T12:00:00.000Z'),
+				description: 'Rifa do membro',
+				responsiblePersonId: liderId,
+				personId: membroId
+			});
+			const corpo = await listar(
+				`/api/financeiro/movimentacoes?categoriaId=${catRifaId}`,
+				tokenMembro
+			);
+			expect(corpo.movimentacoes.map((m: any) => m.description)).toEqual(['Rifa do membro']);
+			expect(corpo.resumo.arrecadadoCents).toBe(700);
+		});
+
+		it('estorno feito em outro mês marca a original como estornada', async () => {
+			const [original] = await ctx.db
+				.insert(financeTransaction)
+				.values({
+					teamId: ctx.teamId,
+					categoryId: catRifaId,
+					kind: 'entrada',
+					amountCents: 300,
+					occurredAt: new Date('2027-05-20T12:00:00.000Z'),
+					description: 'Rifa estornada depois',
+					responsiblePersonId: liderId
+				})
+				.returning({ id: financeTransaction.id });
+			await ctx.db.insert(financeTransaction).values({
+				teamId: ctx.teamId,
+				categoryId: catRifaId,
+				kind: 'saida',
+				amountCents: 300,
+				occurredAt: new Date('2027-06-02T12:00:00.000Z'),
+				description: 'Estorno: Rifa estornada depois',
+				responsiblePersonId: liderId,
+				reversesTransactionId: original!.id
+			});
+			const corpo = await listar(
+				'/api/financeiro/movimentacoes?de=2027-05-01&ate=2027-05-31',
+				tokenLider
+			);
+			const linha = corpo.movimentacoes.find((m: any) => m.id === original!.id);
+			expect(linha.jaEstornada).toBe(true);
+		});
 	});
 });

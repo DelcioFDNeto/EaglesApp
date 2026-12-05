@@ -6,10 +6,13 @@
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
+	import VistoDesenhado from '$ui/VistoDesenhado.svelte';
 	import { api, buscarBlobUrl } from '$lib/api';
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 	import { toasts } from '$lib/toasts.svelte';
+	import { conquista } from '$lib/conquistas/conquista.svelte';
+	import { opcaoConfirma } from '$shared/rsvp';
 
 	interface BarcodeDetectorResultado {
 		rawValue?: string;
@@ -97,6 +100,8 @@
 	let mensagem = $state<string | undefined>(undefined);
 	let minhaInscricao = $state<any>(null);
 	let editandoRsvp = $state(false);
+	/** Resposta salva nesta visita: o bloco faz o "pop" e o visto se desenha. */
+	let recemConfirmada = $state(false);
 	let selecionandoOpcao = $state('');
 	let qtdConvidados = $state(0);
 	let notasInscricao = $state('');
@@ -663,6 +668,11 @@
 				mensagem = 'Participação registrada.';
 				toasts.sucesso('Participação registrada.');
 				editandoRsvp = false;
+				recemConfirmada = true;
+				const escolhida = (evento?.rsvpOptions ?? []).find(
+					(o: { key: string }) => o.key === selecionandoOpcao
+				);
+				if (escolhida && opcaoConfirma(escolhida)) conquista.celebrar('presenca');
 				await carregarEvento();
 			} else {
 				erro = data.erro ?? 'Não foi possível registrar sua participação.';
@@ -1018,19 +1028,30 @@
 			{#if evento.rsvpEnabled && evento.status !== 'cancelled'}
 				<section class="bloco-rsvp">
 					{#if minhaInscricao && !editandoRsvp}
-						<div class="rsvp-confirmado">
-							<div>
-								<span class="rotulo-pequeno">Sua resposta</span>
-								<strong>{rotuloOpcao(minhaInscricao.option)}</strong>
-								{#if minhaInscricao.guests > 0}
-									<span class="detalhe-rsvp">
-										+{minhaInscricao.guests}
-										{minhaInscricao.guests === 1 ? 'convidado' : 'convidados'}
-									</span>
+						<div class="rsvp-confirmado" class:pop={recemConfirmada}>
+							<div class="resposta">
+								{#if recemConfirmada}
+									<VistoDesenhado />
 								{/if}
+								<div>
+									<span class="rotulo-pequeno">Sua resposta</span>
+									<strong>{rotuloOpcao(minhaInscricao.option)}</strong>
+									{#if minhaInscricao.guests > 0}
+										<span class="detalhe-rsvp">
+											+{minhaInscricao.guests}
+											{minhaInscricao.guests === 1 ? 'convidado' : 'convidados'}
+										</span>
+									{/if}
+								</div>
 							</div>
 							{#if !evento.encerrado}
-								<Botao variante="texto" onclick={() => (editandoRsvp = true)}>
+								<Botao
+									variante="texto"
+									onclick={() => {
+										editandoRsvp = true;
+										recemConfirmada = false;
+									}}
+								>
 									Alterar resposta
 								</Botao>
 							{/if}
@@ -1867,7 +1888,13 @@
 		flex-wrap: wrap;
 	}
 
-	.rsvp-confirmado > div {
+	.resposta {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-2);
+	}
+
+	.resposta > div {
 		display: flex;
 		flex-direction: column;
 		gap: 2px;

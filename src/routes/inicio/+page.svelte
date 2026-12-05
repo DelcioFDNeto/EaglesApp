@@ -1,16 +1,19 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
 	import BarraProgresso from '$ui/BarraProgresso.svelte';
+	import BlocoData from '$ui/BlocoData.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone, { type NomeIcone } from '$ui/Icone.svelte';
 	import InstalarPwa from '$ui/InstalarPwa.svelte';
 	import Vazio from '$ui/Vazio.svelte';
+	import Saudacao from '$ui/nav/Saudacao.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
+	import { conquista } from '$lib/conquistas/conquista.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 
 	const boasVindas = $derived(page.url.searchParams.get('boas-vindas') === '1');
@@ -157,15 +160,6 @@
 		return itens;
 	});
 
-	const hoje = (() => {
-		const t = new Intl.DateTimeFormat('pt-BR', {
-			weekday: 'long',
-			day: 'numeric',
-			month: 'long'
-		}).format(new Date());
-		return t.charAt(0).toUpperCase() + t.slice(1);
-	})();
-
 	const formatadorData = new Intl.DateTimeFormat('pt-BR', {
 		weekday: 'short',
 		day: '2-digit',
@@ -207,6 +201,12 @@
 	});
 	const passosConcluidos = $derived(passos.filter((p) => p.feito).length);
 	const faltaAlgumPasso = $derived(passos.some((p) => !p.feito));
+
+	// Tudo pronto: a conquista aparece uma vez (por pessoa, neste aparelho).
+	$effect(() => {
+		if (passos.length > 0 && !faltaAlgumPasso)
+			untrack(() => conquista.celebrar('primeiros-passos'));
+	});
 
 	const temLateral = $derived(
 		(inicio?.proximasResponsabilidades?.length ?? 0) > 0 ||
@@ -282,10 +282,7 @@
 				</Aviso>
 			{/if}
 
-			<header class="saudacao">
-				<p class="hoje">{hoje}</p>
-				<h1>Olá, {primeiroNome}</h1>
-			</header>
+			<Saudacao nome={inicio?.nome ?? ''} comoTitulo />
 
 			{#if inicio?.avisoLideranca}
 				<Aviso tom="aviso" titulo="Liderança">
@@ -313,20 +310,26 @@
 			<div class="painel" class:duas-colunas={temLateral}>
 				<div class="coluna">
 					{#if inicio?.proximoEvento}
-						<section class="destaque" aria-labelledby="titulo-proximo-evento">
-							<BadgeStatus
-								texto={inicio.proximoEvento.tipoNome ?? 'Próximo encontro'}
-								tom="marca"
-								icone="calendario"
-								class="etiqueta-evento"
-							/>
-							<h2 id="titulo-proximo-evento">{inicio.proximoEvento.title}</h2>
-							<p class="meta">
-								{formatadorData.format(new Date(inicio.proximoEvento.startsAt))}
-								{#if inicio.proximoEvento.location}
-									· {inicio.proximoEvento.location}
-								{/if}
-							</p>
+						<section class="destaque ingresso" aria-labelledby="titulo-proximo-evento">
+							<div class="ingresso-topo">
+								<BlocoData iso={inicio.proximoEvento.startsAt} />
+								<div class="ingresso-info">
+									<BadgeStatus
+										texto={inicio.proximoEvento.tipoNome ?? 'Próximo encontro'}
+										tom="marca"
+										icone="calendario"
+										class="etiqueta-evento"
+									/>
+									<h2 id="titulo-proximo-evento">{inicio.proximoEvento.title}</h2>
+									<p class="meta">
+										{formatadorData.format(new Date(inicio.proximoEvento.startsAt))}
+										{#if inicio.proximoEvento.location}
+											· {inicio.proximoEvento.location}
+										{/if}
+									</p>
+								</div>
+							</div>
+							<div class="picote" aria-hidden="true"></div>
 							<Botao href={`/eventos/${inicio.proximoEvento.id}`} largura="cheia">
 								Confirmar presença
 							</Botao>
@@ -554,24 +557,6 @@
 </main>
 
 <style>
-	.saudacao {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-
-	.hoje {
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-	}
-
-	h1 {
-		font-size: var(--texto-2xl);
-		font-weight: 800;
-		color: var(--cor-texto);
-	}
-
 	/* --- Indicadores (Líder / Conselheiro) e Resumo (Membro) --- */
 
 	.indicadores {
@@ -623,10 +608,6 @@
 			align-items: start;
 			gap: var(--esp-6);
 		}
-
-		h1 {
-			font-size: var(--texto-3xl);
-		}
 	}
 
 	.destaque {
@@ -637,7 +618,51 @@
 		background: var(--cor-superficie);
 		border: 1px solid var(--cor-marca-borda);
 		border-radius: var(--raio-lg);
-		box-shadow: var(--sombra-1);
+		box-shadow: var(--realce-cartao), var(--sombra-1);
+	}
+
+	/* Ingresso do próximo encontro: a data em bloco, e o picote com dois recortes
+	   separando o "Confirmar presença", como o canhoto de um ingresso. */
+	.ingresso-topo {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--esp-4);
+	}
+
+	.ingresso-info {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
+		min-width: 0;
+	}
+
+	.picote {
+		position: relative;
+		margin-inline: calc(-1 * var(--esp-5));
+		border-top: 1.5px dashed var(--cor-linha);
+	}
+
+	.picote::before,
+	.picote::after {
+		content: '';
+		position: absolute;
+		top: -6.75px;
+		width: 7px;
+		height: 12px;
+		background: var(--cor-fundo);
+		border: 1px solid var(--cor-marca-borda);
+	}
+
+	.picote::before {
+		left: -1px;
+		border-left: 0;
+		border-radius: 0 6px 6px 0;
+	}
+
+	.picote::after {
+		right: -1px;
+		border-right: 0;
+		border-radius: 6px 0 0 6px;
 	}
 
 	.sem-evento {

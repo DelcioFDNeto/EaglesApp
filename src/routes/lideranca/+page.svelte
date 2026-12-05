@@ -457,6 +457,7 @@
 			{/if}
 		{:else if !erro}
 			<Vazio
+				aguia="asas"
 				icone="lideranca"
 				titulo="Nenhum líder no momento"
 				texto="Quando alguém for nomeado líder, aparece aqui com o mandato e a situação."

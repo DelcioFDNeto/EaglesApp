@@ -89,7 +89,8 @@ export const POST = async ({ request, locals }) => {
 				amountCents: financeTransaction.amountCents,
 				status: financeTransaction.status,
 				reversesTransactionId: financeTransaction.reversesTransactionId,
-				categoryName: financeCategory.name
+				categoryName: financeCategory.name,
+				systemKind: financeCategory.systemKind
 			})
 			.from(financeTransaction)
 			.innerJoin(financeCategory, eq(financeCategory.id, financeTransaction.categoryId))
@@ -98,7 +99,9 @@ export const POST = async ({ request, locals }) => {
 		const resumo = calcularResumoFinanceiro(txs);
 		const porCat = new Map<string, number>();
 		for (const t of txs) {
+			// Saldo inicial e "entre contas" não são despesa (spec do painel, seção 8).
 			if (t.status !== 'confirmada' || t.kind !== 'saida' || t.reversesTransactionId) continue;
+			if (t.systemKind) continue;
 			porCat.set(t.categoryName, (porCat.get(t.categoryName) ?? 0) + t.amountCents);
 		}
 		const topCategoriasSaida = [...porCat.entries()]

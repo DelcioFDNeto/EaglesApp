@@ -54,6 +54,11 @@ export const PUT = async ({ request, params, locals }) => {
 		return json({ erro: 'Categoria não encontrada.' }, { status: 404 });
 	}
 
+	// Saldo inicial e "entre contas" são do sistema: nem renomear, nem desativar.
+	if (atual.systemKind) {
+		return json({ erro: 'Categoria do sistema não pode ser alterada.' }, { status: 400 });
+	}
+
 	const dados = resultado.data;
 	const [atualizada] = await banco
 		.update(financeCategory)
@@ -104,6 +109,11 @@ export const DELETE = async ({ request, params, locals }) => {
 
 	if (!atual) {
 		return json({ erro: 'Categoria não encontrada.' }, { status: 404 });
+	}
+
+	// Saldo inicial e "entre contas" são do sistema: nem renomear, nem desativar.
+	if (atual.systemKind) {
+		return json({ erro: 'Categoria do sistema não pode ser alterada.' }, { status: 400 });
 	}
 
 	await banco

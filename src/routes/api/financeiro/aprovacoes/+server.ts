@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db } from '$server/db';
 import {
+	financeAccount,
 	financeApproval,
 	financeCategory,
 	financeTransaction,
@@ -21,6 +22,7 @@ import {
 	podeDecidirEtapa,
 	salvarConfigAprovacao
 } from '$server/financeiro/aprovacao';
+import { contasDoMetodo } from '$shared/financeiro/contas';
 
 /**
  * Aprovação de despesas em etapas (Onda 4).
@@ -51,10 +53,27 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Sem permissão para a fila de aprovação.' }, { status: 403 });
 	}
 
-	const [ativa, config] = await Promise.all([
+	const [ativa, config, contas] = await Promise.all([
 		flagAtiva(banco, actor.teamId, 'aprovacao_despesas'),
-		lerConfigAprovacao(banco, actor.teamId)
+		lerConfigAprovacao(banco, actor.teamId),
+		banco
+			.select({
+				id: financeAccount.id,
+				name: financeAccount.name,
+				kind: financeAccount.kind,
+				active: financeAccount.active
+			})
+			.from(financeAccount)
+			.where(eq(financeAccount.teamId, actor.teamId))
 	]);
+
+	// Pedido sem conta sai da conta da forma de pagamento. Com mais de uma que serve,
+	// quem conclui a aprovação escolhe (com uma, o servidor põe nela).
+	const escolherConta = (t: { accountId: string | null; paymentMethod: string }) => {
+		if (t.accountId !== null) return [];
+		const candidatas = contasDoMetodo(contas, t.paymentMethod);
+		return candidatas.length > 1 ? candidatas.map((c) => ({ id: c.id, nome: c.name })) : [];
+	};
 
 	const pendentes = await banco
 		.select({
@@ -116,7 +135,8 @@ export const GET = async ({ request, locals }) => {
 				decidida: daDespesa.some((d) => d.level === n)
 			})),
 			// Quem aprova com `finance.approve` conclui as etapas restantes de uma vez.
-			aprovacaoConclui: can(actor, 'finance.approve', { groupId: p.t.groupId })
+			aprovacaoConclui: can(actor, 'finance.approve', { groupId: p.t.groupId }),
+			escolherConta: escolherConta(p.t)
 		}));
 
 	return json({ ativa, config, podeConfigurar, fila });

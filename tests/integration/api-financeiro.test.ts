@@ -27,6 +27,7 @@ import * as movsRoute from '../../src/routes/api/financeiro/movimentacoes/+serve
 import * as estornarRoute from '../../src/routes/api/financeiro/movimentacoes/[id]/estornar/+server';
 import * as aprovarRoute from '../../src/routes/api/financeiro/movimentacoes/[id]/aprovar/+server';
 import * as exportarRoute from '../../src/routes/api/financeiro/exportar/+server';
+import * as permissoesRoute from '../../src/routes/api/financeiro/permissoes/+server';
 
 let ctx: BancoDeTeste;
 let liderId: string;
@@ -381,5 +382,21 @@ describe('M09 — Financeiro (RN-20 a RN-25, RN-28, RN-29)', () => {
 
 		const logs = await ctx.db.select().from(auditLog).where(eq(auditLog.entityId, pendTx.id));
 		expect(logs.some((l) => l.action === 'finance.transaction_approved')).toBe(true);
+	});
+
+	it('permissões do financeiro por papel', async () => {
+		const ler = (token: string) =>
+			permissoesRoute.GET({
+				request: req('GET', '/api/financeiro/permissoes', token),
+				locals: {}
+			} as any);
+
+		const lider = (await (await ler(tokenLider)).json()).permissoes;
+		expect(lider).toMatchObject({ veTudo: true, podeLancar: true, podeGerenciar: true });
+
+		const membro = (await (await ler(tokenMembro)).json()).permissoes;
+		expect(membro).toMatchObject({ veTudo: false, podeLancar: false, podeGerenciar: false });
+
+		expect((await ler(tokenVisitante)).status).toBe(403);
 	});
 });

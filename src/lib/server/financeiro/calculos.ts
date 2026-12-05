@@ -5,71 +5,34 @@
  * Nenhum float em cálculos de soma, subtração ou saldo.
  */
 
-export type ResumoFinanceiro = {
-	arrecadadoCents: number;
-	despesasCents: number;
-	saldoCents: number;
-	pendentesAprovacaoCents: number;
-	totalMovimentacoes: number;
-};
+import type { ResumoFinanceiro } from '$shared/financeiro/tipos';
+import { formatarCentavos } from '$shared/financeiro/dinheiro';
+
+// Moram em `$shared` para a tela usar as mesmas; daqui só reexporta.
+export { formatarCentavos, reaisParaCentavos } from '$shared/financeiro/dinheiro';
+
+// O tipo mora em `$shared` (a tela também lê o resumo).
+export type { ResumoFinanceiro };
 
 export type MovimentacaoParaCalculo = {
 	kind: 'entrada' | 'saida' | string;
 	amountCents: number;
 	status: string;
 	reversesTransactionId?: string | null;
+	/**
+	 * `system_kind` da categoria (`saldo_inicial`, `transferencia` ou nada). Obrigatório
+	 * para todo chamador fazer o join com a categoria: sem ele, "entre contas" viraria
+	 * arrecadação e despesa ao mesmo tempo.
+	 */
+	systemKind: string | null;
 };
 
 /**
- * Converte uma entrada textual em reais (ex.: "125,50", "1.200,00", "50") para
- * centavos inteiros sem usar aritmética de ponto flutuante.
- * Retorna `null` se inválido ou <= 0.
- */
-export function reaisParaCentavos(valorTexto: string): number | null {
-	const limpo = valorTexto
-		.trim()
-		.replace(/^R\$\s*/i, '')
-		.replace(/\s+/g, '');
-	if (!limpo) return null;
-
-	// Aceita formato pt-BR (1.234,56) ou ponto decimal (1234.56)
-	let normalizado = limpo;
-	if (limpo.includes(',')) {
-		normalizado = limpo.replace(/\./g, '').replace(',', '.');
-	}
-
-	if (!/^\d+(\.\d{1,2})?$/.test(normalizado)) {
-		return null;
-	}
-
-	const [reaisParte, centavosParte = ''] = normalizado.split('.');
-	const reais = Number.parseInt(reaisParte ?? '0', 10);
-	const centavos = Number.parseInt(centavosParte.padEnd(2, '0'), 10);
-
-	if (!Number.isSafeInteger(reais) || !Number.isSafeInteger(centavos)) {
-		return null;
-	}
-
-	const total = reais * 100 + centavos;
-	return total > 0 && Number.isSafeInteger(total) ? total : null;
-}
-
-/**
- * Formata centavos inteiros para exibição pt-BR (ex.: 12550 -> "R$ 125,50", -500 -> "-R$ 5,00").
- */
-export function formatarCentavos(cents: number): string {
-	const inteiro = Math.trunc(cents);
-	const negativo = inteiro < 0;
-	const abs = Math.abs(inteiro);
-	const reais = Math.floor(abs / 100);
-	const resto = abs % 100;
-	const reaisFmt = reais.toLocaleString('pt-BR');
-	const restoFmt = String(resto).padStart(2, '0');
-	return `${negativo ? '-' : ''}R$ ${reaisFmt},${restoFmt}`;
-}
-
-/**
  * Calcula o painel Arrecadado → Despesas → Saldo apenas com inteiros (RF-08.4).
+ *
+ * Saldo inicial e "entre contas" não são arrecadação nem despesa (spec do painel,
+ * seção 8): "entre contas" fica de fora de tudo (só muda quanto há em cada conta) e
+ * o saldo inicial vai para `saldoInicialCents`, que entra no saldo.
  *
  * Semântica de estorno (RN-21):
  *   - Estorno de uma entrada entra como `saida` com `reversesTransactionId != null`
@@ -82,16 +45,24 @@ export function calcularResumoFinanceiro(
 ): ResumoFinanceiro {
 	let arrecadadoCents = 0;
 	let despesasCents = 0;
+	let saldoInicialCents = 0;
 	let pendentesAprovacaoCents = 0;
 	let totalMovimentacoes = 0;
 
 	for (const m of movimentacoes) {
 		const valor = Math.trunc(m.amountCents);
+		if (m.systemKind === 'transferencia') continue;
 		if (m.status === 'pendente_aprovacao') {
 			pendentesAprovacaoCents += valor;
 			continue;
 		}
 		if (m.status !== 'confirmada') continue;
+
+		if (m.systemKind === 'saldo_inicial') {
+			// A saída numa categoria de saldo inicial é o estorno dele.
+			saldoInicialCents += m.kind === 'saida' ? -valor : valor;
+			continue;
+		}
 
 		totalMovimentacoes += 1;
 		const ehEstorno = Boolean(m.reversesTransactionId);
@@ -114,10 +85,28 @@ export function calcularResumoFinanceiro(
 	return {
 		arrecadadoCents,
 		despesasCents,
-		saldoCents: arrecadadoCents - despesasCents,
+		saldoInicialCents,
+		saldoCents: saldoInicialCents + arrecadadoCents - despesasCents,
 		pendentesAprovacaoCents,
 		totalMovimentacoes
 	};
+}
+
+/**
+ * Quanto há em cada conta: entradas somam e saídas tiram, só o que está confirmado.
+ * Aqui "entre contas" e saldo inicial contam, porque mudam o dinheiro de cada conta.
+ * Lançamentos sem conta ficam na chave `null` (a linha "Sem conta").
+ */
+export function saldosPorConta(
+	movs: readonly { accountId: string | null; kind: string; amountCents: number; status: string }[]
+): Map<string | null, number> {
+	const saldos = new Map<string | null, number>();
+	for (const m of movs) {
+		if (m.status !== 'confirmada') continue;
+		const sinal = m.kind === 'entrada' ? 1 : m.kind === 'saida' ? -1 : 0;
+		saldos.set(m.accountId, (saldos.get(m.accountId) ?? 0) + sinal * Math.trunc(m.amountCents));
+	}
+	return saldos;
 }
 
 /**
@@ -146,7 +135,15 @@ export type LinhaExportacaoCsv = {
 	grupo?: string | null;
 	evento?: string | null;
 	estornoDe?: string | null;
+	/** Categoria de sistema: o saldo inicial e o "entre contas" não são entrada nem saída. */
+	sistema?: string | null;
 };
+
+function tipoNoCsv(l: LinhaExportacaoCsv): string {
+	if (l.sistema === 'saldo_inicial') return 'Saldo inicial';
+	if (l.sistema === 'transferencia') return 'Entre contas';
+	return l.tipo === 'entrada' ? 'Entrada' : 'Saída';
+}
 
 /**
  * Gera CSV compatível com Excel em pt-BR (separador `;` e BOM UTF-8).
@@ -170,7 +167,7 @@ export function gerarCsvPrestacaoDeContas(linhas: LinhaExportacaoCsv[]): string 
 		const sinal = l.tipo === 'saida' ? -l.valorCents : l.valorCents;
 		return [
 			l.data,
-			l.tipo === 'entrada' ? 'Entrada' : 'Saída',
+			tipoNoCsv(l),
 			l.categoria,
 			l.descricao,
 			l.metodo,
@@ -188,24 +185,5 @@ export function gerarCsvPrestacaoDeContas(linhas: LinhaExportacaoCsv[]): string 
 	return '\uFEFF' + [cabecalho.join(';'), ...corpo].join('\r\n');
 }
 
-/**
- * Gera resumo enxuto de prestação de contas pronto para compartilhar no WhatsApp (F5).
- * Não inclui contatos nem dados sensíveis (RN-33).
- */
-export function formatarPrestacaoWhatsapp(params: {
-	titulo: string;
-	resumo: ResumoFinanceiro;
-	periodo?: string;
-}): string {
-	const linhas = [
-		`*Prestação de contas — ${params.titulo}*`,
-		params.periodo ? `Período: ${params.periodo}` : null,
-		'',
-		`• Arrecadado: ${formatarCentavos(params.resumo.arrecadadoCents)}`,
-		`• Despesas: ${formatarCentavos(params.resumo.despesasCents)}`,
-		`• *Saldo: ${formatarCentavos(params.resumo.saldoCents)}*`,
-		`(${params.resumo.totalMovimentacoes} movimentações confirmadas)`
-	].filter((l) => l !== null);
-
-	return linhas.join('\n');
-}
+// O resumo do WhatsApp mora em `$shared` (a tela de lançamentos monta o mesmo texto).
+export { formatarPrestacaoWhatsapp } from '$shared/financeiro/prestacao';
