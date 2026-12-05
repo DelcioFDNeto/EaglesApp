@@ -202,7 +202,9 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 		erros.verificar();
 	});
 
-	test('saudação com a águia no Início e no Menu', async ({ page }) => {
+	// Um login só para as três telas do celular: a suíte inteira já faz 20 logins
+	// de 127.0.0.1 em poucos minutos, o limite por IP do servidor (ratelimit.ts).
+	test('celular: saudação no Início e no Menu, carta de jogador no Perfil', async ({ page }) => {
 		const erros = monitorarErros(page);
 		await page.setViewportSize({ width: 360, height: 780 });
 		await entrarComo(page, 'ana@eagles.local');
@@ -220,6 +222,12 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 		await expect(page.locator('main').getByRole('region', { name: 'Saudação' })).toContainText(
 			'Ana'
 		);
+
+		await page.goto('/perfil', { waitUntil: 'networkidle' });
+		const carta = page.getByRole('article', { name: 'Seu cartão Eagles' });
+		await expect(carta).toContainText('Ana Beatriz');
+		await expect(page.getByText('Que bom ter você aqui')).toHaveCount(0);
+		await verificarSemOverflow(page, 'perfil-carta-360');
 
 		erros.verificar();
 	});
@@ -241,19 +249,6 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 		await expect(page.locator('.destaque .bloco-data .dia')).toHaveText(/^\d{2}$/);
 		await expect(page.locator('.destaque .bloco-data .mes')).toHaveText(/^[A-Z]{3}$/);
 		await expect(page.getByRole('link', { name: 'Confirmar presença' })).toBeVisible();
-
-		erros.verificar();
-	});
-
-	test('perfil mostra a carta de jogador', async ({ page }) => {
-		const erros = monitorarErros(page);
-		await page.setViewportSize({ width: 360, height: 780 });
-		await entrarComo(page, 'ana@eagles.local');
-		await page.goto('/perfil', { waitUntil: 'networkidle' });
-		const carta = page.getByRole('article', { name: 'Seu cartão Eagles' });
-		await expect(carta).toContainText('Ana Beatriz');
-		await expect(page.getByText('Que bom ter você aqui')).toHaveCount(0);
-		await verificarSemOverflow(page, 'perfil-carta-360');
 
 		erros.verificar();
 	});
