@@ -11,6 +11,8 @@
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 	import { toasts } from '$lib/toasts.svelte';
+	import { conquista } from '$lib/conquistas/conquista.svelte';
+	import { opcaoConfirma } from '$shared/rsvp';
 
 	interface BarcodeDetectorResultado {
 		rawValue?: string;
@@ -667,6 +669,10 @@
 				toasts.sucesso('Participação registrada.');
 				editandoRsvp = false;
 				recemConfirmada = true;
+				const escolhida = (evento?.rsvpOptions ?? []).find(
+					(o: { key: string }) => o.key === selecionandoOpcao
+				);
+				if (escolhida && opcaoConfirma(escolhida)) conquista.celebrar('presenca');
 				await carregarEvento();
 			} else {
 				erro = data.erro ?? 'Não foi possível registrar sua participação.';

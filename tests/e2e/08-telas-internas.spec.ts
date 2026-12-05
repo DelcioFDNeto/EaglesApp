@@ -49,7 +49,19 @@ async function responder(page: Page, rotulo: string): Promise<void> {
 	await page.getByRole('button', { name: /Confirmar participação|Atualizar participação/ }).click();
 }
 
+/** Apaga as conquistas já vistas neste aparelho (simula o primeiro acesso). */
+async function esquecerConquistas(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		for (const chave of Object.keys(localStorage))
+			if (chave.startsWith('eagles:conquista:')) localStorage.removeItem(chave);
+	});
+}
+
 test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
+	// Com o service worker ativo, as chamadas à API passam por ele e o page.route
+	// não as vê (as respostas simuladas das telas vazias não chegariam).
+	test.use({ serviceWorkers: 'block' });
+
 	test('telas vazias mostram a águia', async ({ page }) => {
 		const erros = monitorarErros(page);
 		await page.setViewportSize({ width: 360, height: 780 });
@@ -110,6 +122,82 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 		expect(await animacao('.rsvp-confirmado')).toBe('none');
 		expect(await animacao('.visto-desenhado path')).toBe('none');
 		expect(await animacao('.toast.tom-sucesso .icone-tom path')).toBe('none');
+		await expect(page.locator('.conquista')).toBeVisible();
+		expect(await animacao('.conquista')).toBe('none');
+		expect(await animacao('.conquista .aguia')).toBe('none');
+
+		erros.verificar();
+	});
+
+	test('presença: "Não vou" não celebra; confirmar celebra uma vez', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		await criarEvento(page, 'Encontro da conquista (E2E)', daquiADias(12, 19, 30));
+		const conquista = page.locator('.conquista', { hasText: 'Presença confirmada' });
+
+		await responder(page, 'Não vou');
+		await expect(page.getByText('Participação registrada.').first()).toBeVisible();
+		await expect(page.locator('.rsvp-confirmado')).toBeVisible();
+		await expect(conquista).toHaveCount(0);
+
+		await page.getByRole('button', { name: 'Alterar resposta' }).click();
+		await responder(page, 'Confirmado');
+		await expect(conquista).toBeVisible();
+		await expect(conquista.locator('img.aguia')).toHaveAttribute('alt', '');
+		await page.getByRole('button', { name: 'Fechar conquista' }).click();
+		await expect(conquista).toHaveCount(0);
+
+		await page.getByRole('button', { name: 'Alterar resposta' }).click();
+		await responder(page, 'Talvez');
+		await expect(page.locator('.rsvp-confirmado')).toBeVisible();
+		await page.getByRole('button', { name: 'Alterar resposta' }).click();
+		await responder(page, 'Confirmado');
+		await expect(page.locator('.rsvp-confirmado .visto-desenhado')).toBeVisible();
+		await expect(conquista).toHaveCount(0);
+
+		erros.verificar();
+	});
+
+	test('primeiros passos: conquista uma vez', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		// Garante o passo "Marcar o primeiro PG ou encontro" (os outros vêm da semente).
+		await criarEvento(page, 'Encontro dos primeiros passos (E2E)', daquiADias(13, 19, 30));
+		await esquecerConquistas(page);
+
+		await page.goto('/inicio', { waitUntil: 'networkidle' });
+		const conquista = page.locator('.conquista', { hasText: 'Primeiros passos completos' });
+		await expect(conquista).toBeVisible();
+
+		await page.reload({ waitUntil: 'networkidle' });
+		await expect(page.locator('main h1')).toBeVisible();
+		await expect(conquista).toHaveCount(0);
+
+		erros.verificar();
+	});
+
+	test('ficha do Draft: conquista ao completar', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/perfil', { waitUntil: 'networkidle' });
+		const conquista = page.locator('.conquista', { hasText: 'Ficha do Draft completa' });
+
+		await page.getByRole('button', { name: 'Editar perfil' }).click();
+		await page.locator('#altura').fill('');
+		await page.locator('#peso').fill('');
+		await page.locator('#lateralidade').selectOption('');
+		await page.locator('#camiseta').selectOption('');
+		await page.getByRole('button', { name: 'Salvar alterações' }).click();
+		await expect(page.getByText('Perfil atualizado.').first()).toBeVisible();
+		await expect(conquista).toHaveCount(0);
+
+		await page.getByRole('button', { name: 'Editar perfil' }).click();
+		await page.locator('#altura').fill('178');
+		await page.locator('#peso').fill('72,5');
+		await page.locator('#lateralidade').selectOption('destro');
+		await page.locator('#camiseta').selectOption('M');
+		await page.getByRole('button', { name: 'Salvar alterações' }).click();
+		await expect(conquista).toBeVisible();
 
 		erros.verificar();
 	});

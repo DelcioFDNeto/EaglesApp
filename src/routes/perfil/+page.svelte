@@ -9,6 +9,8 @@
 	import Marca from '$ui/Marca.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
+	import { conquista } from '$lib/conquistas/conquista.svelte';
+	import { fichaDraftCompleta } from '$lib/conquistas/regras';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
 	import EditorAtributos from '$lib/pessoas/EditorAtributos.svelte';
 	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
@@ -252,6 +254,7 @@
 		}
 
 		salvando = true;
+		const fichaCompletaAntes = fichaDraftCompleta(perfil?.atributos);
 
 		const corpo: Record<string, unknown> = {
 			nome: formNome.trim() || undefined,
@@ -284,6 +287,9 @@
 				toasts.sucesso('Perfil atualizado.');
 				editando = false;
 				await carregarPerfil(true);
+				if (!fichaCompletaAntes && fichaDraftCompleta(perfil?.atributos)) {
+					conquista.celebrar('ficha-draft');
+				}
 			} else {
 				erro = dados.erro ?? 'Não foi possível atualizar o perfil.';
 			}
