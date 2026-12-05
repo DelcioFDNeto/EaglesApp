@@ -94,3 +94,40 @@ export type ContribuicoesDoMes = {
 	podeGerenciar: boolean;
 	podeLancar: boolean;
 };
+
+/** Quanto há numa conta; `contaId` null é a linha "Sem conta" (lançamentos antigos). */
+export type SaldoConta = { contaId: string | null; nome: string; saldoCents: number };
+
+/** O que um evento deu: o que entrou menos o que saiu (sem saldo inicial e entre contas). */
+export type ResultadoEvento = {
+	eventoId: string;
+	titulo: string;
+	/** Início do evento (ISO). */
+	inicio: string;
+	entradasCents: number;
+	saidasCents: number;
+	resultadoCents: number;
+};
+
+export type ContribuicoesNoPainel =
+	| { tipo: 'equipe'; mes: Mes; pagaram: number; total: number; atrasados: number }
+	| {
+			tipo: 'pessoal';
+			mes: Mes;
+			situacao: SituacaoMes;
+			faltaCents: number;
+			mesesAtrasados: number;
+	  };
+
+export type PainelFinanceiro = {
+	permissoes: PermissoesFinanceiro;
+	/** Só para quem vê tudo. */
+	saldo: { totalCents: number; contas: SaldoConta[] } | null;
+	/** O mês atual, no escopo de quem vê, sem saldo inicial e entre contas. */
+	mes: { mes: Mes; quantidade: number; entradasCents: number; saidasCents: number };
+	contribuicoes: ContribuicoesNoPainel | null;
+	ultimoEvento: ResultadoEvento | null;
+	aprovacoesPendentes: number | null;
+	/** Quem gerencia e a equipe ainda não tem nenhum lançamento. */
+	primeiroUso: boolean;
+};
