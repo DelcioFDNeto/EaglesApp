@@ -1,7 +1,7 @@
 # Polimento das telas internas: a Arena, leve
 
 **Data:** 04/12/2026
-**Status:** aprovado em 04/12/2026 (plano: `docs/superpowers/plans/2026-12-04-polimento-telas-internas.md`)
+**Status:** aprovado em 04/12/2026; implementado em 05/12/2026 (plano: `docs/superpowers/plans/2026-12-04-polimento-telas-internas.md`)
 **Direção escolhida:** B, "a identidade da Arena sem o cenário" (decisão do usuário em 04/12/2026)
 **Projeto 1 de 3:** depois vêm o financeiro (projeto 2) e o assistente de IA (projeto 3).
 
