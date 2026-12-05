@@ -206,8 +206,7 @@ export const GET = async ({ request, url, locals }) => {
 
 	return json({
 		escopoVisibilidade,
-		// `podeGerenciarCategorias` segue até a tela antiga sair (Task 13 do plano).
-		permissoesFinanceiro: { ...permissoes, podeGerenciarCategorias: permissoes.podeGerenciar },
+		permissoesFinanceiro: permissoes,
 		resumo,
 		responsaveis,
 		movimentacoes: visiveis.map((m) => ({

@@ -121,4 +121,49 @@ test.describe('E2E 09 — Financeiro com painel', () => {
 		await expect(page.locator('.card-kpi', { hasText: 'Resultado' })).toContainText('R$ 150,00');
 		erros.verificar();
 	});
+
+	test('painel: saldo, cartões e caminho para os detalhes', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 360, height: 780 });
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/financeiro', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('heading', { level: 1, name: 'Financeiro' })).toBeVisible();
+		await expect(page.locator('.card-kpi', { hasText: 'Saldo' })).toContainText('Espécie');
+		await expect(page.getByRole('link', { name: 'Ajustes' })).toBeVisible();
+		await page.getByRole('link', { name: /Lançamentos de/ }).click();
+		await expect(page).toHaveURL(/\/financeiro\/lancamentos/);
+		await verificarSemOverflow(page, 'painel-360');
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto('/financeiro', { waitUntil: 'networkidle' });
+		await verificarSemOverflow(page, 'painel-1440');
+		erros.verificar();
+	});
+
+	test('entre contas: o dinheiro da venda vai para a conta', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/financeiro', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Novo lançamento' }).click();
+		const folha = page.getByRole('dialog', { name: 'Novo lançamento' });
+		await folha.getByRole('radio', { name: 'Entre contas' }).click();
+		await folha.locator('#folha-de').selectOption({ label: 'Espécie' });
+		await folha.locator('#folha-para').selectOption({ label: 'Conta' });
+		await folha.getByLabel('Valor').fill('80,00');
+		await folha.getByRole('button', { name: 'Salvar', exact: true }).click();
+		await page.goto('/financeiro/lancamentos', { waitUntil: 'networkidle' });
+		await expect(
+			page.locator('.item-lancamento', { hasText: 'Espécie → Conta' }).first()
+		).toContainText('R$ 80,00');
+		erros.verificar();
+	});
+
+	test('membro: sem saldo da equipe e sem ajustes', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'joao@eagles.local');
+		await page.goto('/financeiro', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('heading', { level: 1, name: 'Financeiro' })).toBeVisible();
+		await expect(page.locator('.card-kpi', { hasText: 'Saldo' })).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Ajustes' })).toHaveCount(0);
+		erros.verificar();
+	});
 });
