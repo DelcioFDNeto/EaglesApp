@@ -324,7 +324,7 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<header>
+		<header class="cabecalho-tela">
 			<h1>{editando ? 'Editar perfil' : 'Meu perfil'}</h1>
 			<p class="sub">Preencha apenas o que fizer sentido agora. Seu cadastro evolui aos poucos.</p>
 		</header>
@@ -720,12 +720,6 @@
 		.atalho-conta:active {
 			transform: none;
 		}
-	}
-
-	header {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-1);
 	}
 
 	.sub {

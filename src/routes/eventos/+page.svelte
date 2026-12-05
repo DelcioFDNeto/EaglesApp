@@ -379,20 +379,16 @@
 <main class="conteudo">
 	<div class="pilha">
 		<header class="cabecalho-tela">
-			<div class="cabecalho-topo">
-				<div>
-					<h1>Eventos</h1>
-					<p class="sub">
-						PGs, encontros e compromissos dos Eagles. Toque para ver detalhes e confirmar presença.
-					</p>
+			<h1>Eventos</h1>
+			<p class="sub">
+				PGs, encontros e compromissos dos Eagles. Toque para ver detalhes e confirmar presença.
+			</p>
+			{#if podeCriar}
+				<div class="acoes">
+					<Botao href="/eventos/novo">Novo evento</Botao>
+					<a href="/eventos/tipos" class="link-secundario">Tipos de evento</a>
 				</div>
-				{#if podeCriar}
-					<div class="acoes-cabecalho">
-						<Botao href="/eventos/novo">Novo evento</Botao>
-						<a href="/eventos/tipos" class="link-secundario">Tipos de evento</a>
-					</div>
-				{/if}
-			</div>
+			{/if}
 		</header>
 
 		{#if erro}
@@ -663,29 +659,6 @@
 </main>
 
 <style>
-	.cabecalho-topo {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-3);
-	}
-
-	@media (min-width: 720px) {
-		.cabecalho-topo {
-			flex-direction: row;
-			align-items: flex-start;
-			justify-content: space-between;
-			gap: var(--esp-4);
-		}
-	}
-
-	.acoes-cabecalho {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--esp-3);
-		flex: none;
-	}
-
 	.link-secundario {
 		font-size: var(--texto-sm);
 		font-weight: 600;

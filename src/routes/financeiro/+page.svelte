@@ -523,7 +523,7 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<header>
+		<header class="cabecalho-tela">
 			<h1>Financeiro</h1>
 			<p class="sub">{ESCOPO_ROTULO[escopoVisibilidade]}</p>
 		</header>
@@ -1083,12 +1083,6 @@
 </main>
 
 <style>
-	header {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-1);
-	}
-
 	.sub {
 		color: var(--cor-texto-2);
 		font-size: var(--texto-sm);

@@ -566,6 +566,39 @@ html[data-vt='tema']::view-transition-new(root) {
 	max-width: 68ch;
 }
 
+/* Ações da tela (ex.: "Novo evento"): abaixo do título no celular, à direita
+   no computador. */
+.cabecalho-tela .acoes {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--esp-2);
+}
+
+@media (min-width: 720px) {
+	.cabecalho-tela h1 {
+		font-size: var(--texto-3xl);
+		letter-spacing: -0.03em;
+	}
+
+	.cabecalho-tela:has(> .acoes) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		column-gap: var(--esp-4);
+		row-gap: var(--esp-1);
+	}
+
+	.cabecalho-tela:has(> .acoes) > :not(.acoes) {
+		grid-column: 1;
+	}
+
+	.cabecalho-tela:has(> .acoes) > .acoes {
+		grid-column: 2;
+		grid-row: 1 / span 2;
+		align-self: center;
+	}
+}
+
 /* Rótulos / selos semânticos padronizados */
 .selo-ui {
 	display: inline-flex;

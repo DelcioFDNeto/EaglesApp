@@ -423,7 +423,7 @@
 
 <main class="conteudo">
 	<div class="pilha">
-		<header>
+		<header class="cabecalho-tela">
 			<h1>Responsabilidades</h1>
 			<p class="sub">
 				Acompanhe suas escalas, organize funções de cada encontro e revise sugestões antes de
@@ -769,12 +769,6 @@
 </main>
 
 <style>
-	header {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-1);
-	}
-
 	.sub {
 		color: var(--cor-texto-2);
 		font-size: var(--texto-sm);
