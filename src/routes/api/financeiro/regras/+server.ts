@@ -6,6 +6,7 @@ import { auditLog, contributionRule, financeCategory, role } from '$server/db/sc
 import { PAPEL_MASTER } from '$server/policy/roles';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
+import { mesDe, somarMeses } from '$shared/financeiro/meses';
 
 const criarRegraSchema = z.object({
 	categoryId: z.string().uuid(),
@@ -66,6 +67,8 @@ export const GET = async ({ request, locals }) => {
  * Define a regra de valor mínimo de contribuição (RN-22) de um papel numa categoria e
  * período: a regra ativa anterior do mesmo papel sai (entre as regras do papel vale a
  * maior, então sem isso um mínimo nunca baixaria). Doações NUNCA podem ter valor mínimo.
+ * A regra nova vale do mês atual em diante; a anterior continua valendo nos meses dela,
+ * até o mês passado, para que mudar o mínimo não reescreva o passado.
  */
 export const POST = async ({ request, locals }) => {
 	const banco = db();
@@ -117,10 +120,11 @@ export const POST = async ({ request, locals }) => {
 	}
 
 	const roleKey = dados.roleKey ?? null;
+	const mesAtual = mesDe(new Date());
 	const criada = await banco.transaction(async (tx) => {
 		const anteriores = await tx
 			.update(contributionRule)
-			.set({ active: false })
+			.set({ active: false, untilMonth: somarMeses(mesAtual, -1) })
 			.where(
 				and(
 					eq(contributionRule.teamId, actor.teamId),
@@ -141,7 +145,8 @@ export const POST = async ({ request, locals }) => {
 				categoryId: dados.categoryId,
 				roleKey,
 				minAmountCents: dados.minAmountCents,
-				period: dados.period
+				period: dados.period,
+				fromMonth: mesAtual
 			})
 			.returning();
 

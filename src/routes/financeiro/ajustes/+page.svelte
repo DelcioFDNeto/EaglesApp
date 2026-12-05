@@ -554,7 +554,8 @@
 						<h3>Mínimo por papel</h3>
 						<p class="sub">
 							Vale o maior mínimo entre os papéis da pessoa; sem nenhum, vale o “Para todos”. Sem
-							mínimo, cada um dá o que puder.
+							mínimo, cada um dá o que puder. Um mínimo novo vale a partir deste mês; os meses que
+							já passaram continuam com o mínimo de antes.
 						</p>
 						{#if regrasMensais.length > 0}
 							<ul class="lista-regras">

@@ -37,7 +37,8 @@ export async function criarPessoaComPapel(
 	nome: string,
 	email: string,
 	roleKey: string,
-	scope: 'global' | 'self' = 'global'
+	/** `{ grupo }`: o papel vale só nesse subgrupo (como o conselheiro de um PG). */
+	scope: 'global' | 'self' | { grupo: string } = 'global'
 ): Promise<{ id: string; token: string }> {
 	hashCompartilhado ??= hashPassword('senha12345');
 	const [p] = await ctx.db
@@ -51,7 +52,11 @@ export async function criarPessoaComPapel(
 	if (!roleId) throw new Error(`papel ${roleKey} não existe`);
 	await ctx.db
 		.insert(personRole)
-		.values({ personId: p!.id, roleId, scopeType: scope, scopeId: null });
+		.values(
+			typeof scope === 'string'
+				? { personId: p!.id, roleId, scopeType: scope, scopeId: null }
+				: { personId: p!.id, roleId, scopeType: 'group', scopeId: scope.grupo }
+		);
 	return { id: p!.id, token: await tokenPara(ctx.db, p!.id) };
 }
 

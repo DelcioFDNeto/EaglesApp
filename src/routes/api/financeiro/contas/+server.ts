@@ -6,6 +6,7 @@ import { auditLog, financeAccount } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { saldosIniciaisVigentes } from '$server/financeiro/contas';
+import { escopoFinanceiro, podeGerenciarFinanceiro } from '$server/financeiro/visibilidade';
 
 const criarContaSchema = z.object({
 	name: z.string().trim().min(1).max(80),
@@ -46,7 +47,12 @@ export const GET = async ({ request, url, locals }) => {
 				: and(eq(financeAccount.teamId, actor.teamId), eq(financeAccount.active, true))
 		)
 		.orderBy(asc(financeAccount.name));
-	const saldosIniciais = await saldosIniciaisVigentes(banco, actor.teamId);
+	// RN-24: o valor do saldo inicial é dinheiro da equipe. Quem vê só um subgrupo recebe
+	// as contas (para lançar nelas), mas não quanto há nelas.
+	const veValores = escopoFinanceiro(actor).veTudo || podeGerenciarFinanceiro(actor);
+	const saldosIniciais = veValores
+		? await saldosIniciaisVigentes(banco, actor.teamId)
+		: new Map<string, never>();
 
 	return json({
 		contas: contas.map((k) => ({

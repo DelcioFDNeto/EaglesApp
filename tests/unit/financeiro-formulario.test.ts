@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estadoInicial, montarPedido } from '../../src/lib/financeiro/formulario';
+import { estadoInicial, montarPedido, valorComMinimo } from '../../src/lib/financeiro/formulario';
 
 const ctx = {
 	categoriaMensalId: 'cat-mensal',
@@ -119,5 +119,30 @@ describe('pedido da folha de lançamento', () => {
 		]
 	] as const)('recusa %o com "%s"', (parcial, erro) => {
 		expect(montarPedido({ ...estadoInicial(ctx), ...parcial }, ctx)).toEqual({ ok: false, erro });
+	});
+});
+
+describe('o mínimo de quem pagou no Valor', () => {
+	it('entra no Valor vazio e fica marcado como preenchido pela folha', () => {
+		expect(valorComMinimo('', null, 3000)).toEqual({ valorTexto: '30,00', preenchido: '30,00' });
+	});
+
+	it('não troca o valor que a pessoa digitou', () => {
+		expect(valorComMinimo('50,00', null, 3000)).toEqual({ valorTexto: '50,00', preenchido: null });
+	});
+
+	it('trocar de pessoa troca o mínimo que a própria folha pôs', () => {
+		expect(valorComMinimo('30,00', '30,00', 4000)).toEqual({
+			valorTexto: '40,00',
+			preenchido: '40,00'
+		});
+	});
+
+	it('trocar para quem não tem mínimo limpa o que a folha pôs', () => {
+		expect(valorComMinimo('30,00', '30,00', null)).toEqual({ valorTexto: '', preenchido: null });
+	});
+
+	it('sem mínimo, o valor digitado fica', () => {
+		expect(valorComMinimo('25,00', null, null)).toEqual({ valorTexto: '25,00', preenchido: null });
 	});
 });

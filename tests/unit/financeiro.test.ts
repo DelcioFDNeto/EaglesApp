@@ -171,6 +171,26 @@ describe('Saldo inicial e "entre contas" (spec do painel, seção 8)', () => {
 		expect(semSaldoInicial).not.toContain('Saldo inicial');
 	});
 
+	it('resumo do mês no WhatsApp: o resultado do mês, sem chamar de saldo', () => {
+		const texto = formatarPrestacaoWhatsapp({
+			titulo: 'Eagles',
+			periodo: 'dezembro de 2026',
+			resumo: {
+				arrecadadoCents: 3000,
+				despesasCents: 1000,
+				saldoInicialCents: 10000,
+				saldoCents: 12000,
+				pendentesAprovacaoCents: 0,
+				totalMovimentacoes: 3
+			}
+		});
+		expect(texto).toContain('Período: dezembro de 2026');
+		expect(texto).toContain('• Arrecadado: R$ 30,00');
+		expect(texto).toContain('• Despesas: R$ 10,00');
+		expect(texto).toContain('• *Resultado do mês: R$ 20,00*');
+		expect(texto).not.toContain('Saldo');
+	});
+
 	it('CSV marca saldo inicial e entre contas, que não são entrada nem saída', () => {
 		const linha = {
 			data: '05/12/2026',

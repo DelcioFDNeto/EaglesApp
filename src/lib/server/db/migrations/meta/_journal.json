@@ -225,6 +225,20 @@
       "when": 1798000000000,
       "tag": "0031_contribuinte_sai_antes",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798100000000,
+      "tag": "0032_aprovacao_define_conta",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798200000000,
+      "tag": "0033_minimo_vale_por_mes",
+      "breakpoints": true
     }
   ]
 }

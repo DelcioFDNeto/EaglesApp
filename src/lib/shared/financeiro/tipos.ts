@@ -88,6 +88,7 @@ export type LinhaContribuinte = ResumoContribuinte & {
 	/** O início que vale: o maior entre o geral (configuração) e o da pessoa. */
 	inicio: Mes;
 	fim: Mes | null;
+	/** O mínimo de agora (mês atual). Cada mês da grade é medido pelo mínimo que valia nele. */
 	minimoCents: number | null;
 	/** Meses acabados, desde o início, sem chegar ao mínimo (os que `mesesAtrasados` conta). */
 	mesesEmAberto: Mes[];

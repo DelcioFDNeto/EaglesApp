@@ -54,6 +54,7 @@
 		estadoInicial,
 		metodosDoPedido,
 		montarPedido,
+		valorComMinimo,
 		type ContextoFolha,
 		type EstadoFolha,
 		type MetodoFolha,
@@ -133,6 +134,7 @@
 		erro = null;
 		confirmacao = null;
 		estado = estadoInicial(ctx, { ...inicial, ...(modoPedido && { tipo: 'saida' as const }) });
+		valorPreenchido = null;
 		modoData = estado.data === hoje ? 'hoje' : estado.data === ontem ? 'ontem' : 'outra';
 		void carregar();
 	}
@@ -174,7 +176,7 @@
 
 	/** Aberta já com a pessoa (tela de Contribuições): o valor começa no mínimo dela. */
 	function aposCarregar() {
-		if (estado.pessoaId && !estado.valorTexto.trim()) preencherMinimo(estado.pessoaId);
+		if (estado.pessoaId) preencherMinimo(estado.pessoaId);
 	}
 
 	// ---- Listas que dependem do que já foi escolhido -----------------------------
@@ -259,18 +261,21 @@
 		erro = null;
 	}
 
-	function centavosParaTexto(cents: number): string {
-		return formatarCentavos(cents).replace(/^R\$\s*/, '');
-	}
+	/** O valor que a própria folha pôs no Valor (o mínimo de quem pagou), se ainda está lá. */
+	let valorPreenchido: string | null = null;
 
-	function preencherMinimo(pessoaId: string) {
-		const minimo = contribuintes.find((l) => l.personId === pessoaId)?.minimoCents;
-		if (minimo) estado.valorTexto = centavosParaTexto(minimo);
+	function preencherMinimo(pessoaId: string | null) {
+		const minimo = pessoaId
+			? contribuintes.find((l) => l.personId === pessoaId)?.minimoCents
+			: null;
+		const r = valorComMinimo(estado.valorTexto, valorPreenchido, minimo);
+		estado.valorTexto = r.valorTexto;
+		valorPreenchido = r.preenchido;
 	}
 
 	function escolherPessoa(id: string | null) {
 		estado.pessoaId = id;
-		if (id) preencherMinimo(id);
+		preencherMinimo(id);
 	}
 
 	function escolherData(opcao: string | null) {
@@ -336,6 +341,7 @@
 			const { tipo, categoriaId, data, eventoId } = estado;
 			const eraVenda = vendas;
 			estado = estadoInicial(ctx, { tipo, categoriaId, data, eventoId });
+			valorPreenchido = null;
 			confirmacao = r.mensagem;
 			await tick();
 			document.getElementById(eraVenda ? 'folha-pix' : 'folha-valor')?.focus();

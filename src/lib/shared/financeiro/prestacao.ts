@@ -4,24 +4,31 @@ import type { ResumoFinanceiro } from './tipos';
 
 /**
  * Gera resumo enxuto de prestação de contas pronto para compartilhar no WhatsApp (F5).
- * Não inclui contatos nem dados sensíveis (RN-33).
+ * Não inclui contatos nem dados sensíveis (RN-33). Com o mês (`periodo`), traz o
+ * resultado do mês, como a tela: arrecadado menos despesas. O resultado de um mês não é
+ * o saldo da equipe, e o saldo inicial não é dinheiro arrecadado.
  */
 export function formatarPrestacaoWhatsapp(params: {
 	titulo: string;
 	resumo: ResumoFinanceiro;
+	/** O mês da prestação, por extenso. Sem ele, a prestação é de todo o período. */
 	periodo?: string;
 }): string {
+	const { resumo } = params;
+	const doMes = Boolean(params.periodo);
 	const linhas = [
 		`*Prestação de contas — ${params.titulo}*`,
-		params.periodo ? `Período: ${params.periodo}` : null,
+		doMes ? `Período: ${params.periodo}` : null,
 		'',
-		params.resumo.saldoInicialCents !== 0
-			? `• Saldo inicial: ${formatarCentavos(params.resumo.saldoInicialCents)}`
+		!doMes && resumo.saldoInicialCents !== 0
+			? `• Saldo inicial: ${formatarCentavos(resumo.saldoInicialCents)}`
 			: null,
-		`• Arrecadado: ${formatarCentavos(params.resumo.arrecadadoCents)}`,
-		`• Despesas: ${formatarCentavos(params.resumo.despesasCents)}`,
-		`• *Saldo: ${formatarCentavos(params.resumo.saldoCents)}*`,
-		`(${params.resumo.totalMovimentacoes} movimentações confirmadas)`
+		`• Arrecadado: ${formatarCentavos(resumo.arrecadadoCents)}`,
+		`• Despesas: ${formatarCentavos(resumo.despesasCents)}`,
+		doMes
+			? `• *Resultado do mês: ${formatarCentavos(resumo.arrecadadoCents - resumo.despesasCents)}*`
+			: `• *Saldo: ${formatarCentavos(resumo.saldoCents)}*`,
+		`(${resumo.totalMovimentacoes} movimentações confirmadas)`
 	].filter((l) => l !== null);
 
 	return linhas.join('\n');

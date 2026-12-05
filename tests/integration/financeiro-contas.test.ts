@@ -10,6 +10,7 @@ import {
 	financeAccount,
 	financeCategory,
 	financeTransaction,
+	group,
 	team
 } from '../../src/lib/server/db/schema';
 import { calcularResumoFinanceiro } from '../../src/lib/server/financeiro/calculos';
@@ -18,7 +19,12 @@ import * as transferenciasRoute from '../../src/routes/api/financeiro/transferen
 import * as contasRoute from '../../src/routes/api/financeiro/contas/+server';
 import * as contaRoute from '../../src/routes/api/financeiro/contas/[id]/+server';
 import * as estornarRoute from '../../src/routes/api/financeiro/movimentacoes/[id]/estornar/+server';
-import { montarCenarioFinanceiro, req, type CenarioFinanceiro } from './helpers/financeiro';
+import {
+	criarPessoaComPapel,
+	montarCenarioFinanceiro,
+	req,
+	type CenarioFinanceiro
+} from './helpers/financeiro';
 
 let c: CenarioFinanceiro;
 
@@ -253,5 +259,38 @@ describe('saldo inicial, entre contas e contas', () => {
 			c.tokens.conselheira
 		);
 		expect(daConselheira.corpo.contas.map((k: any) => k.name)).not.toContain('Poupança');
+	});
+	it('quem vê só um subgrupo não recebe o saldo inicial das contas (RN-24)', async () => {
+		const nova = await chamar(contasRoute, 'POST', '/api/financeiro/contas', c.tokens.lider, {
+			name: 'Cofre do acampamento',
+			kind: 'especie'
+		});
+		expect(nova.status).toBe(201);
+		const cofre: string = nova.corpo.conta.id;
+		expect(
+			(await lancarSaldoInicial(c.tokens.lider, { accountId: cofre, amountCents: 123456 })).status
+		).toBe(201);
+
+		const [pg] = await c.ctx.db
+			.insert(group)
+			.values({ teamId: c.ctx.teamId, name: 'PG Azul', slug: 'pg-azul' })
+			.returning({ id: group.id });
+		const doPg = await criarPessoaComPapel(
+			c.ctx,
+			'Conselheiro Caio',
+			'caio@eagles.test',
+			'conselheiro',
+			{ grupo: pg!.id }
+		);
+		const vista = await chamar(contasRoute, 'GET', '/api/financeiro/contas', doPg.token);
+		expect(vista.status).toBe(200);
+		expect(vista.corpo.contas.find((k: { id: string }) => k.id === cofre)).toMatchObject({
+			saldoInicial: null
+		});
+
+		const daLideranca = await chamar(contasRoute, 'GET', '/api/financeiro/contas', c.tokens.lider);
+		expect(daLideranca.corpo.contas.find((k: { id: string }) => k.id === cofre)).toMatchObject({
+			saldoInicial: { amountCents: 123456 }
+		});
 	});
 });

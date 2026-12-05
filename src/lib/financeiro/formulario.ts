@@ -7,7 +7,7 @@
  *   - A data de hoje não vai (o servidor usa o instante do lançamento); as outras vão
  *     ao meio-dia de Brasília, para não trocar de dia em fuso nenhum.
  */
-import { reaisParaCentavos } from '$shared/financeiro/dinheiro';
+import { formatarCentavos, reaisParaCentavos } from '$shared/financeiro/dinheiro';
 import type { Mes } from '$shared/financeiro/tipos';
 
 export type TipoFolha = 'entrada' | 'saida' | 'entre_contas';
@@ -186,4 +186,25 @@ export function montarPedido(e: EstadoFolha, ctx: ContextoFolha): PedidoFolha {
 			description: e.descricao
 		})
 	};
+}
+
+/** `30,00`: o valor como a pessoa digita, sem o "R$". */
+function centavosParaTexto(cents: number): string {
+	return formatarCentavos(cents).replace(/^R\$\s*/, '');
+}
+
+/**
+ * O Valor ao escolher quem pagou: o mínimo da pessoa entra só no campo vazio ou no valor
+ * que a própria folha pôs antes (`preenchidoAntes`). O que a pessoa digitou nunca muda.
+ */
+export function valorComMinimo(
+	atual: string,
+	preenchidoAntes: string | null,
+	minimoCents: number | null | undefined
+): { valorTexto: string; preenchido: string | null } {
+	const daFolha = preenchidoAntes !== null && atual === preenchidoAntes;
+	if (atual.trim() && !daFolha) return { valorTexto: atual, preenchido: null };
+	if (!minimoCents) return { valorTexto: daFolha ? '' : atual, preenchido: null };
+	const texto = centavosParaTexto(minimoCents);
+	return { valorTexto: texto, preenchido: texto };
 }

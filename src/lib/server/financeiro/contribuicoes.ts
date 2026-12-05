@@ -23,6 +23,7 @@ import { lerConfigContribuicao } from './config-contribuicao';
 import { escopoFinanceiro, podeGerenciarFinanceiro, podeLancarNoFinanceiro } from './visibilidade';
 import {
 	minimoDaPessoa,
+	regrasDoMes,
 	resumoContribuinte,
 	situacaoNoMes,
 	type RegraMinimo
@@ -201,14 +202,20 @@ export async function montarContribuicoes(
 		for (const a of atribuicoes) papeis.set(a.personId, [...(papeis.get(a.personId) ?? []), a.key]);
 	}
 
+	// As regras ativas e as trocadas, que continuam valendo nos meses delas.
 	const regras: RegraMinimo[] = await banco
-		.select({ roleKey: contributionRule.roleKey, minAmountCents: contributionRule.minAmountCents })
+		.select({
+			roleKey: contributionRule.roleKey,
+			minAmountCents: contributionRule.minAmountCents,
+			deMes: contributionRule.fromMonth,
+			ateMes: contributionRule.untilMonth
+		})
 		.from(contributionRule)
 		.where(
 			and(
 				eq(contributionRule.teamId, actor.teamId),
 				eq(contributionRule.categoryId, config.categoriaId),
-				eq(contributionRule.active, true),
+				or(eq(contributionRule.active, true), isNotNull(contributionRule.untilMonth)),
 				eq(contributionRule.period, 'mensal')
 			)
 		);
@@ -225,7 +232,10 @@ export async function montarContribuicoes(
 
 	const ultimoAcabado = somarMeses(mesAtual, -1);
 	const linhas: LinhaContribuinte[] = daLista.map((k) => {
-		const minimoCents = minimoDaPessoa(regras, papeis.get(k.personId) ?? []);
+		// Cada mês pelo mínimo que valia nele; o da linha é o de agora (o da folha).
+		const papeisDaPessoa = papeis.get(k.personId) ?? [];
+		const minimoNoMes = (m: Mes) => minimoDaPessoa(regrasDoMes(regras, m), papeisDaPessoa);
+		const minimoCents = minimoNoMes(mesAtual);
 		const pagoNoMes = pagos.get(k.personId) ?? {};
 		const fim = k.endMonth;
 		const ateOnde = fim !== null && fim < ultimoAcabado ? fim : ultimoAcabado;
@@ -233,7 +243,10 @@ export async function montarContribuicoes(
 		for (const m of mesesDoAnoPedido) {
 			const pagoCents = pagoNoMes[m] ?? 0;
 			const fora = m < k.inicio || (fim !== null && m > fim);
-			meses[m] = { pagoCents, situacao: fora ? 'fora' : situacaoNoMes(pagoCents, minimoCents) };
+			meses[m] = {
+				pagoCents,
+				situacao: fora ? 'fora' : situacaoNoMes(pagoCents, minimoNoMes(m))
+			};
 		}
 		return {
 			contribuinteId: k.id,
@@ -245,13 +258,13 @@ export async function montarContribuicoes(
 			...resumoContribuinte({
 				inicio: k.inicio,
 				fim,
-				minimoCents,
+				minimoNoMes,
 				pagoPorMes: pagoNoMes,
 				mes,
 				mesAtual
 			}),
 			mesesEmAberto: mesesEntre(k.inicio, ateOnde).filter(
-				(m) => situacaoNoMes(pagoNoMes[m] ?? 0, minimoCents) !== 'pago'
+				(m) => situacaoNoMes(pagoNoMes[m] ?? 0, minimoNoMes(m)) !== 'pago'
 			),
 			meses
 		};

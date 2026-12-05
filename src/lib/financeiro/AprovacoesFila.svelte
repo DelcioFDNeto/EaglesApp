@@ -28,6 +28,8 @@
 		etapaRotulo: string;
 		etapas: Array<{ nivel: string; rotulo: string; decidida: boolean }>;
 		aprovacaoConclui: boolean;
+		/** Contas que servem ao pedido sem conta; vazia quando não há o que escolher. */
+		escolherConta: Array<{ id: string; nome: string }>;
 	};
 
 	let fila = $state<Item[]>([]);
@@ -37,6 +39,11 @@
 	let decidindoId = $state<string | null>(null);
 	let rejeitandoId = $state<string | null>(null);
 	let motivo = $state('');
+	let contaEscolhida = $state<Record<string, string>>({});
+
+	/** Aprovar agora confirma a despesa (é a última etapa, ou quem aprova conclui). */
+	const conclui = (item: Item) =>
+		item.aprovacaoConclui || item.etapas.at(-1)?.nivel === item.etapaAtual;
 
 	const reais = (c: number) =>
 		(c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -58,7 +65,8 @@
 		try {
 			const res = await api.post(`/api/financeiro/movimentacoes/${item.id}/aprovar`, {
 				decisao,
-				motivo: decisao === 'rejeitar' ? motivo.trim() : undefined
+				motivo: decisao === 'rejeitar' ? motivo.trim() : undefined,
+				contaId: (decisao === 'aprovar' && contaEscolhida[item.id]) || undefined
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
@@ -160,14 +168,27 @@
 								</div>
 							</div>
 						{:else}
+							{#if conclui(item) && item.escolherConta.length > 0}
+								<div class="campo-select">
+									<label for={`conta-${item.id}`}>Conta</label>
+									<select
+										id={`conta-${item.id}`}
+										bind:value={
+											() => contaEscolhida[item.id] ?? '', (v) => (contaEscolhida[item.id] = v)
+										}
+									>
+										<option value="">Escolha a conta</option>
+										{#each item.escolherConta as c (c.id)}<option value={c.id}>{c.nome}</option
+											>{/each}
+									</select>
+								</div>
+							{/if}
 							<div class="acoes">
 								<Botao
 									carregando={decidindoId === item.id}
 									onclick={() => decidir(item, 'aprovar')}
 								>
-									{item.aprovacaoConclui || item.etapas.at(-1)?.nivel === item.etapaAtual
-										? 'Aprovar'
-										: 'Aprovar e enviar à liderança'}
+									{conclui(item) ? 'Aprovar' : 'Aprovar e enviar à liderança'}
 								</Botao>
 								<Botao
 									variante="texto"
@@ -236,6 +257,19 @@
 		color: var(--cor-texto-2);
 		font-size: var(--texto-xs);
 		margin: 0;
+	}
+
+	.campo-select {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+		max-width: 22rem;
+	}
+
+	.campo-select label {
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-texto-2);
 	}
 
 	.lista {

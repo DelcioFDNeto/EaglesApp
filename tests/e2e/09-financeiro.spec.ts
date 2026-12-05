@@ -52,6 +52,8 @@ test.describe('E2E 09 — Financeiro com painel', () => {
 		await page.locator('#ajuste-categoria').selectOption({ label: 'Contribuições' });
 		await page.getByRole('button', { name: /^(Ligar|Salvar) contribuição mensal$/ }).click();
 		await expect(page.getByText(/Contribuição mensal (ligada|salva)/)).toBeVisible();
+		// Mudar o mínimo não reescreve os meses que já passaram (revisão final, I1).
+		await expect(page.getByText('Um mínimo novo vale a partir deste mês')).toBeVisible();
 		await page.locator('#regra-papel').selectOption({ label: 'Conselheiro' });
 		await page.getByLabel('Mínimo').fill('30,00');
 		await page.getByRole('button', { name: 'Salvar mínimo' }).click();
@@ -173,6 +175,77 @@ test.describe('E2E 09 — Financeiro com painel', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Financeiro' })).toBeVisible();
 		await expect(page.locator('.card-kpi', { hasText: 'Saldo' })).toHaveCount(0);
 		await expect(page.getByRole('link', { name: 'Ajustes' })).toHaveCount(0);
+		// A prestação de contas é da equipe: quem vê só o que é seu não a compartilha.
+		await page.goto('/financeiro/lancamentos', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('button', { name: /^Filtros/ })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Resumo para o WhatsApp' })).toHaveCount(0);
+		erros.verificar();
+	});
+	test('folha: o valor digitado não é trocado pelo mínimo de quem pagou', async ({ page }) => {
+		// Depende do E2E "ajustes": contribuição mensal ligada e mínimo de R$ 30,00 para
+		// Conselheiro (Marina é conselheira).
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/financeiro', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Novo lançamento' }).click();
+		const folha = page.getByRole('dialog', { name: 'Novo lançamento' });
+		await folha.getByRole('radio', { name: 'Entrada' }).click();
+		await folha.getByLabel('Valor').fill('50,00');
+		await folha.getByRole('radio', { name: 'Contribuições' }).click();
+		const marina = folha.locator('#folha-pessoa option', { hasText: 'Marina' }).first();
+		await folha.locator('#folha-pessoa').selectOption((await marina.getAttribute('value'))!);
+		await expect(folha.getByLabel('Valor')).toHaveValue('50,00');
+		erros.verificar();
+	});
+	test('aprovações: com duas contas de banco, o reembolso aprovado pede a conta', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		const marca = Date.now() % 100_000;
+		const bearer = async () => ({
+			Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem('eagles_token'))}`
+		});
+		await entrarComo(page, 'ana@eagles.local');
+		const daAna = await bearer();
+		const cats = (
+			await (await page.request.get('/api/financeiro/categorias', { headers: daAna })).json()
+		).categorias;
+		const materiais = cats.find((k: { slug: string }) => k.slug === 'materiais').id;
+		const nova = await page.request.post('/api/financeiro/contas', {
+			headers: daAna,
+			data: { name: `Nubank ${marca}`, kind: 'banco' }
+		});
+		expect(nova.ok()).toBe(true);
+		const nubank: string = (await nova.json()).conta.id;
+		try {
+			// O pedido do membro chega sem conta; com duas contas de banco, o Pix é ambíguo.
+			await entrarComo(page, 'joao@eagles.local');
+			const pedido = await page.request.post('/api/financeiro/movimentacoes', {
+				headers: await bearer(),
+				data: {
+					kind: 'saida',
+					categoryId: materiais,
+					amountCents: 4200,
+					paymentMethod: 'pix',
+					description: `Reembolso E2E ${marca}`
+				}
+			});
+			expect(pedido.ok()).toBe(true);
+
+			await entrarComo(page, 'ana@eagles.local');
+			await page.goto('/financeiro/aprovacoes', { waitUntil: 'networkidle' });
+			const item = page.locator('.item', { hasText: `Reembolso E2E ${marca}` });
+			await expect(item.getByLabel('Conta')).toBeVisible({ timeout: 5000 });
+			await item.getByLabel('Conta').selectOption(nubank);
+			await item.getByRole('button', { name: 'Aprovar', exact: true }).click();
+			await expect(page.getByText('Despesa aprovada e confirmada no saldo.').first()).toBeVisible();
+		} finally {
+			// As outras telas contam com uma conta de banco só.
+			await page.request.put(`/api/financeiro/contas/${nubank}`, {
+				headers: daAna,
+				data: { active: false }
+			});
+		}
 		erros.verificar();
 	});
 });

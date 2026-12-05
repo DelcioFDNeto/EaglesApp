@@ -1338,6 +1338,10 @@ export const contributionRule = pgTable(
 		/** 'mensal' | 'avulso' */
 		period: text('period').notNull().default('mensal'),
 		active: boolean('active').notNull().default(true),
+		/** Primeiro mês em que vale (`AAAA-MM`); vazio nas regras de antes do histórico. */
+		fromMonth: text('from_month'),
+		/** Último mês em que vale (`AAAA-MM`); vazio enquanto não foi trocada. */
+		untilMonth: text('until_month'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},

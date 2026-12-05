@@ -252,9 +252,12 @@
 				<Botao variante="secundario" tamanho="compacto" onclick={abrirFiltros}>
 					{quantosFiltros > 0 ? `Filtros (${quantosFiltros})` : 'Filtros'}
 				</Botao>
-				<Botao variante="texto" tamanho="compacto" onclick={compartilharWhatsapp}>
-					Resumo para o WhatsApp
-				</Botao>
+				{#if permissoes?.veTudo}
+					<!-- A prestação de contas é da equipe: só quem vê tudo a compartilha. -->
+					<Botao variante="texto" tamanho="compacto" onclick={compartilharWhatsapp}>
+						Resumo para o WhatsApp
+					</Botao>
+				{/if}
 				<Botao variante="texto" tamanho="compacto" carregando={exportando} onclick={exportarCsv}>
 					Exportar CSV
 				</Botao>
