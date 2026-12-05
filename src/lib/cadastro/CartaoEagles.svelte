@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { buscarFotoUrl } from '$lib/api';
+	import { ARTE } from '$ui/arte';
 	import { ATRIBUTOS, ROTULO_LATERALIDADE, type Lateralidade } from '$shared/atributos';
 	import { TALENTOS, rotuloDe } from '$shared/cadastro';
 	import { ICONES } from './icones';
@@ -17,13 +18,26 @@
 	 *
 	 * Sem nota geral: a autoavaliação não é nota oficial (regra C-07).
 	 * `semDraft`: só nome e idade (menor de 18, que não preenche o Draft).
+	 *
+	 * `contexto="perfil"`: a carta pronta, no topo do Perfil, só para ver. Nada
+	 * surge animado; sem autoavaliação, os eixos somem (a nota oficial já está
+	 * logo abaixo, no Draft); e nada de recado de quem ainda está preenchendo.
 	 */
 	let {
 		ficha,
 		compacto = false,
 		revelar = false,
-		semDraft = false
-	}: { ficha: Ficha; compacto?: boolean; revelar?: boolean; semDraft?: boolean } = $props();
+		semDraft = false,
+		contexto = 'cadastro'
+	}: {
+		ficha: Ficha;
+		compacto?: boolean;
+		revelar?: boolean;
+		semDraft?: boolean;
+		contexto?: 'cadastro' | 'perfil';
+	} = $props();
+
+	const noPerfil = $derived(contexto === 'perfil');
 
 	const idade = $derived(idadeDa(ficha));
 	const iniciais = $derived(
@@ -67,10 +81,23 @@
 	});
 </script>
 
-<article class="cartao" class:compacto class:revelar aria-label="Prévia do seu cartão Eagles">
+<article
+	class="cartao"
+	class:compacto
+	class:revelar
+	class:parado={noPerfil}
+	aria-label={noPerfil ? 'Seu cartão Eagles' : 'Prévia do seu cartão Eagles'}
+>
 	{#if !compacto}
 		<header class="faixa">
-			<img class="emblema" src="/arte/aguia-logo.webp" alt="" width="480" height="504" />
+			<img
+				class="emblema"
+				src={ARTE.emblema.src}
+				alt=""
+				width={ARTE.emblema.largura}
+				height={ARTE.emblema.altura}
+				decoding="async"
+			/>
 			<span class="time">Eagles</span>
 			{#if ficha.tamanhoCamiseta}
 				<span class="camiseta surgir" title="Tamanho de camiseta">{ficha.tamanhoCamiseta}</span>
@@ -147,7 +174,7 @@
 			</ul>
 		{/if}
 
-		{#if !semDraft && (temAuto || !compacto)}
+		{#if !semDraft && (temAuto || (!compacto && !noPerfil))}
 			<dl class="eixos" class:apagado={!temAuto}>
 				{#each ATRIBUTOS as a, i (a.chave)}
 					{@const nota = ficha.auto[a.chave]}
@@ -164,7 +191,11 @@
 			</dl>
 			{#if !compacto}
 				<p class="legenda">
-					{temAuto ? 'Autoavaliação. A liderança confere depois.' : 'Seus pontos aparecem aqui.'}
+					{#if noPerfil}
+						Autoavaliação do cadastro. A nota oficial fica no Draft.
+					{:else}
+						{temAuto ? 'Autoavaliação. A liderança confere depois.' : 'Seus pontos aparecem aqui.'}
+					{/if}
 				</p>
 			{/if}
 		{/if}
@@ -178,7 +209,7 @@
 			</p>
 		{/if}
 
-		{#if !compacto && !semDraft && !revelar && primeiroNome && !temAuto && talentosVisiveis.length === 0}
+		{#if !compacto && !semDraft && !revelar && !noPerfil && primeiroNome && !temAuto && talentosVisiveis.length === 0}
 			<p class="legenda surgir">Que bom ter você aqui, {primeiroNome}! O cartão vai se montando.</p>
 		{/if}
 	</div>
@@ -533,6 +564,11 @@
 
 	.compacto .trilho {
 		height: 5px;
+	}
+
+	/* No Perfil a carta já chega pronta: nada surge. */
+	.parado .surgir {
+		animation: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

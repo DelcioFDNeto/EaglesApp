@@ -1,5 +1,5 @@
 /**
- * Versões leves das águias para as telas internas (vazio, conquista).
+ * Versões leves das águias para as telas internas (vazio, conquista, carta).
  *
  * Lê a arte do cadastro em `static/arte/`, reduz para o dobro do tamanho
  * exibido (ver `src/lib/ui/arte.ts`) e grava em `static/arte/p/`. As saídas
@@ -15,7 +15,8 @@ const DESTINO = 'static/arte/p';
 const LARGURAS = {
 	'aguia-asas-abertas': 240,
 	'aguia-mergulho': 160,
-	'aguia-com-estrela': 176
+	'aguia-com-estrela': 176,
+	'aguia-logo': 56
 };
 
 mkdirSync(DESTINO, { recursive: true });

@@ -8,7 +8,9 @@
 export const ARTE = {
 	asas: { src: '/arte/p/aguia-asas-abertas-240.webp', largura: 120, altura: 75 },
 	mergulho: { src: '/arte/p/aguia-mergulho-160.webp', largura: 80, altura: 84 },
-	estrela: { src: '/arte/p/aguia-com-estrela-176.webp', largura: 88, altura: 83 }
+	estrela: { src: '/arte/p/aguia-com-estrela-176.webp', largura: 88, altura: 83 },
+	// O emblema da faixa da carta de jogador (cadastro e Perfil).
+	emblema: { src: '/arte/p/aguia-logo-56.webp', largura: 28, altura: 29 }
 } as const;
 
 export type NomeArte = keyof typeof ARTE;
