@@ -3,7 +3,6 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import Interruptor from '$ui/Interruptor.svelte';
 	import { api, buscarBlobUrl } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
 
@@ -31,8 +30,6 @@
 		aprovacaoConclui: boolean;
 	};
 
-	let ativa = $state(false);
-	let podeConfigurar = $state(false);
 	let fila = $state<Item[]>([]);
 	let carregado = $state(false);
 	let erro = $state<string | undefined>();
@@ -41,19 +38,8 @@
 	let rejeitandoId = $state<string | null>(null);
 	let motivo = $state('');
 
-	let editandoConfig = $state(false);
-	let consAtiva = $state(false);
-	let consAcima = $state('0,00');
-	let liderAcima = $state('0,00');
-	let salvandoConfig = $state(false);
-
 	const reais = (c: number) =>
 		(c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-	const paraCentavos = (t: string) => {
-		const n = Number(t.replace(/\./g, '').replace(',', '.'));
-		return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
-	};
-	const paraTexto = (c: number) => (c / 100).toFixed(2).replace('.', ',');
 
 	onMount(carregar);
 
@@ -62,12 +48,7 @@
 		carregado = true;
 		if (!res.ok) return;
 		const d = await res.json();
-		ativa = d.ativa;
-		podeConfigurar = d.podeConfigurar;
 		fila = d.fila ?? [];
-		consAtiva = d.config.conselheiro.ativa;
-		consAcima = paraTexto(d.config.conselheiro.acimaDeCentavos);
-		liderAcima = paraTexto(d.config.lider.acimaDeCentavos);
 	}
 
 	async function decidir(item: Item, decisao: 'aprovar' | 'rejeitar') {
@@ -97,93 +78,25 @@
 		}
 	}
 
-	async function salvarConfig() {
-		const c = paraCentavos(consAcima);
-		const l = paraCentavos(liderAcima);
-		if (c === null || l === null) {
-			erro = 'Informe valores válidos (ex.: 100,00).';
-			return;
-		}
-		salvandoConfig = true;
-		erro = undefined;
-		try {
-			const res = await api.put('/api/financeiro/aprovacoes', {
-				conselheiro: { ativa: consAtiva, acimaDeCentavos: c },
-				lider: { acimaDeCentavos: l }
-			});
-			const d = await res.json().catch(() => ({}));
-			if (res.ok) {
-				mensagem = d.mensagem;
-				toasts.sucesso(d.mensagem ?? 'Etapas salvas.');
-				editandoConfig = false;
-			} else {
-				erro = d.erro ?? 'Não foi possível salvar.';
-			}
-		} catch {
-			erro = 'Sem conexão. Nada foi salvo.';
-		} finally {
-			salvandoConfig = false;
-		}
-	}
-
 	async function abrirComprovante(url: string) {
 		const blob = await buscarBlobUrl(url);
 		if (blob) window.open(blob, '_blank', 'noopener');
 	}
 </script>
 
-{#if carregado && (fila.length > 0 || podeConfigurar || sempreVisivel)}
+{#if carregado && (fila.length > 0 || sempreVisivel)}
 	<section class="fila" class:com-pendencias={fila.length > 0} aria-labelledby="titulo-fila">
 		<div class="topo">
 			<div class="titulo-grupo">
 				<h2 id="titulo-fila" class="tabular">Aguardando sua decisão ({fila.length})</h2>
-				{#if fila.length === 0 && !editandoConfig}
+				{#if fila.length === 0}
 					<p class="meta">Nada esperando por você.</p>
 				{/if}
 			</div>
-			{#if podeConfigurar && !editandoConfig}
-				<Botao variante="texto" tamanho="compacto" onclick={() => (editandoConfig = true)}>
-					Etapas de aprovação
-				</Botao>
-			{/if}
 		</div>
 
 		{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
-
-		{#if editandoConfig}
-			<div class="config surgir">
-				{#if !ativa}
-					<Aviso tom="info">
-						O fluxo de aprovação está desligado. Ligue "Aprovação de despesas" em Administração →
-						Funcionalidades para as etapas valerem.
-					</Aviso>
-				{/if}
-				<Interruptor bind:ligado={consAtiva} rotulo="Conselheiro revisa antes da liderança" />
-				{#if consAtiva}
-					<Campo
-						id="cfg-cons"
-						rotulo="Revisão do conselheiro a partir de (R$)"
-						ajuda="0,00 = toda despesa passa pelo conselheiro do subgrupo."
-						bind:valor={consAcima}
-					/>
-				{/if}
-				<Campo
-					id="cfg-lider"
-					rotulo="Aprovação da liderança a partir de (R$)"
-					ajuda="Abaixo disso, a despesa lançada por quem cuida do subgrupo entra direto. Pedido de membro sempre passa por alguém."
-					bind:valor={liderAcima}
-				/>
-				<div class="acoes">
-					<Botao carregando={salvandoConfig} onclick={salvarConfig}>Salvar etapas</Botao>
-					<Botao variante="texto" onclick={() => (editandoConfig = false)}>Fechar</Botao>
-				</div>
-				<p class="meta">
-					Mudanças valem para as próximas despesas; as que já estão na fila seguem como foram
-					lançadas.
-				</p>
-			</div>
-		{/if}
 
 		{#if fila.length > 0}
 			<ul class="lista">
@@ -277,7 +190,6 @@
 
 <style>
 	.fila,
-	.config,
 	.rejeicao {
 		display: flex;
 		flex-direction: column;
@@ -296,11 +208,6 @@
 		padding: var(--esp-4);
 		border-color: var(--cor-aviso);
 		background: var(--cor-aviso-suave);
-	}
-
-	.config {
-		padding-top: var(--esp-3);
-		border-top: 1px solid var(--cor-linha-sutil);
 	}
 
 	.topo {

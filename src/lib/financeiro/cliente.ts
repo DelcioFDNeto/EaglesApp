@@ -82,6 +82,16 @@ export async function buscarCategorias(): Promise<CategoriaFinanceira[]> {
 		.categorias;
 }
 
+/** Cria uma categoria (a tela de Ajustes; as de sistema não passam por aqui). */
+export async function criarCategoria(dados: {
+	name: string;
+	slug: string;
+	kind: 'entrada' | 'saida';
+	isDonation: boolean;
+}): Promise<void> {
+	await chamar('/api/financeiro/categorias', 'POST', dados);
+}
+
 // ---- Contas --------------------------------------------------------------------
 
 /** As contas ativas; `todas` inclui as desativadas (só para quem gerencia). */
@@ -141,6 +151,40 @@ export async function salvarConfigContribuicao(
 		config
 	);
 	return { incluidos: r.incluidos ?? 0 };
+}
+
+/** A configuração da contribuição mensal; `null` enquanto ninguém a ligou. */
+export async function buscarConfigContribuicao(): Promise<ConfigContribuicao | null> {
+	return (
+		await chamar<{ config: ConfigContribuicao | null }>('/api/financeiro/contribuicoes/config')
+	).config;
+}
+
+/** Uma regra de valor mínimo ativa, como GET /api/financeiro/regras devolve. */
+export type RegraContribuicao = {
+	id: string;
+	categoryId: string;
+	categoryName: string;
+	roleKey: string | null;
+	minAmountCents: number;
+	period: 'mensal' | 'avulso';
+	active: boolean;
+};
+export type PapelResumo = { key: string; name: string };
+
+/** As regras ativas e os papéis da equipe pelo nome (sem o Master). */
+export function buscarRegras(): Promise<{ regras: RegraContribuicao[]; papeis: PapelResumo[] }> {
+	return chamar('/api/financeiro/regras');
+}
+
+/** Define o mínimo de um papel (`null` = para todos); troca o mínimo anterior do mesmo papel. */
+export async function salvarRegra(dados: {
+	categoryId: string;
+	roleKey: string | null;
+	minAmountCents: number;
+	period: 'mensal';
+}): Promise<void> {
+	await chamar('/api/financeiro/regras', 'POST', dados);
 }
 
 export async function incluirContribuinte(dados: {

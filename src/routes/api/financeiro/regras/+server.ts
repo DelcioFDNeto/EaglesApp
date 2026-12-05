@@ -1,8 +1,9 @@
 import { json } from '@sveltejs/kit';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
-import { auditLog, contributionRule, financeCategory } from '$server/db/schema';
+import { auditLog, contributionRule, financeCategory, role } from '$server/db/schema';
+import { PAPEL_MASTER } from '$server/policy/roles';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 
@@ -49,12 +50,22 @@ export const GET = async ({ request, locals }) => {
 		.where(and(eq(contributionRule.teamId, actor.teamId), eq(contributionRule.active, true)))
 		.orderBy(asc(financeCategory.name));
 
-	return json({ regras });
+	// Os papéis pelo nome, para a tela de Ajustes escolher o mínimo de cada um (sem o Master).
+	const papeis = (
+		await banco
+			.select({ key: role.key, name: role.name })
+			.from(role)
+			.where(eq(role.teamId, actor.teamId))
+			.orderBy(asc(role.name))
+	).filter((p) => p.key !== PAPEL_MASTER);
+
+	return json({ regras, papeis });
 };
 
 /**
- * Cria regra de valor mínimo de contribuição (RN-22).
- * Doações NUNCA podem ter valor mínimo.
+ * Define a regra de valor mínimo de contribuição (RN-22) de um papel numa categoria e
+ * período: a regra ativa anterior do mesmo papel sai (entre as regras do papel vale a
+ * maior, então sem isso um mínimo nunca baixaria). Doações NUNCA podem ter valor mínimo.
  */
 export const POST = async ({ request, locals }) => {
 	const banco = db();
@@ -105,31 +116,52 @@ export const POST = async ({ request, locals }) => {
 		return json({ erro: 'Doação nunca pode ter valor mínimo (RN-22).' }, { status: 400 });
 	}
 
-	const [criada] = await banco
-		.insert(contributionRule)
-		.values({
-			teamId: actor.teamId,
-			categoryId: dados.categoryId,
-			roleKey: dados.roleKey ?? null,
-			minAmountCents: dados.minAmountCents,
-			period: dados.period
-		})
-		.returning();
+	const roleKey = dados.roleKey ?? null;
+	const criada = await banco.transaction(async (tx) => {
+		const anteriores = await tx
+			.update(contributionRule)
+			.set({ active: false })
+			.where(
+				and(
+					eq(contributionRule.teamId, actor.teamId),
+					eq(contributionRule.categoryId, dados.categoryId),
+					eq(contributionRule.period, dados.period),
+					eq(contributionRule.active, true),
+					roleKey === null
+						? isNull(contributionRule.roleKey)
+						: eq(contributionRule.roleKey, roleKey)
+				)
+			)
+			.returning({ id: contributionRule.id, minAmountCents: contributionRule.minAmountCents });
 
-	if (criada) {
-		await banco.insert(auditLog).values({
-			teamId: actor.teamId,
-			actorPersonId: actor.personId,
-			action: 'finance.contribution_rule_created',
-			entity: 'contribution_rule',
-			entityId: criada.id,
-			after: {
-				categoryId: criada.categoryId,
-				roleKey: criada.roleKey,
-				minAmountCents: criada.minAmountCents
-			}
-		});
-	}
+		const [nova] = await tx
+			.insert(contributionRule)
+			.values({
+				teamId: actor.teamId,
+				categoryId: dados.categoryId,
+				roleKey,
+				minAmountCents: dados.minAmountCents,
+				period: dados.period
+			})
+			.returning();
+
+		if (nova) {
+			await tx.insert(auditLog).values({
+				teamId: actor.teamId,
+				actorPersonId: actor.personId,
+				action: 'finance.contribution_rule_created',
+				entity: 'contribution_rule',
+				entityId: nova.id,
+				before: anteriores.length > 0 ? { substituidas: anteriores } : null,
+				after: {
+					categoryId: nova.categoryId,
+					roleKey: nova.roleKey,
+					minAmountCents: nova.minAmountCents
+				}
+			});
+		}
+		return nova;
+	});
 
 	return json({ ok: true, regra: criada }, { status: 201 });
 };

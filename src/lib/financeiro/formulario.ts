@@ -95,7 +95,10 @@ export function metodosDoPedido(e: EstadoFolha, ctx: ContextoFolha): MetodoFolha
 }
 
 /** O `occurredAt` da data escolhida: nenhum para hoje; meio-dia de Brasília para as outras. */
-function instanteDaData(data: string, hoje: string): { erro: string } | { occurredAt?: string } {
+export function instanteDaData(
+	data: string,
+	hoje: string
+): { erro: string } | { occurredAt?: string } {
 	if (!DATA_RE.test(data)) return { erro: 'Informe a data.' };
 	if (data > hoje) return { erro: 'A data não pode ser no futuro.' };
 	if (data === hoje) return {};

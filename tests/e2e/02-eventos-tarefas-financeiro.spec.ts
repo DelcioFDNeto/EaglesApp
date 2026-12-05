@@ -48,13 +48,17 @@ test.describe('E2E 02 — Eventos recorrentes, chamada rápida, tarefas e aprova
 			await expect(page.getByText(tituloTarefa)).toBeVisible();
 		}
 
-		// 3. Financeiro com aprovação em etapas ligada
+		// 3. Financeiro com aprovação em etapas ligada: a fila fica em Aprovações e as
+		// etapas, em Ajustes.
 		await garantirFlagLigada(page, /Aprovação de despesas/i);
-		await page.goto('/financeiro', { waitUntil: 'networkidle' });
+		await page.goto('/financeiro/aprovacoes', { waitUntil: 'networkidle' });
 		await expect(page.getByText(/Aguardando sua decisão/i)).toBeVisible();
-		await page.getByRole('button', { name: /Etapas de aprovação/i }).click();
-		await expect(page.getByText(/Revisão do conselheiro|conselheiro/i).first()).toBeVisible();
+		await page.goto('/financeiro/ajustes', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('heading', { name: 'Aprovação de despesas' })).toBeVisible();
+		await expect(page.getByText('Conselheiro revisa antes da liderança')).toBeVisible();
+		await expect(page.getByLabel(/Aprovação da liderança a partir de/)).toBeVisible();
 		await verificarSemOverflow(page, 'financeiro-etapas-desktop');
+		await page.goto('/financeiro', { waitUntil: 'networkidle' });
 
 		// 4. Lançar de verdade: o financeiro já nasce com categorias, então o
 		// "Novo lançamento" está à mão (antes, sem categoria, só dava para ver).

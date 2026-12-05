@@ -30,4 +30,28 @@ test.describe('E2E 09 — Financeiro com painel', () => {
 		await expect(page.getByText(/Aguardando sua decisão/i)).toBeVisible();
 		erros.verificar();
 	});
+
+	test('ajustes: saldo inicial e contribuição mensal', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/financeiro/ajustes', { waitUntil: 'networkidle' });
+		const conta = page.locator('.linha-saldo-inicial', { hasText: 'Conta' }).first();
+		const lancar = conta.getByRole('button', { name: 'Lançar saldo inicial' });
+		if (await lancar.count()) {
+			await conta.getByLabel('Valor').fill('100,00');
+			await lancar.click();
+		}
+		await expect(conta).toContainText('R$ 100,00');
+		await page.locator('#ajuste-categoria').selectOption({ label: 'Contribuições' });
+		await page.getByRole('button', { name: /^(Ligar|Salvar) contribuição mensal$/ }).click();
+		await expect(page.getByText(/Contribuição mensal (ligada|salva)/)).toBeVisible();
+		await page.locator('#regra-papel').selectOption({ label: 'Conselheiro' });
+		await page.getByLabel('Mínimo').fill('30,00');
+		await page.getByRole('button', { name: 'Salvar mínimo' }).click();
+		await expect(page.locator('.regra', { hasText: 'Conselheiro' }).first()).toContainText(
+			'R$ 30,00'
+		);
+		await verificarSemOverflow(page, 'ajustes');
+		erros.verificar();
+	});
 });
