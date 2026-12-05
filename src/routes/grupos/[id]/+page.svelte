@@ -311,6 +311,7 @@
 
 			{#if membros.length === 0}
 				<Vazio
+					aguia="mergulho"
 					icone="grupos"
 					titulo="Nenhum integrante ainda"
 					texto="Este subgrupo ainda não tem integrantes vinculados."

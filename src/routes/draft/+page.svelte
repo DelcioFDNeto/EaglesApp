@@ -1016,6 +1016,7 @@
 				<!-- Aba Salvos -->
 				{#if sessoes.length === 0}
 					<Vazio
+						aguia="mergulho"
 						icone="draft"
 						titulo="Nenhum Draft salvo ainda"
 						texto={podeSalvarDraft

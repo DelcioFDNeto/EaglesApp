@@ -254,6 +254,7 @@
 
 			{#if aniversariantes.length === 0}
 				<Vazio
+					aguia="asas"
 					icone="bolo"
 					titulo="Nenhum aniversariante neste mês"
 					texto="Navegue para outro mês para conferir quem faz aniversário."

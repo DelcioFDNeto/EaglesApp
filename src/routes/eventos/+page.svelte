@@ -441,6 +441,7 @@
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando eventos" />
 		{:else if eventos.length === 0}
 			<Vazio
+				aguia="mergulho"
 				icone="eventos"
 				titulo="Nenhum evento por aqui"
 				texto={podeCriar

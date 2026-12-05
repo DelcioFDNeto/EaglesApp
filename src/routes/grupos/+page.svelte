@@ -126,6 +126,7 @@
 		{:else}
 			{#if grupos.length === 0}
 				<Vazio
+					aguia="mergulho"
 					icone="grupos"
 					titulo="Ainda não há subgrupos"
 					texto={podeGerenciar

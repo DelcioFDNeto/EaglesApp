@@ -250,6 +250,7 @@
 
 			{#if tipos.length === 0}
 				<Vazio
+					aguia="mergulho"
 					icone="eventos"
 					titulo="Nenhum tipo ainda"
 					texto="Crie o primeiro tipo para poder cadastrar eventos."

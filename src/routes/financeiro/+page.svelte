@@ -845,6 +845,7 @@
 
 			{#if movimentacoes.length === 0}
 				<Vazio
+					aguia={temFiltroAtivo ? undefined : 'mergulho'}
 					icone="financeiro"
 					titulo="Nenhuma movimentação encontrada"
 					texto={temFiltroAtivo

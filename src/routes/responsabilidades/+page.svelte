@@ -446,6 +446,7 @@
 			<section class="painel" aria-label="Minhas responsabilidades">
 				{#if minhasEscalas.length === 0}
 					<Vazio
+						aguia="asas"
 						icone="escalas"
 						titulo="Nenhuma responsabilidade atribuída"
 						texto="Quando você for escalado para um encontro, suas funções aparecem aqui."
@@ -480,6 +481,7 @@
 			<section class="painel" aria-label="Escala por encontro">
 				{#if eventos.length === 0}
 					<Vazio
+						aguia="mergulho"
 						icone="eventos"
 						titulo="Nenhum encontro cadastrado"
 						texto="Crie um encontro primeiro para montar a escala de responsabilidades."
@@ -708,6 +710,7 @@
 			<section class="painel" aria-label="Tipos de responsabilidade">
 				{#if tipos.length === 0}
 					<Vazio
+						aguia="mergulho"
 						icone="escalas"
 						titulo="Nenhum tipo cadastrado"
 						texto="Cadastre funções como Mensagem, Música, Lanche, Organização ou Recepção."

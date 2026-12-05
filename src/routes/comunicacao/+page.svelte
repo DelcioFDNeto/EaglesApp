@@ -665,6 +665,7 @@
 
 				{#if anuncios.length === 0}
 					<Vazio
+						aguia="mergulho"
 						icone="comunicacao"
 						titulo="Nenhum aviso publicado"
 						texto="Os avisos importantes da liderança e do seu subgrupo aparecem aqui."

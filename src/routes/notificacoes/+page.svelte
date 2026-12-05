@@ -531,6 +531,7 @@
 
 			{#if notificacoesVisiveis.length === 0}
 				<Vazio
+					aguia={!busca.trim() && filtroTipo === 'todos' ? 'asas' : undefined}
 					icone="sino"
 					titulo={filtro === 'nao_lidas'
 						? 'Nenhuma notificação pendente'

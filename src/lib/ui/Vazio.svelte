@@ -1,9 +1,11 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Icone, { type NomeIcone } from './Icone.svelte';
+	import { ARTE } from './arte';
 
 	let {
 		icone = 'eventos',
+		aguia = undefined,
 		titulo,
 		descricao = undefined,
 		texto = undefined,
@@ -11,6 +13,8 @@
 		children = undefined
 	}: {
 		icone?: NomeIcone;
+		/** Águia no lugar do ícone: `mergulho` para "comece agora", `asas` para "nada por aqui". */
+		aguia?: 'asas' | 'mergulho';
 		titulo: string;
 		descricao?: string;
 		texto?: string;
@@ -22,9 +26,21 @@
 </script>
 
 <div class="vazio-ui" role="status">
-	<span class="selo-icone" aria-hidden="true">
-		<Icone nome={icone} tamanho={24} />
-	</span>
+	{#if aguia}
+		<img
+			class="aguia"
+			src={ARTE[aguia].src}
+			alt=""
+			width={ARTE[aguia].largura}
+			height={ARTE[aguia].altura}
+			loading="lazy"
+			decoding="async"
+		/>
+	{:else}
+		<span class="selo-icone" aria-hidden="true">
+			<Icone nome={icone} tamanho={24} />
+		</span>
+	{/if}
 	<h2>{titulo}</h2>
 	{#if corpo}
 		<p>{corpo}</p>
@@ -58,6 +74,11 @@
 		border-radius: var(--raio-cheio);
 		background: var(--cor-superficie-2);
 		color: var(--cor-texto-2);
+	}
+
+	.aguia {
+		display: block;
+		margin-bottom: var(--esp-1);
 	}
 
 	h2 {
