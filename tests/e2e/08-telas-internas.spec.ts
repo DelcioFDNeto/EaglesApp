@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
+import {
+	criarEvento,
+	daquiADias,
+	entrarComo,
+	monitorarErros,
+	valorLocal,
+	verificarSemOverflow
+} from './helpers';
 
 /**
  * Polimento das telas internas: a identidade da Arena, sem o cenário.
@@ -14,30 +21,6 @@ async function responderGet(page: Page, caminho: string, corpo: unknown): Promis
 		(route) =>
 			route.request().method() === 'GET' ? route.fulfill({ json: corpo }) : route.fallback()
 	);
-}
-
-/** Data local `dias` à frente, na hora e minuto dados. */
-function daquiADias(dias: number, hora: number, minuto: number): Date {
-	const d = new Date();
-	d.setDate(d.getDate() + dias);
-	d.setHours(hora, minuto, 0, 0);
-	return d;
-}
-
-/** Valor local de `input[type="datetime-local"]`: AAAA-MM-DDTHH:MM. */
-function valorLocal(d: Date): string {
-	const dois = (n: number) => String(n).padStart(2, '0');
-	return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}T${dois(d.getHours())}:${dois(d.getMinutes())}`;
-}
-
-/** Cria um evento pelo formulário (seletores do E2E 02) e para na página dele. */
-async function criarEvento(page: Page, titulo: string, quando: Date): Promise<void> {
-	await page.goto('/eventos/novo', { waitUntil: 'networkidle' });
-	await page.locator('input[placeholder*="PG de quinta-feira"]').fill(titulo);
-	await page.locator('input[type="datetime-local"]').first().fill(valorLocal(quando));
-	await page.getByRole('button', { name: /Criar evento/i }).click();
-	await page.waitForURL(/\/eventos\/[0-9a-f-]+$/i, { timeout: 15_000 });
-	await page.waitForLoadState('networkidle');
 }
 
 /** Marca a opção de presença pelo texto exato e envia a resposta. */

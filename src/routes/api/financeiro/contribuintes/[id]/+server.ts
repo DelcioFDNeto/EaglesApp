@@ -5,7 +5,7 @@ import { db } from '$server/db';
 import { auditLog, financeContributor } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
-import { ehMes } from '$shared/financeiro/meses';
+import { ehMes, somarMeses } from '$shared/financeiro/meses';
 
 const mesSchema = z.string().refine(ehMes, 'Informe o mês no formato AAAA-MM.');
 const editarSchema = z
@@ -53,7 +53,8 @@ export const PATCH = async ({ request, params, locals }) => {
 
 	const inicio = dados.inicio ?? atual.startMonth;
 	const fim = dados.fim !== undefined ? dados.fim : atual.endMonth;
-	if (fim !== null && fim < inicio) {
+	// Um mês antes do início é "saiu antes de começar" (tirar alguém no mês em que entrou).
+	if (fim !== null && fim < somarMeses(inicio, -1)) {
 		return json({ erro: 'O fim não pode ser antes do início.' }, { status: 400 });
 	}
 

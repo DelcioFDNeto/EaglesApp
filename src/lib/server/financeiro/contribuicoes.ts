@@ -183,8 +183,12 @@ export async function montarContribuicoes(
 	const daLista = todos
 		.filter((k) => veTudo || k.personId === actor.personId)
 		.map((k) => ({ ...k, inicio: maiorMes(config.inicio, k.startMonth) }))
-		// Quem tem janela no ano do mês pedido.
-		.filter((k) => k.inicio <= ultimoDoAno && (k.endMonth === null || k.endMonth >= primeiroDoAno));
+		// Quem tem janela no ano do mês pedido (e não saiu antes de começar).
+		.filter(
+			(k) =>
+				k.inicio <= ultimoDoAno &&
+				(k.endMonth === null || (k.endMonth >= primeiroDoAno && k.endMonth >= k.inicio))
+		);
 
 	const personIds = daLista.map((k) => k.personId);
 	const papeis = new Map<string, string[]>();

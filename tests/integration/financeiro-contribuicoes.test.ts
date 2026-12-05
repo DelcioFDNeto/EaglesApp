@@ -280,7 +280,8 @@ describe('contribuição mensal: configuração, lista e situação do mês', ()
 				{ id }
 			);
 		expect((await tirar(atual)).status).toBe(200);
-		const invertido = await tirar(somarMeses(atual, -1));
+		// O fim pode ficar um mês antes do início ("saiu antes de começar"), não mais que isso.
+		const invertido = await tirar(somarMeses(atual, -2));
 		expect(invertido.status).toBe(400);
 		expect(invertido.corpo.erro).toBe('O fim não pode ser antes do início.');
 
@@ -313,5 +314,61 @@ describe('contribuição mensal: configuração, lista e situação do mês', ()
 		);
 		const r = await situacao(c.tokens.lider);
 		expect(r.corpo.foraDaLista).toEqual([{ personId: tiago.id, nome: 'Conselheiro Tiago' }]);
+	});
+
+	it('tirar da lista a partir do mês de início deixa a pessoa fora da lista', async () => {
+		// No primeiro mês, todos começam no mês atual: tirar alguém é sair antes de começar.
+		const caio = await criarPessoaComPapel(c.ctx, 'Membro Caio', 'caio@eagles.test', 'membro');
+		const incluido = await chamar(
+			contribuintesRoute,
+			'POST',
+			'/api/financeiro/contribuintes',
+			c.tokens.lider,
+			{ personId: caio.id }
+		);
+		expect(incluido.status).toBe(201);
+		const id = incluido.corpo.contribuinte.id;
+		const tirar = await chamar(
+			contribuinteRoute,
+			'PATCH',
+			`/api/financeiro/contribuintes/${id}`,
+			c.tokens.lider,
+			{ fim: somarMeses(atual, -1) },
+			{ id }
+		);
+		expect(tirar.status).toBe(200);
+		expect(linhaDe((await situacao(c.tokens.lider)).corpo, caio.id)).toBeUndefined();
+	});
+
+	it('quem saiu antes do início geral não aparece na lista', async () => {
+		// O início geral volta a ser o mês atual (um teste acima o mudou).
+		expect(
+			(
+				await configurar(c.tokens.lider, {
+					categoriaId: c.categorias['contribuicoes'],
+					inicio: atual
+				})
+			).status
+		).toBe(200);
+		const davi = await criarPessoaComPapel(c.ctx, 'Membro Davi', 'davi@eagles.test', 'membro');
+		// Início próprio antes do geral; sai antes de o geral começar: nenhum mês conta.
+		const incluido = await chamar(
+			contribuintesRoute,
+			'POST',
+			'/api/financeiro/contribuintes',
+			c.tokens.lider,
+			{ personId: davi.id, inicio: somarMeses(atual, -3) }
+		);
+		const id = incluido.corpo.contribuinte.id;
+		const tirar = await chamar(
+			contribuinteRoute,
+			'PATCH',
+			`/api/financeiro/contribuintes/${id}`,
+			c.tokens.lider,
+			{ fim: somarMeses(atual, -1) },
+			{ id }
+		);
+		expect(tirar.status).toBe(200);
+		expect(linhaDe((await situacao(c.tokens.lider)).corpo, davi.id)).toBeUndefined();
 	});
 });

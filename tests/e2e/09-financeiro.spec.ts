@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { entrarComo, garantirFlagLigada, monitorarErros, verificarSemOverflow } from './helpers';
+import {
+	criarEvento,
+	daquiADias,
+	entrarComo,
+	garantirFlagLigada,
+	monitorarErros,
+	verificarSemOverflow
+} from './helpers';
 
 test.describe('E2E 09 — Financeiro com painel', () => {
 	test('lançamentos: lançar pelo botão e ver no mês', async ({ page }) => {
@@ -52,6 +59,66 @@ test.describe('E2E 09 — Financeiro com painel', () => {
 			'R$ 30,00'
 		);
 		await verificarSemOverflow(page, 'ajustes');
+		erros.verificar();
+	});
+
+	test('contribuições: tocar na pessoa e registrar o mês', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 360, height: 780 });
+		await entrarComo(page, 'ana@eagles.local');
+		// Mês de Brasília, como o app; o relógio da máquina de teste pode estar em UTC.
+		const mes = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);
+		// A API lê o Bearer (como no E2E 06), não só o cookie.
+		const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
+		const headers = { Authorization: `Bearer ${token}` };
+		const cats = await (await page.request.get('/api/financeiro/categorias', { headers })).json();
+		const mensal = cats.categorias.find((c: { slug: string }) => c.slug === 'contribuicoes');
+		const config = await page.request.put('/api/financeiro/contribuicoes/config', {
+			headers,
+			data: { categoriaId: mensal.id, inicio: mes }
+		});
+		expect(config.ok()).toBe(true);
+		await page.goto('/financeiro/contribuicoes', { waitUntil: 'networkidle' });
+		const marina = page.locator('.linha-contribuinte', { hasText: 'Marina' });
+		await marina.click();
+		const folha = page.getByRole('dialog', { name: 'Novo lançamento' });
+		await expect(folha.locator('#folha-pessoa')).toHaveValue(/.+/);
+		await folha.getByLabel('Valor').fill('30,00');
+		await folha.getByRole('button', { name: 'Salvar', exact: true }).click();
+		await expect(marina).toContainText('Pago');
+		await verificarSemOverflow(page, 'contribuicoes-360');
+		erros.verificar();
+	});
+
+	test('eventos: venda em Pix e dinheiro e o resultado', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		// Título único: uma nova tentativa (retries: 1) não acha o evento da anterior.
+		const titulo = `Bazar E2E ${Date.now() % 100_000}`;
+		await criarEvento(page, titulo, daquiADias(1, 15, 0));
+		await page.goto('/financeiro/lancamentos', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Novo lançamento' }).click();
+		const folha = page.getByRole('dialog', { name: 'Novo lançamento' });
+		await folha.getByRole('radio', { name: 'Vendas' }).click();
+		// selectOption não aceita regex: pega o value da opção pelo texto.
+		const opcao = folha.locator('#folha-evento option', { hasText: titulo });
+		await folha.locator('#folha-evento').selectOption((await opcao.getAttribute('value'))!);
+		await folha.getByLabel('Pix').fill('120,00');
+		await folha.getByLabel('Dinheiro').fill('80,00');
+		await folha.getByRole('button', { name: 'Salvar', exact: true }).click();
+		await page.goto('/financeiro/eventos', { waitUntil: 'networkidle' });
+		// Na tela larga, a saudação da barra lateral também leva ao próximo evento (este).
+		await page
+			.getByRole('main')
+			.getByRole('link', { name: new RegExp(titulo) })
+			.click();
+		await expect(page.locator('.card-kpi', { hasText: 'Entrou' })).toContainText('R$ 200,00');
+		await page.getByRole('button', { name: 'Lançar gasto' }).click();
+		const gasto = page.getByRole('dialog', { name: 'Novo lançamento' });
+		await gasto.getByLabel('Valor').fill('50,00');
+		await gasto.getByRole('radio', { name: 'Materiais' }).click();
+		await gasto.getByRole('button', { name: 'Salvar', exact: true }).click();
+		await expect(page.locator('.card-kpi', { hasText: 'Resultado' })).toContainText('R$ 150,00');
 		erros.verificar();
 	});
 });
