@@ -34,6 +34,8 @@
 			{itens}
 			caminho={page.url.pathname}
 			pendencias={sessao.dados?.pendencias ?? null}
+			nome={sessao.dados?.nome ?? null}
+			proximoEvento={sessao.dados?.proximoEvento ?? null}
 			{saindo}
 			animarEntrada={false}
 			aoSair={sair}

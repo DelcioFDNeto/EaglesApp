@@ -201,4 +201,26 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 
 		erros.verificar();
 	});
+
+	test('saudação com a águia no Início e no Menu', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 360, height: 780 });
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/inicio', { waitUntil: 'networkidle' });
+		// O menu lateral (escondido no celular) tem a própria saudação: vale a da tela.
+		const saudacao = page.locator('main section.saudacao');
+		await expect(saudacao.getByRole('heading', { level: 1 })).toHaveText(
+			/(Bom dia|Boa tarde|Boa noite), Ana/
+		);
+		await expect(saudacao.locator('img.marca')).toHaveCount(1);
+		await expect(saudacao.locator('img.marca')).toHaveAttribute('alt', '');
+		await verificarSemOverflow(page, 'inicio-saudacao-360');
+
+		await page.goto('/menu', { waitUntil: 'networkidle' });
+		await expect(page.locator('main').getByRole('region', { name: 'Saudação' })).toContainText(
+			'Ana'
+		);
+
+		erros.verificar();
+	});
 });

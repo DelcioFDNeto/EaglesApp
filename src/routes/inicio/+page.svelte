@@ -10,6 +10,7 @@
 	import Icone, { type NomeIcone } from '$ui/Icone.svelte';
 	import InstalarPwa from '$ui/InstalarPwa.svelte';
 	import Vazio from '$ui/Vazio.svelte';
+	import Saudacao from '$ui/nav/Saudacao.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
 	import { conquista } from '$lib/conquistas/conquista.svelte';
 	import { sessao } from '$lib/sessao.svelte';
@@ -158,15 +159,6 @@
 		return itens;
 	});
 
-	const hoje = (() => {
-		const t = new Intl.DateTimeFormat('pt-BR', {
-			weekday: 'long',
-			day: 'numeric',
-			month: 'long'
-		}).format(new Date());
-		return t.charAt(0).toUpperCase() + t.slice(1);
-	})();
-
 	const formatadorData = new Intl.DateTimeFormat('pt-BR', {
 		weekday: 'short',
 		day: '2-digit',
@@ -289,10 +281,7 @@
 				</Aviso>
 			{/if}
 
-			<header class="saudacao">
-				<p class="hoje">{hoje}</p>
-				<h1>Olá, {primeiroNome}</h1>
-			</header>
+			<Saudacao nome={inicio?.nome ?? ''} comoTitulo />
 
 			{#if inicio?.avisoLideranca}
 				<Aviso tom="aviso" titulo="Liderança">
@@ -561,24 +550,6 @@
 </main>
 
 <style>
-	.saudacao {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-
-	.hoje {
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-	}
-
-	h1 {
-		font-size: var(--texto-2xl);
-		font-weight: 800;
-		color: var(--cor-texto);
-	}
-
 	/* --- Indicadores (Líder / Conselheiro) e Resumo (Membro) --- */
 
 	.indicadores {
@@ -629,10 +600,6 @@
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 			align-items: start;
 			gap: var(--esp-6);
-		}
-
-		h1 {
-			font-size: var(--texto-3xl);
 		}
 	}
 
