@@ -1,7 +1,7 @@
 # Financeiro: painel, contribuições do mês e lançamento rápido
 
 **Data:** 05/12/2026
-**Status:** rascunho para aprovação
+**Status:** aprovado em 05/12/2026; implementado em 05/12/2026 (plano: `docs/superpowers/plans/2026-12-05-financeiro-painel.md`)
 **Abordagem escolhida:** 3, "painel com cartões que abrem telas próprias" (decisão do usuário em
 05/12/2026)
 **Projeto 2 de 4:** depois do polimento das telas internas (feito) vêm este, o Hall da Fama e o

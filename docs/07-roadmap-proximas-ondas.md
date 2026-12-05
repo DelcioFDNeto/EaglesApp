@@ -49,6 +49,14 @@ Este documento consolida o que já foi entregue e validado até a **Onda 4** e o
 - **Chamada rápida (`/eventos/[id]`):** busca instantânea pelo nome (sem acento), filtro por subgrupo e busca na equipe toda para marcar quem veio de outro PG (só nome e subgrupo, sem contato).
 - **Correção da Onda 3:** frequência, chamada e o painel do `/inicio` passam a contar como membro também os estágios criados pela liderança que dão acesso de membro.
 
+### Financeiro com painel (`0030_financeiro_painel.sql`, `0031_contribuinte_sai_antes.sql`)
+
+- **Painel no `/financeiro`:** o saldo em destaque, com o valor de cada conta (Conta e Espécie já vêm criadas), e cartões que abrem telas próprias: contribuições do mês, o último evento com o resultado, os lançamentos do mês e as aprovações pendentes. O membro não vê o saldo da equipe (RN-24): vê a própria contribuição e os próprios lançamentos.
+- **RF-08.7 — mensalidade do conselho com controle de quem está em dia (`/financeiro/contribuicoes`):** a lista de contribuintes começa com líderes e conselheiros, e a liderança inclui, tira e muda o início de cada um. O valor é livre, com mínimo opcional por papel. Cada pessoa aparece com a situação do mês (Pago, Parcial, Falta) e os meses atrasados; a vista do ano mostra pessoa × 12 meses. Pagamento abaixo do mínimo é registrado e deixa o mês parcial; o mês atual só vira atraso quando acaba. O lançamento guarda o mês de referência (`reference_month`).
+- **Saldo inicial e "entre contas" (`/financeiro/ajustes`, `/api/financeiro/saldo-inicial`, `/api/financeiro/transferencias`):** o saldo de abertura de cada conta e o depósito ou saque entre contas (par ligado por `transfer_id`) entram no saldo, mas ficam fora de arrecadado e despesas (categorias de sistema). Contas podem ser criadas, renomeadas e desativadas.
+- **Lançamento rápido:** o botão [+] abre a mesma folha em todas as telas do financeiro. A forma de pagamento escolhe a conta, a contribuição pode cobrir vários meses e a venda de um evento entra em Pix e em dinheiro no mesmo formulário. A descrição é opcional; em branco, o app escreve uma.
+- **Telas próprias:** `/financeiro/lancamentos` (mês a mês, por dia, com estorno e comprovante), `/financeiro/aprovacoes`, `/financeiro/eventos` e `/financeiro/eventos/[id]` (o que entrou, o que saiu e o resultado) e `/financeiro/ajustes` (saldo inicial, contas, contribuição mensal, categorias e etapas da aprovação).
+
 ---
 
 ## 2. Onda 3 — Cadastro Configurável, Consentimento LGPD e Fluxos de Comunidade (✅ concluída em 30/11/2026)
