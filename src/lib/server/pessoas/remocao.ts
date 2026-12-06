@@ -336,7 +336,8 @@ export async function verificarImpedimentosExclusaoPermanente(
 				or exists (select 1 from "person_status_history" where "changed_by_person_id" = ${personId})
 				or exists (select 1 from "setting" where "updated_by_person_id" = ${personId})
 				or exists (select 1 from "feature_flag" where "updated_by_person_id" = ${personId})
-			) as "administrativo"
+			) as "administrativo",
+			exists (select 1 from "award_entry_member" where "person_id" = ${personId}) as "hall"
 	`);
 
 	const linha = (
@@ -351,6 +352,7 @@ export async function verificarImpedimentosExclusaoPermanente(
 	if (linha?.administrativo) {
 		impedimentos.push('registros administrativos ou operacionais criados pela pessoa');
 	}
+	if (linha?.hall) impedimentos.push('indicações no Eagles Awards');
 	return impedimentos;
 }
 
