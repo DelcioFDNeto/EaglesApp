@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -12,6 +12,7 @@
 	import { buscarFotoUrl } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
 	import { ErroHall, anosPublicados, listarTrofeus } from '$lib/hall/api';
+	import DetalheTrofeu from '$lib/hall/DetalheTrofeu.svelte';
 	import EstanteGeral from '$lib/hall/EstanteGeral.svelte';
 	import type { TrofeuApi } from '$shared/hall/tipos';
 
@@ -68,6 +69,27 @@
 		irPara({ visao: 'detalhe', t: id }, true);
 	}
 
+	// O detalhe abre no troféu `t` da URL; sem ele (ou se ele sumiu), no primeiro da estante.
+	const indiceDetalhe = $derived(
+		Math.max(
+			0,
+			trofeus.findIndex((t) => t.id === page.url.searchParams.get('t'))
+		)
+	);
+
+	function mostrarTrofeu(i: number) {
+		const id = trofeus[i]?.id;
+		if (id) irPara({ t: id });
+	}
+
+	// Depois de apagar, fica no troféu que tomou o lugar do apagado (ou volta à estante vazia).
+	async function depoisDeApagar() {
+		const antes = indiceDetalhe;
+		await carregarTrofeus(true);
+		const vizinho = trofeus[Math.min(antes, trofeus.length - 1)];
+		irPara(vizinho ? { t: vizinho.id } : { t: null, visao: null });
+	}
+
 	function trocarAba(nova: Aba) {
 		irPara({ aba: nova === 'trofeus' ? null : nova });
 	}
@@ -80,14 +102,15 @@
 		return e instanceof ErroHall ? e.message : FALHA;
 	}
 
-	async function carregarTrofeus() {
-		carregandoTrofeus = true;
+	/** `silencioso`: recarrega sem trocar a tela pelo esqueleto (depois de apagar). */
+	async function carregarTrofeus(silencioso = false) {
+		if (!silencioso) carregandoTrofeus = true;
 		erroTrofeus = null;
 		try {
 			const r = await listarTrofeus();
 			trofeus = r.trofeus;
 			podeGerenciarApi = r.podeGerenciar;
-			carregarImagens(r.trofeus);
+			carregarImagens(r.trofeus.flatMap((t) => (t.arte ? [t.arte.url] : [])));
 		} catch (e) {
 			if (e instanceof ErroHall && e.status === 403) semAcesso = true;
 			else erroTrofeus = mensagemDe(e);
@@ -97,16 +120,22 @@
 	}
 
 	// As imagens vêm depois da estante: o troféu aparece na hora, e o quadro ganha a arte quando
-	// ela chega (até lá, só o passe-partout).
-	function carregarImagens(lista: TrofeuApi[]) {
-		for (const t of lista) {
-			const url = t.arte?.url;
-			if (!url || imagens.has(url)) continue;
+	// ela chega (até lá, só o passe-partout). As artes vêm todas; as fotos, só as do troféu
+	// aberto no detalhe.
+	function carregarImagens(urls: string[]) {
+		for (const url of urls) {
+			if (imagens.has(url)) continue;
 			void buscarFotoUrl(url).then((local) => {
 				if (local) imagens.set(url, local);
 			});
 		}
 	}
+
+	$effect(() => {
+		if (aba !== 'trofeus' || visao !== 'detalhe') return;
+		const fotos = trofeus[indiceDetalhe]?.fotos.map((f) => f.url) ?? [];
+		untrack(() => carregarImagens(fotos));
+	});
 
 	async function carregarAnos() {
 		anosPedidos = true;
@@ -162,7 +191,7 @@
 					{:else if erroTrofeus}
 						<Aviso tom="erro">{erroTrofeus}</Aviso>
 						<div>
-							<Botao variante="secundario" onclick={carregarTrofeus}>Tentar de novo</Botao>
+							<Botao variante="secundario" onclick={() => carregarTrofeus()}>Tentar de novo</Botao>
 						</div>
 					{:else if trofeus.length === 0}
 						<Vazio
@@ -186,11 +215,13 @@
 						{#if visao === 'geral'}
 							<EstanteGeral {trofeus} {imagens} aoAbrir={abrirTrofeu} />
 						{:else}
-							<ul class="lista-simples">
-								{#each trofeus as t (t.id)}
-									<li>{t.nome} · {t.ano}</li>
-								{/each}
-							</ul>
+							<DetalheTrofeu
+								{trofeus}
+								bind:indice={() => indiceDetalhe, mostrarTrofeu}
+								{imagens}
+								{podeGerenciar}
+								aoApagado={depoisDeApagar}
+							/>
 						{/if}
 					{/if}
 				</section>

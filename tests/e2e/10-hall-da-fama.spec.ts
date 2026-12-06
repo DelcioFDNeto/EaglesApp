@@ -55,4 +55,28 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await verificarSemOverflow(page, 'estante-360');
 		erros.verificar();
 	});
+
+	test('detalhe: abre pela estante e mostra o que foi cadastrado', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/hall-da-fama', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: /^Campeões do Outside \(E2E\)/ }).click();
+		await expect(
+			page.getByRole('heading', { level: 2, name: 'Campeões do Outside (E2E)' })
+		).toBeVisible();
+		await expect(page.getByText('Tema: Sacrifício.')).toBeVisible();
+		await expect(page.getByText('1 de 1')).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Editar' })).toBeVisible();
+		erros.verificar();
+	});
+
+	test('detalhe: o membro não vê Editar nem Apagar', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'joao@eagles.local');
+		await page.goto('/hall-da-fama?visao=detalhe', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('heading', { level: 2 })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Apagar' })).toHaveCount(0);
+		erros.verificar();
+	});
 });
