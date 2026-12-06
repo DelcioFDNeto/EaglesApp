@@ -117,4 +117,71 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await verificarSemOverflow(page, 'trofeu-390');
 		erros.verificar();
 	});
+
+	test('premiação: uma categoria com indicados e um título direto em grupo', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear();
+		await page.goto('/hall-da-fama/premiacoes', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Criar premiação' }).click();
+		await page
+			.getByRole('dialog', { name: 'Criar premiação' })
+			.getByRole('button', { name: 'Criar' })
+			.click();
+		await expect(
+			page.getByRole('heading', { level: 1, name: `Eagles Awards ${ano}` })
+		).toBeVisible();
+
+		await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+		await page.getByLabel('Nome da categoria').nth(0).fill('Mais animado');
+		await page.getByRole('button', { name: 'Adicionar registro' }).nth(0).click();
+		let folha = page.getByRole('dialog', { name: 'Novo registro' });
+		await folha.getByLabel('Buscar pessoa').fill('joao');
+		await folha.getByRole('button', { name: 'João Vitor Cavalcanti' }).click();
+		await folha.getByRole('button', { name: 'Salvar registro' }).click();
+		await page.getByRole('button', { name: 'Adicionar registro' }).nth(0).click();
+		folha = page.getByRole('dialog', { name: 'Novo registro' });
+		await folha.getByRole('radio', { name: 'Nome digitado' }).click();
+		await folha.getByLabel('Nome', { exact: true }).fill('Pedro Antigo');
+		await folha.getByRole('button', { name: 'Salvar registro' }).click();
+		await page
+			.getByRole('radiogroup', { name: 'Vencedor de Mais animado' })
+			.getByRole('radio', { name: 'João Vitor Cavalcanti' })
+			.check();
+
+		await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+		await page.getByLabel('Nome da categoria').nth(1).fill('Melhor dupla');
+		await page.getByRole('button', { name: 'Adicionar registro' }).nth(1).click();
+		folha = page.getByRole('dialog', { name: 'Novo registro' });
+		await folha.getByRole('radio', { name: 'Grupo' }).click();
+		await folha.getByLabel('Buscar pessoa').fill('letícia');
+		await folha.getByRole('button', { name: 'Letícia Ferreira dos Santos' }).click();
+		await folha.getByLabel('Buscar pessoa').fill('marina');
+		await folha.getByRole('button', { name: 'Marina Souza Albuquerque' }).click();
+		await folha.getByLabel('Nome do grupo (opcional)').fill('Dupla dinâmica');
+		await folha.getByRole('button', { name: 'Salvar registro' }).click();
+		await page
+			.getByRole('radiogroup', { name: 'Vencedor de Melhor dupla' })
+			.getByRole('radio', { name: 'Dupla dinâmica' })
+			.check();
+
+		await page.getByRole('button', { name: 'Salvar alterações' }).click();
+		await expect(page.getByText('Para publicar, falta')).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Abrir cerimônia' })).toBeVisible();
+		await verificarSemOverflow(page, 'premiacao-390');
+		erros.verificar();
+	});
+
+	test('membro: o cadastro da premiação não abre', async ({ page }) => {
+		// Sem monitorarErros: o 403 esperado aparece no console do navegador.
+		await entrarComo(page, 'joao@eagles.local');
+		await page.goto(`/hall-da-fama/premiacoes/${new Date().getFullYear()}`, {
+			waitUntil: 'networkidle'
+		});
+		await expect(
+			page.getByText('Só líderes e conselheiros cuidam do Eagles Awards.')
+		).toBeVisible();
+		await expect(page.getByText('Mais animado')).toHaveCount(0);
+	});
 });
