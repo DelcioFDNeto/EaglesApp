@@ -19,13 +19,25 @@ export class ErroHall extends Error {
 	/** O status HTTP da resposta; 0 quando a chamada nem chegou ao servidor. */
 	status: number;
 	problemas: string[];
+	/** Os erros por campo, quando a API recusa os dados (`detalhes` da resposta 400). */
+	detalhes: Record<string, string[]>;
 
-	constructor(mensagem: string, status: number, problemas: string[] = []) {
+	constructor(
+		mensagem: string,
+		status: number,
+		problemas: string[] = [],
+		detalhes: Record<string, string[]> = {}
+	) {
 		super(mensagem);
 		this.name = 'ErroHall';
 		this.status = status;
 		this.problemas = problemas;
+		this.detalhes = detalhes;
 	}
+}
+
+function textos(valor: unknown): string[] {
+	return Array.isArray(valor) ? valor.filter((p): p is string => typeof p === 'string') : [];
 }
 
 async function ler<T>(chamada: () => Promise<Response>): Promise<T> {
@@ -36,12 +48,25 @@ async function ler<T>(chamada: () => Promise<Response>): Promise<T> {
 		// Sem rede: a mensagem do navegador ("Failed to fetch") não diz nada a ninguém.
 		throw new ErroHall(FALHA, 0);
 	}
-	const dados = (await res.json().catch(() => ({}))) as { erro?: unknown; problemas?: unknown };
+	const dados = (await res.json().catch(() => ({}))) as {
+		erro?: unknown;
+		problemas?: unknown;
+		detalhes?: unknown;
+	};
 	if (!res.ok) {
-		const problemas = Array.isArray(dados.problemas)
-			? dados.problemas.filter((p): p is string => typeof p === 'string')
-			: [];
-		throw new ErroHall(typeof dados.erro === 'string' ? dados.erro : FALHA, res.status, problemas);
+		const detalhes: Record<string, string[]> = {};
+		if (dados.detalhes && typeof dados.detalhes === 'object') {
+			for (const [campo, msgs] of Object.entries(dados.detalhes)) {
+				const lista = textos(msgs);
+				if (lista.length > 0) detalhes[campo] = lista;
+			}
+		}
+		throw new ErroHall(
+			typeof dados.erro === 'string' ? dados.erro : FALHA,
+			res.status,
+			textos(dados.problemas),
+			detalhes
+		);
 	}
 	return dados as T;
 }

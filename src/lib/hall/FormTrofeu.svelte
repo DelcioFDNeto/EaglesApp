@@ -1,0 +1,767 @@
+<script lang="ts">
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import Aviso from '$ui/Aviso.svelte';
+	import Botao from '$ui/Botao.svelte';
+	import Campo from '$ui/Campo.svelte';
+	import Chips from '$ui/Chips.svelte';
+	import Icone from '$ui/Icone.svelte';
+	import Segmentos from '$ui/Segmentos.svelte';
+	import { buscarFotoUrl } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
+	import {
+		EMBLEMAS,
+		FORMAS,
+		METAIS,
+		ROTULO_EMBLEMA,
+		ROTULO_FORMA,
+		ROTULO_METAL,
+		formatoDaArte,
+		type Emblema,
+		type Forma,
+		type FormatoArte,
+		type Metal
+	} from '$shared/hall/colecao';
+	import { trofeuEntrada } from '$shared/hall/esquemas';
+	import { LIMITE_FOTOS, anoAtual, erroDoAno } from '$shared/hall/regras';
+	import type { EventoParaTrofeuApi, TrofeuApi } from '$shared/hall/tipos';
+	import { ErroHall, apagarArquivo, enviarImagem, eventosDoAno, salvarTrofeu } from './api';
+	import QuadroArte from './QuadroArte.svelte';
+	import Trofeu from './Trofeu.svelte';
+
+	let { inicial }: { inicial: TrofeuApi | null } = $props();
+
+	type ModoEvento = 'agenda' | 'digitar' | 'nenhum';
+	/** Uma imagem do troféu: o arquivo na API e a URL local para mostrar na tela. */
+	type Imagem = { arquivoId: string; url: string; local: string | null };
+
+	const FALHA = 'Não foi possível salvar. Tente de novo.';
+	const uid = $props.id();
+	// O formulário começa com o troféu que veio (na edição); depois disso, é da pessoa.
+	const ini = untrack(() => inicial);
+
+	let nome = $state(ini?.nome ?? '');
+	let anoTexto = $state(String(ini?.ano ?? anoAtual()));
+	let modoEvento = $state<ModoEvento>(
+		ini ? (ini.evento ? (ini.evento.id ? 'agenda' : 'digitar') : 'nenhum') : 'agenda'
+	);
+	let eventoId = $state(ini?.evento?.id ?? '');
+	let eventoNome = $state(ini?.evento && !ini.evento.id ? ini.evento.titulo : '');
+	let forma = $state<string | null>(ini?.forma ?? null);
+	let emblema = $state<string | null>(ini?.emblema ?? null);
+	let metal = $state<string | null>(ini?.metal ?? 'ouro');
+	let arte = $state<(Imagem & { formato: FormatoArte }) | null>(
+		ini?.arte ? { arquivoId: ini.arte.arquivoId, url: ini.arte.url, formato: ini.arte.formato, local: null } : null
+	);
+	let texto = $state(ini?.texto ?? '');
+	let fotos = $state<Imagem[]>(
+		ini?.fotos.map((f) => ({ arquivoId: f.arquivoId, url: f.url, local: null })) ?? []
+	);
+
+	let erros = $state<Record<string, string | undefined>>({});
+	let erroGeral = $state<string | null>(null);
+	let salvando = $state(false);
+	let enviandoArte = $state(false);
+	let progressoFotos = $state<{ feitas: number; total: number } | null>(null);
+	let avisoFotos = $state<string | null>(null);
+
+	let inputArte: HTMLInputElement | undefined = $state();
+	let formEl: HTMLFormElement | undefined = $state();
+
+	// Imagens enviadas nesta tela: se a pessoa sair sem salvar, elas não ficam soltas na API.
+	const enviadasNestaTela = new Set<string>();
+	const urlsLocais = new Set<string>();
+	let salvo = false;
+
+	const OPCOES_EVENTO: { valor: ModoEvento; rotulo: string }[] = [
+		{ valor: 'agenda', rotulo: 'Da agenda' },
+		{ valor: 'digitar', rotulo: 'Digitar' },
+		{ valor: 'nenhum', rotulo: 'Sem evento' }
+	];
+	const opcoes = <K extends string>(chaves: readonly K[], rotulos: Record<K, string>) =>
+		chaves.map((chave) => ({ chave, rotulo: rotulos[chave] }));
+
+	const anoNumero = $derived(/^\d{4}$/.test(anoTexto.trim()) ? Number(anoTexto.trim()) : null);
+	const anoValido = $derived(anoNumero !== null && erroDoAno(anoNumero) === null);
+	const previaCompleta = $derived(forma !== null && emblema !== null);
+	const ocupado = $derived(salvando || enviandoArte || progressoFotos !== null);
+
+	// O erro de um campo some assim que a pessoa mexe nele.
+	const LEITURAS: [string, () => unknown][] = [
+		['nome', () => nome],
+		['ano', () => anoTexto],
+		['eventoId', () => [modoEvento, eventoId]],
+		['eventoNome', () => [modoEvento, eventoNome]],
+		['forma', () => forma],
+		['emblema', () => emblema],
+		['metal', () => metal],
+		['texto', () => texto]
+	];
+	for (const [campo, ler] of LEITURAS) {
+		$effect(() => {
+			ler();
+			untrack(() => {
+				if (erros[campo]) erros = { ...erros, [campo]: undefined };
+			});
+		});
+	}
+
+	/** Leva a pessoa ao primeiro erro: quem tocou em Salvar está no fim do formulário. */
+	async function mostrarPrimeiroErro() {
+		await tick();
+		const alvo = formEl?.querySelector<HTMLElement>(
+			'[aria-invalid="true"], .chips:has(.erro) [role="radio"], .erro'
+		);
+		if (!alvo) return;
+		alvo.scrollIntoView({ block: 'center' });
+		alvo.focus({ preventScroll: true });
+	}
+
+	// ---- Eventos da agenda do ano ----------------------------------------------------
+	let eventos = $state<EventoParaTrofeuApi[]>([]);
+	let carregandoEventos = $state(false);
+	let erroEventos = $state<string | null>(null);
+
+	$effect(() => {
+		if (modoEvento !== 'agenda' || !anoValido || anoNumero === null) return;
+		const ano = anoNumero;
+		let vivo = true;
+		carregandoEventos = true;
+		erroEventos = null;
+		eventosDoAno(ano)
+			.then((lista) => {
+				if (!vivo) return;
+				eventos = lista;
+				if (eventoId && !lista.some((e) => e.id === eventoId)) eventoId = '';
+			})
+			.catch((e) => {
+				if (vivo) erroEventos = e instanceof ErroHall ? e.message : 'Não foi possível carregar os eventos.';
+			})
+			.finally(() => {
+				if (vivo) carregandoEventos = false;
+			});
+		return () => {
+			vivo = false;
+		};
+	});
+
+	const dataDoEvento = (iso: string) =>
+		new Date(iso).toLocaleDateString('pt-BR', {
+			day: 'numeric',
+			month: 'long',
+			timeZone: 'America/Sao_Paulo'
+		});
+
+	// ---- Imagens ------------------------------------------------------------------------
+	function urlLocal(arquivo: File): string {
+		const url = URL.createObjectURL(arquivo);
+		urlsLocais.add(url);
+		return url;
+	}
+
+	/** Uma imagem enviada nesta tela e que saiu do formulário: apaga já na API. */
+	function descartar(imagem: Imagem | null) {
+		if (!imagem || !enviadasNestaTela.has(imagem.arquivoId)) return;
+		enviadasNestaTela.delete(imagem.arquivoId);
+		void apagarArquivo(imagem.arquivoId).catch(() => {});
+	}
+
+	onMount(() => {
+		// Na edição, a arte e as fotos salvas vêm da API autenticada.
+		const salvas = [...(arte ? [arte] : []), ...fotos];
+		for (const imagem of salvas) {
+			void buscarFotoUrl(imagem.url).then((local) => {
+				if (!local) return;
+				if (arte?.arquivoId === imagem.arquivoId) arte = { ...arte, local };
+				fotos = fotos.map((f) => (f.arquivoId === imagem.arquivoId ? { ...f, local } : f));
+			});
+		}
+	});
+
+	onDestroy(() => {
+		if (!salvo) {
+			for (const id of enviadasNestaTela) void apagarArquivo(id).catch(() => {});
+		}
+		for (const url of urlsLocais) URL.revokeObjectURL(url);
+	});
+
+	async function escolherArte(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const arquivo = input.files?.[0];
+		input.value = '';
+		if (!arquivo) return;
+		erros = { ...erros, arte: undefined };
+		enviandoArte = true;
+		try {
+			// O formato do quadro sai do tamanho da imagem: a arte nunca é cortada.
+			const bitmap = await createImageBitmap(arquivo);
+			const formato = formatoDaArte(bitmap.width, bitmap.height);
+			bitmap.close();
+			const enviada = await enviarImagem(arquivo, 'trofeu_arte');
+			enviadasNestaTela.add(enviada.id);
+			descartar(arte);
+			arte = { arquivoId: enviada.id, url: enviada.url, local: urlLocal(arquivo), formato };
+		} catch (err) {
+			erros = {
+				...erros,
+				arte:
+					err instanceof ErroHall
+						? err.message
+						: 'Não foi possível ler esta imagem. Use JPEG, PNG ou WebP.'
+			};
+		} finally {
+			enviandoArte = false;
+		}
+	}
+
+	function tirarArte() {
+		descartar(arte);
+		arte = null;
+	}
+
+	async function escolherFotos(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const arquivos = [...(input.files ?? [])];
+		input.value = '';
+		if (arquivos.length === 0) return;
+		const aceitos = arquivos.slice(0, Math.max(LIMITE_FOTOS - fotos.length, 0));
+		const fora = arquivos.length - aceitos.length;
+		avisoFotos =
+			fora === 0
+				? null
+				: fora === 1
+					? `1 foto ficou de fora: o limite é ${LIMITE_FOTOS}.`
+					: `${fora} fotos ficaram de fora: o limite é ${LIMITE_FOTOS}.`;
+		erros = { ...erros, fotos: undefined };
+		progressoFotos = { feitas: 0, total: aceitos.length };
+		for (const arquivo of aceitos) {
+			try {
+				const enviada = await enviarImagem(arquivo, 'trofeu_foto');
+				enviadasNestaTela.add(enviada.id);
+				fotos = [...fotos, { arquivoId: enviada.id, url: enviada.url, local: urlLocal(arquivo) }];
+			} catch (err) {
+				erros = {
+					...erros,
+					fotos: err instanceof ErroHall ? err.message : 'Uma das fotos não foi enviada.'
+				};
+			}
+			progressoFotos = { feitas: progressoFotos.feitas + 1, total: aceitos.length };
+		}
+		progressoFotos = null;
+	}
+
+	function tirarFoto(i: number) {
+		descartar(fotos[i] ?? null);
+		fotos = fotos.filter((_, j) => j !== i);
+	}
+
+	// ---- Salvar e cancelar --------------------------------------------------------------
+	async function salvar(e: SubmitEvent) {
+		e.preventDefault();
+		if (ocupado) return;
+		erroGeral = null;
+		const novos: Record<string, string> = {};
+		if (modoEvento === 'agenda' && !eventoId) novos.eventoId = 'Escolha o evento da agenda.';
+		if (modoEvento === 'digitar' && !eventoNome.trim()) novos.eventoNome = 'Digite o nome do evento.';
+		const lido = trofeuEntrada.safeParse({
+			nome,
+			ano: anoNumero ?? Number.NaN,
+			eventoId: modoEvento === 'agenda' ? eventoId || null : null,
+			eventoNome: modoEvento === 'digitar' ? eventoNome : null,
+			forma,
+			emblema,
+			metal,
+			arte: arte ? { arquivoId: arte.arquivoId, formato: arte.formato } : null,
+			texto,
+			fotos: fotos.map((f) => f.arquivoId)
+		});
+		if (!lido.success) {
+			for (const [campo, msgs] of Object.entries(lido.error.flatten().fieldErrors)) {
+				const msg = (msgs as string[] | undefined)?.[0];
+				if (msg && !novos[campo]) novos[campo] = msg;
+			}
+		}
+		if (!lido.success || Object.keys(novos).length > 0) {
+			erros = novos;
+			await mostrarPrimeiroErro();
+			return;
+		}
+		salvando = true;
+		try {
+			const { id } = await salvarTrofeu(lido.data, ini?.id);
+			salvo = true;
+			toasts.sucesso('Troféu salvo');
+			await goto(`/hall-da-fama?visao=detalhe&t=${id}`);
+		} catch (err) {
+			if (err instanceof ErroHall) {
+				erros = Object.fromEntries(Object.entries(err.detalhes).map(([c, m]) => [c, m[0]]));
+				erroGeral = err.message;
+			} else {
+				erroGeral = FALHA;
+			}
+			salvando = false;
+			await mostrarPrimeiroErro();
+		} finally {
+			salvando = false;
+		}
+	}
+
+	function cancelar() {
+		// As imagens enviadas aqui saem junto (no onDestroy), porque nada foi salvo.
+		void goto(ini ? `/hall-da-fama?visao=detalhe&t=${ini.id}` : '/hall-da-fama');
+	}
+</script>
+
+<form bind:this={formEl} class="formulario" onsubmit={salvar} novalidate>
+	<div class="duas-colunas">
+		<Campo
+			id="{uid}-nome"
+			rotulo="Nome do troféu"
+			bind:valor={nome}
+			obrigatorio
+			maxlength={80}
+			erro={erros.nome}
+		/>
+		<Campo
+			id="{uid}-ano"
+			rotulo="Ano"
+			bind:valor={anoTexto}
+			inputmode="numeric"
+			obrigatorio
+			maxlength={4}
+			erro={erros.ano}
+		/>
+	</div>
+
+	<fieldset class="bloco">
+		<legend>Evento</legend>
+		<Segmentos
+			opcoes={OPCOES_EVENTO}
+			bind:valor={modoEvento}
+			rotuloGrupo="De onde vem o evento"
+			papel="radiogroup"
+		/>
+		{#if modoEvento === 'agenda'}
+			<div class="campo-select">
+				<label for="{uid}-evento">Evento</label>
+				<select
+					id="{uid}-evento"
+					bind:value={eventoId}
+					disabled={carregandoEventos || !anoValido}
+					aria-invalid={erros.eventoId ? 'true' : undefined}
+				>
+					<option value="">
+						{carregandoEventos ? 'Carregando os eventos…' : 'Escolha o evento'}
+					</option>
+					{#each eventos as e (e.id)}
+						<option value={e.id}>{e.titulo} ({dataDoEvento(e.inicio)})</option>
+					{/each}
+				</select>
+				{#if erroEventos}
+					<p class="erro" role="alert">{erroEventos}</p>
+				{:else if anoValido && !carregandoEventos && eventos.length === 0}
+					<p class="ajuda">Nenhum evento da agenda neste ano.</p>
+				{/if}
+				{#if erros.eventoId}
+					<p class="erro" role="alert">{erros.eventoId}</p>
+				{/if}
+			</div>
+		{:else if modoEvento === 'digitar'}
+			<Campo
+				id="{uid}-evento-nome"
+				rotulo="Nome do evento"
+				bind:valor={eventoNome}
+				maxlength={120}
+				ajuda="Para eventos que não estão na agenda do app."
+				erro={erros.eventoNome}
+			/>
+		{/if}
+	</fieldset>
+
+	<fieldset class="bloco">
+		<legend>Desenho</legend>
+		<div class="desenho">
+			<div class="escolhas">
+				<Chips
+					id="{uid}-forma"
+					rotulo="Forma"
+					opcoes={opcoes<Forma>(FORMAS, ROTULO_FORMA)}
+					bind:selecionada={forma}
+					podeLimpar={false}
+					erro={erros.forma}
+				/>
+				<Chips
+					id="{uid}-emblema"
+					rotulo="Emblema"
+					opcoes={opcoes<Emblema>(EMBLEMAS, ROTULO_EMBLEMA)}
+					bind:selecionada={emblema}
+					podeLimpar={false}
+					erro={erros.emblema}
+				/>
+				<Chips
+					id="{uid}-metal"
+					rotulo="Metal"
+					opcoes={opcoes<Metal>(METAIS, ROTULO_METAL)}
+					bind:selecionada={metal}
+					podeLimpar={false}
+					erro={erros.metal}
+				/>
+			</div>
+			<div class="previa" class:incompleta={!previaCompleta}>
+				<Trofeu
+					forma={(forma as Forma | null) ?? 'taca'}
+					emblema={(emblema as Emblema | null) ?? 'estrela'}
+					metal={(metal as Metal | null) ?? 'ouro'}
+					largura={120}
+					rotulo="Prévia do troféu"
+				/>
+				{#if !previaCompleta}
+					<p>Escolha a forma e o emblema.</p>
+				{/if}
+			</div>
+		</div>
+	</fieldset>
+
+	<fieldset class="bloco">
+		<legend>Arte do evento</legend>
+		<p class="ajuda">Opcional. A arte do tema fica num quadro dourado ao lado do troféu.</p>
+		<input
+			bind:this={inputArte}
+			id="{uid}-arte"
+			class="arquivo"
+			type="file"
+			accept="image/jpeg,image/png,image/webp"
+			aria-label="Arte do evento"
+			tabindex={arte ? -1 : undefined}
+			disabled={enviandoArte}
+			onchange={escolherArte}
+		/>
+		{#if arte}
+			<div class="arte-escolhida">
+				<div class="parede">
+					<QuadroArte
+						src={arte.local}
+						formato={arte.formato}
+						tamanho="parede"
+						alt={nome.trim() || 'um troféu'}
+					/>
+				</div>
+				<div class="acoes-arte">
+					<Botao
+						variante="secundario"
+						tamanho="compacto"
+						carregando={enviandoArte}
+						onclick={() => inputArte?.click()}
+					>
+						Trocar arte
+					</Botao>
+					<Botao variante="texto" tamanho="compacto" onclick={tirarArte}>Tirar arte</Botao>
+				</div>
+			</div>
+		{:else}
+			<label for="{uid}-arte" class="escolher" class:ocupado={enviandoArte}>
+				<Icone nome="plus" tamanho={16} />
+				{enviandoArte ? 'Enviando a arte…' : 'Escolher imagem'}
+			</label>
+		{/if}
+		{#if erros.arte}
+			<p class="erro" role="alert">{erros.arte}</p>
+		{/if}
+	</fieldset>
+
+	<div class="campo-select">
+		<label for="{uid}-texto">Sobre a conquista</label>
+		<textarea
+			id="{uid}-texto"
+			bind:value={texto}
+			rows="4"
+			maxlength="1000"
+			placeholder="Como foi, quem estava, o que marcou."
+			aria-invalid={erros.texto ? 'true' : undefined}
+		></textarea>
+		{#if erros.texto}
+			<p class="erro" role="alert">{erros.texto}</p>
+		{/if}
+	</div>
+
+	<fieldset class="bloco">
+		<legend>Fotos</legend>
+		<p class="ajuda">Até {LIMITE_FOTOS} fotos.</p>
+		<input
+			id="{uid}-fotos"
+			class="arquivo"
+			type="file"
+			accept="image/jpeg,image/png,image/webp"
+			multiple
+			aria-label="Fotos"
+			disabled={fotos.length >= LIMITE_FOTOS || progressoFotos !== null}
+			onchange={escolherFotos}
+		/>
+		{#if fotos.length < LIMITE_FOTOS}
+			<label for="{uid}-fotos" class="escolher" class:ocupado={progressoFotos !== null}>
+				<Icone nome="plus" tamanho={16} />
+				Adicionar fotos
+			</label>
+		{/if}
+		{#if progressoFotos}
+			<p class="ajuda" aria-live="polite">
+				Enviando {Math.min(progressoFotos.feitas + 1, progressoFotos.total)} de {progressoFotos.total}…
+			</p>
+		{/if}
+		{#if avisoFotos}
+			<p class="ajuda" role="status">{avisoFotos}</p>
+		{/if}
+		{#if fotos.length > 0}
+			<ul class="miniaturas">
+				{#each fotos as foto, i (foto.arquivoId)}
+					<li class="miniatura">
+						{#if foto.local}
+							<img src={foto.local} alt="" draggable="false" />
+						{/if}
+						<button
+							type="button"
+							class="tirar"
+							aria-label="Tirar foto {i + 1}"
+							onclick={() => tirarFoto(i)}
+						>
+							<Icone nome="fechar" tamanho={14} />
+						</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if erros.fotos}
+			<p class="erro" role="alert">{erros.fotos}</p>
+		{/if}
+	</fieldset>
+
+	<div class="acoes">
+		{#if erroGeral}
+			<Aviso tom="erro">{erroGeral}</Aviso>
+		{/if}
+		<Botao tipo="submit" largura="cheia" carregando={salvando} desabilitado={ocupado && !salvando}>
+			Salvar troféu
+		</Botao>
+		<Botao variante="texto" largura="cheia" onclick={cancelar}>Cancelar</Botao>
+	</div>
+</form>
+
+<style>
+	.formulario {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-5);
+	}
+
+	.duas-colunas {
+		display: grid;
+		gap: var(--esp-4);
+	}
+
+	@media (min-width: 480px) {
+		.duas-colunas {
+			grid-template-columns: 2fr 1fr;
+		}
+	}
+
+	.bloco {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+		margin: 0;
+		padding: 0;
+		border: 0;
+		min-width: 0;
+	}
+
+	legend {
+		padding: 0;
+		margin-bottom: var(--esp-2);
+		font-family: var(--fonte-titulo);
+		font-size: var(--texto-lg, 1.125rem);
+		font-weight: 700;
+		color: var(--cor-texto);
+	}
+
+	.campo-select {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+	}
+
+	.campo-select label {
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-texto-2);
+	}
+
+	.ajuda {
+		margin: 0;
+		font-size: var(--texto-sm);
+		color: var(--cor-texto-3);
+	}
+
+	.erro {
+		margin: 0;
+		font-size: var(--texto-sm);
+		color: var(--cor-erro);
+	}
+
+	[aria-invalid='true'] {
+		border-color: var(--cor-erro);
+	}
+
+	/* Desenho: as escolhas e, ao lado, a prévia num fundo escuro, como na estante. */
+	.desenho {
+		display: flex;
+		gap: var(--esp-3);
+		align-items: flex-start;
+	}
+
+	.escolhas {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+	}
+
+	.previa {
+		flex: none;
+		width: 132px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--esp-2);
+		padding: var(--esp-4) var(--esp-2) var(--esp-3);
+		border-radius: 12px;
+		background: radial-gradient(ellipse 80% 70% at 50% 20%, #4a1f27, #170809);
+		box-shadow: inset 0 1px 0 rgba(255, 241, 184, 0.08);
+	}
+
+	.previa p {
+		margin: 0;
+		font-size: 12px;
+		line-height: 1.3;
+		text-align: center;
+		color: #cbb5b8;
+	}
+
+	.previa.incompleta :global(.trofeu) {
+		opacity: 0.35;
+	}
+
+	/* Arquivos: o input fica escondido; o rótulo faz as vezes de botão. */
+	.arquivo {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	.escolher {
+		align-self: flex-start;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--esp-2);
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-4);
+		border: 1px dashed var(--cor-linha-forte);
+		border-radius: var(--raio);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.escolher.ocupado {
+		opacity: 0.6;
+		pointer-events: none;
+	}
+
+	.arquivo:focus-visible + .escolher,
+	.arquivo:focus-visible + .arte-escolhida {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 2px;
+	}
+
+	.arte-escolhida {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--esp-4);
+	}
+
+	/* A arte na parede escura do Hall, como fica na estante. */
+	.parede {
+		flex: none;
+		padding: var(--esp-4) var(--esp-5);
+		border-radius: 12px;
+		background: radial-gradient(ellipse 80% 70% at 50% 20%, #4a1f27, #170809);
+	}
+
+	.acoes-arte {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--esp-2);
+	}
+
+	.miniaturas {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+		gap: var(--esp-2);
+	}
+
+	.miniatura {
+		position: relative;
+		aspect-ratio: 4 / 3;
+		overflow: hidden;
+		border-radius: 8px;
+		border: 1px solid var(--cor-linha);
+		background: var(--cor-superficie-2);
+	}
+
+	.miniatura img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.tirar {
+		position: absolute;
+		top: 4px;
+		right: 4px;
+		width: 32px;
+		height: 32px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: rgba(20, 8, 11, 0.78);
+		color: #f4eeee;
+		cursor: pointer;
+	}
+
+	.tirar:focus-visible {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 2px;
+	}
+
+	.acoes {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+	}
+</style>

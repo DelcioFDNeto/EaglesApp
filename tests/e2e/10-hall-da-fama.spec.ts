@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import sharp from 'sharp';
 import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
 
 test.describe('E2E 10 — Hall da Fama', () => {
@@ -77,6 +78,43 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await expect(page.getByRole('heading', { level: 2 })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Apagar' })).toHaveCount(0);
+		erros.verificar();
+	});
+
+	test('cadastro: troféu com evento digitado, arte e foto', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/hall-da-fama/trofeus/novo', { waitUntil: 'networkidle' });
+		await page.getByLabel('Nome do troféu').fill('Vitória na gincana (E2E)');
+		await page.getByRole('radio', { name: 'Digitar' }).click();
+		await page.getByLabel('Nome do evento').fill('Gincana da igreja');
+		await page.getByRole('radio', { name: 'Escudo' }).click();
+		await page.getByRole('radio', { name: 'Igreja' }).click();
+		await page.getByRole('radio', { name: 'Prata' }).click();
+		const imagem = (w: number, h: number, cor: string) =>
+			sharp({ create: { width: w, height: h, channels: 3, background: cor } })
+				.jpeg()
+				.toBuffer();
+		await page.getByLabel('Arte do evento').setInputFiles({
+			name: 'arte.jpg',
+			mimeType: 'image/jpeg',
+			buffer: await imagem(600, 800, '#7a1d2a')
+		});
+		await expect(page.locator('.quadro-arte img')).toBeVisible();
+		await page.getByLabel('Fotos').setInputFiles({
+			name: 'foto.jpg',
+			mimeType: 'image/jpeg',
+			buffer: await imagem(800, 600, '#335577')
+		});
+		await expect(page.getByRole('button', { name: 'Tirar foto 1' })).toBeVisible();
+		await page.getByRole('button', { name: 'Salvar troféu' }).click();
+		await expect(
+			page.getByRole('heading', { level: 2, name: 'Vitória na gincana (E2E)' })
+		).toBeVisible();
+		await expect(page.getByText('Gincana da igreja')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Abrir foto 1 de 1' })).toBeVisible();
+		await verificarSemOverflow(page, 'trofeu-390');
 		erros.verificar();
 	});
 });
