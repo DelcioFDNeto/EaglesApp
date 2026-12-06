@@ -5,6 +5,7 @@ import {
 	itemDaRota,
 	itensBarraInferior,
 	itensNavegacao,
+	telaCheia,
 	usaMoldura
 } from '../../src/lib/navegacao';
 import { ROLE_SEEDS } from '../../src/lib/server/policy/roles';
@@ -123,5 +124,20 @@ describe('navegação', () => {
 		expect(itemDaRota(itens, '/eventos/123/editar')?.href).toBe('/eventos');
 		expect(itemDaRota(itens, '/conta/senha')?.href).toBe('/conta/senha');
 		expect(itemDaRota(itens, '/notificacoes')).toBeUndefined();
+	});
+
+	it('Hall da Fama no dia a dia, logo depois de Aniversariantes, para quem tem hall.view', () => {
+		const hrefs = itensNavegacao(['person.view', 'hall.view'])
+			.filter((i) => i.secao === 'dia_a_dia')
+			.map((i) => i.href);
+		expect(hrefs.indexOf('/hall-da-fama')).toBe(hrefs.indexOf('/aniversariantes') + 1);
+		expect(itensNavegacao(['person.view']).some((i) => i.href === '/hall-da-fama')).toBe(false);
+	});
+
+	it('a cerimônia abre sem a moldura do app', () => {
+		expect(usaMoldura('/hall-da-fama/cerimonia/2026')).toBe(false);
+		expect(telaCheia('/hall-da-fama/cerimonia/2026')).toBe(true);
+		expect(usaMoldura('/hall-da-fama')).toBe(true);
+		expect(telaCheia('/hall-da-fama')).toBe(false);
 	});
 });

@@ -1,0 +1,133 @@
+/**
+ * As chamadas do Hall da Fama para as telas. Cada uma devolve o que a tela usa ou lança
+ * `ErroHall`, com a mensagem da API (ou uma genérica) e, quando a API manda, a lista de
+ * problemas a corrigir.
+ */
+import { api } from '$lib/api';
+import type { EdicaoEntrada, TrofeuEntrada } from '$shared/hall/esquemas';
+import type {
+	EdicaoApi,
+	EventoParaTrofeuApi,
+	PessoaParaIndicarApi,
+	ResumoEdicaoApi,
+	TrofeuApi
+} from '$shared/hall/tipos';
+
+const FALHA = 'Não foi possível concluir. Tente de novo.';
+
+export class ErroHall extends Error {
+	/** O status HTTP da resposta; 0 quando a chamada nem chegou ao servidor. */
+	status: number;
+	problemas: string[];
+
+	constructor(mensagem: string, status: number, problemas: string[] = []) {
+		super(mensagem);
+		this.name = 'ErroHall';
+		this.status = status;
+		this.problemas = problemas;
+	}
+}
+
+async function ler<T>(chamada: () => Promise<Response>): Promise<T> {
+	let res: Response;
+	try {
+		res = await chamada();
+	} catch {
+		// Sem rede: a mensagem do navegador ("Failed to fetch") não diz nada a ninguém.
+		throw new ErroHall(FALHA, 0);
+	}
+	const dados = (await res.json().catch(() => ({}))) as { erro?: unknown; problemas?: unknown };
+	if (!res.ok) {
+		const problemas = Array.isArray(dados.problemas)
+			? dados.problemas.filter((p): p is string => typeof p === 'string')
+			: [];
+		throw new ErroHall(typeof dados.erro === 'string' ? dados.erro : FALHA, res.status, problemas);
+	}
+	return dados as T;
+}
+
+// ---- Troféus -------------------------------------------------------------------
+
+export function listarTrofeus(): Promise<{ trofeus: TrofeuApi[]; podeGerenciar: boolean }> {
+	return ler(() => api.get('/api/hall/trofeus'));
+}
+
+export function salvarTrofeu(entrada: TrofeuEntrada, id?: string): Promise<{ id: string }> {
+	return ler(() =>
+		id
+			? api.put(`/api/hall/trofeus/${encodeURIComponent(id)}`, entrada)
+			: api.post('/api/hall/trofeus', entrada)
+	);
+}
+
+export async function apagarTrofeu(id: string): Promise<void> {
+	await ler(() => api.delete(`/api/hall/trofeus/${encodeURIComponent(id)}`));
+}
+
+export async function enviarImagem(
+	arquivo: File,
+	scope: 'trofeu_arte' | 'trofeu_foto'
+): Promise<{ id: string; url: string }> {
+	const dados = new FormData();
+	dados.append('file', arquivo);
+	dados.append('scope', scope);
+	const r = await ler<{ arquivo: { id: string; url: string } }>(() =>
+		api.upload('/api/arquivos', dados)
+	);
+	return { id: r.arquivo.id, url: r.arquivo.url };
+}
+
+export async function apagarArquivo(id: string): Promise<void> {
+	await ler(() => api.delete(`/api/arquivos/${encodeURIComponent(id)}`));
+}
+
+export async function eventosDoAno(ano: number): Promise<EventoParaTrofeuApi[]> {
+	return (await ler<{ eventos: EventoParaTrofeuApi[] }>(() => api.get(`/api/hall/eventos?ano=${ano}`)))
+		.eventos;
+}
+
+// ---- Eagles Awards: gestão --------------------------------------------------------
+
+export async function pessoasParaIndicar(): Promise<PessoaParaIndicarApi[]> {
+	return (await ler<{ pessoas: PessoaParaIndicarApi[] }>(() => api.get('/api/hall/pessoas')))
+		.pessoas;
+}
+
+export async function listarEdicoes(): Promise<ResumoEdicaoApi[]> {
+	return (await ler<{ edicoes: ResumoEdicaoApi[] }>(() => api.get('/api/hall/premiacoes')))
+		.edicoes;
+}
+
+export async function criarEdicao(ano: number, copiarAnterior: boolean): Promise<void> {
+	await ler(() => api.post('/api/hall/premiacoes', { ano, copiarAnterior }));
+}
+
+export function buscarEdicao(ano: number): Promise<EdicaoApi> {
+	return ler(() => api.get(`/api/hall/premiacoes/${ano}`));
+}
+
+export function salvarEdicao(ano: number, entrada: EdicaoEntrada): Promise<{ revisao: number }> {
+	return ler(() => api.put(`/api/hall/premiacoes/${ano}`, entrada));
+}
+
+export function publicarEdicao(ano: number): Promise<EdicaoApi> {
+	return ler(() => api.post(`/api/hall/premiacoes/${ano}/publicar`));
+}
+
+export function voltarParaRascunho(ano: number): Promise<EdicaoApi> {
+	return ler(() => api.post(`/api/hall/premiacoes/${ano}/rascunho`));
+}
+
+export async function apagarEdicao(ano: number): Promise<void> {
+	await ler(() => api.delete(`/api/hall/premiacoes/${ano}`));
+}
+
+// ---- Eagles Awards: resultados ----------------------------------------------------
+
+export async function anosPublicados(): Promise<number[]> {
+	return (await ler<{ anos: number[] }>(() => api.get('/api/hall/resultados'))).anos;
+}
+
+export function buscarResultado(ano: number): Promise<EdicaoApi> {
+	return ler(() => api.get(`/api/hall/resultados/${ano}`));
+}

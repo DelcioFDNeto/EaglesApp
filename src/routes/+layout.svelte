@@ -9,7 +9,7 @@
 	import PainelEntrada from '$lib/ui/PainelEntrada.svelte';
 	import Toaster from '$lib/ui/Toaster.svelte';
 	import Conquista from '$lib/conquistas/Conquista.svelte';
-	import { itensNavegacao, usaMoldura } from '$lib/navegacao';
+	import { itensNavegacao, telaCheia, usaMoldura } from '$lib/navegacao';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tema } from '$lib/tema.svelte';
 	import {
@@ -70,7 +70,7 @@
 	<Moldura>
 		{@render children()}
 	</Moldura>
-{:else if page.url.pathname === '/' || page.url.pathname.startsWith('/cadastro/')}
+{:else if page.url.pathname === '/' || page.url.pathname.startsWith('/cadastro/') || telaCheia(page.url.pathname)}
 	{@render children()}
 {:else}
 	<PainelEntrada>

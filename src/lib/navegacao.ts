@@ -28,7 +28,8 @@ export type NomeIcone =
 	| 'mais'
 	| 'sair'
 	| 'calendario'
-	| 'bolo';
+	| 'bolo'
+	| 'trofeu';
 
 export type Secao = 'dia_a_dia' | 'cuidar' | 'administrar' | 'conta';
 
@@ -50,6 +51,7 @@ export type TomModulo =
 	| 'assistente'
 	| 'lideranca'
 	| 'calendario'
+	| 'hall'
 	| 'neutro';
 
 export type ItemNav = {
@@ -147,6 +149,15 @@ export function itensNavegacao(permissoes: readonly string[]): ItemNav[] {
 			secao: 'dia_a_dia',
 			tom: 'calendario',
 			descricao: 'Quem faz aniversário neste mês'
+		},
+		tem(permissoes, 'hall.view') && {
+			href: '/hall-da-fama',
+			rotulo: 'Hall da Fama',
+			rotuloCurto: 'Hall',
+			icone: 'trofeu',
+			secao: 'dia_a_dia',
+			tom: 'hall',
+			descricao: 'Troféus da equipe e o Eagles Awards'
 		},
 		tem(permissoes, 'person.create', 'person.invite') && {
 			href: '/pessoas',
@@ -292,7 +303,17 @@ const ROTAS_SEM_MOLDURA = [
 	'/cadastro'
 ];
 
+/** Rotas que ocupam a tela inteira, sem menu nem barra: a cerimônia do Eagles Awards. */
+const ROTAS_TELA_CHEIA = ['/hall-da-fama/cerimonia'];
+
+const dentroDe = (pathname: string, rotas: readonly string[]) =>
+	rotas.some((r) => pathname === r || pathname.startsWith(`${r}/`));
+
+export function telaCheia(pathname: string): boolean {
+	return dentroDe(pathname, ROTAS_TELA_CHEIA);
+}
+
 export function usaMoldura(pathname: string): boolean {
 	if (pathname === '/') return false;
-	return !ROTAS_SEM_MOLDURA.some((r) => pathname === r || pathname.startsWith(`${r}/`));
+	return !dentroDe(pathname, ROTAS_SEM_MOLDURA) && !telaCheia(pathname);
 }
