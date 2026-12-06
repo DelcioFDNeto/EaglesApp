@@ -1,0 +1,944 @@
+<script lang="ts">
+	/**
+	 * O que aparece no palco em cada etapa da cerimônia, portado de `Cerimonia.dc.html`. Cada etapa
+	 * monta a sua cena (a página troca a cena por etapa); as animações de uma etapa começam de onde a
+	 * anterior parou, então a troca não aparece. Com `calmo`, cada cena já nasce no estado final.
+	 *
+	 * Fica dentro do Palco, entre o piso e a cortina; a abertura e o encerramento ficam por cima
+	 * da cortina fechada (z-index 9).
+	 */
+	import { nomeDoRegistro } from '$shared/hall/regras';
+	import type { EdicaoApi, RegistroApi, TrofeuApi } from '$shared/hall/tipos';
+	import QuadroArte from '../QuadroArte.svelte';
+	import Retrato from '../Retrato.svelte';
+	import Trofeu from '../Trofeu.svelte';
+	import { arranjoDosIndicados, type LugarDoIndicado } from './palco';
+	import type { Etapa } from './sequencia';
+	import TextoOuro from './TextoOuro.svelte';
+
+	let {
+		etapa,
+		edicao,
+		trofeus,
+		imagens,
+		calmo
+	}: {
+		etapa: Etapa;
+		edicao: EdicaoApi;
+		/** Os troféus do ano da premiação. */
+		trofeus: TrofeuApi[];
+		/** A URL de cada foto e arte (como a API manda) para a cópia já baixada. */
+		imagens: Map<string, string>;
+		calmo: boolean;
+	} = $props();
+
+	const uid = $props.id();
+	const ouro = `url(#ouro-${uid})`;
+
+	const indice = $derived('indice' in etapa ? etapa.indice : -1);
+	const categoria = $derived(indice >= 0 ? edicao.categorias[indice] : undefined);
+	const nomeCategoria = $derived(
+		categoria ? categoria.nome.trim() || `Categoria ${indice + 1}` : ''
+	);
+	const registros = $derived(categoria?.registros ?? []);
+	const lugares = $derived(arranjoDosIndicados(registros.length));
+	/** Um registro só (o título direto) ou nenhum (no ensaio): não há indicados para mostrar. */
+	const semIndicados = $derived(registros.length < 2);
+	const vencedor = $derived(registros.findIndex((r) => r.venceu));
+	const registroVencedor = $derived(vencedor >= 0 ? registros[vencedor] : undefined);
+
+	/** O lugar do vencedor no centro do palco, no tamanho dos cards grandes. */
+	const CENTRO: LugarDoIndicado = { x: 640, y: 361, largura: 200, altura: 250, linha: 0 };
+
+	const seg = (n: number) => `${n.toFixed(2)}s`;
+
+	function membrosDe(r: RegistroApi) {
+		return r.membros.map((m) => ({
+			nome: m.nome,
+			foto: m.fotoUrl ? (imagens.get(m.fotoUrl) ?? null) : null
+		}));
+	}
+
+	/** Nomes longos ficam menores, para caber no palco em até duas linhas. */
+	function tamanhoDoTexto(texto: string, grande: number): number {
+		if (texto.length <= 22) return grande;
+		if (texto.length <= 34) return Math.round(grande * 0.75);
+		return Math.round(grande * 0.58);
+	}
+
+	// ---- Os cards de cada etapa -----------------------------------------------------------
+	type Card = {
+		registro: RegistroApi;
+		lugar: LugarDoIndicado;
+		classe: string;
+		estilo: string;
+		flash: number | null;
+	};
+
+	const cards = $derived.by((): Card[] => {
+		if (etapa.tipo === 'indicados') {
+			return registros.map((registro, i) => ({
+				registro,
+				lugar: lugares[i]!,
+				classe: 'entra',
+				estilo: `animation-delay: ${seg(0.5 + i * 0.6)}`,
+				flash: 0.75 + i * 0.6
+			}));
+		}
+		if (etapa.tipo === 'suspense') {
+			if (semIndicados) return [];
+			return registros.map((registro, i) => ({
+				registro,
+				lugar: lugares[i]!,
+				classe: 'pulsa',
+				estilo: `animation-delay: ${seg(i * 0.15)}`,
+				flash: null
+			}));
+		}
+		if (etapa.tipo === 'vencedor') {
+			if (semIndicados) {
+				// Título direto: o card aparece já no centro.
+				return registroVencedor
+					? [
+							{
+								registro: registroVencedor,
+								lugar: CENTRO,
+								classe: 'vence unico',
+								estilo: '',
+								flash: null
+							}
+						]
+					: [];
+			}
+			return registros.map((registro, i) => {
+				const origem = lugares[i]!;
+				if (i === vencedor) {
+					// Do lugar de indicado para o centro, crescendo.
+					const de = `translate(${origem.x - CENTRO.x}px, ${origem.y - CENTRO.y}px) scale(${origem.largura / CENTRO.largura})`;
+					return { registro, lugar: CENTRO, classe: 'vence', estilo: `--de: ${de}`, flash: null };
+				}
+				return {
+					registro,
+					lugar: origem,
+					classe: registroVencedor ? 'sai' : 'apaga',
+					estilo: '',
+					flash: null
+				};
+			});
+		}
+		return [];
+	});
+
+	// ---- O foco de luz do suspense ------------------------------------------------------------
+	// Uma camada escura com um furo de luz, movida por transform. Com o furo em (888, 480) e
+	// 1776×900, ela cobre o palco inteiro em qualquer ponto por onde o foco passa
+	// (x de 392 a 888, y de 300 a 480).
+	const FOCO = { cx: 888, cy: 480 };
+
+	const rotaDoFoco = $derived.by((): { x: number; y: number }[] => {
+		if (semIndicados) {
+			// Palco vazio: o foco varre e para no meio, sem mostrar quem venceu.
+			return [
+				{ x: 392, y: 361 },
+				{ x: 888, y: 361 },
+				{ x: 640, y: 361 }
+			];
+		}
+		const n = lugares.length;
+		const ordem = [0, n - 1, Math.floor((n - 1) / 2), 0, n - 1].filter(
+			(v, i, lista) => i === 0 || v !== lista[i - 1]
+		);
+		const pontos = ordem.map((i) => ({ x: lugares[i]!.x, y: lugares[i]!.y }));
+		const fim =
+			vencedor >= 0
+				? { x: lugares[vencedor]!.x, y: lugares[vencedor]!.y }
+				: { x: 640, y: (lugares[0]!.y + lugares[n - 1]!.y) / 2 };
+		return [...pontos, fim];
+	});
+
+	const focoPequeno = $derived(!semIndicados && lugares[0]!.largura < 200);
+	const fimDoFoco = $derived(rotaDoFoco[rotaDoFoco.length - 1]!);
+
+	function procurar(no: HTMLElement, rota: { x: number; y: number }[]) {
+		const animacao = no.animate(
+			rota.map((p) => ({
+				transform: `translate(${p.x - FOCO.cx}px, ${p.y - FOCO.cy}px)`,
+				easing: 'ease-in-out'
+			})),
+			{ duration: 3400, fill: 'both' }
+		);
+		return {
+			destroy() {
+				animacao.cancel();
+			}
+		};
+	}
+
+	// ---- Troféus do ano ------------------------------------------------------------------------
+	const vaga = $derived(Math.min(220, (1120 - 24 * (trofeus.length - 1)) / trofeus.length));
+	const larguraTrofeu = $derived(Math.round(Math.min(120, vaga * 0.62)));
+	const escalaArte = $derived(Math.min(1.15, vaga / 140));
+
+	// ---- Confete (do protótipo) -------------------------------------------------------------------
+	const CONFETES = Array.from({ length: 28 }, (_, i) => ({
+		x: (i * 47 + 13) % 1280,
+		largura: i % 3 === 0 ? 10 : 7,
+		altura: i % 2 === 0 ? 14 : 10,
+		cor: ['#f2c14e', '#fff1b8', '#ef5a66', '#c8902a'][i % 4]!,
+		lado: i % 2 === 0 ? 'a' : 'b',
+		duracao: 3.2 + (i % 5) * 0.5,
+		atraso: 0.6 + (i % 7) * 0.35
+	}));
+</script>
+
+{#snippet louros(classe: string)}
+	<svg class="louros {classe}" viewBox="0 0 120 100" width="120" height="100" aria-hidden="true">
+		<path
+			d="M60 94C32 90 14 70 16 38M60 94C88 90 106 70 104 38"
+			fill="none"
+			stroke="#c8902a"
+			stroke-width="3"
+			stroke-linecap="round"
+		/>
+		<g fill={ouro}>
+			<ellipse cx="44" cy="88" rx="9" ry="4" transform="rotate(-20 44 88)" />
+			<ellipse cx="30" cy="79" rx="9" ry="4" transform="rotate(-42 30 79)" />
+			<ellipse cx="21" cy="66" rx="9" ry="4" transform="rotate(-62 21 66)" />
+			<ellipse cx="16" cy="52" rx="9" ry="4" transform="rotate(-80 16 52)" />
+			<ellipse cx="76" cy="88" rx="9" ry="4" transform="rotate(20 76 88)" />
+			<ellipse cx="90" cy="79" rx="9" ry="4" transform="rotate(42 90 79)" />
+			<ellipse cx="99" cy="66" rx="9" ry="4" transform="rotate(62 99 66)" />
+			<ellipse cx="104" cy="52" rx="9" ry="4" transform="rotate(80 104 52)" />
+		</g>
+		<path
+			d="M60 22l6.5 13.2 14.5 2.1-10.5 10.2 2.5 14.5L60 55.2l-13 6.8 2.5-14.5L39 37.3l14.5-2.1z"
+			fill={ouro}
+			stroke="#7a4f10"
+			stroke-width="1.5"
+			stroke-linejoin="round"
+		/>
+	</svg>
+{/snippet}
+
+{#snippet card(c: Card)}
+	<div
+		class="card {c.classe}"
+		class:pequeno={c.lugar.largura < 200}
+		style="left: {c.lugar.x - c.lugar.largura / 2}px; top: {c.lugar.y -
+			c.lugar.altura / 2}px; width: {c.lugar.largura}px; height: {c.lugar.altura}px; {c.estilo}"
+	>
+		<div class="miolo">
+			<!-- O lugar do rosto tem a altura de um rosto sozinho: o grupo, menor, fica no meio dele. -->
+			<span class="lugar-retrato">
+				<Retrato membros={membrosDe(c.registro)} tamanho={c.lugar.largura < 200 ? 66 : 112} />
+			</span>
+			<!-- O corte em duas linhas fica no texto, sem o respiro da plaquinha: senão o começo da
+			     terceira linha aparece no respiro de baixo. -->
+			<span class="nome-card"><span class="nome-texto">{nomeDoRegistro(c.registro)}</span></span>
+			{#if c.flash !== null}
+				<span class="flash-card" style="animation-delay: {seg(c.flash)}" aria-hidden="true"></span>
+			{/if}
+		</div>
+	</div>
+{/snippet}
+
+<div class="cena" class:calmo>
+	<svg class="definicoes" width="0" height="0" aria-hidden="true">
+		<defs>
+			<linearGradient id="ouro-{uid}" x1="0" y1="0" x2="1" y2="1">
+				<stop offset="0" stop-color="#fff1b8" />
+				<stop offset=".35" stop-color="#f2c14e" />
+				<stop offset=".72" stop-color="#c8902a" />
+				<stop offset="1" stop-color="#7a4f10" />
+			</linearGradient>
+		</defs>
+	</svg>
+
+	{#if etapa.tipo === 'abertura'}
+		<div class="abertura">
+			{@render louros('brota-abertura')}
+			<p class="titulo-abertura">
+				<TextoOuro texto="Eagles Awards" atraso={1.6} brilhar={!calmo} sombra />
+			</p>
+			<p class="ano-abertura">
+				<TextoOuro texto={String(edicao.ano)} atraso={1.9} brilhar={!calmo} />
+			</p>
+		</div>
+	{:else if etapa.tipo === 'trofeus'}
+		<div class="trofeus">
+			<p class="titulo-trofeus">
+				<TextoOuro texto="Troféus de {edicao.ano}" atraso={2} brilhar={!calmo} sombra />
+			</p>
+			<ul class="fila-trofeus">
+				{#each trofeus as t, i (t.id)}
+					<li
+						class="item-trofeu"
+						style="width: {vaga}px; animation-delay: {seg(1.2 + i * 0.25)}; --brilho-atraso: {seg(
+							2.4 + i * 0.6
+						)}"
+					>
+						<span class="parede-arte">
+							{#if t.arte}
+								<span class="quadro" style="transform: scale({escalaArte})">
+									<QuadroArte
+										src={imagens.get(t.arte.url) ?? null}
+										formato={t.arte.formato}
+										tamanho="parede"
+										alt={t.nome}
+									/>
+								</span>
+							{/if}
+						</span>
+						<Trofeu forma={t.forma} emblema={t.emblema} metal={t.metal} largura={larguraTrofeu} />
+						<span class="nome-trofeu">{t.nome}</span>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{:else if etapa.tipo === 'categoria'}
+		<div class="categoria">
+			{@render louros('brota-categoria')}
+			<h2 class="titulo-categoria" style="font-size: {tamanhoDoTexto(nomeCategoria, 76)}px">
+				<TextoOuro texto={nomeCategoria} atraso={2.5} brilhar={!calmo} sombra />
+			</h2>
+			<p class="numero-categoria">Categoria {indice + 1} de {edicao.categorias.length}</p>
+		</div>
+	{:else if etapa.tipo === 'indicados' || etapa.tipo === 'suspense' || etapa.tipo === 'vencedor'}
+		{#if etapa.tipo === 'vencedor' && registroVencedor}
+			<span class="raios" aria-hidden="true"></span>
+			<span class="brilho-piso" aria-hidden="true"></span>
+		{/if}
+
+		{#each cards as c (c.registro)}
+			{@render card(c)}
+		{/each}
+
+		{#if etapa.tipo === 'suspense' && !calmo}
+			<span
+				class="foco"
+				class:pequeno={focoPequeno}
+				style="transform: translate({fimDoFoco.x - FOCO.cx}px, {fimDoFoco.y - FOCO.cy}px)"
+				use:procurar={rotaDoFoco}
+				aria-hidden="true"
+			></span>
+		{/if}
+
+		<div class="cabeca">
+			<h2
+				class="titulo-pequeno"
+				class:surge={etapa.tipo === 'indicados' || (etapa.tipo === 'suspense' && semIndicados)}
+				style="font-size: {tamanhoDoTexto(nomeCategoria, 38)}px"
+			>
+				<TextoOuro texto={nomeCategoria} atraso={1} brilhar={!calmo} />
+			</h2>
+			{#if etapa.tipo === 'indicados'}
+				<p class="subtitulo surge-tarde">Os indicados são</p>
+			{:else if etapa.tipo === 'suspense'}
+				<p class="subtitulo pisca">E o vencedor é…</p>
+			{/if}
+		</div>
+
+		{#if etapa.tipo === 'vencedor'}
+			{#if registroVencedor}
+				<span class="clarao" aria-hidden="true"></span>
+				<p
+					class="nome-vencedor"
+					style="font-size: {tamanhoDoTexto(nomeDoRegistro(registroVencedor), 64)}px"
+				>
+					<TextoOuro texto={nomeDoRegistro(registroVencedor)} atraso={2} brilhar={!calmo} sombra />
+				</p>
+				{#each CONFETES as f, i (i)}
+					<span
+						class="confete {f.lado}"
+						style="left: {f.x}px; width: {f.largura}px; height: {f.altura}px; background: {f.cor}; animation-duration: {seg(
+							f.duracao
+						)}; animation-delay: {seg(f.atraso)}"
+						aria-hidden="true"
+					></span>
+				{/each}
+			{:else}
+				<p class="sem-vencedor">Vencedor ainda não definido</p>
+			{/if}
+		{/if}
+	{:else if etapa.tipo === 'encerramento'}
+		<div class="encerramento">
+			<p class="fim">
+				<TextoOuro texto="Fim da premiação" atraso={1.2} brilhar={!calmo} sombra />
+			</p>
+			<p class="assinatura">Eagles Awards {edicao.ano}</p>
+		</div>
+	{/if}
+</div>
+
+<style>
+	/* Sem caixa própria: os filhos ficam na pilha do palco, entre o piso e a cortina. */
+	.cena {
+		display: contents;
+	}
+
+	.cena.calmo :global(*) {
+		animation: none !important;
+		transition: none !important;
+	}
+
+	.definicoes {
+		position: absolute;
+	}
+
+	p,
+	h2 {
+		margin: 0;
+	}
+
+	.titulo-abertura,
+	.ano-abertura,
+	.titulo-trofeus,
+	.titulo-categoria,
+	.titulo-pequeno,
+	.nome-vencedor,
+	.fim {
+		font-family: var(--fonte-titulo);
+		font-weight: 700;
+		line-height: 1.1;
+	}
+
+	/* ---- Abertura e encerramento, por cima da cortina fechada ---- */
+	.abertura {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 196px;
+		z-index: 9;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		text-align: center;
+	}
+
+	.brota-abertura {
+		animation: brotar 1.1s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.4s both;
+	}
+
+	.titulo-abertura {
+		font-size: 96px;
+		line-height: 1.05;
+		animation: surgir 0.9s ease-out 0.7s both;
+	}
+
+	.ano-abertura {
+		font-size: 52px;
+		animation: surgir 0.9s ease-out 1s both;
+	}
+
+	.encerramento {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 250px;
+		z-index: 9;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 12px;
+		text-align: center;
+	}
+
+	.fim {
+		font-size: 76px;
+		animation: surgir 0.9s ease-out 0.2s both;
+	}
+
+	.assinatura {
+		font-size: 28px;
+		font-weight: 600;
+		color: #f4eeee;
+		animation: surgir 0.9s ease-out 0.5s both;
+	}
+
+	/* ---- Troféus do ano, no palco atrás da cortina ---- */
+	.trofeus {
+		position: absolute;
+		inset: 0;
+		z-index: 3;
+	}
+
+	.titulo-trofeus {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 150px;
+		text-align: center;
+		font-size: 44px;
+		animation: surgir 0.6s ease-out 0.9s both;
+	}
+
+	.fila-trofeus {
+		position: absolute;
+		left: 80px;
+		right: 80px;
+		top: 220px;
+		bottom: 96px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		justify-content: center;
+		align-items: flex-end;
+		gap: 24px;
+	}
+
+	.item-trofeu {
+		--brilho: running;
+		display: flex;
+		flex: none;
+		flex-direction: column;
+		align-items: center;
+		animation: surgir 0.8s ease-out both;
+	}
+
+	.parede-arte {
+		display: flex;
+		align-items: flex-end;
+		justify-content: center;
+		height: 170px;
+		margin-bottom: 14px;
+	}
+
+	.quadro {
+		display: block;
+		transform-origin: 50% 100%;
+	}
+
+	.nome-trofeu {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		max-width: 100%;
+		box-sizing: border-box;
+		margin-top: 10px;
+		padding: 5px 12px;
+		border: 1px solid #7a4f10;
+		border-radius: 6px;
+		background: #1d0d11;
+		font-family: var(--fonte-titulo);
+		font-weight: 700;
+		font-size: 16px;
+		line-height: 1.2;
+		color: #f2c14e;
+		text-align: center;
+		overflow-wrap: anywhere;
+	}
+
+	/* ---- Categoria ---- */
+	.categoria {
+		position: absolute;
+		left: 60px;
+		right: 60px;
+		top: 160px;
+		z-index: 3;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 14px;
+		text-align: center;
+	}
+
+	.brota-categoria {
+		animation: brotar 1s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.3s both;
+	}
+
+	.titulo-categoria {
+		animation: entrar 1s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.3s both;
+	}
+
+	.numero-categoria {
+		font-size: 22px;
+		color: #cbb5b8;
+		animation: surgir 0.6s ease-out 2.2s both;
+	}
+
+	/* ---- Indicados, suspense e vencedor ---- */
+	/* Logo abaixo da franja do bandô, que desce até y 145: um nome comprido passaria por baixo
+	   dela. Os cards começam em y 236. */
+	.cabeca {
+		position: absolute;
+		left: 60px;
+		right: 60px;
+		top: 146px;
+		z-index: 5;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 10px;
+		text-align: center;
+	}
+
+	.titulo-pequeno.surge {
+		animation: surgir 0.5s ease-out both;
+	}
+
+	.subtitulo {
+		font-size: 24px;
+		font-weight: 600;
+		color: #f4eeee;
+	}
+
+	.surge-tarde {
+		animation: surgir 0.6s ease-out 0.2s both;
+	}
+
+	.pisca {
+		animation: piscar 1s ease-in-out infinite;
+	}
+
+	.card {
+		position: absolute;
+		z-index: 3;
+		box-sizing: border-box;
+		padding: 6px;
+		border-radius: 14px;
+		background: linear-gradient(135deg, #fff1b8, #f2c14e 35%, #c8902a 70%, #7a4f10);
+		box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+	}
+
+	.card.pequeno {
+		padding: 4px;
+		border-radius: 10px;
+	}
+
+	.miolo {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		box-sizing: border-box;
+		width: 100%;
+		height: 100%;
+		padding: 22px 8px 14px;
+		border-radius: 9px;
+		overflow: hidden;
+		background: radial-gradient(circle at 50% 35%, #3a1219, #1d0d11 70%);
+	}
+
+	.pequeno .miolo {
+		gap: 6px;
+		padding: 12px 6px 9px;
+		border-radius: 7px;
+	}
+
+	.lugar-retrato {
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		height: 112px;
+	}
+
+	.pequeno .lugar-retrato {
+		height: 66px;
+	}
+
+	.nome-card {
+		max-width: 100%;
+		box-sizing: border-box;
+		padding: 6px 12px;
+		border-radius: 6px;
+		background: linear-gradient(135deg, #fff1b8, #f2c14e 45%, #c8902a);
+		font-family: var(--fonte-titulo);
+		font-weight: 700;
+		font-size: 18px;
+		line-height: 1.15;
+		color: #2a1405;
+		text-align: center;
+	}
+
+	.nome-texto {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+	}
+
+	.pequeno .nome-card {
+		padding: 4px 8px;
+		font-size: 13px;
+	}
+
+	.flash-card {
+		position: absolute;
+		inset: 0;
+		background: #ffffff;
+		opacity: 0;
+		animation: flash 0.8s ease-out both;
+	}
+
+	.entra {
+		animation: entrar 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+	}
+
+	.pulsa {
+		animation: batida 0.9s ease-in-out infinite;
+	}
+
+	.vence {
+		z-index: 4;
+		transform: translateY(-8px) scale(1.18);
+		animation: da-origem 0.9s cubic-bezier(0.3, 1.2, 0.4, 1) 0.35s both;
+	}
+
+	.vence.unico {
+		animation: revelar-unico 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.35s both;
+	}
+
+	.sai {
+		transform: scale(0.92);
+		opacity: 0;
+		animation: sair 0.9s cubic-bezier(0.3, 1.2, 0.4, 1) 0.35s both;
+	}
+
+	/* Ensaio sem vencedor: os indicados ficam, apagados. */
+	.apaga {
+		transform: scale(0.92);
+		opacity: 0.45;
+		animation: sair 0.9s ease-out both;
+	}
+
+	.foco {
+		position: absolute;
+		left: 0;
+		top: 0;
+		z-index: 4;
+		width: 1776px;
+		height: 900px;
+		pointer-events: none;
+		background: radial-gradient(
+			circle 190px at 888px 480px,
+			rgba(6, 2, 3, 0) 0,
+			rgba(6, 2, 3, 0) 120px,
+			rgba(6, 2, 3, 0.86) 190px
+		);
+	}
+
+	.foco.pequeno {
+		background: radial-gradient(
+			circle 125px at 888px 480px,
+			rgba(6, 2, 3, 0) 0,
+			rgba(6, 2, 3, 0) 80px,
+			rgba(6, 2, 3, 0.86) 125px
+		);
+	}
+
+	.raios {
+		position: absolute;
+		left: 260px;
+		top: -19px;
+		z-index: 3;
+		width: 760px;
+		height: 760px;
+		border-radius: 50%;
+		background: repeating-conic-gradient(
+			from 0deg,
+			rgba(242, 193, 78, 0.3) 0deg 6deg,
+			rgba(242, 193, 78, 0) 6deg 18deg
+		);
+		-webkit-mask-image: radial-gradient(circle, #000 0, #000 28%, transparent 68%);
+		mask-image: radial-gradient(circle, #000 0, #000 28%, transparent 68%);
+		animation:
+			girar-raios 26s linear infinite,
+			aparecer 1s ease-out 0.7s both;
+	}
+
+	.brilho-piso {
+		position: absolute;
+		left: 390px;
+		top: 548px;
+		z-index: 2;
+		width: 500px;
+		height: 130px;
+		border-radius: 50%;
+		background: radial-gradient(
+			ellipse at center,
+			rgba(255, 224, 170, 0.32),
+			rgba(255, 224, 170, 0) 70%
+		);
+		opacity: 0.45;
+		animation: aparecer 1s ease-out 0.3s both;
+	}
+
+	.clarao {
+		position: absolute;
+		inset: 0;
+		z-index: 5;
+		background: #fff1b8;
+		opacity: 0;
+		pointer-events: none;
+		animation: flash 0.9s ease-out 0.3s both;
+	}
+
+	.nome-vencedor {
+		position: absolute;
+		left: 40px;
+		right: 40px;
+		top: 548px;
+		z-index: 5;
+		text-align: center;
+		animation: surgir 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.1s both;
+	}
+
+	.sem-vencedor {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 560px;
+		z-index: 5;
+		text-align: center;
+		font-size: 32px;
+		font-weight: 600;
+		color: #f4eeee;
+		animation: surgir 0.7s ease-out 0.4s both;
+	}
+
+	.confete {
+		position: absolute;
+		top: 0;
+		z-index: 5;
+		border-radius: 2px;
+		opacity: 0;
+		animation-name: chuva-a;
+		animation-timing-function: linear;
+		animation-iteration-count: infinite;
+	}
+
+	.confete.b {
+		animation-name: chuva-b;
+	}
+
+	@keyframes surgir {
+		from {
+			opacity: 0;
+			transform: translateY(16px);
+		}
+	}
+
+	@keyframes aparecer {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@keyframes entrar {
+		from {
+			opacity: 0;
+			transform: translateY(-70px) scale(0.9);
+		}
+		60% {
+			opacity: 1;
+			transform: translateY(8px) scale(1.02);
+		}
+	}
+
+	@keyframes brotar {
+		from {
+			opacity: 0;
+			transform: scale(0.3) rotate(-30deg);
+		}
+		70% {
+			opacity: 1;
+			transform: scale(1.08) rotate(4deg);
+		}
+	}
+
+	@keyframes flash {
+		from {
+			opacity: 0.95;
+		}
+		to {
+			opacity: 0;
+		}
+	}
+
+	@keyframes batida {
+		0%,
+		100% {
+			transform: scale(1);
+		}
+		50% {
+			transform: scale(1.035);
+		}
+	}
+
+	@keyframes piscar {
+		0%,
+		100% {
+			opacity: 0.5;
+		}
+		50% {
+			opacity: 1;
+		}
+	}
+
+	@keyframes da-origem {
+		from {
+			transform: var(--de);
+		}
+	}
+
+	@keyframes sair {
+		from {
+			transform: none;
+			opacity: 1;
+		}
+	}
+
+	@keyframes revelar-unico {
+		from {
+			opacity: 0;
+			transform: scale(0.6);
+		}
+		60% {
+			opacity: 1;
+			transform: translateY(-8px) scale(1.24);
+		}
+	}
+
+	@keyframes girar-raios {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@keyframes chuva-a {
+		from {
+			opacity: 1;
+			transform: translate(0, -40px) rotate(0);
+		}
+		50% {
+			transform: translate(18px, 360px) rotate(360deg);
+		}
+		to {
+			opacity: 1;
+			transform: translate(-10px, 780px) rotate(720deg);
+		}
+	}
+
+	@keyframes chuva-b {
+		from {
+			opacity: 1;
+			transform: translate(0, -40px) rotate(0);
+		}
+		50% {
+			transform: translate(-18px, 360px) rotate(-360deg);
+		}
+		to {
+			opacity: 1;
+			transform: translate(10px, 780px) rotate(-720deg);
+		}
+	}
+</style>

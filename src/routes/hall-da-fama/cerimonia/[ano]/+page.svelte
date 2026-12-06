@@ -1,0 +1,731 @@
+<script lang="ts">
+	/**
+	 * A cerimônia do Eagles Awards, na TV pelo notebook. Primeiro a página baixa tudo (os dados e
+	 * as imagens) e só libera "Começar" quando termina: daí em diante nada depende da rede, menos
+	 * "Publicar resultados". O apresentador conduz pelo teclado ou pelo passador de slides.
+	 */
+	import { onMount, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { buscarFotoUrl } from '$lib/api';
+	import { ErroHall, buscarEdicao, listarTrofeus, publicarEdicao } from '$lib/hall/api';
+	import CenaEtapa from '$lib/hall/cerimonia/CenaEtapa.svelte';
+	import Palco from '$lib/hall/cerimonia/Palco.svelte';
+	import {
+		DURACAO_ETAPA_MS,
+		aplicarComando,
+		comandoDaTecla,
+		concluirSuspense,
+		type Comando,
+		type EstadoCerimonia
+	} from '$lib/hall/cerimonia/controle';
+	import { prepararImagens } from '$lib/hall/cerimonia/preparar';
+	import {
+		indiceAnterior,
+		montarSequencia,
+		rotuloDoAvanco,
+		type Etapa
+	} from '$lib/hall/cerimonia/sequencia';
+	import { paraEntrada, paraLocal } from '$lib/hall/edicao-local';
+	import { movimentoReduzido } from '$lib/transicoes';
+	import { juntarNomes, nomeDoRegistro, problemasDaEdicao } from '$shared/hall/regras';
+	import type { EdicaoApi, TrofeuApi } from '$shared/hall/tipos';
+	import Aviso from '$ui/Aviso.svelte';
+	import BadgeStatus from '$ui/BadgeStatus.svelte';
+	import BarraProgresso from '$ui/BarraProgresso.svelte';
+	import Botao from '$ui/Botao.svelte';
+	import Confirmacao from '$ui/Confirmacao.svelte';
+	import Icone from '$ui/Icone.svelte';
+	import Vazio from '$ui/Vazio.svelte';
+
+	type Fase =
+		| 'carregando'
+		| 'sem-permissao'
+		| 'nao-encontrada'
+		| 'erro'
+		| 'preparando'
+		| 'pronta'
+		| 'apresentando';
+
+	/** Quanto cada imagem pode levar para chegar; a que não chega vira as iniciais. */
+	const PRAZO_IMAGEM_MS = 15_000;
+	/** A cortina fecha em 1,6 s; a cena troca atrás dela logo depois. */
+	const TROCA_MS = 1800;
+	/** Os botões da tela somem depois deste tempo sem o mouse se mexer. */
+	const CONTROLES_MS = 3000;
+
+	const ano = $derived(/^\d{4}$/.test(page.params.ano ?? '') ? Number(page.params.ano) : null);
+
+	let fase = $state<Fase>('carregando');
+	let edicao = $state<EdicaoApi | null>(null);
+	let trofeus = $state.raw<TrofeuApi[]>([]);
+	let erroCarga = $state('');
+	let feitas = $state(0);
+	let total = $state(0);
+	let falhas = $state(0);
+	let imagens = $state.raw(new Map<string, string>());
+	/** "" é a abertura; senão, a posição da categoria. */
+	let inicio = $state('');
+
+	// ---- Carregar e preparar -----------------------------------------------------------------
+	let pedido = 0;
+
+	async function carregar(alvo: number | null) {
+		const meu = ++pedido;
+		fase = 'carregando';
+		if (alvo === null) {
+			fase = 'nao-encontrada';
+			return;
+		}
+		try {
+			const [e, lista] = await Promise.all([buscarEdicao(alvo), listarTrofeus()]);
+			if (meu !== pedido) return;
+			edicao = e;
+			trofeus = lista.trofeus.filter((t) => t.ano === alvo);
+			inicio = '';
+			await preparar(e, trofeus, meu);
+		} catch (err) {
+			if (meu !== pedido) return;
+			if (err instanceof ErroHall && err.status === 403) fase = 'sem-permissao';
+			else if (err instanceof ErroHall && err.status === 404) fase = 'nao-encontrada';
+			else {
+				erroCarga =
+					err instanceof ErroHall ? err.message : 'Não foi possível carregar a premiação.';
+				fase = 'erro';
+			}
+		}
+	}
+
+	$effect(() => {
+		const alvo = ano;
+		untrack(() => void carregar(alvo));
+	});
+
+	async function preparar(e: EdicaoApi, doAno: TrofeuApi[], meu: number) {
+		const urls = [
+			...e.categorias.flatMap((c) =>
+				c.registros.flatMap((r) => r.membros.flatMap((m) => (m.fotoUrl ? [m.fotoUrl] : [])))
+			),
+			...doAno.flatMap((t) => (t.arte ? [t.arte.url] : []))
+		];
+		feitas = 0;
+		total = new Set(urls).size;
+		falhas = 0;
+		fase = 'preparando';
+		const pronto = await prepararImagens(urls, carregarImagem, (f, t) => {
+			if (meu !== pedido) return;
+			feitas = f;
+			total = t;
+		});
+		if (meu !== pedido) return;
+		imagens = pronto.mapa;
+		falhas = pronto.falhas;
+		fase = 'pronta';
+	}
+
+	/** Baixa a imagem e a decodifica, com prazo, para ela não aparecer pela metade no telão. */
+	function carregarImagem(url: string): Promise<string | null> {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const prazo = new Promise<null>((resolver) => {
+			timer = setTimeout(() => resolver(null), PRAZO_IMAGEM_MS);
+		});
+		const baixar = buscarFotoUrl(url).then(async (local) => {
+			if (!local) return null;
+			const img = new Image();
+			img.src = local;
+			await img.decode();
+			return local;
+		});
+		return Promise.race([baixar, prazo]).finally(() => clearTimeout(timer));
+	}
+
+	/** O que impediria publicar: só informação, o ensaio continua possível. */
+	const faltas = $derived(
+		edicao
+			? problemasDaEdicao(paraEntrada(paraLocal(edicao), edicao.revisao).categorias, 'publicar')
+			: []
+	);
+
+	// ---- Apresentação ---------------------------------------------------------------------------
+	let seq = $state.raw<Etapa[]>([]);
+	let estado = $state.raw<EstadoCerimonia>({ indice: 0, bloqueadoAte: 0 });
+	let calmo = $state(false);
+	/** A etapa que o palco mostra. Ao entrar numa categoria, ela troca só depois de a cortina fechar. */
+	let cena = $state<{ indice: number; animar: boolean } | null>(null);
+	let aberta = $state(false);
+	let cortinaInstantanea = $state(false);
+	/** A etapa para onde o palco foi (ou está indo): diz se o apresentador avançou ou voltou. */
+	let indiceDaCena = -1;
+
+	const etapaAtual = $derived(seq[estado.indice]);
+	const rotuloAvancar = $derived(rotuloDoAvanco(seq, estado.indice));
+
+	function comecar() {
+		const e = edicao;
+		if (!e || fase !== 'pronta') return;
+		seq = montarSequencia({
+			temTrofeus: trofeus.length > 0,
+			categorias: e.categorias.map((c) => ({ registros: c.registros.length })),
+			aPartirDe: inicio === '' ? undefined : Number(inicio)
+		});
+		calmo = movimentoReduzido();
+		const agora = performance.now();
+		estado = {
+			indice: 0,
+			bloqueadoAte: calmo ? agora : agora + DURACAO_ETAPA_MS[seq[0]!.tipo]
+		};
+		cena = null;
+		aberta = false;
+		indiceDaCena = -1;
+		publicadaAgora = false;
+		fase = 'apresentando';
+		pedirTelaCheia();
+		mostrarControles();
+	}
+
+	$effect(() => {
+		if (fase !== 'apresentando') return;
+		const alvo = estado.indice;
+		return untrack(() => irParaCena(alvo));
+	});
+
+	function irParaCena(alvo: number): (() => void) | undefined {
+		const etapa = seq[alvo];
+		if (!etapa) return;
+		const frente = alvo > indiceDaCena;
+		indiceDaCena = alvo;
+		const fechada = etapa.tipo === 'abertura' || etapa.tipo === 'encerramento';
+		// Voltar mostra a etapa pronta, sem animar a cortina nem a cena.
+		cortinaInstantanea = !frente;
+		if (frente && !calmo && aberta && (etapa.tipo === 'categoria' || fechada)) {
+			// A cortina fecha sobre a cena que sai; a nova entra atrás dela e, numa categoria, a
+			// cortina reabre.
+			aberta = false;
+			const timer = setTimeout(() => {
+				cena = { indice: alvo, animar: true };
+				aberta = !fechada;
+			}, TROCA_MS);
+			return () => clearTimeout(timer);
+		}
+		if (cena?.indice !== alvo) cena = { indice: alvo, animar: frente };
+		aberta = !fechada;
+	}
+
+	// O suspense termina sozinho no fim do bloqueio.
+	$effect(() => {
+		if (fase !== 'apresentando') return;
+		const atual = estado;
+		if (seq[atual.indice]?.tipo !== 'suspense') return;
+		const timer = setTimeout(
+			() => {
+				estado = concluirSuspense(seq, estado, performance.now(), calmo);
+			},
+			Math.max(0, atual.bloqueadoAte - performance.now())
+		);
+		return () => clearTimeout(timer);
+	});
+
+	function executar(comando: Comando) {
+		if (comando === 'tela_cheia') alternarTelaCheia();
+		else if (comando === 'sair') sair();
+		else estado = aplicarComando(seq, estado, comando, performance.now(), calmo);
+	}
+
+	function aoTeclar(e: KeyboardEvent) {
+		if (fase !== 'apresentando' || confirmarPublicar) return;
+		if (e.altKey || e.ctrlKey || e.metaKey) return;
+		const comando = comandoDaTecla({ key: e.key, repeat: false });
+		if (!comando) return;
+		// Também na tecla segurada: o espaço não pode acionar o botão em foco.
+		e.preventDefault();
+		if (e.repeat) return;
+		executar(comando);
+	}
+
+	function sair() {
+		void goto(`/hall-da-fama/premiacoes/${edicao?.ano ?? ano}`);
+	}
+
+	// ---- Tela cheia -------------------------------------------------------------------------------
+	let emTelaCheia = $state(false);
+
+	function pedirTelaCheia() {
+		// O navegador pode recusar (sem gesto da pessoa, ou num iframe): segue sem tela cheia.
+		document.documentElement.requestFullscreen?.().catch(() => {});
+	}
+
+	function alternarTelaCheia() {
+		if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+		else pedirTelaCheia();
+	}
+
+	onMount(() => {
+		const aoMudar = () => (emTelaCheia = !!document.fullscreenElement);
+		document.addEventListener('fullscreenchange', aoMudar);
+		return () => {
+			document.removeEventListener('fullscreenchange', aoMudar);
+			clearTimeout(timerControles);
+			if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+		};
+	});
+
+	// ---- Botões na tela ---------------------------------------------------------------------------
+	let controlesVisiveis = $state(true);
+	let timerControles: ReturnType<typeof setTimeout> | undefined;
+
+	function mostrarControles() {
+		controlesVisiveis = true;
+		clearTimeout(timerControles);
+		timerControles = setTimeout(() => (controlesVisiveis = false), CONTROLES_MS);
+	}
+
+	const progresso = $derived.by(() => {
+		if (!edicao || !etapaAtual) return '';
+		return 'indice' in etapaAtual
+			? `Categoria ${etapaAtual.indice + 1} de ${edicao.categorias.length}`
+			: `Eagles Awards ${edicao.ano}`;
+	});
+
+	// ---- Anúncio para leitores de tela --------------------------------------------------------------
+	const anuncio = $derived.by(() => {
+		const e = edicao;
+		const etapa = etapaAtual;
+		if (!e || !etapa) return '';
+		if (etapa.tipo === 'abertura') return `Eagles Awards ${e.ano}`;
+		if (etapa.tipo === 'trofeus') {
+			return `Troféus de ${e.ano}: ${juntarNomes(trofeus.map((t) => t.nome))}`;
+		}
+		if (etapa.tipo === 'encerramento') return 'Fim da premiação';
+		const categoria = e.categorias[etapa.indice];
+		if (!categoria) return '';
+		if (etapa.tipo === 'categoria') {
+			return `Categoria: ${categoria.nome.trim() || `Categoria ${etapa.indice + 1}`}`;
+		}
+		if (etapa.tipo === 'indicados') {
+			return `Indicados: ${juntarNomes(categoria.registros.map(nomeDoRegistro))}`;
+		}
+		if (etapa.tipo === 'suspense') return 'E o vencedor é…';
+		const vencedor = categoria.registros.find((r) => r.venceu);
+		return vencedor ? `Vencedor: ${nomeDoRegistro(vencedor)}` : 'Vencedor ainda não definido';
+	});
+
+	// ---- Publicar no encerramento de um rascunho ------------------------------------------------------
+	let confirmarPublicar = $state(false);
+	let publicando = $state(false);
+	let erroPublicar = $state<string | undefined>(undefined);
+	let problemasPublicar = $state<string[]>([]);
+	let publicadaAgora = $state(false);
+
+	function abrirPublicar() {
+		erroPublicar = undefined;
+		problemasPublicar = [];
+		confirmarPublicar = true;
+	}
+
+	async function publicar() {
+		const e = edicao;
+		if (!e || publicando) return;
+		publicando = true;
+		erroPublicar = undefined;
+		problemasPublicar = [];
+		try {
+			const publicada = await publicarEdicao(e.ano);
+			e.situacao = publicada.situacao;
+			e.publicadaEm = publicada.publicadaEm;
+			e.revisao = publicada.revisao;
+			publicadaAgora = true;
+			confirmarPublicar = false;
+		} catch (err) {
+			if (err instanceof ErroHall && err.status === 400) {
+				erroPublicar = err.message;
+				problemasPublicar = err.problemas;
+			} else {
+				erroPublicar = 'Não deu para publicar agora. Confira a internet e tente de novo.';
+			}
+		} finally {
+			publicando = false;
+		}
+	}
+</script>
+
+<svelte:head>
+	<title>Cerimônia{ano !== null ? ` ${ano}` : ''} · Eagles Awards</title>
+</svelte:head>
+
+<svelte:window
+	onkeydown={aoTeclar}
+	onmousemove={() => {
+		if (fase === 'apresentando') mostrarControles();
+	}}
+/>
+
+{#snippet voltarAoHall()}
+	<Botao variante="secundario" href="/hall-da-fama">Voltar ao Hall</Botao>
+{/snippet}
+
+{#snippet verPremiacoes()}
+	<Botao variante="secundario" href="/hall-da-fama/premiacoes">Ver as premiações</Botao>
+{/snippet}
+
+<div class="cerimonia tema-escuro">
+	{#if fase === 'apresentando' && edicao && etapaAtual}
+		<div class="apresentacao" class:sem-cursor={!controlesVisiveis}>
+			<h1 class="visualmente-oculto">Eagles Awards {edicao.ano}</h1>
+			<Palco {aberta} {calmo} instantanea={cortinaInstantanea}>
+				{#if cena}
+					{#key cena.indice}
+						<CenaEtapa
+							etapa={seq[cena.indice]!}
+							{edicao}
+							{trofeus}
+							{imagens}
+							calmo={calmo || !cena.animar}
+						/>
+					{/key}
+				{/if}
+				<div class="controles" class:escondidos={!controlesVisiveis}>
+					<span class="progresso">{progresso}</span>
+					<p class="publicada" role="status">
+						{#if publicadaAgora}
+							<Icone nome="check" tamanho={18} />
+							Resultados publicados
+						{/if}
+					</p>
+					<div class="botoes">
+						<button
+							type="button"
+							class="secundario"
+							disabled={indiceAnterior(seq, estado.indice) === estado.indice}
+							onclick={() => executar('voltar')}
+						>
+							Voltar
+						</button>
+						{#if rotuloAvancar}
+							<button
+								type="button"
+								class="principal"
+								disabled={etapaAtual.tipo === 'suspense'}
+								onclick={() => executar('avancar')}
+							>
+								{rotuloAvancar}
+							</button>
+						{:else if edicao.situacao === 'rascunho'}
+							<button type="button" class="principal" onclick={abrirPublicar}>
+								Publicar resultados
+							</button>
+						{/if}
+						<button
+							type="button"
+							class="secundario"
+							aria-pressed={emTelaCheia}
+							onclick={alternarTelaCheia}
+						>
+							Tela cheia
+						</button>
+						<button type="button" class="secundario" onclick={sair}>Sair</button>
+					</div>
+				</div>
+			</Palco>
+			<p class="visualmente-oculto anuncio" aria-live="polite">{anuncio}</p>
+		</div>
+	{:else}
+		<main class="preparo">
+			<div class="coluna">
+				{#if edicao && (fase === 'preparando' || fase === 'pronta')}
+					<a href="/hall-da-fama/premiacoes/{edicao.ano}" class="voltar">
+						<Icone nome="seta_esquerda" tamanho={16} />
+						<span>Voltar ao cadastro</span>
+					</a>
+				{/if}
+
+				<header class="cabeca-preparo">
+					<h1>Eagles Awards{ano !== null ? ` ${ano}` : ''}</h1>
+					{#if edicao && (fase === 'preparando' || fase === 'pronta')}
+						<BadgeStatus
+							texto={edicao.situacao === 'publicada' ? 'Publicada' : 'Ensaio: rascunho'}
+							tom={edicao.situacao === 'publicada' ? 'sucesso' : 'aviso'}
+						/>
+					{/if}
+				</header>
+
+				{#if fase === 'carregando'}
+					<p class="nota">Carregando a premiação…</p>
+				{:else if fase === 'sem-permissao'}
+					<Vazio
+						icone="cadeado"
+						titulo="Só líderes e conselheiros abrem a cerimônia."
+						acao={voltarAoHall}
+					/>
+				{:else if fase === 'nao-encontrada'}
+					<Vazio
+						titulo="Premiação não encontrada"
+						descricao="Ela pode ter sido apagada, ou este ano ainda não tem premiação."
+						acao={verPremiacoes}
+					/>
+				{:else if fase === 'erro'}
+					<Aviso tom="erro">{erroCarga}</Aviso>
+					<div>
+						<Botao variante="secundario" onclick={() => carregar(ano)}>Tentar de novo</Botao>
+					</div>
+				{:else if edicao}
+					{#if total > 0}
+						<BarraProgresso
+							valor={feitas}
+							maximo={total}
+							rotulo="Preparando as imagens"
+							mostrarCabecalho
+							textoValor="{feitas} de {total}"
+						/>
+					{/if}
+					{#if fase === 'pronta' && falhas > 0}
+						<Aviso tom="aviso">
+							{falhas === 1 ? '1 imagem não carregou.' : `${falhas} imagens não carregaram.`}
+							Os retratos aparecem com as iniciais.
+						</Aviso>
+					{/if}
+					{#if faltas.length > 0}
+						<section class="faltas" aria-labelledby="faltas-titulo">
+							<h2 id="faltas-titulo">O que falta</h2>
+							<ul>
+								{#each faltas as falta (falta)}
+									<li>{falta}</li>
+								{/each}
+							</ul>
+							<p class="nota">Dá para ensaiar assim. Só publicar exige tudo.</p>
+						</section>
+					{/if}
+					<div class="campo-select">
+						<label for="comecar-por">Começar por</label>
+						<select id="comecar-por" bind:value={inicio}>
+							<option value="">Abertura</option>
+							{#each edicao.categorias as c, i (i)}
+								<option value={String(i)}>{c.nome.trim() || `Categoria ${i + 1}`}</option>
+							{/each}
+						</select>
+						<p class="nota">Para retomar do meio, se a apresentação parar.</p>
+					</div>
+					<Botao largura="cheia" desabilitado={fase !== 'pronta'} onclick={comecar}>Começar</Botao>
+					<p class="nota">
+						Na apresentação, a seta para a direita, o espaço e o Page Down avançam; a seta para a
+						esquerda e o Page Up voltam; F alterna a tela cheia e Esc sai.
+					</p>
+				{/if}
+			</div>
+		</main>
+	{/if}
+
+	{#if edicao}
+		<Confirmacao
+			bind:aberta={confirmarPublicar}
+			titulo="Publicar resultados de {edicao.ano}?"
+			rotuloConfirmar="Publicar"
+			carregando={publicando}
+			erro={erroPublicar}
+			aoConfirmar={publicar}
+		>
+			Os membros passam a ver os vencedores, e quem ganhou recebe o selo no cartão.
+			{#if problemasPublicar.length > 0}
+				<ul class="problemas">
+					{#each problemasPublicar as problema (problema)}
+						<li>{problema}</li>
+					{/each}
+				</ul>
+			{/if}
+		</Confirmacao>
+	{/if}
+</div>
+
+<style>
+	/* Sempre escura, nos dois temas: é um palco. */
+	.cerimonia {
+		position: fixed;
+		inset: 0;
+		overflow-y: auto;
+		background: #0a0304;
+		color: var(--cor-texto);
+		color-scheme: dark;
+	}
+
+	.apresentacao.sem-cursor {
+		cursor: none;
+	}
+
+	/* ---- Preparo ---- */
+	.preparo {
+		box-sizing: border-box;
+		min-height: 100%;
+		display: flex;
+		justify-content: center;
+		padding: var(--esp-6) var(--esp-4);
+		background: radial-gradient(ellipse 80% 60% at 50% 0%, #3a1219 0%, #1d0b0e 55%, #0a0304 100%);
+	}
+
+	.coluna {
+		width: 100%;
+		max-width: 34rem;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-5);
+	}
+
+	.voltar {
+		align-self: flex-start;
+	}
+
+	.cabeca-preparo {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--esp-2);
+	}
+
+	.cabeca-preparo h1 {
+		margin: 0;
+		font-family: var(--fonte-titulo);
+		font-weight: 700;
+		font-size: var(--texto-3xl);
+		line-height: 1.1;
+		color: #f2c14e;
+	}
+
+	.nota {
+		margin: 0;
+		font-size: var(--texto-sm);
+		color: var(--cor-texto-2);
+	}
+
+	.faltas {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+		padding: var(--esp-4);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-lg);
+		background: var(--cor-superficie);
+	}
+
+	.faltas h2 {
+		margin: 0;
+		font-family: var(--fonte-titulo);
+		font-weight: 700;
+		font-size: var(--texto-lg);
+	}
+
+	.faltas ul {
+		margin: 0;
+		padding-left: 1.2em;
+		color: var(--cor-texto);
+	}
+
+	.campo-select {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+	}
+
+	.campo-select label {
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-texto-2);
+	}
+
+	/* A seta clara do select escuro, também quando o aparelho está no tema claro. */
+	.campo-select select {
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23cbb5b8' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+	}
+
+	.problemas {
+		margin: var(--esp-3) 0 0;
+		padding-left: 1.2em;
+	}
+
+	/* ---- Botões na tela, dentro do palco (como no protótipo) ---- */
+	.controles {
+		position: absolute;
+		left: 24px;
+		right: 24px;
+		bottom: 18px;
+		z-index: 10;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		font-size: 16px;
+		transition: opacity 0.3s ease;
+	}
+
+	.controles.escondidos {
+		opacity: 0;
+	}
+
+	.controles:focus-within {
+		opacity: 1;
+	}
+
+	.progresso,
+	.botoes {
+		border: 1px solid #3b1e25;
+		border-radius: 999px;
+		background: rgba(10, 3, 4, 0.72);
+	}
+
+	.progresso {
+		display: flex;
+		align-items: center;
+		height: 44px;
+		padding: 0 18px;
+		color: #cbb5b8;
+	}
+
+	.botoes {
+		display: flex;
+		gap: 10px;
+		padding: 6px;
+	}
+
+	.botoes button {
+		height: 44px;
+		padding: 0 20px;
+		border-radius: 999px;
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.botoes button:disabled {
+		cursor: default;
+		opacity: 0.45;
+	}
+
+	.botoes button:focus-visible {
+		outline: 3px solid #f2c14e;
+		outline-offset: 3px;
+	}
+
+	.secundario {
+		border: 1.5px solid #5c3a0c;
+		background: transparent;
+		color: #f4eeee;
+	}
+
+	.principal {
+		padding: 0 24px;
+		border: 0;
+		background: #f2c14e;
+		color: #2a1405;
+		font-weight: 700;
+	}
+
+	.publicada {
+		position: absolute;
+		right: 0;
+		bottom: 66px;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0;
+		color: #f2c14e;
+		font-weight: 700;
+		font-size: 18px;
+	}
+</style>

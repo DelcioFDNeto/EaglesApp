@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { aplicarComando, comandoDaTecla, concluirSuspense } from '../../src/lib/hall/cerimonia/controle';
+import {
+	aplicarComando,
+	comandoDaTecla,
+	concluirSuspense
+} from '../../src/lib/hall/cerimonia/controle';
 import { ajustarPalco, arranjoDosIndicados } from '../../src/lib/hall/cerimonia/palco';
 import { prepararImagens } from '../../src/lib/hall/cerimonia/preparar';
+import { medidasDoRetrato } from '../../src/lib/hall/retrato';
+import { LIMITE_MEMBROS } from '../../src/lib/shared/hall/regras';
 import {
 	indiceAnterior,
 	montarSequencia,
@@ -137,6 +143,32 @@ describe('palco', () => {
 				expect(p.x + p.largura / 2).toBeLessThanOrEqual(1280);
 				expect(p.y - p.altura / 2).toBeGreaterThanOrEqual(0);
 				expect(p.y + p.altura / 2).toBeLessThanOrEqual(720);
+			}
+		}
+	});
+	it('os cards começam abaixo do nome da categoria, que fica abaixo da franja do bandô', () => {
+		// A franja desce até y 145; o nome e a chamada ("Os indicados são") vão de 146 a 236.
+		for (let n = 1; n <= 6; n++) {
+			for (const p of arranjoDosIndicados(n)) {
+				expect(p.y - p.altura / 2).toBeGreaterThanOrEqual(236);
+			}
+		}
+	});
+});
+
+describe('retrato', () => {
+	it('sozinho, o rosto ocupa o tamanho inteiro', () => {
+		expect(medidasDoRetrato(1, 112)).toEqual({ lado: 112, passo: 112 });
+	});
+	it('num grupo, a fila cabe em 1,5 vez o tamanho e nenhum rosto cobre o meio do outro', () => {
+		// 1,5 vez: no card grande da cerimônia (112), a fila cabe nos 172 px de dentro dele.
+		for (const tamanho of [66, 112]) {
+			for (let n = 2; n <= LIMITE_MEMBROS; n++) {
+				const { lado, passo } = medidasDoRetrato(n, tamanho);
+				expect(lado).toBeLessThanOrEqual(tamanho * 0.7);
+				expect(lado + passo * (n - 1)).toBeLessThanOrEqual(tamanho * 1.5 + 1e-9);
+				// A inicial fica no meio de cada rosto: o seguinte começa depois dela.
+				expect(passo).toBeGreaterThanOrEqual(lado * 0.7 - 1e-9);
 			}
 		}
 	});

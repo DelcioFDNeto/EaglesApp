@@ -184,4 +184,58 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		).toBeVisible();
 		await expect(page.getByText('Mais animado')).toHaveCount(0);
 	});
+
+	test('cerimônia: do começo ao fim pelo teclado e publicar', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear();
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		await expect(page.getByRole('link', { name: 'Início' })).toHaveCount(0);
+		await page.getByRole('button', { name: 'Começar' }).click();
+		const anuncio = page.locator('p.anuncio');
+		const publicar = page.getByRole('button', { name: 'Publicar resultados' });
+		const vistos = [(await anuncio.textContent())?.trim() ?? ''];
+		for (let i = 0; i < 20 && !(await publicar.isVisible()); i++) {
+			await page.keyboard.press('ArrowRight');
+			// No suspense o aperto não faz nada; o vencedor vem sozinho em 0,8 s.
+			await expect(anuncio).not.toHaveText(vistos.at(-1)!);
+			vistos.push((await anuncio.textContent())?.trim() ?? '');
+		}
+		expect(vistos[0]).toBe(`Eagles Awards ${ano}`);
+		expect(vistos).toContain(`Troféus de ${ano}: Vitória na gincana (E2E)`);
+		expect(vistos).toContain('Indicados: João Vitor Cavalcanti e Pedro Antigo');
+		expect(vistos).toContain('Vencedor: João Vitor Cavalcanti');
+		expect(vistos).toContain('Vencedor: Dupla dinâmica');
+		expect(vistos.some((t) => t.startsWith('Indicados: Dupla'))).toBe(false);
+		await publicar.click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Publicar' }).click();
+		await expect(page.getByText('Resultados publicados')).toBeVisible();
+		erros.verificar();
+	});
+
+	test('cerimônia: o brilho do texto em ouro quebra as linhas igual ao texto', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto(`/hall-da-fama/cerimonia/${new Date().getFullYear()}`, {
+			waitUntil: 'networkidle'
+		});
+		await page.getByRole('button', { name: 'Começar' }).click();
+		const textos = page.locator('.texto-ouro');
+		await expect(textos.first().locator('.reflexo')).toBeAttached();
+		// A cópia clara que o brilho mostra precisa ocupar as mesmas linhas do texto: se ela
+		// quebra diferente, aparece um fantasma das letras fora do lugar.
+		const alturas = await textos.evaluateAll((els) =>
+			els.map((el) => ({
+				texto: el.querySelector('.ouro')!.textContent,
+				ouro: el.querySelector('.ouro')!.getBoundingClientRect().height,
+				reflexo: el.querySelector('.reflexo')!.getBoundingClientRect().height
+			}))
+		);
+		expect(alturas.length).toBeGreaterThan(0);
+		for (const a of alturas) expect(a.reflexo, a.texto ?? '').toBeCloseTo(a.ouro, 0);
+		erros.verificar();
+	});
 });

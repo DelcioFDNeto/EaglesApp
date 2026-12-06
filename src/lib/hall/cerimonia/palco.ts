@@ -45,11 +45,12 @@ function fileira(
 
 /**
  * Até 3 indicados, uma fileira de cards grandes (como no protótipo); de 4 a 6, duas fileiras de
- * cards menores, com a metade maior em cima.
+ * cards menores, com a metade maior em cima. Os cards começam em y 236, nas duas formas: acima
+ * deles ficam o nome da categoria e a chamada, abaixo da franja do bandô.
  */
 export function arranjoDosIndicados(n: number): LugarDoIndicado[] {
 	if (n <= 0) return [];
 	if (n <= 3) return fileira(n, 361, 248, 200, 250, 0);
 	const emCima = Math.ceil(n / 2);
-	return [...fileira(emCima, 300, 220, 128, 160, 0), ...fileira(n - emCima, 480, 220, 128, 160, 1)];
+	return [...fileira(emCima, 316, 220, 128, 160, 0), ...fileira(n - emCima, 496, 220, 128, 160, 1)];
 }
