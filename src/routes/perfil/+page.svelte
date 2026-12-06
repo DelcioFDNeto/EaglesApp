@@ -533,6 +533,7 @@
 									ficha={fichaCarta}
 									contexto="perfil"
 									semDraft={fichaDeMenor(fichaCarta)}
+									premio={perfil.premio ?? null}
 								/>
 							{/if}
 							<span class={`chip chip-${perfil.perfil?.status ?? 'visitante'}`}>

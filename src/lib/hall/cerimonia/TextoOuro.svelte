@@ -23,7 +23,10 @@
 <span class="texto-ouro" style="--atraso: {atraso}s">
 	<span class="ouro" class:sombra>{texto}</span>
 	{#if brilhar}
-		<span class="janela" aria-hidden="true"><span class="reflexo">{texto}</span></span>
+		<!-- A cópia clara vem do CSS (`::before`): o texto existe uma vez só na página. -->
+		<span class="corte" aria-hidden="true"
+			><span class="janela"><span class="reflexo" data-texto={texto}></span></span></span
+		>
 	{/if}
 </span>
 
@@ -58,6 +61,14 @@
 		filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.6));
 	}
 
+	/* Parado, no tamanho do texto: corta a janela que corre, para ela não sair do texto e fazer a
+	   página rolar de lado (onde o texto não tem letra, a janela não mostra nada mesmo). */
+	.corte {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+	}
+
 	/* A janela e o texto claro dentro dela têm a largura do texto (100%, sem conta que arredonde
 	   para menos e faça o texto quebrar em outra linha). A janela corre para a direita levando a
 	   faixa clara da máscara; o texto dentro dela corre o mesmo para a esquerda. A soma dos dois
@@ -82,6 +93,10 @@
 		animation: reflexo 5s linear var(--atraso) infinite;
 	}
 
+	.reflexo::before {
+		content: attr(data-texto);
+	}
+
 	/* O brilho passa nos primeiros 45% do ciclo e descansa no resto. A faixa (de 30% a 70% da
 	   janela) sai de antes da primeira letra e termina depois da última. */
 	@keyframes janela {
@@ -104,12 +119,12 @@
 		}
 	}
 
-	:global(.calmo) .janela {
+	:global(.calmo) .corte {
 		display: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.janela {
+		.corte {
 			display: none;
 		}
 	}

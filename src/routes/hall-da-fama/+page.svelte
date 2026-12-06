@@ -11,10 +11,11 @@
 	import Vazio from '$ui/Vazio.svelte';
 	import { buscarFotoUrl } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
-	import { ErroHall, anosPublicados, listarTrofeus } from '$lib/hall/api';
+	import { ErroHall, anosPublicados, buscarResultado, listarTrofeus } from '$lib/hall/api';
+	import CardsResultados from '$lib/hall/CardsResultados.svelte';
 	import DetalheTrofeu from '$lib/hall/DetalheTrofeu.svelte';
 	import EstanteGeral from '$lib/hall/EstanteGeral.svelte';
-	import type { TrofeuApi } from '$shared/hall/tipos';
+	import type { EdicaoApi, TrofeuApi } from '$shared/hall/tipos';
 
 	type Aba = 'trofeus' | 'premios';
 	type Visao = 'geral' | 'detalhe';
@@ -49,6 +50,17 @@
 	let erroAnos = $state<string | null>(null);
 	// Fora do estado reativo: só evita pedir os anos de novo a cada visita à aba.
 	let anosPedidos = false;
+
+	let edicao = $state.raw<EdicaoApi | null>(null);
+	let erroEdicao = $state<string | null>(null);
+	// Só a resposta do último ano pedido vale: trocar de ano rápido não mostra o anterior.
+	let pedidoEdicao = 0;
+
+	// O ano da URL, se ele foi publicado; senão, o mais recente.
+	const anoEscolhido = $derived.by(() => {
+		const daUrl = Number(page.url.searchParams.get('ano'));
+		return anos.includes(daUrl) ? daUrl : (anos[0] ?? null);
+	});
 
 	// Só decide o que mostrar; quem decide o que a pessoa pode fazer é o servidor.
 	const podeGerenciar = $derived(
@@ -151,12 +163,43 @@
 		}
 	}
 
+	async function carregarEdicao(ano: number) {
+		const pedido = ++pedidoEdicao;
+		erroEdicao = null;
+		try {
+			const e = await buscarResultado(ano);
+			if (pedido !== pedidoEdicao) return;
+			edicao = e;
+			carregarImagens(
+				e.categorias.flatMap((c) =>
+					c.registros.flatMap((r) => r.membros.flatMap((m) => (m.fotoUrl ? [m.fotoUrl] : [])))
+				)
+			);
+		} catch (e) {
+			if (pedido !== pedidoEdicao) return;
+			if (e instanceof ErroHall && e.status === 403) semAcesso = true;
+			else erroEdicao = mensagemDe(e);
+		}
+	}
+
+	function trocarAno(ano: number) {
+		irPara({ ano: String(ano) });
+	}
+
 	onMount(() => {
 		void carregarTrofeus();
 	});
 
 	$effect(() => {
 		if (aba === 'premios' && !anosPedidos) void carregarAnos();
+	});
+
+	$effect(() => {
+		if (aba !== 'premios' || anoEscolhido === null) return;
+		const ano = anoEscolhido;
+		untrack(() => {
+			if (edicao?.ano !== ano) void carregarEdicao(ano);
+		});
 	});
 </script>
 
@@ -227,9 +270,24 @@
 				</section>
 			{:else}
 				<section class="pilha" aria-label="Eagles Awards">
-					{#if podeGerenciar}
-						<div class="barra barra-fim">
-							<a class="link-gerenciar" href="/hall-da-fama/premiacoes">Gerenciar premiações</a>
+					{#if podeGerenciar || anos.length > 0}
+						<div class="barra" class:barra-fim={anos.length === 0}>
+							{#if anos.length > 0}
+								<label class="campo-ano">
+									<span>Ano</span>
+									<select
+										value={String(anoEscolhido)}
+										onchange={(e) => trocarAno(Number(e.currentTarget.value))}
+									>
+										{#each anos as a (a)}
+											<option value={String(a)}>{a}</option>
+										{/each}
+									</select>
+								</label>
+							{/if}
+							{#if podeGerenciar}
+								<a class="link-gerenciar" href="/hall-da-fama/premiacoes">Gerenciar premiações</a>
+							{/if}
 						</div>
 					{/if}
 					{#if carregandoAnos}
@@ -246,12 +304,19 @@
 							descricao="Os vencedores de cada ano aparecem aqui depois da cerimônia."
 							acao={podeGerenciar ? botaoCriarPremiacao : undefined}
 						/>
+					{:else if erroEdicao}
+						<Aviso tom="erro">{erroEdicao}</Aviso>
+						<div>
+							<Botao
+								variante="secundario"
+								onclick={() => anoEscolhido !== null && carregarEdicao(anoEscolhido)}
+								>Tentar de novo</Botao
+							>
+						</div>
+					{:else if !edicao || edicao.ano !== anoEscolhido}
+						<Esqueleto variante="cartoes" rotulo="Carregando os resultados" />
 					{:else}
-						<ul class="lista-simples">
-							{#each anos as a (a)}
-								<li>Eagles Awards {a}</li>
-							{/each}
-						</ul>
+						<CardsResultados {edicao} {imagens} />
 					{/if}
 				</section>
 			{/if}
@@ -281,12 +346,16 @@
 		text-decoration: none;
 	}
 
-	.lista-simples {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		display: flex;
-		flex-direction: column;
+	.campo-ano {
+		display: inline-flex;
+		align-items: center;
 		gap: var(--esp-2);
+		font-size: var(--texto-sm);
+		font-weight: 600;
+	}
+
+	.campo-ano select {
+		width: auto;
+		min-width: 7.5rem;
 	}
 </style>

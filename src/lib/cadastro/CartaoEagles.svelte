@@ -28,16 +28,21 @@
 		compacto = false,
 		revelar = false,
 		semDraft = false,
-		contexto = 'cadastro'
+		contexto = 'cadastro',
+		premio = null
 	}: {
 		ficha: Ficha;
 		compacto?: boolean;
 		revelar?: boolean;
 		semDraft?: boolean;
 		contexto?: 'cadastro' | 'perfil';
+		/** O prêmio mais recente do Eagles Awards, num selo dourado (só no Perfil, por ora). */
+		premio?: { categoria: string; ano: number } | null;
 	} = $props();
 
 	const noPerfil = $derived(contexto === 'perfil');
+
+	const ESTRELA = 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z';
 
 	const idade = $derived(idadeDa(ficha));
 	const iniciais = $derived(
@@ -149,8 +154,15 @@
 			</div>
 		</div>
 
-		{#if !compacto && (idade !== null || regiao)}
+		{#if !compacto && (idade !== null || regiao || premio)}
 			<div class="selos">
+				{#if premio}
+					<span class="selo selo-premio surgir">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d={ESTRELA} /></svg>
+						<span class="visualmente-oculto">Eagles Awards: </span>{premio.categoria}
+						{premio.ano}
+					</span>
+				{/if}
 				{#if idade !== null}<span class="selo surgir">{idade} anos</span>{/if}
 				{#if regiao}
 					<span class="selo surgir">
@@ -384,6 +396,18 @@
 		stroke-width: 2;
 		stroke-linecap: round;
 		stroke-linejoin: round;
+	}
+
+	/* O prêmio do Eagles Awards: o mesmo selo, em ouro. */
+	.selo-premio {
+		background: linear-gradient(100deg, rgb(242 193 78 / 0.22), rgb(200 144 42 / 0.14));
+		box-shadow: inset 0 0 0 1px rgb(242 193 78 / 0.45);
+		color: #f2c14e;
+	}
+
+	.selo-premio svg {
+		fill: #f2c14e;
+		stroke: none;
 	}
 
 	.talentos {

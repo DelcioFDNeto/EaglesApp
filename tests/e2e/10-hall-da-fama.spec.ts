@@ -238,4 +238,43 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		for (const a of alturas) expect(a.reflexo, a.texto ?? '').toBeCloseTo(a.ouro, 0);
 		erros.verificar();
 	});
+
+	test('resultados: o membro vê os cards, vira um e vê o selo no Perfil', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 360, height: 780 });
+		await entrarComo(page, 'joao@eagles.local');
+		const ano = new Date().getFullYear();
+		await page.goto('/hall-da-fama?aba=premios', { waitUntil: 'networkidle' });
+		await expect(page.getByText(`Eagles Awards ${ano}`)).toBeVisible();
+		const card = page.getByRole('button', { name: /^Mais animado: João Vitor Cavalcanti/ });
+		await card.click();
+		await expect(card).toHaveAttribute('aria-pressed', 'true');
+		await expect(card).toContainText('Pedro Antigo');
+		await expect(page.getByRole('button', { name: /^Melhor dupla: Dupla dinâmica/ })).toBeVisible();
+		await verificarSemOverflow(page, 'cards-360');
+		await page.goto('/perfil', { waitUntil: 'networkidle' });
+		await expect(page.locator('.selo-premio')).toContainText(`Mais animado ${ano}`);
+		erros.verificar();
+	});
+
+	test('resultados: a luz e o brilho dos cards não fazem a página rolar de lado', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 360, height: 780 });
+		await entrarComo(page, 'joao@eagles.local');
+		await page.goto('/hall-da-fama?aba=premios', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('button', { name: /^Mais animado/ })).toBeVisible();
+		// As animações paradas em vários pontos do ciclo, o brilho do título no fim da passada.
+		for (const ms of [0, 1500, 3000, 4500]) {
+			await page.evaluate((ms) => {
+				for (const a of document.getAnimations()) {
+					a.pause();
+					a.currentTime = ms;
+				}
+			}, ms);
+			await verificarSemOverflow(page, `cards-360-${ms}ms`);
+		}
+		erros.verificar();
+	});
 });
