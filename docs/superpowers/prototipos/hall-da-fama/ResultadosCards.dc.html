@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Eagles Awards: resultados em cards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#14080b}
+a{color:#f2c14e}a:hover{color:#fff1b8}
+button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible{outline:3px solid #f2c14e;outline-offset:3px}
+@keyframes distribuir{from{opacity:0;transform:translateY(70px) rotate(-7deg) scale(.86)}}
+@keyframes varrer{from{transform:translateX(-120%)}}
+@keyframes girar{to{transform:rotate(360deg)}}
+@keyframes brotar{from{opacity:0;transform:scale(.3) rotate(-30deg)}70%{opacity:1;transform:scale(1.08) rotate(4deg)}}
+@keyframes ouroCorrendo{from{background-position:130% 0}to{background-position:-130% 0}}
+.ouro{background:linear-gradient(100deg,#7a4f10 0%,#f2c14e 22%,#fff1b8 38%,#f2c14e 52%,#c8902a 74%,#7a4f10 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.face{position:absolute;inset:0;border-radius:18px;overflow:hidden;-webkit-backface-visibility:hidden;backface-visibility:hidden;box-sizing:border-box}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.calmo *{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div class="{{raiz}}" style="width:390px;height:844px;box-sizing:border-box;position:relative;overflow:hidden;background:#14080b;color:#f4eeee;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="ouroC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"></stop><stop offset=".35" stop-color="#f2c14e"></stop><stop offset=".72" stop-color="#c8902a"></stop><stop offset="1" stop-color="#7a4f10"></stop></linearGradient><clipPath id="retrato"><circle cx="52" cy="46" r="23"></circle></clipPath></defs></svg>
+<header style="padding:20px 20px 10px;display:flex;flex-direction:column;gap:14px">
+<h1 style="margin:0;font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:28px;line-height:1.1;color:#f4eeee">Hall da Fama</h1>
+<nav aria-label="Seções do Hall da Fama" style="display:flex;gap:4px;padding:4px;background:#1d0d11;border:1px solid #3b1e25;border-radius:999px">
+<a href="EstanteGeral.dc.html" style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;border-radius:999px;color:#cbb5b8;font-weight:600;font-size:15px;text-decoration:none">Troféus</a>
+<span aria-current="page" style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;border-radius:999px;background:#f2c14e;color:#2a1405;font-weight:700;font-size:15px">Eagles Awards</span>
+</nav>
+</header>
+<div style="padding:4px 20px 0">
+<div role="group" aria-label="Ano da premiação" style="display:flex;gap:8px">
+<sc-for list="{{anos}}" as="a" hint-placeholder-count="3">
+<button type="button" onClick="{{a.escolher}}" aria-pressed="{{a.atual}}" style="height:44px;padding:0 18px;border-radius:999px;border:{{a.borda}};background:{{a.fundo}};color:{{a.cor}};font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:16px">{{a.ano}}</button>
+</sc-for>
+</div>
+<sc-if value="{{mostrando}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;align-items:center;gap:12px;margin:14px 0 6px">
+<svg viewBox="0 0 120 100" width="58" height="48" aria-hidden="true" style="flex:none;animation:brotar .9s cubic-bezier(.2,.9,.3,1.2) .1s both"><path d="M60 94C32 90 14 70 16 38M60 94C88 90 106 70 104 38" fill="none" stroke="#c8902a" stroke-width="4" stroke-linecap="round"></path><g fill="url(#ouroC)"><ellipse cx="44" cy="88" rx="10" ry="5" transform="rotate(-20 44 88)"></ellipse><ellipse cx="30" cy="79" rx="10" ry="5" transform="rotate(-42 30 79)"></ellipse><ellipse cx="21" cy="66" rx="10" ry="5" transform="rotate(-62 21 66)"></ellipse><ellipse cx="16" cy="52" rx="10" ry="5" transform="rotate(-80 16 52)"></ellipse><ellipse cx="76" cy="88" rx="10" ry="5" transform="rotate(20 76 88)"></ellipse><ellipse cx="90" cy="79" rx="10" ry="5" transform="rotate(42 90 79)"></ellipse><ellipse cx="99" cy="66" rx="10" ry="5" transform="rotate(62 99 66)"></ellipse><ellipse cx="104" cy="52" rx="10" ry="5" transform="rotate(80 104 52)"></ellipse></g><path d="M60 22l6.5 13.2 14.5 2.1-10.5 10.2 2.5 14.5L60 55.2l-13 6.8 2.5-14.5L39 37.3l14.5-2.1z" fill="url(#ouroC)"></path></svg>
+<div style="display:flex;flex-direction:column;gap:2px">
+<h2 class="ouro" style="margin:0;font-family:Archivo,system-ui,sans-serif;font-stretch:118%;font-weight:900;font-size:26px;line-height:1.1;animation:ouroCorrendo 6s linear 1s infinite">Eagles Awards {{ano}}</h2>
+<p style="margin:0;font-size:13px;color:#cbb5b8">Premiação do último PG do ano</p>
+</div>
+</div>
+<ul style="list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<sc-for list="{{cards}}" as="c" hint-placeholder-count="4">
+<li style="height:212px;perspective:900px;grid-column:{{c.coluna}};justify-self:{{c.alinhar}};width:{{c.largura}};animation:distribuir .65s cubic-bezier(.2,.9,.3,1.15) {{c.atraso}} both">
+<button type="button" onClick="{{c.virar}}" aria-pressed="{{c.virado}}" style="position:relative;display:block;width:100%;height:100%;padding:0;border:0;border-radius:18px;background:transparent;color:#f4eeee;text-align:center;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transform:{{c.giro}};transition:transform .7s cubic-bezier(.3,.7,.2,1)">
+<span class="face" aria-hidden="{{c.frenteOculta}}" style="background:#3b1e25">
+<span aria-hidden="true" style="position:absolute;left:50%;top:50%;width:320px;height:320px;margin:-160px 0 0 -160px;background:conic-gradient(from 0deg,rgba(242,193,78,0) 0deg,rgba(242,193,78,0) 230deg,#7a4f10 275deg,#f2c14e 318deg,#fff1b8 342deg,rgba(242,193,78,0) 360deg);animation:girar 4.5s linear {{c.atrasoLuz}} infinite"></span>
+<span style="position:absolute;inset:1.5px;border-radius:16.5px;overflow:hidden;box-sizing:border-box;padding:12px 10px 10px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:radial-gradient(120% 75% at 50% 40%,#3a161d 0%,#1d0d11 60%,#160a0d 100%)">
+<span aria-hidden="true" style="position:absolute;inset:0;background:linear-gradient(105deg,rgba(255,241,184,0) 30%,rgba(255,241,184,.2) 50%,rgba(255,241,184,0) 70%);transform:translateX(120%);animation:varrer 1.2s ease-in-out {{c.atrasoReflexo}} both"></span>
+<span style="min-height:33px;display:flex;align-items:center;font-size:13px;font-weight:700;line-height:1.25;color:#f2c14e">{{c.titulo}}</span>
+<svg viewBox="0 0 104 92" width="104" height="92" aria-hidden="true" style="flex:none;animation:brotar .8s cubic-bezier(.2,.9,.3,1.2) {{c.atrasoCoroa}} both"><path d="{{c.hastes}}" fill="none" stroke="#c8902a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path><path d="{{c.folhas}}" fill="url(#ouroC)"></path><circle cx="52" cy="46" r="23" fill="#2a1116"></circle><g clip-path="url(#retrato)" fill="#cbb5b8"><circle cx="52" cy="40" r="8.5"></circle><ellipse cx="52" cy="66" rx="16" ry="13"></ellipse></g><circle cx="52" cy="46" r="23" fill="none" stroke="url(#ouroC)" stroke-width="2.5"></circle><circle cx="52" cy="82" r="3.5" fill="#f2c14e"></circle></svg>
+<span style="font-family:Archivo,system-ui,sans-serif;font-stretch:106%;font-weight:800;font-size:16px;line-height:1.2">{{c.vencedor}}</span>
+<span style="display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#cbb5b8"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.6-4.4M4 4v4h4M4 13a8 8 0 0 0 14.6 4.4M20 20v-4h-4"></path></svg>Indicados</span>
+</span>
+</span>
+<span class="face" aria-hidden="{{c.versoOculto}}" style="transform:rotateY(180deg);border:1.5px solid #c8902a;padding:12px 11px 10px;display:flex;flex-direction:column;text-align:left;background:repeating-linear-gradient(45deg,rgba(242,193,78,.06) 0 1.5px,rgba(242,193,78,0) 1.5px 12px),repeating-linear-gradient(-45deg,rgba(242,193,78,.06) 0 1.5px,rgba(242,193,78,0) 1.5px 12px),linear-gradient(180deg,#1d0d11,#14080b)">
+<span style="font-size:13px;font-weight:700;line-height:1.25;color:#f2c14e">{{c.titulo}}</span>
+<sc-if value="{{c.temIndicados}}" hint-placeholder-val="{{ true }}">
+<span style="display:flex;flex-direction:column">
+<span style="margin-top:10px;font-size:12px;font-weight:600;color:#cbb5b8">Indicados</span>
+<span style="margin-top:6px;display:flex;flex-direction:column;gap:5px">
+<sc-for list="{{c.indicados}}" as="i" hint-placeholder-count="3">
+<span style="display:flex;align-items:flex-start;gap:6px;font-size:13px;line-height:1.25;font-weight:{{i.peso}};color:{{i.cor}}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="flex:none;margin-top:1px;visibility:{{i.estrela}}"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z" fill="#f2c14e"></path></svg><span>{{i.nome}}<span class="sr">{{i.leitor}}</span></span></span>
+</sc-for>
+</span>
+</span>
+</sc-if>
+<sc-if value="{{c.semIndicados}}" hint-placeholder-val="{{ false }}">
+<span style="display:flex;flex-direction:column">
+<span style="margin-top:10px;font-size:13px;line-height:1.35;color:#cbb5b8">Neste ano só o vencedor foi registrado.</span>
+<span style="margin-top:8px;display:flex;align-items:flex-start;gap:6px;font-size:13px;line-height:1.25;font-weight:700;color:#f2c14e"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z" fill="#f2c14e"></path></svg><span>{{c.vencedor}}</span></span>
+</span>
+</sc-if>
+<span style="margin-top:auto;display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#cbb5b8"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.6-4.4M4 4v4h4M4 13a8 8 0 0 0 14.6 4.4M20 20v-4h-4"></path></svg>Voltar</span>
+</span>
+</button>
+</li>
+</sc-for>
+</ul>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"movimentoReduzido":{"editor":"boolean","default":false,"section":"Prévia"},"$preview":{"width":390,"height":844}}'>
+const DADOS = {
+  '2025': [
+    { titulo: 'Destaque do Outside', vencedor: '[Indicado B]', indicados: ['[Indicado A]', '[Indicado B]', '[Indicado C]'] },
+    { titulo: 'Destaque nos PGs', vencedor: '[Indicado F]', indicados: ['[Indicado D]', '[Indicado E]', '[Indicado F]'] },
+    { titulo: '[Nome da categoria]', vencedor: '[Nome do vencedor]', indicados: ['[Indicado]', '[Nome do vencedor]', '[Indicado]'] },
+    { titulo: '[Nome da categoria]', vencedor: '[Nome do vencedor]', indicados: ['[Nome do vencedor]', '[Indicado]'] }
+  ],
+  '2024': [
+    { titulo: 'Destaque do Outside', vencedor: '[Nome do vencedor]', indicados: ['[Indicado]', '[Nome do vencedor]', '[Indicado]'] },
+    { titulo: 'Destaque nos PGs', vencedor: '[Nome do vencedor]', indicados: ['[Nome do vencedor]', '[Indicado]', '[Indicado]'] },
+    { titulo: '[Nome da categoria]', vencedor: '[Nome do vencedor]', indicados: ['[Indicado]', '[Nome do vencedor]'] }
+  ],
+  '2023': [
+    { titulo: 'Destaque do Outside', vencedor: '[Nome do vencedor]', indicados: [] },
+    { titulo: 'Destaque nos PGs', vencedor: '[Nome do vencedor]', indicados: [] }
+  ]
+};
+const ANOS = ['2025', '2024', '2023'];
+
+function seg(n) {
+  return n.toFixed(2) + 's';
+}
+
+function n1(v) {
+  return v.toFixed(1);
+}
+
+function ponto(graus, raio) {
+  const a = graus * Math.PI / 180;
+  return [52 + raio * Math.cos(a), 46 + raio * Math.sin(a)];
+}
+
+function folha(x, y, giro, comp) {
+  const a = giro * Math.PI / 180;
+  const dx = Math.cos(a) * comp / 2;
+  const dy = Math.sin(a) * comp / 2;
+  const px = -Math.sin(a) * comp * 0.42;
+  const py = Math.cos(a) * comp * 0.42;
+  return 'M' + n1(x - dx) + ' ' + n1(y - dy) +
+    'Q' + n1(x + px) + ' ' + n1(y + py) + ' ' + n1(x + dx) + ' ' + n1(y + dy) +
+    'Q' + n1(x - px) + ' ' + n1(y - py) + ' ' + n1(x - dx) + ' ' + n1(y - dy) + 'Z';
+}
+
+// Coroa de louros em volta do retrato: folhas do lado esquerdo e o espelho delas no direito.
+const FOLHAS = [110, 128, 146, 164, 182, 200, 218].map((t, k) => {
+  const comp = 15 - k * 0.9;
+  const esq = ponto(t, 38);
+  const dir = ponto(180 - t, 38);
+  return folha(esq[0], esq[1], t + 65, comp) + folha(dir[0], dir[1], 115 - t, comp);
+}).join('');
+const HASTES = (() => {
+  const e0 = ponto(104, 36), e1 = ponto(226, 36), d0 = ponto(76, 36), d1 = ponto(-46, 36);
+  return 'M52 82L' + n1(e0[0]) + ' ' + n1(e0[1]) + 'A36 36 0 0 1 ' + n1(e1[0]) + ' ' + n1(e1[1]) +
+    'M52 82L' + n1(d0[0]) + ' ' + n1(d0[1]) + 'A36 36 0 0 0 ' + n1(d1[0]) + ' ' + n1(d1[1]) +
+    'M52 82l-7 9M52 82l7 9';
+})();
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { ano: '2025', virados: {}, mostrando: true };
+  }
+
+  componentWillUnmount() {
+    clearTimeout(this.espera);
+  }
+
+  escolherAno(ano) {
+    if (ano === this.state.ano) return;
+    clearTimeout(this.espera);
+    this.setState({ ano, virados: {}, mostrando: false });
+    this.espera = setTimeout(() => this.setState({ mostrando: true }), 30);
+  }
+
+  renderVals() {
+    const { ano, virados, mostrando } = this.state;
+    const anos = ANOS.map((a) => {
+      const atual = a === ano;
+      return {
+        ano: a,
+        atual: atual ? 'true' : 'false',
+        borda: atual ? '1.5px solid #f2c14e' : '1px solid #3b1e25',
+        fundo: atual ? '#2a1405' : 'transparent',
+        cor: atual ? '#f2c14e' : '#cbb5b8',
+        escolher: () => this.escolherAno(a)
+      };
+    });
+    const lista = DADOS[ano];
+    const impar = lista.length % 2 === 1;
+    const cards = lista.map((c, i) => {
+      const chave = ano + '-' + i;
+      const virado = !!virados[chave];
+      const sozinho = impar && i === lista.length - 1;
+      const atraso = 0.25 + i * 0.12;
+      return {
+        titulo: c.titulo,
+        vencedor: c.vencedor,
+        virado: virado ? 'true' : 'false',
+        giro: virado ? 'rotateY(180deg)' : 'rotateY(0deg)',
+        frenteOculta: virado ? 'true' : 'false',
+        versoOculto: virado ? 'false' : 'true',
+        temIndicados: c.indicados.length > 0,
+        semIndicados: c.indicados.length === 0,
+        indicados: c.indicados.map((nome) => {
+          const venceu = nome === c.vencedor;
+          return {
+            nome,
+            cor: venceu ? '#f2c14e' : '#cbb5b8',
+            peso: venceu ? '700' : '500',
+            estrela: venceu ? 'visible' : 'hidden',
+            leitor: venceu ? ', vencedor' : ''
+          };
+        }),
+        coluna: sozinho ? '1 / -1' : 'auto',
+        alinhar: sozinho ? 'center' : 'stretch',
+        largura: sozinho ? 'calc(50% - 6px)' : 'auto',
+        atraso: seg(atraso),
+        atrasoCoroa: seg(atraso + 0.35),
+        atrasoReflexo: seg(atraso + 0.6),
+        atrasoLuz: seg(-i * 1.1),
+        hastes: HASTES,
+        folhas: FOLHAS,
+        virar: () => this.setState({ virados: Object.assign({}, this.state.virados, { [chave]: !this.state.virados[chave] }) })
+      };
+    });
+    return { raiz: this.props.movimentoReduzido ? 'calmo' : '', anos, ano, cards, mostrando };
+  }
+}
+</script>
+</body>
+</html>

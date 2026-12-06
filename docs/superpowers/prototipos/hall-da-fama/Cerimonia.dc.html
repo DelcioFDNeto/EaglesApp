@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Eagles Awards: cerimônia na TV</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0a0304}
+button{font:inherit;cursor:pointer}button:disabled{cursor:default;opacity:.45}
+button:focus-visible{outline:3px solid #f2c14e;outline-offset:3px}
+@keyframes abrirE{from{transform:none;clip-path:polygon(0 0,100% 0,100% 50%,100% 100%,0 100%)}18%{transform:scaleX(1.01);clip-path:polygon(0 0,100% 0,100% 50%,100% 100%,0 100%)}}@keyframes abrirD{from{transform:none;clip-path:polygon(100% 0,0 0,0 50%,0 100%,100% 100%)}18%{transform:scaleX(1.01);clip-path:polygon(100% 0,0 0,0 50%,0 100%,100% 100%)}}
+@keyframes fecharE{from{transform:scaleX(.22);clip-path:polygon(0 0,100% 0,46% 50%,100% 100%,0 100%)}}@keyframes fecharD{from{transform:scaleX(.22);clip-path:polygon(100% 0,0 0,54% 50%,0 100%,100% 100%)}}
+@keyframes daOrigem{from{transform:none;opacity:1}}@keyframes surgir{from{opacity:0;transform:translateY(16px)}}@keyframes aparecer{from{opacity:0}}
+@keyframes entrar{from{opacity:0;transform:translateY(-70px) scale(.9)}60%{opacity:1;transform:translateY(8px) scale(1.02)}}@keyframes flash{from{opacity:.95}to{opacity:0}}
+@keyframes batida{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}@keyframes piscar{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes procurar{0%{background-position:-888px 0}20%{background-position:-392px 0}40%{background-position:-640px 0}60%{background-position:-888px 0}80%{background-position:-392px 0}}
+@keyframes varrerE{from{transform:rotate(-75deg);opacity:0}55%{transform:rotate(-20deg);opacity:1}}@keyframes varrerD{from{transform:rotate(75deg);opacity:0}55%{transform:rotate(20deg);opacity:1}}
+@keyframes revelar{from{clip-path:inset(-30px 50% -30px 50%);letter-spacing:.18em}}@keyframes ouroCorrendo{from{background-position:130% 0}to{background-position:-130% 0}}
+@keyframes brotar{from{opacity:0;transform:scale(.3) rotate(-30deg)}70%{opacity:1;transform:scale(1.08) rotate(4deg)}}@keyframes girarRaios{to{transform:rotate(360deg)}}
+@keyframes chuvaA{from{opacity:1;transform:translate(0,-40px) rotate(0)}50%{transform:translate(18px,360px) rotate(360deg)}to{opacity:1;transform:translate(-10px,780px) rotate(720deg)}}@keyframes chuvaB{from{opacity:1;transform:translate(0,-40px) rotate(0)}50%{transform:translate(-18px,360px) rotate(-360deg)}to{opacity:1;transform:translate(10px,780px) rotate(-720deg)}}
+@keyframes vagar{0%,100%{transform:translate(160px,110px)}25%{transform:translate(720px,50px)}50%{transform:translate(560px,250px)}75%{transform:translate(90px,220px)}}
+@keyframes ligar{0%,8%{opacity:0}10%{opacity:1}15%{opacity:.2}20%{opacity:1}26%{opacity:.4}32%,100%{opacity:1}}
+.ouro{background:linear-gradient(100deg,#7a4f10 0%,#f2c14e 22%,#fff1b8 38%,#f2c14e 52%,#c8902a 74%,#7a4f10 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.confete{position:absolute;top:0;border-radius:2px;opacity:0}
+.calmo *{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div class="{{raiz}}" style="width:1280px;height:720px;position:relative;overflow:hidden;background:radial-gradient(ellipse 60% 70% at 50% 40%,#3a1219 0%,#1d0b0e 45%,#0a0304 100%);color:#f4eeee;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="dobras" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="72" y2="0" spreadMethod="repeat"><stop offset="0" stop-color="#3d050c"></stop><stop offset=".18" stop-color="#6e0d16"></stop><stop offset=".42" stop-color="#b51e2b"></stop><stop offset=".5" stop-color="#cf3341"></stop><stop offset=".62" stop-color="#9c1622"></stop><stop offset=".85" stop-color="#5a0911"></stop><stop offset="1" stop-color="#3d050c"></stop></linearGradient>
+<linearGradient id="sombraCortina" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000" stop-opacity=".6"></stop><stop offset=".2" stop-color="#000000" stop-opacity="0"></stop><stop offset=".78" stop-color="#000000" stop-opacity=".05"></stop><stop offset="1" stop-color="#000000" stop-opacity=".6"></stop></linearGradient>
+<linearGradient id="bordaE" gradientUnits="userSpaceOnUse" x1="560" y1="0" x2="660" y2="0"><stop offset="0" stop-color="#000000" stop-opacity="0"></stop><stop offset="1" stop-color="#000000" stop-opacity=".55"></stop></linearGradient>
+<linearGradient id="bordaD" gradientUnits="userSpaceOnUse" x1="100" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#000000" stop-opacity="0"></stop><stop offset="1" stop-color="#000000" stop-opacity=".55"></stop></linearGradient>
+<radialGradient id="luzBaixoE" cx="1" cy="1" r=".9"><stop offset="0" stop-color="#ffc878" stop-opacity=".26"></stop><stop offset="1" stop-color="#ffc878" stop-opacity="0"></stop></radialGradient>
+<radialGradient id="luzBaixoD" cx="0" cy="1" r=".9"><stop offset="0" stop-color="#ffc878" stop-opacity=".26"></stop><stop offset="1" stop-color="#ffc878" stop-opacity="0"></stop></radialGradient>
+<linearGradient id="swag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c4232f"></stop><stop offset=".55" stop-color="#8c1420"></stop><stop offset="1" stop-color="#4a0710"></stop></linearGradient>
+<linearGradient id="ouroF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"></stop><stop offset=".35" stop-color="#f2c14e"></stop><stop offset=".72" stop-color="#c8902a"></stop><stop offset="1" stop-color="#7a4f10"></stop></linearGradient>
+<linearGradient id="pisoPalco" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a0a0c"></stop><stop offset="1" stop-color="#3b1a20"></stop></linearGradient>
+<filter id="veludo" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.9 0.012" numOctaves="2" seed="5" result="r"></feTurbulence><feColorMatrix in="r" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.5 -0.5" result="g"></feColorMatrix><feComposite in="g" in2="SourceAlpha" operator="in"></feComposite></filter>
+</defs></svg>
+<svg viewBox="0 0 1280 720" width="1280" height="720" aria-hidden="true" style="position:absolute;left:0;top:0;opacity:.28"><rect width="1280" height="720" fill="url(#dobras)"></rect><rect width="1280" height="720" fill="url(#sombraCortina)"></rect></svg>
+<svg viewBox="0 0 1280 180" width="1280" height="180" aria-hidden="true" style="position:absolute;left:0;top:540px"><polygon points="190,0 1090,0 1280,180 0,180" fill="url(#pisoPalco)"></polygon><path d="{{tabuas}}" stroke="#000000" stroke-opacity=".45" stroke-width="1.5" fill="none"></path><rect x="0" y="172" width="1280" height="8" fill="#12060a"></rect><rect x="0" y="171" width="1280" height="1.5" fill="#7a4f10"></rect></svg>
+<span aria-hidden="true" style="position:absolute;left:390px;top:548px;width:500px;height:130px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(255,224,170,.32),rgba(255,224,170,0) 70%);opacity:{{poca}};transition:opacity 1s ease"></span>
+<sc-if value="{{aberta}}" hint-placeholder-val="{{ false }}">
+<span aria-hidden="true" style="position:absolute;left:120px;top:-40px;width:300px;height:780px;z-index:2;transform-origin:50% 0;transform:rotate(-40deg);background:linear-gradient(to bottom,rgba(255,236,190,.32),rgba(255,236,190,0) 85%);clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);animation:varrerE 2.6s ease-in-out 1s both"></span>
+<span aria-hidden="true" style="position:absolute;left:860px;top:-40px;width:300px;height:780px;z-index:2;transform-origin:50% 0;transform:rotate(40deg);background:linear-gradient(to bottom,rgba(255,236,190,.32),rgba(255,236,190,0) 85%);clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);animation:varrerD 2.6s ease-in-out 1s both"></span>
+</sc-if>
+<sc-if value="{{mostraCategoria}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:0;right:0;top:160px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center">
+<svg viewBox="0 0 120 100" width="120" height="100" aria-hidden="true" style="animation:brotar 1s cubic-bezier(.2,.9,.3,1.2) {{atrasoCategoria}} both"><path d="M60 94C32 90 14 70 16 38M60 94C88 90 106 70 104 38" fill="none" stroke="#c8902a" stroke-width="3" stroke-linecap="round"></path><g fill="url(#ouroF)"><ellipse cx="44" cy="88" rx="9" ry="4" transform="rotate(-20 44 88)"></ellipse><ellipse cx="30" cy="79" rx="9" ry="4" transform="rotate(-42 30 79)"></ellipse><ellipse cx="21" cy="66" rx="9" ry="4" transform="rotate(-62 21 66)"></ellipse><ellipse cx="16" cy="52" rx="9" ry="4" transform="rotate(-80 16 52)"></ellipse><ellipse cx="76" cy="88" rx="9" ry="4" transform="rotate(20 76 88)"></ellipse><ellipse cx="90" cy="79" rx="9" ry="4" transform="rotate(42 90 79)"></ellipse><ellipse cx="99" cy="66" rx="9" ry="4" transform="rotate(62 99 66)"></ellipse><ellipse cx="104" cy="52" rx="9" ry="4" transform="rotate(80 104 52)"></ellipse></g><path d="M60 22l6.5 13.2 14.5 2.1-10.5 10.2 2.5 14.5L60 55.2l-13 6.8 2.5-14.5L39 37.3l14.5-2.1z" fill="url(#ouroF)" stroke="#7a4f10" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+<h2 class="ouro" style="margin:0;font-family:Archivo,system-ui,sans-serif;font-stretch:118%;font-weight:900;font-size:76px;line-height:1.1;clip-path:inset(-30px -30px -30px -30px);filter:drop-shadow(0 4px 14px rgba(0,0,0,.6));animation:revelar 1.1s cubic-bezier(.2,.8,.2,1) {{atrasoCategoria}} both,ouroCorrendo 5s linear 2.5s infinite">{{titulo}}</h2>
+<p style="margin:0;font-size:22px;color:#cbb5b8;animation:surgir .6s ease-out {{atrasoCategoriaN}} both">{{categoriaN}}</p>
+</div>
+</sc-if>
+<sc-if value="{{mostraIndicados}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{mostraVencedor}}" hint-placeholder-val="{{ false }}">
+<span aria-hidden="true" style="position:absolute;left:260px;top:-19px;width:760px;height:760px;z-index:3;border-radius:50%;background:repeating-conic-gradient(from 0deg,rgba(242,193,78,.3) 0deg 6deg,rgba(242,193,78,0) 6deg 18deg);-webkit-mask-image:radial-gradient(circle,#000 0,#000 28%,transparent 68%);mask-image:radial-gradient(circle,#000 0,#000 28%,transparent 68%);animation:girarRaios 26s linear infinite,aparecer 1s ease-out .7s both"></span>
+</sc-if>
+<div style="position:absolute;left:292px;top:236px;width:696px;z-index:3;display:flex;gap:48px">
+<sc-for list="{{indicados}}" as="p" hint-placeholder-count="3">
+<div style="position:relative;flex:none;width:200px;height:250px;transform:{{p.transform}};opacity:{{p.opacidade}};animation:{{p.animacao}}">
+<div style="width:200px;height:250px;box-sizing:border-box;padding:6px;border-radius:14px;background:linear-gradient(135deg,#fff1b8,#f2c14e 35%,#c8902a 70%,#7a4f10);box-shadow:0 18px 40px rgba(0,0,0,.6)">
+<div style="position:relative;width:100%;height:100%;box-sizing:border-box;padding:22px 0 14px;border-radius:9px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#3a1219,#1d0d11 70%);display:flex;flex-direction:column;align-items:center;justify-content:space-between">
+<svg viewBox="0 0 100 100" width="118" height="118" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#2a1116" stroke="url(#ouroF)" stroke-width="4"></circle><circle cx="50" cy="40" r="14" fill="none" stroke="#cbb5b8" stroke-width="3.5"></circle><path d="M25 78c5-14 14-20 25-20s20 6 25 20" fill="none" stroke="#cbb5b8" stroke-width="3.5" stroke-linecap="round"></path></svg>
+<span style="padding:6px 14px;border-radius:6px;background:linear-gradient(135deg,#fff1b8,#f2c14e 45%,#c8902a);font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:18px;color:#2a1405">{{p.nome}}</span>
+<span aria-hidden="true" style="position:absolute;inset:0;background:#ffffff;opacity:0;animation:{{p.flash}}"></span>
+</div>
+</div>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{mostraSuspense}}" hint-placeholder-val="{{ false }}">
+<span aria-hidden="true" style="position:absolute;inset:0;z-index:4;background:radial-gradient(circle 190px at 1280px 361px,rgba(6,2,3,0) 0,rgba(6,2,3,0) 120px,rgba(6,2,3,.86) 190px);background-size:2560px 720px;background-repeat:no-repeat;background-position:{{furo}} 0;animation:procurar 3.4s ease-in-out both"></span>
+</sc-if>
+<div style="position:absolute;left:0;right:0;top:132px;z-index:5;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center">
+<h2 class="ouro" style="margin:0;font-family:Archivo,system-ui,sans-serif;font-stretch:118%;font-weight:900;font-size:38px;line-height:1.1;animation:surgir .5s ease-out both,ouroCorrendo 6s linear 1s infinite">{{titulo}}</h2>
+<sc-if value="{{mostraSubtitulo}}" hint-placeholder-val="{{ true }}">
+<p style="margin:0;font-size:24px;font-weight:600;color:#f4eeee;animation:{{subtituloAnim}}">{{subtitulo}}</p>
+</sc-if>
+</div>
+<sc-if value="{{mostraVencedor}}" hint-placeholder-val="{{ false }}">
+<span aria-hidden="true" style="position:absolute;inset:0;z-index:5;background:#fff1b8;opacity:0;animation:flash .9s ease-out .3s both"></span>
+<p class="ouro" style="position:absolute;left:0;right:0;top:548px;z-index:5;margin:0;text-align:center;font-family:Archivo,system-ui,sans-serif;font-stretch:118%;font-weight:900;font-size:64px;line-height:1.1;filter:drop-shadow(0 4px 14px rgba(0,0,0,.7));animation:surgir .7s cubic-bezier(.2,.9,.3,1.2) 1.1s both,ouroCorrendo 5s linear 2s infinite">{{vencedorNome}}</p>
+<sc-for list="{{confetes}}" as="f" hint-placeholder-count="28">
+<span class="confete" aria-hidden="true" style="left:{{f.x}};z-index:5;width:{{f.w}};height:{{f.h}};background:{{f.cor}};animation:{{f.anim}}"></span>
+</sc-for>
+</sc-if>
+</sc-if>
+<div style="position:absolute;left:-20px;top:0;width:660px;height:720px;z-index:6;transform-origin:20px 50%;will-change:transform;transform:{{cortinaE}};clip-path:{{clipE}};animation:{{animE}}">
+<svg viewBox="0 0 660 720" width="660" height="720" aria-hidden="true"><rect width="660" height="720" fill="url(#dobras)"></rect><rect width="660" height="720" fill="#000000" filter="url(#veludo)" opacity=".55"></rect><rect width="660" height="720" fill="url(#sombraCortina)"></rect><rect width="660" height="720" fill="url(#luzBaixoE)"></rect><rect width="660" height="720" fill="url(#bordaE)"></rect><rect y="676" width="660" height="9" fill="#f2c14e"></rect><path d="M0 680.5H660" stroke="#7a4f10" stroke-width="5" stroke-dasharray="3 4"></path><path d="M0 698H660" stroke="#d9a43a" stroke-width="26" stroke-dasharray="2.5 3.5"></path></svg>
+</div>
+<div style="position:absolute;left:640px;top:0;width:660px;height:720px;z-index:6;transform-origin:640px 50%;will-change:transform;transform:{{cortinaD}};clip-path:{{clipD}};animation:{{animD}}">
+<svg viewBox="0 0 660 720" width="660" height="720" aria-hidden="true"><rect width="660" height="720" fill="url(#dobras)"></rect><rect width="660" height="720" fill="#000000" filter="url(#veludo)" opacity=".55"></rect><rect width="660" height="720" fill="url(#sombraCortina)"></rect><rect width="660" height="720" fill="url(#luzBaixoD)"></rect><rect width="660" height="720" fill="url(#bordaD)"></rect><rect y="676" width="660" height="9" fill="#f2c14e"></rect><path d="M0 680.5H660" stroke="#7a4f10" stroke-width="5" stroke-dasharray="3 4"></path><path d="M0 698H660" stroke="#d9a43a" stroke-width="26" stroke-dasharray="2.5 3.5"></path></svg>
+</div>
+<svg viewBox="0 0 100 140" width="100" height="140" aria-hidden="true" style="position:absolute;left:0;top:300px;z-index:7;opacity:{{amarraOpacidade}};transition:opacity .3s;animation:{{amarraAnim}}"><path d="M0 42Q34 62 62 40" fill="none" stroke="#c8902a" stroke-width="8" stroke-linecap="round"></path><path d="M0 42Q34 62 62 40" fill="none" stroke="#fff1b8" stroke-width="2" stroke-dasharray="5 6" stroke-linecap="round"></path><circle cx="64" cy="40" r="9" fill="url(#ouroF)"></circle><path d="M57 48h14l8 64h-30z" fill="url(#ouroF)" stroke="#7a4f10" stroke-width="1.5"></path><path d="M54 98h20M58 60v46M64 60v48M70 60v46" stroke="#7a4f10" stroke-width="1.2"></path></svg>
+<svg viewBox="0 0 100 140" width="100" height="140" aria-hidden="true" style="position:absolute;right:0;top:300px;z-index:7;transform:scaleX(-1);opacity:{{amarraOpacidade}};transition:opacity .3s;animation:{{amarraAnim}}"><path d="M0 42Q34 62 62 40" fill="none" stroke="#c8902a" stroke-width="8" stroke-linecap="round"></path><path d="M0 42Q34 62 62 40" fill="none" stroke="#fff1b8" stroke-width="2" stroke-dasharray="5 6" stroke-linecap="round"></path><circle cx="64" cy="40" r="9" fill="url(#ouroF)"></circle><path d="M57 48h14l8 64h-30z" fill="url(#ouroF)" stroke="#7a4f10" stroke-width="1.5"></path><path d="M54 98h20M58 60v46M64 60v48M70 60v46" stroke="#7a4f10" stroke-width="1.2"></path></svg>
+<svg viewBox="0 0 1280 260" width="1280" height="260" aria-hidden="true" style="position:absolute;left:0;top:0;z-index:8"><rect width="1280" height="40" fill="url(#dobras)"></rect><rect width="1280" height="40" fill="#000000" filter="url(#veludo)" opacity=".5"></rect><rect width="1280" height="40" fill="url(#sombraCortina)"></rect>
+<path d="{{swagsCorpo}}" fill="url(#swag)"></path><path d="{{swagsCorpo}}" fill="#000000" filter="url(#veludo)" opacity=".45"></path><path d="{{swagsFranja}}" fill="none" stroke="#d9a43a" stroke-width="22" stroke-dasharray="2.5 3.5"></path><path d="{{swagsFriso}}" fill="none" stroke="#f2c14e" stroke-width="4"></path>
+<path d="M0 24H74L52 236L28 214L0 242Z" fill="url(#dobras)"></path><path d="M0 24H74L52 236L28 214L0 242Z" fill="#000000" filter="url(#veludo)" opacity=".5"></path><path d="M0 251L28 223L53 245" fill="none" stroke="#d9a43a" stroke-width="18" stroke-dasharray="2.5 3.5"></path>
+<path d="M1280 24H1206L1228 236L1252 214L1280 242Z" fill="url(#dobras)"></path><path d="M1280 24H1206L1228 236L1252 214L1280 242Z" fill="#000000" filter="url(#veludo)" opacity=".5"></path><path d="M1280 251L1252 223L1227 245" fill="none" stroke="#d9a43a" stroke-width="18" stroke-dasharray="2.5 3.5"></path>
+<rect y="36" width="1280" height="6" fill="#f2c14e"></rect><rect y="41" width="1280" height="1.5" fill="#7a4f10"></rect>
+<circle cx="320" cy="38" r="16" fill="url(#ouroF)" stroke="#7a4f10" stroke-width="1.5"></circle><circle cx="320" cy="38" r="7" fill="#c8902a"></circle><circle cx="640" cy="38" r="16" fill="url(#ouroF)" stroke="#7a4f10" stroke-width="1.5"></circle><circle cx="640" cy="38" r="7" fill="#c8902a"></circle><circle cx="960" cy="38" r="16" fill="url(#ouroF)" stroke="#7a4f10" stroke-width="1.5"></circle><circle cx="960" cy="38" r="7" fill="#c8902a"></circle></svg>
+<sc-if value="{{fechada}}" hint-placeholder-val="{{ true }}">
+<span aria-hidden="true" style="position:absolute;left:0;top:0;width:420px;height:420px;z-index:9;border-radius:50%;background:radial-gradient(circle,rgba(255,236,190,.2),rgba(255,236,190,0) 65%);transform:translate(430px,150px);animation:vagar 14s ease-in-out infinite"></span>
+</sc-if>
+<sc-if value="{{mostraAbertura}}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;left:0;right:0;top:196px;z-index:9;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center">
+<svg viewBox="0 0 120 100" width="120" height="100" aria-hidden="true" style="animation:brotar 1.1s cubic-bezier(.2,.9,.3,1.2) .4s both"><path d="M60 94C32 90 14 70 16 38M60 94C88 90 106 70 104 38" fill="none" stroke="#c8902a" stroke-width="3" stroke-linecap="round"></path><g fill="url(#ouroF)"><ellipse cx="44" cy="88" rx="9" ry="4" transform="rotate(-20 44 88)"></ellipse><ellipse cx="30" cy="79" rx="9" ry="4" transform="rotate(-42 30 79)"></ellipse><ellipse cx="21" cy="66" rx="9" ry="4" transform="rotate(-62 21 66)"></ellipse><ellipse cx="16" cy="52" rx="9" ry="4" transform="rotate(-80 16 52)"></ellipse><ellipse cx="76" cy="88" rx="9" ry="4" transform="rotate(20 76 88)"></ellipse><ellipse cx="90" cy="79" rx="9" ry="4" transform="rotate(42 90 79)"></ellipse><ellipse cx="99" cy="66" rx="9" ry="4" transform="rotate(62 99 66)"></ellipse><ellipse cx="104" cy="52" rx="9" ry="4" transform="rotate(80 104 52)"></ellipse></g><path d="M60 22l6.5 13.2 14.5 2.1-10.5 10.2 2.5 14.5L60 55.2l-13 6.8 2.5-14.5L39 37.3l14.5-2.1z" fill="url(#ouroF)" stroke="#7a4f10" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+<h1 class="ouro" style="margin:0;font-family:Archivo,system-ui,sans-serif;font-stretch:118%;font-weight:900;font-size:96px;line-height:1.05;filter:drop-shadow(0 6px 16px rgba(0,0,0,.7));animation:surgir .9s ease-out .7s both,ouroCorrendo 5s linear 1.6s infinite">Eagles Awards</h1>
+<p class="ouro" style="margin:0;font-family:Archivo,system-ui,sans-serif;font-stretch:118%;font-weight:800;font-size:52px;line-height:1.1;animation:surgir .9s ease-out 1s both,ouroCorrendo 5s linear 1.9s infinite">{{ano}}</p>
+</div>
+</sc-if>
+<sc-if value="{{mostraFim}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:0;right:0;top:250px;z-index:9;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
+<p class="ouro" style="margin:0;font-family:Archivo,system-ui,sans-serif;font-stretch:118%;font-weight:900;font-size:76px;line-height:1.1;filter:drop-shadow(0 6px 16px rgba(0,0,0,.7));animation:surgir .9s ease-out .2s both,ouroCorrendo 5s linear 1.2s infinite">Fim da premiação</p>
+<p style="margin:0;font-size:28px;font-weight:600;color:#f4eeee;animation:surgir .9s ease-out .5s both">Eagles Awards {{ano}}</p>
+</div>
+</sc-if>
+<sc-for list="{{luzes}}" as="l" hint-placeholder-count="14">
+<span aria-hidden="true" style="position:absolute;left:{{l.x}};top:705px;z-index:9;width:26px;height:8px;border-radius:50%;background:radial-gradient(ellipse,#fff1b8,rgba(255,214,140,0) 70%);box-shadow:0 -6px 18px 4px rgba(255,200,120,.3);animation:ligar 1.2s linear {{l.atraso}} both"></span>
+</sc-for>
+<span aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">{{anuncio}}</span>
+<div style="position:absolute;left:24px;right:24px;bottom:18px;z-index:10;display:flex;align-items:center;justify-content:space-between">
+<span style="height:44px;padding:0 18px;display:flex;align-items:center;border-radius:999px;background:rgba(10,3,4,.72);border:1px solid #3b1e25;font-size:16px;color:#cbb5b8">{{progresso}}</span>
+<div style="display:flex;gap:10px;padding:6px;border-radius:999px;background:rgba(10,3,4,.72);border:1px solid #3b1e25">
+<button type="button" onClick="{{voltar}}" disabled="{{voltarDesativado}}" style="height:44px;padding:0 20px;border-radius:999px;border:1.5px solid #5c3a0c;background:transparent;color:#f4eeee;font-weight:600;font-size:16px">Voltar</button>
+<button type="button" onClick="{{avancar}}" disabled="{{avancarDesativado}}" style="height:44px;padding:0 24px;border:0;border-radius:999px;background:#f2c14e;color:#2a1405;font-weight:700;font-size:16px">{{rotuloAvancar}}</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"movimentoReduzido":{"editor":"boolean","default":false,"section":"Prévia"},"$preview":{"width":1280,"height":720}}'>
+const ANO = '2025';
+const CATEGORIAS = [
+  { titulo: 'Destaque do Outside', indicados: ['[Indicado A]', '[Indicado B]', '[Indicado C]'], vencedor: 1 },
+  { titulo: 'Destaque nos PGs', indicados: ['[Indicado D]', '[Indicado E]', '[Indicado F]'], vencedor: 2 }
+];
+const PASSOS = [{ tipo: 'abertura', c: 0 }];
+CATEGORIAS.forEach((cat, c) => {
+  ['categoria', 'indicados', 'suspense', 'vencedor'].forEach((tipo) => PASSOS.push({ tipo, c }));
+});
+PASSOS.push({ tipo: 'fim', c: CATEGORIAS.length - 1 });
+
+const DESLOCAMENTO = [248, 0, -248];
+const FUROS = ['-888px', '-640px', '-392px'];
+
+function seg(n) {
+  return n.toFixed(2) + 's';
+}
+
+const SWAGS = [0, 1, 2, 3].map((i) => {
+  const x = i * 320;
+  return {
+    corpo: 'M' + x + ' 30Q' + (x + 160) + ' 150 ' + (x + 320) + ' 30L' + (x + 320) + ' 46Q' + (x + 160) + ' 196 ' + x + ' 46Z',
+    friso: 'M' + x + ' 47Q' + (x + 160) + ' 197 ' + (x + 320) + ' 47',
+    franja: 'M' + x + ' 59Q' + (x + 160) + ' 209 ' + (x + 320) + ' 59'
+  };
+});
+
+let TABUAS = '';
+for (let i = 0; i <= 16; i++) {
+  TABUAS += 'M' + (190 + i * 56.25).toFixed(1) + ' 0L' + i * 80 + ' 180';
+}
+
+const LUZES = Array.from({ length: 14 }, (_, i) => ({
+  x: 150 + i * 75 + 'px',
+  atraso: seg(0.1 + (i % 5) * 0.12)
+}));
+
+const CONFETES = Array.from({ length: 28 }, (_, i) => ({
+  x: ((i * 47 + 13) % 1280) + 'px',
+  w: (i % 3 === 0 ? 10 : 7) + 'px',
+  h: (i % 2 === 0 ? 14 : 10) + 'px',
+  cor: ['#f2c14e', '#fff1b8', '#ef5a66', '#c8902a'][i % 4],
+  anim: (i % 2 === 0 ? 'chuvaA ' : 'chuvaB ') + seg(3.2 + (i % 5) * 0.5) + ' linear ' + seg(0.6 + (i % 7) * 0.35) + ' infinite'
+}));
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { passo: 0, anterior: null, fechando: false };
+  }
+
+  componentWillUnmount() {
+    clearTimeout(this.timer);
+  }
+
+  calmo() {
+    return !!this.props.movimentoReduzido;
+  }
+
+  irPara(passo) {
+    clearTimeout(this.timer);
+    this.setState({ passo, anterior: this.state.passo, fechando: false });
+    if (PASSOS[passo].tipo === 'suspense') {
+      this.timer = setTimeout(() => {
+        if (this.state.passo === passo) this.setState({ passo: passo + 1, anterior: passo });
+      }, this.calmo() ? 800 : 3800);
+    }
+  }
+
+  avancar() {
+    const { passo, fechando } = this.state;
+    const tipo = PASSOS[passo].tipo;
+    if (fechando || tipo === 'suspense') return;
+    if (tipo === 'fim') {
+      clearTimeout(this.timer);
+      this.setState({ passo: 0, anterior: passo, fechando: false });
+      return;
+    }
+    if (tipo === 'vencedor') {
+      clearTimeout(this.timer);
+      this.setState({ fechando: true });
+      this.timer = setTimeout(() => this.irPara(passo + 1), this.calmo() ? 300 : 1800);
+      return;
+    }
+    this.irPara(passo + 1);
+  }
+
+  voltar() {
+    const { passo, fechando } = this.state;
+    if (passo === 0 || fechando) return;
+    clearTimeout(this.timer);
+    let alvo = passo - 1;
+    if (PASSOS[alvo].tipo === 'suspense') alvo -= 1;
+    this.setState({ passo: alvo, anterior: passo, fechando: false });
+  }
+
+  renderVals() {
+    const { passo, anterior, fechando } = this.state;
+    const atual = PASSOS[passo];
+    const tipo = atual.tipo;
+    const cat = CATEGORIAS[atual.c];
+    const frente = anterior !== null && passo > anterior;
+    const fechada = tipo === 'abertura' || tipo === 'fim' || fechando;
+    const anim = fechando ? 'fechar' : frente && tipo === 'categoria' ? 'abrir' : '';
+    const duracao = anim === 'abrir' ? ' 2.2s cubic-bezier(.65,0,.25,1) both' : ' 1.6s cubic-bezier(.65,0,.25,1) both';
+    const ultima = atual.c === CATEGORIAS.length - 1;
+
+    const indicados = cat.indicados.map((nome, i) => {
+      const venceu = i === cat.vencedor;
+      let transform = 'none';
+      let opacidade = 1;
+      let animacao = 'none';
+      if (tipo === 'indicados') animacao = 'entrar .8s cubic-bezier(.2,.9,.3,1.2) ' + seg(0.5 + i * 0.6) + ' both';
+      if (tipo === 'suspense') animacao = 'batida .9s ease-in-out ' + seg(i * 0.15) + ' infinite';
+      if (tipo === 'vencedor') {
+        transform = venceu ? 'translate(' + DESLOCAMENTO[i] + 'px,-8px) scale(1.18)' : 'scale(.92)';
+        opacidade = venceu ? 1 : 0;
+        animacao = 'daOrigem .9s cubic-bezier(.3,1.2,.4,1) .35s both';
+      }
+      return {
+        nome,
+        transform,
+        opacidade,
+        animacao,
+        flash: tipo === 'indicados' ? 'flash .8s ease-out ' + seg(0.75 + i * 0.6) + ' both' : 'none'
+      };
+    });
+
+    const rotulos = {
+      abertura: 'Começar',
+      categoria: 'Mostrar indicados',
+      indicados: 'Revelar vencedor',
+      suspense: 'Revelando…',
+      vencedor: ultima ? 'Encerrar' : 'Próxima categoria',
+      fim: 'Recomeçar'
+    };
+
+    let anuncio = '';
+    if (tipo === 'categoria') anuncio = 'Categoria: ' + cat.titulo;
+    if (tipo === 'indicados') anuncio = 'Indicados: ' + cat.indicados.join(', ');
+    if (tipo === 'vencedor') anuncio = 'Vencedor: ' + cat.indicados[cat.vencedor];
+    if (tipo === 'fim') anuncio = 'Fim da premiação';
+
+    return {
+      raiz: this.calmo() ? 'calmo' : '',
+      ano: ANO,
+      fechada,
+      aberta: !fechada,
+      cortinaE: fechada ? 'none' : 'scaleX(.22)',
+      clipE: fechada ? 'polygon(0 0,100% 0,100% 50%,100% 100%,0 100%)' : 'polygon(0 0,100% 0,46% 50%,100% 100%,0 100%)',
+      animE: anim ? anim + 'E' + duracao : 'none',
+      cortinaD: fechada ? 'none' : 'scaleX(.22)',
+      clipD: fechada ? 'polygon(100% 0,0 0,0 50%,0 100%,100% 100%)' : 'polygon(100% 0,0 0,54% 50%,0 100%,100% 100%)',
+      animD: anim ? anim + 'D' + duracao : 'none',
+      amarraOpacidade: fechada ? 0 : 1,
+      amarraAnim: anim === 'abrir' ? 'aparecer .6s ease-out 1.9s both' : 'none',
+      poca: fechada ? 0 : tipo === 'vencedor' ? 1 : 0.7,
+      mostraAbertura: tipo === 'abertura',
+      mostraCategoria: tipo === 'categoria',
+      atrasoCategoria: seg(anim === 'abrir' ? 1.3 : 0.2),
+      atrasoCategoriaN: seg(anim === 'abrir' ? 2.2 : 1.1),
+      mostraIndicados: tipo === 'indicados' || tipo === 'suspense' || tipo === 'vencedor',
+      mostraSuspense: tipo === 'suspense',
+      mostraVencedor: tipo === 'vencedor',
+      mostraSubtitulo: tipo === 'indicados' || tipo === 'suspense',
+      mostraFim: tipo === 'fim',
+      subtitulo: tipo === 'suspense' ? 'E o vencedor é…' : 'Os indicados são',
+      subtituloAnim: tipo === 'suspense' ? 'piscar 1s ease-in-out infinite' : 'surgir .6s ease-out .2s both',
+      titulo: cat.titulo,
+      categoriaN: 'Categoria ' + (atual.c + 1) + ' de ' + CATEGORIAS.length,
+      indicados,
+      furo: FUROS[cat.vencedor],
+      vencedorNome: cat.indicados[cat.vencedor],
+      swagsCorpo: SWAGS.map((w) => w.corpo).join(''),
+      swagsFranja: SWAGS.map((w) => w.franja).join(''),
+      swagsFriso: SWAGS.map((w) => w.friso).join(''),
+      tabuas: TABUAS,
+      luzes: LUZES,
+      confetes: CONFETES,
+      progresso: tipo === 'abertura' || tipo === 'fim' ? 'Eagles Awards ' + ANO : 'Categoria ' + (atual.c + 1) + ' de ' + CATEGORIAS.length,
+      rotuloAvancar: fechando ? 'Fechando a cortina…' : rotulos[tipo],
+      avancarDesativado: fechando || tipo === 'suspense',
+      voltarDesativado: passo === 0 || fechando || tipo === 'suspense',
+      anuncio,
+      avancar: () => this.avancar(),
+      voltar: () => this.voltar()
+    };
+  }
+}
+</script>
+</body>
+</html>

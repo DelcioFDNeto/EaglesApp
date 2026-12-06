@@ -1,14 +1,16 @@
 # Hall da Fama: estante de troféus e Eagles Awards
 
 **Data:** 06/12/2026
-**Status:** em revisão, aguardando a aprovação do usuário
+**Status:** aprovado em 06/12/2026
+**Plano:** `docs/superpowers/plans/2026-12-06-hall-da-fama.md`
 **Abordagem escolhida:** C, "tudo numa entrega só" (decisão do usuário em 06/12/2026)
 **Projeto 3 de 4:** depois do polimento das telas internas e do financeiro (feitos) vem este; depois,
 o assistente de IA.
 **Protótipos:** canvas privado "Hall da Fama — protótipos de animação"
 (https://claude.ai/artifact/EnqGBe3qo8hTh53im1QuYb), página "Versão 2". O código das animações está
 nos arquivos `EstanteGeral.dc.html`, `EstanteDetalhe.dc.html`, `ArteDoEvento.dc.html` (forma 2),
-`Cerimonia.dc.html` e `ResultadosCards.dc.html`. `ResultadosLista.dc.html` foi descartado (o usuário
+`Cerimonia.dc.html` e `ResultadosCards.dc.html`, copiados para
+`docs/superpowers/prototipos/hall-da-fama/`. `ResultadosLista.dc.html` foi descartado (o usuário
 escolheu os cards). A página "Primeira rodada" guarda as ideias que não seguiram.
 
 ## Por quê
