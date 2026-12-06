@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Abas from '$ui/Abas.svelte';
@@ -8,8 +9,10 @@
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
+	import { buscarFotoUrl } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
 	import { ErroHall, anosPublicados, listarTrofeus } from '$lib/hall/api';
+	import EstanteGeral from '$lib/hall/EstanteGeral.svelte';
 	import type { TrofeuApi } from '$shared/hall/tipos';
 
 	type Aba = 'trofeus' | 'premios';
@@ -34,6 +37,8 @@
 	let semAcesso = $state(false);
 
 	let trofeus = $state<TrofeuApi[]>([]);
+	// Da `url` da API (autenticada) para a URL local da imagem já baixada.
+	const imagens = new SvelteMap<string, string>();
 	let podeGerenciarApi = $state<boolean | null>(null);
 	let carregandoTrofeus = $state(true);
 	let erroTrofeus = $state<string | null>(null);
@@ -49,13 +54,18 @@
 		podeGerenciarApi ?? (sessao.dados?.permissoes ?? []).includes('hall.manage')
 	);
 
-	function irPara(mudancas: Record<string, string | null>) {
+	/** Troca de aba ou de visão substitui a entrada do histórico; abrir um troféu empilha. */
+	function irPara(mudancas: Record<string, string | null>, empilhar = false) {
 		const url = new URL(page.url);
 		for (const [chave, valor] of Object.entries(mudancas)) {
 			if (valor === null) url.searchParams.delete(chave);
 			else url.searchParams.set(chave, valor);
 		}
-		void goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+		void goto(url, { replaceState: !empilhar, keepFocus: true, noScroll: true });
+	}
+
+	function abrirTrofeu(id: string) {
+		irPara({ visao: 'detalhe', t: id }, true);
 	}
 
 	function trocarAba(nova: Aba) {
@@ -77,11 +87,24 @@
 			const r = await listarTrofeus();
 			trofeus = r.trofeus;
 			podeGerenciarApi = r.podeGerenciar;
+			carregarImagens(r.trofeus);
 		} catch (e) {
 			if (e instanceof ErroHall && e.status === 403) semAcesso = true;
 			else erroTrofeus = mensagemDe(e);
 		} finally {
 			carregandoTrofeus = false;
+		}
+	}
+
+	// As imagens vêm depois da estante: o troféu aparece na hora, e o quadro ganha a arte quando
+	// ela chega (até lá, só o passe-partout).
+	function carregarImagens(lista: TrofeuApi[]) {
+		for (const t of lista) {
+			const url = t.arte?.url;
+			if (!url || imagens.has(url)) continue;
+			void buscarFotoUrl(url).then((local) => {
+				if (local) imagens.set(url, local);
+			});
 		}
 	}
 
@@ -160,11 +183,15 @@
 								{@render botaoCadastrar()}
 							{/if}
 						</div>
-						<ul class="lista-simples">
-							{#each trofeus as t (t.id)}
-								<li>{t.nome} · {t.ano}</li>
-							{/each}
-						</ul>
+						{#if visao === 'geral'}
+							<EstanteGeral {trofeus} {imagens} aoAbrir={abrirTrofeu} />
+						{:else}
+							<ul class="lista-simples">
+								{#each trofeus as t (t.id)}
+									<li>{t.nome} · {t.ano}</li>
+								{/each}
+							</ul>
+						{/if}
 					{/if}
 				</section>
 			{:else}

@@ -24,4 +24,35 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await expect(page.getByRole('link', { name: 'Cadastrar troféu' })).toHaveCount(0);
 		erros.verificar();
 	});
+
+	test('estante: o troféu cadastrado aparece na prateleira do ano', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 360, height: 780 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear() - 1;
+		const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
+		const res = await page.request.post('/api/hall/trofeus', {
+			headers: { Authorization: `Bearer ${token}` },
+			data: {
+				nome: 'Campeões do Outside (E2E)',
+				ano,
+				eventoId: null,
+				eventoNome: 'Outside',
+				forma: 'taca',
+				emblema: 'barraca',
+				metal: 'ouro',
+				arte: null,
+				texto: 'Tema: Sacrifício.',
+				fotos: []
+			}
+		});
+		expect(res.status()).toBe(201);
+		await page.goto('/hall-da-fama', { waitUntil: 'networkidle' });
+		await expect(page.locator('.placa', { hasText: String(ano) })).toBeVisible();
+		await expect(
+			page.getByRole('button', { name: `Campeões do Outside (E2E), ${ano}` })
+		).toBeVisible();
+		await verificarSemOverflow(page, 'estante-360');
+		erros.verificar();
+	});
 });
