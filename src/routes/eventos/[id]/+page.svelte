@@ -11,7 +11,7 @@
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 	import { toasts } from '$lib/toasts.svelte';
-	import { conquista } from '$lib/conquistas/conquista.svelte';
+	import { conquista } from '$lib/conquistas/estado.svelte';
 	import { opcaoConfirma } from '$shared/rsvp';
 
 	interface BarcodeDetectorResultado {

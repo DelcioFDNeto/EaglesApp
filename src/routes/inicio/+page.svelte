@@ -13,7 +13,7 @@
 	import Vazio from '$ui/Vazio.svelte';
 	import Saudacao from '$ui/nav/Saudacao.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
-	import { conquista } from '$lib/conquistas/conquista.svelte';
+	import { conquista } from '$lib/conquistas/estado.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 
 	const boasVindas = $derived(page.url.searchParams.get('boas-vindas') === '1');

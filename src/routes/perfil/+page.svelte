@@ -9,7 +9,7 @@
 	import Marca from '$ui/Marca.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
-	import { conquista } from '$lib/conquistas/conquista.svelte';
+	import { conquista } from '$lib/conquistas/estado.svelte';
 	import { fichaDraftCompleta } from '$lib/conquistas/regras';
 	import CartaoEagles from '$lib/cadastro/CartaoEagles.svelte';
 	import { ehMenor as fichaDeMenor } from '$lib/cadastro/estado';

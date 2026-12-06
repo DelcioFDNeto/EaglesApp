@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import { ARTE } from '$ui/arte';
-	import { conquista } from './conquista.svelte';
+	import { conquista } from './estado.svelte';
 	import { CONQUISTAS } from './regras';
 
 	const DURACAO_MS = 6000;
