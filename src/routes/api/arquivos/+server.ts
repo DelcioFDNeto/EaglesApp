@@ -7,11 +7,18 @@ import { can, groupsWhere } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { MAIORIDADE, idadeEm, validarIdade } from '$server/pessoas/menores';
 import { consentimentosVigentes } from '$server/pessoas/consentimento';
-import { ehEscopoArquivo, lerEntradaUpload, validarArquivo } from '$server/arquivos/validacao';
+import {
+	ehEscopoArquivo,
+	ehEscopoDoHall,
+	lerEntradaUpload,
+	validarArquivo
+} from '$server/arquivos/validacao';
 import { comprimirParaWebP, ehImagem } from '$server/arquivos/comprimir-webp';
+import { escopoDoHall } from '$server/hall/acesso';
 
 /**
- * Upload seguro de arquivos (fotos de perfil, comprovantes e anexos de eventos).
+ * Upload seguro de arquivos (fotos de perfil, comprovantes, anexos de eventos, termos de
+ * consentimento e as imagens do Hall da Fama).
  *
  * Aceita tanto `multipart/form-data` (`file`, `scope`) quanto JSON
  * (`{ scope, filename, mimeType?, dataBase64 }`).
@@ -32,7 +39,7 @@ export const POST = async ({ request, locals }) => {
 	if (!ehEscopoArquivo(entrada.scope)) {
 		return json(
 			{
-				erro: 'Escopo de arquivo inválido. Use perfil_foto, comprovante, evento_anexo ou consentimento.'
+				erro: 'Escopo de arquivo inválido. Use perfil_foto, comprovante, evento_anexo, consentimento, trofeu_arte ou trofeu_foto.'
 			},
 			{ status: 400 }
 		);
@@ -76,6 +83,11 @@ export const POST = async ({ request, locals }) => {
 		if (!podeCadastro) {
 			return json({ erro: 'Sem permissão para enviar termos de consentimento.' }, { status: 403 });
 		}
+	} else if (ehEscopoDoHall(scope)) {
+		// A arte do evento e as fotos dos troféus: quem gerencia o Hall.
+		if (!can(actor, 'hall.manage', escopoDoHall(actor, 'hall.manage'))) {
+			return json({ erro: 'Sem permissão para enviar imagens do Hall da Fama.' }, { status: 403 });
+		}
 	} else if (scope === 'comprovante') {
 		// Onda 4: quem pede reembolso também anexa o comprovante do que gastou.
 		const podeFinanceiro =
@@ -103,19 +115,20 @@ export const POST = async ({ request, locals }) => {
 		return json({ erro: validado.erro }, { status: 400 });
 	}
 
-	// Comprime fotos de perfil para WebP antes de salvar (economia de banda
-	// e armazenamento em base64 no banco). Outros escopos (comprovante,
-	// evento_anexo, consentimento) são salvos como recebidos.
+	// Comprime fotos de perfil (800 px) e as imagens do Hall (1200 px) para WebP
+	// antes de salvar (economia de banda e armazenamento em base64 no banco).
+	// Outros escopos (comprovante, evento_anexo, consentimento) são salvos como recebidos.
 	let bytesParaSalvar = validado.bytes;
 	let mimeParaSalvar = validado.mimeType;
 	let tamanhoParaSalvar = validado.sizeBytes;
 	let nomeParaSalvar = validado.filename;
+	const larguraMaxima = scope === 'perfil_foto' ? 800 : ehEscopoDoHall(scope) ? 1200 : null;
 
-	if (scope === 'perfil_foto' && ehImagem(validado.bytes)) {
+	if (larguraMaxima !== null && ehImagem(validado.bytes)) {
 		const comprimido = await comprimirParaWebP({
 			bytes: validado.bytes,
 			qualidade: 85,
-			larguraMaxima: 800
+			larguraMaxima
 		});
 		if (comprimido.ok) {
 			bytesParaSalvar = comprimido.bytes;

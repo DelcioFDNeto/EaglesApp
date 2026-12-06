@@ -6,7 +6,7 @@
  *   - O MIME confiável é SEMPRE derivado dos magic bytes reais do arquivo,
  *     nunca da extensão nem apenas do header Content-Type enviado pelo cliente.
  *   - Se o cliente informar um MIME incompatível com os magic bytes, rejeitamos.
- *   - Escopo restringe os tipos aceitos (`perfil_foto` aceita só imagens).
+ *   - Escopo restringe os tipos aceitos (`perfil_foto` e os do Hall aceitam só imagens).
  *   - Nome do arquivo é sanitizado para impedir path traversal e quebra de header.
  */
 
@@ -16,9 +16,17 @@ export const ESCOPOS_VALIDOS = [
 	'perfil_foto',
 	'comprovante',
 	'evento_anexo',
-	'consentimento'
+	'consentimento',
+	// Hall da Fama: a arte do evento no quadro do troféu e as fotos do troféu.
+	'trofeu_arte',
+	'trofeu_foto'
 ] as const;
 export type EscopoArquivo = (typeof ESCOPOS_VALIDOS)[number];
+
+/** A arte e as fotos dos troféus: só imagens, comprimidas para 1200 px. */
+export function ehEscopoDoHall(scope: string): scope is 'trofeu_arte' | 'trofeu_foto' {
+	return scope === 'trofeu_arte' || scope === 'trofeu_foto';
+}
 
 export const MIMES_PERMITIDOS = [
 	'image/jpeg',
@@ -35,7 +43,9 @@ export const MIMES_POR_ESCOPO: Record<EscopoArquivo, readonly MimePermitido[]> =
 	comprovante: MIMES_PERMITIDOS,
 	evento_anexo: MIMES_PERMITIDOS,
 	// Termo de consentimento assinado: foto do papel ou PDF (ADR 0003).
-	consentimento: MIMES_PERMITIDOS
+	consentimento: MIMES_PERMITIDOS,
+	trofeu_arte: MIMES_IMAGEM,
+	trofeu_foto: MIMES_IMAGEM
 };
 
 const EXTENSAO_POR_MIME: Record<MimePermitido, string> = {
@@ -241,7 +251,9 @@ export function validarArquivo(params: {
 			erro:
 				scope === 'perfil_foto'
 					? 'Foto de perfil aceita apenas imagens JPEG, PNG ou WebP.'
-					: 'Tipo de arquivo não permitido para este escopo.'
+					: ehEscopoDoHall(scope)
+						? 'O Hall da Fama aceita apenas imagens JPEG, PNG ou WebP.'
+						: 'Tipo de arquivo não permitido para este escopo.'
 		};
 	}
 

@@ -11,11 +11,12 @@ import {
 	person
 } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
-import { can, groupsWhere } from '$server/policy/policy';
+import { can } from '$server/policy/policy';
 import { podeVerEvento } from '$server/eventos/publico';
-import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
 import { audit } from '$server/audit/log';
-import { cabecalhoContentDisposition } from '$server/arquivos/validacao';
+import { cabecalhoContentDisposition, ehEscopoDoHall } from '$server/arquivos/validacao';
+import { podeVerFotoDePerfil } from '$server/arquivos/fotos';
+import { escopoDoHall } from '$server/hall/acesso';
 
 /**
  * Movimentações que usam o comprovante. Só vale a que foi lançada por quem enviou o
@@ -79,17 +80,14 @@ export const GET = async ({ request, params, locals }) => {
 
 	let autorizado = false;
 	if (row.scope === 'perfil_foto') {
-		// Foto de menor: só ele e quem vê os dados sensíveis dele (ADR 0003).
-		const deMenor = row.donoNascimento !== null && idadeEm(row.donoNascimento) < MAIORIDADE;
-		autorizado = deMenor
-			? row.ownerPersonId === actor.personId ||
-				can(actor, 'person.view_sensitive', {
-					groupId: row.donoGrupoId,
-					personId: row.ownerPersonId
-				})
-			: can(actor, 'person.view') ||
-				can(actor, 'person.view', { personId: actor.personId }) ||
-				groupsWhere(actor, 'person.view').length > 0;
+		autorizado = podeVerFotoDePerfil(actor, {
+			personId: row.ownerPersonId,
+			nascimento: row.donoNascimento,
+			grupoId: row.donoGrupoId
+		});
+	} else if (ehEscopoDoHall(row.scope)) {
+		// A arte e as fotos dos troféus: quem vê o Hall da Fama.
+		autorizado = can(actor, 'hall.view', escopoDoHall(actor, 'hall.view'));
 	} else if (row.scope === 'evento_anexo') {
 		const [dono] = await banco
 			.select({
@@ -153,8 +151,8 @@ export const GET = async ({ request, params, locals }) => {
 };
 
 /**
- * Remove um arquivo enviado pelo próprio autor, pela administração ou (para anexos)
- * por quem gerencia o evento vinculado.
+ * Remove um arquivo enviado pelo próprio autor, pela administração, (para anexos)
+ * por quem gerencia o evento vinculado ou (para as imagens do Hall) por quem gerencia o Hall.
  */
 export const DELETE = async ({ request, params, locals }) => {
 	const banco = db();
@@ -188,6 +186,10 @@ export const DELETE = async ({ request, params, locals }) => {
 	}
 
 	let podeRemover = row.uploadedByPersonId === actor.personId || can(actor, 'settings.manage');
+
+	if (!podeRemover && ehEscopoDoHall(row.scope)) {
+		podeRemover = can(actor, 'hall.manage', escopoDoHall(actor, 'hall.manage'));
+	}
 
 	if (!podeRemover && row.scope === 'evento_anexo') {
 		const [vinculo] = await banco
