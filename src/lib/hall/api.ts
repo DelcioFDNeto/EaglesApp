@@ -127,8 +127,9 @@ export async function criarEdicao(ano: number, copiarAnterior: boolean): Promise
 	await ler(() => api.post('/api/hall/premiacoes', { ano, copiarAnterior }));
 }
 
-export function buscarEdicao(ano: number): Promise<EdicaoApi> {
-	return ler(() => api.get(`/api/hall/premiacoes/${ano}`));
+/** Com `telao`, para a cerimônia: o servidor tira a foto de menores, que aparecem com as iniciais. */
+export function buscarEdicao(ano: number, opcoes: { telao?: boolean } = {}): Promise<EdicaoApi> {
+	return ler(() => api.get(`/api/hall/premiacoes/${ano}${opcoes.telao ? '?telao=1' : ''}`));
 }
 
 export function salvarEdicao(ano: number, entrada: EdicaoEntrada): Promise<{ revisao: number }> {

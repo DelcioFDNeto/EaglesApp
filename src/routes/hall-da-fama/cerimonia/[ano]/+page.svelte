@@ -77,7 +77,8 @@
 			return;
 		}
 		try {
-			const [e, lista] = await Promise.all([buscarEdicao(alvo), listarTrofeus()]);
+			// Projetada para todos: sem a foto de menores.
+			const [e, lista] = await Promise.all([buscarEdicao(alvo, { telao: true }), listarTrofeus()]);
 			if (meu !== pedido) return;
 			edicao = e;
 			trofeus = lista.trofeus.filter((t) => t.ano === alvo);

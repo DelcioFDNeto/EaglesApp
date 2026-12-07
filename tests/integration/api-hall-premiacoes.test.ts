@@ -431,4 +431,39 @@ describe('API de gestão do Eagles Awards', () => {
 		const nomes = r.corpo.pessoas.map((p: { nome: string }) => p.nome);
 		expect(nomes).toEqual([...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR')));
 	});
+
+	it('no telão da cerimônia a foto de um menor não vai; no cadastro, vai para quem pode vê-la', async () => {
+		const ano = anoAtual() - 13;
+		const nascido = (idade: number) => `${new Date().getFullYear() - idade}-01-01`;
+		const [menor, adulto] = await c.ctx.db
+			.insert(person)
+			.values([
+				{ teamId: c.ctx.teamId, fullName: 'Lucas Menor', birthDate: nascido(17) },
+				{ teamId: c.ctx.teamId, fullName: 'Paulo Adulto', birthDate: nascido(30) }
+			])
+			.returning({ id: person.id });
+		const fotoMenor = `/api/arquivos/${crypto.randomUUID()}`;
+		const fotoAdulto = `/api/arquivos/${crypto.randomUUID()}`;
+		await c.ctx.db.insert(personProfile).values([
+			{ personId: menor!.id, photoUrl: fotoMenor },
+			{ personId: adulto!.id, photoUrl: fotoAdulto }
+		]);
+		await criar(ano);
+		const conteudo = {
+			revisao: 0,
+			categorias: [categoria('Revelação', registro(true, pessoa(menor!.id), pessoa(adulto!.id)))]
+		};
+		expect((await salvar(ano, conteudo)).status).toBe(200);
+
+		const fotos = async (resto: string) =>
+			(
+				await c.chamar(edicaoRoute, 'GET', caminho(ano, resto), c.tokens.lider, undefined, {
+					ano: String(ano)
+				})
+			).corpo.categorias[0].registros[0].membros.map((m: { fotoUrl: string | null }) => m.fotoUrl);
+		// Quem projeta é o líder, que vê a foto do menor no cadastro.
+		expect(await fotos('')).toEqual([fotoMenor, fotoAdulto]);
+		// O telão é visto por todos: o menor aparece com as iniciais.
+		expect(await fotos('?telao=1')).toEqual([null, fotoAdulto]);
+	});
 });
