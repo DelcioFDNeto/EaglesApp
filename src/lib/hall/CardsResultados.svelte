@@ -69,11 +69,14 @@
 
 	let {
 		edicao,
-		imagens
+		imagens,
+		meuPessoaId = null
 	}: {
 		edicao: EdicaoApi;
 		/** Da `fotoUrl` da API para a URL local que a página já carregou. */
 		imagens: Map<string, string>;
+		/** Quando preenchido, destaca os cards em que a pessoa logada venceu ou concorreu. */
+		meuPessoaId?: string | null;
 	} = $props();
 
 	const uid = $props.id();
@@ -86,24 +89,45 @@
 	/** Os cards virados, por ano e categoria: outro ano começa com todos de frente. */
 	let virados = $state<Record<string, boolean>>({});
 
+	const totalCategorias = $derived(edicao.categorias.length);
+	const resumoEdicao = $derived(
+		`${totalCategorias} ${totalCategorias === 1 ? 'categoria' : 'categorias'}`
+	);
+
+	function temPessoa(r: RegistroApi | null, id: string | null): boolean {
+		if (!r || !id) return false;
+		return r.membros.some((m) => m.pessoaId === id);
+	}
+
 	const cards = $derived(
 		edicao.categorias.map((c, i) => {
 			const vencedor = c.registros.find((r) => r.venceu) ?? null;
 			const direto = ehTituloDireto(c);
 			const nome = vencedor ? nomeDoRegistro(vencedor) : 'Vencedor ainda não definido';
+			const membrosGrupo =
+				direto && vencedor && vencedor.membros.length > 1 ? vencedor.membros : [];
+			const voceVenceu = temPessoa(vencedor, meuPessoaId);
+			const voceConcorreu = !voceVenceu && c.registros.some((r) => temPessoa(r, meuPessoaId));
 			// A pessoa no fim da lista não espera mais que um segundo e pouco.
-			const atraso = 0.25 + Math.min(i, 8) * 0.12;
+			const atraso = 0.16 + Math.min(i, 8) * 0.08;
 			return {
 				chave: `${edicao.ano}:${i}`,
 				categoria: c.nome,
 				registros: c.registros,
 				vencedor,
+				membrosGrupo,
 				nome,
 				direto,
+				voceVenceu,
+				voceConcorreu,
 				sozinho: edicao.categorias.length % 2 === 1 && i === edicao.categorias.length - 1,
-				rotulo: direto ? `${c.nome}: ${nome}` : `${c.nome}: ${nome}. Toque para ver os indicados.`,
+				rotulo: direto
+					? `${c.nome}: ${nome}. Toque para ver detalhes.`
+					: `${c.nome}: ${nome}. Toque para ver os indicados.`,
 				descricao: direto
-					? 'Nesta categoria só o vencedor foi registrado.'
+					? membrosGrupo.length > 0
+						? `Integrantes: ${juntarNomes(membrosGrupo.map((m) => m.nome))}.`
+						: 'Nesta categoria só o vencedor foi registrado.'
 					: `Indicados: ${juntarNomes(c.registros.map(nomeDoRegistro))}.`,
 				atraso,
 				luz: -i * 1.1
@@ -183,9 +207,11 @@
 			{/each}
 			<div>
 				<h2 class="titulo" id="titulo-{uid}">
-					<TextoOuro texto="Eagles Awards {edicao.ano}" atraso={1} brilhar={!calmo} />
+					<TextoOuro texto="Eagles Awards {edicao.ano}" atraso={0.5} brilhar={!calmo} />
 				</h2>
-				<p class="sub">Premiação do último PG do ano</p>
+				<p class="sub">
+					Premiação do último PG do ano · <span class="contagem">{resumoEdicao}</span>
+				</p>
 			</div>
 		</div>
 
@@ -197,6 +223,7 @@
 						type="button"
 						class="card"
 						class:virado
+						class:meu-destaque={c.voceVenceu || c.voceConcorreu}
 						aria-pressed={virado}
 						aria-label={c.rotulo}
 						aria-describedby="descricao-{uid}-{c.chave.replace(':', '-')}"
@@ -206,9 +233,14 @@
 							<span class="face frente" aria-hidden={virado}>
 								<span class="luz" style="animation-delay: {seg(c.luz)}"></span>
 								<span class="miolo">
-									<span class="varredura" style="animation-delay: {seg(c.atraso + 0.6)}"></span>
+									<span class="varredura" style="animation-delay: {seg(c.atraso + 0.45)}"></span>
+									{#if c.voceVenceu || c.voceConcorreu}
+										<span class="selo-voce" class:venceu={c.voceVenceu}>
+											{c.voceVenceu ? 'Você venceu' : 'Você concorreu'}
+										</span>
+									{/if}
 									<span class="categoria">{c.categoria}</span>
-									<span class="coroa" style="animation-delay: {seg(c.atraso + 0.35)}">
+									<span class="coroa" style="animation-delay: {seg(c.atraso + 0.2)}">
 										<svg viewBox="0 0 104 92" width="104" height="92" aria-hidden="true">
 											<path
 												d={HASTES}
@@ -231,9 +263,13 @@
 										{/if}
 									</span>
 									<span class="vencedor">{c.nome}</span>
-									{#if !c.direto}
-										<span class="dica">{@render iconeVirar()}Indicados</span>
-									{/if}
+									<span class="dica">
+										{@render iconeVirar()}{c.direto
+											? c.membrosGrupo.length > 0
+												? 'Integrantes'
+												: 'Detalhes'
+											: 'Indicados'}
+									</span>
 								</span>
 							</span>
 
@@ -241,15 +277,35 @@
 								<span class="brasao-verso"></span>
 								<span class="categoria-verso">{c.categoria}</span>
 								{#if c.direto}
-									<span class="so-vencedor">Nesta categoria só o vencedor foi registrado.</span>
+									<span class="selo-direto">Título direto</span>
 									<span class="lista">
 										<span class="linha venceu">{@render estrela()}<span>{c.nome}</span></span>
 									</span>
+									{#if c.membrosGrupo.length > 0}
+										<span class="rotulo">Integrantes</span>
+										<span class="lista">
+											{#each c.membrosGrupo as m, j (j)}
+												<span
+													class="linha"
+													class:voce={meuPessoaId !== null && m.pessoaId === meuPessoaId}
+												>
+													{@render estrela()}
+													<span>{m.nome}</span>
+												</span>
+											{/each}
+										</span>
+									{:else}
+										<span class="so-vencedor">Nesta categoria só o vencedor foi registrado.</span>
+									{/if}
 								{:else}
 									<span class="rotulo">Indicados</span>
 									<span class="lista">
 										{#each c.registros as r, j (j)}
-											<span class="linha" class:venceu={r.venceu}>
+											<span
+												class="linha"
+												class:venceu={r.venceu}
+												class:voce={temPessoa(r, meuPessoaId)}
+											>
 												{@render estrela()}
 												<span>
 													{nomeDoRegistro(r)}{#if r.venceu}<span class="visualmente-oculto"
@@ -363,6 +419,10 @@
 		color: #cbb5b8;
 	}
 
+	.contagem {
+		font-variant-numeric: tabular-nums;
+	}
+
 	.cards {
 		list-style: none;
 		margin: 0;
@@ -374,7 +434,7 @@
 
 	.lugar {
 		min-height: 212px;
-		animation: distribuir 0.65s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+		animation: distribuir 0.52s var(--ease-saida) both;
 	}
 
 	/* Quando sobra um, o último fica no meio. */
@@ -382,6 +442,16 @@
 		grid-column: 1 / -1;
 		justify-self: center;
 		width: calc(50% - 6px);
+	}
+
+	@media (max-width: 340px) {
+		.cards {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.lugar.sozinho {
+			width: 100%;
+		}
 	}
 
 	.card {
@@ -397,6 +467,19 @@
 		text-align: center;
 		perspective: 900px;
 		cursor: pointer;
+		touch-action: manipulation;
+		transition: transform 180ms var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		.card:hover {
+			transform: translateY(-3px);
+		}
+	}
+
+	.card:active {
+		transform: scale(0.98);
+		transition-duration: var(--dur-toque);
 	}
 
 	.card:focus-visible {
@@ -409,7 +492,7 @@
 		display: grid;
 		height: 100%;
 		transform-style: preserve-3d;
-		transition: transform 0.7s cubic-bezier(0.3, 0.7, 0.2, 1);
+		transition: transform 0.62s var(--ease-saida);
 	}
 
 	.virado .giro {
@@ -430,11 +513,16 @@
 	.frente {
 		display: flex;
 		padding: 1.5px;
-		background: #3b1e25;
+		background: linear-gradient(
+			145deg,
+			rgba(242, 193, 78, 0.36),
+			#3b1e25 48%,
+			rgba(242, 193, 78, 0.18)
+		);
 	}
 
-	/* A luz dourada que corre pela borda: um cone de luz girando atrás do miolo. O quadrado tem
-	   o dobro da largura do card, para cobrir os cantos em qualquer ângulo. */
+	/* A luz dourada da borda fica pronta, mas só anima no hover/foco ou no card pessoal
+	   (evita 10+ repaints contínuos em 60fps no celular). */
 	.luz {
 		position: absolute;
 		left: 50%;
@@ -452,6 +540,41 @@
 			rgba(242, 193, 78, 0) 360deg
 		);
 		animation: girar 4.5s linear infinite;
+		animation-play-state: paused;
+	}
+
+	.card.meu-destaque:not(.virado) .luz,
+	.card:not(.virado):focus-visible .luz {
+		animation-play-state: running;
+	}
+
+	@media (hover: hover) {
+		.card:not(.virado):hover .luz {
+			animation-play-state: running;
+		}
+	}
+
+	.card.virado .luz {
+		animation-play-state: paused;
+	}
+
+	.selo-voce {
+		position: relative;
+		padding: 2px 8px;
+		border-radius: 999px;
+		border: 1px solid rgba(255, 241, 184, 0.35);
+		background: rgba(255, 241, 184, 0.1);
+		color: #f4eeee;
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+		line-height: 1.3;
+	}
+
+	.selo-voce.venceu {
+		border-color: rgba(242, 193, 78, 0.7);
+		background: rgba(242, 193, 78, 0.2);
+		color: #fff1b8;
 	}
 
 	.miolo {
@@ -500,7 +623,7 @@
 		flex: none;
 		width: 104px;
 		height: 92px;
-		animation: brotar 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+		animation: brotar 0.56s var(--ease-saida) both;
 	}
 
 	.coroa svg {
@@ -595,6 +718,18 @@
 		color: #cbb5b8;
 	}
 
+	.selo-direto {
+		align-self: flex-start;
+		margin-top: 8px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		border: 1px solid rgba(242, 193, 78, 0.45);
+		background: rgba(242, 193, 78, 0.14);
+		color: #fff1b8;
+		font-size: 11px;
+		font-weight: 700;
+	}
+
 	.so-vencedor {
 		margin-top: 10px;
 		font-size: 13px;
@@ -609,10 +744,6 @@
 		gap: 5px;
 	}
 
-	.so-vencedor + .lista {
-		margin-top: 8px;
-	}
-
 	.linha {
 		display: flex;
 		align-items: flex-start;
@@ -622,6 +753,11 @@
 		line-height: 1.25;
 		color: #cbb5b8;
 		overflow-wrap: anywhere;
+	}
+
+	.linha.voce:not(.venceu) {
+		color: #f4eeee;
+		font-weight: 600;
 	}
 
 	.linha svg {
@@ -647,7 +783,11 @@
 	@keyframes distribuir {
 		from {
 			opacity: 0;
-			transform: translateY(70px) rotate(-7deg) scale(0.86);
+			transform: translateY(28px) scale(0.95);
+		}
+		to {
+			opacity: 1;
+			transform: none;
 		}
 	}
 
@@ -666,11 +806,11 @@
 	@keyframes brotar {
 		from {
 			opacity: 0;
-			transform: scale(0.3) rotate(-30deg);
+			transform: scale(0.76);
 		}
-		70% {
+		to {
 			opacity: 1;
-			transform: scale(1.08) rotate(4deg);
+			transform: none;
 		}
 	}
 

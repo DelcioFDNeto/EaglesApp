@@ -15,6 +15,7 @@ import { recentes } from '$lib/recentes.svelte';
 type ProximoEvento = { id: string; titulo: string; inicio: string; local: string | null };
 
 type DadosSessao = {
+	pessoaId: string | null;
 	nome: string;
 	papeis: string[];
 	permissoes: string[];
@@ -29,6 +30,7 @@ type DadosSessao = {
 
 type CamposInicio = Pick<
 	Inicio,
+	| 'pessoaId'
 	| 'nome'
 	| 'papeis'
 	| 'permissoes'
@@ -80,6 +82,7 @@ function aplicarInicio(inicio: CamposInicio) {
 	const painel = inicio.dashboard;
 	const evento = inicio.proximoEvento;
 	dados = {
+		pessoaId: inicio.pessoaId ?? null,
 		nome: inicio.nome,
 		papeis: inicio.papeis ?? [],
 		permissoes: inicio.permissoes,

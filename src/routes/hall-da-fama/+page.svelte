@@ -7,12 +7,14 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import Icone from '$ui/Icone.svelte';
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { buscarFotoUrl } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
 	import { ErroHall, anosPublicados, buscarResultado, listarTrofeus } from '$lib/hall/api';
 	import CardsResultados from '$lib/hall/CardsResultados.svelte';
+	import { compartilharLink } from '$lib/hall/compartilhar';
 	import DetalheTrofeu from '$lib/hall/DetalheTrofeu.svelte';
 	import EstanteGeral from '$lib/hall/EstanteGeral.svelte';
 	import type { EdicaoApi, TrofeuApi } from '$shared/hall/tipos';
@@ -66,6 +68,14 @@
 	const podeGerenciar = $derived(
 		podeGerenciarApi ?? (sessao.dados?.permissoes ?? []).includes('hall.manage')
 	);
+
+	const resumoTrofeus = $derived.by(() => {
+		const n = trofeus.length;
+		const totalAnos = new Set(trofeus.map((t) => t.ano)).size;
+		const tLabel = n === 1 ? 'troféu' : 'troféus';
+		const aLabel = totalAnos === 1 ? 'ano' : 'anos';
+		return `${n} ${tLabel} · ${totalAnos} ${aLabel}`;
+	});
 
 	/** Troca de aba ou de visão substitui a entrada do histórico; abrir um troféu empilha. */
 	function irPara(mudancas: Record<string, string | null>, empilhar = false) {
@@ -145,7 +155,13 @@
 
 	$effect(() => {
 		if (aba !== 'trofeus' || visao !== 'detalhe') return;
-		const fotos = trofeus[indiceDetalhe]?.fotos.map((f) => f.url) ?? [];
+		// Pré-carrega também as fotos dos vizinhos imediatos para a troca ficar instantânea.
+		const vizinhos = [
+			trofeus[indiceDetalhe],
+			trofeus[indiceDetalhe + 1],
+			trofeus[indiceDetalhe - 1]
+		];
+		const fotos = vizinhos.flatMap((t) => t?.fotos.map((f) => f.url) ?? []);
 		untrack(() => carregarImagens(fotos));
 	});
 
@@ -184,6 +200,16 @@
 
 	function trocarAno(ano: number) {
 		irPara({ ano: String(ano) });
+	}
+
+	function compartilharPremiacao() {
+		if (anoEscolhido === null || typeof window === 'undefined') return;
+		const url = new URL(window.location.href);
+		url.searchParams.set('aba', 'premios');
+		url.searchParams.set('ano', String(anoEscolhido));
+		url.searchParams.delete('visao');
+		url.searchParams.delete('t');
+		void compartilharLink(`Eagles Awards ${anoEscolhido} · Hall da Fama Eagles`, url.toString());
 	}
 
 	onMount(() => {
@@ -245,12 +271,15 @@
 						/>
 					{:else}
 						<div class="barra">
-							<Segmentos
-								opcoes={VISOES}
-								valor={visao}
-								rotuloGrupo="Visão da estante"
-								aoTrocar={trocarVisao}
-							/>
+							<div class="barra-esquerda">
+								<Segmentos
+									opcoes={VISOES}
+									valor={visao}
+									rotuloGrupo="Visão da estante"
+									aoTrocar={trocarVisao}
+								/>
+								<span class="resumo">{resumoTrofeus}</span>
+							</div>
 							{#if podeGerenciar}
 								{@render botaoCadastrar()}
 							{/if}
@@ -270,9 +299,9 @@
 				</section>
 			{:else}
 				<section class="pilha" aria-label="Eagles Awards">
-					{#if podeGerenciar || anos.length > 0}
-						<div class="barra" class:barra-fim={anos.length === 0}>
-							{#if anos.length > 0}
+					{#if anos.length > 0}
+						<div class="barra">
+							<div class="barra-esquerda">
 								<label class="campo-ano">
 									<span>Ano</span>
 									<select
@@ -284,9 +313,25 @@
 										{/each}
 									</select>
 								</label>
-							{/if}
+								<button
+									type="button"
+									class="acao-discreta"
+									onclick={compartilharPremiacao}
+									aria-label="Compartilhar Eagles Awards {anoEscolhido}"
+								>
+									<Icone nome="compartilhar" tamanho={16} />
+									<span>Compartilhar</span>
+								</button>
+							</div>
 							{#if podeGerenciar}
-								<a class="link-gerenciar" href="/hall-da-fama/premiacoes">Gerenciar premiações</a>
+								<div class="acoes-gestao">
+									{#if anoEscolhido !== null}
+										<a class="link-gerenciar" href="/hall-da-fama/cerimonia/{anoEscolhido}">
+											Abrir cerimônia
+										</a>
+									{/if}
+									<a class="link-gerenciar" href="/hall-da-fama/premiacoes">Gerenciar premiações</a>
+								</div>
 							{/if}
 						</div>
 					{/if}
@@ -316,7 +361,7 @@
 					{:else if !edicao || edicao.ano !== anoEscolhido}
 						<Esqueleto variante="cartoes" rotulo="Carregando os resultados" />
 					{:else}
-						<CardsResultados {edicao} {imagens} />
+						<CardsResultados {edicao} {imagens} meuPessoaId={sessao.dados?.pessoaId ?? null} />
 					{/if}
 				</section>
 			{/if}
@@ -333,8 +378,56 @@
 		gap: var(--esp-3);
 	}
 
-	.barra-fim {
-		justify-content: flex-end;
+	.barra-esquerda,
+	.acoes-gestao {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--esp-3);
+	}
+
+	.resumo {
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-texto-2);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.acao-discreta {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-3);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		font: inherit;
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			background-color 150ms var(--ease-saida),
+			border-color 150ms var(--ease-saida),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		.acao-discreta:hover {
+			background: var(--cor-superficie-2);
+			border-color: var(--cor-linha-forte);
+		}
+	}
+
+	.acao-discreta:active {
+		transform: scale(0.97);
+	}
+
+	.acao-discreta:focus-visible {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 2px;
 	}
 
 	.link-gerenciar {
@@ -343,7 +436,17 @@
 		min-height: var(--toque-min);
 		display: inline-flex;
 		align-items: center;
+		color: var(--cor-primaria);
 		text-decoration: none;
+		text-underline-offset: 4px;
+		transition: opacity 150ms var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		.link-gerenciar:hover {
+			text-decoration: underline;
+			opacity: 0.88;
+		}
 	}
 
 	.campo-ano {

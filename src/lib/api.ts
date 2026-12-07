@@ -229,6 +229,7 @@ export type DashboardInicio =
 	  };
 
 export type Inicio = {
+	pessoaId?: string;
 	nome: string;
 	papeis: string[];
 	permissoes: string[];

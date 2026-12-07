@@ -221,6 +221,7 @@ export const GET = async ({ request, locals }) => {
 	]);
 
 	return json({
+		pessoaId: pessoa.id,
 		nome: pessoa.fullName,
 		papeis,
 		permissoes,
