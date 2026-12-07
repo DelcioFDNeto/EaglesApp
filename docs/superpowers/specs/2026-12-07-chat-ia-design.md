@@ -158,6 +158,7 @@ Elas substituem `INSTRUCOES` no chat. `perguntarAoLlm` sai junto com a rota anti
 - Especialista no app e na Bíblia, respondendo também a outros assuntos, sem o contexto fixo.
 - As funções viram atalhos no chat (1), e a configuração vira uma tela guiada para o Master dentro do Assistente (a).
 - Sem objeção às propostas de conversa sem gravação no servidor, limite de 30 mensagens por dia, quem usa e resposta automática sem provedor.
+- Na revisão final (07/12/2026): para a pergunta sobre a Bíblia chegar inteira, a referência com capítulo ("João 3:16", "1 Pedro 5") nunca vira código, e um nome bíblico ou uma palavra comum de uma lista fixa (Pedro, Maria, Nascimento, Cruz…) passa quando aparece sozinho. Nome com sobrenome continua virando código, e nome de menor sempre vira. Custo: um primeiro nome sozinho de adulto, como "Pedro", pode chegar ao provedor.
 
 **Minhas** (com o custo se estiverem erradas)
 

@@ -148,7 +148,7 @@ describe('chat do assistente com LLM externo', () => {
 		await ctx.db.insert(tarefa).values([
 			{
 				teamId: ctx.teamId,
-				titulo: 'Ligar para Joao sobre o retiro',
+				titulo: 'Ligar para o Lima sobre o retiro',
 				responsavelPersonId: id.membro,
 				criadoPorPersonId: id.lider!
 			},
@@ -200,7 +200,7 @@ describe('chat do assistente com LLM externo', () => {
 		expect(enviado).not.toContain('98888');
 		expect(enviado).toContain('[P');
 		// Nome no meio do texto livre também vira código.
-		expect(enviado).toContain('Ligar para [P');
+		expect(enviado).toContain('Ligar para o [P');
 
 		expect(d.provedor).toBe('anthropic');
 		expect(d.resposta).not.toContain('[P');
@@ -253,6 +253,16 @@ describe('chat do assistente com LLM externo', () => {
 		expect(enviado).toContain('Assistente: A tarefa é do [P');
 	});
 
+	it('pergunta bíblica chega inteira; nome com sobrenome continua virando código', async () => {
+		responder = responderOk('ok');
+		await conversar(tk.membro!, [pessoa('O que diz João 3:16? Quem foi Joao? O Joao Lima vem?')]);
+		const enviado = enviados.at(-1)!.user;
+		expect(enviado).toContain('João 3:16');
+		expect(enviado).toContain('Quem foi Joao?');
+		expect(enviado).not.toContain('Joao Lima');
+		expect(enviado).toMatch(/O \[P\d+\] vem\?/);
+	});
+
 	it('nome de menor digitado na mensagem chega ao provedor como código', async () => {
 		responder = responderOk('ok');
 		await conversar(tk.lider!, [pessoa('O Pedrinho vem no PG?')]);
@@ -266,7 +276,7 @@ describe('chat do assistente com LLM externo', () => {
 		const esperado = (conversa: string) =>
 			`[P${ordenarPorConversa(equipe, conversa).findIndex((p) => p.id === id.membro) + 1}]`;
 		const codigo = async (conversa: string) => {
-			await conversar(tk.lider!, [pessoa('O Joao vai bem?')], conversa);
+			await conversar(tk.lider!, [pessoa('O Lima vai bem?')], conversa);
 			return enviados.at(-1)!.user.match(/O (\[P\d+\]) vai bem/)![1];
 		};
 		expect(await codigo(C1)).toBe(esperado(C1));
