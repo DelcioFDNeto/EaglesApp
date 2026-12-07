@@ -277,4 +277,43 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		}
 		erros.verificar();
 	});
+
+	test('cerimônia: sair no meio volta ao preparo, sem abrir o cadastro com os vencedores', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const cerimonia = `/hall-da-fama/cerimonia/${new Date().getFullYear()}`;
+		await page.goto(cerimonia, { waitUntil: 'networkidle' });
+		const comecar = page.getByRole('button', { name: 'Começar' });
+		const anuncio = page.locator('p.anuncio');
+		async function avancarAteIndicados() {
+			for (let i = 0; i < 20; i++) {
+				if ((await anuncio.textContent())?.trim().startsWith('Indicados:')) return;
+				await page.keyboard.press('ArrowRight');
+				await page.waitForTimeout(700);
+			}
+			throw new Error('A cerimônia não chegou nos indicados.');
+		}
+
+		// Esc (o botão de parar do passador manda Esc) no meio da apresentação.
+		await comecar.click();
+		await avancarAteIndicados();
+		await page.keyboard.press('Escape');
+		await expect(comecar).toBeVisible();
+		expect(new URL(page.url()).pathname).toBe(cerimonia);
+		// Para retomar de onde parou.
+		await expect(page.getByLabel('Começar por')).toHaveValue('0');
+
+		// O botão "Sair" da tela faz o mesmo.
+		await comecar.click();
+		await avancarAteIndicados();
+		await page.mouse.move(640, 650);
+		await page.getByRole('button', { name: 'Sair' }).click();
+		await expect(comecar).toBeVisible();
+		expect(new URL(page.url()).pathname).toBe(cerimonia);
+		erros.verificar();
+	});
 });

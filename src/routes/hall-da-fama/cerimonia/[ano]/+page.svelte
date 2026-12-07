@@ -5,7 +5,6 @@
 	 * "Publicar resultados". O apresentador conduz pelo teclado ou pelo passador de slides.
 	 */
 	import { onMount, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { buscarFotoUrl } from '$lib/api';
 	import { ErroHall, buscarEdicao, listarTrofeus, publicarEdicao } from '$lib/hall/api';
@@ -242,8 +241,17 @@
 		executar(comando);
 	}
 
+	/**
+	 * Sair da apresentação volta ao preparo desta página, nunca ao cadastro: o cadastro mostra todos
+	 * os vencedores, e o que estiver na tela vai para o telão. "Começar por" fica na categoria em que
+	 * parou, para retomar dali.
+	 */
 	function sair() {
-		void goto(`/hall-da-fama/premiacoes/${edicao?.ano ?? ano}`);
+		const etapa = etapaAtual;
+		inicio = etapa && 'indice' in etapa ? String(etapa.indice) : '';
+		confirmarPublicar = false;
+		fase = 'pronta';
+		if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
 	}
 
 	// ---- Tela cheia -------------------------------------------------------------------------------
