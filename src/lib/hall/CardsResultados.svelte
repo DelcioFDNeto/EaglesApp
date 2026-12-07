@@ -62,6 +62,7 @@
 	import { onMount } from 'svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { ARTE } from '$ui/arte';
+	import { buscarAguiaAward } from '$shared/hall/aguias-awards';
 	import { ehTituloDireto, juntarNomes, nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, RegistroApi } from '$shared/hall/tipos';
 	import TextoOuro from './cerimonia/TextoOuro.svelte';
@@ -108,11 +109,13 @@
 				direto && vencedor && vencedor.membros.length > 1 ? vencedor.membros : [];
 			const voceVenceu = temPessoa(vencedor, meuPessoaId);
 			const voceConcorreu = !voceVenceu && c.registros.some((r) => temPessoa(r, meuPessoaId));
+			const aguia = buscarAguiaAward(c.aguia);
 			// A pessoa no fim da lista não espera mais que um segundo e pouco.
 			const atraso = 0.16 + Math.min(i, 8) * 0.08;
 			return {
 				chave: `${edicao.ano}:${i}`,
 				categoria: c.nome,
+				aguiaSrc: aguia.src ? (aguia.miniatura ?? aguia.src) : null,
 				registros: c.registros,
 				vencedor,
 				membrosGrupo,
@@ -234,6 +237,18 @@
 								<span class="luz" style="animation-delay: {seg(c.luz)}"></span>
 								<span class="miolo">
 									<span class="varredura" style="animation-delay: {seg(c.atraso + 0.45)}"></span>
+									{#if c.aguiaSrc}
+										<img
+											class="selo-aguia"
+											src={c.aguiaSrc}
+											alt=""
+											width="28"
+											height="28"
+											loading="lazy"
+											decoding="async"
+											aria-hidden="true"
+										/>
+									{/if}
 									{#if c.voceVenceu || c.voceConcorreu}
 										<span class="selo-voce" class:venceu={c.voceVenceu}>
 											{c.voceVenceu ? 'Você venceu' : 'Você concorreu'}
@@ -556,6 +571,18 @@
 
 	.card.virado .luz {
 		animation-play-state: paused;
+	}
+
+	.selo-aguia {
+		position: absolute;
+		top: 7px;
+		right: 7px;
+		width: 26px;
+		height: 26px;
+		object-fit: contain;
+		opacity: 0.9;
+		pointer-events: none;
+		filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
 	}
 
 	.selo-voce {

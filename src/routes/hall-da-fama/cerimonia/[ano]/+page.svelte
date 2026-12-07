@@ -15,6 +15,7 @@
 		bloqueioDaEtapa,
 		comandoDaTecla,
 		concluirSuspense,
+		reacaoDaTecla,
 		type Comando,
 		type ContextoBloqueio,
 		type EstadoCerimonia
@@ -22,6 +23,7 @@
 	import { prepararArte } from '$lib/hall/cerimonia/arte';
 	import { prepararImagens } from '$lib/hall/cerimonia/preparar';
 	import { criarSomCerimonia } from '$lib/hall/cerimonia/som';
+	import { REACOES_PALCO, type PulsoPalco, type ReacaoPalcoId } from '$shared/hall/aguias-awards';
 	import {
 		indiceAnterior,
 		montarSequencia,
@@ -169,13 +171,32 @@
 		seq.length > 1 ? Math.min(1, Math.max(0, estado.indice / (seq.length - 1))) : 1
 	);
 
-	// ---- Som opcional (desligado por padrão) -----------------------------------------------------
+	// ---- Som opcional e mesa de reações ao vivo -------------------------------------------------
 	let somAtivo = $state(false);
+	let mesaAberta = $state(false);
+	let pulso = $state<{ chave: number; tipo: PulsoPalco } | null>(null);
+	let pulsoSeq = 0;
 	const som = criarSomCerimonia();
 
 	function alternarSom() {
 		somAtivo = !somAtivo;
-		if (!somAtivo) som.parar();
+		if (!somAtivo) {
+			som.parar();
+			mesaAberta = false;
+		}
+	}
+
+	function dispararPulso(tipo: PulsoPalco | undefined) {
+		if (!tipo || calmo) return;
+		pulso = { chave: ++pulsoSeq, tipo };
+	}
+
+	function dispararReacao(id: ReacaoPalcoId, forcarSom = false) {
+		if (!somAtivo && !forcarSom) return;
+		if (forcarSom && !somAtivo) somAtivo = true;
+		som.reacao(id);
+		const item = REACOES_PALCO.find((r) => r.id === id);
+		dispararPulso(item?.pulso);
 	}
 
 	function contextoDaEtapa(etapa: Etapa, anterior?: Etapa): ContextoBloqueio | undefined {
@@ -240,7 +261,17 @@
 			if (etapa.tipo === 'suspense') {
 				som.suspense(Math.max(400, estado.bloqueadoAte - performance.now()));
 			} else if (etapa.tipo === 'vencedor') {
-				som.vencedor();
+				const cat = edicao?.categorias[etapa.indice];
+				som.vencedor(cat?.efeitoSom);
+				dispararPulso(
+					cat?.efeitoSom === 'hype'
+						? 'festa'
+						: cat?.efeitoSom === 'risadas'
+							? 'comedia'
+							: cat?.efeitoSom === 'dramatico' || cat?.efeitoSom === 'misterio'
+								? 'drama'
+								: 'ouro'
+				);
 			} else if (eraFechada && !fechada) {
 				som.cortina();
 			}
@@ -283,6 +314,13 @@
 	function aoTeclar(e: KeyboardEvent) {
 		if (fase !== 'apresentando' || confirmarPublicar) return;
 		if (e.altKey || e.ctrlKey || e.metaKey) return;
+		const reacao = reacaoDaTecla({ key: e.key, repeat: e.repeat });
+		if (reacao) {
+			if (!somAtivo) return;
+			e.preventDefault();
+			dispararReacao(reacao);
+			return;
+		}
 		const comando = comandoDaTecla({ key: e.key, repeat: false });
 		if (!comando) return;
 		// Também na tecla segurada: o espaço não pode acionar o botão em foco.
@@ -298,6 +336,7 @@
 	 */
 	function sair() {
 		som.parar();
+		mesaAberta = false;
 		const etapa = etapaAtual;
 		inicio = etapa && 'indice' in etapa ? String(etapa.indice) : '';
 		confirmarPublicar = false;
@@ -440,7 +479,7 @@
 	{#if fase === 'apresentando' && edicao && etapaAtual}
 		<div class="apresentacao" class:sem-cursor={!controlesVisiveis}>
 			<h1 class="visualmente-oculto">Eagles Awards {edicao.ano}</h1>
-			<Palco {aberta} {calmo} instantanea={cortinaInstantanea}>
+			<Palco {aberta} {calmo} instantanea={cortinaInstantanea} {pulso}>
 				{#if cena}
 					{#key cena.indice}
 						<CenaEtapa
@@ -455,9 +494,19 @@
 				<div class="linha-progresso" aria-hidden="true">
 					<span class="linha-progresso-fill" style:transform="scaleX({progressoFracao})"></span>
 				</div>
+				{#if mesaAberta}
+					<div class="mesa-reacoes" role="toolbar" aria-label="Mesa de reações sonoras">
+						{#each REACOES_PALCO as r (r.id)}
+							<button type="button" class="botao-reacao" onclick={() => dispararReacao(r.id, true)}>
+								<span class="tecla-reacao" aria-hidden="true">{r.tecla}</span>
+								<span>{r.rotulo}</span>
+							</button>
+						{/each}
+					</div>
+				{/if}
 				<div
 					class="controles"
-					class:escondidos={!controlesVisiveis && etapaAtual.tipo !== 'encerramento'}
+					class:escondidos={!controlesVisiveis && !mesaAberta && etapaAtual.tipo !== 'encerramento'}
 				>
 					<span class="progresso">{progresso}</span>
 					<p class="publicada" role="status">
@@ -491,10 +540,21 @@
 						{/if}
 						<button
 							type="button"
+							class="secundario"
+							aria-pressed={mesaAberta}
+							onclick={() => {
+								mesaAberta = !mesaAberta;
+								if (mesaAberta && !somAtivo) somAtivo = true;
+							}}
+						>
+							Reações
+						</button>
+						<button
+							type="button"
 							class="secundario botao-icone"
 							aria-pressed={somAtivo}
 							aria-label={somAtivo ? 'Desligar som da cerimônia' : 'Ligar som da cerimônia'}
-							title={somAtivo ? 'Som ligado' : 'Som desligado'}
+							title={somAtivo ? 'Som ligado (teclas 1–8 disparam reações)' : 'Som desligado'}
 							onclick={alternarSom}
 						>
 							<Icone nome={somAtivo ? 'som' : 'som_mudo'} tamanho={18} />
@@ -589,10 +649,20 @@
 						</select>
 						<p class="nota">Para retomar do meio, se a apresentação parar.</p>
 					</div>
+					<label class="opcao-som">
+						<input type="checkbox" bind:checked={somAtivo} />
+						<span>
+							<strong>Ativar som e mesa de reações</strong>
+							<small>
+								Toca os efeitos da cerimônia e libera as teclas 1 a 8 para reações ao vivo.
+							</small>
+						</span>
+					</label>
 					<Botao largura="cheia" desabilitado={fase !== 'pronta'} onclick={comecar}>Começar</Botao>
 					<p class="nota">
 						Na apresentação, a seta para a direita, o espaço e o Page Down avançam; a seta para a
-						esquerda e o Page Up voltam; F alterna a tela cheia e Esc sai.
+						esquerda e o Page Up voltam; F alterna a tela cheia, Esc sai e 1–8 disparam reações
+						quando o som está ligado.
 					</p>
 				{/if}
 			</div>
@@ -717,6 +787,106 @@
 	/* A seta clara do select escuro, também quando o aparelho está no tema claro. */
 	.campo-select select {
 		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23cbb5b8' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+	}
+
+	.opcao-som {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--esp-3);
+		padding: var(--esp-3) var(--esp-4);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-lg);
+		background: var(--cor-superficie);
+		cursor: pointer;
+	}
+
+	.opcao-som input {
+		width: 20px;
+		height: 20px;
+		margin: 2px 0 0;
+		flex: none;
+		accent-color: #f2c14e;
+	}
+
+	.opcao-som span {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.opcao-som small {
+		font-size: var(--texto-sm);
+		color: var(--cor-texto-2);
+	}
+
+	.mesa-reacoes {
+		position: absolute;
+		right: 24px;
+		bottom: 84px;
+		z-index: 11;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 8px;
+		max-width: 780px;
+		padding: 10px;
+		border: 1px solid #5c3a0c;
+		border-radius: 18px;
+		background: rgba(14, 5, 7, 0.9);
+		backdrop-filter: blur(10px);
+		box-shadow: 0 18px 36px rgba(0, 0, 0, 0.55);
+	}
+
+	.botao-reacao {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		height: 44px;
+		padding: 0 14px;
+		border: 1px solid rgba(242, 193, 78, 0.35);
+		border-radius: 999px;
+		background: rgba(58, 18, 25, 0.72);
+		color: #f4eeee;
+		font: inherit;
+		font-size: 14px;
+		font-weight: 600;
+		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			transform var(--dur-toque) var(--ease-saida),
+			background-color 140ms var(--ease-saida),
+			border-color 140ms var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		.botao-reacao:hover {
+			background: rgba(242, 193, 78, 0.2);
+			border-color: #f2c14e;
+			color: #fff1b8;
+		}
+	}
+
+	.botao-reacao:active {
+		transform: scale(0.95);
+	}
+
+	.botao-reacao:focus-visible {
+		outline: 3px solid #f2c14e;
+		outline-offset: 2px;
+	}
+
+	.tecla-reacao {
+		width: 22px;
+		height: 22px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 6px;
+		background: rgba(242, 193, 78, 0.2);
+		color: #f2c14e;
+		font-size: 12px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.problemas {

@@ -7,12 +7,13 @@
 	 * Fica dentro do Palco, entre o piso e a cortina; a abertura e o encerramento ficam por cima
 	 * da cortina fechada (z-index 9).
 	 */
-	import BrasaoAguia from '$lib/arena/BrasaoAguia.svelte';
+	import { AGUIA_AWARD_PADRAO, buscarAguiaAward } from '$shared/hall/aguias-awards';
 	import { nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, RegistroApi, TrofeuApi } from '$shared/hall/tipos';
 	import QuadroArte from '../QuadroArte.svelte';
 	import Retrato from '../Retrato.svelte';
 	import Trofeu from '../Trofeu.svelte';
+	import AguiaCategoria from './AguiaCategoria.svelte';
 	import { arranjoDosIndicados, type LugarDoIndicado } from './palco';
 	import type { Etapa } from './sequencia';
 	import TextoOuro from './TextoOuro.svelte';
@@ -41,6 +42,8 @@
 	const nomeCategoria = $derived(
 		categoria ? categoria.nome.trim() || `Categoria ${indice + 1}` : ''
 	);
+	const aguiaCategoria = $derived(categoria?.aguia ?? AGUIA_AWARD_PADRAO);
+	const arteAguiaCategoria = $derived(buscarAguiaAward(aguiaCategoria));
 	const registros = $derived(categoria?.registros ?? []);
 	const lugares = $derived(arranjoDosIndicados(registros.length));
 	/**
@@ -206,16 +209,24 @@
 		atraso: 1.3 + (i % 5) * 0.55
 	}));
 
-	// ---- Confete (do protótipo) -------------------------------------------------------------------
-	const CONFETES = Array.from({ length: 28 }, (_, i) => ({
-		x: (i * 47 + 13) % 1280,
-		largura: i % 3 === 0 ? 10 : 7,
-		altura: i % 2 === 0 ? 14 : 10,
+	// ---- Confete (duas camadas com profundidade) + estrelas do vencedor ---------------------------
+	const CONFETES = Array.from({ length: 34 }, (_, i) => ({
+		x: (i * 39 + 13) % 1280,
+		largura: i % 3 === 0 ? 11 : 7,
+		altura: i % 2 === 0 ? 15 : 10,
 		cor: ['#f2c14e', '#fff1b8', '#ef5a66', '#c8902a'][i % 4]!,
 		lado: i % 2 === 0 ? 'a' : 'b',
-		duracao: 3.2 + (i % 5) * 0.5,
-		atraso: 0.6 + (i % 7) * 0.35
+		duracao: 2.9 + (i % 5) * 0.52,
+		atraso: 0.45 + (i % 7) * 0.3
 	}));
+
+	const ESTRELAS_VENCEDOR = [
+		{ x: 470, y: 245, tam: 22, atraso: 0.8 },
+		{ x: 785, y: 270, tam: 18, atraso: 1.25 },
+		{ x: 455, y: 425, tam: 16, atraso: 1.6 },
+		{ x: 808, y: 440, tam: 20, atraso: 1.05 },
+		{ x: 635, y: 192, tam: 18, atraso: 1.45 }
+	];
 </script>
 
 {#snippet louros(classe: string)}
@@ -338,19 +349,48 @@
 		</div>
 	{:else if etapa.tipo === 'categoria'}
 		<div class="categoria">
-			<!-- O brasão chega quando a cortina termina de abrir, e as asas se abrem. -->
-			<span class="brasao-categoria">
-				<BrasaoAguia tamanho={150} abrir={!calmo} atraso={1450} imediato />
-			</span>
+			<!-- A águia da categoria chega com halo dourado quando a cortina termina de abrir. -->
+			<div class="palco-aguia-categoria">
+				<span class="halo-categoria" aria-hidden="true"></span>
+				<span class="anel-categoria" aria-hidden="true"></span>
+				<span class="brasao-categoria">
+					<AguiaCategoria
+						aguia={aguiaCategoria}
+						tamanho={aguiaCategoria === 'padrao' ? 166 : 216}
+						animar={!calmo}
+						atraso={1350}
+					/>
+				</span>
+			</div>
 			<h2 class="titulo-categoria" style="font-size: {tamanhoDoTexto(nomeCategoria, 76)}px">
-				<TextoOuro texto={nomeCategoria} atraso={2.5} brilhar={!calmo} sombra />
+				<TextoOuro texto={nomeCategoria} atraso={2.3} brilhar={!calmo} sombra />
 			</h2>
+			<span class="ornamento-categoria" aria-hidden="true">
+				<span class="traco"></span>
+				<svg viewBox="0 0 16 16" width="14" height="14">
+					<path d="M8 0l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#f2c14e" />
+				</svg>
+				<span class="traco"></span>
+			</span>
 			<p class="numero-categoria">Categoria {indice + 1} de {edicao.categorias.length}</p>
 		</div>
 	{:else if etapa.tipo === 'indicados' || etapa.tipo === 'suspense' || etapa.tipo === 'vencedor'}
 		{#if etapa.tipo === 'vencedor' && registroVencedor}
 			<span class="raios" aria-hidden="true"></span>
+			<span class="onda-revelacao" aria-hidden="true"></span>
 			<span class="brilho-piso" aria-hidden="true"></span>
+			{#each ESTRELAS_VENCEDOR as e, i (i)}
+				<svg
+					class="estrela-vencedor"
+					viewBox="0 0 16 16"
+					width={e.tam}
+					height={e.tam}
+					style="left: {e.x}px; top: {e.y}px; animation-delay: {seg(e.atraso)}"
+					aria-hidden="true"
+				>
+					<path d="M8 0l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#fff1b8" />
+				</svg>
+			{/each}
 			<!-- A águia chega com a estrela e pousa no canto do card, por trás dele, olhando para
 			     quem venceu; fica abaixo do título da categoria. -->
 			<img
@@ -377,13 +417,25 @@
 		{/if}
 
 		<div class="cabeca">
-			<h2
-				class="titulo-pequeno"
-				class:surge={etapa.tipo === 'indicados' || (etapa.tipo === 'suspense' && semIndicados)}
-				style="font-size: {tamanhoDoTexto(nomeCategoria, 38)}px"
-			>
-				<TextoOuro texto={nomeCategoria} atraso={1} brilhar={!calmo} />
-			</h2>
+			<div class="cabeca-titulo">
+				{#if arteAguiaCategoria.src}
+					<img
+						class="mini-aguia-cabeca"
+						src={arteAguiaCategoria.src}
+						alt=""
+						width="46"
+						height="46"
+						aria-hidden="true"
+					/>
+				{/if}
+				<h2
+					class="titulo-pequeno"
+					class:surge={etapa.tipo === 'indicados' || (etapa.tipo === 'suspense' && semIndicados)}
+					style="font-size: {tamanhoDoTexto(nomeCategoria, 38)}px"
+				>
+					<TextoOuro texto={nomeCategoria} atraso={1} brilhar={!calmo} />
+				</h2>
+			</div>
 			{#if etapa.tipo === 'indicados'}
 				<p class="subtitulo surge-tarde">Os indicados são</p>
 			{:else if etapa.tipo === 'suspense'}
@@ -612,7 +664,7 @@
 		position: absolute;
 		left: 60px;
 		right: 60px;
-		top: 160px;
+		top: 138px;
 		z-index: 3;
 		display: flex;
 		flex-direction: column;
@@ -621,19 +673,75 @@
 		text-align: center;
 	}
 
+	.palco-aguia-categoria {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 204px;
+	}
+
+	.halo-categoria {
+		position: absolute;
+		width: 280px;
+		height: 280px;
+		border-radius: 50%;
+		background: radial-gradient(
+			circle,
+			rgba(255, 228, 148, 0.34) 0%,
+			rgba(242, 193, 78, 0.12) 45%,
+			transparent 70%
+		);
+		pointer-events: none;
+		animation:
+			aparecer 0.8s ease-out 1.15s both,
+			pulsar-halo 3.6s ease-in-out 2s infinite;
+	}
+
+	.anel-categoria {
+		position: absolute;
+		width: 214px;
+		height: 214px;
+		border-radius: 50%;
+		border: 1.5px solid rgba(242, 193, 78, 0.28);
+		box-shadow: inset 0 0 28px rgba(242, 193, 78, 0.12);
+		pointer-events: none;
+		animation: brotar-anel 0.95s var(--ease-saida) 1.25s both;
+	}
+
 	.brasao-categoria {
-		display: block;
-		animation: brasao-chega 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.3s both;
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		animation: brasao-chega 0.72s var(--ease-saida) 1.25s both;
 	}
 
 	.titulo-categoria {
-		animation: entrar 1s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.3s both;
+		animation: entrar 0.9s var(--ease-saida) 1.3s both;
+	}
+
+	.ornamento-categoria {
+		display: inline-flex;
+		align-items: center;
+		gap: 12px;
+		animation: surgir 0.55s var(--ease-saida) 1.85s both;
+	}
+
+	.ornamento-categoria .traco {
+		width: 72px;
+		height: 1.5px;
+		background: linear-gradient(90deg, transparent, #f2c14e, transparent);
 	}
 
 	.numero-categoria {
-		font-size: 22px;
-		color: #cbb5b8;
-		animation: surgir 0.6s ease-out 2.2s both;
+		font-size: 18px;
+		font-weight: 700;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+		font-variant-numeric: tabular-nums;
+		color: #e6d1d4;
+		animation: surgir 0.6s var(--ease-saida) 2s both;
 	}
 
 	/* ---- Indicados, suspense e vencedor ---- */
@@ -648,8 +756,23 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 10px;
+		gap: 8px;
 		text-align: center;
+	}
+
+	.cabeca-titulo {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 12px;
+	}
+
+	.mini-aguia-cabeca {
+		flex: none;
+		width: 46px;
+		height: 46px;
+		object-fit: contain;
+		filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 8px rgba(242, 193, 78, 0.3));
 	}
 
 	.titulo-pequeno.surge {
@@ -766,11 +889,40 @@
 	.vence {
 		z-index: 4;
 		transform: translateY(-8px) scale(1.18);
-		animation: da-origem 0.9s cubic-bezier(0.3, 1.2, 0.4, 1) 0.35s both;
+		box-shadow:
+			0 24px 56px rgba(0, 0, 0, 0.7),
+			0 0 42px rgba(242, 193, 78, 0.48),
+			0 0 0 2px rgba(255, 241, 184, 0.55);
+		animation: da-origem 0.85s cubic-bezier(0.22, 1.12, 0.36, 1) 0.3s both;
 	}
 
 	.vence.unico {
-		animation: revelar-unico 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.35s both;
+		animation: revelar-unico 0.85s cubic-bezier(0.22, 1.12, 0.36, 1) 0.3s both;
+	}
+
+	.onda-revelacao {
+		position: absolute;
+		left: 640px;
+		top: 356px;
+		z-index: 3;
+		width: 240px;
+		height: 240px;
+		margin: -120px 0 0 -120px;
+		border-radius: 50%;
+		border: 3px solid rgba(255, 241, 184, 0.85);
+		box-shadow: 0 0 32px rgba(242, 193, 78, 0.55);
+		opacity: 0;
+		pointer-events: none;
+		animation: expandir-onda 1.15s var(--ease-saida) 0.32s both;
+	}
+
+	.estrela-vencedor {
+		position: absolute;
+		z-index: 5;
+		opacity: 0;
+		pointer-events: none;
+		filter: drop-shadow(0 0 8px rgba(255, 241, 184, 0.8));
+		animation: cintilar-estrela 2.4s ease-in-out infinite;
 	}
 
 	.sai {
@@ -1142,6 +1294,52 @@
 		to {
 			opacity: 1;
 			transform: translate(-10px, 780px) rotate(720deg);
+		}
+	}
+
+	@keyframes pulsar-halo {
+		0%,
+		100% {
+			transform: scale(0.95);
+			opacity: 0.78;
+		}
+		50% {
+			transform: scale(1.07);
+			opacity: 1;
+		}
+	}
+
+	@keyframes brotar-anel {
+		from {
+			opacity: 0;
+			transform: scale(0.62);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1);
+		}
+	}
+
+	@keyframes expandir-onda {
+		0% {
+			opacity: 0.92;
+			transform: scale(0.55);
+		}
+		100% {
+			opacity: 0;
+			transform: scale(3.2);
+		}
+	}
+
+	@keyframes cintilar-estrela {
+		0%,
+		100% {
+			opacity: 0;
+			transform: scale(0.3) rotate(0deg);
+		}
+		50% {
+			opacity: 1;
+			transform: scale(1.1) rotate(90deg);
 		}
 	}
 

@@ -12,20 +12,37 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
+	import type { PulsoPalco } from '$shared/hall/aguias-awards';
 	import { ajustarPalco } from './palco';
 
 	let {
 		aberta,
 		calmo,
 		instantanea = false,
+		pulso = null,
 		children
 	}: {
 		aberta: boolean;
 		calmo: boolean;
 		/** A troca de `aberta` vai direto ao estado final, sem animar (quando se volta uma etapa). */
 		instantanea?: boolean;
+		/** Pulso luminoso opcional disparado por reações ao vivo no palco. */
+		pulso?: { chave: number; tipo: PulsoPalco } | null;
 		children: Snippet;
 	} = $props();
+
+	/** Partículas douradas lentas no ar quando o palco está aberto. */
+	const FAISCAS = [
+		{ x: 140, y: 540, tam: 4, dur: 9.2, atraso: 0.4 },
+		{ x: 260, y: 610, tam: 3, dur: 10.5, atraso: 2.1 },
+		{ x: 390, y: 560, tam: 5, dur: 8.8, atraso: 4.3 },
+		{ x: 520, y: 630, tam: 3, dur: 11.2, atraso: 1.5 },
+		{ x: 640, y: 580, tam: 4, dur: 9.6, atraso: 5.2 },
+		{ x: 760, y: 620, tam: 3, dur: 10.1, atraso: 3.0 },
+		{ x: 890, y: 550, tam: 5, dur: 8.9, atraso: 0.9 },
+		{ x: 1020, y: 600, tam: 4, dur: 10.8, atraso: 4.7 },
+		{ x: 1130, y: 530, tam: 3, dur: 9.4, atraso: 2.6 }
+	];
 
 	const uid = $props.id();
 	const id = (nome: string) => `${nome}-${uid}`;
@@ -240,6 +257,21 @@
 		{#if aberta}
 			<span class="feixe esquerdo" class:varrer={animacao === 'abrir'} aria-hidden="true"></span>
 			<span class="feixe direito" class:varrer={animacao === 'abrir'} aria-hidden="true"></span>
+			{#if !calmo}
+				{#each FAISCAS as f, i (i)}
+					<span
+						class="faisca"
+						style="left: {f.x}px; top: {f.y}px; width: {f.tam}px; height: {f.tam}px; animation-duration: {f.dur}s; animation-delay: {f.atraso}s"
+						aria-hidden="true"
+					></span>
+				{/each}
+			{/if}
+		{/if}
+
+		{#if pulso && !calmo}
+			{#key pulso.chave}
+				<span class="pulso-reacao {pulso.tipo}" aria-hidden="true"></span>
+			{/key}
 		{/if}
 
 		{@render children()}
@@ -628,6 +660,84 @@
 		32%,
 		100% {
 			opacity: 1;
+		}
+	}
+
+	.faisca {
+		position: absolute;
+		z-index: 2;
+		border-radius: 50%;
+		background: radial-gradient(circle, #fff8d6 0%, #f2c14e 65%, transparent 100%);
+		opacity: 0;
+		pointer-events: none;
+		animation: subir-faisca 10s linear infinite;
+	}
+
+	.pulso-reacao {
+		position: absolute;
+		inset: 0;
+		z-index: 6;
+		pointer-events: none;
+		opacity: 0;
+		animation: pulso-palco 950ms var(--ease-saida) both;
+	}
+
+	.pulso-reacao.ouro {
+		background: radial-gradient(
+			ellipse 75% 60% at 50% 45%,
+			rgba(255, 241, 184, 0.34),
+			rgba(242, 193, 78, 0.08) 55%,
+			transparent 80%
+		);
+	}
+
+	.pulso-reacao.festa {
+		background:
+			radial-gradient(circle at 25% 35%, rgba(255, 241, 184, 0.4), transparent 45%),
+			radial-gradient(circle at 75% 35%, rgba(239, 90, 102, 0.34), transparent 45%),
+			radial-gradient(circle at 50% 60%, rgba(242, 193, 78, 0.3), transparent 55%);
+	}
+
+	.pulso-reacao.drama {
+		background: radial-gradient(circle at 50% 50%, transparent 22%, rgba(10, 2, 4, 0.68) 85%);
+	}
+
+	.pulso-reacao.comedia {
+		background: radial-gradient(
+			circle at 50% 45%,
+			rgba(255, 224, 130, 0.36),
+			rgba(242, 193, 78, 0.06) 52%,
+			transparent 74%
+		);
+		animation-duration: 620ms;
+	}
+
+	@keyframes subir-faisca {
+		0% {
+			opacity: 0;
+			transform: translate(0, 0) scale(0.6);
+		}
+		20% {
+			opacity: 0.72;
+		}
+		80% {
+			opacity: 0.5;
+		}
+		100% {
+			opacity: 0;
+			transform: translate(26px, -360px) scale(1.1);
+		}
+	}
+
+	@keyframes pulso-palco {
+		0% {
+			opacity: 0;
+		}
+		22% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
 		}
 	}
 

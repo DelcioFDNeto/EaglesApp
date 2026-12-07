@@ -1,9 +1,14 @@
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
+import { AGUIAS_AWARDS, miniaturaDaAguia } from '../../src/lib/shared/hall/aguias-awards';
 import {
 	aplicarComando,
 	bloqueioDaEtapa,
 	comandoDaTecla,
-	concluirSuspense
+	concluirSuspense,
+	reacaoDaTecla
 } from '../../src/lib/hall/cerimonia/controle';
 import { ajustarPalco, arranjoDosIndicados } from '../../src/lib/hall/cerimonia/palco';
 import { prepararImagens } from '../../src/lib/hall/cerimonia/preparar';
@@ -105,6 +110,14 @@ describe('controle', () => {
 		expect(comandoDaTecla({ key: 'F', repeat: false })).toBe('tela_cheia');
 		expect(comandoDaTecla({ key: 'Escape', repeat: false })).toBe('sair');
 		expect(comandoDaTecla({ key: 'a', repeat: false })).toBeNull();
+	});
+	it('teclas 1 a 8 acionam a mesa de reações, ignorando repetição', () => {
+		expect(reacaoDaTecla({ key: '1', repeat: false })).toBe('aplausos');
+		expect(reacaoDaTecla({ key: '3', repeat: false })).toBe('risadas');
+		expect(reacaoDaTecla({ key: '7', repeat: false })).toBe('hype');
+		expect(reacaoDaTecla({ key: '1', repeat: true })).toBeNull();
+		expect(reacaoDaTecla({ key: '9', repeat: false })).toBeNull();
+		expect(reacaoDaTecla({ key: 'a', repeat: false })).toBeNull();
 	});
 	it('apertar durante o suspense não pula a revelação', () => {
 		const seq = montarSequencia({ temTrofeus: false, categorias: cats(2, 2) });
@@ -251,5 +264,28 @@ describe('preparo', () => {
 			() => {}
 		);
 		expect(r).toEqual({ mapa: new Map(), falhas: 0 });
+	});
+});
+
+describe('catálogo de águias do Eagles Awards', () => {
+	it('todas as águias têm chaves únicas e arquivos WebP transparentes existentes no disco', async () => {
+		const chaves = AGUIAS_AWARDS.map((a) => a.chave);
+		expect(new Set(chaves).size).toBe(chaves.length);
+		for (const item of AGUIAS_AWARDS) {
+			if (item.src) {
+				const arq = join('static', item.src);
+				const meta = await sharp(arq).metadata();
+				expect(meta.format, item.chave).toBe('webp');
+				expect(meta.hasAlpha, item.chave).toBe(true);
+			}
+			const mini = miniaturaDaAguia(item);
+			if (mini && mini.startsWith('/arte/awards/p/')) {
+				const arq = join('static', mini);
+				expect(statSync(arq).size, item.chave).toBeLessThanOrEqual(30 * 1024);
+				const meta = await sharp(arq).metadata();
+				expect(meta.format, item.chave).toBe('webp');
+				expect(meta.hasAlpha, item.chave).toBe(true);
+			}
+		}
 	});
 });

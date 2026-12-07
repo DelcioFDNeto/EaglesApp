@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Aviso from '$ui/Aviso.svelte';
@@ -31,6 +31,16 @@
 		type CategoriaLocal,
 		type MembroLocal
 	} from '$lib/hall/edicao-local';
+	import { criarSomCerimonia } from '$lib/hall/cerimonia/som';
+	import {
+		AGUIAS_AWARDS,
+		AGUIA_AWARD_PADRAO,
+		EFEITOS_SOM_AWARD,
+		EFEITO_SOM_PADRAO,
+		buscarAguiaAward,
+		miniaturaDaAguia,
+		type EfeitoSomAward
+	} from '$shared/hall/aguias-awards';
 	import { edicaoEntrada } from '$shared/hall/esquemas';
 	import {
 		LIMITE_CATEGORIAS,
@@ -42,6 +52,11 @@
 	import type { EdicaoApi, PessoaParaIndicarApi } from '$shared/hall/tipos';
 
 	const FALHA = 'Não foi possível concluir. Tente de novo.';
+	const somPrevia = criarSomCerimonia();
+
+	onDestroy(() => {
+		somPrevia.destruir();
+	});
 
 	const ano = $derived.by(() => {
 		const texto = page.params.ano ?? '';
@@ -156,7 +171,14 @@
 	function adicionarCategoria() {
 		if (categorias.length >= LIMITE_CATEGORIAS) return;
 		const chave = novaChave();
-		categorias.push({ chave, nome: '', revelarDireto: false, registros: [] });
+		categorias.push({
+			chave,
+			nome: '',
+			revelarDireto: false,
+			aguia: AGUIA_AWARD_PADRAO,
+			efeitoSom: EFEITO_SOM_PADRAO,
+			registros: []
+		});
 		void focar(`categoria-${chave}-nome`);
 	}
 
@@ -441,6 +463,8 @@
 				<ol class="categorias">
 					{#each categorias as categoria, i (categoria.chave)}
 						{@const nomeVisivel = rotulo(categoria, i)}
+						{@const aguiaAtual = buscarAguiaAward(categoria.aguia)}
+						{@const thumbAtual = miniaturaDaAguia(aguiaAtual)}
 						<li class="categoria">
 							<div class="topo-categoria">
 								<span class="posicao" aria-hidden="true">{i + 1}</span>
@@ -582,6 +606,91 @@
 									</p>
 								</div>
 							{/if}
+
+							<div class="estilo-palco">
+								<details class="seletor-aguia">
+									<summary class="resumo-aguia">
+										<span class="resumo-aguia-esq">
+											<span class="miniatura-aguia grande" aria-hidden="true">
+												{#if thumbAtual}
+													<img
+														src={thumbAtual}
+														alt=""
+														width="40"
+														height="40"
+														loading="lazy"
+														decoding="async"
+													/>
+												{/if}
+											</span>
+											<span class="resumo-aguia-texto">
+												<span class="rotulo-revelacao">Águia da categoria</span>
+												<span class="nome-aguia-atual">{aguiaAtual.rotulo}</span>
+											</span>
+										</span>
+										<span class="trocar-aguia">Trocar</span>
+									</summary>
+									<div class="grade-aguias" role="radiogroup" aria-label="Águia de {nomeVisivel}">
+										{#each AGUIAS_AWARDS as item (item.chave)}
+											{@const ativa = categoria.aguia === item.chave}
+											{@const thumb = miniaturaDaAguia(item)}
+											<button
+												type="button"
+												role="radio"
+												aria-checked={ativa}
+												class="opcao-aguia"
+												class:ativa
+												onclick={(e) => {
+													categoria.aguia = item.chave;
+													e.currentTarget.closest('details')?.removeAttribute('open');
+												}}
+											>
+												<span class="miniatura-aguia" aria-hidden="true">
+													{#if thumb}
+														<img
+															src={thumb}
+															alt=""
+															width="44"
+															height="44"
+															loading="lazy"
+															decoding="async"
+														/>
+													{/if}
+												</span>
+												<span class="rotulo-aguia">{item.rotulo}</span>
+											</button>
+										{/each}
+									</div>
+								</details>
+
+								<div class="campo-estilo">
+									<label class="rotulo-revelacao" for="categoria-{categoria.chave}-som">
+										Efeito sonoro ao revelar
+									</label>
+									<div class="linha-som">
+										<select
+											id="categoria-{categoria.chave}-som"
+											value={categoria.efeitoSom}
+											onchange={(e) =>
+												(categoria.efeitoSom = e.currentTarget.value as EfeitoSomAward)}
+										>
+											{#each EFEITOS_SOM_AWARD as ef (ef.chave)}
+												<option value={ef.chave}>{ef.rotulo} — {ef.descricao}</option>
+											{/each}
+										</select>
+										<button
+											type="button"
+											class="testar-som"
+											disabled={categoria.efeitoSom === 'nenhum'}
+											aria-label="Ouvir efeito sonoro de {nomeVisivel}"
+											onclick={() => somPrevia.vencedor(categoria.efeitoSom)}
+										>
+											<Icone nome="som" tamanho={16} />
+											<span>Ouvir</span>
+										</button>
+									</div>
+								</div>
+							</div>
 						</li>
 					{/each}
 				</ol>
@@ -898,6 +1007,211 @@
 		gap: var(--esp-2);
 		padding-top: var(--esp-3);
 		border-top: 1px solid var(--cor-linha);
+	}
+
+	.estilo-palco {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+		padding-top: var(--esp-3);
+		border-top: 1px solid var(--cor-linha);
+	}
+
+	.campo-estilo {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+	}
+
+	.seletor-aguia {
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio);
+		background: var(--cor-superficie-2);
+	}
+
+	.resumo-aguia {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--esp-3);
+		min-height: 54px;
+		padding: var(--esp-2) var(--esp-3);
+		cursor: pointer;
+		list-style: none;
+		user-select: none;
+	}
+
+	.resumo-aguia::-webkit-details-marker {
+		display: none;
+	}
+
+	.resumo-aguia:focus-visible {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: -2px;
+		border-radius: var(--raio);
+	}
+
+	.resumo-aguia-esq {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-3);
+		min-width: 0;
+	}
+
+	.resumo-aguia-texto {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.nome-aguia-atual {
+		font-size: var(--texto-sm);
+		color: var(--cor-texto-2);
+		overflow-wrap: anywhere;
+	}
+
+	.trocar-aguia {
+		flex: none;
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-primaria);
+	}
+
+	.grade-aguias {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+		gap: var(--esp-2);
+		padding: var(--esp-3);
+		border-top: 1px solid var(--cor-linha);
+		background: var(--cor-superficie);
+		border-radius: 0 0 var(--raio) var(--raio);
+	}
+
+	.opcao-aguia {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 6px;
+		min-height: 88px;
+		padding: 8px 6px;
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio);
+		background: var(--cor-superficie-2);
+		color: var(--cor-texto);
+		font: inherit;
+		font-size: 12px;
+		font-weight: 600;
+		line-height: 1.2;
+		text-align: center;
+		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			border-color 150ms var(--ease-saida),
+			background-color 150ms var(--ease-saida),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.opcao-aguia.ativa {
+		border-color: var(--mod-hall);
+		background: color-mix(in srgb, var(--mod-hall) 16%, var(--cor-superficie));
+		box-shadow: 0 0 0 1px color-mix(in srgb, var(--mod-hall) 40%, transparent);
+	}
+
+	@media (hover: hover) {
+		.opcao-aguia:hover {
+			border-color: var(--cor-linha-forte);
+		}
+	}
+
+	.opcao-aguia:active {
+		transform: scale(0.97);
+	}
+
+	.opcao-aguia:focus-visible,
+	.testar-som:focus-visible {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 2px;
+	}
+
+	.miniatura-aguia {
+		width: 48px;
+		height: 48px;
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 10px;
+		background: radial-gradient(circle, #431720 0%, #170809 100%);
+		border: 1px solid rgba(242, 193, 78, 0.35);
+		overflow: hidden;
+		padding: 3px;
+		box-sizing: border-box;
+	}
+
+	.miniatura-aguia.grande {
+		width: 44px;
+		height: 44px;
+	}
+
+	.miniatura-aguia img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	.rotulo-aguia {
+		overflow-wrap: anywhere;
+	}
+
+	.linha-som {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-2);
+	}
+
+	.linha-som select {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.testar-som {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-3);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		font: inherit;
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			background-color 150ms var(--ease-saida),
+			border-color 150ms var(--ease-saida),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.testar-som:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+
+	@media (hover: hover) {
+		.testar-som:not(:disabled):hover {
+			background: var(--cor-superficie-2);
+			border-color: var(--mod-hall);
+		}
+	}
+
+	.testar-som:not(:disabled):active {
+		transform: scale(0.96);
 	}
 
 	.rotulo-revelacao {

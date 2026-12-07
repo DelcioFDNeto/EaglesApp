@@ -2,6 +2,7 @@
  * Como o apresentador conduz a cerimônia: as teclas (do teclado ou do passador de slides) e o
  * bloqueio que impede um toque duplo de pular uma etapa enquanto ela ainda entra.
  */
+import { REACOES_PALCO, type ReacaoPalcoId } from '$shared/hall/aguias-awards';
 import { indiceAnterior, type Etapa } from './sequencia';
 
 export type Comando = 'avancar' | 'voltar' | 'tela_cheia' | 'sair';
@@ -45,6 +46,13 @@ export function comandoDaTecla(e: { key: string; repeat: boolean }): Comando | n
 		default:
 			return null;
 	}
+}
+
+/** Atalhos numéricos `1`–`8` da mesa de reações ao vivo no palco. */
+export function reacaoDaTecla(e: { key: string; repeat: boolean }): ReacaoPalcoId | null {
+	if (e.repeat) return null;
+	const achada = REACOES_PALCO.find((r) => r.tecla === e.key);
+	return achada ? achada.id : null;
 }
 
 export type EstadoCerimonia = { indice: number; bloqueadoAte: number };
