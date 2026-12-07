@@ -82,13 +82,15 @@ test.describe('E2E 03 — Admin (catálogo, jornada, cadastro), LGPD, anúncios 
 		await expect(page.getByText('Alinhamento de conselheiros E2E')).toBeVisible();
 		await verificarSemOverflow(page, 'comunicacao-anuncio-papel');
 
-		// 5. /assistente — ligar flag e enviar pergunta livre + resumir ata
+		// 5. /assistente — ligar flag e conversar com o assistente
 		await garantirFlagLigada(page, /Assistente de IA/i);
 		await page.goto('/assistente', { waitUntil: 'networkidle' });
-		await page.locator('#ia-pergunta').fill('Quando é o próximo PG e qual o saldo atual?');
-		await page.getByRole('button', { name: /^Perguntar$/i }).click();
-		await expect(page.getByText(/Resposta direta dos dados do app/i)).toBeVisible();
-		await verificarSemOverflow(page, 'assistente-pergunta-livre');
+		await page
+			.getByRole('textbox', { name: 'Mensagem' })
+			.fill('Quando é o próximo PG e qual o saldo atual?');
+		await page.getByRole('button', { name: 'Enviar' }).click();
+		await expect(page.getByText(/R\$/).first()).toBeVisible();
+		await verificarSemOverflow(page, 'assistente-conversa');
 
 		erros.verificar();
 	});
