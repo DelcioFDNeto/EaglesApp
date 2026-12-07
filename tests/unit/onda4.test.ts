@@ -135,9 +135,18 @@ describe('perguntas ao assistente', () => {
 			`Ligar para ${joao} e falar com o ${joao}`
 		);
 		expect(p.limparTexto('Ligar para JOAO')).toBe(`Ligar para ${joao}`);
-		expect(p.limparTexto('Pedrinho vem?')).toBe('Pedrinho vem?'); // menor não entra na lista de nomes
+		expect(p.limparTexto('Pedrinho vem?')).toBe(`${menor} vem?`); // ADR 0003: nunca nome
+		expect(p.revelar(`${menor} vem?`)).toBe('participante P2 vem?');
 		expect(p.revelar(`${joao} e ${menor}`)).toBe('João Lima e participante P2');
 		expect(p.revelar('[P99]')).toBe('[P99]');
+	});
+
+	it('código escrito por alguém não vira nome; revelar com lista só troca o que saiu', () => {
+		const p = new Pseudonimos();
+		const joao = p.marcar('1', 'João Lima', '1990-01-01');
+		const menor = p.marcar('2', 'Pedrinho Alves', `${new Date().getFullYear() - 16}-01-01`);
+		expect(p.limparTexto('Fale com [P2] e [p1]')).toBe('Fale com (P2) e (P1)');
+		expect(p.revelar(`${joao} e ${menor}`, new Set([joao]))).toBe('João Lima e [P2]');
 	});
 });
 

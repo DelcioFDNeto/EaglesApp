@@ -113,7 +113,8 @@ function padraoSemAcento(palavra: string): RegExp {
 /**
  * Registro de pessoas citadas no contexto. Cada pessoa vira `[Pn]`; o nome
  * real fica no servidor e só volta na resposta final. Menor aparece como
- * "participante" mesmo para quem pergunta (ADR 0003).
+ * "participante" mesmo para quem pergunta, e o nome dele também sai do texto
+ * livre: nunca vai à IA (ADR 0003).
  */
 export class Pseudonimos {
 	private porId = new Map<string, string>();
@@ -127,7 +128,7 @@ export class Pseudonimos {
 		const menor = nascimento !== null && idadeEm(nascimento) < MAIORIDADE;
 		this.porId.set(id, marcador);
 		this.exibicao.set(marcador, menor ? `participante ${marcador.slice(1, -1)}` : nome);
-		if (!menor) this.nomes.push({ nome, marcador });
+		this.nomes.push({ nome, marcador });
 		return marcador;
 	}
 
@@ -135,6 +136,8 @@ export class Pseudonimos {
 	 * Tira nomes conhecidos de texto livre (títulos de tarefa, por exemplo):
 	 * o nome inteiro e cada parte dele com 3+ letras, sem diferenciar acento
 	 * nem maiúscula. Prefere trocar uma palavra a mais a deixar um nome passar.
+	 * Um `[Pn]` escrito por alguém vira `(Pn)`: só o servidor põe códigos no
+	 * texto, e só eles voltam como nome.
 	 */
 	limparTexto(texto: string | null): string | null {
 		if (!texto) return texto;
@@ -148,7 +151,7 @@ export class Pseudonimos {
 				}
 			}
 		}
-		let saida = texto;
+		let saida = texto.replace(/\[P(\d+)\]/gi, '(P$1)');
 		for (const { parte, marcador } of trocas.sort((a, b) => b.parte.length - a.parte.length)) {
 			saida = saida.replace(padraoSemAcento(parte), marcador);
 		}
@@ -160,9 +163,15 @@ export class Pseudonimos {
 		for (const p of pessoas) this.marcar(p.id, p.nome, p.nascimento);
 	}
 
-	/** Troca os marcadores pelos nomes (só os que este registro conhece). */
-	revelar(texto: string): string {
-		return texto.replace(/\[P(\d+)\]/g, (m) => this.exibicao.get(m) ?? m);
+	/**
+	 * Troca os marcadores pelos nomes (só os que este registro conhece). Com
+	 * `somente`, troca apenas esses: um código que o servidor não enviou fica
+	 * como está, em vez de virar o nome de alguém.
+	 */
+	revelar(texto: string, somente?: ReadonlySet<string>): string {
+		return texto.replace(/\[P(\d+)\]/g, (m) =>
+			somente && !somente.has(m) ? m : (this.exibicao.get(m) ?? m)
+		);
 	}
 }
 
@@ -269,6 +278,17 @@ async function escalas(banco: Database, actor: Actor, p: Pseudonimos) {
 		}));
 }
 
+/** Pessoas ativas da equipe: a lista que a limpeza de texto livre conhece. */
+export async function pessoasDaEquipe(
+	banco: Database,
+	teamId: string
+): Promise<Array<{ id: string; nome: string; nascimento: string | null }>> {
+	return banco
+		.select({ id: person.id, nome: person.fullName, nascimento: person.birthDate })
+		.from(person)
+		.where(and(eq(person.teamId, teamId), isNull(person.deletedAt)));
+}
+
 async function tarefas(banco: Database, actor: Actor, p: Pseudonimos) {
 	const pode =
 		can(actor, 'responsibility.view', { personId: actor.personId }) ||
@@ -277,12 +297,7 @@ async function tarefas(banco: Database, actor: Actor, p: Pseudonimos) {
 	if (!pode) return SEM_PERMISSAO;
 	const lista = await listarTarefas(banco, actor, { status: 'aberta' });
 	// Títulos são texto livre e podem citar qualquer pessoa da equipe.
-	p.conhecer(
-		await banco
-			.select({ id: person.id, nome: person.fullName, nascimento: person.birthDate })
-			.from(person)
-			.where(and(eq(person.teamId, actor.teamId), isNull(person.deletedAt)))
-	);
+	p.conhecer(await pessoasDaEquipe(banco, actor.teamId));
 	const ids = lista.flatMap((t) => (t.responsavel ? [t.responsavel.id] : []));
 	const nasc = new Map(
 		ids.length === 0
@@ -484,6 +499,17 @@ async function pessoasTopico(banco: Database, actor: Actor) {
 	};
 }
 
+/** "segunda-feira, 07 de dezembro de 2026", no fuso de Brasília. */
+export function hojeEmBrasilia(agora: Date = new Date()): string {
+	return agora.toLocaleDateString('pt-BR', {
+		timeZone: 'America/Sao_Paulo',
+		weekday: 'long',
+		day: '2-digit',
+		month: 'long',
+		year: 'numeric'
+	});
+}
+
 /** Coleta os tópicos pedidos, cada um com sua própria checagem de permissão. */
 export async function coletarContexto(
 	banco: Database,
@@ -491,16 +517,7 @@ export async function coletarContexto(
 	topicos: readonly Topico[],
 	p: Pseudonimos
 ): Promise<Contexto> {
-	const contexto: Contexto = {
-		hoje: new Date().toLocaleDateString('pt-BR', {
-			timeZone: 'America/Sao_Paulo',
-			weekday: 'long',
-			day: '2-digit',
-			month: 'long',
-			year: 'numeric'
-		}),
-		topicos: {}
-	};
+	const contexto: Contexto = { hoje: hojeEmBrasilia(), topicos: {} };
 	for (const t of topicos) {
 		contexto.topicos[t] =
 			t === 'agenda'
