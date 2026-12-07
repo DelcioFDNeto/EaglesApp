@@ -60,7 +60,7 @@ async function premiacao(ano: number, categorias: unknown[], publicada: boolean)
 					'POST',
 					`/api/hall/premiacoes/${ano}/publicar`,
 					t,
-					undefined,
+					{ revisao: 1 },
 					params
 				)
 			).status
@@ -209,7 +209,7 @@ describe('resultados do Eagles Awards', () => {
 					'POST',
 					`/api/hall/premiacoes/${a}/rascunho`,
 					c.tokens.conselheira,
-					undefined,
+					{ revisao: 1 },
 					{ ano: String(a) }
 				)
 			).status

@@ -135,16 +135,19 @@ export function salvarEdicao(ano: number, entrada: EdicaoEntrada): Promise<{ rev
 	return ler(() => api.put(`/api/hall/premiacoes/${ano}`, entrada));
 }
 
-export function publicarEdicao(ano: number): Promise<EdicaoApi> {
-	return ler(() => api.post(`/api/hall/premiacoes/${ano}/publicar`));
+// Publicar, voltar para rascunho e apagar levam a revisão que a pessoa viu: se outra pessoa
+// gravou depois, o servidor responde 409 em vez de agir sobre um conteúdo que ela não viu.
+
+export function publicarEdicao(ano: number, revisao: number): Promise<EdicaoApi> {
+	return ler(() => api.post(`/api/hall/premiacoes/${ano}/publicar`, { revisao }));
 }
 
-export function voltarParaRascunho(ano: number): Promise<EdicaoApi> {
-	return ler(() => api.post(`/api/hall/premiacoes/${ano}/rascunho`));
+export function voltarParaRascunho(ano: number, revisao: number): Promise<EdicaoApi> {
+	return ler(() => api.post(`/api/hall/premiacoes/${ano}/rascunho`, { revisao }));
 }
 
-export async function apagarEdicao(ano: number): Promise<void> {
-	await ler(() => api.delete(`/api/hall/premiacoes/${ano}`));
+export async function apagarEdicao(ano: number, revisao: number): Promise<void> {
+	await ler(() => api.delete(`/api/hall/premiacoes/${ano}`, { body: JSON.stringify({ revisao }) }));
 }
 
 // ---- Eagles Awards: resultados ----------------------------------------------------

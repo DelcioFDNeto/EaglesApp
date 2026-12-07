@@ -85,6 +85,9 @@ export const edicaoEntrada = z.object({
 
 export type EdicaoEntrada = z.infer<typeof edicaoEntrada>;
 
+/** Publicar, voltar para rascunho e apagar levam a revisão que a pessoa viu. */
+export const revisaoEntrada = z.object({ revisao: z.number().int().min(0) });
+
 export const novaEdicaoEntrada = z.object({
 	ano,
 	copiarAnterior: z.boolean()

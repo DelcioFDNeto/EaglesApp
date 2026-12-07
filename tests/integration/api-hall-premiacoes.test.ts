@@ -35,16 +35,31 @@ const abrir = (ano: number, token = conselheira()) =>
 	c.chamar(edicaoRoute, 'GET', caminho(ano), token, undefined, { ano: String(ano) });
 const salvar = (ano: number, corpo: unknown, token = conselheira()) =>
 	c.chamar(edicaoRoute, 'PUT', caminho(ano), token, corpo, { ano: String(ano) });
-const apagar = (ano: number, token = conselheira()) =>
-	c.chamar(edicaoRoute, 'DELETE', caminho(ano), token, undefined, { ano: String(ano) });
-const publicar = (ano: number, token = conselheira()) =>
-	c.chamar(publicarRoute, 'POST', caminho(ano, '/publicar'), token, undefined, {
-		ano: String(ano)
-	});
-const paraRascunho = (ano: number, token = conselheira()) =>
-	c.chamar(rascunhoRoute, 'POST', caminho(ano, '/rascunho'), token, undefined, {
-		ano: String(ano)
-	});
+// Publicar, voltar para rascunho e apagar levam a revisão que a pessoa viu.
+const apagar = (ano: number, revisao: number, token = conselheira()) =>
+	c.chamar(edicaoRoute, 'DELETE', caminho(ano), token, { revisao }, { ano: String(ano) });
+const publicar = (ano: number, revisao: number, token = conselheira()) =>
+	c.chamar(
+		publicarRoute,
+		'POST',
+		caminho(ano, '/publicar'),
+		token,
+		{ revisao },
+		{
+			ano: String(ano)
+		}
+	);
+const paraRascunho = (ano: number, revisao: number, token = conselheira()) =>
+	c.chamar(
+		rascunhoRoute,
+		'POST',
+		caminho(ano, '/rascunho'),
+		token,
+		{ revisao },
+		{
+			ano: String(ano)
+		}
+	);
 const pessoasParaIndicar = (token = conselheira()) =>
 	c.chamar(pessoasRoute, 'GET', '/api/hall/pessoas', token);
 
@@ -75,7 +90,7 @@ async function publicada(ano: number) {
 			})
 		).status
 	).toBe(200);
-	expect((await publicar(ano)).status).toBe(200);
+	expect((await publicar(ano, 1)).status).toBe(200);
 }
 
 describe('API de gestão do Eagles Awards', () => {
@@ -87,9 +102,9 @@ describe('API de gestão do Eagles Awards', () => {
 			await criar(ano, false, t),
 			await abrir(ano, t),
 			await salvar(ano, { revisao: 0, categorias: [] }, t),
-			await apagar(ano, t),
-			await publicar(ano, t),
-			await paraRascunho(ano, t),
+			await apagar(ano, 0, t),
+			await publicar(ano, 0, t),
+			await paraRascunho(ano, 0, t),
 			await pessoasParaIndicar(t)
 		];
 		for (const r of respostas) {
@@ -300,7 +315,7 @@ describe('API de gestão do Eagles Awards', () => {
 		);
 		const animado = categoria('Mais animado', registro(true, pessoa(c.pessoas.membro)));
 		await salvar(ano, { revisao: 0, categorias: [animado, sem] });
-		expect(await publicar(ano)).toEqual({
+		expect(await publicar(ano, 1)).toEqual({
 			status: 400,
 			corpo: { erro: 'Faltam dados para publicar.', problemas: ['Melhor amigo: falta o vencedor.'] }
 		});
@@ -311,14 +326,14 @@ describe('API de gestão do Eagles Awards', () => {
 			registro(false, pessoa(c.pessoas.conselheira))
 		);
 		expect((await salvar(ano, { revisao: 1, categorias: [animado, com] })).status).toBe(200);
-		const r = await publicar(ano);
+		const r = await publicar(ano, 2);
 		expect(r.status).toBe(200);
 		expect(r.corpo.situacao).toBe('publicada');
 		expect(r.corpo.publicadaEm).toEqual(expect.any(String));
 		expect(await auditadas('hall.premiacao_publicada', ano)).toBe(1);
 
 		// Publicar de novo responde ok, sem mudar nada.
-		const deNovo = await publicar(ano);
+		const deNovo = await publicar(ano, 2);
 		expect(deNovo.status).toBe(200);
 		expect(deNovo.corpo.publicadaEm).toBe(r.corpo.publicadaEm);
 		expect(await auditadas('hall.premiacao_publicada', ano)).toBe(1);
@@ -340,19 +355,64 @@ describe('API de gestão do Eagles Awards', () => {
 	it('a publicada não se apaga: volta a rascunho, e aí apaga', async () => {
 		const ano = anoAtual() - 10;
 		await publicada(ano);
-		expect(await apagar(ano)).toEqual({
+		expect(await apagar(ano, 1)).toEqual({
 			status: 409,
 			corpo: { erro: 'Volte a premiação para rascunho antes de apagar.' }
 		});
 
-		const r = await paraRascunho(ano);
+		const r = await paraRascunho(ano, 1);
 		expect(r.status).toBe(200);
 		expect(r.corpo).toMatchObject({ ano, situacao: 'rascunho', publicadaEm: null });
 		expect(await auditadas('hall.premiacao_despublicada', ano)).toBe(1);
 
-		expect(await apagar(ano)).toEqual({ status: 200, corpo: { ok: true } });
+		expect(await apagar(ano, 1)).toEqual({ status: 200, corpo: { ok: true } });
 		expect(await auditadas('hall.premiacao_apagada', ano)).toBe(1);
 		expect(await abrir(ano)).toEqual({ status: 404, corpo: { erro: 'Premiação não encontrada.' } });
+	});
+
+	it('publicar, voltar para rascunho e apagar com uma revisão velha dão 409 e não mudam nada', async () => {
+		const ano = anoAtual() - 11;
+		expect((await criar(ano)).status).toBe(201);
+		const animado = (id: string) => categoria('Mais animado', registro(true, pessoa(id)));
+		expect(
+			(await salvar(ano, { revisao: 0, categorias: [animado(c.pessoas.membro)] })).status
+		).toBe(200);
+		// Outra pessoa gravou depois: quem abriu na revisão 1 não viu a troca do vencedor.
+		expect((await salvar(ano, { revisao: 1, categorias: [animado(c.pessoas.lider)] })).status).toBe(
+			200
+		);
+		const mudou = {
+			status: 409,
+			corpo: {
+				erro: 'Esta premiação mudou desde que você abriu. Recarregue para ver a versão atual.'
+			}
+		};
+
+		expect(await publicar(ano, 1)).toEqual(mudou);
+		expect(await apagar(ano, 1)).toEqual(mudou);
+		expect((await abrir(ano)).corpo).toMatchObject({ situacao: 'rascunho', revisao: 2 });
+		expect(await auditadas('hall.premiacao_publicada', ano)).toBe(0);
+
+		expect((await publicar(ano, 2)).status).toBe(200);
+		expect(await paraRascunho(ano, 1)).toEqual(mudou);
+		expect((await abrir(ano)).corpo.situacao).toBe('publicada');
+
+		expect((await paraRascunho(ano, 2)).status).toBe(200);
+		expect(await apagar(ano, 2)).toEqual({ status: 200, corpo: { ok: true } });
+	});
+
+	it('publicar, voltar para rascunho e apagar sem a revisão são recusados', async () => {
+		const ano = anoAtual() - 12;
+		expect((await criar(ano)).status).toBe(201);
+		const params = { ano: String(ano) };
+		const t = conselheira();
+		const respostas = [
+			await c.chamar(publicarRoute, 'POST', caminho(ano, '/publicar'), t, undefined, params),
+			await c.chamar(rascunhoRoute, 'POST', caminho(ano, '/rascunho'), t, {}, params),
+			await c.chamar(edicaoRoute, 'DELETE', caminho(ano), t, { revisao: 'x' }, params)
+		];
+		for (const r of respostas) expect(r.status).toBe(400);
+		expect((await abrir(ano)).status).toBe(200);
 	});
 
 	it('lista de pessoas para indicar', async () => {

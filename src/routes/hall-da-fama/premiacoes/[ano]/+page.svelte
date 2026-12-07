@@ -309,7 +309,7 @@
 		problemasServidor = [];
 		try {
 			// Só se publica sem mudança pendente: o que está na tela é o que está gravado.
-			edicao = await publicarEdicao(atual.ano);
+			edicao = await publicarEdicao(atual.ano, atual.revisao);
 			toasts.sucesso(`Resultados de ${atual.ano} publicados`);
 		} catch (err) {
 			if (err instanceof ErroHall && err.status === 409) conflito = err.message;
@@ -331,7 +331,7 @@
 		erroAcao = null;
 		problemasServidor = [];
 		try {
-			const e = await voltarParaRascunho(atual.ano);
+			const e = await voltarParaRascunho(atual.ano, atual.revisao);
 			// As mudanças ainda não salvas continuam na tela.
 			atual.situacao = e.situacao;
 			atual.publicadaEm = e.publicadaEm;
@@ -352,7 +352,7 @@
 		apagando = true;
 		erroApagar = undefined;
 		try {
-			await apagarEdicao(atual.ano);
+			await apagarEdicao(atual.ano, atual.revisao);
 			saindo = true;
 			confirmarApagar = false;
 			toasts.sucesso(`Premiação de ${atual.ano} apagada`);

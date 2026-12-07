@@ -261,6 +261,8 @@ export async function criarEdicao(
 	}
 }
 
+const MUDOU = 'Esta premiação mudou desde que você abriu. Recarregue para ver a versão atual.';
+
 /**
  * Troca todo o conteúdo da premiação numa transação e soma 1 à revisão. Numa premiação
  * publicada valem as regras de publicar, para os resultados nunca ficarem sem vencedor.
@@ -271,10 +273,7 @@ export async function salvarConteudo(
 	ano: number,
 	entrada: EdicaoEntrada
 ): Promise<Resultado<{ revisao: number }>> {
-	const mudou = falha(
-		409,
-		'Esta premiação mudou desde que você abriu. Recarregue para ver a versão atual.'
-	);
+	const mudou = falha(409, MUDOU);
 	return banco.transaction(async (tx) => {
 		const [edicao] = await tx
 			.select({ id: awardEdition.id, status: awardEdition.status, revisao: awardEdition.revision })
@@ -411,20 +410,25 @@ async function conteudoParaRegras(banco: Database, edicaoId: string): Promise<Ca
 	}));
 }
 
-/** Publica a premiação. Publicar uma já publicada responde ok, sem mudar nada. */
+/**
+ * Publica a premiação na revisão que a pessoa viu: se alguém gravou depois, responde 409 e não
+ * publica um conteúdo que ela não conferiu. Publicar uma já publicada responde ok, sem mudar nada.
+ */
 export async function publicarEdicao(
 	banco: Database,
 	actor: Actor,
-	ano: number
+	ano: number,
+	revisao: number
 ): Promise<Resultado<EdicaoApi>> {
 	const edicao = await edicaoDoAno(banco, actor.teamId, ano);
 	if (!edicao) return falha(404, NAO_ENCONTRADA);
+	if (edicao.revisao !== revisao) return falha(409, MUDOU);
 
 	if (edicao.status !== 'publicada') {
 		const problemas = problemasDaEdicao(await conteudoParaRegras(banco, edicao.id), 'publicar');
 		if (problemas.length > 0) return falha(400, 'Faltam dados para publicar.', problemas);
 
-		// Só publica o conteúdo que foi conferido: se alguém gravou no meio, a revisão andou.
+		// Se alguém gravou no meio, a revisão andou e nada é publicado.
 		const [publicou] = await banco
 			.update(awardEdition)
 			.set({
@@ -437,15 +441,13 @@ export async function publicarEdicao(
 				and(
 					eq(awardEdition.id, edicao.id),
 					eq(awardEdition.status, 'rascunho'),
-					eq(awardEdition.revision, edicao.revisao)
+					eq(awardEdition.revision, revisao)
 				)
 			)
 			.returning({ id: awardEdition.id });
-		if (!publicou && (await edicaoDoAno(banco, actor.teamId, ano))?.status !== 'publicada') {
-			return falha(
-				409,
-				'Esta premiação mudou desde que você abriu. Recarregue para ver a versão atual.'
-			);
+		if (!publicou) {
+			const agora = await edicaoDoAno(banco, actor.teamId, ano);
+			if (agora?.status !== 'publicada' || agora.revisao !== revisao) return falha(409, MUDOU);
 		}
 		if (publicou) {
 			await audit(banco, {
@@ -463,14 +465,19 @@ export async function publicarEdicao(
 	return atual ? { ok: true, valor: atual } : falha(404, NAO_ENCONTRADA);
 }
 
-/** Volta a premiação para rascunho: os resultados somem da tela até publicar de novo. */
+/**
+ * Volta a premiação para rascunho, na revisão que a pessoa viu: os resultados somem da tela até
+ * publicar de novo.
+ */
 export async function voltarParaRascunho(
 	banco: Database,
 	actor: Actor,
-	ano: number
+	ano: number,
+	revisao: number
 ): Promise<Resultado<EdicaoApi>> {
 	const edicao = await edicaoDoAno(banco, actor.teamId, ano);
 	if (!edicao) return falha(404, NAO_ENCONTRADA);
+	if (edicao.revisao !== revisao) return falha(409, MUDOU);
 
 	const [voltou] = await banco
 		.update(awardEdition)
@@ -480,8 +487,17 @@ export async function voltarParaRascunho(
 			publishedByPersonId: null,
 			updatedAt: new Date()
 		})
-		.where(and(eq(awardEdition.id, edicao.id), eq(awardEdition.status, 'publicada')))
+		.where(
+			and(
+				eq(awardEdition.id, edicao.id),
+				eq(awardEdition.status, 'publicada'),
+				eq(awardEdition.revision, revisao)
+			)
+		)
 		.returning({ id: awardEdition.id });
+	if (!voltou && (await edicaoDoAno(banco, actor.teamId, ano))?.revisao !== revisao) {
+		return falha(409, MUDOU);
+	}
 	if (voltou) {
 		await audit(banco, {
 			teamId: actor.teamId,
@@ -497,23 +513,36 @@ export async function voltarParaRascunho(
 	return atual ? { ok: true, valor: atual } : falha(404, NAO_ENCONTRADA);
 }
 
-/** Apaga a premiação em rascunho com todo o conteúdo. A publicada volta a rascunho antes. */
+/**
+ * Apaga a premiação em rascunho com todo o conteúdo, na revisão que a pessoa viu: quem apaga não
+ * leva junto o que outra pessoa gravou depois. A publicada volta a rascunho antes.
+ */
 export async function apagarEdicao(
 	banco: Database,
 	actor: Actor,
-	ano: number
+	ano: number,
+	revisao: number
 ): Promise<Resultado<null>> {
+	const publicada = falha(409, 'Volte a premiação para rascunho antes de apagar.');
 	const edicao = await edicaoDoAno(banco, actor.teamId, ano);
 	if (!edicao) return falha(404, NAO_ENCONTRADA);
-	if (edicao.status === 'publicada') {
-		return falha(409, 'Volte a premiação para rascunho antes de apagar.');
-	}
+	if (edicao.status === 'publicada') return publicada;
+	if (edicao.revisao !== revisao) return falha(409, MUDOU);
 
 	const [apagada] = await banco
 		.delete(awardEdition)
-		.where(and(eq(awardEdition.id, edicao.id), eq(awardEdition.status, 'rascunho')))
+		.where(
+			and(
+				eq(awardEdition.id, edicao.id),
+				eq(awardEdition.status, 'rascunho'),
+				eq(awardEdition.revision, revisao)
+			)
+		)
 		.returning({ id: awardEdition.id });
-	if (!apagada) return falha(409, 'Volte a premiação para rascunho antes de apagar.');
+	if (!apagada) {
+		const agora = await edicaoDoAno(banco, actor.teamId, ano);
+		return agora?.status === 'publicada' ? publicada : falha(409, MUDOU);
+	}
 
 	await audit(banco, {
 		teamId: actor.teamId,

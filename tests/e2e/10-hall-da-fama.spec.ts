@@ -185,6 +185,49 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await expect(page.getByText('Mais animado')).toHaveCount(0);
 	});
 
+	test.describe('com a resposta do servidor simulada', () => {
+		// Sem o service worker no meio, o `page.route` pega o pedido.
+		test.use({ serviceWorkers: 'block' });
+
+		test('cerimônia: se a premiação mudou depois de aberta, publicar avisa e não publica', async ({
+			page
+		}) => {
+			const erros = monitorarErros(page);
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await page.setViewportSize({ width: 1280, height: 720 });
+			await entrarComo(page, 'ana@eagles.local');
+			const ano = new Date().getFullYear();
+			// Alguém gravou a premiação depois que a cerimônia abriu: o servidor recusa com 409.
+			await page.route(`**/api/hall/premiacoes/${ano}/publicar`, (rota) =>
+				rota.fulfill({
+					status: 409,
+					json: {
+						erro: 'Esta premiação mudou desde que você abriu. Recarregue para ver a versão atual.'
+					}
+				})
+			);
+			await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+			await page.getByRole('button', { name: 'Começar' }).click();
+			const publicar = page.getByRole('button', { name: 'Publicar resultados' });
+			for (let i = 0; i < 30 && !(await publicar.isVisible()); i++) {
+				await page.keyboard.press('ArrowRight');
+				await page.waitForTimeout(700);
+			}
+			await publicar.click();
+			const dialogo = page.getByRole('dialog');
+			await dialogo.getByRole('button', { name: 'Publicar' }).click();
+			await expect(
+				dialogo.getByText(
+					'A premiação mudou depois que a cerimônia foi aberta. Confira o cadastro antes de publicar.'
+				)
+			).toBeVisible();
+			await expect(dialogo.getByText(/Confira a internet/)).toHaveCount(0);
+			await expect(page.getByText('Resultados publicados')).toHaveCount(0);
+			// O 409 aparece no console do navegador como recurso recusado; erro de página não pode haver.
+			expect(erros.pageErrors).toEqual([]);
+		});
+	});
+
 	test('cerimônia: do começo ao fim pelo teclado e publicar', async ({ page }) => {
 		const erros = monitorarErros(page);
 		await page.emulateMedia({ reducedMotion: 'reduce' });

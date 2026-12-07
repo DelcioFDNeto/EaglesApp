@@ -5,7 +5,7 @@ import { can } from '$server/policy/policy';
 import { escopoDoHall } from '$server/hall/acesso';
 import { apagarEdicao, carregarEdicao, salvarConteudo } from '$server/hall/premiacoes';
 import { lerAnoDaRota, lerCorpo, responderFalha } from '$server/hall/respostas';
-import { edicaoEntrada } from '$shared/hall/esquemas';
+import { edicaoEntrada, revisaoEntrada } from '$shared/hall/esquemas';
 
 const SEM_PERMISSAO = 'Só líderes e conselheiros cuidam do Eagles Awards.';
 const ANO_INVALIDO = 'Ano inválido.';
@@ -62,7 +62,10 @@ export const DELETE = async ({ request, params, locals }) => {
 	const ano = lerAnoDaRota(params.ano);
 	if (ano === null) return json({ erro: ANO_INVALIDO }, { status: 400 });
 
-	const apagada = await apagarEdicao(banco, actor, ano);
+	const lido = await lerCorpo(request, revisaoEntrada);
+	if (!lido.ok) return lido.resposta;
+
+	const apagada = await apagarEdicao(banco, actor, ano, lido.dados.revisao);
 	if (!apagada.ok) return responderFalha(apagada);
 	return json({ ok: true });
 };

@@ -337,17 +337,23 @@
 		erroPublicar = undefined;
 		problemasPublicar = [];
 		try {
-			const publicada = await publicarEdicao(e.ano);
+			// A revisão que a cerimônia carregou: se alguém gravou depois, não se publica um
+			// resultado diferente do que foi anunciado.
+			const publicada = await publicarEdicao(e.ano, e.revisao);
 			e.situacao = publicada.situacao;
 			e.publicadaEm = publicada.publicadaEm;
 			e.revisao = publicada.revisao;
 			publicadaAgora = true;
 			confirmarPublicar = false;
 		} catch (err) {
-			if (err instanceof ErroHall && err.status === 400) {
+			if (err instanceof ErroHall && err.status === 409) {
+				erroPublicar =
+					'A premiação mudou depois que a cerimônia foi aberta. Confira o cadastro antes de publicar.';
+			} else if (err instanceof ErroHall && err.status > 0) {
 				erroPublicar = err.message;
 				problemasPublicar = err.problemas;
 			} else {
+				// Status 0: o pedido nem chegou ao servidor.
 				erroPublicar = 'Não deu para publicar agora. Confira a internet e tente de novo.';
 			}
 		} finally {
