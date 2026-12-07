@@ -89,6 +89,19 @@
 	let atribScopeType = $state<'global' | 'group' | 'self'>('global');
 	let atribScopeId = $state('');
 	let salvandoAtrib = $state(false);
+	const papelAtribSelecionado = $derived(
+		papeisAtribuiveis.find((r) => r.id === atribRoleId) ?? null
+	);
+
+	function ajustarEscopoPadraoParaPapel(roleId: string) {
+		const papel = papeisAtribuiveis.find((r) => r.id === roleId);
+		if (!papel) return;
+		if (papel.key === 'membro' || papel.key === 'visitante') {
+			atribScopeType = 'self';
+		} else if (papel.key === 'conselheiro' && atribScopeType === 'self') {
+			atribScopeType = 'global';
+		}
+	}
 
 	// Auditoria
 	let registrosAuditoria = $state<any[]>([]);
@@ -198,7 +211,14 @@
 				papeis = d.papeis ?? [];
 				atribuicoes = d.atribuicoes ?? [];
 				const primeiro = papeis.find((r) => !r.reservado);
-				if (!atribRoleId && primeiro) atribRoleId = primeiro.id;
+				if (!atribRoleId && primeiro) {
+					atribRoleId = primeiro.id;
+					if (primeiro.key === 'membro' || primeiro.key === 'visitante') {
+						atribScopeType = 'self';
+					} else {
+						atribScopeType = 'global';
+					}
+				}
 			}
 			if (resPessoas.ok) {
 				const d = await resPessoas.json();
@@ -636,7 +656,11 @@
 								</div>
 								<div class="campo-select">
 									<label for="atrib-papel">Papel</label>
-									<select id="atrib-papel" bind:value={atribRoleId}>
+									<select
+										id="atrib-papel"
+										bind:value={atribRoleId}
+										onchange={() => ajustarEscopoPadraoParaPapel(atribRoleId)}
+									>
 										{#each papeisAtribuiveis as r (r.id)}
 											<option value={r.id}>{r.name}</option>
 										{/each}
@@ -665,6 +689,13 @@
 									</div>
 								{/if}
 							</div>
+							{#if papelAtribSelecionado?.key === 'conselheiro' && atribScopeType === 'self'}
+								<Aviso tom="aviso">
+									O escopo <strong>Próprio (self)</strong> limita o conselheiro apenas ao próprio
+									cadastro. Para acompanhar a equipe ou um PG, escolha <strong>Global</strong> ou
+									<strong>Subgrupo específico</strong>.
+								</Aviso>
+							{/if}
 							<Botao tipo="submit" largura="cheia" carregando={salvandoAtrib}>Atribuir papel</Botao>
 						</form>
 					{/if}
@@ -701,16 +732,28 @@
 						<option value="">Todas as entidades</option>
 						<option value="user_account">Contas de acesso</option>
 						<option value="person">Pessoas</option>
+						<option value="mandato_lider">Liderança (mandatos)</option>
+						<option value="role">Papéis</option>
+						<option value="person_role">Atribuições de papel</option>
+						<option value="group">Subgrupos</option>
+						<option value="event">Eventos</option>
+						<option value="tarefa">Tarefas</option>
 						<option value="feature_flag">Funcionalidades</option>
 						<option value="journey_stage">Estágios da jornada</option>
 						<option value="custom_field_def">Campos do cadastro</option>
 						<option value="consent">Consentimentos (LGPD)</option>
-						<option value="role">Papéis</option>
-						<option value="person_role">Atribuições de papel</option>
-						<option value="finance_transaction">Financeiro</option>
+						<option value="finance_transaction">Financeiro — Movimentações</option>
+						<option value="finance_account">Financeiro — Contas</option>
+						<option value="finance_category">Financeiro — Categorias</option>
+						<option value="finance_contributor">Financeiro — Contribuintes</option>
+						<option value="contribution_rule">Financeiro — Regras de contribuição</option>
+						<option value="trophy">Hall da Fama — Troféus</option>
+						<option value="award_edition">Hall da Fama — Premiações</option>
+						<option value="file_asset">Arquivos</option>
 						<option value="announcement">Avisos</option>
 						<option value="escala">Escalas</option>
 						<option value="ai_suggestion">Assistente de IA</option>
+						<option value="setting">Configurações</option>
 					</select>
 				</div>
 

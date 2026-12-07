@@ -1,2 +1,3 @@
-# Scripts que rodam dentro do container Linux: CRLF quebra o shebang.
+# Padroniza quebras de linha LF em texto (alinhado ao Prettier e aos scripts Linux).
+* text=auto eol=lf
 *.sh text eol=lf
