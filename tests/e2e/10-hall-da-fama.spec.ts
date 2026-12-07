@@ -379,4 +379,32 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		expect(new URL(page.url()).pathname).toBe(cerimonia);
 		erros.verificar();
 	});
+
+	test('o rascunho com os vencedores não fica guardado no aparelho', async ({ page }) => {
+		await entrarComo(page, 'ana@eagles.local');
+		// Os pedidos seguintes passam pelo service worker só depois que ele assume a página.
+		await page.evaluate(async () => {
+			await navigator.serviceWorker.ready;
+			if (navigator.serviceWorker.controller) return;
+			await new Promise((pronto) =>
+				navigator.serviceWorker.addEventListener('controllerchange', pronto, { once: true })
+			);
+		});
+		await page.goto(`/hall-da-fama/premiacoes/${new Date().getFullYear()}`, {
+			waitUntil: 'networkidle'
+		});
+		const guardados = () =>
+			page.evaluate(async () => {
+				const caminhos: string[] = [];
+				for (const chave of await caches.keys()) {
+					const cache = await caches.open(chave);
+					for (const pedido of await cache.keys()) caminhos.push(new URL(pedido.url).pathname);
+				}
+				return caminhos;
+			});
+		// A lista de pessoas, pedida junto, fica guardada: prova que o service worker estava ativo.
+		await expect.poll(async () => (await guardados()).includes('/api/hall/pessoas')).toBe(true);
+		await page.waitForTimeout(500);
+		expect((await guardados()).filter((c) => c.startsWith('/api/hall/premiacoes'))).toEqual([]);
+	});
 });

@@ -2,6 +2,7 @@
 /// <reference lib="webworker" />
 
 import { build, files, version } from '$service-worker';
+import { foraDoCache } from '$lib/cache/fora-do-cache';
 
 /**
  * Service worker do Eagles App.
@@ -60,16 +61,7 @@ sw.addEventListener('fetch', (event) => {
 	const url = new URL(request.url);
 	if (url.origin !== location.origin) return;
 
-	// Autenticação nunca entra em cache: uma resposta guardada aqui poderia
-	// mostrar a tela de login de outra pessoa em dispositivo compartilhado.
-	if (
-		url.pathname.startsWith('/entrar') ||
-		url.pathname.startsWith('/convite') ||
-		url.pathname.startsWith('/sair') ||
-		url.pathname.startsWith('/api/health')
-	) {
-		return;
-	}
+	if (foraDoCache(url.pathname)) return;
 
 	// Arquivos versionados: cache primeiro.
 	if (ARQUIVOS_FIXOS.includes(url.pathname)) {
