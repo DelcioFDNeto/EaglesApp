@@ -215,17 +215,6 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		// Sem o service worker no meio, o `page.route` e o `waitForRequest` veem o pedido.
 		test.use({ serviceWorkers: 'block' });
 
-		test('cerimônia: pede os dados do telão, sem a foto de menores', async ({ page }) => {
-			await entrarComo(page, 'ana@eagles.local');
-			const ano = new Date().getFullYear();
-			const pedido = page.waitForRequest(
-				(r) => r.method() === 'GET' && new URL(r.url()).pathname === `/api/hall/premiacoes/${ano}`
-			);
-			await page.goto(`/hall-da-fama/cerimonia/${ano}`);
-			expect(new URL((await pedido).url()).searchParams.get('telao')).toBe('1');
-			await expect(page.getByRole('button', { name: 'Começar' })).toBeVisible();
-		});
-
 		test('cerimônia: se a premiação mudou depois de aberta, publicar avisa e não publica', async ({
 			page
 		}) => {

@@ -434,7 +434,7 @@ describe('API de gestão do Eagles Awards', () => {
 		expect(nomes).toEqual([...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR')));
 	});
 
-	it('no telão da cerimônia a foto de um menor não vai; no cadastro, vai para quem pode vê-la', async () => {
+	it('a cerimônia recebe a foto de um menor como o cadastro, para quem pode vê-la', async () => {
 		const ano = anoAtual() - 13;
 		const nascido = (idade: number) => `${new Date().getFullYear() - idade}-01-01`;
 		const [menor, adulto] = await c.ctx.db
@@ -463,10 +463,11 @@ describe('API de gestão do Eagles Awards', () => {
 					ano: String(ano)
 				})
 			).corpo.categorias[0].registros[0].membros.map((m: { fotoUrl: string | null }) => m.fotoUrl);
-		// Quem projeta é o líder, que vê a foto do menor no cadastro.
+		// Quem projeta é o líder, que vê a foto do menor no cadastro. O app é só da equipe, e o
+		// telão mostra as mesmas fotos (decisão da liderança).
 		expect(await fotos('')).toEqual([fotoMenor, fotoAdulto]);
-		// O telão é visto por todos: o menor aparece com as iniciais.
-		expect(await fotos('?telao=1')).toEqual([null, fotoAdulto]);
+		// Um app antigo ainda pede com `?telao=1`: o parâmetro não tira mais a foto.
+		expect(await fotos('?telao=1')).toEqual([fotoMenor, fotoAdulto]);
 	});
 
 	it('cada categoria guarda se é revelada direto, e a cópia do ano anterior leva a escolha', async () => {

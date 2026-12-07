@@ -18,7 +18,6 @@ import {
 import { uuidv7 } from '../db/id';
 import type { Actor } from '../policy/policy';
 import { podeVerFotoDePerfil } from '../arquivos/fotos';
-import { MAIORIDADE, idadeEm } from '../pessoas/menores';
 import { audit } from '../audit/log';
 import { problemasDaEdicao, type CategoriaRegra } from '$shared/hall/regras';
 import type { EdicaoEntrada } from '$shared/hall/esquemas';
@@ -59,15 +58,15 @@ async function edicaoDoAno(banco: Database, teamId: string, ano: number) {
 }
 
 /**
- * Categorias, registros e membros pela posição; o nome da pessoa é o do cadastro hoje. Com
- * `telao`, os dados vão para a cerimônia, projetada para todos: a foto de um menor não vai, mesmo
- * para quem pode vê-la no cadastro (ADR 0003), e ele aparece com as iniciais.
+ * Categorias, registros e membros pela posição; o nome da pessoa é o do cadastro hoje. A foto vai
+ * para quem pode vê-la no app, também na cerimônia: o app é só da equipe, e o telão mostra as
+ * mesmas fotos, inclusive de menores (decisão da liderança).
  */
 export async function carregarEdicao(
 	banco: Database,
 	actor: Actor,
 	ano: number,
-	opcoes: { somentePublicada: boolean; telao?: boolean }
+	opcoes: { somentePublicada: boolean }
 ): Promise<EdicaoApi | null> {
 	const edicao = await edicaoDoAno(banco, actor.teamId, ano);
 	if (!edicao || (opcoes.somentePublicada && edicao.status !== 'publicada')) return null;
@@ -126,12 +125,9 @@ export async function carregarEdicao(
 
 	const membrosDe = new Map<string, RegistroApi['membros']>();
 	for (const m of membros) {
-		const menorNoTelao =
-			opcoes.telao === true && m.nascimento !== null && idadeEm(m.nascimento) < MAIORIDADE;
 		const fotoUrl =
 			m.pessoaId &&
 			m.foto &&
-			!menorNoTelao &&
 			podeVerFotoDePerfil(actor, {
 				personId: m.pessoaId,
 				nascimento: m.nascimento,
