@@ -6,8 +6,12 @@
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import { conversa } from '$lib/assistente/conversa.svelte';
-	import { podeEnviar } from '$lib/assistente/historico';
+	import { novoId, podeEnviar } from '$lib/assistente/historico';
 	import { MAX_MENSAGEM } from '$shared/conversa-ia';
+	import Atalhos, { type Atalho } from './Atalhos.svelte';
+	import FolhaAnalises from './FolhaAnalises.svelte';
+	import FolhaAta from './FolhaAta.svelte';
+	import FolhaAviso from './FolhaAviso.svelte';
 	import MensagemChat from './MensagemChat.svelte';
 
 	/**
@@ -42,6 +46,9 @@
 	});
 	let texto = $state('');
 	let compositor: HTMLElement | undefined = $state();
+	let folhaAviso = $state(false);
+	let folhaAta = $state(false);
+	let folhaAnalises = $state(false);
 
 	const podeConversar = $derived(iaAtiva && permissoesIa.basico);
 	const sugestoes = $derived([
@@ -92,6 +99,19 @@
 		if (!podeConversar || !podeEnviar(mensagem, conversa.enviando)) return;
 		texto = '';
 		await conversa.enviar(mensagem);
+	}
+
+	function abrirAtalho(a: Atalho) {
+		if (a === 'aviso') folhaAviso = true;
+		else if (a === 'ata') folhaAta = true;
+		else if (a === 'analises') folhaAnalises = true;
+		else
+			conversa.adicionar({
+				id: novoId(),
+				papel: 'assistente',
+				tipo: 'sugestoes',
+				texto: 'Sugestões pendentes'
+			});
 	}
 
 	function aoTeclar(e: KeyboardEvent) {
@@ -186,6 +206,10 @@
 				</ol>
 			{/if}
 
+			{#if iaAtiva}
+				<Atalhos permissoes={permissoesIa} onabrir={abrirAtalho} />
+			{/if}
+
 			{#if avisoRestantes}
 				<p class="restantes">{avisoRestantes}</p>
 			{/if}
@@ -218,6 +242,16 @@
 		{/if}
 	</div>
 </main>
+
+{#if iaAtiva}
+	<FolhaAviso bind:aberta={folhaAviso} onresultado={(m) => conversa.adicionar(m)} />
+	<FolhaAta bind:aberta={folhaAta} onresultado={(m) => conversa.adicionar(m)} />
+	<FolhaAnalises
+		bind:aberta={folhaAnalises}
+		permissoes={permissoesIa}
+		onresultado={(m) => conversa.adicionar(m)}
+	/>
+{/if}
 
 <style>
 	.chat {

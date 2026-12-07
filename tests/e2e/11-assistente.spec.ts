@@ -62,4 +62,32 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 
 		erros.verificar();
 	});
+
+	test('atalhos: o membro redige um aviso pela conversa e não vê as análises', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		await garantirFlagLigada(page, /Assistente de IA/i);
+
+		await entrarComo(page, 'joao@eagles.local');
+		await page.goto('/assistente', { waitUntil: 'networkidle' });
+		const atalhos = page.getByRole('group', { name: 'Atalhos' });
+		await expect(atalhos.getByRole('button', { name: 'Redigir aviso' })).toBeVisible();
+		await expect(atalhos.getByRole('button', { name: 'Resumir ata' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Análises', exact: true })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Sugestões pendentes' })).toHaveCount(0);
+
+		await atalhos.getByRole('button', { name: 'Redigir aviso' }).click();
+		const folha = page.getByRole('dialog', { name: 'Redigir aviso' });
+		await folha.getByLabel('Tema do aviso').fill('Encontro de jovens no sábado');
+		// O formulário de hoje também pede as informações principais.
+		await folha
+			.getByLabel('Informações principais')
+			.fill('Sábado às 19h no salão. Tragam um lanche.');
+		await folha.getByRole('button', { name: 'Gerar rascunho de aviso' }).click();
+
+		await expect(folha).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Copiar para WhatsApp' })).toBeVisible();
+
+		erros.verificar();
+	});
 });

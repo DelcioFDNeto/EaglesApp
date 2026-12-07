@@ -2,7 +2,7 @@
  * Chat do Assistente — o que a tela manda a cada mensagem e quando pode mandar.
  */
 import { describe, expect, it } from 'vitest';
-import { historicoParaEnvio, podeEnviar } from '../../src/lib/assistente/historico';
+import { historicoParaEnvio, podeEnviar, textoDaAta } from '../../src/lib/assistente/historico';
 
 describe('histórico do chat', () => {
 	it('histórico: sem erros, cortado e com a nova no fim', () => {
@@ -31,5 +31,21 @@ describe('histórico do chat', () => {
 		expect(podeEnviar('Oi!', false)).toBe(true);
 		expect(podeEnviar('x'.repeat(501), false)).toBe(false);
 		expect(podeEnviar('Oi!', true)).toBe(false);
+	});
+
+	it('ata no histórico: o resumo, depois decisões e tarefas em linhas com hífen', () => {
+		expect(
+			textoDaAta({
+				resumo: 'Reunião de planejamento.',
+				decisoes: ['Encontro no dia 15'],
+				tarefas: [
+					{ descricao: 'Reservar o salão', responsavelSugerido: 'Ana' },
+					{ descricao: 'Montar a escala', responsavelSugerido: null }
+				]
+			})
+		).toBe(
+			'Reunião de planejamento.\n\nDecisões:\n- Encontro no dia 15\n\nTarefas:\n- Reservar o salão (sugestão: Ana)\n- Montar a escala'
+		);
+		expect(textoDaAta({ resumo: 'Só o resumo.', decisoes: [], tarefas: [] })).toBe('Só o resumo.');
 	});
 });

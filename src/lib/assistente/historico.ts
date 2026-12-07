@@ -24,8 +24,22 @@ export type ResultadoAta = {
 export type MensagemTela =
 	| { id: string; papel: 'pessoa'; texto: string }
 	| { id: string; papel: 'assistente'; tipo: 'resposta'; texto: string; aviso: string | null }
-	| { id: string; papel: 'assistente'; tipo: 'redigido'; texto: string; resultado: ResultadoAviso }
-	| { id: string; papel: 'assistente'; tipo: 'ata'; texto: string; resultado: ResultadoAta }
+	| {
+			id: string;
+			papel: 'assistente';
+			tipo: 'redigido';
+			texto: string;
+			resultado: ResultadoAviso;
+			aviso: string | null;
+	  }
+	| {
+			id: string;
+			papel: 'assistente';
+			tipo: 'ata';
+			texto: string;
+			resultado: ResultadoAta;
+			aviso: string | null;
+	  }
 	| { id: string; papel: 'assistente'; tipo: 'analise'; texto: string }
 	| { id: string; papel: 'assistente'; tipo: 'sugestoes'; texto: string }
 	| { id: string; papel: 'erro'; texto: string };
@@ -44,6 +58,23 @@ export function historicoParaEnvio(
 			.map((m) => ({ papel: m.papel, texto: cortar(m.texto, CORTE_ANTERIOR) })),
 		{ papel: 'pessoa', texto: nova }
 	];
+}
+
+/** A ata como volta ao assistente: o resumo, depois decisões e tarefas com hífen. */
+export function textoDaAta(r: ResultadoAta): string {
+	const partes = [r.resumo];
+	if (r.decisoes.length > 0) {
+		partes.push(['Decisões:', ...r.decisoes.map((d) => `- ${d}`)].join('\n'));
+	}
+	if (r.tarefas.length > 0) {
+		const linhas = r.tarefas.map((t) =>
+			t.responsavelSugerido
+				? `- ${t.descricao} (sugestão: ${t.responsavelSugerido})`
+				: `- ${t.descricao}`
+		);
+		partes.push(['Tarefas:', ...linhas].join('\n'));
+	}
+	return partes.join('\n\n');
 }
 
 /** Texto de 3 a 500 caracteres, e nunca durante a espera de uma resposta. */
