@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Hall da Fama: estante, visão detalhada</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#14080b}
+a{color:#f2c14e}a:hover{color:#fff1b8}
+button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible{outline:3px solid #f2c14e;outline-offset:3px}
+@keyframes acender{0%,10%{opacity:0}12%{opacity:1}16%{opacity:.2}21%{opacity:1}27%{opacity:.4}34%,100%{opacity:1}}
+@keyframes pulsar{0%,100%{opacity:.7;transform:scale(.96)}50%{opacity:1;transform:scale(1.06)}}
+@keyframes pousar{0%{opacity:0;transform:translateY(-80px)}55%{opacity:1;transform:translateY(4px)}72%{transform:translateY(-8px)}100%{opacity:1;transform:none}}
+@keyframes girar{from{transform:rotateY(-16deg)}to{transform:rotateY(16deg)}}
+@keyframes brilho{0%{transform:translateX(0) skewX(-20deg)}30%,100%{transform:translateX(96px) skewX(-20deg)}}
+@keyframes vidro{0%,70%{transform:translateX(-130%) skewX(-24deg)}100%{transform:translateX(420%) skewX(-24deg)}}
+@keyframes cintilar{0%,100%{opacity:0;transform:scale(0) rotate(0)}50%{opacity:1;transform:scale(1) rotate(90deg)}}
+@keyframes surgir{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.estrela{position:absolute;width:14px;height:14px;opacity:0;animation:cintilar 2.2s ease-in-out infinite}
+.seta{position:absolute;top:118px;width:44px;height:44px;padding:0;border-radius:50%;border:1px solid #5c3a0c;background:rgba(20,8,11,.72);display:flex;align-items:center;justify-content:center}
+.calmo *{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div class="{{raiz}}" style="width:390px;height:844px;box-sizing:border-box;position:relative;overflow:hidden;background:#14080b;color:#f4eeee;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="ouroD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"></stop><stop offset=".35" stop-color="#f2c14e"></stop><stop offset=".72" stop-color="#c8902a"></stop><stop offset="1" stop-color="#7a4f10"></stop></linearGradient>
+<linearGradient id="fundoD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#341419"></stop><stop offset="1" stop-color="#1d0b0e"></stop></linearGradient>
+<linearGradient id="paredeED" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0c0405"></stop><stop offset="1" stop-color="#220e12"></stop></linearGradient>
+<linearGradient id="paredeDD" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#0c0405"></stop><stop offset="1" stop-color="#220e12"></stop></linearGradient>
+<linearGradient id="pisoD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26100f"></stop><stop offset="1" stop-color="#4a2229"></stop></linearGradient>
+<linearGradient id="pedestal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#160709"></stop><stop offset=".45" stop-color="#5a2a33"></stop><stop offset=".6" stop-color="#3b1a20"></stop><stop offset="1" stop-color="#160709"></stop></linearGradient>
+</defs></svg>
+<header style="padding:16px 20px 10px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+<h1 style="margin:0;font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:28px;line-height:1.1;color:#f4eeee">Hall da Fama</h1>
+<div style="display:flex;padding:3px;background:#1d0d11;border:1px solid #3b1e25;border-radius:999px">
+<a href="EstanteGeral.dc.html" style="height:44px;padding:0 16px;display:flex;align-items:center;border-radius:999px;color:#cbb5b8;font-weight:600;font-size:14px;text-decoration:none">Geral</a>
+<span aria-current="page" style="height:44px;padding:0 16px;display:flex;align-items:center;border-radius:999px;background:#2a1405;color:#f2c14e;font-weight:700;font-size:14px">Detalhe</span>
+</div>
+</div>
+<nav aria-label="Seções do Hall da Fama" style="display:flex;gap:4px;padding:4px;background:#1d0d11;border:1px solid #3b1e25;border-radius:999px">
+<span aria-current="page" style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;border-radius:999px;background:#f2c14e;color:#2a1405;font-weight:700;font-size:15px">Troféus</span>
+<a href="ResultadosLista.dc.html" style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;border-radius:999px;color:#cbb5b8;font-weight:600;font-size:15px;text-decoration:none">Eagles Awards</a>
+</nav>
+</header>
+<div style="margin:6px 12px 0;padding:8px 8px 10px;border-radius:12px;border-top:2px solid #5c3a0c;background:linear-gradient(180deg,#2a1116,#170809);box-shadow:0 24px 40px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,241,184,.06)">
+<div style="position:relative;height:296px">
+<svg viewBox="0 0 350 280" width="350" height="280" aria-hidden="true" style="position:absolute;left:0;top:0">
+<polygon points="40,24 310,24 310,224 40,224" fill="url(#fundoD)"></polygon>
+<polygon points="0,0 350,0 310,24 40,24" fill="#0b0405"></polygon>
+<polygon points="0,0 40,24 40,224 0,280" fill="url(#paredeED)"></polygon>
+<polygon points="350,0 350,280 310,224 310,24" fill="url(#paredeDD)"></polygon>
+<polygon points="40,224 310,224 350,280 0,280" fill="url(#pisoD)"></polygon>
+<ellipse cx="175" cy="262" rx="74" ry="9" fill="#000000" opacity=".55"></ellipse>
+<path d="M119 228V256A56 10 0 0 0 231 256V228Z" fill="url(#pedestal)"></path>
+<ellipse cx="175" cy="228" rx="56" ry="10" fill="#2a1116" stroke="url(#ouroD)" stroke-width="2"></ellipse>
+<ellipse cx="175" cy="229" rx="26" ry="4" fill="#000000" opacity=".5"></ellipse>
+<rect x="163" y="18" width="24" height="14" rx="4" fill="#1a0a0d" stroke="#3b1e25"></rect>
+<rect x="167" y="30" width="16" height="3" rx="1.5" fill="#fff1b8"></rect>
+</svg>
+<sc-if value="{{mostrando}}" hint-placeholder-val="{{ true }}">
+<span aria-hidden="true" style="position:absolute;left:65px;top:20px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(242,193,78,.32),rgba(242,193,78,0) 65%);animation:pulsar 2.4s ease-in-out 1s infinite"></span>
+<span aria-hidden="true" style="position:absolute;left:110px;top:32px;width:130px;height:196px;background:linear-gradient(to bottom,rgba(255,232,170,.42),rgba(255,232,170,.06));clip-path:polygon(44% 0,56% 0,100% 100%,0 100%);animation:acender 1.2s linear .1s both"></span>
+<div style="position:absolute;left:119px;top:88px;width:112px;height:140px;perspective:600px">
+<svg viewBox="0 0 64 80" width="112" height="140" aria-hidden="true" style="overflow:visible;animation:pousar .9s cubic-bezier(.2,.9,.3,1.2) .3s both,girar 6s ease-in-out 1.4s infinite alternate">
+<defs><clipPath id="brilhoDetalhe"><path d="{{t.p1}}"></path></clipPath></defs>
+<path d="{{t.p0}}" fill="{{t.f0}}" stroke="{{t.s0}}" stroke-width="3" stroke-linecap="round"></path>
+<path d="{{t.p1}}" fill="url(#ouroD)"></path>
+<path d="{{t.p2}}" fill="{{t.f2}}" stroke="{{t.s2}}" stroke-width="1.5"></path>
+<path d="{{t.p3}}" fill="#3b1e25" stroke="#5c3a0c" stroke-width="1"></path>
+<path d="{{t.emblema}}" transform="{{t.pos}}" fill="none" stroke="#5c3a0c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"></path>
+<g clip-path="url(#brilhoDetalhe)"><rect x="-24" y="-10" width="12" height="100" fill="#ffffff" opacity=".5" style="animation:brilho 4.5s ease-in-out 1.6s infinite"></rect></g>
+</svg>
+</div>
+<svg class="estrela" viewBox="0 0 16 16" aria-hidden="true" style="left:104px;top:92px;animation-delay:1.3s"><path d="M8 0l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#fff1b8"></path></svg>
+<svg class="estrela" viewBox="0 0 16 16" aria-hidden="true" style="left:236px;top:128px;animation-delay:2s"><path d="M8 0l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#f2c14e"></path></svg>
+<svg class="estrela" viewBox="0 0 16 16" aria-hidden="true" style="left:208px;top:70px;animation-delay:2.7s"><path d="M8 0l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#fff1b8"></path></svg>
+</sc-if>
+<span aria-hidden="true" style="position:absolute;left:0;top:0;width:350px;height:280px;overflow:hidden;pointer-events:none;background:linear-gradient(160deg,rgba(255,255,255,.05),rgba(255,255,255,0) 38%)">
+<span style="position:absolute;top:0;bottom:0;left:0;width:22%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.08),rgba(255,255,255,0));transform:translateX(-130%) skewX(-24deg);animation:vidro 8s ease-in-out 3s infinite"></span>
+</span>
+<button type="button" class="seta" onClick="{{anterior}}" aria-label="Troféu anterior" style="left:6px"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="#f2c14e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<button type="button" class="seta" onClick="{{proximo}}" aria-label="Próximo troféu" style="right:6px"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="#f2c14e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg></button>
+<div style="position:absolute;left:-8px;right:-8px;bottom:0;height:16px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#4a2229,#2a1116);border-top:1px solid #6b3a1c;box-shadow:0 3px 6px rgba(0,0,0,.5)">
+<span style="height:14px;padding:0 10px;display:flex;align-items:center;border-radius:3px;background:linear-gradient(135deg,#fff1b8,#f2c14e 40%,#c8902a);box-shadow:inset 0 -1px 0 #7a4f10;font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:12px;line-height:1;color:#3a2405">{{t.ano}}</span>
+</div>
+</div>
+</div>
+<sc-if value="{{mostrando}}" hint-placeholder-val="{{ true }}">
+<div style="padding:14px 20px 0;display:flex;flex-direction:column;gap:8px">
+<h2 style="margin:0;font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:22px;line-height:1.1;color:#f4eeee;animation:surgir .45s ease-out .5s both">{{t.nome}}</h2>
+<div style="display:flex;align-items:center;gap:10px;font-size:14px;color:#cbb5b8;animation:surgir .45s ease-out .6s both">
+<span style="height:24px;padding:0 10px;display:flex;align-items:center;border-radius:999px;border:1px solid #c8902a;color:#f2c14e;font-weight:700;font-size:13px">{{t.ano}}</span>
+<span style="flex:1">{{t.evento}}</span>
+<span aria-live="polite">{{contador}}</span>
+</div>
+<p style="margin:0;font-size:14px;line-height:1.4;color:#cbb5b8;animation:surgir .45s ease-out .7s both">[Como foi a conquista, em poucas linhas]</p>
+<div style="display:flex;flex-direction:column;gap:6px;animation:surgir .45s ease-out .8s both">
+<span style="font-size:13px;font-weight:600;color:#f4eeee">Fotos</span>
+<div style="display:flex;gap:8px">
+<button type="button" aria-label="Abrir foto 1 (exemplo)" style="width:104px;height:60px;padding:0;border-radius:8px;border:1px dashed #5c3a0c;background:#1d0d11;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="#cbb5b8" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 16l5-5 4 4 3-3 6 6"></path><circle cx="16" cy="9" r="1.5"></circle></svg></button>
+<button type="button" aria-label="Abrir foto 2 (exemplo)" style="width:104px;height:60px;padding:0;border-radius:8px;border:1px dashed #5c3a0c;background:#1d0d11;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="#cbb5b8" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 16l5-5 4 4 3-3 6 6"></path><circle cx="16" cy="9" r="1.5"></circle></svg></button>
+<button type="button" aria-label="Abrir foto 3 (exemplo)" style="width:104px;height:60px;padding:0;border-radius:8px;border:1px dashed #5c3a0c;background:#1d0d11;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="#cbb5b8" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 16l5-5 4 4 3-3 6 6"></path><circle cx="16" cy="9" r="1.5"></circle></svg></button>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"movimentoReduzido":{"editor":"boolean","default":false,"section":"Prévia"},"$preview":{"width":390,"height":844}}'>
+const VAZIO = { d: '', f: 'none', s: 'none' };
+const FORMAS = {
+  taca: [
+    { d: 'M17 12H9c0 9 4 14 10 15M47 12h8c0 9-4 14-10 15', f: 'none', s: '#c8902a' },
+    { d: 'M16 8h32v14c0 11-7 20-16 20S16 33 16 22z' },
+    { d: 'M28 42h8v8h-8zM20 50h24l3 8H17z', f: '#c8902a', s: 'none' },
+    { d: 'M14 58h36v20H14z' }
+  ],
+  medalha: [
+    { d: 'M20 2h11l3 22-11-1zM33 2h11l-9 21-4-1z', f: '#a91825', s: 'none' },
+    { d: 'M32 24a22 22 0 1 0 .01 0z' },
+    { d: 'M32 30a16 16 0 1 0 .01 0z', f: 'none', s: '#7a4f10' },
+    { d: 'M22 68h20l4 10H18z' }
+  ],
+  escudo: [
+    VAZIO,
+    { d: 'M32 6l24 9v17c0 18-11 30-24 38C19 62 8 50 8 32V15z' },
+    { d: 'M32 13l17 6v13c0 13-8 22-17 28-9-6-17-15-17-28V19z', f: 'none', s: '#7a4f10' },
+    { d: 'M20 70h24l3 8H17z' }
+  ]
+};
+const POS = { taca: 'translate(0,0)', medalha: 'translate(0,24)', escudo: 'translate(0,12)' };
+const EMBLEMAS = {
+  barraca: 'M23 30l9-16 9 16zM32 14v16M28 30l4-6 4 6',
+  igreja: 'M25 31v-9l7-6 7 6v9zM32 9v7M29 12h6M30 31v-5h4v5',
+  estrela: 'M32 13l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z',
+  chama: 'M32 12c5 6 7 9 7 13a7 7 0 0 1-14 0c0-3 2-6 4-8 1 2 2 4 4 4 0-3-1-6-1-9z'
+};
+const TROFEUS = [
+  { nome: 'Campeões do Outside', ano: '2025', forma: 'taca', emblema: 'barraca', evento: 'Acampamento Outside' },
+  { nome: 'Vitória no evento da igreja', ano: '2025', forma: 'escudo', emblema: 'igreja', evento: '[Nome do evento da igreja]' },
+  { nome: '1º lugar na gincana', ano: '2025', forma: 'medalha', emblema: 'chama', evento: '[Nome do evento]' },
+  { nome: 'Campeões do Outside', ano: '2024', forma: 'taca', emblema: 'barraca', evento: 'Acampamento Outside' },
+  { nome: 'Vitória no evento da igreja', ano: '2024', forma: 'medalha', emblema: 'estrela', evento: '[Nome do evento da igreja]' },
+  { nome: 'Vitória no evento da igreja', ano: '2023', forma: 'escudo', emblema: 'igreja', evento: '[Nome do evento da igreja]' },
+  { nome: 'Campeões do Outside', ano: '2023', forma: 'taca', emblema: 'barraca', evento: 'Acampamento Outside' }
+];
+
+function desenho(t) {
+  const f = FORMAS[t.forma];
+  return {
+    p0: f[0].d, f0: f[0].f, s0: f[0].s,
+    p1: f[1].d,
+    p2: f[2].d, f2: f[2].f, s2: f[2].s,
+    p3: f[3].d,
+    emblema: EMBLEMAS[t.emblema],
+    pos: POS[t.forma]
+  };
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { indice: 0, mostrando: true };
+  }
+
+  componentWillUnmount() {
+    clearTimeout(this.espera);
+  }
+
+  ir(passo) {
+    const total = TROFEUS.length;
+    const indice = (this.state.indice + passo + total) % total;
+    clearTimeout(this.espera);
+    this.setState({ indice, mostrando: false });
+    this.espera = setTimeout(() => this.setState({ mostrando: true }), 30);
+  }
+
+  renderVals() {
+    const atual = TROFEUS[this.state.indice];
+    return {
+      raiz: this.props.movimentoReduzido ? 'calmo' : '',
+      mostrando: this.state.mostrando,
+      t: { ...atual, ...desenho(atual) },
+      contador: (this.state.indice + 1) + ' de ' + TROFEUS.length,
+      anterior: () => this.ir(-1),
+      proximo: () => this.ir(1)
+    };
+  }
+}
+</script>
+</body>
+</html>

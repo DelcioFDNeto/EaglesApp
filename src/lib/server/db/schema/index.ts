@@ -1864,7 +1864,7 @@ export const fileAsset = pgTable(
 		teamId: uuid('team_id')
 			.notNull()
 			.references(() => team.id, { onDelete: 'cascade' }),
-		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' | 'consentimento' */
+		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' | 'consentimento' | 'trofeu_arte' | 'trofeu_foto' */
 		scope: text('scope').notNull(),
 		ownerPersonId: uuid('owner_person_id').references(() => person.id, { onDelete: 'set null' }),
 		filename: text('filename').notNull(),
@@ -2154,3 +2154,178 @@ export const financeApproval = pgTable(
 	},
 	(t) => [uniqueIndex('finance_approval_tx_level_idx').on(t.transactionId, t.level)]
 );
+
+// ---------------------------------------------------------------------------
+// Hall da Fama — estante de troféus e Eagles Awards (spec 2026-12-06, 0034)
+// ---------------------------------------------------------------------------
+
+/**
+ * Troféu da equipe na estante. A arte do evento fica num quadro ao lado do troféu
+ * desenhado; `art_format` guarda o formato do quadro (retrato, quadrado, paisagem).
+ * Forma e emblema vêm da coleção em `src/lib/shared/hall/colecao.ts`.
+ */
+export const trophy = pgTable(
+	'trophy',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		year: integer('year').notNull(),
+		/** Evento da agenda; sem ele, `eventName` guarda o nome digitado. */
+		eventId: uuid('event_id').references(() => event.id, { onDelete: 'set null' }),
+		eventName: text('event_name'),
+		shape: text('shape').notNull(),
+		emblem: text('emblem').notNull(),
+		/** 'ouro' | 'prata' | 'bronze' */
+		metal: text('metal').notNull().default('ouro'),
+		artFileId: uuid('art_file_id').references(() => fileAsset.id, { onDelete: 'set null' }),
+		/** 'retrato' | 'quadrado' | 'paisagem' */
+		artFormat: text('art_format'),
+		story: text('story'),
+		createdByPersonId: uuid('created_by_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [index('trophy_team_year_idx').on(t.teamId, t.year)]
+);
+
+/** Fotos do troféu, na ordem da galeria. */
+export const trophyPhoto = pgTable(
+	'trophy_photo',
+	{
+		id: pk(),
+		trophyId: uuid('trophy_id')
+			.notNull()
+			.references(() => trophy.id, { onDelete: 'cascade' }),
+		fileId: uuid('file_id')
+			.notNull()
+			.references(() => fileAsset.id, { onDelete: 'cascade' }),
+		position: integer('position').notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [
+		index('trophy_photo_trophy_idx').on(t.trophyId, t.position),
+		uniqueIndex('trophy_photo_file_idx').on(t.fileId)
+	]
+);
+
+/**
+ * Eagles Awards de um ano. Rascunho só aparece para quem gerencia; publicada aparece
+ * para todos na aba de resultados. `revision` cresce a cada gravação do conteúdo.
+ */
+export const awardEdition = pgTable(
+	'award_edition',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		year: integer('year').notNull(),
+		/** 'rascunho' | 'publicada' */
+		status: text('status').notNull().default('rascunho'),
+		revision: integer('revision').notNull().default(0),
+		publishedAt: timestamp('published_at', { withTimezone: true }),
+		publishedByPersonId: uuid('published_by_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [uniqueIndex('award_edition_team_year_idx').on(t.teamId, t.year)]
+);
+
+export const awardCategory = pgTable(
+	'award_category',
+	{
+		id: pk(),
+		editionId: uuid('edition_id')
+			.notNull()
+			.references(() => awardEdition.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		position: integer('position').notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [index('award_category_edition_idx').on(t.editionId, t.position)]
+);
+
+/** Um registro da categoria: uma pessoa, um nome digitado ou um grupo de até 4. */
+export const awardEntry = pgTable(
+	'award_entry',
+	{
+		id: pk(),
+		categoryId: uuid('category_id')
+			.notNull()
+			.references(() => awardCategory.id, { onDelete: 'cascade' }),
+		groupLabel: text('group_label'),
+		isWinner: boolean('is_winner').notNull().default(false),
+		position: integer('position').notNull()
+	},
+	(t) => [
+		index('award_entry_category_idx').on(t.categoryId, t.position),
+		uniqueIndex('award_entry_one_winner_idx')
+			.on(t.categoryId)
+			.where(sql`${t.isWinner}`)
+	]
+);
+
+/**
+ * Membro de um registro: uma pessoa do cadastro (o nome é lido na hora) ou um nome
+ * digitado. Sem ação no delete da pessoa: quem tem prêmio só é anonimizado.
+ */
+export const awardEntryMember = pgTable(
+	'award_entry_member',
+	{
+		id: pk(),
+		entryId: uuid('entry_id')
+			.notNull()
+			.references(() => awardEntry.id, { onDelete: 'cascade' }),
+		personId: uuid('person_id').references(() => person.id),
+		typedName: text('typed_name'),
+		position: integer('position').notNull()
+	},
+	(t) => [
+		index('award_entry_member_entry_idx').on(t.entryId, t.position),
+		index('award_entry_member_person_idx').on(t.personId)
+	]
+);
+
+export const trophyRelations = relations(trophy, ({ one, many }) => ({
+	team: one(team, { fields: [trophy.teamId], references: [team.id] }),
+	event: one(event, { fields: [trophy.eventId], references: [event.id] }),
+	art: one(fileAsset, { fields: [trophy.artFileId], references: [fileAsset.id] }),
+	createdBy: one(person, { fields: [trophy.createdByPersonId], references: [person.id] }),
+	photos: many(trophyPhoto)
+}));
+
+export const trophyPhotoRelations = relations(trophyPhoto, ({ one }) => ({
+	trophy: one(trophy, { fields: [trophyPhoto.trophyId], references: [trophy.id] }),
+	file: one(fileAsset, { fields: [trophyPhoto.fileId], references: [fileAsset.id] })
+}));
+
+export const awardEditionRelations = relations(awardEdition, ({ one, many }) => ({
+	team: one(team, { fields: [awardEdition.teamId], references: [team.id] }),
+	publishedBy: one(person, {
+		fields: [awardEdition.publishedByPersonId],
+		references: [person.id]
+	}),
+	categories: many(awardCategory)
+}));
+
+export const awardCategoryRelations = relations(awardCategory, ({ one, many }) => ({
+	edition: one(awardEdition, { fields: [awardCategory.editionId], references: [awardEdition.id] }),
+	entries: many(awardEntry)
+}));
+
+export const awardEntryRelations = relations(awardEntry, ({ one, many }) => ({
+	category: one(awardCategory, { fields: [awardEntry.categoryId], references: [awardCategory.id] }),
+	members: many(awardEntryMember)
+}));
+
+export const awardEntryMemberRelations = relations(awardEntryMember, ({ one }) => ({
+	entry: one(awardEntry, { fields: [awardEntryMember.entryId], references: [awardEntry.id] }),
+	person: one(person, { fields: [awardEntryMember.personId], references: [person.id] })
+}));

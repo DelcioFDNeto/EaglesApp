@@ -1,0 +1,410 @@
+import { expect, test } from '@playwright/test';
+import sharp from 'sharp';
+import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
+
+test.describe('E2E 10 — Hall da Fama', () => {
+	test('casca: menu, abas e estante vazia', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 360, height: 780 });
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/hall-da-fama', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('heading', { level: 1, name: 'Hall da Fama' })).toBeVisible();
+		await expect(page.getByText('A estante ainda está vazia')).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Cadastrar troféu' }).first()).toBeVisible();
+		await page.getByRole('tab', { name: 'Eagles Awards' }).click();
+		await expect(page.getByText('Nenhuma premiação publicada')).toBeVisible();
+		await verificarSemOverflow(page, 'hall-360');
+		erros.verificar();
+	});
+
+	test('membro: chega pelo menu e não vê o cadastro', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'joao@eagles.local');
+		await page.getByRole('link', { name: 'Hall da Fama' }).first().click();
+		await expect(page.getByRole('heading', { level: 1, name: 'Hall da Fama' })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Cadastrar troféu' })).toHaveCount(0);
+		erros.verificar();
+	});
+
+	test('estante: o troféu cadastrado aparece na prateleira do ano', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 360, height: 780 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear() - 1;
+		const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
+		const res = await page.request.post('/api/hall/trofeus', {
+			headers: { Authorization: `Bearer ${token}` },
+			data: {
+				nome: 'Campeões do Outside (E2E)',
+				ano,
+				eventoId: null,
+				eventoNome: 'Outside',
+				forma: 'taca',
+				emblema: 'barraca',
+				metal: 'ouro',
+				arte: null,
+				texto: 'Tema: Sacrifício.',
+				fotos: []
+			}
+		});
+		expect(res.status()).toBe(201);
+		await page.goto('/hall-da-fama', { waitUntil: 'networkidle' });
+		await expect(page.locator('.placa', { hasText: String(ano) })).toBeVisible();
+		await expect(
+			page.getByRole('button', { name: `Campeões do Outside (E2E), ${ano}` })
+		).toBeVisible();
+		await verificarSemOverflow(page, 'estante-360');
+		erros.verificar();
+	});
+
+	test('detalhe: abre pela estante e mostra o que foi cadastrado', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/hall-da-fama', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: /^Campeões do Outside \(E2E\)/ }).click();
+		await expect(
+			page.getByRole('heading', { level: 2, name: 'Campeões do Outside (E2E)' })
+		).toBeVisible();
+		await expect(page.getByText('Tema: Sacrifício.')).toBeVisible();
+		await expect(page.getByText('1 de 1')).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Editar' })).toBeVisible();
+		erros.verificar();
+	});
+
+	test('detalhe: o membro não vê Editar nem Apagar', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'joao@eagles.local');
+		await page.goto('/hall-da-fama?visao=detalhe', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('heading', { level: 2 })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Apagar' })).toHaveCount(0);
+		erros.verificar();
+	});
+
+	test('cadastro: troféu com evento digitado, arte e foto', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/hall-da-fama/trofeus/novo', { waitUntil: 'networkidle' });
+		await page.getByLabel('Nome do troféu').fill('Vitória na gincana (E2E)');
+		await page.getByRole('radio', { name: 'Digitar' }).click();
+		await page.getByLabel('Nome do evento').fill('Gincana da igreja');
+		await page.getByRole('radio', { name: 'Escudo' }).click();
+		await page.getByRole('radio', { name: 'Igreja' }).click();
+		await page.getByRole('radio', { name: 'Prata' }).click();
+		const imagem = (w: number, h: number, cor: string) =>
+			sharp({ create: { width: w, height: h, channels: 3, background: cor } })
+				.jpeg()
+				.toBuffer();
+		await page.getByLabel('Arte do evento').setInputFiles({
+			name: 'arte.jpg',
+			mimeType: 'image/jpeg',
+			buffer: await imagem(600, 800, '#7a1d2a')
+		});
+		await expect(page.locator('.quadro-arte img')).toBeVisible();
+		await page.getByLabel('Fotos').setInputFiles({
+			name: 'foto.jpg',
+			mimeType: 'image/jpeg',
+			buffer: await imagem(800, 600, '#335577')
+		});
+		await expect(page.getByRole('button', { name: 'Tirar foto 1' })).toBeVisible();
+		await page.getByRole('button', { name: 'Salvar troféu' }).click();
+		await expect(
+			page.getByRole('heading', { level: 2, name: 'Vitória na gincana (E2E)' })
+		).toBeVisible();
+		await expect(page.getByText('Gincana da igreja')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Abrir foto 1 de 1' })).toBeVisible();
+		await verificarSemOverflow(page, 'trofeu-390');
+		erros.verificar();
+	});
+
+	test('premiação: uma categoria com indicados e um título direto em grupo', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear();
+		await page.goto('/hall-da-fama/premiacoes', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Criar premiação' }).click();
+		await page
+			.getByRole('dialog', { name: 'Criar premiação' })
+			.getByRole('button', { name: 'Criar' })
+			.click();
+		await expect(
+			page.getByRole('heading', { level: 1, name: `Eagles Awards ${ano}` })
+		).toBeVisible();
+
+		await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+		await page.getByLabel('Nome da categoria').nth(0).fill('Mais animado');
+		await page.getByRole('button', { name: 'Adicionar registro' }).nth(0).click();
+		let folha = page.getByRole('dialog', { name: 'Novo registro' });
+		await folha.getByLabel('Buscar pessoa').fill('joao');
+		await folha.getByRole('button', { name: 'João Vitor Cavalcanti' }).click();
+		await folha.getByRole('button', { name: 'Salvar registro' }).click();
+		await page.getByRole('button', { name: 'Adicionar registro' }).nth(0).click();
+		folha = page.getByRole('dialog', { name: 'Novo registro' });
+		await folha.getByRole('radio', { name: 'Nome digitado' }).click();
+		await folha.getByLabel('Nome', { exact: true }).fill('Pedro Antigo');
+		await folha.getByRole('button', { name: 'Salvar registro' }).click();
+		await page
+			.getByRole('radiogroup', { name: 'Vencedor de Mais animado' })
+			.getByRole('radio', { name: 'João Vitor Cavalcanti' })
+			.check();
+
+		await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+		await page.getByLabel('Nome da categoria').nth(1).fill('Melhor dupla');
+		await page.getByRole('button', { name: 'Adicionar registro' }).nth(1).click();
+		folha = page.getByRole('dialog', { name: 'Novo registro' });
+		await folha.getByRole('radio', { name: 'Grupo' }).click();
+		await folha.getByLabel('Buscar pessoa').fill('letícia');
+		await folha.getByRole('button', { name: 'Letícia Ferreira dos Santos' }).click();
+		await folha.getByLabel('Buscar pessoa').fill('marina');
+		await folha.getByRole('button', { name: 'Marina Souza Albuquerque' }).click();
+		await folha.getByLabel('Nome do grupo (opcional)').fill('Dupla dinâmica');
+		await folha.getByRole('button', { name: 'Salvar registro' }).click();
+		await page
+			.getByRole('radiogroup', { name: 'Vencedor de Melhor dupla' })
+			.getByRole('radio', { name: 'Dupla dinâmica' })
+			.check();
+
+		await page.getByRole('button', { name: 'Salvar alterações' }).click();
+		await expect(page.getByText('Para publicar, falta')).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Abrir cerimônia' })).toBeVisible();
+		await verificarSemOverflow(page, 'premiacao-390');
+		erros.verificar();
+	});
+
+	test('membro: o cadastro da premiação não abre', async ({ page }) => {
+		// Sem monitorarErros: o 403 esperado aparece no console do navegador.
+		await entrarComo(page, 'joao@eagles.local');
+		await page.goto(`/hall-da-fama/premiacoes/${new Date().getFullYear()}`, {
+			waitUntil: 'networkidle'
+		});
+		await expect(
+			page.getByText('Só líderes e conselheiros cuidam do Eagles Awards.')
+		).toBeVisible();
+		await expect(page.getByText('Mais animado')).toHaveCount(0);
+	});
+
+	test.describe('com a rede observada', () => {
+		// Sem o service worker no meio, o `page.route` e o `waitForRequest` veem o pedido.
+		test.use({ serviceWorkers: 'block' });
+
+		test('cerimônia: pede os dados do telão, sem a foto de menores', async ({ page }) => {
+			await entrarComo(page, 'ana@eagles.local');
+			const ano = new Date().getFullYear();
+			const pedido = page.waitForRequest(
+				(r) => r.method() === 'GET' && new URL(r.url()).pathname === `/api/hall/premiacoes/${ano}`
+			);
+			await page.goto(`/hall-da-fama/cerimonia/${ano}`);
+			expect(new URL((await pedido).url()).searchParams.get('telao')).toBe('1');
+			await expect(page.getByRole('button', { name: 'Começar' })).toBeVisible();
+		});
+
+		test('cerimônia: se a premiação mudou depois de aberta, publicar avisa e não publica', async ({
+			page
+		}) => {
+			const erros = monitorarErros(page);
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await page.setViewportSize({ width: 1280, height: 720 });
+			await entrarComo(page, 'ana@eagles.local');
+			const ano = new Date().getFullYear();
+			// Alguém gravou a premiação depois que a cerimônia abriu: o servidor recusa com 409.
+			await page.route(`**/api/hall/premiacoes/${ano}/publicar`, (rota) =>
+				rota.fulfill({
+					status: 409,
+					json: {
+						erro: 'Esta premiação mudou desde que você abriu. Recarregue para ver a versão atual.'
+					}
+				})
+			);
+			await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+			await page.getByRole('button', { name: 'Começar' }).click();
+			const publicar = page.getByRole('button', { name: 'Publicar resultados' });
+			for (let i = 0; i < 30 && !(await publicar.isVisible()); i++) {
+				await page.keyboard.press('ArrowRight');
+				await page.waitForTimeout(700);
+			}
+			await publicar.click();
+			const dialogo = page.getByRole('dialog');
+			await dialogo.getByRole('button', { name: 'Publicar' }).click();
+			await expect(
+				dialogo.getByText(
+					'A premiação mudou depois que a cerimônia foi aberta. Confira o cadastro antes de publicar.'
+				)
+			).toBeVisible();
+			await expect(dialogo.getByText(/Confira a internet/)).toHaveCount(0);
+			await expect(page.getByText('Resultados publicados')).toHaveCount(0);
+			// O 409 aparece no console do navegador como recurso recusado; erro de página não pode haver.
+			expect(erros.pageErrors).toEqual([]);
+		});
+	});
+
+	test('cerimônia: do começo ao fim pelo teclado e publicar', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear();
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		await expect(page.getByRole('link', { name: 'Início' })).toHaveCount(0);
+		await page.getByRole('button', { name: 'Começar' }).click();
+		const anuncio = page.locator('p.anuncio');
+		const publicar = page.getByRole('button', { name: 'Publicar resultados' });
+		const vistos = [(await anuncio.textContent())?.trim() ?? ''];
+		// O toque duplo do passador avança uma etapa só, mesmo com movimento reduzido.
+		await page.waitForTimeout(700);
+		await page.keyboard.press('ArrowRight');
+		await page.keyboard.press('ArrowRight');
+		await page.waitForTimeout(700);
+		vistos.push((await anuncio.textContent())?.trim() ?? '');
+		expect(vistos[1]).toBe(`Troféus de ${ano}: Vitória na gincana (E2E)`);
+		for (let i = 0; i < 40 && !(await publicar.isVisible()); i++) {
+			// Cada etapa espera um instante antes do próximo toque (o vencedor, 1,6 s). No suspense o
+			// toque não faz nada, e o vencedor vem sozinho em 0,8 s.
+			await page.keyboard.press('ArrowRight');
+			await page.waitForTimeout(700);
+			const texto = (await anuncio.textContent())?.trim() ?? '';
+			if (texto !== vistos.at(-1)) vistos.push(texto);
+		}
+		expect(vistos[0]).toBe(`Eagles Awards ${ano}`);
+		expect(vistos).toContain(`Troféus de ${ano}: Vitória na gincana (E2E)`);
+		expect(vistos).toContain('Indicados: João Vitor Cavalcanti e Pedro Antigo');
+		expect(vistos).toContain('Vencedor: João Vitor Cavalcanti');
+		expect(vistos).toContain('Vencedor: Dupla dinâmica');
+		expect(vistos.some((t) => t.startsWith('Indicados: Dupla'))).toBe(false);
+		await publicar.click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Publicar' }).click();
+		await expect(page.getByText('Resultados publicados')).toBeVisible();
+		erros.verificar();
+	});
+
+	test('cerimônia: o brilho do texto em ouro quebra as linhas igual ao texto', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto(`/hall-da-fama/cerimonia/${new Date().getFullYear()}`, {
+			waitUntil: 'networkidle'
+		});
+		await page.getByRole('button', { name: 'Começar' }).click();
+		const textos = page.locator('.texto-ouro');
+		await expect(textos.first().locator('.reflexo')).toBeAttached();
+		// A cópia clara que o brilho mostra precisa ocupar as mesmas linhas do texto: se ela
+		// quebra diferente, aparece um fantasma das letras fora do lugar.
+		const alturas = await textos.evaluateAll((els) =>
+			els.map((el) => ({
+				texto: el.querySelector('.ouro')!.textContent,
+				ouro: el.querySelector('.ouro')!.getBoundingClientRect().height,
+				reflexo: el.querySelector('.reflexo')!.getBoundingClientRect().height
+			}))
+		);
+		expect(alturas.length).toBeGreaterThan(0);
+		for (const a of alturas) expect(a.reflexo, a.texto ?? '').toBeCloseTo(a.ouro, 0);
+		erros.verificar();
+	});
+
+	test('resultados: o membro vê os cards, vira um e vê o selo no Perfil', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 360, height: 780 });
+		await entrarComo(page, 'joao@eagles.local');
+		const ano = new Date().getFullYear();
+		await page.goto('/hall-da-fama?aba=premios', { waitUntil: 'networkidle' });
+		await expect(page.getByText(`Eagles Awards ${ano}`)).toBeVisible();
+		const card = page.getByRole('button', { name: /^Mais animado: João Vitor Cavalcanti/ });
+		await card.click();
+		await expect(card).toHaveAttribute('aria-pressed', 'true');
+		await expect(card).toContainText('Pedro Antigo');
+		await expect(page.getByRole('button', { name: /^Melhor dupla: Dupla dinâmica/ })).toBeVisible();
+		await verificarSemOverflow(page, 'cards-360');
+		await page.goto('/perfil', { waitUntil: 'networkidle' });
+		await expect(page.locator('.selo-premio')).toContainText(`Mais animado ${ano}`);
+		erros.verificar();
+	});
+
+	test('resultados: a luz e o brilho dos cards não fazem a página rolar de lado', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 360, height: 780 });
+		await entrarComo(page, 'joao@eagles.local');
+		await page.goto('/hall-da-fama?aba=premios', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('button', { name: /^Mais animado/ })).toBeVisible();
+		// As animações paradas em vários pontos do ciclo, o brilho do título no fim da passada.
+		for (const ms of [0, 1500, 3000, 4500]) {
+			await page.evaluate((ms) => {
+				for (const a of document.getAnimations()) {
+					a.pause();
+					a.currentTime = ms;
+				}
+			}, ms);
+			await verificarSemOverflow(page, `cards-360-${ms}ms`);
+		}
+		erros.verificar();
+	});
+
+	test('cerimônia: sair no meio volta ao preparo, sem abrir o cadastro com os vencedores', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const cerimonia = `/hall-da-fama/cerimonia/${new Date().getFullYear()}`;
+		await page.goto(cerimonia, { waitUntil: 'networkidle' });
+		const comecar = page.getByRole('button', { name: 'Começar' });
+		const anuncio = page.locator('p.anuncio');
+		async function avancarAteIndicados() {
+			for (let i = 0; i < 20; i++) {
+				if ((await anuncio.textContent())?.trim().startsWith('Indicados:')) return;
+				await page.keyboard.press('ArrowRight');
+				await page.waitForTimeout(700);
+			}
+			throw new Error('A cerimônia não chegou nos indicados.');
+		}
+
+		// Esc (o botão de parar do passador manda Esc) no meio da apresentação.
+		await comecar.click();
+		await avancarAteIndicados();
+		await page.keyboard.press('Escape');
+		await expect(comecar).toBeVisible();
+		expect(new URL(page.url()).pathname).toBe(cerimonia);
+		// Para retomar de onde parou.
+		await expect(page.getByLabel('Começar por')).toHaveValue('0');
+
+		// O botão "Sair" da tela faz o mesmo.
+		await comecar.click();
+		await avancarAteIndicados();
+		await page.mouse.move(640, 650);
+		await page.getByRole('button', { name: 'Sair' }).click();
+		await expect(comecar).toBeVisible();
+		expect(new URL(page.url()).pathname).toBe(cerimonia);
+		erros.verificar();
+	});
+
+	test('o rascunho com os vencedores não fica guardado no aparelho', async ({ page }) => {
+		await entrarComo(page, 'ana@eagles.local');
+		// Os pedidos seguintes passam pelo service worker só depois que ele assume a página.
+		await page.evaluate(async () => {
+			await navigator.serviceWorker.ready;
+			if (navigator.serviceWorker.controller) return;
+			await new Promise((pronto) =>
+				navigator.serviceWorker.addEventListener('controllerchange', pronto, { once: true })
+			);
+		});
+		await page.goto(`/hall-da-fama/premiacoes/${new Date().getFullYear()}`, {
+			waitUntil: 'networkidle'
+		});
+		const guardados = () =>
+			page.evaluate(async () => {
+				const caminhos: string[] = [];
+				for (const chave of await caches.keys()) {
+					const cache = await caches.open(chave);
+					for (const pedido of await cache.keys()) caminhos.push(new URL(pedido.url).pathname);
+				}
+				return caminhos;
+			});
+		// A lista de pessoas, pedida junto, fica guardada: prova que o service worker estava ativo.
+		await expect.poll(async () => (await guardados()).includes('/api/hall/pessoas')).toBe(true);
+		await page.waitForTimeout(500);
+		expect((await guardados()).filter((c) => c.startsWith('/api/hall/premiacoes'))).toEqual([]);
+	});
+});

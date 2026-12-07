@@ -53,6 +53,10 @@ export const PERMISSIONS = {
 	'announcement.create': 'Criar anúncios',
 	'announcement.send': 'Enviar anúncios',
 
+	// --- Hall da Fama -------------------------------------------------------
+	'hall.view': 'Ver o Hall da Fama',
+	'hall.manage': 'Gerenciar troféus e o Eagles Awards',
+
 	// --- IA ------------------------------------------------------------------
 	'ai.use_basic': 'Usar a IA para textos pessoais',
 	'ai.use_analytics': 'Usar a IA para análises de participação',

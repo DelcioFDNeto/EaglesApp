@@ -1,0 +1,322 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	let {
+		placa = undefined,
+		alto = false,
+		children
+	}: {
+		/** O texto da placa de latão (o ano). */
+		placa?: string;
+		/** A versão alta, do detalhe (`EstanteDetalhe.dc.html`). */
+		alto?: boolean;
+		children: Snippet;
+	} = $props();
+
+	// Seis partículas de poeira no ar, espalhadas pela largura do nicho.
+	const POEIRA = [
+		{ x: '16%', y: '64%', duracao: 7, atraso: 1.5 },
+		{ x: '30%', y: '70%', duracao: 8.5, atraso: 4.1 },
+		{ x: '45%', y: '61%', duracao: 6.5, atraso: 2.6 },
+		{ x: '57%', y: '69%', duracao: 8, atraso: 3.2 },
+		{ x: '72%', y: '62%', duracao: 7.5, atraso: 5.3 },
+		{ x: '85%', y: '67%', duracao: 6.8, atraso: 4.4 }
+	];
+</script>
+
+<!-- O nicho em perspectiva: fundo, teto, piso e as duas laterais. As laterais ficam na frente
+     do palco, então o que rola para o lado passa por trás delas. `--nicho-atraso`, vindo de
+     quem usa, desencontra as luzes de uma prateleira para a outra. -->
+<div class="nicho" class:alto>
+	<span class="face fundo" aria-hidden="true"></span>
+	<span class="face teto" aria-hidden="true"></span>
+	<span class="face piso" aria-hidden="true"></span>
+	{#if !alto}
+		<span class="clarao" aria-hidden="true"></span>
+		<span class="lavagem" aria-hidden="true"></span>
+	{/if}
+	{#each POEIRA as m, i (i)}
+		<span
+			class="poeira"
+			aria-hidden="true"
+			style:left={m.x}
+			style:top={m.y}
+			style:animation-duration="{m.duracao}s"
+			style:animation-delay="{m.atraso}s"
+		></span>
+	{/each}
+	<div class="palco">
+		{@render children()}
+	</div>
+	<span class="face parede-e" aria-hidden="true"></span>
+	<span class="face parede-d" aria-hidden="true"></span>
+	{#if !alto}
+		<span class="led" aria-hidden="true"></span>
+	{/if}
+	<span class="vidro" aria-hidden="true"><span class="faixa-vidro"></span></span>
+	{#if placa}
+		<div class="barra-placa">
+			<span class="placa">{placa}</span>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.nicho {
+		/* Largura das laterais, altura do teto, onde começa o piso e a altura do desenho. */
+		--parede: 30px;
+		--teto: 18px;
+		--piso: 120px;
+		--altura: 150px;
+		--atraso: var(--nicho-atraso, 0s);
+		position: relative;
+		height: calc(var(--altura) + 16px);
+		isolation: isolate;
+	}
+
+	.nicho.alto {
+		--parede: 40px;
+		--teto: 24px;
+		--piso: 224px;
+		--altura: 280px;
+	}
+
+	.face,
+	.clarao,
+	.lavagem,
+	.led,
+	.poeira,
+	.vidro {
+		position: absolute;
+		pointer-events: none;
+	}
+
+	.fundo {
+		left: var(--parede);
+		right: var(--parede);
+		top: var(--teto);
+		height: calc(var(--piso) - var(--teto));
+		background: linear-gradient(180deg, #341419, #1d0b0e);
+		box-shadow: inset 0 -1px 0 #0b0405;
+	}
+
+	.teto {
+		left: 0;
+		right: 0;
+		top: 0;
+		height: var(--teto);
+		background: #0b0405;
+		clip-path: polygon(0 0, 100% 0, calc(100% - var(--parede)) 100%, var(--parede) 100%);
+	}
+
+	.piso {
+		left: 0;
+		right: 0;
+		top: var(--piso);
+		height: calc(var(--altura) - var(--piso));
+		background: linear-gradient(180deg, #26100f, #4a2229);
+		clip-path: polygon(var(--parede) 0, calc(100% - var(--parede)) 0, 100% 100%, 0 100%);
+	}
+
+	.parede-e,
+	.parede-d {
+		top: 0;
+		width: var(--parede);
+		height: var(--altura);
+		z-index: 3;
+	}
+
+	.parede-e {
+		left: 0;
+		background: linear-gradient(90deg, #0c0405, #220e12);
+		clip-path: polygon(0 0, 100% var(--teto), 100% var(--piso), 0 100%);
+	}
+
+	.parede-d {
+		right: 0;
+		background: linear-gradient(270deg, #0c0405, #220e12);
+		clip-path: polygon(0 var(--teto), 100% 0, 100% 100%, 0 var(--piso));
+	}
+
+	/* A luz: a fita de LED acende piscando, e o fundo clareia logo depois. */
+	.clarao {
+		left: var(--parede);
+		right: var(--parede);
+		top: var(--teto);
+		height: calc(var(--piso) - var(--teto));
+		background: radial-gradient(
+			ellipse 70% 90% at 50% 0%,
+			rgba(255, 206, 130, 0.3),
+			rgba(255, 206, 130, 0) 70%
+		);
+		animation: clarear 0.9s ease-out calc(0.45s + var(--atraso)) both;
+	}
+
+	.lavagem {
+		left: 0;
+		right: 0;
+		top: 3px;
+		height: calc(var(--altura) - 4px);
+		background: linear-gradient(to bottom, rgba(255, 224, 160, 0.16), rgba(255, 224, 160, 0) 75%);
+		clip-path: polygon(4% 0, 96% 0, 100% 100%, 0 100%);
+		animation: clarear 0.9s ease-out calc(0.45s + var(--atraso)) both;
+	}
+
+	.led {
+		left: 8px;
+		right: 8px;
+		top: 1px;
+		height: 3px;
+		border-radius: 2px;
+		background: #fff1b8;
+		box-shadow: 0 0 10px 3px rgba(255, 214, 140, 0.75);
+		z-index: 4;
+		animation: ligar 1.3s linear calc(0.2s + var(--atraso)) both;
+	}
+
+	.poeira {
+		width: 3px;
+		height: 3px;
+		border-radius: 50%;
+		background: #fff1b8;
+		opacity: 0;
+		z-index: 2;
+		animation-name: poeira;
+		animation-timing-function: linear;
+		animation-iteration-count: infinite;
+	}
+
+	.palco {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		height: var(--altura);
+		z-index: 2;
+	}
+
+	/* O vidro: um reflexo parado e uma faixa de luz que atravessa de tempos em tempos. */
+	.vidro {
+		left: 0;
+		top: 0;
+		width: 100%;
+		height: var(--altura);
+		overflow: hidden;
+		z-index: 4;
+		background: linear-gradient(160deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 38%);
+	}
+
+	.faixa-vidro {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		width: 22%;
+		background: linear-gradient(
+			90deg,
+			rgba(255, 255, 255, 0),
+			rgba(255, 255, 255, 0.09),
+			rgba(255, 255, 255, 0)
+		);
+		transform: translateX(-130%) skewX(-24deg);
+		animation: vidro 8s ease-in-out calc(2.5s + var(--atraso) * 6) infinite;
+	}
+
+	.barra-placa {
+		position: absolute;
+		left: -8px;
+		right: -8px;
+		bottom: 0;
+		height: 16px;
+		z-index: 5;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: linear-gradient(180deg, #4a2229, #2a1116);
+		border-top: 1px solid #6b3a1c;
+		box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
+	}
+
+	.placa {
+		height: 14px;
+		padding: 0 10px;
+		display: flex;
+		align-items: center;
+		border-radius: 3px;
+		background: linear-gradient(135deg, #fff1b8, #f2c14e 40%, #c8902a);
+		box-shadow: inset 0 -1px 0 #7a4f10;
+		font-family: var(--fonte-titulo);
+		font-weight: 700;
+		font-size: 12px;
+		line-height: 1;
+		color: #3a2405;
+	}
+
+	@keyframes ligar {
+		0%,
+		8% {
+			opacity: 0;
+		}
+		10% {
+			opacity: 1;
+		}
+		14% {
+			opacity: 0.15;
+		}
+		19% {
+			opacity: 1;
+		}
+		24% {
+			opacity: 0.35;
+		}
+		30%,
+		100% {
+			opacity: 1;
+		}
+	}
+
+	@keyframes clarear {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+
+	@keyframes vidro {
+		0%,
+		70% {
+			transform: translateX(-130%) skewX(-24deg);
+		}
+		100% {
+			transform: translateX(420%) skewX(-24deg);
+		}
+	}
+
+	@keyframes poeira {
+		0% {
+			opacity: 0;
+			transform: translate(0, 0);
+		}
+		25% {
+			opacity: 0.75;
+		}
+		100% {
+			opacity: 0;
+			transform: translate(16px, -70px);
+		}
+	}
+
+	/* Movimento reduzido: tudo parado no estado final (luz acesa, sem poeira nem reflexo). */
+	:global(.calmo) .nicho *,
+	:global(.calmo) .nicho {
+		animation: none !important;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.nicho * {
+			animation: none !important;
+		}
+	}
+</style>

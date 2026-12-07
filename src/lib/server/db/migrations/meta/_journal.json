@@ -239,6 +239,13 @@
       "when": 1798200000000,
       "tag": "0033_minimo_vale_por_mes",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798300000000,
+      "tag": "0034_hall_da_fama",
+      "breakpoints": true
     }
   ]
 }

@@ -93,6 +93,7 @@
 	--mod-assistente: #a21caf;
 	--mod-lideranca: #741221;
 	--mod-calendario: #db2777;
+	--mod-hall: #8b6914;
 	--mod-neutro: #57534e;
 	/* Quanto do tom entra no fundo do ícone e do indicador ativo. */
 	--mod-mistura: 12%;
@@ -208,6 +209,7 @@
 		--mod-assistente: #f0abfc;
 		--mod-lideranca: #f47a84;
 		--mod-calendario: #f472b6;
+		--mod-hall: #e9c46a;
 		--mod-neutro: #d6d3d1;
 		--mod-mistura: 16%;
 		--mod-sobre: #1a0207;
@@ -272,6 +274,7 @@
 	--mod-assistente: #f0abfc;
 	--mod-lideranca: #f47a84;
 	--mod-calendario: #f472b6;
+	--mod-hall: #e9c46a;
 	--mod-neutro: #d6d3d1;
 	--mod-mistura: 16%;
 	--mod-sobre: #1a0207;

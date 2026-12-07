@@ -1,0 +1,469 @@
+/**
+ * API de gestão do Eagles Awards: criar a premiação do ano (copiando as categorias da
+ * anterior), salvar o conteúdo com controle de revisão, publicar, voltar para rascunho,
+ * apagar e a lista de pessoas para indicar. Tudo só para quem gerencia o Hall.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { auditLog, person, personProfile } from '../../src/lib/server/db/schema';
+import { anoAtual } from '../../src/lib/shared/hall/regras';
+import * as edicoesRoute from '../../src/routes/api/hall/premiacoes/+server';
+import * as edicaoRoute from '../../src/routes/api/hall/premiacoes/[ano]/+server';
+import * as publicarRoute from '../../src/routes/api/hall/premiacoes/[ano]/publicar/+server';
+import * as rascunhoRoute from '../../src/routes/api/hall/premiacoes/[ano]/rascunho/+server';
+import * as pessoasRoute from '../../src/routes/api/hall/pessoas/+server';
+import { montarCenarioHall, type CenarioHall } from './helpers/hall';
+
+let c: CenarioHall;
+
+beforeAll(async () => {
+	c = await montarCenarioHall();
+});
+
+afterAll(async () => {
+	await c.fechar();
+});
+
+const caminho = (ano: number, resto = '') => `/api/hall/premiacoes/${ano}${resto}`;
+const conselheira = () => c.tokens.conselheira;
+
+const listar = (token = conselheira()) =>
+	c.chamar(edicoesRoute, 'GET', '/api/hall/premiacoes', token);
+const criar = (ano: number, copiarAnterior = false, token = conselheira()) =>
+	c.chamar(edicoesRoute, 'POST', '/api/hall/premiacoes', token, { ano, copiarAnterior });
+const abrir = (ano: number, token = conselheira()) =>
+	c.chamar(edicaoRoute, 'GET', caminho(ano), token, undefined, { ano: String(ano) });
+const salvar = (ano: number, corpo: unknown, token = conselheira()) =>
+	c.chamar(edicaoRoute, 'PUT', caminho(ano), token, corpo, { ano: String(ano) });
+// Publicar, voltar para rascunho e apagar levam a revisão que a pessoa viu.
+const apagar = (ano: number, revisao: number, token = conselheira()) =>
+	c.chamar(edicaoRoute, 'DELETE', caminho(ano), token, { revisao }, { ano: String(ano) });
+const publicar = (ano: number, revisao: number, token = conselheira()) =>
+	c.chamar(
+		publicarRoute,
+		'POST',
+		caminho(ano, '/publicar'),
+		token,
+		{ revisao },
+		{
+			ano: String(ano)
+		}
+	);
+const paraRascunho = (ano: number, revisao: number, token = conselheira()) =>
+	c.chamar(
+		rascunhoRoute,
+		'POST',
+		caminho(ano, '/rascunho'),
+		token,
+		{ revisao },
+		{
+			ano: String(ano)
+		}
+	);
+const pessoasParaIndicar = (token = conselheira()) =>
+	c.chamar(pessoasRoute, 'GET', '/api/hall/pessoas', token);
+
+const pessoa = (id: string) => ({ pessoaId: id });
+const registro = (venceu: boolean, ...membros: unknown[]) => ({ nomeGrupo: null, venceu, membros });
+const categoria = (nome: string, ...registros: unknown[]) => ({ nome, registros });
+
+async function auditadas(acao: string, ano: number) {
+	const linhas = await c.ctx.db
+		.select({ after: auditLog.after, before: auditLog.before })
+		.from(auditLog)
+		.where(eq(auditLog.action, acao));
+	return linhas.filter(
+		(l) =>
+			(l.after as { ano?: number } | null)?.ano === ano ||
+			(l.before as { ano?: number } | null)?.ano === ano
+	).length;
+}
+
+/** Uma premiação publicada, com uma categoria e o membro vencedor. */
+async function publicada(ano: number) {
+	expect((await criar(ano)).status).toBe(201);
+	expect(
+		(
+			await salvar(ano, {
+				revisao: 0,
+				categorias: [categoria('Mais animado', registro(true, pessoa(c.pessoas.membro)))]
+			})
+		).status
+	).toBe(200);
+	expect((await publicar(ano, 1)).status).toBe(200);
+}
+
+describe('API de gestão do Eagles Awards', () => {
+	it('o membro não chega a nenhum ponto de gestão', async () => {
+		const ano = anoAtual() - 5;
+		const t = c.tokens.membro;
+		const respostas = [
+			await listar(t),
+			await criar(ano, false, t),
+			await abrir(ano, t),
+			await salvar(ano, { revisao: 0, categorias: [] }, t),
+			await apagar(ano, 0, t),
+			await publicar(ano, 0, t),
+			await paraRascunho(ano, 0, t),
+			await pessoasParaIndicar(t)
+		];
+		for (const r of respostas) {
+			expect(r).toEqual({
+				status: 403,
+				corpo: { erro: 'Só líderes e conselheiros cuidam do Eagles Awards.' }
+			});
+		}
+	});
+
+	it('criar, repetir o ano e ano futuro', async () => {
+		const ano = anoAtual();
+		expect(await criar(ano)).toEqual({ status: 201, corpo: { ano } });
+		expect(await auditadas('hall.premiacao_criada', ano)).toBe(1);
+		expect(await criar(ano)).toEqual({
+			status: 409,
+			corpo: { erro: `Já existe a premiação de ${ano}.` }
+		});
+
+		const futuro = await criar(ano + 1);
+		expect(futuro.status).toBe(400);
+		expect(futuro.corpo.detalhes.ano).toContain('O ano não pode ser futuro.');
+
+		expect(
+			await c.chamar(edicaoRoute, 'GET', '/api/hall/premiacoes/20x6', conselheira(), undefined, {
+				ano: '20x6'
+			})
+		).toEqual({ status: 400, corpo: { erro: 'Ano inválido.' } });
+		expect(await abrir(ano - 30)).toEqual({
+			status: 404,
+			corpo: { erro: 'Premiação não encontrada.' }
+		});
+	});
+
+	it('copiar as categorias da premiação anterior', async () => {
+		const antiga = anoAtual() - 2;
+		expect((await criar(antiga)).status).toBe(201);
+		expect(
+			(
+				await salvar(antiga, {
+					revisao: 0,
+					categorias: [
+						categoria('Mais animado', registro(true, pessoa(c.pessoas.membro))),
+						categoria('Melhor amigo')
+					]
+				})
+			).status
+		).toBe(200);
+
+		expect(await criar(anoAtual() - 1, true)).toEqual({
+			status: 201,
+			corpo: { ano: anoAtual() - 1 }
+		});
+		const { status, corpo } = await abrir(anoAtual() - 1);
+		expect(status).toBe(200);
+		expect(corpo).toMatchObject({ situacao: 'rascunho', publicadaEm: null, revisao: 0 });
+		expect(corpo.categorias).toEqual([
+			{ nome: 'Mais animado', registros: [] },
+			{ nome: 'Melhor amigo', registros: [] }
+		]);
+
+		const resumo = (await listar()).corpo.edicoes;
+		expect(resumo.map((e: { ano: number }) => e.ano)).toEqual(
+			[...resumo.map((e: { ano: number }) => e.ano)].sort((a, b) => b - a)
+		);
+		expect(resumo.find((e: { ano: number }) => e.ano === antiga)).toEqual({
+			ano: antiga,
+			situacao: 'rascunho',
+			categorias: 2,
+			semVencedor: 1
+		});
+	});
+
+	it('salvar troca o conteúdo e a revisão; uma revisão velha dá 409', async () => {
+		const ano = anoAtual() - 3;
+		await criar(ano);
+		const corpo = {
+			revisao: 0,
+			categorias: [categoria('Mais animado', registro(true, pessoa(c.pessoas.membro)))]
+		};
+		expect(await salvar(ano, corpo)).toEqual({ status: 200, corpo: { revisao: 1 } });
+		expect(await salvar(ano, corpo)).toEqual({
+			status: 409,
+			corpo: {
+				erro: 'Esta premiação mudou desde que você abriu. Recarregue para ver a versão atual.'
+			}
+		});
+
+		expect(await salvar(ano, { revisao: 1, categorias: [categoria('Melhor amigo')] })).toEqual({
+			status: 200,
+			corpo: { revisao: 2 }
+		});
+		const aberta = (await abrir(ano)).corpo;
+		expect(aberta.revisao).toBe(2);
+		expect(aberta.categorias).toEqual([{ nome: 'Melhor amigo', registros: [] }]);
+	});
+
+	it('a mesma pessoa duas vezes na categoria é recusada', async () => {
+		const ano = anoAtual() - 4;
+		await criar(ano);
+		expect(
+			await salvar(ano, {
+				revisao: 0,
+				categorias: [
+					categoria(
+						'Mais animado',
+						registro(true, pessoa(c.pessoas.membro)),
+						registro(false, pessoa(c.pessoas.lider), pessoa(c.pessoas.membro))
+					)
+				]
+			})
+		).toEqual({
+			status: 400,
+			corpo: {
+				erro: 'Confira a premiação.',
+				problemas: ['Mais animado: a mesma pessoa aparece duas vezes.']
+			}
+		});
+	});
+
+	it('pessoa de fora da equipe é recusada', async () => {
+		const ano = anoAtual() - 8;
+		await criar(ano);
+		expect(
+			await salvar(ano, {
+				revisao: 0,
+				categorias: [categoria('Mais animado', registro(true, pessoa(crypto.randomUUID())))]
+			})
+		).toEqual({ status: 400, corpo: { erro: 'Pessoa não encontrada.' } });
+
+		// Quem saiu da equipe continua valendo, para regravar anos antigos.
+		const [saiu] = await c.ctx.db
+			.insert(person)
+			.values({ teamId: c.ctx.teamId, fullName: 'Quem Saiu', deletedAt: new Date() })
+			.returning({ id: person.id });
+		expect(
+			await salvar(ano, {
+				revisao: 0,
+				categorias: [categoria('Mais animado', registro(true, pessoa(saiu!.id)))]
+			})
+		).toEqual({ status: 200, corpo: { revisao: 1 } });
+	});
+
+	it('o que volta: o nome atual da pessoa, o nome digitado e o grupo', async () => {
+		const ano = anoAtual() - 6;
+		await criar(ano);
+		await c.ctx.db
+			.insert(personProfile)
+			.values({ personId: c.pessoas.lider, photoUrl: 'https://fotos.eagles.test/ana.jpg' });
+		expect(
+			(
+				await salvar(ano, {
+					revisao: 0,
+					categorias: [
+						categoria(
+							'Destaques',
+							{ nomeGrupo: 'Sozinho', venceu: true, membros: [pessoa(c.pessoas.membro)] },
+							registro(false, { nome: 'Pedro Antigo' }),
+							{
+								nomeGrupo: 'Dupla dinâmica',
+								venceu: false,
+								membros: [pessoa(c.pessoas.lider), pessoa(c.pessoas.conselheira)]
+							}
+						)
+					]
+				})
+			).status
+		).toBe(200);
+
+		await c.ctx.db
+			.update(person)
+			.set({ fullName: 'João Vitor' })
+			.where(eq(person.id, c.pessoas.membro));
+		const { corpo } = await abrir(ano);
+		expect(corpo.categorias[0].registros).toEqual([
+			{
+				nomeGrupo: null,
+				venceu: true,
+				membros: [{ pessoaId: c.pessoas.membro, nome: 'João Vitor', fotoUrl: null }]
+			},
+			{
+				nomeGrupo: null,
+				venceu: false,
+				membros: [{ pessoaId: null, nome: 'Pedro Antigo', fotoUrl: null }]
+			},
+			{
+				nomeGrupo: 'Dupla dinâmica',
+				venceu: false,
+				membros: [
+					{
+						pessoaId: c.pessoas.lider,
+						nome: 'Líder Ana',
+						fotoUrl: 'https://fotos.eagles.test/ana.jpg'
+					},
+					{ pessoaId: c.pessoas.conselheira, nome: 'Conselheira Marina', fotoUrl: null }
+				]
+			}
+		]);
+	});
+
+	it('publicar exige vencedor em todas as categorias', async () => {
+		const ano = anoAtual() - 7;
+		await criar(ano);
+		const sem = categoria(
+			'Melhor amigo',
+			registro(false, pessoa(c.pessoas.lider)),
+			registro(false, pessoa(c.pessoas.conselheira))
+		);
+		const animado = categoria('Mais animado', registro(true, pessoa(c.pessoas.membro)));
+		await salvar(ano, { revisao: 0, categorias: [animado, sem] });
+		expect(await publicar(ano, 1)).toEqual({
+			status: 400,
+			corpo: { erro: 'Faltam dados para publicar.', problemas: ['Melhor amigo: falta o vencedor.'] }
+		});
+
+		const com = categoria(
+			'Melhor amigo',
+			registro(true, pessoa(c.pessoas.lider)),
+			registro(false, pessoa(c.pessoas.conselheira))
+		);
+		expect((await salvar(ano, { revisao: 1, categorias: [animado, com] })).status).toBe(200);
+		const r = await publicar(ano, 2);
+		expect(r.status).toBe(200);
+		expect(r.corpo.situacao).toBe('publicada');
+		expect(r.corpo.publicadaEm).toEqual(expect.any(String));
+		expect(await auditadas('hall.premiacao_publicada', ano)).toBe(1);
+
+		// Publicar de novo responde ok, sem mudar nada.
+		const deNovo = await publicar(ano, 2);
+		expect(deNovo.status).toBe(200);
+		expect(deNovo.corpo.publicadaEm).toBe(r.corpo.publicadaEm);
+		expect(await auditadas('hall.premiacao_publicada', ano)).toBe(1);
+	});
+
+	it('uma premiação publicada não fica sem vencedor', async () => {
+		const ano = anoAtual() - 9;
+		await publicada(ano);
+		const r = await salvar(ano, {
+			revisao: 1,
+			categorias: [categoria('Mais animado', registro(false, pessoa(c.pessoas.membro)))]
+		});
+		expect(r).toEqual({
+			status: 400,
+			corpo: { erro: 'Confira a premiação.', problemas: ['Mais animado: falta o vencedor.'] }
+		});
+	});
+
+	it('a publicada não se apaga: volta a rascunho, e aí apaga', async () => {
+		const ano = anoAtual() - 10;
+		await publicada(ano);
+		expect(await apagar(ano, 1)).toEqual({
+			status: 409,
+			corpo: { erro: 'Volte a premiação para rascunho antes de apagar.' }
+		});
+
+		const r = await paraRascunho(ano, 1);
+		expect(r.status).toBe(200);
+		expect(r.corpo).toMatchObject({ ano, situacao: 'rascunho', publicadaEm: null });
+		expect(await auditadas('hall.premiacao_despublicada', ano)).toBe(1);
+
+		expect(await apagar(ano, 1)).toEqual({ status: 200, corpo: { ok: true } });
+		expect(await auditadas('hall.premiacao_apagada', ano)).toBe(1);
+		expect(await abrir(ano)).toEqual({ status: 404, corpo: { erro: 'Premiação não encontrada.' } });
+	});
+
+	it('publicar, voltar para rascunho e apagar com uma revisão velha dão 409 e não mudam nada', async () => {
+		const ano = anoAtual() - 11;
+		expect((await criar(ano)).status).toBe(201);
+		const animado = (id: string) => categoria('Mais animado', registro(true, pessoa(id)));
+		expect(
+			(await salvar(ano, { revisao: 0, categorias: [animado(c.pessoas.membro)] })).status
+		).toBe(200);
+		// Outra pessoa gravou depois: quem abriu na revisão 1 não viu a troca do vencedor.
+		expect((await salvar(ano, { revisao: 1, categorias: [animado(c.pessoas.lider)] })).status).toBe(
+			200
+		);
+		const mudou = {
+			status: 409,
+			corpo: {
+				erro: 'Esta premiação mudou desde que você abriu. Recarregue para ver a versão atual.'
+			}
+		};
+
+		expect(await publicar(ano, 1)).toEqual(mudou);
+		expect(await apagar(ano, 1)).toEqual(mudou);
+		expect((await abrir(ano)).corpo).toMatchObject({ situacao: 'rascunho', revisao: 2 });
+		expect(await auditadas('hall.premiacao_publicada', ano)).toBe(0);
+
+		expect((await publicar(ano, 2)).status).toBe(200);
+		expect(await paraRascunho(ano, 1)).toEqual(mudou);
+		expect((await abrir(ano)).corpo.situacao).toBe('publicada');
+
+		expect((await paraRascunho(ano, 2)).status).toBe(200);
+		expect(await apagar(ano, 2)).toEqual({ status: 200, corpo: { ok: true } });
+	});
+
+	it('publicar, voltar para rascunho e apagar sem a revisão são recusados', async () => {
+		const ano = anoAtual() - 12;
+		expect((await criar(ano)).status).toBe(201);
+		const params = { ano: String(ano) };
+		const t = conselheira();
+		const respostas = [
+			await c.chamar(publicarRoute, 'POST', caminho(ano, '/publicar'), t, undefined, params),
+			await c.chamar(rascunhoRoute, 'POST', caminho(ano, '/rascunho'), t, {}, params),
+			await c.chamar(edicaoRoute, 'DELETE', caminho(ano), t, { revisao: 'x' }, params)
+		];
+		for (const r of respostas) expect(r.status).toBe(400);
+		expect((await abrir(ano)).status).toBe(200);
+	});
+
+	it('lista de pessoas para indicar', async () => {
+		const [removida] = await c.ctx.db
+			.insert(person)
+			.values({ teamId: c.ctx.teamId, fullName: 'Pessoa Removida', deletedAt: new Date() })
+			.returning({ id: person.id });
+
+		const r = await pessoasParaIndicar();
+		expect(r.status).toBe(200);
+		const ids = r.corpo.pessoas.map((p: { id: string }) => p.id);
+		expect(ids).toContain(c.pessoas.membro);
+		expect(ids).not.toContain(removida!.id);
+		for (const p of r.corpo.pessoas) expect(Object.keys(p).sort()).toEqual(['id', 'nome']);
+
+		const nomes = r.corpo.pessoas.map((p: { nome: string }) => p.nome);
+		expect(nomes).toEqual([...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+	});
+
+	it('no telão da cerimônia a foto de um menor não vai; no cadastro, vai para quem pode vê-la', async () => {
+		const ano = anoAtual() - 13;
+		const nascido = (idade: number) => `${new Date().getFullYear() - idade}-01-01`;
+		const [menor, adulto] = await c.ctx.db
+			.insert(person)
+			.values([
+				{ teamId: c.ctx.teamId, fullName: 'Lucas Menor', birthDate: nascido(17) },
+				{ teamId: c.ctx.teamId, fullName: 'Paulo Adulto', birthDate: nascido(30) }
+			])
+			.returning({ id: person.id });
+		const fotoMenor = `/api/arquivos/${crypto.randomUUID()}`;
+		const fotoAdulto = `/api/arquivos/${crypto.randomUUID()}`;
+		await c.ctx.db.insert(personProfile).values([
+			{ personId: menor!.id, photoUrl: fotoMenor },
+			{ personId: adulto!.id, photoUrl: fotoAdulto }
+		]);
+		await criar(ano);
+		const conteudo = {
+			revisao: 0,
+			categorias: [categoria('Revelação', registro(true, pessoa(menor!.id), pessoa(adulto!.id)))]
+		};
+		expect((await salvar(ano, conteudo)).status).toBe(200);
+
+		const fotos = async (resto: string) =>
+			(
+				await c.chamar(edicaoRoute, 'GET', caminho(ano, resto), c.tokens.lider, undefined, {
+					ano: String(ano)
+				})
+			).corpo.categorias[0].registros[0].membros.map((m: { fotoUrl: string | null }) => m.fotoUrl);
+		// Quem projeta é o líder, que vê a foto do menor no cadastro.
+		expect(await fotos('')).toEqual([fotoMenor, fotoAdulto]);
+		// O telão é visto por todos: o menor aparece com as iniciais.
+		expect(await fotos('?telao=1')).toEqual([null, fotoAdulto]);
+	});
+});

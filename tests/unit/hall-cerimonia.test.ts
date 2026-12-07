@@ -1,0 +1,221 @@
+import { describe, expect, it } from 'vitest';
+import {
+	aplicarComando,
+	bloqueioDaEtapa,
+	comandoDaTecla,
+	concluirSuspense
+} from '../../src/lib/hall/cerimonia/controle';
+import { ajustarPalco, arranjoDosIndicados } from '../../src/lib/hall/cerimonia/palco';
+import { prepararImagens } from '../../src/lib/hall/cerimonia/preparar';
+import { medidasDoRetrato } from '../../src/lib/hall/retrato';
+import { LIMITE_MEMBROS } from '../../src/lib/shared/hall/regras';
+import {
+	indiceAnterior,
+	montarSequencia,
+	rotuloDoAvanco
+} from '../../src/lib/hall/cerimonia/sequencia';
+
+const cats = (...n: number[]) => n.map((registros) => ({ registros }));
+
+describe('sequência', () => {
+	it('abre, mostra os troféus do ano e percorre cada categoria', () => {
+		expect(montarSequencia({ temTrofeus: true, categorias: cats(3, 1) })).toEqual([
+			{ tipo: 'abertura' },
+			{ tipo: 'trofeus' },
+			{ tipo: 'categoria', indice: 0 },
+			{ tipo: 'indicados', indice: 0 },
+			{ tipo: 'suspense', indice: 0 },
+			{ tipo: 'vencedor', indice: 0 },
+			{ tipo: 'categoria', indice: 1 },
+			{ tipo: 'suspense', indice: 1 },
+			{ tipo: 'vencedor', indice: 1 },
+			{ tipo: 'encerramento' }
+		]);
+	});
+	it('ano sem troféu pula o palco dos troféus', () => {
+		const seq = montarSequencia({ temTrofeus: false, categorias: cats(2) });
+		expect(seq.some((e) => e.tipo === 'trofeus')).toBe(false);
+	});
+	it('categoria sem registros (ensaio) também pula os indicados', () => {
+		expect(montarSequencia({ temTrofeus: false, categorias: cats(0) }).map((e) => e.tipo)).toEqual([
+			'abertura',
+			'categoria',
+			'suspense',
+			'vencedor',
+			'encerramento'
+		]);
+	});
+	it('começar por uma categoria pula a abertura e os troféus', () => {
+		expect(montarSequencia({ temTrofeus: true, categorias: cats(3, 2), aPartirDe: 1 })).toEqual([
+			{ tipo: 'categoria', indice: 1 },
+			{ tipo: 'indicados', indice: 1 },
+			{ tipo: 'suspense', indice: 1 },
+			{ tipo: 'vencedor', indice: 1 },
+			{ tipo: 'encerramento' }
+		]);
+	});
+	it('voltar não repete o suspense', () => {
+		const seq = montarSequencia({ temTrofeus: false, categorias: cats(3) });
+		const vencedor = seq.findIndex((e) => e.tipo === 'vencedor');
+		expect(seq[indiceAnterior(seq, vencedor)]).toEqual({ tipo: 'indicados', indice: 0 });
+		expect(indiceAnterior(seq, 0)).toBe(0);
+	});
+	it('o botão de avançar diz o que vem a seguir', () => {
+		const seq = montarSequencia({ temTrofeus: true, categorias: cats(3, 1) });
+		expect(seq.map((_, i) => rotuloDoAvanco(seq, i))).toEqual([
+			'Abrir a cortina',
+			'Primeira categoria',
+			'Mostrar indicados',
+			'Revelar vencedor',
+			'Revelando…',
+			'Próxima categoria',
+			'Revelar vencedor',
+			'Revelando…',
+			'Encerrar',
+			null
+		]);
+	});
+});
+
+describe('controle', () => {
+	it('tecla segurada não avança várias etapas', () => {
+		expect(comandoDaTecla({ key: 'ArrowRight', repeat: true })).toBeNull();
+		expect(comandoDaTecla({ key: 'ArrowRight', repeat: false })).toBe('avancar');
+		expect(comandoDaTecla({ key: 'PageDown', repeat: false })).toBe('avancar');
+		expect(comandoDaTecla({ key: ' ', repeat: false })).toBe('avancar');
+		expect(comandoDaTecla({ key: 'PageUp', repeat: false })).toBe('voltar');
+		expect(comandoDaTecla({ key: 'F', repeat: false })).toBe('tela_cheia');
+		expect(comandoDaTecla({ key: 'Escape', repeat: false })).toBe('sair');
+		expect(comandoDaTecla({ key: 'a', repeat: false })).toBeNull();
+	});
+	it('apertar durante o suspense não pula a revelação', () => {
+		const seq = montarSequencia({ temTrofeus: false, categorias: cats(2, 2) });
+		let e = { indice: 2, bloqueadoAte: 0 }; // indicados da categoria 0
+		e = aplicarComando(seq, e, 'avancar', 1000, false);
+		expect(seq[e.indice]).toEqual({ tipo: 'suspense', indice: 0 });
+		expect(e.bloqueadoAte).toBe(4800);
+		e = aplicarComando(seq, e, 'avancar', 1300, false);
+		e = aplicarComando(seq, e, 'avancar', 5000, false);
+		expect(seq[e.indice]).toEqual({ tipo: 'suspense', indice: 0 });
+		e = concluirSuspense(seq, e, 4800, false);
+		expect(e).toEqual({ indice: 4, bloqueadoAte: 6400 }); // vencedor da categoria 0
+	});
+	it('dois toques rápidos no vencedor trocam de categoria uma vez só', () => {
+		const seq = montarSequencia({ temTrofeus: false, categorias: cats(2, 2) });
+		let e = { indice: 4, bloqueadoAte: 0 }; // vencedor da categoria 0
+		e = aplicarComando(seq, e, 'avancar', 1000, false);
+		e = aplicarComando(seq, e, 'avancar', 1200, false);
+		expect(seq[e.indice]).toEqual({ tipo: 'categoria', indice: 1 });
+	});
+	it('o suspense agendado não muda nada depois que o apresentador voltou', () => {
+		const seq = montarSequencia({ temTrofeus: false, categorias: cats(2) });
+		const e = { indice: 2, bloqueadoAte: 0 }; // indicados
+		expect(concluirSuspense(seq, e, 9000, false)).toEqual(e);
+	});
+	it('com movimento reduzido, o suspense dura 0,8 s e o vencedor fica 1,6 s antes do próximo toque', () => {
+		const seq = montarSequencia({ temTrofeus: false, categorias: cats(2, 2) });
+		let e = aplicarComando(seq, { indice: 2, bloqueadoAte: 0 }, 'avancar', 1000, true);
+		expect(e.bloqueadoAte).toBe(1800);
+		e = concluirSuspense(seq, e, 1800, true);
+		expect(e).toEqual({ indice: 4, bloqueadoAte: 3400 });
+		// O toque que chega logo depois da revelação não a pula.
+		e = aplicarComando(seq, e, 'avancar', 1900, true);
+		expect(seq[e.indice]).toEqual({ tipo: 'vencedor', indice: 0 });
+		e = aplicarComando(seq, e, 'avancar', 3400, true);
+		expect(seq[e.indice]).toEqual({ tipo: 'categoria', indice: 1 });
+	});
+	it('com movimento reduzido, dois toques rápidos avançam uma etapa só', () => {
+		const seq = montarSequencia({ temTrofeus: true, categorias: cats(2, 2) });
+		let e = { indice: 0, bloqueadoAte: 0 }; // abertura
+		e = aplicarComando(seq, e, 'avancar', 1000, true);
+		e = aplicarComando(seq, e, 'avancar', 1300, true);
+		expect(seq[e.indice]).toEqual({ tipo: 'trofeus' });
+		e = aplicarComando(seq, e, 'avancar', 1600, true);
+		e = aplicarComando(seq, e, 'avancar', 1900, true);
+		expect(seq[e.indice]).toEqual({ tipo: 'categoria', indice: 0 });
+		e = aplicarComando(seq, e, 'avancar', 2200, true);
+		expect(seq[e.indice]).toEqual({ tipo: 'indicados', indice: 0 });
+	});
+	it('a primeira etapa espera como as outras, com e sem movimento', () => {
+		expect(bloqueioDaEtapa({ tipo: 'abertura' }, 1000, false)).toBe(2200);
+		expect(bloqueioDaEtapa({ tipo: 'abertura' }, 1000, true)).toBe(1600);
+	});
+});
+
+describe('palco', () => {
+	it('o palco cabe em qualquer tela, com faixas nas outras proporções', () => {
+		expect(ajustarPalco(1280, 720)).toEqual({ escala: 1, x: 0, y: 0 });
+		expect(ajustarPalco(1920, 1080)).toEqual({ escala: 1.5, x: 0, y: 0 });
+		expect(ajustarPalco(1024, 768)).toEqual({ escala: 0.8, x: 0, y: 96 });
+		expect(ajustarPalco(1440, 900)).toEqual({ escala: 1.125, x: 0, y: 45 });
+		expect(ajustarPalco(2560, 1080)).toEqual({ escala: 1.5, x: 320, y: 0 });
+	});
+	it('de 1 a 6 indicados cabem no palco, em uma ou duas fileiras', () => {
+		expect(arranjoDosIndicados(1)).toEqual([
+			{ x: 640, y: 361, largura: 200, altura: 250, linha: 0 }
+		]);
+		expect(arranjoDosIndicados(3).map((p) => p.x)).toEqual([392, 640, 888]);
+		expect(arranjoDosIndicados(4).map((p) => p.linha)).toEqual([0, 0, 1, 1]);
+		expect(arranjoDosIndicados(5).map((p) => p.linha)).toEqual([0, 0, 0, 1, 1]);
+		for (let n = 1; n <= 6; n++) {
+			for (const p of arranjoDosIndicados(n)) {
+				expect(p.x - p.largura / 2).toBeGreaterThanOrEqual(0);
+				expect(p.x + p.largura / 2).toBeLessThanOrEqual(1280);
+				expect(p.y - p.altura / 2).toBeGreaterThanOrEqual(0);
+				expect(p.y + p.altura / 2).toBeLessThanOrEqual(720);
+			}
+		}
+	});
+	it('os cards começam abaixo do nome da categoria, que fica abaixo da franja do bandô', () => {
+		// A franja desce até y 145; o nome e a chamada ("Os indicados são") vão de 146 a 236.
+		for (let n = 1; n <= 6; n++) {
+			for (const p of arranjoDosIndicados(n)) {
+				expect(p.y - p.altura / 2).toBeGreaterThanOrEqual(236);
+			}
+		}
+	});
+});
+
+describe('retrato', () => {
+	it('sozinho, o rosto ocupa o tamanho inteiro', () => {
+		expect(medidasDoRetrato(1, 112)).toEqual({ lado: 112, passo: 112 });
+	});
+	it('num grupo, a fila cabe em 1,5 vez o tamanho e nenhum rosto cobre o meio do outro', () => {
+		// 1,5 vez: no card grande da cerimônia (112), a fila cabe nos 172 px de dentro dele.
+		for (const tamanho of [66, 112]) {
+			for (let n = 2; n <= LIMITE_MEMBROS; n++) {
+				const { lado, passo } = medidasDoRetrato(n, tamanho);
+				expect(lado).toBeLessThanOrEqual(tamanho * 0.7);
+				expect(lado + passo * (n - 1)).toBeLessThanOrEqual(tamanho * 1.5 + 1e-9);
+				// A inicial fica no meio de cada rosto: o seguinte começa depois dela.
+				expect(passo).toBeGreaterThanOrEqual(lado * 0.7 - 1e-9);
+			}
+		}
+	});
+});
+
+describe('preparo', () => {
+	it('uma imagem que falha não trava o preparo', async () => {
+		const progresso: number[] = [];
+		const r = await prepararImagens(
+			['/a', '/b', '/c', '/a'],
+			async (u) => {
+				if (u === '/b') throw new Error('rede');
+				if (u === '/c') return null;
+				return 'blob:a';
+			},
+			(feitas) => progresso.push(feitas)
+		);
+		expect(r.falhas).toBe(2);
+		expect(r.mapa.get('/a')).toBe('blob:a');
+		expect(progresso.at(-1)).toBe(3);
+	});
+	it('sem imagens, o preparo termina na hora', async () => {
+		const r = await prepararImagens(
+			[],
+			async () => null,
+			() => {}
+		);
+		expect(r).toEqual({ mapa: new Map(), falhas: 0 });
+	});
+});

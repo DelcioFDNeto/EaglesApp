@@ -24,6 +24,7 @@ import {
 import { consentimentosVigentes } from '$server/pessoas/consentimento';
 import { FLAG_CAMPOS, calcularPendencias, lerObrigatoriosPadrao } from '$server/cadastro/campos';
 import { apagarFotosSemUso } from '$server/arquivos/fotos';
+import { seloDaPessoa } from '$server/hall/selo';
 import { ehUrlFotoValida } from '$server/arquivos/validacao';
 import {
 	atributosBasicosSchema,
@@ -96,7 +97,7 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Pessoa não encontrada.' }, { status: 404 });
 	}
 
-	const [[perfil], [linhaAtributo], historico] = await Promise.all([
+	const [[perfil], [linhaAtributo], historico, premio] = await Promise.all([
 		banco.select().from(personProfile).where(eq(personProfile.personId, actor.personId)).limit(1),
 		banco
 			.select()
@@ -108,7 +109,9 @@ export const GET = async ({ request, locals }) => {
 			.from(personStatusHistory)
 			.where(eq(personStatusHistory.personId, actor.personId))
 			.orderBy(desc(personStatusHistory.occurredAt))
-			.limit(30)
+			.limit(30),
+		// O selo do cartão: o prêmio mais recente no Eagles Awards (Hall da Fama).
+		seloDaPessoa(banco, actor.teamId, actor.personId)
 	]);
 
 	let avaliadoPorNome: string | null = null;
@@ -129,6 +132,7 @@ export const GET = async ({ request, locals }) => {
 		podeAlterarStatus: false,
 		podeAvaliarAtributos: can(actor, 'person.update', { personId: actor.personId }),
 		atributos: serializarAtributos(linhaAtributo, avaliadoPorNome),
+		premio,
 		perfil: perfil
 			? {
 					telefone: perfil.phone,

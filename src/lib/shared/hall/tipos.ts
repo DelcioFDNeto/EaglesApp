@@ -1,0 +1,40 @@
+/** O contrato da API do Hall da Fama com as telas. */
+
+import type { Emblema, Forma, FormatoArte, Metal } from './colecao';
+
+export type TrofeuApi = {
+	id: string;
+	nome: string;
+	ano: number;
+	/** `id` só quando quem pede pode abrir o evento na agenda; senão o título é só texto. */
+	evento: { titulo: string; id: string | null } | null;
+	forma: Forma;
+	emblema: Emblema;
+	metal: Metal;
+	arte: { arquivoId: string; url: string; formato: FormatoArte } | null;
+	texto: string | null;
+	fotos: { arquivoId: string; url: string }[];
+};
+
+export type MembroApi = { pessoaId: string | null; nome: string; fotoUrl: string | null };
+export type RegistroApi = { nomeGrupo: string | null; venceu: boolean; membros: MembroApi[] };
+export type CategoriaApi = { nome: string; registros: RegistroApi[] };
+
+export type EdicaoApi = {
+	ano: number;
+	situacao: 'rascunho' | 'publicada';
+	publicadaEm: string | null;
+	revisao: number;
+	categorias: CategoriaApi[];
+};
+
+export type ResumoEdicaoApi = {
+	ano: number;
+	situacao: 'rascunho' | 'publicada';
+	categorias: number;
+	semVencedor: number;
+};
+
+export type SeloApi = { categoria: string; ano: number };
+export type EventoParaTrofeuApi = { id: string; titulo: string; inicio: string };
+export type PessoaParaIndicarApi = { id: string; nome: string };

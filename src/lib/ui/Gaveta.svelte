@@ -102,12 +102,27 @@
 		}
 		deltaY = 0;
 	}
+
+	/**
+	 * A gaveta abre no fim do <body>. Dentro de uma tela, ela ficaria no contexto de
+	 * empilhamento da área de conteúdo (o `view-transition-name` das transições cria um), e a
+	 * barra inferior e o topo passariam por cima dela e do fundo escurecido. Os eventos seguem
+	 * funcionando: o Svelte escuta os delegados também no `document`.
+	 */
+	function noCorpo(no: HTMLElement) {
+		document.body.appendChild(no);
+		return {
+			destroy() {
+				no.remove();
+			}
+		};
+	}
 </script>
 
 <svelte:window onkeydown={aoTeclar} />
 
 {#if renderizar}
-	<div class="camada" class:fechando>
+	<div class="camada" class:fechando use:noCorpo>
 		<div class="fundo" bind:this={fundoEl} aria-hidden="true" onclick={fechar}></div>
 		<div
 			class="painel"

@@ -6,3 +6,4 @@ package-lock.json
 src/lib/server/db/migrations
 docs/site
 static/*.png
+docs/superpowers/prototipos

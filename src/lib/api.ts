@@ -141,6 +141,8 @@ export type Perfil = {
 	podeAlterarStatus?: boolean;
 	podeAvaliarAtributos?: boolean;
 	atributos?: AtributosPessoa;
+	/** O prêmio mais recente no Eagles Awards: o selo do cartão de jogador. */
+	premio?: { categoria: string; ano: number } | null;
 	perfil: {
 		telefone: string | null;
 		whatsapp: string | null;

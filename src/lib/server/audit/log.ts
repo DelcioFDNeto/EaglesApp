@@ -91,6 +91,14 @@ export type AuditAction =
 	// Arquivos
 	| 'file.enviado'
 	| 'file.removido'
+	// Hall da Fama
+	| 'hall.trofeu_criado'
+	| 'hall.trofeu_atualizado'
+	| 'hall.trofeu_apagado'
+	| 'hall.premiacao_criada'
+	| 'hall.premiacao_apagada'
+	| 'hall.premiacao_publicada'
+	| 'hall.premiacao_despublicada'
 	// RBAC
 	| 'rbac.papel_atribuido'
 	| 'rbac.papel_removido'

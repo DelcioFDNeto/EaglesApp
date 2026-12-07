@@ -62,7 +62,8 @@ const MEMBRO_PERMISSIONS: Permission[] = [
 	'responsibility.view',
 	'finance.view_own',
 	'finance.request',
-	'ai.use_basic'
+	'ai.use_basic',
+	'hall.view'
 ];
 
 const CONSELHEIRO_PERMISSIONS: Permission[] = [
@@ -83,7 +84,8 @@ const CONSELHEIRO_PERMISSIONS: Permission[] = [
 	'finance.review',
 	'announcement.create',
 	'announcement.send',
-	'ai.use_analytics'
+	'ai.use_analytics',
+	'hall.manage'
 ];
 
 export const ROLE_SEEDS: RoleSeed[] = [
