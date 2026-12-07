@@ -240,11 +240,20 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		const anuncio = page.locator('p.anuncio');
 		const publicar = page.getByRole('button', { name: 'Publicar resultados' });
 		const vistos = [(await anuncio.textContent())?.trim() ?? ''];
-		for (let i = 0; i < 20 && !(await publicar.isVisible()); i++) {
+		// O toque duplo do passador avança uma etapa só, mesmo com movimento reduzido.
+		await page.waitForTimeout(700);
+		await page.keyboard.press('ArrowRight');
+		await page.keyboard.press('ArrowRight');
+		await page.waitForTimeout(700);
+		vistos.push((await anuncio.textContent())?.trim() ?? '');
+		expect(vistos[1]).toBe(`Troféus de ${ano}: Vitória na gincana (E2E)`);
+		for (let i = 0; i < 40 && !(await publicar.isVisible()); i++) {
+			// Cada etapa espera um instante antes do próximo toque (o vencedor, 1,6 s). No suspense o
+			// toque não faz nada, e o vencedor vem sozinho em 0,8 s.
 			await page.keyboard.press('ArrowRight');
-			// No suspense o aperto não faz nada; o vencedor vem sozinho em 0,8 s.
-			await expect(anuncio).not.toHaveText(vistos.at(-1)!);
-			vistos.push((await anuncio.textContent())?.trim() ?? '');
+			await page.waitForTimeout(700);
+			const texto = (await anuncio.textContent())?.trim() ?? '';
+			if (texto !== vistos.at(-1)) vistos.push(texto);
 		}
 		expect(vistos[0]).toBe(`Eagles Awards ${ano}`);
 		expect(vistos).toContain(`Troféus de ${ano}: Vitória na gincana (E2E)`);

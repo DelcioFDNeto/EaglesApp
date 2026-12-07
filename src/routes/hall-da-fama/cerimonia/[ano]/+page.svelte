@@ -11,8 +11,8 @@
 	import CenaEtapa from '$lib/hall/cerimonia/CenaEtapa.svelte';
 	import Palco from '$lib/hall/cerimonia/Palco.svelte';
 	import {
-		DURACAO_ETAPA_MS,
 		aplicarComando,
+		bloqueioDaEtapa,
 		comandoDaTecla,
 		concluirSuspense,
 		type Comando,
@@ -169,10 +169,7 @@
 		});
 		calmo = movimentoReduzido();
 		const agora = performance.now();
-		estado = {
-			indice: 0,
-			bloqueadoAte: calmo ? agora : agora + DURACAO_ETAPA_MS[seq[0]!.tipo]
-		};
+		estado = { indice: 0, bloqueadoAte: bloqueioDaEtapa(seq[0]!, agora, calmo) };
 		cena = null;
 		aberta = false;
 		indiceDaCena = -1;

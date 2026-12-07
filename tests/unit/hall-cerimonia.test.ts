@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	aplicarComando,
+	bloqueioDaEtapa,
 	comandoDaTecla,
 	concluirSuspense
 } from '../../src/lib/hall/cerimonia/controle';
@@ -111,14 +112,33 @@ describe('controle', () => {
 		const e = { indice: 2, bloqueadoAte: 0 }; // indicados
 		expect(concluirSuspense(seq, e, 9000, false)).toEqual(e);
 	});
-	it('com movimento reduzido, só o suspense espera, e por 0,8 s', () => {
+	it('com movimento reduzido, o suspense dura 0,8 s e o vencedor fica 1,6 s antes do próximo toque', () => {
 		const seq = montarSequencia({ temTrofeus: false, categorias: cats(2, 2) });
 		let e = aplicarComando(seq, { indice: 2, bloqueadoAte: 0 }, 'avancar', 1000, true);
 		expect(e.bloqueadoAte).toBe(1800);
 		e = concluirSuspense(seq, e, 1800, true);
-		expect(e).toEqual({ indice: 4, bloqueadoAte: 1800 });
-		e = aplicarComando(seq, e, 'avancar', 1800, true);
+		expect(e).toEqual({ indice: 4, bloqueadoAte: 3400 });
+		// O toque que chega logo depois da revelação não a pula.
+		e = aplicarComando(seq, e, 'avancar', 1900, true);
+		expect(seq[e.indice]).toEqual({ tipo: 'vencedor', indice: 0 });
+		e = aplicarComando(seq, e, 'avancar', 3400, true);
 		expect(seq[e.indice]).toEqual({ tipo: 'categoria', indice: 1 });
+	});
+	it('com movimento reduzido, dois toques rápidos avançam uma etapa só', () => {
+		const seq = montarSequencia({ temTrofeus: true, categorias: cats(2, 2) });
+		let e = { indice: 0, bloqueadoAte: 0 }; // abertura
+		e = aplicarComando(seq, e, 'avancar', 1000, true);
+		e = aplicarComando(seq, e, 'avancar', 1300, true);
+		expect(seq[e.indice]).toEqual({ tipo: 'trofeus' });
+		e = aplicarComando(seq, e, 'avancar', 1600, true);
+		e = aplicarComando(seq, e, 'avancar', 1900, true);
+		expect(seq[e.indice]).toEqual({ tipo: 'categoria', indice: 0 });
+		e = aplicarComando(seq, e, 'avancar', 2200, true);
+		expect(seq[e.indice]).toEqual({ tipo: 'indicados', indice: 0 });
+	});
+	it('a primeira etapa espera como as outras, com e sem movimento', () => {
+		expect(bloqueioDaEtapa({ tipo: 'abertura' }, 1000, false)).toBe(2200);
+		expect(bloqueioDaEtapa({ tipo: 'abertura' }, 1000, true)).toBe(1600);
 	});
 });
 

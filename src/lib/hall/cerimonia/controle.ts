@@ -20,6 +20,12 @@ export const DURACAO_ETAPA_MS: Record<Etapa['tipo'], number> = {
 /** Com movimento reduzido, o suspense ainda dura um instante, sem o foco de luz. */
 export const SUSPENSE_CALMO_MS = 800;
 
+/**
+ * Com movimento reduzido a etapa troca na hora, mas fica ao menos este tempo antes de aceitar o
+ * próximo toque: o toque duplo do passador não pula uma etapa que ninguém viu.
+ */
+export const TOQUE_CALMO_MS = 600;
+
 export function comandoDaTecla(e: { key: string; repeat: boolean }): Comando | null {
 	// Segurar a tecla não pode atravessar a cerimônia.
 	if (e.repeat) return null;
@@ -43,11 +49,13 @@ export function comandoDaTecla(e: { key: string; repeat: boolean }): Comando | n
 
 export type EstadoCerimonia = { indice: number; bloqueadoAte: number };
 
-function bloqueioDaEtapa(etapa: Etapa, agora: number, calmo: boolean): number {
-	if (etapa.tipo === 'suspense') {
-		return agora + (calmo ? SUSPENSE_CALMO_MS : DURACAO_ETAPA_MS.suspense);
-	}
-	return calmo ? agora : agora + DURACAO_ETAPA_MS[etapa.tipo];
+/** Até quando a etapa que acaba de entrar ignora o avançar. */
+export function bloqueioDaEtapa(etapa: Etapa, agora: number, calmo: boolean): number {
+	if (!calmo) return agora + DURACAO_ETAPA_MS[etapa.tipo];
+	if (etapa.tipo === 'suspense') return agora + SUSPENSE_CALMO_MS;
+	// O vencedor é a revelação: fica na tela o mesmo tempo que com movimento.
+	if (etapa.tipo === 'vencedor') return agora + DURACAO_ETAPA_MS.vencedor;
+	return agora + TOQUE_CALMO_MS;
 }
 
 export function aplicarComando(
