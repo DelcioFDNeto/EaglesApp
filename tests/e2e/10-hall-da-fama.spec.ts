@@ -118,7 +118,9 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		erros.verificar();
 	});
 
-	test('premiação: uma categoria com indicados e um título direto em grupo', async ({ page }) => {
+	test('premiação: com indicados, título direto em grupo e uma revelada direto', async ({
+		page
+	}) => {
 		const erros = monitorarErros(page);
 		await page.setViewportSize({ width: 390, height: 844 });
 		await entrarComo(page, 'ana@eagles.local');
@@ -165,6 +167,30 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			.getByRole('radiogroup', { name: 'Vencedor de Melhor dupla' })
 			.getByRole('radio', { name: 'Dupla dinâmica' })
 			.check();
+		// Com um registro só, não há o que escolher: a categoria já é direta.
+		await expect(
+			page.getByRole('radiogroup', { name: 'Como revelar Melhor dupla na cerimônia' })
+		).toHaveCount(0);
+
+		await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+		await page.getByLabel('Nome da categoria').nth(2).fill('Revelação');
+		for (const nome of ['Carla Nova', 'Bruno Novo']) {
+			await page.getByRole('button', { name: 'Adicionar registro' }).nth(2).click();
+			folha = page.getByRole('dialog', { name: 'Novo registro' });
+			await folha.getByRole('radio', { name: 'Nome digitado' }).click();
+			await folha.getByLabel('Nome', { exact: true }).fill(nome);
+			await folha.getByRole('button', { name: 'Salvar registro' }).click();
+		}
+		await page
+			.getByRole('radiogroup', { name: 'Vencedor de Revelação' })
+			.getByRole('radio', { name: 'Carla Nova' })
+			.check();
+		const revelar = page.getByRole('radiogroup', {
+			name: 'Como revelar Revelação na cerimônia'
+		});
+		await expect(revelar.getByRole('radio', { name: 'Com indicados' })).toBeChecked();
+		await revelar.getByRole('radio', { name: 'Direto' }).click();
+		await expect(revelar.getByRole('radio', { name: 'Direto' })).toBeChecked();
 
 		await page.getByRole('button', { name: 'Salvar alterações' }).click();
 		await expect(page.getByText('Para publicar, falta')).toHaveCount(0);
@@ -272,6 +298,14 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		expect(vistos).toContain('Vencedor: João Vitor Cavalcanti');
 		expect(vistos).toContain('Vencedor: Dupla dinâmica');
 		expect(vistos.some((t) => t.startsWith('Indicados: Dupla'))).toBe(false);
+		// "Revelação" vai direto: do título ao suspense e à vencedora, sem os indicados.
+		const revelacao = vistos.indexOf('Categoria: Revelação');
+		expect(vistos.slice(revelacao, revelacao + 3)).toEqual([
+			'Categoria: Revelação',
+			'E o vencedor é…',
+			'Vencedor: Carla Nova'
+		]);
+		expect(vistos.some((t) => t.includes('Bruno Novo'))).toBe(false);
 		await publicar.click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Publicar' }).click();
 		await expect(page.getByText('Resultados publicados')).toBeVisible();

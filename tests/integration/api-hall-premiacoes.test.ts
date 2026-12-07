@@ -162,8 +162,8 @@ describe('API de gestão do Eagles Awards', () => {
 		expect(status).toBe(200);
 		expect(corpo).toMatchObject({ situacao: 'rascunho', publicadaEm: null, revisao: 0 });
 		expect(corpo.categorias).toEqual([
-			{ nome: 'Mais animado', registros: [] },
-			{ nome: 'Melhor amigo', registros: [] }
+			{ nome: 'Mais animado', revelarDireto: false, registros: [] },
+			{ nome: 'Melhor amigo', revelarDireto: false, registros: [] }
 		]);
 
 		const resumo = (await listar()).corpo.edicoes;
@@ -199,7 +199,9 @@ describe('API de gestão do Eagles Awards', () => {
 		});
 		const aberta = (await abrir(ano)).corpo;
 		expect(aberta.revisao).toBe(2);
-		expect(aberta.categorias).toEqual([{ nome: 'Melhor amigo', registros: [] }]);
+		expect(aberta.categorias).toEqual([
+			{ nome: 'Melhor amigo', revelarDireto: false, registros: [] }
+		]);
 	});
 
 	it('a mesma pessoa duas vezes na categoria é recusada', async () => {
@@ -465,5 +467,41 @@ describe('API de gestão do Eagles Awards', () => {
 		expect(await fotos('')).toEqual([fotoMenor, fotoAdulto]);
 		// O telão é visto por todos: o menor aparece com as iniciais.
 		expect(await fotos('?telao=1')).toEqual([null, fotoAdulto]);
+	});
+
+	it('cada categoria guarda se é revelada direto, e a cópia do ano anterior leva a escolha', async () => {
+		const ano = anoAtual() - 16;
+		await criar(ano);
+		const conteudo = {
+			revisao: 0,
+			categorias: [
+				{
+					...categoria(
+						'Revelação',
+						registro(true, pessoa(c.pessoas.membro)),
+						registro(false, { nome: 'Pedro Antigo' })
+					),
+					revelarDireto: true
+				},
+				// Sem o campo (como manda um app antigo): com indicados.
+				categoria('Melhor amigo', registro(true, pessoa(c.pessoas.membro)))
+			]
+		};
+		expect((await salvar(ano, conteudo)).status).toBe(200);
+		const escolhas = async (a: number) =>
+			(await abrir(a)).corpo.categorias.map((x: { nome: string; revelarDireto: boolean }) => [
+				x.nome,
+				x.revelarDireto
+			]);
+		expect(await escolhas(ano)).toEqual([
+			['Revelação', true],
+			['Melhor amigo', false]
+		]);
+
+		expect((await criar(ano + 1, true)).status).toBe(201);
+		expect(await escolhas(ano + 1)).toEqual([
+			['Revelação', true],
+			['Melhor amigo', false]
+		]);
 	});
 });

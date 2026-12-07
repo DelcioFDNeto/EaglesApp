@@ -165,7 +165,10 @@
 		if (!e || fase !== 'pronta') return;
 		seq = montarSequencia({
 			temTrofeus: trofeus.length > 0,
-			categorias: e.categorias.map((c) => ({ registros: c.registros.length })),
+			categorias: e.categorias.map((c) => ({
+				registros: c.registros.length,
+				direto: c.revelarDireto
+			})),
 			aPartirDe: inicio === '' ? undefined : Number(inicio)
 		});
 		calmo = movimentoReduzido();

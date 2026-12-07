@@ -15,7 +15,13 @@ export type RegistroLocal = {
 	membros: MembroLocal[];
 };
 
-export type CategoriaLocal = { chave: string; nome: string; registros: RegistroLocal[] };
+export type CategoriaLocal = {
+	chave: string;
+	nome: string;
+	/** Na cerimônia: direto ao vencedor, sem mostrar os indicados. */
+	revelarDireto: boolean;
+	registros: RegistroLocal[];
+};
 
 let ultimaChave = 0;
 
@@ -29,6 +35,7 @@ export function paraLocal(edicao: EdicaoApi): CategoriaLocal[] {
 	return edicao.categorias.map((categoria) => ({
 		chave: novaChave(),
 		nome: categoria.nome,
+		revelarDireto: categoria.revelarDireto,
 		registros: categoria.registros.map((registro) => ({
 			chave: novaChave(),
 			nomeGrupo: registro.nomeGrupo ?? '',
@@ -45,6 +52,7 @@ export function paraEntrada(categorias: CategoriaLocal[], revisao: number): Edic
 		revisao,
 		categorias: categorias.map((categoria) => ({
 			nome: categoria.nome,
+			revelarDireto: categoria.revelarDireto,
 			registros: categoria.registros.map((registro) => ({
 				nomeGrupo: registro.nomeGrupo.trim() || null,
 				venceu: registro.venceu,

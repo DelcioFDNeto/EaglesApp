@@ -60,6 +60,24 @@ describe('sequência', () => {
 		expect(seq[indiceAnterior(seq, vencedor)]).toEqual({ tipo: 'indicados', indice: 0 });
 		expect(indiceAnterior(seq, 0)).toBe(0);
 	});
+	it('categoria "Direto" pula os indicados, mesmo com vários registros', () => {
+		const seq = montarSequencia({
+			temTrofeus: false,
+			categorias: [{ registros: 3, direto: true }, { registros: 2 }]
+		});
+		expect(seq).toEqual([
+			{ tipo: 'abertura' },
+			{ tipo: 'categoria', indice: 0 },
+			{ tipo: 'suspense', indice: 0 },
+			{ tipo: 'vencedor', indice: 0 },
+			{ tipo: 'categoria', indice: 1 },
+			{ tipo: 'indicados', indice: 1 },
+			{ tipo: 'suspense', indice: 1 },
+			{ tipo: 'vencedor', indice: 1 },
+			{ tipo: 'encerramento' }
+		]);
+		expect(rotuloDoAvanco(seq, 1)).toBe('Revelar vencedor');
+	});
 	it('o botão de avançar diz o que vem a seguir', () => {
 		const seq = montarSequencia({ temTrofeus: true, categorias: cats(3, 1) });
 		expect(seq.map((_, i) => rotuloDoAvanco(seq, i))).toEqual([

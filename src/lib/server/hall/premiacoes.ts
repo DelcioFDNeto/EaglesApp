@@ -73,7 +73,11 @@ export async function carregarEdicao(
 	if (!edicao || (opcoes.somentePublicada && edicao.status !== 'publicada')) return null;
 
 	const categorias = await banco
-		.select({ id: awardCategory.id, nome: awardCategory.name })
+		.select({
+			id: awardCategory.id,
+			nome: awardCategory.name,
+			revelarDireto: awardCategory.revealDirect
+		})
 		.from(awardCategory)
 		.where(eq(awardCategory.editionId, edicao.id))
 		.orderBy(asc(awardCategory.position));
@@ -162,6 +166,7 @@ export async function carregarEdicao(
 		revisao: edicao.revisao,
 		categorias: categorias.map((c): CategoriaApi => ({
 			nome: c.nome,
+			revelarDireto: c.revelarDireto,
 			registros: registrosDe.get(c.id) ?? []
 		}))
 	};
@@ -245,7 +250,7 @@ export async function criarEdicao(
 					.limit(1);
 				if (anterior) {
 					const categorias = await tx
-						.select({ nome: awardCategory.name })
+						.select({ nome: awardCategory.name, revelarDireto: awardCategory.revealDirect })
 						.from(awardCategory)
 						.where(eq(awardCategory.editionId, anterior.id))
 						.orderBy(asc(awardCategory.position));
@@ -254,6 +259,7 @@ export async function criarEdicao(
 							categorias.map((c, position) => ({
 								editionId: nova!.id,
 								name: c.nome,
+								revealDirect: c.revelarDireto,
 								position
 							}))
 						);
@@ -340,6 +346,7 @@ export async function salvarConteudo(
 				id: categoriaId,
 				editionId: edicao.id,
 				name: c.nome,
+				revealDirect: c.revelarDireto,
 				position: posCategoria
 			});
 			c.registros.forEach((r, posRegistro) => {

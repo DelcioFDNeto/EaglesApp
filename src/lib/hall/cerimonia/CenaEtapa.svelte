@@ -42,8 +42,11 @@
 	);
 	const registros = $derived(categoria?.registros ?? []);
 	const lugares = $derived(arranjoDosIndicados(registros.length));
-	/** Um registro só (o título direto) ou nenhum (no ensaio): não há indicados para mostrar. */
-	const semIndicados = $derived(registros.length < 2);
+	/**
+	 * Um registro só (o título direto), nenhum (no ensaio) ou a categoria revelada direto: o
+	 * palco não mostra indicados, e o vencedor surge no centro.
+	 */
+	const semIndicados = $derived(registros.length < 2 || !!categoria?.revelarDireto);
 	const vencedor = $derived(registros.findIndex((r) => r.venceu));
 	const registroVencedor = $derived(vencedor >= 0 ? registros[vencedor] : undefined);
 

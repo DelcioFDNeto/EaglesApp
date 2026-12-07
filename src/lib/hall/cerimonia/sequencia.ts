@@ -10,7 +10,8 @@ export type Etapa =
 
 export function montarSequencia(args: {
 	temTrofeus: boolean;
-	categorias: { registros: number }[];
+	/** `direto`: a categoria vai do título ao suspense, sem mostrar os indicados. */
+	categorias: { registros: number; direto?: boolean }[];
 	aPartirDe?: number;
 }): Etapa[] {
 	const { temTrofeus, categorias, aPartirDe } = args;
@@ -27,8 +28,10 @@ export function montarSequencia(args: {
 	}
 	for (let indice = valida ? aPartirDe : 0; indice < categorias.length; indice++) {
 		seq.push({ tipo: 'categoria', indice });
-		// Com um registro só (o título direto) não há indicados para mostrar.
-		if (categorias[indice]!.registros >= 2) seq.push({ tipo: 'indicados', indice });
+		// Com um registro só (o título direto) não há indicados para mostrar; com a
+		// revelação direta, eles ficam escondidos até o fim.
+		const { registros, direto } = categorias[indice]!;
+		if (registros >= 2 && !direto) seq.push({ tipo: 'indicados', indice });
 		seq.push({ tipo: 'suspense', indice });
 		seq.push({ tipo: 'vencedor', indice });
 	}
