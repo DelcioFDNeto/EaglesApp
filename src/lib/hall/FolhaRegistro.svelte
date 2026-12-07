@@ -100,9 +100,7 @@
 
 	// ---- Busca --------------------------------------------------------------------------
 	const indice = $derived(pessoas.map((p) => ({ ...p, chave: paraBusca(p.nome) })));
-	const noGrupo = $derived(
-		new Set(membros.flatMap((m) => ('pessoaId' in m ? [m.pessoaId] : [])))
-	);
+	const noGrupo = $derived(new Set(membros.flatMap((m) => ('pessoaId' in m ? [m.pessoaId] : []))));
 	const ocupadas = $derived(new Set(jaNaCategoria));
 	const resultados = $derived.by(() => {
 		const termo = paraBusca(busca);

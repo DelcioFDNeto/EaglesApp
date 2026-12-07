@@ -107,8 +107,9 @@ export async function apagarArquivo(id: string): Promise<void> {
 }
 
 export async function eventosDoAno(ano: number): Promise<EventoParaTrofeuApi[]> {
-	return (await ler<{ eventos: EventoParaTrofeuApi[] }>(() => api.get(`/api/hall/eventos?ano=${ano}`)))
-		.eventos;
+	return (
+		await ler<{ eventos: EventoParaTrofeuApi[] }>(() => api.get(`/api/hall/eventos?ano=${ano}`))
+	).eventos;
 }
 
 // ---- Eagles Awards: gestão --------------------------------------------------------
@@ -119,8 +120,7 @@ export async function pessoasParaIndicar(): Promise<PessoaParaIndicarApi[]> {
 }
 
 export async function listarEdicoes(): Promise<ResumoEdicaoApi[]> {
-	return (await ler<{ edicoes: ResumoEdicaoApi[] }>(() => api.get('/api/hall/premiacoes')))
-		.edicoes;
+	return (await ler<{ edicoes: ResumoEdicaoApi[] }>(() => api.get('/api/hall/premiacoes'))).edicoes;
 }
 
 export async function criarEdicao(ano: number, copiarAnterior: boolean): Promise<void> {

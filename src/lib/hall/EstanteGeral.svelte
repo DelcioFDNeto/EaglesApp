@@ -36,7 +36,8 @@
 	// As luzes acendem prateleira por prateleira, e os troféus sobem um depois do outro, com
 	// 90 ms entre eles. Os limites seguram a espera de quem está no fim de uma estante cheia.
 	const atrasoDaPrateleira = (p: number) => Math.min(p, 4) * 0.35;
-	const atrasoDaSubida = (p: number, t: number) => 0.7 + atrasoDaPrateleira(p) + Math.min(t, 8) * 0.09;
+	const atrasoDaSubida = (p: number, t: number) =>
+		0.7 + atrasoDaPrateleira(p) + Math.min(t, 8) * 0.09;
 	const atrasoDoBrilho = (p: number, t: number) => 1.8 + p * 0.5 + t * 0.7;
 </script>
 

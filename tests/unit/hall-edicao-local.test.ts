@@ -83,9 +83,11 @@ describe('edição local do Eagles Awards', () => {
 	});
 
 	it('subir e descer categoria', () => {
-		const [a, b, c] = ['A', 'B', 'C'].map(
-			(nome): CategoriaLocal => ({ chave: nome, nome, registros: [] })
-		);
+		const [a, b, c] = ['A', 'B', 'C'].map((nome): CategoriaLocal => ({
+			chave: nome,
+			nome,
+			registros: []
+		}));
 		expect(moverCategoria([a!, b!, c!], 2, 1).map((x) => x.nome)).toEqual(['A', 'C', 'B']);
 		expect(moverCategoria([a!, b!, c!], 0, 1).map((x) => x.nome)).toEqual(['B', 'A', 'C']);
 		// Fora da lista, nada muda.

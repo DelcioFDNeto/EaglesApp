@@ -106,12 +106,7 @@
 		top: 0;
 		height: var(--teto);
 		background: #0b0405;
-		clip-path: polygon(
-			0 0,
-			100% 0,
-			calc(100% - var(--parede)) 100%,
-			var(--parede) 100%
-		);
+		clip-path: polygon(0 0, 100% 0, calc(100% - var(--parede)) 100%, var(--parede) 100%);
 	}
 
 	.piso {
@@ -120,12 +115,7 @@
 		top: var(--piso);
 		height: calc(var(--altura) - var(--piso));
 		background: linear-gradient(180deg, #26100f, #4a2229);
-		clip-path: polygon(
-			var(--parede) 0,
-			calc(100% - var(--parede)) 0,
-			100% 100%,
-			0 100%
-		);
+		clip-path: polygon(var(--parede) 0, calc(100% - var(--parede)) 0, 100% 100%, 0 100%);
 	}
 
 	.parede-e,

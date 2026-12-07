@@ -144,7 +144,13 @@
 		categorias = moverCategoria(categorias, i, para);
 		// O foco acompanha a categoria; numa ponta, passa para o botão que ainda anda.
 		const botao =
-			para === 0 ? 'descer' : para === categorias.length - 1 ? 'subir' : para < i ? 'subir' : 'descer';
+			para === 0
+				? 'descer'
+				: para === categorias.length - 1
+					? 'subir'
+					: para < i
+						? 'subir'
+						: 'descer';
 		void focar(`categoria-${chave}-${botao}`);
 	}
 
@@ -249,7 +255,10 @@
 			for (const issue of lido.error.issues) {
 				const [raiz, i, campo] = issue.path;
 				const chave =
-					raiz === 'categorias' && typeof i === 'number' && campo === 'nome' && issue.path.length === 3
+					raiz === 'categorias' &&
+					typeof i === 'number' &&
+					campo === 'nome' &&
+					issue.path.length === 3
 						? categorias[i]?.chave
 						: undefined;
 				if (chave) erros[chave] ??= issue.message;
@@ -391,7 +400,11 @@
 		{:else if estado === 'sem-permissao'}
 			<Vazio icone="cadeado" titulo="Só líderes e conselheiros cuidam do Eagles Awards." />
 		{:else if estado === 'nao-encontrada'}
-			<Vazio icone="trofeu" titulo="Premiação não encontrada" descricao="Ela pode ter sido apagada.">
+			<Vazio
+				icone="trofeu"
+				titulo="Premiação não encontrada"
+				descricao="Ela pode ter sido apagada."
+			>
 				{#snippet acao()}
 					<Botao variante="secundario" href="/hall-da-fama/premiacoes">Ver as premiações</Botao>
 				{/snippet}
@@ -459,14 +472,11 @@
 											? 'Um registro só: é um título direto.'
 											: 'Um registro só: é um título direto. Marque-o como vencedor.'}
 								</p>
-								<div
-									class="registros"
-									role="radiogroup"
-									aria-label="Vencedor de {nomeVisivel}"
-								>
+								<div class="registros" role="radiogroup" aria-label="Vencedor de {nomeVisivel}">
 									{#each categoria.registros as registro (registro.chave)}
 										{@const nome = nomeDoRegistro(registro)}
-										{@const grupoComNome = registro.membros.length > 1 && !!registro.nomeGrupo.trim()}
+										{@const grupoComNome =
+											registro.membros.length > 1 && !!registro.nomeGrupo.trim()}
 										<div class="registro" class:vencedor={registro.venceu}>
 											<label class="escolha">
 												<input
@@ -479,7 +489,9 @@
 												<span class="nome-registro">
 													<span class="nome">{nome}</span>
 													{#if grupoComNome}
-														<span class="membros">{juntarNomes(registro.membros.map((m) => m.nome))}</span>
+														<span class="membros"
+															>{juntarNomes(registro.membros.map((m) => m.nome))}</span
+														>
 													{/if}
 													{#if registro.venceu}
 														<span class="selo" aria-hidden="true">
@@ -511,7 +523,9 @@
 									{/each}
 								</div>
 							{:else}
-								<p class="dica">Nenhum registro ainda. Com um só, a categoria vira título direto.</p>
+								<p class="dica">
+									Nenhum registro ainda. Com um só, a categoria vira título direto.
+								</p>
 							{/if}
 
 							<div class="adicionar-registro">
@@ -600,7 +614,12 @@
 						</p>
 					{/if}
 					{#if publicada}
-						<Botao variante="secundario" largura="cheia" carregando={voltando} onclick={paraRascunho}>
+						<Botao
+							variante="secundario"
+							largura="cheia"
+							carregando={voltando}
+							onclick={paraRascunho}
+						>
 							Voltar para rascunho
 						</Botao>
 					{:else}

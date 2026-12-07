@@ -84,14 +84,16 @@
 				erroAno = err.detalhes.ano?.[0] ?? err.message;
 				document.getElementById('premiacao-ano')?.focus();
 			} else {
-				erroCriar = err instanceof ErroHall ? err.message : 'Não foi possível criar. Tente de novo.';
+				erroCriar =
+					err instanceof ErroHall ? err.message : 'Não foi possível criar. Tente de novo.';
 			}
 		} finally {
 			criando = false;
 		}
 	}
 
-	const plural = (n: number, um: string, varios: string) => (n === 1 ? `1 ${um}` : `${n} ${varios}`);
+	const plural = (n: number, um: string, varios: string) =>
+		n === 1 ? `1 ${um}` : `${n} ${varios}`;
 </script>
 
 <svelte:head>

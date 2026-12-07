@@ -51,7 +51,9 @@
 	let emblema = $state<string | null>(ini?.emblema ?? null);
 	let metal = $state<string | null>(ini?.metal ?? 'ouro');
 	let arte = $state<(Imagem & { formato: FormatoArte }) | null>(
-		ini?.arte ? { arquivoId: ini.arte.arquivoId, url: ini.arte.url, formato: ini.arte.formato, local: null } : null
+		ini?.arte
+			? { arquivoId: ini.arte.arquivoId, url: ini.arte.url, formato: ini.arte.formato, local: null }
+			: null
 	);
 	let texto = $state(ini?.texto ?? '');
 	let fotos = $state<Imagem[]>(
@@ -135,7 +137,8 @@
 				if (eventoId && !lista.some((e) => e.id === eventoId)) eventoId = '';
 			})
 			.catch((e) => {
-				if (vivo) erroEventos = e instanceof ErroHall ? e.message : 'Não foi possível carregar os eventos.';
+				if (vivo)
+					erroEventos = e instanceof ErroHall ? e.message : 'Não foi possível carregar os eventos.';
 			})
 			.finally(() => {
 				if (vivo) carregandoEventos = false;
@@ -262,7 +265,8 @@
 		erroGeral = null;
 		const novos: Record<string, string> = {};
 		if (modoEvento === 'agenda' && !eventoId) novos.eventoId = 'Escolha o evento da agenda.';
-		if (modoEvento === 'digitar' && !eventoNome.trim()) novos.eventoNome = 'Digite o nome do evento.';
+		if (modoEvento === 'digitar' && !eventoNome.trim())
+			novos.eventoNome = 'Digite o nome do evento.';
 		const lido = trofeuEntrada.safeParse({
 			nome,
 			ano: anoNumero ?? Number.NaN,

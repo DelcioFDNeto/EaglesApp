@@ -33,8 +33,8 @@ export function paraLocal(edicao: EdicaoApi): CategoriaLocal[] {
 			chave: novaChave(),
 			nomeGrupo: registro.nomeGrupo ?? '',
 			venceu: registro.venceu,
-			membros: registro.membros.map(
-				(m): MembroLocal => (m.pessoaId ? { pessoaId: m.pessoaId, nome: m.nome } : { nome: m.nome })
+			membros: registro.membros.map((m): MembroLocal =>
+				m.pessoaId ? { pessoaId: m.pessoaId, nome: m.nome } : { nome: m.nome }
 			)
 		}))
 	}));
@@ -80,9 +80,5 @@ export function marcarVencedor(categoria: CategoriaLocal, chave: string): Catego
 
 /** O texto para comparar na busca: sem acento, em minúsculas e sem espaço nas pontas. */
 export function paraBusca(texto: string): string {
-	return texto
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.toLocaleLowerCase('pt-BR')
-		.trim();
+	return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR').trim();
 }
