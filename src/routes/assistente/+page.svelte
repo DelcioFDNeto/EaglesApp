@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { page } from '$app/state';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
@@ -9,6 +10,7 @@
 	import { novoId, podeEnviar } from '$lib/assistente/historico';
 	import { MAX_MENSAGEM } from '$shared/conversa-ia';
 	import Atalhos, { type Atalho } from './Atalhos.svelte';
+	import ConfigurarIa from './ConfigurarIa.svelte';
 	import FolhaAnalises from './FolhaAnalises.svelte';
 	import FolhaAta from './FolhaAta.svelte';
 	import FolhaAviso from './FolhaAviso.svelte';
@@ -46,6 +48,8 @@
 	});
 	let texto = $state('');
 	let compositor: HTMLElement | undefined = $state();
+	let configurar = $state(false);
+	let abriuPeloLink = false;
 	let folhaAviso = $state(false);
 	let folhaAta = $state(false);
 	let folhaAnalises = $state(false);
@@ -65,8 +69,9 @@
 		return n === 1 ? 'Resta 1 mensagem hoje.' : `Restam ${n} mensagens hoje.`;
 	});
 
-	async function carregarStatus() {
-		carregando = true;
+	/** `silencioso`: recarrega sem trocar a tela pelo esqueleto (depois de configurar). */
+	async function carregarStatus(silencioso = false) {
+		if (!silencioso) carregando = true;
 		erro = undefined;
 		semPermissao = false;
 		try {
@@ -85,6 +90,11 @@
 			ehMaster = Boolean(d.ehMaster);
 			provedorIa = d.provedorIa ?? null;
 			permissoesIa = d.permissoesIa ?? permissoesIa;
+			// Administração → Integrações leva o Master direto para a configuração.
+			if (ehMaster && !abriuPeloLink && page.url.searchParams.get('configurar') === 'ia') {
+				abriuPeloLink = true;
+				configurar = true;
+			}
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
@@ -132,7 +142,7 @@
 		);
 	});
 
-	onMount(carregarStatus);
+	onMount(() => void carregarStatus());
 </script>
 
 <svelte:head>
@@ -152,11 +162,18 @@
 					</p>
 				{/if}
 			</div>
-			{#if conversa.mensagens.length > 0}
-				<Botao variante="secundario" tamanho="compacto" onclick={() => conversa.nova()}>
-					Nova conversa
-				</Botao>
-			{/if}
+			<div class="acoes-topo">
+				{#if ehMaster}
+					<Botao variante="secundario" tamanho="compacto" onclick={() => (configurar = true)}>
+						Configurar IA
+					</Botao>
+				{/if}
+				{#if conversa.mensagens.length > 0}
+					<Botao variante="secundario" tamanho="compacto" onclick={() => conversa.nova()}>
+						Nova conversa
+					</Botao>
+				{/if}
+			</div>
 		</header>
 
 		{#if erro}
@@ -243,6 +260,10 @@
 	</div>
 </main>
 
+{#if ehMaster}
+	<ConfigurarIa bind:aberta={configurar} onmudou={() => void carregarStatus(true)} />
+{/if}
+
 {#if iaAtiva}
 	<FolhaAviso bind:aberta={folhaAviso} onresultado={(m) => conversa.adicionar(m)} />
 	<FolhaAta bind:aberta={folhaAta} onresultado={(m) => conversa.adicionar(m)} />
@@ -263,6 +284,11 @@
 		justify-content: space-between;
 		gap: var(--esp-3);
 		flex-wrap: wrap;
+	}
+	.acoes-topo {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--esp-2);
 	}
 	.sub {
 		margin: var(--esp-1) 0 0;

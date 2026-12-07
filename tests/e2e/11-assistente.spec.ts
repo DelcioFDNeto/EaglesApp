@@ -90,4 +90,29 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 
 		erros.verificar();
 	});
+
+	test('master: configura a IA no assistente e chega lá pela administração', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'dev@eagles.local');
+		await garantirFlagLigada(page, /Assistente de IA/i);
+
+		await page.goto('/assistente', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Configurar IA' }).click();
+		const folha = page.getByRole('dialog', { name: 'Configurar IA' });
+		await expect(folha.getByRole('switch', { name: 'Assistente ligado' })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
+		await expect(folha.getByText('Motor local (sem IA externa)')).toBeVisible();
+		await folha.getByRole('button', { name: 'Fechar' }).click();
+		await expect(folha).toHaveCount(0);
+
+		await page.goto('/admin', { waitUntil: 'networkidle' });
+		await page.getByRole('tab', { name: 'Integrações' }).click();
+		await page.getByRole('link', { name: 'Configurar no Assistente' }).click();
+		await page.waitForURL(/configurar=ia/);
+		await expect(page.getByRole('dialog', { name: 'Configurar IA' })).toBeVisible();
+
+		erros.verificar();
+	});
 });
