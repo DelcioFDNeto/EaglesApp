@@ -18,6 +18,7 @@
 		type Comando,
 		type EstadoCerimonia
 	} from '$lib/hall/cerimonia/controle';
+	import { prepararArte } from '$lib/hall/cerimonia/arte';
 	import { prepararImagens } from '$lib/hall/cerimonia/preparar';
 	import {
 		indiceAnterior,
@@ -112,11 +113,14 @@
 		total = new Set(urls).size;
 		falhas = 0;
 		fase = 'preparando';
-		const pronto = await prepararImagens(urls, carregarImagem, (f, t) => {
-			if (meu !== pedido) return;
-			feitas = f;
-			total = t;
-		});
+		const [pronto] = await Promise.all([
+			prepararImagens(urls, carregarImagem, (f, t) => {
+				if (meu !== pedido) return;
+				feitas = f;
+				total = t;
+			}),
+			prepararArte(PRAZO_IMAGEM_MS)
+		]);
 		if (meu !== pedido) return;
 		imagens = pronto.mapa;
 		falhas = pronto.falhas;

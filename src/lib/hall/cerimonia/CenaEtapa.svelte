@@ -7,6 +7,7 @@
 	 * Fica dentro do Palco, entre o piso e a cortina; a abertura e o encerramento ficam por cima
 	 * da cortina fechada (z-index 9).
 	 */
+	import BrasaoAguia from '$lib/arena/BrasaoAguia.svelte';
 	import { nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, RegistroApi, TrofeuApi } from '$shared/hall/tipos';
 	import QuadroArte from '../QuadroArte.svelte';
@@ -182,6 +183,25 @@
 	const larguraTrofeu = $derived(Math.round(Math.min(120, vaga * 0.62)));
 	const escalaArte = $derived(Math.min(1.15, vaga / 140));
 
+	// ---- Penas da águia ---------------------------------------------------------------------------
+	/** O rastro do mergulho da abertura: poucas penas soltas pelo caminho, uma vez só. */
+	const PENAS_ABERTURA = [
+		{ x: 1010, y: 110, giro: 160, atraso: 0.55, clara: false },
+		{ x: 800, y: 240, giro: -140, atraso: 0.75, clara: true },
+		{ x: 560, y: 370, giro: 200, atraso: 0.95, clara: false },
+		{ x: 320, y: 490, giro: -180, atraso: 1.15, clara: true }
+	];
+
+	/** Penas que caem com o confete do vencedor, girando devagar. */
+	const PENAS_VENCEDOR = Array.from({ length: 9 }, (_, i) => ({
+		x: 90 + ((i * 137) % 1100),
+		largura: 18 + (i % 3) * 4,
+		clara: i % 2 === 1,
+		giro: (i % 2 === 0 ? 1 : -1) * (140 + (i % 3) * 60),
+		duracao: 5.4 + (i % 4) * 0.7,
+		atraso: 1.3 + (i % 5) * 0.55
+	}));
+
 	// ---- Confete (do protótipo) -------------------------------------------------------------------
 	const CONFETES = Array.from({ length: 28 }, (_, i) => ({
 		x: (i * 47 + 13) % 1280,
@@ -258,6 +278,20 @@
 	</svg>
 
 	{#if etapa.tipo === 'abertura'}
+		{#if !calmo}
+			<!-- A águia mergulha de trás do bandô até embaixo à esquerda, antes do título surgir. -->
+			<img class="voo-abertura" src="/arte/aguia-mergulho.webp" alt="" width="560" height="586" />
+			{#each PENAS_ABERTURA as p, i (i)}
+				<img
+					class="pena-solta"
+					src={p.clara ? '/arte/pena-clara.webp' : '/arte/pena.webp'}
+					alt=""
+					width="84"
+					height={p.clara ? 368 : 371}
+					style="left: {p.x}px; top: {p.y}px; --giro: {p.giro}deg; animation-delay: {seg(p.atraso)}"
+				/>
+			{/each}
+		{/if}
 		<div class="abertura">
 			{@render louros('brota-abertura')}
 			<p class="titulo-abertura">
@@ -300,7 +334,10 @@
 		</div>
 	{:else if etapa.tipo === 'categoria'}
 		<div class="categoria">
-			{@render louros('brota-categoria')}
+			<!-- O brasão chega quando a cortina termina de abrir, e as asas se abrem. -->
+			<span class="brasao-categoria">
+				<BrasaoAguia tamanho={150} abrir={!calmo} atraso={1450} />
+			</span>
 			<h2 class="titulo-categoria" style="font-size: {tamanhoDoTexto(nomeCategoria, 76)}px">
 				<TextoOuro texto={nomeCategoria} atraso={2.5} brilhar={!calmo} sombra />
 			</h2>
@@ -310,6 +347,15 @@
 		{#if etapa.tipo === 'vencedor' && registroVencedor}
 			<span class="raios" aria-hidden="true"></span>
 			<span class="brilho-piso" aria-hidden="true"></span>
+			<!-- A águia chega com a estrela e pousa no canto do card, por trás dele, olhando para
+			     quem venceu; fica abaixo do título da categoria. -->
+			<img
+				class="aguia-vencedor"
+				src="/arte/aguia-com-estrela.webp"
+				alt=""
+				width="600"
+				height="567"
+			/>
 		{/if}
 
 		{#each cards as c (c.registro)}
@@ -350,6 +396,18 @@
 				>
 					<TextoOuro texto={nomeDoRegistro(registroVencedor)} atraso={2} brilhar={!calmo} sombra />
 				</p>
+				{#each PENAS_VENCEDOR as p, i (i)}
+					<img
+						class="pena-vencedor"
+						src={p.clara ? '/arte/pena-clara.webp' : '/arte/pena.webp'}
+						alt=""
+						width="84"
+						height={p.clara ? 368 : 371}
+						style="left: {p.x}px; width: {p.largura}px; --giro: {p.giro}deg; animation-duration: {seg(
+							p.duracao
+						)}; animation-delay: {seg(p.atraso)}"
+					/>
+				{/each}
 				{#each CONFETES as f, i (i)}
 					<span
 						class="confete {f.lado}"
@@ -364,6 +422,16 @@
 			{/if}
 		{/if}
 	{:else if etapa.tipo === 'encerramento'}
+		{#if !calmo}
+			<!-- A águia vai embora: sobe para a esquerda, para onde olha, e some atrás do bandô. -->
+			<img
+				class="aguia-partida"
+				src="/arte/aguia-com-estrela.webp"
+				alt=""
+				width="600"
+				height="567"
+			/>
+		{/if}
 		<div class="encerramento">
 			<p class="fim">
 				<TextoOuro texto="Fim da premiação" atraso={1.2} brilhar={!calmo} sombra />
@@ -549,8 +617,9 @@
 		text-align: center;
 	}
 
-	.brota-categoria {
-		animation: brotar 1s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.3s both;
+	.brasao-categoria {
+		display: block;
+		animation: brasao-chega 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.3s both;
 	}
 
 	.titulo-categoria {
@@ -821,6 +890,147 @@
 
 	.confete.b {
 		animation-name: chuva-b;
+	}
+
+	/* ---- A águia ---- */
+	.voo-abertura,
+	.pena-solta,
+	.aguia-vencedor,
+	.pena-vencedor,
+	.aguia-partida {
+		position: absolute;
+		height: auto;
+		max-width: none;
+		pointer-events: none;
+	}
+
+	/* Por cima da cortina fechada e por trás do título (9) e do bandô (8, depois no palco). */
+	.voo-abertura {
+		left: 0;
+		top: 0;
+		z-index: 8;
+		width: 380px;
+		opacity: 0;
+		animation: mergulho 1.5s cubic-bezier(0.45, 0.05, 0.55, 1) 0.1s both;
+	}
+
+	.pena-solta {
+		z-index: 8;
+		width: 20px;
+		opacity: 0;
+		animation: pena-cai 2.6s ease-in both;
+	}
+
+	/* Do lado direito do card do vencedor (que cresce até 758px), abaixo do título (188px). */
+	.aguia-vencedor {
+		left: 716px;
+		top: 196px;
+		z-index: 3;
+		width: 210px;
+		animation: pousar 1s cubic-bezier(0.2, 0.8, 0.3, 1) 1.05s both;
+	}
+
+	.pena-vencedor {
+		top: -70px;
+		z-index: 5;
+		opacity: 0;
+		animation-name: pena-chove;
+		animation-timing-function: linear;
+		animation-iteration-count: infinite;
+	}
+
+	.aguia-partida {
+		left: 0;
+		top: 0;
+		z-index: 8;
+		width: 220px;
+		opacity: 0;
+		animation: partir 2.4s cubic-bezier(0.4, 0, 0.6, 1) 0.9s both;
+	}
+
+	@keyframes mergulho {
+		0% {
+			opacity: 0;
+			transform: translate(1180px, -360px) rotate(10deg) scale(0.55);
+		}
+		15%,
+		80% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: translate(-420px, 620px) rotate(-8deg) scale(1.15);
+		}
+	}
+
+	@keyframes pena-cai {
+		0% {
+			opacity: 0;
+			transform: translate(0, 0) rotate(0deg);
+		}
+		12% {
+			opacity: 0.9;
+		}
+		100% {
+			opacity: 0;
+			transform: translate(-60px, 260px) rotate(var(--giro));
+		}
+	}
+
+	@keyframes pousar {
+		0% {
+			opacity: 0;
+			transform: translate(460px, -330px) rotate(16deg) scale(0.6);
+		}
+		25% {
+			opacity: 1;
+		}
+		75% {
+			transform: translate(-6px, 8px) rotate(-3deg) scale(1.02);
+		}
+		100% {
+			transform: none;
+		}
+	}
+
+	@keyframes pena-chove {
+		0% {
+			opacity: 0;
+			transform: translate(0, 0) rotate(0deg);
+		}
+		8%,
+		88% {
+			opacity: 0.95;
+		}
+		50% {
+			transform: translate(34px, 400px) rotate(calc(var(--giro) * 0.5));
+		}
+		100% {
+			opacity: 0;
+			transform: translate(-20px, 820px) rotate(var(--giro));
+		}
+	}
+
+	@keyframes partir {
+		0% {
+			opacity: 0;
+			transform: translate(1120px, 470px) rotate(4deg) scale(0.7);
+		}
+		15%,
+		85% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: translate(-300px, -260px) rotate(12deg) scale(1.05);
+		}
+	}
+
+	@keyframes brasao-chega {
+		from {
+			opacity: 0;
+			transform: translateY(10px) scale(0.7);
+		}
 	}
 
 	@keyframes surgir {

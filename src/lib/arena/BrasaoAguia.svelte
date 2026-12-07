@@ -7,13 +7,17 @@
 	 * corpo, e a direita é a esquerda espelhada. As posições em % são os recortes
 	 * dentro dele: mudar uma desencaixa a asa do ombro.
 	 *
-	 * `abrir`: as asas abrem uma vez ao aparecer, girando pelo ombro.
+	 * `abrir`: as asas abrem uma vez ao aparecer, girando pelo ombro, depois de `atraso` ms.
 	 * `lazy`: onde o brasão está escondido (convite no desktop), nada é baixado.
 	 */
-	let { tamanho = 120, abrir = false }: { tamanho?: number; abrir?: boolean } = $props();
+	let {
+		tamanho = 120,
+		abrir = false,
+		atraso = 140
+	}: { tamanho?: number; abrir?: boolean; atraso?: number } = $props();
 </script>
 
-<span class="brasao" class:abrir style="--t: {tamanho}px" aria-hidden="true">
+<span class="brasao" class:abrir style="--t: {tamanho}px; --atraso: {atraso}ms" aria-hidden="true">
 	<span class="asa esquerda">
 		<img src="/arte/brasao-asa.webp" alt="" width="296" height="410" loading="lazy" />
 	</span>
@@ -74,15 +78,15 @@
 
 	/* Abre uma vez: as asas saem erguidas, de trás do corpo, e passam um pouco do ponto. */
 	.abrir .esquerda {
-		animation: abrir-esquerda 760ms var(--ease-saida) 140ms both;
+		animation: abrir-esquerda 760ms var(--ease-saida) var(--atraso) both;
 	}
 
 	.abrir .direita {
-		animation: abrir-direita 760ms var(--ease-saida) 140ms both;
+		animation: abrir-direita 760ms var(--ease-saida) var(--atraso) both;
 	}
 
 	.abrir .corpo {
-		animation: corpo-chega 420ms var(--ease-saida) both;
+		animation: corpo-chega 420ms var(--ease-saida) calc(var(--atraso) - 140ms) both;
 	}
 
 	@keyframes abrir-esquerda {

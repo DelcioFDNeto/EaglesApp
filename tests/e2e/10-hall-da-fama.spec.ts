@@ -336,6 +336,39 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		erros.verificar();
 	});
 
+	test('cerimônia: a águia mergulha na abertura e pousa no card do vencedor', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto(`/hall-da-fama/cerimonia/${new Date().getFullYear()}`, {
+			waitUntil: 'networkidle'
+		});
+		const carregada = (seletor: string) =>
+			page
+				.locator(seletor)
+				.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0);
+
+		await page.getByRole('button', { name: 'Começar' }).click();
+		await expect(page.locator('.brasao-bando')).toBeVisible();
+		expect(await carregada('img.voo-abertura')).toBe(true);
+
+		// Da categoria ao vencedor: cada etapa segura o próximo toque até a animação dela acabar.
+		await page.keyboard.press('Escape');
+		await page.getByLabel('Começar por').selectOption({ label: 'Mais animado' });
+		await page.getByRole('button', { name: 'Começar' }).click();
+		await expect(page.locator('.brasao-categoria')).toBeVisible();
+		await page.waitForTimeout(1900);
+		await page.keyboard.press('ArrowRight');
+		await page.waitForTimeout(1500);
+		await page.keyboard.press('ArrowRight');
+		await expect(page.locator('p.anuncio')).toHaveText('Vencedor: João Vitor Cavalcanti', {
+			timeout: 6000
+		});
+		expect(await carregada('img.aguia-vencedor')).toBe(true);
+		await expect(page.locator('.pena-vencedor').first()).toBeAttached();
+		erros.verificar();
+	});
+
 	test('resultados: o membro vê os cards, vira um e vê o selo no Perfil', async ({ page }) => {
 		const erros = monitorarErros(page);
 		await page.setViewportSize({ width: 360, height: 780 });
