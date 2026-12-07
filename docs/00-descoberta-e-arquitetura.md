@@ -519,6 +519,7 @@ finance.view_own     finance.view_group   finance.view_all
 finance.create       finance.approve      finance.reverse
 announcement.create  announcement.send
 ai.use_basic         ai.use_analytics     ai.use_finance
+hall.view            hall.manage
 settings.manage      rbac.manage          audit.view
 ```
 
