@@ -193,7 +193,7 @@ export function itensNavegacao(permissoes: readonly string[]): ItemNav[] {
 			icone: 'assistente',
 			secao: 'cuidar',
 			tom: 'assistente',
-			descricao: 'Ajuda para textos, atas e análises'
+			descricao: 'Converse sobre o app, a Bíblia e a equipe'
 		},
 		tem(permissoes, 'rbac.manage') && {
 			href: '/lideranca',

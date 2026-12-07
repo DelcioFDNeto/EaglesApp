@@ -2,6 +2,7 @@ import { goto } from '$app/navigation';
 import { api, apiCache, limparCacheFotos, type Inicio } from '$lib/api';
 import { limparCacheLocal } from '$lib/cache/sync';
 import type { Pendencias } from '$lib/navegacao';
+import { conversa } from '$lib/assistente/conversa.svelte';
 import { recentes } from '$lib/recentes.svelte';
 
 /**
@@ -200,6 +201,7 @@ export const sessao = {
 	/** Limpa dados da sessão anterior (troca de conta ou expiração em aparelho compartilhado). */
 	async limpar() {
 		recentes.limpar();
+		conversa.limpar();
 		limparCacheFotos();
 		dados = null;
 		naoLidas = 0;

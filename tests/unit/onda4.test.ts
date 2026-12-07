@@ -20,7 +20,11 @@ import {
 } from '../../src/lib/server/financeiro/aprovacao';
 import { Pseudonimos, classificarPergunta } from '../../src/lib/server/ia/perguntas';
 import { detectarSinaisDeAtencao } from '../../src/lib/server/ia/motor';
-import { configProvedor, perguntarAoLlm, type ClienteLlm } from '../../src/lib/server/ia/provedor';
+import {
+	configProvedor,
+	gerarRespostaLlm,
+	type ClienteLlm
+} from '../../src/lib/server/ia/provedor';
 import type { Actor } from '../../src/lib/server/policy/policy';
 import type { Permission } from '../../src/lib/server/policy/permissions';
 
@@ -128,16 +132,25 @@ describe('perguntas ao assistente', () => {
 
 	it('pseudônimos: marcador estável, menor nunca revelado, nome some do texto livre', () => {
 		const p = new Pseudonimos();
-		const joao = p.marcar('1', 'João Lima', '1990-01-01');
-		expect(p.marcar('1', 'João Lima', '1990-01-01')).toBe(joao);
+		const joao = p.marcar('1', 'Bruno Lima', '1990-01-01');
+		expect(p.marcar('1', 'Bruno Lima', '1990-01-01')).toBe(joao);
 		const menor = p.marcar('2', 'Pedrinho Alves', `${new Date().getFullYear() - 16}-01-01`);
-		expect(p.limparTexto('Ligar para joao e falar com o Lima')).toBe(
+		expect(p.limparTexto('Ligar para bruno e falar com o Lima')).toBe(
 			`Ligar para ${joao} e falar com o ${joao}`
 		);
-		expect(p.limparTexto('Ligar para JOAO')).toBe(`Ligar para ${joao}`);
-		expect(p.limparTexto('Pedrinho vem?')).toBe('Pedrinho vem?'); // menor não entra na lista de nomes
-		expect(p.revelar(`${joao} e ${menor}`)).toBe('João Lima e participante P2');
+		expect(p.limparTexto('Ligar para BRUNO')).toBe(`Ligar para ${joao}`);
+		expect(p.limparTexto('Pedrinho vem?')).toBe(`${menor} vem?`); // ADR 0003: nunca nome
+		expect(p.revelar(`${menor} vem?`)).toBe('participante P2 vem?');
+		expect(p.revelar(`${joao} e ${menor}`)).toBe('Bruno Lima e participante P2');
 		expect(p.revelar('[P99]')).toBe('[P99]');
+	});
+
+	it('código escrito por alguém não vira nome; revelar com lista só troca o que saiu', () => {
+		const p = new Pseudonimos();
+		const joao = p.marcar('1', 'Bruno Lima', '1990-01-01');
+		const menor = p.marcar('2', 'Pedrinho Alves', `${new Date().getFullYear() - 16}-01-01`);
+		expect(p.limparTexto('Fale com [P2] e [p1]')).toBe('Fale com (P2) e (P1)');
+		expect(p.revelar(`${joao} e ${menor}`, new Set([joao]))).toBe('Bruno Lima e [P2]');
 	});
 });
 
@@ -165,25 +178,23 @@ describe('provedor externo (Claude)', () => {
 
 	it('monta o pedido com modelo, fallback e contexto, e lê só o texto', async () => {
 		const enviados: any[] = [];
-		const r = await perguntarAoLlm(
-			'Quais tarefas?',
-			{ topicos: { tarefas: [] } },
-			{
-				config,
-				cliente: clienteFalso(
-					{
-						model: 'claude-opus-5-5',
-						stop_reason: 'end_turn',
-						content: [
-							{ type: 'thinking', thinking: '' },
-							{ type: 'text', text: 'Nenhuma tarefa.' }
-						],
-						usage: { input_tokens: 100, output_tokens: 20 }
-					},
-					enviados
-				)
-			}
-		);
+		const r = await gerarRespostaLlm({
+			system: 'Instruções',
+			user: '<contexto>\n{"topicos":{"tarefas":[]}}\n</contexto>\n\nMensagem: Quais tarefas?',
+			config,
+			cliente: clienteFalso(
+				{
+					model: 'claude-opus-5-5',
+					stop_reason: 'end_turn',
+					content: [
+						{ type: 'thinking', thinking: '' },
+						{ type: 'text', text: 'Nenhuma tarefa.' }
+					],
+					usage: { input_tokens: 100, output_tokens: 20 }
+				},
+				enviados
+			)
+		});
 		expect(r).toEqual({
 			ok: true,
 			texto: 'Nenhuma tarefa.',
@@ -201,18 +212,21 @@ describe('provedor externo (Claude)', () => {
 
 	it('recusa e erro viram falha controlada (sem lançar)', async () => {
 		expect(
-			await perguntarAoLlm(
-				'x',
-				{},
-				{
-					config,
-					cliente: clienteFalso({ stop_reason: 'refusal', content: [], usage: {} })
-				}
-			)
-		).toEqual({ ok: false, motivo: 'recusa' });
+			await gerarRespostaLlm({
+				system: 's',
+				user: 'x',
+				config,
+				cliente: clienteFalso({ stop_reason: 'refusal', content: [], usage: {} })
+			})
+		).toMatchObject({ ok: false, motivo: 'recusa' });
 		expect(
-			await perguntarAoLlm('x', {}, { config, cliente: clienteFalso(new Error('rede')) })
-		).toEqual({ ok: false, motivo: 'indisponivel' });
+			await gerarRespostaLlm({
+				system: 's',
+				user: 'x',
+				config,
+				cliente: clienteFalso(new Error('rede'))
+			})
+		).toMatchObject({ ok: false, motivo: 'indisponivel' });
 	});
 });
 

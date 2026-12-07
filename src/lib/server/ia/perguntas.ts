@@ -21,6 +21,7 @@ import { consentimentosVigentesDe } from '$server/pessoas/consentimento';
 import { listarEstagios } from '$server/pessoas/jornada';
 import { listarTarefas } from '$server/tarefas/regras';
 import { calcularResumoFinanceiro, formatarCentavos } from '$server/financeiro/calculos';
+import { NOMES_BIBLICOS, PALAVRAS_COMUNS } from './nomes-biblicos';
 import { detectarSinaisDeAtencao } from './motor';
 
 /**
@@ -94,16 +95,46 @@ const VARIANTES: Record<string, string> = {
 	c: 'cç'
 };
 
-/** Regex da palavra inteira, sem diferenciar acento nem maiúscula. */
-function padraoSemAcento(palavra: string): RegExp {
-	const corpo = normalizar(palavra)
+function corpoSemAcento(palavra: string): string {
+	return normalizar(palavra)
 		.split('')
 		.map((ch) => {
 			if (VARIANTES[ch]) return `[${VARIANTES[ch]}]`;
 			return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 		})
 		.join('');
-	return new RegExp(`(?<!\\p{L})${corpo}(?!\\p{L})`, 'giu');
+}
+
+/**
+ * Regex da palavra inteira, sem diferenciar acento nem maiúscula. Com
+ * `foraDeReferencia`, não pega a palavra numa referência bíblica: antes de um
+ * capítulo ("João 3:16") nem depois do número do livro ("1 Pedro").
+ */
+function padraoSemAcento(palavra: string, foraDeReferencia = false): RegExp {
+	const antes = foraDeReferencia ? '(?<!\\p{L})(?<![1-3]\\s+)' : '(?<!\\p{L})';
+	const depois = foraDeReferencia ? '(?!\\p{L})(?!\\s*\\d)' : '(?!\\p{L})';
+	return new RegExp(`${antes}${corpoSemAcento(palavra)}${depois}`, 'giu');
+}
+
+/** Duas ou mais partes seguidas do mesmo nome ("Pedro Henrique", "Camila Nascimento"). */
+function padraoSequencia(partes: readonly string[]): RegExp {
+	const alternativas = [...partes]
+		.sort((a, b) => b.length - a.length)
+		.map(corpoSemAcento)
+		.join('|');
+	return new RegExp(
+		`(?<!\\p{L})(?:${alternativas})(?:\\s+(?:(?:d[aeo]s?|del)\\s+)?(?:${alternativas}))+(?!\\p{L})`,
+		'giu'
+	);
+}
+
+const CONECTIVOS = new Set(['das', 'dos', 'del']);
+
+/** As partes de um nome que contam sozinhas: 3+ letras, sem "das", "dos" e "del". */
+function partesDoNome(nome: string): string[] {
+	return nome
+		.split(/\s+/)
+		.filter((parte) => parte.length >= 3 && !CONECTIVOS.has(parte.toLowerCase()));
 }
 
 // ---------------------------------------------------------------------------
@@ -113,12 +144,13 @@ function padraoSemAcento(palavra: string): RegExp {
 /**
  * Registro de pessoas citadas no contexto. Cada pessoa vira `[Pn]`; o nome
  * real fica no servidor e só volta na resposta final. Menor aparece como
- * "participante" mesmo para quem pergunta (ADR 0003).
+ * "participante" mesmo para quem pergunta, e o nome dele também sai do texto
+ * livre: nunca vai à IA (ADR 0003).
  */
 export class Pseudonimos {
 	private porId = new Map<string, string>();
 	private exibicao = new Map<string, string>();
-	private nomes: Array<{ nome: string; marcador: string }> = [];
+	private nomes: Array<{ nome: string; marcador: string; menor: boolean }> = [];
 
 	marcar(id: string, nome: string, nascimento: string | null): string {
 		const existente = this.porId.get(id);
@@ -127,42 +159,64 @@ export class Pseudonimos {
 		const menor = nascimento !== null && idadeEm(nascimento) < MAIORIDADE;
 		this.porId.set(id, marcador);
 		this.exibicao.set(marcador, menor ? `participante ${marcador.slice(1, -1)}` : nome);
-		if (!menor) this.nomes.push({ nome, marcador });
+		this.nomes.push({ nome, marcador, menor });
 		return marcador;
 	}
 
 	/**
-	 * Tira nomes conhecidos de texto livre (títulos de tarefa, por exemplo):
-	 * o nome inteiro e cada parte dele com 3+ letras, sem diferenciar acento
-	 * nem maiúscula. Prefere trocar uma palavra a mais a deixar um nome passar.
+	 * Tira nomes conhecidos de texto livre (títulos de tarefa, mensagens do
+	 * chat), sem diferenciar acento nem maiúscula. Prefere trocar uma palavra a
+	 * mais a deixar um nome passar:
+	 * - o nome inteiro e duas ou mais partes seguidas dele sempre viram código;
+	 * - cada parte com 3+ letras sozinha também vira, menos a referência bíblica
+	 *   ("João 3:16", "1 Pedro") e, de adulto, o nome bíblico ou a palavra comum
+	 *   da lista (`nomes-biblicos.ts`), para a pergunta sobre a Bíblia chegar
+	 *   inteira. Nome de menor não tem essa exceção (ADR 0003).
+	 * Um `[Pn]` escrito por alguém vira `(Pn)`: só o servidor põe códigos no
+	 * texto, e só eles voltam como nome.
 	 */
 	limparTexto(texto: string | null): string | null {
 		if (!texto) return texto;
-		const conectivos = new Set(['das', 'dos', 'del']);
-		const trocas: Array<{ parte: string; marcador: string }> = [];
-		for (const { nome, marcador } of this.nomes) {
-			trocas.push({ parte: nome, marcador });
-			for (const parte of nome.split(/\s+/)) {
-				if (parte.length >= 3 && !conectivos.has(parte.toLowerCase())) {
-					trocas.push({ parte, marcador });
-				}
-			}
+		let saida = texto.replace(/\[P(\d+)\]/gi, '(P$1)');
+
+		const inteiros = [...this.nomes].sort((a, b) => b.nome.length - a.nome.length);
+		for (const { nome, marcador } of inteiros) {
+			saida = saida.replace(padraoSemAcento(nome), marcador);
 		}
-		let saida = texto;
-		for (const { parte, marcador } of trocas.sort((a, b) => b.parte.length - a.parte.length)) {
-			saida = saida.replace(padraoSemAcento(parte), marcador);
+		for (const { nome, marcador } of this.nomes) {
+			const partes = partesDoNome(nome);
+			if (partes.length >= 2) saida = saida.replace(padraoSequencia(partes), marcador);
+		}
+
+		const sozinhas = this.nomes
+			.flatMap(({ nome, marcador, menor }) =>
+				partesDoNome(nome).flatMap((parte) => {
+					const chave = normalizar(parte);
+					const biblico = NOMES_BIBLICOS.has(chave);
+					if (!menor && (biblico || PALAVRAS_COMUNS.has(chave))) return [];
+					return [{ padrao: padraoSemAcento(parte, biblico), marcador, tamanho: parte.length }];
+				})
+			)
+			.sort((a, b) => b.tamanho - a.tamanho);
+		for (const { padrao, marcador } of sozinhas) {
+			saida = saida.replace(padrao, marcador);
 		}
 		return saida;
 	}
 
-	/** Registra pessoas só para a limpeza de texto livre (nomes da equipe toda). */
 	conhecer(pessoas: ReadonlyArray<{ id: string; nome: string; nascimento: string | null }>): void {
 		for (const p of pessoas) this.marcar(p.id, p.nome, p.nascimento);
 	}
 
-	/** Troca os marcadores pelos nomes (só os que este registro conhece). */
-	revelar(texto: string): string {
-		return texto.replace(/\[P(\d+)\]/g, (m) => this.exibicao.get(m) ?? m);
+	/**
+	 * Troca os marcadores pelos nomes (só os que este registro conhece). Com
+	 * `somente`, troca apenas esses: um código que o servidor não enviou fica
+	 * como está, em vez de virar o nome de alguém.
+	 */
+	revelar(texto: string, somente?: ReadonlySet<string>): string {
+		return texto.replace(/\[P(\d+)\]/g, (m) =>
+			somente && !somente.has(m) ? m : (this.exibicao.get(m) ?? m)
+		);
 	}
 }
 
@@ -269,6 +323,17 @@ async function escalas(banco: Database, actor: Actor, p: Pseudonimos) {
 		}));
 }
 
+/** Pessoas ativas da equipe: a lista que a limpeza de texto livre conhece. */
+export async function pessoasDaEquipe(
+	banco: Database,
+	teamId: string
+): Promise<Array<{ id: string; nome: string; nascimento: string | null }>> {
+	return banco
+		.select({ id: person.id, nome: person.fullName, nascimento: person.birthDate })
+		.from(person)
+		.where(and(eq(person.teamId, teamId), isNull(person.deletedAt)));
+}
+
 async function tarefas(banco: Database, actor: Actor, p: Pseudonimos) {
 	const pode =
 		can(actor, 'responsibility.view', { personId: actor.personId }) ||
@@ -277,12 +342,7 @@ async function tarefas(banco: Database, actor: Actor, p: Pseudonimos) {
 	if (!pode) return SEM_PERMISSAO;
 	const lista = await listarTarefas(banco, actor, { status: 'aberta' });
 	// Títulos são texto livre e podem citar qualquer pessoa da equipe.
-	p.conhecer(
-		await banco
-			.select({ id: person.id, nome: person.fullName, nascimento: person.birthDate })
-			.from(person)
-			.where(and(eq(person.teamId, actor.teamId), isNull(person.deletedAt)))
-	);
+	p.conhecer(await pessoasDaEquipe(banco, actor.teamId));
 	const ids = lista.flatMap((t) => (t.responsavel ? [t.responsavel.id] : []));
 	const nasc = new Map(
 		ids.length === 0
@@ -484,6 +544,17 @@ async function pessoasTopico(banco: Database, actor: Actor) {
 	};
 }
 
+/** "segunda-feira, 07 de dezembro de 2026", no fuso de Brasília. */
+export function hojeEmBrasilia(agora: Date = new Date()): string {
+	return agora.toLocaleDateString('pt-BR', {
+		timeZone: 'America/Sao_Paulo',
+		weekday: 'long',
+		day: '2-digit',
+		month: 'long',
+		year: 'numeric'
+	});
+}
+
 /** Coleta os tópicos pedidos, cada um com sua própria checagem de permissão. */
 export async function coletarContexto(
 	banco: Database,
@@ -491,16 +562,7 @@ export async function coletarContexto(
 	topicos: readonly Topico[],
 	p: Pseudonimos
 ): Promise<Contexto> {
-	const contexto: Contexto = {
-		hoje: new Date().toLocaleDateString('pt-BR', {
-			timeZone: 'America/Sao_Paulo',
-			weekday: 'long',
-			day: '2-digit',
-			month: 'long',
-			year: 'numeric'
-		}),
-		topicos: {}
-	};
+	const contexto: Contexto = { hoje: hojeEmBrasilia(), topicos: {} };
 	for (const t of topicos) {
 		contexto.topicos[t] =
 			t === 'agenda'

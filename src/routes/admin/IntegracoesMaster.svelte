@@ -8,11 +8,8 @@
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
 	import {
-		CATALOGO_PROVEDORES_IA,
 		CATALOGO_PROVEDORES_WHATSAPP,
-		metadadoProvedorIa,
 		metadadoProvedorWhatsapp,
-		type ProvedorIa,
 		type ProvedorWhatsapp
 	} from '$shared/integracoes';
 
@@ -20,9 +17,10 @@
 	 * Administração → Integrações (exclusivo do administrador do sistema / Master).
 	 *
 	 * Gerencia:
-	 *   1. Provedores de IA (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama, OpenAI-compatível);
-	 *   2. Conexão direta com WhatsApp (Evolution API, Meta Cloud API, UAZAPI, Webhook);
-	 *   3. Chaves Web Push (VAPID) para alertas reais no navegador/PWA.
+	 *   1. Conexão direta com WhatsApp (Evolution API, Meta Cloud API, UAZAPI, Webhook);
+	 *   2. Chaves Web Push (VAPID) para alertas reais no navegador/PWA.
+	 *
+	 * A IA é configurada no Assistente (`/assistente?configurar=ia`); aqui fica só o link.
 	 *
 	 * Chaves e tokens são cifrados no servidor e nunca retornam em aberto.
 	 */
@@ -42,25 +40,6 @@
 	let carregando = $state(true);
 	let erroGeral = $state<string | undefined>(undefined);
 	let gruposEquipe = $state<GrupoEquipe[]>([]);
-
-	// --- IA ----------------------------------------------------------------
-	let iaProvedor = $state<ProvedorIa>('deterministico');
-	let iaModelo = $state('local');
-	let iaBaseUrl = $state('');
-	let iaApiKey = $state('');
-	let iaLimparChave = $state(false);
-	let iaTemChave = $state(false);
-	let iaChaveMascarada = $state<string | null>(null);
-	let iaOrigem = $state<'banco' | 'ambiente' | 'padrao'>('padrao');
-	let iaAtivo = $state(false);
-	let iaTimeoutMs = $state(30_000);
-	let salvandoIa = $state(false);
-	let testandoIa = $state(false);
-	let carregandoModelosIa = $state(false);
-	let modelosRemotosIa = $state<string[]>([]);
-	let feedbackIa = $state<{ tom: 'sucesso' | 'erro' | 'info'; texto: string } | null>(null);
-
-	const metaIa = $derived(metadadoProvedorIa(iaProvedor));
 
 	// --- WhatsApp ----------------------------------------------------------
 	let wppProvedor = $state<ProvedorWhatsapp>('desativado');
@@ -114,20 +93,6 @@
 		carregar();
 	});
 
-	function aplicarIa(ia: any) {
-		if (!ia) return;
-		iaProvedor = ia.provedor ?? 'deterministico';
-		iaModelo = ia.modelo ?? metadadoProvedorIa(iaProvedor).modeloPadrao;
-		iaBaseUrl = ia.baseUrl ?? '';
-		iaTemChave = Boolean(ia.temChave);
-		iaChaveMascarada = ia.chaveMascarada ?? null;
-		iaOrigem = ia.origem ?? 'padrao';
-		iaAtivo = Boolean(ia.ativo);
-		iaTimeoutMs = Number(ia.timeoutMs ?? 30_000);
-		iaApiKey = '';
-		iaLimparChave = false;
-	}
-
 	function aplicarWhatsapp(w: any) {
 		if (!w) return;
 		wppProvedor = w.provedor ?? 'desativado';
@@ -166,7 +131,6 @@
 				erroGeral = d.erro ?? 'Não foi possível carregar as integrações do sistema.';
 				return;
 			}
-			aplicarIa(d.ia);
 			aplicarWhatsapp(d.whatsapp);
 			aplicarPush(d.push);
 			logsWhatsapp = d.logsWhatsapp ?? [];
@@ -178,110 +142,6 @@
 					: 'Não foi possível carregar as integrações.';
 		} finally {
 			carregando = false;
-		}
-	}
-
-	function aoTrocarProvedorIa(novo: ProvedorIa) {
-		iaProvedor = novo;
-		const meta = metadadoProvedorIa(novo);
-		iaModelo = meta.modeloPadrao;
-		iaBaseUrl = meta.exigeBaseUrl ? (meta.baseUrlPadrao ?? '') : '';
-		iaApiKey = '';
-		iaLimparChave = false;
-		modelosRemotosIa = [];
-		feedbackIa = null;
-	}
-
-	function payloadIa() {
-		return {
-			provedor: iaProvedor,
-			modelo: iaModelo.trim() || metaIa.modeloPadrao,
-			baseUrl: iaBaseUrl.trim() || null,
-			apiKey: iaApiKey.trim() || undefined,
-			limparChave: iaLimparChave || undefined,
-			esforco: 'medium' as const,
-			timeoutMs: Number(iaTimeoutMs) || 30_000
-		};
-	}
-
-	async function salvarIa() {
-		salvandoIa = true;
-		feedbackIa = null;
-		try {
-			const res = await api.put('/api/admin/integracoes/ia', payloadIa());
-			const d = await res.json().catch(() => ({}));
-			if (res.ok) {
-				aplicarIa(d.ia);
-				const texto = d.mensagem ?? 'Configuração de IA salva.';
-				feedbackIa = { tom: 'sucesso', texto };
-				toasts.sucesso(texto);
-			} else {
-				feedbackIa = { tom: 'erro', texto: d.erro ?? 'Não foi possível salvar a IA.' };
-			}
-		} catch {
-			feedbackIa = { tom: 'erro', texto: 'Sem conexão ao salvar a configuração de IA.' };
-		} finally {
-			salvandoIa = false;
-		}
-	}
-
-	async function testarIa() {
-		testandoIa = true;
-		feedbackIa = null;
-		try {
-			const res = await api.post('/api/admin/integracoes/ia/testar', payloadIa());
-			const d = await res.json().catch(() => ({}));
-			if (res.ok && d.ok) {
-				feedbackIa = {
-					tom: 'sucesso',
-					texto: `Conectado em ${d.latenciaMs} ms (${d.modelo}): “${d.resposta ?? 'OK'}”`
-				};
-			} else {
-				feedbackIa = {
-					tom: 'erro',
-					texto: d.erro ?? 'Falha ao conectar com o provedor de IA.'
-				};
-			}
-		} catch {
-			feedbackIa = { tom: 'erro', texto: 'Erro de rede ao testar o provedor de IA.' };
-		} finally {
-			testandoIa = false;
-		}
-	}
-
-	async function carregarModelosIa() {
-		carregandoModelosIa = true;
-		feedbackIa = null;
-		try {
-			const res = await api.post('/api/admin/integracoes/ia/modelos', payloadIa());
-			const d = await res.json().catch(() => ({}));
-			if (res.ok && d.ok) {
-				const lista: string[] = Array.isArray(d.modelos) ? d.modelos : [];
-				modelosRemotosIa = lista;
-				if (lista.length === 0) {
-					feedbackIa = {
-						tom: 'info',
-						texto: 'A conta respondeu, mas não retornou modelos de texto ativos.'
-					};
-				} else {
-					if (!lista.includes(iaModelo)) {
-						iaModelo = lista[0]!;
-					}
-					feedbackIa = {
-						tom: 'sucesso',
-						texto: `${lista.length} ${lista.length === 1 ? 'modelo disponível' : 'modelos disponíveis'} nesta conta. Selecione abaixo e clique em Testar conexão.`
-					};
-				}
-			} else {
-				feedbackIa = {
-					tom: 'erro',
-					texto: d.erro ?? 'Não foi possível listar os modelos deste provedor.'
-				};
-			}
-		} catch {
-			feedbackIa = { tom: 'erro', texto: 'Erro de rede ao consultar modelos do provedor.' };
-		} finally {
-			carregandoModelosIa = false;
 		}
 	}
 
@@ -484,162 +344,19 @@
 		<Aviso tom="erro">{erroGeral}</Aviso>
 		<Botao variante="secundario" onclick={carregar}>Tentar novamente</Botao>
 	{:else}
-		<!-- 1. PROVEDORES DE IA -->
+		<!-- 1. IA: a configuração mora no Assistente -->
 		<article class="bloco" aria-labelledby="sec-ia">
 			<div class="bloco-topo">
 				<div>
-					<h2 id="sec-ia">Provedores de Inteligência Artificial</h2>
-					<p class="desc">
-						Escolha qual modelo alimenta as perguntas, redação de avisos e resumo de atas do
-						Assistente. Se o provedor ficar indisponível, o motor local responde automaticamente.
-					</p>
+					<h2 id="sec-ia">Inteligência Artificial</h2>
+					<p class="desc">A IA agora é configurada no Assistente.</p>
 				</div>
-				<span class="chip" class:chip-ativo={iaAtivo}>
-					{iaAtivo ? metaIa.rotulo : 'Motor local'}
-				</span>
 			</div>
-
-			<form
-				class="form-bloco"
-				onsubmit={(e) => {
-					e.preventDefault();
-					salvarIa();
-				}}
-			>
-				<div class="campo-select">
-					<label for="ia-provedor">Provedor de IA</label>
-					<select
-						id="ia-provedor"
-						value={iaProvedor}
-						onchange={(e) => aoTrocarProvedorIa(e.currentTarget.value as ProvedorIa)}
-					>
-						{#each CATALOGO_PROVEDORES_IA as p (p.id)}
-							<option value={p.id}>{p.rotulo}</option>
-						{/each}
-					</select>
-					<p class="ajuda">{metaIa.descricao}</p>
-				</div>
-
-				{#if iaProvedor !== 'deterministico'}
-					<Campo
-						id="ia-api-key"
-						rotulo={metaIa.exigeChave ? 'Chave de API (API Key)' : 'Chave / Token (opcional)'}
-						tipo="password"
-						autocomplete="new-password"
-						bind:valor={iaApiKey}
-						placeholder={iaTemChave
-							? `Chave salva (${iaChaveMascarada ?? '••••'}) — deixe em branco para manter`
-							: metaIa.placeholderChave}
-						ajuda={iaTemChave
-							? `Chave atual protegida (${iaChaveMascarada ?? '••••'}). Origem: ${iaOrigem === 'banco' ? 'salva no banco' : 'variável de ambiente'}.`
-							: 'Nunca exibida após salvar.'}
-					/>
-
-					{#if iaTemChave && !metaIa.exigeChave}
-						<label class="check-linha">
-							<input type="checkbox" bind:checked={iaLimparChave} />
-							<span>Remover chave salva</span>
-						</label>
-					{/if}
-
-					{#if metaIa.exigeBaseUrl}
-						<Campo
-							id="ia-base-url"
-							rotulo="URL do servidor"
-							autocomplete="off"
-							bind:valor={iaBaseUrl}
-							placeholder={metaIa.baseUrlPadrao || 'https://api.exemplo.com/v1'}
-							obrigatorio
-							ajuda={iaProvedor === 'ollama'
-								? 'Na mesma VPS/Easypanel, use o serviço interno (ex.: http://ollama:11434) ou URL HTTPS com proxy.'
-								: undefined}
-						/>
-					{/if}
-
-					<div class="linha-teste">
-						<Campo
-							id="ia-modelo"
-							rotulo="Modelo"
-							autocomplete="off"
-							bind:valor={iaModelo}
-							placeholder={metaIa.modeloPadrao}
-							obrigatorio
-						/>
-						<Botao
-							variante="secundario"
-							onclick={carregarModelosIa}
-							carregando={carregandoModelosIa}
-						>
-							Carregar modelos da conta
-						</Botao>
-					</div>
-
-					{#if modelosRemotosIa.length > 0}
-						<div class="campo-select">
-							<label for="ia-modelo-remoto"
-								>Modelos liberados nesta chave ({modelosRemotosIa.length})</label
-							>
-							<select id="ia-modelo-remoto" bind:value={iaModelo}>
-								{#each modelosRemotosIa as m (m)}
-									<option value={m}>{m}</option>
-								{/each}
-							</select>
-						</div>
-					{:else if metaIa.modelosSugeridos.length > 0}
-						<div class="sugestoes" role="group" aria-label="Modelos sugeridos">
-							{#each metaIa.modelosSugeridos as sugestao (sugestao)}
-								<button
-									type="button"
-									class="pill"
-									class:pill-ativa={iaModelo === sugestao}
-									onclick={() => (iaModelo = sugestao)}
-								>
-									{sugestao}
-								</button>
-							{/each}
-						</div>
-					{/if}
-
-					{#if !metaIa.exigeBaseUrl && metaIa.permiteBaseUrlPersonalizada}
-						<details class="avancado" open={Boolean(iaBaseUrl.trim())}>
-							<summary>URL base personalizada (opcional — usa o endpoint oficial se vazio)</summary>
-							<div class="avancado-corpo">
-								<Campo
-									id="ia-base-url"
-									rotulo="URL base personalizada"
-									autocomplete="off"
-									bind:valor={iaBaseUrl}
-									placeholder={metaIa.baseUrlPadrao || 'https://api.exemplo.com/v1'}
-									ajuda={`Padrão oficial: ${metaIa.baseUrlPadrao ?? '—'}. Deixe em branco salvo se usar proxy.`}
-								/>
-							</div>
-						</details>
-					{/if}
-
-					<div class="campo-select">
-						<label for="ia-timeout">Tempo limite de resposta</label>
-						<select id="ia-timeout" bind:value={iaTimeoutMs}>
-							<option value={15000}>15 segundos</option>
-							<option value={30000}>30 segundos (padrão)</option>
-							<option value={60000}>60 segundos (modelos locais / raciocínio)</option>
-							<option value={90000}>90 segundos</option>
-						</select>
-					</div>
-				{/if}
-
-				{#if feedbackIa}
-					<Aviso tom={feedbackIa.tom}>{feedbackIa.texto}</Aviso>
-				{/if}
-
-				<div class="acoes">
-					<Botao tipo="submit" carregando={salvandoIa}>Salvar provedor de IA</Botao>
-					{#if iaProvedor !== 'deterministico'}
-						<Botao variante="secundario" onclick={testarIa} carregando={testandoIa}>
-							Testar conexão
-						</Botao>
-					{/if}
-				</div>
-			</form>
+			<div>
+				<Botao variante="secundario" href="/assistente?configurar=ia"
+					>Configurar no Assistente</Botao
+				>
+			</div>
 		</article>
 
 		<!-- 2. CONEXÃO DIRETA COM WHATSAPP -->
@@ -1095,45 +812,6 @@
 		font-family: inherit;
 	}
 
-	.sugestoes {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--esp-2);
-	}
-
-	.pill {
-		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio-cheio);
-		background: var(--cor-fundo);
-		color: var(--cor-texto-2);
-		font-size: var(--texto-xs);
-		font-weight: 600;
-		cursor: pointer;
-		transition:
-			border-color var(--transicao),
-			color var(--transicao),
-			transform var(--dur-toque) var(--ease-saida);
-	}
-
-	.pill:active {
-		transform: scale(0.97);
-	}
-
-	.pill-ativa {
-		border-color: var(--cor-marca);
-		background: var(--cor-marca-suave);
-		color: var(--cor-marca);
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.pill:hover {
-			border-color: var(--cor-marca);
-			color: var(--cor-texto);
-		}
-	}
-
 	.check-linha {
 		display: inline-flex;
 		align-items: center;
@@ -1152,27 +830,6 @@
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio);
 		background: var(--cor-superficie-2);
-	}
-
-	.avancado {
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio);
-		background: var(--cor-superficie-2);
-		padding: var(--esp-2) var(--esp-3);
-	}
-
-	.avancado summary {
-		min-height: var(--toque-min);
-		display: flex;
-		align-items: center;
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-		cursor: pointer;
-	}
-
-	.avancado-corpo {
-		padding-top: var(--esp-2);
 	}
 
 	.subpainel legend {
@@ -1313,11 +970,5 @@
 		margin-left: auto;
 		font-size: var(--texto-xs);
 		color: var(--cor-texto-2);
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.pill:active {
-			transform: none;
-		}
 	}
 </style>

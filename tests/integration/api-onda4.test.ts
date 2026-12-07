@@ -41,7 +41,7 @@ import * as tarefaRoute from '../../src/routes/api/tarefas/[id]/+server';
 import * as movRoute from '../../src/routes/api/financeiro/movimentacoes/+server';
 import * as aprovarRoute from '../../src/routes/api/financeiro/movimentacoes/[id]/aprovar/+server';
 import * as aprovacoesRoute from '../../src/routes/api/financeiro/aprovacoes/+server';
-import * as perguntarRoute from '../../src/routes/api/ia/perguntar/+server';
+import * as conversaRoute from '../../src/routes/api/ia/conversa/+server';
 
 const hashDeTeste = hashPassword('senha12345');
 
@@ -646,7 +646,12 @@ describe('Onda 4', () => {
 	// -------------------------------------------------------------------------
 	describe('perguntas abertas ao assistente (determinístico)', () => {
 		const perguntar = (token: string, pergunta: string) =>
-			perguntarRoute.POST(chamar(token, { pergunta }));
+			conversaRoute.POST(
+				chamar(token, {
+					conversa: '0b5c4c1e-7a51-4f43-9a40-3f7d3c2f9a10',
+					mensagens: [{ papel: 'pessoa', texto: pergunta }]
+				})
+			);
 
 		it('desligado por padrão (RN-29)', async () => {
 			expect((await perguntar(tk.membro!, 'Quais são minhas tarefas?')).status).toBe(403);
