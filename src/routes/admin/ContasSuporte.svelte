@@ -225,7 +225,10 @@
 								<strong>
 									{c.nome}
 									{#if c.eu}<span class="marcador">você</span>{/if}
-									{#if c.topo}<span class="marcador">liderança</span>{/if}
+									{#if c.topo}<span class="marcador marcador-lider">liderança</span>{/if}
+									{#if !c.topo && c.papeis.includes('Conselheiro')}
+										<span class="marcador marcador-conselheiro">conselheiro</span>
+									{/if}
 								</strong>
 								<span class="meta">
 									{c.login?.telefone ?? c.login?.email ?? 'Sem login'}{c.grupo
@@ -450,6 +453,16 @@
 		color: var(--cor-texto-2);
 		font-size: 0.6875rem;
 		font-weight: 700;
+	}
+
+	.marcador-lider {
+		background: var(--cor-marca);
+		color: var(--cor-sobre-marca);
+	}
+
+	.marcador-conselheiro {
+		background: var(--cor-marca-suave);
+		color: var(--cor-marca);
 	}
 
 	.meta,

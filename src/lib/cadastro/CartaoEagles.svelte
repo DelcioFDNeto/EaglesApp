@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { buscarFotoUrl } from '$lib/api';
+	import { buscarFotoUrl, type CargoPessoa } from '$lib/api';
 	import { ARTE } from '$ui/arte';
 	import { ATRIBUTOS, ROTULO_LATERALIDADE, type Lateralidade } from '$shared/atributos';
 	import { TALENTOS, rotuloDe } from '$shared/cadastro';
@@ -29,7 +29,8 @@
 		revelar = false,
 		semDraft = false,
 		contexto = 'cadastro',
-		premio = null
+		premio = null,
+		cargos = []
 	}: {
 		ficha: Ficha;
 		compacto?: boolean;
@@ -38,6 +39,8 @@
 		contexto?: 'cadastro' | 'perfil';
 		/** O prêmio mais recente do Eagles Awards, num selo dourado (só no Perfil, por ora). */
 		premio?: { categoria: string; ano: number } | null;
+		/** Cargos ativos na equipe (ex.: Líder, Conselheiro). */
+		cargos?: CargoPessoa[];
 	} = $props();
 
 	const noPerfil = $derived(contexto === 'perfil');
@@ -154,8 +157,11 @@
 			</div>
 		</div>
 
-		{#if !compacto && (idade !== null || regiao || premio)}
+		{#if !compacto && (idade !== null || regiao || premio || cargos.length > 0)}
 			<div class="selos">
+				{#each cargos as c (c.chave)}
+					<span class={`selo selo-cargo selo-cargo-${c.chave} surgir`}>{c.nome}</span>
+				{/each}
 				{#if premio}
 					<span class="selo selo-premio surgir">
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d={ESTRELA} /></svg>
@@ -408,6 +414,25 @@
 	.selo-premio svg {
 		fill: #f2c14e;
 		stroke: none;
+	}
+
+	/* Cargos ativos na equipe (Líder, Conselheiro, personalizados). */
+	.selo-cargo {
+		background: rgb(244 238 238 / 0.12);
+		box-shadow: inset 0 0 0 1px rgb(244 238 238 / 0.28);
+		color: #f8f2f2;
+	}
+
+	.selo-cargo-lider {
+		background: linear-gradient(100deg, #c8202f, #a91825);
+		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.24);
+		color: #ffffff;
+	}
+
+	.selo-cargo-conselheiro {
+		background: rgb(239 90 102 / 0.18);
+		box-shadow: inset 0 0 0 1px rgb(239 90 102 / 0.5);
+		color: #ffd8dc;
 	}
 
 	.talentos {

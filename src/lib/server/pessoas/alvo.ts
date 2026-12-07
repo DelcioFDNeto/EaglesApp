@@ -1,9 +1,10 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import type { Database } from '../db';
 import { group, groupMember, person, personProfile, personRole, role } from '../db/schema';
 import { ehLider, ehMaster, naoEhMaster } from '../lideranca/regras';
 import type { Actor } from '../policy/policy';
 import { PAPEL_LIDER, PAPEL_MASTER } from '../policy/roles';
+import { extrairCargosExibiveis, type CargoExibivel } from './cargos';
 
 /**
  * A pessoa sobre a qual alguém quer agir, com o que a autorização precisa
@@ -11,6 +12,12 @@ import { PAPEL_LIDER, PAPEL_MASTER } from '../policy/roles';
  *
  * O Master não é encontrado (404): para a equipe, ele não existe.
  */
+export type AtribuicaoConselheiro = {
+	id: string;
+	scopeType: string;
+	scopeId: string | null;
+};
+
 export type Alvo = {
 	id: string;
 	nome: string;
@@ -21,6 +28,12 @@ export type Alvo = {
 	perfil: typeof personProfile.$inferSelect | null;
 	/** Tem papel de líder (ou é o Master, o que aqui nunca acontece). */
 	topo: boolean;
+	/** Tem atribuição ativa do papel `conselheiro`. */
+	conselheiro: boolean;
+	/** Cargos exibíveis ativos (ex.: Líder, Conselheiro, personalizados). */
+	cargos: CargoExibivel[];
+	/** Atribuições ativas do papel `conselheiro`, para gestão rápida na ficha. */
+	atribuicoesConselheiro: AtribuicaoConselheiro[];
 };
 
 export async function carregarAlvo(
@@ -47,7 +60,8 @@ export async function carregarAlvo(
 		.limit(1);
 	if (!p) return null;
 
-	const [[vinculo], [perfil], topo] = await Promise.all([
+	const agora = new Date();
+	const [[vinculo], [perfil], papeisAtivos] = await Promise.all([
 		banco
 			.select({ groupId: groupMember.groupId, nome: group.name })
 			.from(groupMember)
@@ -56,19 +70,37 @@ export async function carregarAlvo(
 			.limit(1),
 		banco.select().from(personProfile).where(eq(personProfile.personId, p.id)).limit(1),
 		banco
-			.select({ id: personRole.id })
+			.select({
+				id: personRole.id,
+				roleKey: role.key,
+				roleName: role.name,
+				scopeType: personRole.scopeType,
+				scopeId: personRole.scopeId
+			})
 			.from(personRole)
 			.innerJoin(role, eq(role.id, personRole.roleId))
-			.where(and(eq(personRole.personId, p.id), inArray(role.key, [PAPEL_LIDER, PAPEL_MASTER])))
-			.limit(1)
+			.where(
+				and(
+					eq(personRole.personId, p.id),
+					or(isNull(personRole.expiresAt), gt(personRole.expiresAt, agora))
+				)
+			)
 	]);
+
+	const topo = papeisAtivos.some((r) => r.roleKey === PAPEL_LIDER || r.roleKey === PAPEL_MASTER);
+	const atribuicoesConselheiro = papeisAtivos
+		.filter((r) => r.roleKey === 'conselheiro')
+		.map((r) => ({ id: r.id, scopeType: r.scopeType, scopeId: r.scopeId }));
 
 	return {
 		...p,
 		groupId: vinculo?.groupId ?? null,
 		grupoNome: vinculo?.nome ?? null,
 		perfil: perfil ?? null,
-		topo: topo.length > 0
+		topo,
+		conselheiro: atribuicoesConselheiro.length > 0,
+		cargos: extrairCargosExibiveis(papeisAtivos),
+		atribuicoesConselheiro
 	};
 }
 

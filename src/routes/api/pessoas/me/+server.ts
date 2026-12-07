@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '$server/db';
 import {
 	fileAsset,
+	groupMember,
 	person,
 	personAttribute,
 	personProfile,
@@ -24,6 +25,7 @@ import {
 import { consentimentosVigentes } from '$server/pessoas/consentimento';
 import { FLAG_CAMPOS, calcularPendencias, lerObrigatoriosPadrao } from '$server/cadastro/campos';
 import { apagarFotosSemUso } from '$server/arquivos/fotos';
+import { cargosDaPessoa } from '$server/pessoas/cargos';
 import { seloDaPessoa } from '$server/hall/selo';
 import { ehUrlFotoValida } from '$server/arquivos/validacao';
 import {
@@ -78,7 +80,13 @@ export const GET = async ({ request, locals }) => {
 	}
 
 	const { actor } = auth;
-	if (!can(actor, 'person.view', { personId: actor.personId })) {
+	const [vinculoProprio] = await banco
+		.select({ groupId: groupMember.groupId })
+		.from(groupMember)
+		.where(eq(groupMember.personId, actor.personId))
+		.limit(1);
+	const contextoProprio = { groupId: vinculoProprio?.groupId ?? null, personId: actor.personId };
+	if (!can(actor, 'person.view', contextoProprio)) {
 		return json({ erro: 'Sem permissão para ver este perfil.' }, { status: 403 });
 	}
 
@@ -97,7 +105,7 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Pessoa não encontrada.' }, { status: 404 });
 	}
 
-	const [[perfil], [linhaAtributo], historico, premio] = await Promise.all([
+	const [[perfil], [linhaAtributo], historico, premio, cargos] = await Promise.all([
 		banco.select().from(personProfile).where(eq(personProfile.personId, actor.personId)).limit(1),
 		banco
 			.select()
@@ -111,7 +119,8 @@ export const GET = async ({ request, locals }) => {
 			.orderBy(desc(personStatusHistory.occurredAt))
 			.limit(30),
 		// O selo do cartão: o prêmio mais recente no Eagles Awards (Hall da Fama).
-		seloDaPessoa(banco, actor.teamId, actor.personId)
+		seloDaPessoa(banco, actor.teamId, actor.personId),
+		cargosDaPessoa(banco, actor.personId)
 	]);
 
 	let avaliadoPorNome: string | null = null;
@@ -130,9 +139,10 @@ export const GET = async ({ request, locals }) => {
 		dataNascimento: pessoa.birthDate,
 		criadoEm: pessoa.createdAt,
 		podeAlterarStatus: false,
-		podeAvaliarAtributos: can(actor, 'person.update', { personId: actor.personId }),
+		podeAvaliarAtributos: can(actor, 'person.update', contextoProprio),
 		atributos: serializarAtributos(linhaAtributo, avaliadoPorNome),
 		premio,
+		cargos,
 		perfil: perfil
 			? {
 					telefone: perfil.phone,
@@ -148,7 +158,11 @@ export const GET = async ({ request, locals }) => {
 					dataEntrada: perfil.joinedAt,
 					frequencia: perfil.frequency,
 					apelido: perfil.apelido,
-					observacoes: perfil.notes
+					observacoes: perfil.notes,
+					bairro: perfil.bairro,
+					cidade: perfil.cidade,
+					uf: perfil.uf,
+					talentos: perfil.talentos ?? []
 				}
 			: null,
 		historico: historico.map((h) => ({
@@ -176,7 +190,13 @@ export const PUT = async ({ request, locals, getClientAddress }) => {
 	}
 
 	const { actor } = auth;
-	if (!can(actor, 'person.view', { personId: actor.personId })) {
+	const [vinculoProprio] = await banco
+		.select({ groupId: groupMember.groupId })
+		.from(groupMember)
+		.where(eq(groupMember.personId, actor.personId))
+		.limit(1);
+	const contextoProprio = { groupId: vinculoProprio?.groupId ?? null, personId: actor.personId };
+	if (!can(actor, 'person.view', contextoProprio)) {
 		return json({ erro: 'Sem permissão para editar este perfil.' }, { status: 403 });
 	}
 

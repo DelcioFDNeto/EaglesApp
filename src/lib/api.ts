@@ -133,6 +133,11 @@ export const api = {
 	delete: (path: string, opts?: RequestInit) => apiFetch(path, { ...opts, method: 'DELETE' })
 };
 
+export type CargoPessoa = {
+	chave: string;
+	nome: string;
+};
+
 export type Perfil = {
 	id: string;
 	nome: string;
@@ -143,6 +148,8 @@ export type Perfil = {
 	atributos?: AtributosPessoa;
 	/** O prêmio mais recente no Eagles Awards: o selo do cartão de jogador. */
 	premio?: { categoria: string; ano: number } | null;
+	/** Cargos ativos na equipe (ex.: Líder, Conselheiro), além do estágio base. */
+	cargos?: CargoPessoa[];
 	perfil: {
 		telefone: string | null;
 		whatsapp: string | null;
@@ -157,6 +164,10 @@ export type Perfil = {
 		frequencia: number;
 		apelido: string | null;
 		observacoes: string | null;
+		bairro?: string | null;
+		cidade?: string | null;
+		uf?: string | null;
+		talentos?: string[];
 	} | null;
 	historico: Array<{
 		id: string;

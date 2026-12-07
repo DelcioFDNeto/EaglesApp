@@ -534,11 +534,17 @@
 									contexto="perfil"
 									semDraft={fichaDeMenor(fichaCarta)}
 									premio={perfil.premio ?? null}
+									cargos={perfil.cargos ?? []}
 								/>
 							{/if}
-							<span class={`chip chip-${perfil.perfil?.status ?? 'visitante'}`}>
-								{rotuloStatus(perfil.perfil?.status)}
-							</span>
+							<div class="chips-perfil">
+								<span class={`chip chip-${perfil.perfil?.status ?? 'visitante'}`}>
+									{rotuloStatus(perfil.perfil?.status)}
+								</span>
+								{#each (perfil.cargos ?? []).filter((c) => c.chave !== perfil?.perfil?.status) as cargo (cargo.chave)}
+									<span class={`chip chip-cargo chip-${cargo.chave}`}>{cargo.nome}</span>
+								{/each}
+							</div>
 						</div>
 
 						{#if temDadosPerfil}
@@ -781,6 +787,13 @@
 		gap: var(--esp-2);
 	}
 
+	.chips-perfil {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--esp-2);
+	}
+
 	@media (min-width: 720px) {
 		.topo-perfil {
 			display: grid;
@@ -834,10 +847,22 @@
 		border: 1px solid var(--cor-sucesso);
 	}
 
-	.chip-conselheiro,
+	.chip-cargo {
+		background: var(--cor-superficie-2);
+		color: var(--cor-texto);
+		border: 1px solid var(--cor-linha-forte);
+	}
+
+	.chip-conselheiro {
+		background: var(--cor-marca-suave);
+		color: var(--cor-marca);
+		border: 1px solid var(--cor-marca-borda, var(--cor-marca));
+	}
+
 	.chip-lider {
 		background: var(--cor-marca);
 		color: var(--cor-sobre-marca);
+		border: 1px solid var(--cor-marca);
 	}
 
 	.dados {

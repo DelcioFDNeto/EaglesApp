@@ -28,6 +28,7 @@ import { resetEnvCache } from '../../src/lib/server/env';
 
 import * as pessoasRoute from '../../src/routes/api/pessoas/+server';
 import * as pessoaMeRoute from '../../src/routes/api/pessoas/me/+server';
+import * as pessoaIdRoute from '../../src/routes/api/pessoas/[id]/+server';
 import * as gruposRoute from '../../src/routes/api/grupos/+server';
 import * as grupoRoute from '../../src/routes/api/grupos/[id]/+server';
 import * as inicioRoute from '../../src/routes/api/inicio/+server';
@@ -221,6 +222,91 @@ describe('Pessoas, Grupos, Início, Tipos, Contas, Categorias e Modelos — auto
 				evento('PUT', '/api/pessoas/me', tk.membro!, { body: { email: 'nao-e-email' } })
 			);
 			expect(res.status).toBe(400);
+		});
+
+		it('expõe tags de cargo (Líder/Conselheiro), região/talentos no perfil e gestão rápida de Conselheiro', async () => {
+			await ctx.db
+				.update(personProfile)
+				.set({ bairro: 'Marco', cidade: 'Belém', uf: 'PA', talentos: ['musica', 'esporte'] })
+				.where(eq(personProfile.personId, id.membro!));
+
+			const meLider = await corpo(
+				await pessoaMeRoute.GET(evento('GET', '/api/pessoas/me', tk.lider!))
+			);
+			expect(meLider.status).toBe(200);
+			expect(meLider.json.cargos).toEqual([{ chave: 'lider', nome: 'Líder' }]);
+
+			const meConselheiro = await corpo(
+				await pessoaMeRoute.GET(evento('GET', '/api/pessoas/me', tk.conselheiro!))
+			);
+			expect(meConselheiro.json.cargos).toEqual([{ chave: 'conselheiro', nome: 'Conselheiro' }]);
+
+			const meMembro = await corpo(
+				await pessoaMeRoute.GET(evento('GET', '/api/pessoas/me', tk.membro!))
+			);
+			expect(meMembro.json.cargos).toEqual([]);
+			expect(meMembro.json.perfil).toMatchObject({
+				bairro: 'Marco',
+				cidade: 'Belém',
+				uf: 'PA',
+				talentos: ['musica', 'esporte']
+			});
+
+			// Lista de pessoas e detalhe de grupo trazem `cargos` reais de RBAC.
+			const lista = await corpo(await pessoasRoute.GET(evento('GET', '/api/pessoas', tk.lider!)));
+			const conselheiroLista = lista.json.pessoas.find((p: any) => p.id === id.conselheiro);
+			const liderLista = lista.json.pessoas.find((p: any) => p.id === id.lider);
+			expect(conselheiroLista.cargos).toEqual([{ chave: 'conselheiro', nome: 'Conselheiro' }]);
+			expect(liderLista.cargos).toEqual([{ chave: 'lider', nome: 'Líder' }]);
+
+			const detGrupo = await corpo(
+				await grupoRoute.GET(
+					evento('GET', `/api/grupos/${grupo1}`, tk.lider!, { params: { id: grupo1 } })
+				)
+			);
+			const consNoGrupo = detGrupo.json.membros.find((m: any) => m.id === id.conselheiro);
+			expect(consNoGrupo.cargos).toEqual([{ chave: 'conselheiro', nome: 'Conselheiro' }]);
+
+			// Ficha da pessoa: líder vê gestão rápida de Conselheiro; conselheiro não.
+			const fichaMembroPorLider = await corpo(
+				await pessoaIdRoute.GET(
+					evento('GET', `/api/pessoas/${id.membro}`, tk.lider!, { params: { id: id.membro! } })
+				)
+			);
+			expect(fichaMembroPorLider.status).toBe(200);
+			expect(fichaMembroPorLider.json.pessoa.conselheiro).toBe(false);
+			expect(fichaMembroPorLider.json.permissoes.podeGerirConselheiro).toBe(true);
+			expect(fichaMembroPorLider.json.permissoes.conselheiro).toMatchObject({
+				ativo: false,
+				papelId: ctx.papeis.conselheiro
+			});
+
+			const fichaConselheiroPorLider = await corpo(
+				await pessoaIdRoute.GET(
+					evento('GET', `/api/pessoas/${id.conselheiro}`, tk.lider!, {
+						params: { id: id.conselheiro! }
+					})
+				)
+			);
+			expect(fichaConselheiroPorLider.json.pessoa.conselheiro).toBe(true);
+			expect(fichaConselheiroPorLider.json.pessoa.cargos).toEqual([
+				{ chave: 'conselheiro', nome: 'Conselheiro' }
+			]);
+			expect(fichaConselheiroPorLider.json.permissoes.conselheiro.atribuicoes).toHaveLength(1);
+			expect(fichaConselheiroPorLider.json.permissoes.conselheiro.atribuicoes[0]).toMatchObject({
+				scopeType: 'group',
+				scopeId: grupo1,
+				grupoNome: 'PG Alpha'
+			});
+
+			const fichaMembroPorConselheiro = await corpo(
+				await pessoaIdRoute.GET(
+					evento('GET', `/api/pessoas/${id.membro}`, tk.conselheiro!, {
+						params: { id: id.membro! }
+					})
+				)
+			);
+			expect(fichaMembroPorConselheiro.json.permissoes.podeGerirConselheiro).toBe(false);
 		});
 	});
 

@@ -65,6 +65,17 @@
 		podeGerirConsentimento?: boolean;
 		podeRemover?: boolean;
 		podeGerirAcesso?: boolean;
+		podeGerirConselheiro?: boolean;
+		conselheiro?: {
+			ativo: boolean;
+			papelId: string;
+			atribuicoes: Array<{
+				id: string;
+				scopeType: string;
+				scopeId: string | null;
+				grupoNome: string | null;
+			}>;
+		} | null;
 		mudarDePg?: { destinos: Array<{ id: string; nome: string }>; podeTirarDeTodos: boolean };
 	}>({
 		podeEditar: false,
@@ -105,6 +116,67 @@
 			removendo = false;
 		}
 	}
+	// Gestão rápida do cargo de Conselheiro
+	let escopoConselheiro = $state<'global' | 'group'>('global');
+	let conselheiroAberto = $state(false);
+	let salvandoConselheiro = $state(false);
+	let erroConselheiro = $state<string | undefined>(undefined);
+
+	function descreverEscopoConselheiro(a: { scopeType: string; grupoNome: string | null }) {
+		if (a.scopeType === 'global') return 'Toda a equipe';
+		if (a.scopeType === 'group')
+			return a.grupoNome ? `Subgrupo ${a.grupoNome}` : 'Subgrupo específico';
+		return 'Próprio';
+	}
+
+	async function confirmarConselheiro() {
+		const info = permissoes.conselheiro;
+		if (!info) return;
+		salvandoConselheiro = true;
+		erroConselheiro = undefined;
+		erro = undefined;
+		mensagem = undefined;
+		try {
+			if (!info.ativo) {
+				const usarGrupo = escopoConselheiro === 'group' && Boolean(pessoa?.grupo?.id);
+				const res = await api.post('/api/admin/atribuicoes', {
+					personId: pessoaId,
+					roleId: info.papelId,
+					scopeType: usarGrupo ? 'group' : 'global',
+					scopeId: usarGrupo ? pessoa.grupo.id : null
+				});
+				const d = await res.json().catch(() => ({}));
+				if (!res.ok) {
+					erroConselheiro = d.erro ?? 'Não foi possível atribuir o cargo de conselheiro.';
+					return;
+				}
+				conselheiroAberto = false;
+				const msg = `${primeiroNomePessoa} agora é conselheiro(a).`;
+				mensagem = msg;
+				toasts.sucesso(msg);
+				await carregar();
+			} else {
+				for (const atrib of info.atribuicoes) {
+					const res = await api.delete(`/api/admin/atribuicoes/${atrib.id}`);
+					const d = await res.json().catch(() => ({}));
+					if (!res.ok) {
+						erroConselheiro = d.erro ?? 'Não foi possível remover o cargo de conselheiro.';
+						return;
+					}
+				}
+				conselheiroAberto = false;
+				const msg = `Cargo de conselheiro removido de ${primeiroNomePessoa}.`;
+				mensagem = msg;
+				toasts.sucesso(msg);
+				await carregar();
+			}
+		} catch {
+			erroConselheiro = 'Sem conexão. Tente de novo quando a internet voltar.';
+		} finally {
+			salvandoConselheiro = false;
+		}
+	}
+
 	let historicoGrupos = $state<any[]>([]);
 
 	// Mudar de PG
@@ -152,6 +224,9 @@
 		removerAberto = false;
 		erroRemover = undefined;
 		motivoRemocao = '';
+		conselheiroAberto = false;
+		erroConselheiro = undefined;
+		escopoConselheiro = 'global';
 		mensagem = undefined;
 		erro = undefined;
 		carregando = true;
@@ -349,6 +424,10 @@
 		Boolean(pessoa?.ehMenor) && !(pessoa?.consentimentos ?? []).includes('dados_cadastrais')
 	);
 
+	const cargosPessoa = $derived<Array<{ chave: string; nome: string }>>(
+		pessoa?.cargos ?? (pessoa?.lider ? [{ chave: 'lider', nome: 'Líder' }] : [])
+	);
+
 	const erroDe = (campo: string) => (campoComErro === campo ? erroEdicao : undefined);
 </script>
 
@@ -377,7 +456,9 @@
 						style:border-color={pessoa.estagioCor ?? undefined}
 						style:color={pessoa.estagioCor ?? undefined}>{pessoa.estagioRotulo}</span
 					>
-					{#if pessoa.lider}<span class="chip">Líder</span>{/if}
+					{#each cargosPessoa as cargo (cargo.chave)}
+						<span class="chip chip-cargo chip-{cargo.chave}">{cargo.nome}</span>
+					{/each}
 				</div>
 				<p class="sub">
 					{pessoa.grupo ? pessoa.grupo.nome : 'Sem subgrupo'}
@@ -715,6 +796,57 @@
 				{/if}
 			</section>
 
+			{#if permissoes.podeGerirConselheiro && permissoes.conselheiro}
+				<section class="bloco" aria-labelledby="titulo-cargo">
+					<div class="cabecalho-bloco">
+						<h2 id="titulo-cargo">Cargo na equipe</h2>
+						<a href="/admin?aba=rbac" class="link-sutil">Papéis e permissões</a>
+					</div>
+					{#if permissoes.conselheiro.ativo}
+						<p class="sub">
+							{primeiroNomePessoa} tem cargo de <strong>Conselheiro</strong>
+							({permissoes.conselheiro.atribuicoes.map(descreverEscopoConselheiro).join(', ')}).
+						</p>
+						<div class="botoes">
+							<Botao
+								variante="secundario"
+								onclick={() => {
+									erroConselheiro = undefined;
+									conselheiroAberto = true;
+								}}
+							>
+								Remover cargo de conselheiro
+							</Botao>
+						</div>
+					{:else}
+						<p class="sub">
+							Conselheiros ajudam a acompanhar pessoas, registrar presença, organizar escalas e
+							revisar solicitações da equipe.
+						</p>
+						{#if pessoa.grupo}
+							<div class="campo-texto">
+								<label for="escopo-conselheiro">Alcance do cargo</label>
+								<select id="escopo-conselheiro" bind:value={escopoConselheiro}>
+									<option value="global">Toda a equipe (recomendado)</option>
+									<option value="group">Apenas o subgrupo {pessoa.grupo.nome}</option>
+								</select>
+							</div>
+						{/if}
+						<div class="botoes">
+							<Botao
+								variante="secundario"
+								onclick={() => {
+									erroConselheiro = undefined;
+									conselheiroAberto = true;
+								}}
+							>
+								Tornar conselheiro
+							</Botao>
+						</div>
+					{/if}
+				</section>
+			{/if}
+
 			{#if permissoes.podeGerirAcesso || permissoes.podeRemover}
 				<section class="bloco" aria-labelledby="titulo-acesso">
 					<h2 id="titulo-acesso">Acesso e cadastro</h2>
@@ -748,6 +880,34 @@
 		{/if}
 	</div>
 </main>
+
+{#if permissoes.podeGerirConselheiro && permissoes.conselheiro && pessoa}
+	<Confirmacao
+		bind:aberta={conselheiroAberto}
+		titulo={permissoes.conselheiro.ativo
+			? `Remover cargo de conselheiro de ${pessoa.nome}?`
+			: `Tornar ${pessoa.nome} conselheiro(a)?`}
+		rotuloConfirmar={permissoes.conselheiro.ativo ? 'Remover cargo' : 'Confirmar conselheiro'}
+		tom={permissoes.conselheiro.ativo ? 'perigo' : 'padrao'}
+		carregando={salvandoConselheiro}
+		erro={erroConselheiro}
+		aoConfirmar={confirmarConselheiro}
+	>
+		<p>
+			{#if permissoes.conselheiro.ativo}
+				{primeiroNomePessoa} perde imediatamente as permissões de conselheiro e mantém o estágio atual
+				na jornada. A alteração fica registrada na auditoria.
+			{:else if escopoConselheiro === 'group' && pessoa.grupo}
+				{primeiroNomePessoa} passará a ter permissões de conselheiro no subgrupo
+				<strong>{pessoa.grupo.nome}</strong>. A atribuição fica registrada na auditoria e pode ser
+				ajustada depois em Administração → Papéis e permissões.
+			{:else}
+				{primeiroNomePessoa} passará a ter permissões de conselheiro em toda a equipe. A atribuição fica
+				registrada na auditoria e pode ser ajustada depois em Administração → Papéis e permissões.
+			{/if}
+		</p>
+	</Confirmacao>
+{/if}
 
 {#if permissoes.podeRemover && pessoa}
 	<Confirmacao
@@ -822,11 +982,28 @@
 		color: var(--cor-aviso);
 	}
 
-	.chip-membro,
-	.chip-conselheiro,
-	.chip-lider {
+	.chip-membro {
+		background: var(--cor-sucesso-suave);
+		color: var(--cor-sucesso);
+		border: 1px solid var(--cor-sucesso);
+	}
+
+	.chip-cargo {
+		background: var(--cor-superficie-2);
+		color: var(--cor-texto);
+		border: 1px solid var(--cor-linha-forte);
+	}
+
+	.chip-conselheiro {
 		background: var(--cor-marca-suave);
 		color: var(--cor-marca);
+		border: 1px solid var(--cor-marca-borda, var(--cor-marca));
+	}
+
+	.chip-lider {
+		background: var(--cor-marca);
+		color: var(--cor-sobre-marca);
+		border: 1px solid var(--cor-marca);
 	}
 
 	.sub {

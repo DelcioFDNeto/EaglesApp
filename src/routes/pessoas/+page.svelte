@@ -8,7 +8,7 @@
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
-	import { api } from '$lib/api';
+	import { api, type CargoPessoa } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
 
 	type Acesso = 'ativo' | 'convidado' | 'sem_acesso';
@@ -17,6 +17,7 @@
 		nome: string;
 		grupo: string | null;
 		status: string;
+		cargos?: CargoPessoa[];
 		acesso: Acesso;
 		temContato: boolean;
 		podeConvidar: boolean;
@@ -611,10 +612,15 @@
 									<div class="identidade-pessoa">
 										<AvatarFoto src={p.fotoUrl} nome={p.nome} tamanho={40} />
 										<div class="info">
-											<a class="nome" href={`/pessoas/${p.id}`}>
-												<span>{p.nome}</span>
-												<Icone nome="chevron_direita" tamanho={15} class="seta-icone" />
-											</a>
+											<div class="nome-linha">
+												<a class="nome" href={`/pessoas/${p.id}`}>
+													<span>{p.nome}</span>
+													<Icone nome="chevron_direita" tamanho={15} class="seta-icone" />
+												</a>
+												{#each p.cargos ?? [] as cargo (cargo.chave)}
+													<span class="tag-cargo tag-cargo-{cargo.chave}">{cargo.nome}</span>
+												{/each}
+											</div>
 											<span class="detalhe">
 												{rotuloEstagio(p.status)} · {p.grupo ?? 'Sem subgrupo'}
 											</span>
@@ -860,6 +866,37 @@
 		flex-direction: column;
 		gap: 2px;
 		min-width: 0;
+	}
+
+	.nome-linha {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px 8px;
+	}
+
+	.tag-cargo {
+		display: inline-flex;
+		align-items: center;
+		padding: 1px 8px;
+		border-radius: var(--raio-cheio);
+		font-size: 0.6875rem;
+		font-weight: 700;
+		background: var(--cor-superficie-2);
+		color: var(--cor-texto-2);
+		border: 1px solid var(--cor-linha);
+	}
+
+	.tag-cargo-lider {
+		background: var(--cor-marca);
+		color: var(--cor-sobre-marca);
+		border-color: var(--cor-marca);
+	}
+
+	.tag-cargo-conselheiro {
+		background: var(--cor-marca-suave);
+		color: var(--cor-marca);
+		border-color: var(--cor-marca-borda, var(--cor-marca));
 	}
 
 	.info .nome {

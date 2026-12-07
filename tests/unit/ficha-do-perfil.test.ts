@@ -50,6 +50,8 @@ describe('fichaDoPerfil', () => {
 			apelido: 'Bia',
 			nascimento: '2001-05-20',
 			fotoUrl: '/api/arquivos/foto.webp',
+			regiao: null,
+			talentos: [],
 			alturaCm: '178',
 			pesoKg: '72,5',
 			lateralidade: 'destro',
@@ -57,6 +59,21 @@ describe('fichaDoPerfil', () => {
 			pontosFortes: 'Visão de jogo',
 			auto: { fisico: 7, biblico: 9, mental: 8, coordenacaoMotora: 6 }
 		});
+	});
+
+	it('leva bairro, cidade, uf e talentos para o cartão', () => {
+		const f = fichaDoPerfil({
+			...perfilCompleto,
+			perfil: {
+				...perfilCompleto.perfil!,
+				bairro: 'Marco',
+				cidade: 'Belém',
+				uf: 'PA',
+				talentos: ['musica', 'esporte']
+			}
+		});
+		expect(f.regiao).toEqual({ bairro: 'Marco', cidade: 'Belém', uf: 'PA' });
+		expect(f.talentos).toEqual(['musica', 'esporte']);
 	});
 
 	it('perfil vazio vira carta vazia', () => {

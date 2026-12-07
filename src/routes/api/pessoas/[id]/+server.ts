@@ -9,6 +9,7 @@ import {
 	personAttribute,
 	personProfile,
 	personStatusHistory,
+	role,
 	userAccount
 } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
@@ -106,7 +107,12 @@ export const GET = async ({ request, params, locals }) => {
 	);
 
 	const idsGrupos = [
-		...new Set(caminho.flatMap((c) => [c.fromGroupId, c.toGroupId]).filter((x): x is string => !!x))
+		...new Set(
+			[
+				...caminho.flatMap((c) => [c.fromGroupId, c.toGroupId]),
+				...alvo.atribuicoesConselheiro.map((a) => a.scopeId)
+			].filter((x): x is string => !!x)
+		)
 	];
 	const nomeGrupo = new Map(
 		idsGrupos.length === 0
@@ -156,6 +162,18 @@ export const GET = async ({ request, params, locals }) => {
 		? (nomes.get(linhaAtributo.evaluatedByPersonId) ?? null)
 		: null;
 
+	const podeGerirConselheiro =
+		can(actor, 'rbac.manage') && !alvo.topo && alvo.id !== actor.personId;
+	let papelConselheiroId: string | null = null;
+	if (podeGerirConselheiro) {
+		const [papelConselheiro] = await banco
+			.select({ id: role.id })
+			.from(role)
+			.where(and(eq(role.teamId, actor.teamId), eq(role.key, 'conselheiro')))
+			.limit(1);
+		papelConselheiroId = papelConselheiro?.id ?? null;
+	}
+
 	return json({
 		pessoa: {
 			id: alvo.id,
@@ -165,6 +183,8 @@ export const GET = async ({ request, params, locals }) => {
 			estagioCor: mapa.get(estagio)?.color ?? null,
 			grupo: alvo.groupId ? { id: alvo.groupId, nome: alvo.grupoNome } : null,
 			lider: alvo.topo,
+			conselheiro: alvo.conselheiro,
+			cargos: alvo.cargos,
 			dataEntrada: perfil?.joinedAt ?? null,
 			criadoEm: alvo.createdAt,
 			ehMenor: sensivel && idade !== null ? idade < MAIORIDADE : null,
@@ -220,6 +240,21 @@ export const GET = async ({ request, params, locals }) => {
 				alvo.id !== actor.personId,
 			/** Atalho para Administração → Contas (senha, bloqueio, aparelhos). */
 			podeGerirAcesso: can(actor, 'account.manage') && alvo.id !== actor.personId,
+			/** Gestão rápida do cargo de Conselheiro direto na ficha da pessoa. */
+			podeGerirConselheiro: podeGerirConselheiro && papelConselheiroId !== null,
+			conselheiro:
+				podeGerirConselheiro && papelConselheiroId
+					? {
+							ativo: alvo.conselheiro,
+							papelId: papelConselheiroId,
+							atribuicoes: alvo.atribuicoesConselheiro.map((a) => ({
+								id: a.id,
+								scopeType: a.scopeType,
+								scopeId: a.scopeId,
+								grupoNome: a.scopeId ? (nomeGrupo.get(a.scopeId) ?? null) : null
+							}))
+						}
+					: null,
 			mudarDePg: {
 				destinos,
 				// Tirar de todos os PGs: só líderes, e só se a pessoa estiver em um.

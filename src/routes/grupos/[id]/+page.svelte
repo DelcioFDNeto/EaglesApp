@@ -330,12 +330,19 @@
 								/>
 							{/if}
 							<div class="membro-info">
-								{#if permissoes.podeVerPessoas}
-									<a class="nome" href={`/pessoas/${m.id}`}>{m.nome}</a>
-								{:else}
-									<strong>{m.nome}</strong>
+								<div class="membro-topo">
+									{#if permissoes.podeVerPessoas}
+										<a class="nome" href={`/pessoas/${m.id}`}>{m.nome}</a>
+									{:else}
+										<strong>{m.nome}</strong>
+									{/if}
+									{#each m.cargos ?? [] as cargo (cargo.chave)}
+										<span class="cargo-chip cargo-{cargo.chave}">{cargo.nome}</span>
+									{/each}
+								</div>
+								{#if (!m.cargos || m.cargos.length === 0) && m.funcao && m.funcao !== 'membro' && m.funcao !== 'visitante'}
+									<span class="funcao">{m.funcao}</span>
 								{/if}
-								{#if m.funcao}<span class="funcao">{m.funcao}</span>{/if}
 								{#if m.whatsapp}
 									<span class="contato">
 										<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -580,6 +587,37 @@
 		text-decoration: underline;
 		text-decoration-color: var(--cor-linha-forte);
 		text-underline-offset: 3px;
+	}
+
+	.membro-topo {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px 8px;
+	}
+
+	.cargo-chip {
+		display: inline-flex;
+		align-items: center;
+		padding: 1px 8px;
+		border-radius: var(--raio-cheio);
+		font-size: 0.6875rem;
+		font-weight: 700;
+		background: var(--cor-superficie-2);
+		color: var(--cor-texto-2);
+		border: 1px solid var(--cor-linha);
+	}
+
+	.cargo-lider {
+		background: var(--cor-marca);
+		color: var(--cor-sobre-marca);
+		border-color: var(--cor-marca);
+	}
+
+	.cargo-conselheiro {
+		background: var(--cor-marca-suave);
+		color: var(--cor-marca);
+		border-color: var(--cor-marca-borda, var(--cor-marca));
 	}
 
 	.funcao {

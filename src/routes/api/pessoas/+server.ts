@@ -21,6 +21,7 @@ import { criarPessoa } from '$server/pessoas/criar';
 import { buscarContatoEmUso, contatoSchema, mensagemContatoEmUso } from '$server/pessoas/contato';
 import { buscarRemovidasSemelhantes } from '$server/cadastro/fila';
 import { ehLider, ehMaster, naoEhMaster } from '$server/lideranca/regras';
+import { cargosDasPessoas } from '$server/pessoas/cargos';
 import {
 	estagioParaApi,
 	mapaDeEstagios,
@@ -109,23 +110,23 @@ export const GET = async ({ request, url, locals }) => {
 
 	// Convites ainda abertos: a pessoa recebeu o link e não definiu a senha.
 	const ids = filtradas.map((p) => p.id);
-	const abertos = new Set(
+	const [abertosLista, cargosPorPessoa] = await Promise.all([
 		ids.length === 0
-			? []
-			: (
-					await banco
-						.select({ personId: invite.personId })
-						.from(invite)
-						.where(
-							and(
-								inArray(invite.personId, ids),
-								isNull(invite.usedAt),
-								isNull(invite.revokedAt),
-								gt(invite.expiresAt, new Date())
-							)
+			? Promise.resolve([])
+			: banco
+					.select({ personId: invite.personId })
+					.from(invite)
+					.where(
+						and(
+							inArray(invite.personId, ids),
+							isNull(invite.usedAt),
+							isNull(invite.revokedAt),
+							gt(invite.expiresAt, new Date())
 						)
-				).map((c) => c.personId)
-	);
+					),
+		cargosDasPessoas(banco, ids)
+	]);
+	const abertos = new Set(abertosLista.map((c) => c.personId));
 
 	const { global, grupos } = await gruposParaCadastro(banco, actor);
 	const mapa = await mapaDeEstagios(banco, actor.teamId);
@@ -153,6 +154,7 @@ export const GET = async ({ request, url, locals }) => {
 				id: p.id,
 				nome: p.nome,
 				status: p.status ?? 'visitante',
+				cargos: cargosPorPessoa.get(p.id) ?? [],
 				groupId: p.groupId,
 				grupo: p.grupoNome,
 				fotoUrl: p.fotoUrl ?? null,

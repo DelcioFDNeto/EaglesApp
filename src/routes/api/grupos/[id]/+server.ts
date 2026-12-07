@@ -14,6 +14,7 @@ import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { cargosDasPessoas } from '$server/pessoas/cargos';
 
 /** Quantos dias de "quem chegou e quem saiu" o PG mostra. */
 const DIAS_MOVIMENTACAO = 60;
@@ -71,6 +72,11 @@ export const GET = async ({ request, params, locals }) => {
 		.leftJoin(personProfile, eq(personProfile.personId, person.id))
 		.where(and(eq(groupMember.groupId, grupoId), naoEhMaster(person.id)))
 		.orderBy(asc(person.fullName));
+
+	const cargosPorPessoa = await cargosDasPessoas(
+		banco,
+		membros.map((m) => m.id)
+	);
 
 	// Movimentação recente: só para quem acompanha as pessoas do PG.
 	let movimentacao: Array<Record<string, unknown>> = [];
@@ -162,6 +168,7 @@ export const GET = async ({ request, params, locals }) => {
 			id: m.id,
 			nome: m.nome,
 			funcao: m.grupoFuncao,
+			cargos: cargosPorPessoa.get(m.id) ?? [],
 			entrouEm: m.entrouEm,
 			telefone: podeVerSensivel || m.id === actor.personId ? m.telefone : null,
 			whatsapp: podeVerSensivel || m.id === actor.personId ? m.whatsapp : null,
