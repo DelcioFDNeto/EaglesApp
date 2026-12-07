@@ -20,6 +20,11 @@ import type { Actor } from '../policy/policy';
 import { naoEhMaster } from '../lideranca/regras';
 import { podeVerFotoDePerfil } from '../arquivos/fotos';
 import { audit } from '../audit/log';
+import {
+	buscarAguiaAward,
+	normalizarEfeitoSom,
+	type ChaveAguiaAward
+} from '$shared/hall/aguias-awards';
 import { problemasDaEdicao, type CategoriaRegra } from '$shared/hall/regras';
 import type { EdicaoEntrada } from '$shared/hall/esquemas';
 import type {
@@ -76,7 +81,9 @@ export async function carregarEdicao(
 		.select({
 			id: awardCategory.id,
 			nome: awardCategory.name,
-			revelarDireto: awardCategory.revealDirect
+			revelarDireto: awardCategory.revealDirect,
+			aguia: awardCategory.eagleIcon,
+			efeitoSom: awardCategory.soundEffect
 		})
 		.from(awardCategory)
 		.where(eq(awardCategory.editionId, edicao.id))
@@ -164,6 +171,8 @@ export async function carregarEdicao(
 		categorias: categorias.map((c): CategoriaApi => ({
 			nome: c.nome,
 			revelarDireto: c.revelarDireto,
+			aguia: buscarAguiaAward(c.aguia).chave as ChaveAguiaAward,
+			efeitoSom: normalizarEfeitoSom(c.efeitoSom),
 			registros: registrosDe.get(c.id) ?? []
 		}))
 	};
@@ -247,7 +256,12 @@ export async function criarEdicao(
 					.limit(1);
 				if (anterior) {
 					const categorias = await tx
-						.select({ nome: awardCategory.name, revelarDireto: awardCategory.revealDirect })
+						.select({
+							nome: awardCategory.name,
+							revelarDireto: awardCategory.revealDirect,
+							aguia: awardCategory.eagleIcon,
+							efeitoSom: awardCategory.soundEffect
+						})
 						.from(awardCategory)
 						.where(eq(awardCategory.editionId, anterior.id))
 						.orderBy(asc(awardCategory.position));
@@ -257,6 +271,8 @@ export async function criarEdicao(
 								editionId: nova!.id,
 								name: c.nome,
 								revealDirect: c.revelarDireto,
+								eagleIcon: c.aguia,
+								soundEffect: c.efeitoSom,
 								position
 							}))
 						);
@@ -346,6 +362,8 @@ export async function salvarConteudo(
 				editionId: edicao.id,
 				name: c.nome,
 				revealDirect: c.revelarDireto,
+				eagleIcon: c.aguia,
+				soundEffect: c.efeitoSom,
 				position: posCategoria
 			});
 			c.registros.forEach((r, posRegistro) => {

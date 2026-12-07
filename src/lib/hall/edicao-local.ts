@@ -3,6 +3,14 @@
  * própria (para listas com chave e para achar o registro ao marcar o vencedor) e os nomes das
  * pessoas à mão, para mostrar sem buscar de novo. `paraEntrada` devolve o que a API grava.
  */
+import {
+	AGUIA_AWARD_PADRAO,
+	EFEITO_SOM_PADRAO,
+	buscarAguiaAward,
+	normalizarEfeitoSom,
+	type ChaveAguiaAward,
+	type EfeitoSomAward
+} from '$shared/hall/aguias-awards';
 import type { EdicaoEntrada } from '$shared/hall/esquemas';
 import type { EdicaoApi } from '$shared/hall/tipos';
 
@@ -20,6 +28,10 @@ export type CategoriaLocal = {
 	nome: string;
 	/** Na cerimônia: direto ao vencedor, sem mostrar os indicados. */
 	revelarDireto: boolean;
+	/** Ícone da águia que identifica a categoria no telão e nos cards. */
+	aguia: ChaveAguiaAward;
+	/** Efeito sonoro tocado na revelação do vencedor desta categoria. */
+	efeitoSom: EfeitoSomAward;
 	registros: RegistroLocal[];
 };
 
@@ -36,6 +48,8 @@ export function paraLocal(edicao: EdicaoApi): CategoriaLocal[] {
 		chave: novaChave(),
 		nome: categoria.nome,
 		revelarDireto: categoria.revelarDireto,
+		aguia: buscarAguiaAward(categoria.aguia).chave as ChaveAguiaAward,
+		efeitoSom: normalizarEfeitoSom(categoria.efeitoSom),
 		registros: categoria.registros.map((registro) => ({
 			chave: novaChave(),
 			nomeGrupo: registro.nomeGrupo ?? '',
@@ -53,6 +67,8 @@ export function paraEntrada(categorias: CategoriaLocal[], revisao: number): Edic
 		categorias: categorias.map((categoria) => ({
 			nome: categoria.nome,
 			revelarDireto: categoria.revelarDireto,
+			aguia: categoria.aguia ?? AGUIA_AWARD_PADRAO,
+			efeitoSom: categoria.efeitoSom ?? EFEITO_SOM_PADRAO,
 			registros: categoria.registros.map((registro) => ({
 				nomeGrupo: registro.nomeGrupo.trim() || null,
 				venceu: registro.venceu,

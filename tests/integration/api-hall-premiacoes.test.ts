@@ -162,8 +162,20 @@ describe('API de gestão do Eagles Awards', () => {
 		expect(status).toBe(200);
 		expect(corpo).toMatchObject({ situacao: 'rascunho', publicadaEm: null, revisao: 0 });
 		expect(corpo.categorias).toEqual([
-			{ nome: 'Mais animado', revelarDireto: false, registros: [] },
-			{ nome: 'Melhor amigo', revelarDireto: false, registros: [] }
+			{
+				nome: 'Mais animado',
+				revelarDireto: false,
+				aguia: 'padrao',
+				efeitoSom: 'fanfarra',
+				registros: []
+			},
+			{
+				nome: 'Melhor amigo',
+				revelarDireto: false,
+				aguia: 'padrao',
+				efeitoSom: 'fanfarra',
+				registros: []
+			}
 		]);
 
 		const resumo = (await listar()).corpo.edicoes;
@@ -200,7 +212,13 @@ describe('API de gestão do Eagles Awards', () => {
 		const aberta = (await abrir(ano)).corpo;
 		expect(aberta.revisao).toBe(2);
 		expect(aberta.categorias).toEqual([
-			{ nome: 'Melhor amigo', revelarDireto: false, registros: [] }
+			{
+				nome: 'Melhor amigo',
+				revelarDireto: false,
+				aguia: 'padrao',
+				efeitoSom: 'fanfarra',
+				registros: []
+			}
 		]);
 	});
 
@@ -470,7 +488,7 @@ describe('API de gestão do Eagles Awards', () => {
 		expect(await fotos('?telao=1')).toEqual([fotoMenor, fotoAdulto]);
 	});
 
-	it('cada categoria guarda se é revelada direto, e a cópia do ano anterior leva a escolha', async () => {
+	it('cada categoria guarda revelar direto, águia e efeito sonoro, e a cópia do ano anterior leva tudo', async () => {
 		const ano = anoAtual() - 16;
 		await criar(ano);
 		const conteudo = {
@@ -482,27 +500,33 @@ describe('API de gestão do Eagles Awards', () => {
 						registro(true, pessoa(c.pessoas.membro)),
 						registro(false, { nome: 'Pedro Antigo' })
 					),
-					revelarDireto: true
+					revelarDireto: true,
+					aguia: 'estrela',
+					efeitoSom: 'hype'
 				},
-				// Sem o campo (como manda um app antigo): com indicados.
+				// Sem os campos (como manda um app antigo): usa padrões.
 				categoria('Melhor amigo', registro(true, pessoa(c.pessoas.membro)))
 			]
 		};
 		expect((await salvar(ano, conteudo)).status).toBe(200);
 		const escolhas = async (a: number) =>
-			(await abrir(a)).corpo.categorias.map((x: { nome: string; revelarDireto: boolean }) => [
-				x.nome,
-				x.revelarDireto
-			]);
+			(await abrir(a)).corpo.categorias.map(
+				(x: { nome: string; revelarDireto: boolean; aguia: string; efeitoSom: string }) => [
+					x.nome,
+					x.revelarDireto,
+					x.aguia,
+					x.efeitoSom
+				]
+			);
 		expect(await escolhas(ano)).toEqual([
-			['Revelação', true],
-			['Melhor amigo', false]
+			['Revelação', true, 'estrela', 'hype'],
+			['Melhor amigo', false, 'padrao', 'fanfarra']
 		]);
 
 		expect((await criar(ano + 1, true)).status).toBe(201);
 		expect(await escolhas(ano + 1)).toEqual([
-			['Revelação', true],
-			['Melhor amigo', false]
+			['Revelação', true, 'estrela', 'hype'],
+			['Melhor amigo', false, 'padrao', 'fanfarra']
 		]);
 	});
 

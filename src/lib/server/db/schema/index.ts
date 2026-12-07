@@ -2249,6 +2249,10 @@ export const awardCategory = pgTable(
 		position: integer('position').notNull(),
 		// Na cerimônia: true vai direto ao vencedor, sem mostrar os indicados.
 		revealDirect: boolean('reveal_direct').notNull().default(false),
+		// Ícone da águia exibido na categoria (catálogo em `aguias-awards.ts`).
+		eagleIcon: text('eagle_icon').notNull().default('padrao'),
+		// Efeito sonoro de reação ao revelar o vencedor na cerimônia.
+		soundEffect: text('sound_effect').notNull().default('fanfarra'),
 		createdAt: createdAt()
 	},
 	(t) => [index('award_category_edition_idx').on(t.editionId, t.position)]

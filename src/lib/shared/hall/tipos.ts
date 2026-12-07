@@ -1,5 +1,6 @@
 /** O contrato da API do Hall da Fama com as telas. */
 
+import type { ChaveAguiaAward, EfeitoSomAward } from './aguias-awards';
 import type { Emblema, Forma, FormatoArte, Metal } from './colecao';
 
 export type TrofeuApi = {
@@ -19,7 +20,13 @@ export type TrofeuApi = {
 export type MembroApi = { pessoaId: string | null; nome: string; fotoUrl: string | null };
 export type RegistroApi = { nomeGrupo: string | null; venceu: boolean; membros: MembroApi[] };
 /** `revelarDireto`: na cerimônia, vai direto ao vencedor sem mostrar os indicados. */
-export type CategoriaApi = { nome: string; revelarDireto: boolean; registros: RegistroApi[] };
+export type CategoriaApi = {
+	nome: string;
+	revelarDireto: boolean;
+	aguia: ChaveAguiaAward;
+	efeitoSom: EfeitoSomAward;
+	registros: RegistroApi[];
+};
 
 export type EdicaoApi = {
 	ano: number;

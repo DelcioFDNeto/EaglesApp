@@ -1,0 +1,208 @@
+/**
+ * Catálogo das águias temáticas e efeitos sonoros do Eagles Awards.
+ *
+ * Para adicionar uma nova águia no futuro (depois de recortar o fundo e gerar o WebP
+ * com `node deploy/recortar-aguia-award.mjs`), basta incluir uma entrada em `AGUIAS_AWARDS`:
+ * ela passa a aparecer automaticamente no seletor do cadastro, no pré-carregamento da
+ * cerimônia, no palco da categoria e nos cards do Hall da Fama — sem precisar alterar o banco.
+ */
+
+export type MovimentoAguia =
+	'brasao' | 'flutuar' | 'pulsar' | 'balancar' | 'pousar' | 'brilhar' | 'pular' | 'tremer';
+
+export type AguiaAward = {
+	chave: string;
+	rotulo: string;
+	/** Caminho em `static/` para o telão (`null` = usa o `<BrasaoAguia>` animado clássico). */
+	src: string | null;
+	/** Miniatura leve para o seletor; se omitida, usa `src`. */
+	miniatura?: string | null;
+	/** Comportamento de entrada e movimento vivo no palco da categoria. */
+	movimento: MovimentoAguia;
+};
+
+export const AGUIAS_AWARDS = [
+	{
+		chave: 'padrao',
+		rotulo: 'Brasão clássico',
+		src: null,
+		miniatura: '/arte/p/aguia-logo-56.webp',
+		movimento: 'brasao'
+	},
+	{
+		chave: 'dorminhoca',
+		rotulo: 'Águia dorminhoca',
+		src: '/arte/awards/dorminhoca.webp',
+		miniatura: '/arte/awards/p/dorminhoca.webp',
+		movimento: 'balancar'
+	},
+	{
+		chave: 'tora',
+		rotulo: 'Carregou tora',
+		src: '/arte/awards/tora.webp',
+		miniatura: '/arte/awards/p/tora.webp',
+		movimento: 'pulsar'
+	},
+	{
+		chave: 'animada',
+		rotulo: 'Mais animada',
+		src: '/arte/awards/animada.webp',
+		miniatura: '/arte/awards/p/animada.webp',
+		movimento: 'pular'
+	},
+	{
+		chave: 'chorona',
+		rotulo: 'Águia chorona',
+		src: '/arte/awards/chorona.webp',
+		miniatura: '/arte/awards/p/chorona.webp',
+		movimento: 'balancar'
+	},
+	{
+		chave: 'revelacao',
+		rotulo: 'Águia revelação',
+		src: '/arte/awards/revelacao.webp',
+		miniatura: '/arte/awards/p/revelacao.webp',
+		movimento: 'brilhar'
+	},
+	{
+		chave: 'resgatada',
+		rotulo: 'Águia resgatada',
+		src: '/arte/awards/resgatada.webp',
+		miniatura: '/arte/awards/p/resgatada.webp',
+		movimento: 'flutuar'
+	},
+	{
+		chave: 'lion',
+		rotulo: 'Finge que é Lion',
+		src: '/arte/awards/lion.webp',
+		miniatura: '/arte/awards/p/lion.webp',
+		movimento: 'balancar'
+	},
+	{
+		chave: 'biblia',
+		rotulo: 'Prova bíblica',
+		src: '/arte/awards/biblia.webp',
+		miniatura: '/arte/awards/p/biblia.webp',
+		movimento: 'brilhar'
+	},
+	{
+		chave: 'criativa',
+		rotulo: 'Águia criativa',
+		src: '/arte/awards/criativa.webp',
+		miniatura: '/arte/awards/p/criativa.webp',
+		movimento: 'flutuar'
+	},
+	{
+		chave: 'cranio',
+		rotulo: 'Águia crânio',
+		src: '/arte/awards/cranio.webp',
+		miniatura: '/arte/awards/p/cranio.webp',
+		movimento: 'flutuar'
+	},
+	{
+		chave: 'fisico',
+		rotulo: 'Prova física',
+		src: '/arte/awards/fisico.webp',
+		miniatura: '/arte/awards/p/fisico.webp',
+		movimento: 'pulsar'
+	},
+	{
+		chave: 'passou-mal',
+		rotulo: 'Passou mal no DRAFT',
+		src: '/arte/awards/passou-mal.webp',
+		miniatura: '/arte/awards/p/passou-mal.webp',
+		movimento: 'tremer'
+	},
+	{
+		chave: 'estrela',
+		rotulo: 'Águia com estrela',
+		src: '/arte/aguia-com-estrela.webp',
+		miniatura: '/arte/p/aguia-com-estrela-176.webp',
+		movimento: 'brilhar'
+	},
+	{
+		chave: 'mergulho',
+		rotulo: 'Águia em mergulho',
+		src: '/arte/aguia-mergulho.webp',
+		miniatura: '/arte/p/aguia-mergulho-160.webp',
+		movimento: 'pousar'
+	},
+	{
+		chave: 'asas',
+		rotulo: 'Asas abertas',
+		src: '/arte/aguia-asas-abertas.webp',
+		miniatura: '/arte/p/aguia-asas-abertas-240.webp',
+		movimento: 'flutuar'
+	},
+	{
+		chave: 'tres-estrelas',
+		rotulo: 'Três estrelas',
+		src: '/arte/aguia-tres-estrelas.webp',
+		miniatura: '/arte/aguia-tres-estrelas.webp',
+		movimento: 'pulsar'
+	}
+] as const satisfies readonly AguiaAward[];
+
+export type ChaveAguiaAward = (typeof AGUIAS_AWARDS)[number]['chave'];
+
+export const CHAVES_AGUIA_AWARD = AGUIAS_AWARDS.map((a) => a.chave) as [
+	ChaveAguiaAward,
+	...ChaveAguiaAward[]
+];
+
+export const AGUIA_AWARD_PADRAO: ChaveAguiaAward = 'padrao';
+
+export function buscarAguiaAward(chave: string | null | undefined): AguiaAward {
+	return AGUIAS_AWARDS.find((a) => a.chave === chave) ?? AGUIAS_AWARDS[0];
+}
+
+export function miniaturaDaAguia(item: AguiaAward): string | null {
+	return item.miniatura ?? item.src;
+}
+
+export const EFEITOS_SOM_AWARD = [
+	{ chave: 'fanfarra', rotulo: 'Fanfarra clássica', descricao: 'Acorde dourado solene' },
+	{ chave: 'aplausos', rotulo: 'Aplausos e festa', descricao: 'Palmas calorosas com brilho' },
+	{ chave: 'epico', rotulo: 'Épico / Campeão', descricao: 'Entrada triunfal marcante' },
+	{ chave: 'risadas', rotulo: 'Comédia (Ba-dum-tss)', descricao: 'Virada engraçada pra zoeira' },
+	{ chave: 'dramatico', rotulo: 'Drama (Womp-womp)', descricao: 'Trombone triste bem-humorado' },
+	{ chave: 'misterio', rotulo: 'Plot twist (Dun-dun-duuun)', descricao: 'Virada de surpresa' },
+	{ chave: 'hype', rotulo: 'Hype / Corneta', descricao: 'Explosão de festa na plateia' },
+	{ chave: 'emocao', rotulo: 'Emocionante / Sinos', descricao: 'Acorde quente e tocante' },
+	{ chave: 'nenhum', rotulo: 'Silencioso', descricao: 'Sem efeito extra ao revelar' }
+] as const;
+
+export type EfeitoSomAward = (typeof EFEITOS_SOM_AWARD)[number]['chave'];
+
+export const CHAVES_EFEITO_SOM_AWARD = EFEITOS_SOM_AWARD.map((e) => e.chave) as [
+	EfeitoSomAward,
+	...EfeitoSomAward[]
+];
+
+export const EFEITO_SOM_PADRAO: EfeitoSomAward = 'fanfarra';
+
+export function normalizarEfeitoSom(valor: string | null | undefined): EfeitoSomAward {
+	const achado = EFEITOS_SOM_AWARD.find((e) => e.chave === valor);
+	return achado ? achado.chave : EFEITO_SOM_PADRAO;
+}
+
+export type ReacaoPalcoId =
+	'aplausos' | 'fanfarra' | 'risadas' | 'dramatico' | 'rufar' | 'misterio' | 'hype' | 'emocao';
+
+export type PulsoPalco = 'ouro' | 'festa' | 'drama' | 'comedia';
+
+export const REACOES_PALCO: readonly {
+	id: ReacaoPalcoId;
+	tecla: string;
+	rotulo: string;
+	pulso?: PulsoPalco;
+}[] = [
+	{ id: 'aplausos', tecla: '1', rotulo: 'Aplausos', pulso: 'ouro' },
+	{ id: 'fanfarra', tecla: '2', rotulo: 'Fanfarra', pulso: 'ouro' },
+	{ id: 'risadas', tecla: '3', rotulo: 'Ba-dum-tss', pulso: 'comedia' },
+	{ id: 'dramatico', tecla: '4', rotulo: 'Womp-womp', pulso: 'drama' },
+	{ id: 'rufar', tecla: '5', rotulo: 'Tambores' },
+	{ id: 'misterio', tecla: '6', rotulo: 'Plot twist', pulso: 'drama' },
+	{ id: 'hype', tecla: '7', rotulo: 'Hype!', pulso: 'festa' },
+	{ id: 'emocao', tecla: '8', rotulo: 'Emocionante', pulso: 'ouro' }
+];

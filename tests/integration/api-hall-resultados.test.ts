@@ -122,6 +122,8 @@ describe('resultados do Eagles Awards', () => {
 			{
 				nome: 'Mais animado',
 				revelarDireto: false,
+				aguia: 'padrao',
+				efeitoSom: 'fanfarra',
 				registros: [
 					{
 						nomeGrupo: null,
@@ -138,6 +140,8 @@ describe('resultados do Eagles Awards', () => {
 			{
 				nome: 'Melhor amigo',
 				revelarDireto: false,
+				aguia: 'padrao',
+				efeitoSom: 'fanfarra',
 				registros: [
 					{
 						nomeGrupo: 'Dupla dinâmica',

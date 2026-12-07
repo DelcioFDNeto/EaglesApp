@@ -21,6 +21,8 @@ const edicao: EdicaoApi = {
 		{
 			nome: 'Mais animado',
 			revelarDireto: true,
+			aguia: 'estrela',
+			efeitoSom: 'hype',
 			registros: [
 				{
 					nomeGrupo: null,
@@ -37,6 +39,8 @@ const edicao: EdicaoApi = {
 		{
 			nome: 'Melhor dupla',
 			revelarDireto: false,
+			aguia: 'padrao',
+			efeitoSom: 'fanfarra',
 			registros: [
 				{
 					nomeGrupo: 'Dupla dinâmica',
@@ -69,10 +73,15 @@ describe('edição local do Eagles Awards', () => {
 		]);
 	});
 
-	it('a escolha de revelar direto vai e volta, e categoria nova começa com indicados', () => {
+	it('a escolha de revelar direto, águia e efeito sonoro vai e volta intacta', () => {
 		const local = paraLocal(edicao);
 		expect(local.map((c) => c.revelarDireto)).toEqual([true, false]);
-		expect(paraEntrada(local, 0).categorias.map((c) => c.revelarDireto)).toEqual([true, false]);
+		expect(local.map((c) => c.aguia)).toEqual(['estrela', 'padrao']);
+		expect(local.map((c) => c.efeitoSom)).toEqual(['hype', 'fanfarra']);
+		const saida = paraEntrada(local, 0).categorias;
+		expect(saida.map((c) => c.revelarDireto)).toEqual([true, false]);
+		expect(saida.map((c) => c.aguia)).toEqual(['estrela', 'padrao']);
+		expect(saida.map((c) => c.efeitoSom)).toEqual(['hype', 'fanfarra']);
 	});
 
 	it('nome de grupo em branco vira null', () => {
@@ -95,6 +104,8 @@ describe('edição local do Eagles Awards', () => {
 			chave: nome,
 			nome,
 			revelarDireto: false,
+			aguia: 'padrao',
+			efeitoSom: 'fanfarra',
 			registros: []
 		}));
 		expect(moverCategoria([a!, b!, c!], 2, 1).map((x) => x.nome)).toEqual(['A', 'C', 'B']);

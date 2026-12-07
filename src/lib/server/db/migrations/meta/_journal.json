@@ -253,6 +253,13 @@
       "when": 1798400000000,
       "tag": "0035_revelar_direto",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798500000000,
+      "tag": "0036_awards_aguia_e_som",
+      "breakpoints": true
     }
   ]
 }
