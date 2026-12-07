@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Chips from '$ui/Chips.svelte';
+	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Segmentos from '$ui/Segmentos.svelte';
 	import { buscarFotoUrl } from '$lib/api';
@@ -74,6 +75,60 @@
 	const enviadasNestaTela = new Set<string>();
 	const urlsLocais = new Set<string>();
 	let salvo = false;
+	let saindo = false;
+	let confirmarSaida = $state(false);
+	let destinoPendente = $state<string | null>(null);
+
+	const assinaturaInicial = JSON.stringify({
+		nome: ini?.nome ?? '',
+		anoTexto: String(ini?.ano ?? anoAtual()),
+		modoEvento: ini ? (ini.evento ? (ini.evento.id ? 'agenda' : 'digitar') : 'nenhum') : 'agenda',
+		eventoId: ini?.evento?.id ?? '',
+		eventoNome: ini?.evento && !ini.evento.id ? ini.evento.titulo : '',
+		forma: ini?.forma ?? null,
+		emblema: ini?.emblema ?? null,
+		metal: ini?.metal ?? 'ouro',
+		arteId: ini?.arte?.arquivoId ?? null,
+		texto: ini?.texto ?? '',
+		fotos: ini?.fotos.map((f) => f.arquivoId) ?? []
+	});
+
+	const mudou = $derived(
+		JSON.stringify({
+			nome,
+			anoTexto,
+			modoEvento,
+			eventoId,
+			eventoNome,
+			forma,
+			emblema,
+			metal,
+			arteId: arte?.arquivoId ?? null,
+			texto,
+			fotos: fotos.map((f) => f.arquivoId)
+		}) !== assinaturaInicial
+	);
+
+	beforeNavigate((nav) => {
+		if (!mudou || salvo || saindo) return;
+		if (nav.type === 'leave') {
+			nav.cancel();
+			return;
+		}
+		if (nav.to?.url) {
+			nav.cancel();
+			destinoPendente = `${nav.to.url.pathname}${nav.to.url.search}${nav.to.url.hash}`;
+			confirmarSaida = true;
+		}
+	});
+
+	function confirmarDescartar() {
+		const alvo = destinoPendente;
+		confirmarSaida = false;
+		destinoPendente = null;
+		saindo = true;
+		if (alvo) void goto(alvo);
+	}
 
 	const OPCOES_EVENTO: { valor: ModoEvento; rotulo: string }[] = [
 		{ valor: 'agenda', rotulo: 'Da agenda' },
@@ -256,6 +311,15 @@
 	function tirarFoto(i: number) {
 		descartar(fotos[i] ?? null);
 		fotos = fotos.filter((_, j) => j !== i);
+	}
+
+	function moverFoto(de: number, para: number) {
+		if (para < 0 || para >= fotos.length || de === para) return;
+		const proxima = [...fotos];
+		const [item] = proxima.splice(de, 1);
+		if (!item) return;
+		proxima.splice(para, 0, item);
+		fotos = proxima;
 	}
 
 	// ---- Salvar e cancelar --------------------------------------------------------------
@@ -474,7 +538,10 @@
 	</fieldset>
 
 	<div class="campo-select">
-		<label for="{uid}-texto">Sobre a conquista</label>
+		<div class="rotulo-contador">
+			<label for="{uid}-texto">Sobre a conquista</label>
+			<span class="contador-texto" aria-hidden="true">{texto.length}/1000</span>
+		</div>
 		<textarea
 			id="{uid}-texto"
 			bind:value={texto}
@@ -530,6 +597,29 @@
 						>
 							<Icone nome="fechar" tamanho={14} />
 						</button>
+						{#if fotos.length > 1}
+							<div class="ordem-foto">
+								<button
+									type="button"
+									class="mover-foto"
+									aria-label="Mover foto {i + 1} para antes"
+									disabled={i === 0}
+									onclick={() => moverFoto(i, i - 1)}
+								>
+									<Icone nome="chevron_esquerda" tamanho={14} />
+								</button>
+								<span class="numero-foto" aria-hidden="true">{i + 1}</span>
+								<button
+									type="button"
+									class="mover-foto"
+									aria-label="Mover foto {i + 1} para depois"
+									disabled={i === fotos.length - 1}
+									onclick={() => moverFoto(i, i + 1)}
+								>
+									<Icone nome="chevron_direita" tamanho={14} />
+								</button>
+							</div>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -549,6 +639,16 @@
 		<Botao variante="texto" largura="cheia" onclick={cancelar}>Cancelar</Botao>
 	</div>
 </form>
+
+<Confirmacao
+	bind:aberta={confirmarSaida}
+	titulo="Sair sem salvar?"
+	rotuloConfirmar="Sair sem salvar"
+	tom="perigo"
+	aoConfirmar={confirmarDescartar}
+>
+	As alterações feitas neste troféu serão descartadas.
+</Confirmacao>
 
 <style>
 	.formulario {
@@ -599,6 +699,19 @@
 		color: var(--cor-texto-2);
 	}
 
+	.rotulo-contador {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--esp-2);
+	}
+
+	.contador-texto {
+		font-size: 12px;
+		color: var(--cor-texto-3);
+		font-variant-numeric: tabular-nums;
+	}
+
 	.ajuda {
 		margin: 0;
 		font-size: var(--texto-sm);
@@ -643,6 +756,25 @@
 		box-shadow: inset 0 1px 0 rgba(255, 241, 184, 0.08);
 	}
 
+	@media (max-width: 460px) {
+		.desenho {
+			flex-direction: column-reverse;
+		}
+
+		.previa {
+			width: 100%;
+			box-sizing: border-box;
+			flex-direction: row;
+			justify-content: center;
+			padding: var(--esp-3) var(--esp-4);
+		}
+
+		.previa p {
+			text-align: left;
+			max-width: 16ch;
+		}
+	}
+
 	.previa p {
 		margin: 0;
 		font-size: 12px;
@@ -681,6 +813,22 @@
 		color: var(--cor-texto);
 		font-weight: 600;
 		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			background-color 150ms var(--ease-saida),
+			border-color 150ms var(--ease-saida),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		.escolher:hover {
+			background: var(--cor-superficie-2);
+			border-color: var(--cor-primaria);
+		}
+	}
+
+	.escolher:active {
+		transform: scale(0.98);
 	}
 
 	.escolher.ocupado {
@@ -721,7 +869,7 @@
 		padding: 0;
 		list-style: none;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
 		gap: var(--esp-2);
 	}
 
@@ -745,6 +893,62 @@
 		position: absolute;
 		top: 4px;
 		right: 4px;
+		width: 34px;
+		height: 34px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: rgba(20, 8, 11, 0.82);
+		color: #f4eeee;
+		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			transform var(--dur-toque) var(--ease-saida),
+			background-color 140ms var(--ease-saida);
+	}
+
+	/* Expande a área clicável para alcançar 44 × 44 px sem poluir a miniatura. */
+	.tirar::after {
+		content: '';
+		position: absolute;
+		inset: -5px;
+	}
+
+	@media (hover: hover) {
+		.tirar:hover {
+			background: rgba(155, 29, 44, 0.94);
+		}
+	}
+
+	.tirar:active {
+		transform: scale(0.92);
+	}
+
+	.tirar:focus-visible,
+	.mover-foto:focus-visible {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 2px;
+	}
+
+	.ordem-foto {
+		position: absolute;
+		left: 4px;
+		right: 4px;
+		bottom: 4px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 2px;
+		border-radius: 999px;
+		background: rgba(20, 8, 11, 0.78);
+		color: #f4eeee;
+	}
+
+	.mover-foto {
+		position: relative;
 		width: 32px;
 		height: 32px;
 		display: flex;
@@ -753,14 +957,33 @@
 		padding: 0;
 		border: 0;
 		border-radius: 50%;
-		background: rgba(20, 8, 11, 0.78);
-		color: #f4eeee;
+		background: transparent;
+		color: inherit;
 		cursor: pointer;
+		touch-action: manipulation;
 	}
 
-	.tirar:focus-visible {
-		outline: 2px solid var(--cor-foco);
-		outline-offset: 2px;
+	.mover-foto::after {
+		content: '';
+		position: absolute;
+		inset: -6px;
+	}
+
+	.mover-foto:disabled {
+		opacity: 0.32;
+		cursor: default;
+	}
+
+	@media (hover: hover) {
+		.mover-foto:not(:disabled):hover {
+			background: rgba(255, 255, 255, 0.16);
+		}
+	}
+
+	.numero-foto {
+		font-size: 11px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.acoes {

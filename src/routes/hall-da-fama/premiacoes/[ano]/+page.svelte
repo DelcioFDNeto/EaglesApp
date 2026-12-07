@@ -120,6 +120,9 @@
 		untrack(() => carregar(alvo));
 	});
 
+	let confirmarSaida = $state(false);
+	let destinoPendente = $state<string | null>(null);
+
 	beforeNavigate((nav) => {
 		if (!mudou || saindo) return;
 		// Fechar ou recarregar a aba: o navegador pergunta com a caixa dele.
@@ -127,8 +130,20 @@
 			nav.cancel();
 			return;
 		}
-		if (!confirm('Sair sem salvar as alterações?')) nav.cancel();
+		if (nav.to?.url) {
+			nav.cancel();
+			destinoPendente = `${nav.to.url.pathname}${nav.to.url.search}${nav.to.url.hash}`;
+			confirmarSaida = true;
+		}
 	});
+
+	function confirmarDescartarSaida() {
+		const alvo = destinoPendente;
+		confirmarSaida = false;
+		destinoPendente = null;
+		saindo = true;
+		if (alvo) void goto(alvo);
+	}
 
 	async function focar(id: string) {
 		await tick();
@@ -591,14 +606,14 @@
 				{#if bloqueios.length > 0}
 					<Aviso tom="erro" titulo="Para salvar, corrija:" class="bloqueios" tabindex="-1">
 						<ul class="problemas">
-							{#each bloqueios as p}<li>{p}</li>{/each}
+							{#each bloqueios as p, i (i)}<li>{p}</li>{/each}
 						</ul>
 					</Aviso>
 				{/if}
 				{#if faltas.length > 0}
 					<Aviso tom="aviso" titulo="Para publicar, falta:">
 						<ul class="problemas">
-							{#each faltas as p}<li>{p}</li>{/each}
+							{#each faltas as p, i (i)}<li>{p}</li>{/each}
 						</ul>
 					</Aviso>
 				{/if}
@@ -612,7 +627,7 @@
 					{#if problemasServidor.length > 0}
 						<Aviso tom="erro" titulo={erroAcao} class="falha" tabindex="-1">
 							<ul class="problemas">
-								{#each problemasServidor as p}<li>{p}</li>{/each}
+								{#each problemasServidor as p, i (i)}<li>{p}</li>{/each}
 							</ul>
 						</Aviso>
 					{:else}
@@ -709,6 +724,16 @@
 	Os registros dela saem junto. Nada muda na premiação até você salvar.
 </Confirmacao>
 
+<Confirmacao
+	bind:aberta={confirmarSaida}
+	titulo="Sair sem salvar?"
+	rotuloConfirmar="Sair sem salvar"
+	tom="perigo"
+	aoConfirmar={confirmarDescartarSaida}
+>
+	As alterações feitas nesta premiação serão descartadas.
+</Confirmacao>
+
 <style>
 	.titulo {
 		display: flex;
@@ -747,8 +772,8 @@
 		flex: none;
 		width: 36px;
 		height: 36px;
-		/* Na altura do campo: o rótulo fica acima dele. */
-		margin-top: 33px;
+		/* Alinha com o input abaixo do rótulo, acompanhando o tamanho da fonte do usuário. */
+		margin-top: calc(1.4em + var(--esp-2) + 4px);
 		display: flex;
 		align-items: center;
 		justify-content: center;

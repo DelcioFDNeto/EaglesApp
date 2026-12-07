@@ -392,7 +392,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--esp-1);
-		min-height: 40px;
+		min-height: var(--toque-min);
 		padding: 0 var(--esp-1) 0 var(--esp-3);
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--mod-hall) 14%, var(--cor-superficie));
@@ -407,8 +407,9 @@
 	}
 
 	.tirar {
-		width: 32px;
-		height: 32px;
+		position: relative;
+		width: 38px;
+		height: 38px;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -418,10 +419,26 @@
 		background: transparent;
 		color: var(--cor-texto-2);
 		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			background-color 140ms var(--ease-saida),
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
-	.tirar:hover {
-		background: var(--cor-superficie-2);
+	.tirar::after {
+		content: '';
+		position: absolute;
+		inset: -3px;
+	}
+
+	@media (hover: hover) {
+		.tirar:hover {
+			background: var(--cor-superficie-2);
+		}
+	}
+
+	.tirar:active {
+		transform: scale(0.92);
 	}
 
 	.tirar:focus-visible {
