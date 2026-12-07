@@ -380,7 +380,20 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await card.click();
 		await expect(card).toHaveAttribute('aria-pressed', 'true');
 		await expect(card).toContainText('Pedro Antigo');
+		await expect(card.locator('.brasao-verso')).toBeAttached();
 		await expect(page.getByRole('button', { name: /^Melhor dupla: Dupla dinâmica/ })).toBeVisible();
+		// Revelada direto na cerimônia, mas os indicados continuam no verso do card.
+		const revelacao = page.getByRole('button', { name: /^Revelação: Carla Nova/ });
+		await revelacao.click();
+		await expect(revelacao).toContainText('Bruno Novo');
+		// A águia pousa na faixa do ano.
+		await expect
+			.poll(() =>
+				page
+					.locator('img.aguia-faixa')
+					.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
+			)
+			.toBe(true);
 		await verificarSemOverflow(page, 'cards-360');
 		await page.goto('/perfil', { waitUntil: 'networkidle' });
 		await expect(page.locator('.selo-premio')).toContainText(`Mais animado ${ano}`);
