@@ -9,6 +9,7 @@
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
+	import Segmentos, { type OpcaoSegmento } from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import FolhaRegistro from '$lib/hall/FolhaRegistro.svelte';
@@ -53,6 +54,12 @@
 	let edicao = $state<EdicaoApi | null>(null);
 	let pessoas = $state<PessoaParaIndicarApi[]>([]);
 	let categorias = $state<CategoriaLocal[]>([]);
+
+	type Revelacao = 'indicados' | 'direto';
+	const REVELACAO: OpcaoSegmento<Revelacao>[] = [
+		{ valor: 'indicados', rotulo: 'Com indicados' },
+		{ valor: 'direto', rotulo: 'Direto' }
+	];
 	/** As categorias como estão gravadas: a tela compara com elas para saber se há o que salvar. */
 	let gravado = $state('');
 
@@ -134,7 +141,7 @@
 	function adicionarCategoria() {
 		if (categorias.length >= LIMITE_CATEGORIAS) return;
 		const chave = novaChave();
-		categorias.push({ chave, nome: '', registros: [] });
+		categorias.push({ chave, nome: '', revelarDireto: false, registros: [] });
 		void focar(`categoria-${chave}-nome`);
 	}
 
@@ -541,6 +548,25 @@
 								</Botao>
 								<span class="ajuda">Até {LIMITE_REGISTROS} registros.</span>
 							</div>
+
+							<!-- Com um registro só, a categoria já é revelada direto. -->
+							{#if categoria.registros.length >= 2}
+								<div class="revelacao">
+									<span class="rotulo-revelacao" aria-hidden="true">Como revelar na cerimônia</span>
+									<Segmentos
+										opcoes={REVELACAO}
+										valor={categoria.revelarDireto ? 'direto' : 'indicados'}
+										rotuloGrupo="Como revelar {nomeVisivel} na cerimônia"
+										papel="radiogroup"
+										aoTrocar={(v) => (categoria.revelarDireto = v === 'direto')}
+									/>
+									<p class="dica">
+										{categoria.revelarDireto
+											? 'Do título direto ao vencedor. Os indicados aparecem só nos cards.'
+											: 'Os indicados entram um a um, e depois vem o vencedor.'}
+									</p>
+								</div>
+							{/if}
 						</li>
 					{/each}
 				</ol>
@@ -839,6 +865,19 @@
 	.acoes-registro :global(.botao),
 	.ordem :global(.botao) {
 		padding-inline: var(--esp-2);
+	}
+
+	.revelacao {
+		display: grid;
+		justify-items: start;
+		gap: var(--esp-2);
+		padding-top: var(--esp-3);
+		border-top: 1px solid var(--cor-linha);
+	}
+
+	.rotulo-revelacao {
+		font-size: var(--texto-sm);
+		font-weight: 600;
 	}
 
 	.adicionar-registro,

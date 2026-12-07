@@ -71,6 +71,8 @@ export const registroEntrada = z.object({
 
 export const categoriaEntrada = z.object({
 	nome: z.string().trim().min(1, 'Dê um nome à categoria.').max(60, 'Use no máximo 60 caracteres.'),
+	// Sem o campo (app antigo), a categoria mostra os indicados.
+	revelarDireto: z.boolean().default(false),
 	registros: z
 		.array(registroEntrada)
 		.max(LIMITE_REGISTROS, `No máximo ${LIMITE_REGISTROS} registros.`)

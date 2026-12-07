@@ -18,6 +18,7 @@
 		type Comando,
 		type EstadoCerimonia
 	} from '$lib/hall/cerimonia/controle';
+	import { prepararArte } from '$lib/hall/cerimonia/arte';
 	import { prepararImagens } from '$lib/hall/cerimonia/preparar';
 	import {
 		indiceAnterior,
@@ -78,7 +79,7 @@
 		}
 		try {
 			// Projetada para todos: sem a foto de menores.
-			const [e, lista] = await Promise.all([buscarEdicao(alvo, { telao: true }), listarTrofeus()]);
+			const [e, lista] = await Promise.all([buscarEdicao(alvo), listarTrofeus()]);
 			if (meu !== pedido) return;
 			edicao = e;
 			trofeus = lista.trofeus.filter((t) => t.ano === alvo);
@@ -112,11 +113,14 @@
 		total = new Set(urls).size;
 		falhas = 0;
 		fase = 'preparando';
-		const pronto = await prepararImagens(urls, carregarImagem, (f, t) => {
-			if (meu !== pedido) return;
-			feitas = f;
-			total = t;
-		});
+		const [pronto] = await Promise.all([
+			prepararImagens(urls, carregarImagem, (f, t) => {
+				if (meu !== pedido) return;
+				feitas = f;
+				total = t;
+			}),
+			prepararArte(PRAZO_IMAGEM_MS)
+		]);
 		if (meu !== pedido) return;
 		imagens = pronto.mapa;
 		falhas = pronto.falhas;
@@ -165,7 +169,10 @@
 		if (!e || fase !== 'pronta') return;
 		seq = montarSequencia({
 			temTrofeus: trofeus.length > 0,
-			categorias: e.categorias.map((c) => ({ registros: c.registros.length })),
+			categorias: e.categorias.map((c) => ({
+				registros: c.registros.length,
+				direto: c.revelarDireto
+			})),
 			aPartirDe: inicio === '' ? undefined : Number(inicio)
 		});
 		calmo = movimentoReduzido();

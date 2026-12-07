@@ -44,6 +44,13 @@
 	})();
 
 	const seg = (n: number) => `${n.toFixed(2)}s`;
+
+	/** As penas que a águia solta ao pousar na faixa: posição, deriva, giro e atraso fixos. */
+	const PENAS = [
+		{ x: 22, deriva: -14, giro: 150, atraso: 0.9, clara: false },
+		{ x: 40, deriva: 18, giro: -170, atraso: 1.05, clara: true },
+		{ x: 12, deriva: 26, giro: 200, atraso: 1.25, clara: false }
+	];
 </script>
 
 <script lang="ts">
@@ -54,6 +61,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
+	import { ARTE } from '$ui/arte';
 	import { ehTituloDireto, juntarNomes, nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, RegistroApi } from '$shared/hall/tipos';
 	import TextoOuro from './cerimonia/TextoOuro.svelte';
@@ -152,29 +160,27 @@
 
 	{#key edicao.ano}
 		<div class="faixa">
-			<svg class="louros" viewBox="0 0 120 100" width="58" height="48" aria-hidden="true">
-				<path
-					d="M60 94C32 90 14 70 16 38M60 94C88 90 106 70 104 38"
-					fill="none"
-					stroke="#c8902a"
-					stroke-width="4"
-					stroke-linecap="round"
+			<!-- A águia chega com a estrela e pousa na faixa; algumas penas caem, uma vez só. -->
+			<img
+				class="aguia-faixa"
+				src={ARTE.estrela.src}
+				alt=""
+				width="64"
+				height="60"
+				decoding="async"
+			/>
+			{#each PENAS as p, i (i)}
+				<img
+					class="pena-faixa"
+					src={p.clara ? '/arte/pena-clara.webp' : '/arte/pena.webp'}
+					alt=""
+					width="84"
+					height={p.clara ? 368 : 371}
+					style="left: {p.x}px; --deriva: {p.deriva}px; --giro: {p.giro}deg; animation-delay: {seg(
+						p.atraso
+					)}"
 				/>
-				<g fill="url(#ouro-{uid})">
-					<ellipse cx="44" cy="88" rx="10" ry="5" transform="rotate(-20 44 88)" />
-					<ellipse cx="30" cy="79" rx="10" ry="5" transform="rotate(-42 30 79)" />
-					<ellipse cx="21" cy="66" rx="10" ry="5" transform="rotate(-62 21 66)" />
-					<ellipse cx="16" cy="52" rx="10" ry="5" transform="rotate(-80 16 52)" />
-					<ellipse cx="76" cy="88" rx="10" ry="5" transform="rotate(20 76 88)" />
-					<ellipse cx="90" cy="79" rx="10" ry="5" transform="rotate(42 90 79)" />
-					<ellipse cx="99" cy="66" rx="10" ry="5" transform="rotate(62 99 66)" />
-					<ellipse cx="104" cy="52" rx="10" ry="5" transform="rotate(80 104 52)" />
-				</g>
-				<path
-					d="M60 22l6.5 13.2 14.5 2.1-10.5 10.2 2.5 14.5L60 55.2l-13 6.8 2.5-14.5L39 37.3l14.5-2.1z"
-					fill="url(#ouro-{uid})"
-				/>
-			</svg>
+			{/each}
 			<div>
 				<h2 class="titulo" id="titulo-{uid}">
 					<TextoOuro texto="Eagles Awards {edicao.ano}" atraso={1} brilhar={!calmo} />
@@ -232,6 +238,7 @@
 							</span>
 
 							<span class="face verso" aria-hidden={!virado}>
+								<span class="brasao-verso"></span>
 								<span class="categoria-verso">{c.categoria}</span>
 								{#if c.direto}
 									<span class="so-vencedor">Nesta categoria só o vencedor foi registrado.</span>
@@ -287,15 +294,59 @@
 	}
 
 	.faixa {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 12px;
 		margin: 2px 4px 14px;
 	}
 
-	.louros {
+	/* Chega do alto à direita e pousa ao lado do título (para onde a águia olha é a esquerda). */
+	.aguia-faixa {
 		flex: none;
-		animation: brotar 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.1s both;
+		width: 64px;
+		height: auto;
+		animation: pousar 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) 0.3s both;
+	}
+
+	@keyframes pousar {
+		0% {
+			opacity: 0;
+			transform: translate(46px, -40px) rotate(10deg) scale(0.7);
+		}
+		35% {
+			opacity: 1;
+		}
+		75% {
+			transform: translate(-2px, 3px) rotate(-2deg);
+		}
+	}
+
+	/* Caem por cima dos cards e somem antes do fim da faixa: nada sai do palco. */
+	.pena-faixa {
+		position: absolute;
+		top: 34px;
+		z-index: 2;
+		width: 11px;
+		height: auto;
+		max-width: none;
+		opacity: 0;
+		pointer-events: none;
+		animation: pena-cai 2.2s ease-in both;
+	}
+
+	@keyframes pena-cai {
+		0% {
+			opacity: 0;
+			transform: translate(0, 0) rotate(0deg);
+		}
+		15% {
+			opacity: 0.9;
+		}
+		100% {
+			opacity: 0;
+			transform: translate(var(--deriva), 130px) rotate(var(--giro));
+		}
 	}
 
 	.titulo {
@@ -514,6 +565,21 @@
 		text-align: left;
 	}
 
+	/* O brasão dos Eagles (a cabeça da águia) em ouro, apagado, no canto do verso. */
+	.brasao-verso {
+		position: absolute;
+		z-index: -1;
+		right: -16%;
+		bottom: -12%;
+		width: 76%;
+		aspect-ratio: 742 / 779;
+		background: linear-gradient(135deg, #fff1b8, #f2c14e 35%, #c8902a 72%, #7a4f10);
+		-webkit-mask: url('/arte/aguia-marca-dagua.svg') center / contain no-repeat;
+		mask: url('/arte/aguia-marca-dagua.svg') center / contain no-repeat;
+		opacity: 0.18;
+		pointer-events: none;
+	}
+
 	.categoria-verso {
 		font-size: 13px;
 		font-weight: 700;
@@ -609,7 +675,7 @@
 	}
 
 	/* Movimento reduzido: tudo já no lugar, e o card vira sem girar. */
-	.calmo :is(.louros, .lugar, .luz, .varredura, .coroa) {
+	.calmo :is(.aguia-faixa, .pena-faixa, .lugar, .luz, .varredura, .coroa) {
 		animation: none;
 	}
 
@@ -618,7 +684,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		:is(.louros, .lugar, .luz, .varredura, .coroa) {
+		:is(.aguia-faixa, .pena-faixa, .lugar, .luz, .varredura, .coroa) {
 			animation: none;
 		}
 

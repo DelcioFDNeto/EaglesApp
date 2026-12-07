@@ -10,11 +10,8 @@ import { edicaoEntrada, revisaoEntrada } from '$shared/hall/esquemas';
 const SEM_PERMISSAO = 'Só líderes e conselheiros cuidam do Eagles Awards.';
 const ANO_INVALIDO = 'Ano inválido.';
 
-/**
- * A premiação do ano, em rascunho ou publicada, para editar ou para a cerimônia (`?telao=1`, sem a
- * foto de menores).
- */
-export const GET = async ({ request, params, locals, url }) => {
+/** A premiação do ano, em rascunho ou publicada, para editar ou para a cerimônia. */
+export const GET = async ({ request, params, locals }) => {
 	const banco = db();
 	const auth = await autenticarAtor(request, banco, locals?.actor);
 	if (!auth) return json({ erro: 'Não autenticado' }, { status: 401 });
@@ -26,10 +23,7 @@ export const GET = async ({ request, params, locals, url }) => {
 	const ano = lerAnoDaRota(params.ano);
 	if (ano === null) return json({ erro: ANO_INVALIDO }, { status: 400 });
 
-	const edicao = await carregarEdicao(banco, actor, ano, {
-		somentePublicada: false,
-		telao: url.searchParams.get('telao') === '1'
-	});
+	const edicao = await carregarEdicao(banco, actor, ano, { somentePublicada: false });
 	if (!edicao) return json({ erro: 'Premiação não encontrada.' }, { status: 404 });
 	return json(edicao);
 };

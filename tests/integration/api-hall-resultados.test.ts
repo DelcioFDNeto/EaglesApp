@@ -121,6 +121,7 @@ describe('resultados do Eagles Awards', () => {
 		expect(r.corpo.categorias).toEqual([
 			{
 				nome: 'Mais animado',
+				revelarDireto: false,
 				registros: [
 					{
 						nomeGrupo: null,
@@ -136,6 +137,7 @@ describe('resultados do Eagles Awards', () => {
 			},
 			{
 				nome: 'Melhor amigo',
+				revelarDireto: false,
 				registros: [
 					{
 						nomeGrupo: 'Dupla dinâmica',

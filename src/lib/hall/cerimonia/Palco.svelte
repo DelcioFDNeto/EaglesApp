@@ -197,6 +197,10 @@
 					/>
 					<feComposite in="g" in2="SourceAlpha" operator="in" />
 				</filter>
+				<!-- A cabeça da águia (a mesma silhueta do cadastro) recorta o ouro do brasão. -->
+				<mask id={id('aguia')}>
+					<image href="/arte/aguia-marca-dagua.svg" x="619" y="18" width="42" height="44" />
+				</mask>
 				{#each ['e', 'd'] as lado (lado)}
 					<symbol id={id(`pano-${lado}`)} viewBox="0 0 660 720">
 						<rect width="660" height="720" fill={url('dobras')} />
@@ -288,10 +292,25 @@
 			/>
 			<rect y="36" width="1280" height="6" fill="#f2c14e" />
 			<rect y="41" width="1280" height="1.5" fill="#7a4f10" />
-			{#each [320, 640, 960] as cx (cx)}
+			{#each [320, 960] as cx (cx)}
 				<circle {cx} cy="38" r="16" fill={url('ouro')} stroke="#7a4f10" stroke-width="1.5" />
 				<circle {cx} cy="38" r="7" fill="#c8902a" />
 			{/each}
+			<!-- O brasão dos Eagles bordado em ouro no meio do bandô. -->
+			<g class="brasao-bando">
+				<circle cx="640" cy="40" r="35" fill="#4a0710" stroke={url('ouro')} stroke-width="5" />
+				<circle cx="640" cy="40" r="35" fill="#000000" filter={url('veludo')} opacity=".4" />
+				<circle
+					cx="640"
+					cy="40"
+					r="29"
+					fill="none"
+					stroke="#d9a43a"
+					stroke-width="1.2"
+					stroke-dasharray="2 2.5"
+				/>
+				<rect x="619" y="18" width="42" height="44" fill={url('ouro')} mask={url('aguia')} />
+			</g>
 		</svg>
 
 		{#if !aberta}

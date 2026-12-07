@@ -2247,6 +2247,8 @@ export const awardCategory = pgTable(
 			.references(() => awardEdition.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
 		position: integer('position').notNull(),
+		// Na cerimônia: true vai direto ao vencedor, sem mostrar os indicados.
+		revealDirect: boolean('reveal_direct').notNull().default(false),
 		createdAt: createdAt()
 	},
 	(t) => [index('award_category_edition_idx').on(t.editionId, t.position)]

@@ -18,7 +18,8 @@ export type TrofeuApi = {
 
 export type MembroApi = { pessoaId: string | null; nome: string; fotoUrl: string | null };
 export type RegistroApi = { nomeGrupo: string | null; venceu: boolean; membros: MembroApi[] };
-export type CategoriaApi = { nome: string; registros: RegistroApi[] };
+/** `revelarDireto`: na cerimônia, vai direto ao vencedor sem mostrar os indicados. */
+export type CategoriaApi = { nome: string; revelarDireto: boolean; registros: RegistroApi[] };
 
 export type EdicaoApi = {
 	ano: number;
