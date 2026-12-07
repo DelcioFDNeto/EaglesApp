@@ -14,7 +14,7 @@ import { cacheSalvar, cacheLer, cacheRemover, cacheLimparTudo } from './indexedd
 type StoreNome = 'perfil' | 'sessoes' | 'inicio';
 
 const MAPA_STORE_POR_ENDPOINT: Record<string, StoreNome> = {
-	'/api/auth/me': 'perfil',
+	'/api/pessoas/me': 'perfil',
 	'/api/sessoes': 'sessoes',
 	'/api/inicio': 'inicio'
 };
@@ -23,6 +23,7 @@ const MAPA_STORE_POR_ENDPOINT: Record<string, StoreNome> = {
 const ESPECIALIDADES: StoreNome[] = ['perfil', 'sessoes', 'inicio'];
 
 let ouvintesConectados: Array<(online: boolean) => void> = [];
+let ouvintesJanelaRegistrados = false;
 let sincronizando = false;
 
 /** Chama os ouvintes quando o estado de conexão muda. */
@@ -39,7 +40,8 @@ export function estaOnline(): boolean {
 export function aoMudarConexao(callback: (online: boolean) => void) {
 	ouvintesConectados.push(callback);
 
-	if (typeof window !== 'undefined') {
+	if (typeof window !== 'undefined' && !ouvintesJanelaRegistrados) {
+		ouvintesJanelaRegistrados = true;
 		window.addEventListener('online', () => {
 			notificarConectados(true);
 			sincronizarEspecialidades();
@@ -144,15 +146,32 @@ export async function sincronizarEspecialidades(): Promise<void> {
 }
 
 /**
- * Limpa toda a cache local. Chamada no logout ou troca de conta.
+ * Limpa toda a cache local (IndexedDB + caches de dados do Service Worker).
+ * Chamada no logout, 401 ou troca de conta para proteger aparelhos compartilhados.
  */
 export async function limparCacheLocal(): Promise<void> {
-	await cacheLimparTudo();
+	try {
+		await cacheLimparTudo();
+	} catch {
+		// Indisponibilidade do IndexedDB não pode impedir a limpeza do cache do Service Worker.
+	}
+	if (typeof caches !== 'undefined') {
+		try {
+			const chaves = await caches.keys();
+			await Promise.all(
+				chaves
+					.filter((chave) => chave.startsWith('eagles-dados-'))
+					.map((chave) => caches.delete(chave))
+			);
+		} catch {
+			// Melhor esforço: indisponibilidade da Cache API não bloqueia o logout.
+		}
+	}
 }
 
 /**
  * Remove o perfil da cache (ex: após alteração de dados cadastrais).
  */
 export async function removerPerfilCache(): Promise<void> {
-	await cacheRemover('perfil', '/api/auth/me');
+	await cacheRemover('perfil', '/api/pessoas/me');
 }

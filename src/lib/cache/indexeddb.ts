@@ -2,7 +2,7 @@
  * Camada de cache local em IndexedDB.
  *
  * Armazena dados que precisam estar disponíveis offline ou em rede fraca:
- *   - perfil da pessoa logada (/api/auth/me)
+ *   - perfil da pessoa logada (/api/pessoas/me)
  *   - dispositivos conectados (/api/sessoes)
  *   - dados do início (/inicio)
  *
