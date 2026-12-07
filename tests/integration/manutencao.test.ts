@@ -11,10 +11,14 @@ import {
 	cadastroRecebido,
 	draftSession,
 	fileAsset,
+	financeCategory,
+	financeTransaction,
 	person,
 	personProfile,
 	senhaReset,
 	session,
+	trophy,
+	trophyPhoto,
 	userAccount
 } from '../../src/lib/server/db/schema';
 import { iniciarManutencao, limparBanco, pararManutencao } from '../../src/lib/server/manutencao';
@@ -85,6 +89,7 @@ describe('manutenção periódica', () => {
 			sessoes: 2,
 			linksDeSenha: 2,
 			fotos: 0,
+			arquivosOrfaos: 0,
 			nomes: 0,
 			pedidosDeAcesso: 0,
 			fichasDescartadas: 0
@@ -100,6 +105,7 @@ describe('manutenção periódica', () => {
 			sessoes: 0,
 			linksDeSenha: 0,
 			fotos: 0,
+			arquivosOrfaos: 0,
 			nomes: 0,
 			pedidosDeAcesso: 0,
 			fichasDescartadas: 0
@@ -126,7 +132,7 @@ describe('manutenção periódica', () => {
 				arquivo('trocada', 'perfil_foto', atras(90)),
 				// Acabou de subir: o perfil ainda pode estar sendo salvo.
 				arquivo('recem-enviada', 'perfil_foto', new Date()),
-				arquivo('comprovante', 'comprovante', atras(90))
+				arquivo('anexo', 'evento_anexo', atras(90))
 			])
 			.returning({ id: fileAsset.id });
 		const [outra] = await ctx.db
@@ -141,7 +147,92 @@ describe('manutenção periódica', () => {
 
 		expect((await limparBanco(ctx.db)).fotos).toBe(1);
 		const restantes = await ctx.db.select({ nome: fileAsset.filename }).from(fileAsset);
-		expect(restantes.map((r) => r.nome).sort()).toEqual(['atual', 'comprovante', 'recem-enviada']);
+		expect(restantes.map((r) => r.nome).sort()).toEqual(['anexo', 'atual', 'recem-enviada']);
+	});
+
+	it('apaga arquivos órfãos do Hall e comprovantes antigos, mantendo vinculados e recentes', async () => {
+		const arq = (filename: string, scope: string, createdAt: Date) => ({
+			teamId: ctx.teamId,
+			scope,
+			ownerPersonId: null,
+			filename,
+			mimeType: 'image/webp',
+			sizeBytes: 10,
+			dataBase64: 'AAAA',
+			uploadedByPersonId: personId,
+			createdAt
+		});
+		const [
+			arteUsada,
+			arteOrfaAntiga,
+			arteRecente,
+			fotoUsada,
+			fotoOrfaAntiga,
+			compUsado,
+			compOrfaoAntigo
+		] = await ctx.db
+			.insert(fileAsset)
+			.values([
+				arq('arte-usada', 'trofeu_arte', atras(10)),
+				arq('arte-orfa', 'trofeu_arte', atras(10)),
+				arq('arte-recente', 'trofeu_arte', new Date()),
+				arq('foto-usada', 'trofeu_foto', atras(10)),
+				arq('foto-orfa', 'trofeu_foto', atras(10)),
+				arq('comp-usado', 'comprovante', atras(10)),
+				arq('comp-orfao', 'comprovante', atras(10))
+			])
+			.returning({ id: fileAsset.id });
+
+		const [trofeu] = await ctx.db
+			.insert(trophy)
+			.values({
+				teamId: ctx.teamId,
+				name: 'Campori 2025',
+				year: 2025,
+				shape: 'taca',
+				emblem: 'aguia',
+				artFileId: arteUsada!.id,
+				createdByPersonId: personId
+			})
+			.returning({ id: trophy.id });
+		await ctx.db.insert(trophyPhoto).values({
+			trophyId: trofeu!.id,
+			fileId: fotoUsada!.id,
+			position: 0
+		});
+
+		const [cat] = await ctx.db
+			.insert(financeCategory)
+			.values({ teamId: ctx.teamId, name: 'Materiais', slug: 'materiais-manut', kind: 'saida' })
+			.returning({ id: financeCategory.id });
+		await ctx.db.insert(financeTransaction).values({
+			teamId: ctx.teamId,
+			categoryId: cat!.id,
+			kind: 'saida',
+			amountCents: 1500,
+			occurredAt: atras(10),
+			paymentMethod: 'pix',
+			description: 'Comprovante vinculado',
+			responsiblePersonId: personId,
+			receiptUrl: `/api/arquivos/${compUsado!.id}`,
+			status: 'confirmada'
+		});
+
+		expect((await limparBanco(ctx.db)).arquivosOrfaos).toBe(3);
+
+		const nomes = (await ctx.db.select({ nome: fileAsset.filename }).from(fileAsset)).map(
+			(r) => r.nome
+		);
+		expect(nomes).toContain('arte-usada');
+		expect(nomes).toContain('arte-recente');
+		expect(nomes).toContain('foto-usada');
+		expect(nomes).toContain('comp-usado');
+		expect(nomes).not.toContain('arte-orfa');
+		expect(nomes).not.toContain('foto-orfa');
+		expect(nomes).not.toContain('comp-orfao');
+		expect(arteOrfaAntiga!.id).toBeTruthy();
+		expect(fotoOrfaAntiga!.id).toBeTruthy();
+		expect(compOrfaoAntigo!.id).toBeTruthy();
 	});
 
 	it('tira o nome de quem foi excluído antes de os registros perderem o nome', async () => {

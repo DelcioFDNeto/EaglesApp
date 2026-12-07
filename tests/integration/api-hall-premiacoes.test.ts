@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { auditLog, person, personProfile } from '../../src/lib/server/db/schema';
+import { auditLog, person, personProfile, personRole } from '../../src/lib/server/db/schema';
 import { anoAtual } from '../../src/lib/shared/hall/regras';
 import * as edicoesRoute from '../../src/routes/api/hall/premiacoes/+server';
 import * as edicaoRoute from '../../src/routes/api/hall/premiacoes/[ano]/+server';
@@ -504,5 +504,38 @@ describe('API de gestão do Eagles Awards', () => {
 			['Revelação', true],
 			['Melhor amigo', false]
 		]);
+	});
+
+	it('Master não aparece em pessoas para indicar nem pode ser salvo como indicado, e criação grava entityId na auditoria', async () => {
+		const [master] = await c.ctx.db
+			.insert(person)
+			.values({ teamId: c.ctx.teamId, fullName: 'Dev Master Hall' })
+			.returning({ id: person.id });
+		await c.ctx.db.insert(personRole).values({
+			personId: master!.id,
+			roleId: c.ctx.papeis.master!,
+			scopeType: 'global'
+		});
+
+		const lista = await pessoasParaIndicar();
+		expect(lista.status).toBe(200);
+		expect(lista.corpo.pessoas.map((p: { id: string }) => p.id)).not.toContain(master!.id);
+
+		const ano = anoAtual() - 17;
+		expect((await criar(ano)).status).toBe(201);
+
+		const logsCriacao = await c.ctx.db
+			.select({ entityId: auditLog.entityId, after: auditLog.after })
+			.from(auditLog)
+			.where(eq(auditLog.action, 'hall.premiacao_criada'));
+		const logAno = logsCriacao.find((l) => (l.after as { ano?: number } | null)?.ano === ano);
+		expect(logAno?.entityId).toBeTruthy();
+
+		const salvarMaster = await salvar(ano, {
+			revisao: 0,
+			categorias: [categoria('Destaque', registro(true, pessoa(master!.id)))]
+		});
+		expect(salvarMaster.status).toBe(400);
+		expect(salvarMaster.corpo.erro).toBe('Pessoa não encontrada.');
 	});
 });

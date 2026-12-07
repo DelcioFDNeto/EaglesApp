@@ -179,7 +179,11 @@
 	}
 
 	// ---- Troféus do ano ------------------------------------------------------------------------
-	const vaga = $derived(Math.min(220, (1120 - 24 * (trofeus.length - 1)) / trofeus.length));
+	const vaga = $derived(
+		trofeus.length === 0
+			? 220
+			: Math.max(88, Math.min(220, (1120 - 24 * (trofeus.length - 1)) / trofeus.length))
+	);
 	const larguraTrofeu = $derived(Math.round(Math.min(120, vaga * 0.62)));
 	const escalaArte = $derived(Math.min(1.15, vaga / 140));
 

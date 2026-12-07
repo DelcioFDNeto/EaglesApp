@@ -45,6 +45,7 @@ export const POST = async ({ request, locals }) => {
 		actorPersonId: actor.personId,
 		action: 'hall.premiacao_criada',
 		entity: 'award_edition',
+		entityId: criada.valor.id,
 		after: { ano: criada.valor.ano, copiarAnterior: lido.dados.copiarAnterior },
 		userAgent: request.headers.get('user-agent')
 	});

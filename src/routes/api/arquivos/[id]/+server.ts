@@ -8,7 +8,9 @@ import {
 	fileAsset,
 	financeTransaction,
 	groupMember,
-	person
+	person,
+	trophy,
+	trophyPhoto
 } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
@@ -229,6 +231,24 @@ export const DELETE = async ({ request, params, locals }) => {
 			{ erro: 'Este comprovante é de uma movimentação registrada e não pode ser removido.' },
 			{ status: 409 }
 		);
+	}
+
+	// Imagens do Hall vinculadas a um troféu só saem ao editar ou apagar o troféu.
+	if (ehEscopoDoHall(row.scope)) {
+		const [[comoArte], [comoFoto]] = await Promise.all([
+			banco.select({ id: trophy.id }).from(trophy).where(eq(trophy.artFileId, row.id)).limit(1),
+			banco
+				.select({ id: trophyPhoto.id })
+				.from(trophyPhoto)
+				.where(eq(trophyPhoto.fileId, row.id))
+				.limit(1)
+		]);
+		if (comoArte || comoFoto) {
+			return json(
+				{ erro: 'Esta imagem está vinculada a um troféu e não pode ser removida diretamente.' },
+				{ status: 409 }
+			);
+		}
 	}
 
 	await banco

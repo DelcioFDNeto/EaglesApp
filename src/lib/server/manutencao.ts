@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, lt, ne, or } from 'drizzle-orm';
 import type { Database } from './db';
 import { cadastroPendente, cadastroRecebido, fileAsset, senhaReset } from './db/schema';
-import { apagarFotosSemUso } from './arquivos/fotos';
+import { apagarArquivosOrfaos, apagarFotosSemUso } from './arquivos/fotos';
 import { NOME_CADASTRO_ANONIMIZADO, apagarCopiasAntigas } from './pessoas/copias';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
@@ -40,6 +40,7 @@ export type ResultadoLimpeza = {
 	sessoes: number;
 	linksDeSenha: number;
 	fotos: number;
+	arquivosOrfaos: number;
 	nomes: number;
 	pedidosDeAcesso: number;
 	fichasDescartadas: number;
@@ -61,11 +62,10 @@ export async function limparBanco(db: Database): Promise<ResultadoLimpeza> {
 		)
 		.returning({ id: senhaReset.id });
 
-	// Um dia de folga: a foto recém-enviada ainda pode estar sendo salva no perfil.
-	const fotos = await apagarFotosSemUso(
-		db,
-		lt(fileAsset.createdAt, new Date(Date.now() - 86_400_000))
-	);
+	// Um dia de folga: uploads recém-enviados ainda podem estar sendo salvos no formulário.
+	const corte24h = new Date(Date.now() - 86_400_000);
+	const fotos = await apagarFotosSemUso(db, lt(fileAsset.createdAt, corte24h));
+	const arquivosOrfaos = await apagarArquivosOrfaos(db, corte24h);
 
 	const nomes = await apagarCopiasAntigas(db);
 
@@ -92,6 +92,7 @@ export async function limparBanco(db: Database): Promise<ResultadoLimpeza> {
 		sessoes,
 		linksDeSenha: links.length,
 		fotos,
+		arquivosOrfaos,
 		nomes,
 		pedidosDeAcesso: pedidos.length,
 		fichasDescartadas: descartadas.length
@@ -121,11 +122,17 @@ export function iniciarManutencao(banco: () => Database): void {
 		try {
 			const r = await limparBanco(banco());
 			if (
-				r.sessoes + r.linksDeSenha + r.fotos + r.nomes + r.pedidosDeAcesso + r.fichasDescartadas >
+				r.sessoes +
+					r.linksDeSenha +
+					r.fotos +
+					r.arquivosOrfaos +
+					r.nomes +
+					r.pedidosDeAcesso +
+					r.fichasDescartadas >
 				0
 			) {
 				console.log(
-					`[MANUTENÇÃO] removidos: ${r.sessoes} sessões, ${r.linksDeSenha} links de senha, ${r.fotos} fotos sem uso, ${r.nomes} nomes de pessoas excluídas, ${r.pedidosDeAcesso} pedidos de acesso e ${r.fichasDescartadas} nomes de fichas descartadas`
+					`[MANUTENÇÃO] removidos: ${r.sessoes} sessões, ${r.linksDeSenha} links de senha, ${r.fotos} fotos sem uso, ${r.arquivosOrfaos} arquivos órfãos, ${r.nomes} nomes de pessoas excluídas, ${r.pedidosDeAcesso} pedidos de acesso e ${r.fichasDescartadas} nomes de fichas descartadas`
 				);
 			}
 		} catch (erro) {

@@ -17,6 +17,7 @@ import {
 } from '../db/schema';
 import { uuidv7 } from '../db/id';
 import type { Actor } from '../policy/policy';
+import { naoEhMaster } from '../lideranca/regras';
 import { podeVerFotoDePerfil } from '../arquivos/fotos';
 import { audit } from '../audit/log';
 import { problemasDaEdicao, type CategoriaRegra } from '$shared/hall/regras';
@@ -221,7 +222,7 @@ export async function criarEdicao(
 	banco: Database,
 	actor: Actor,
 	entrada: { ano: number; copiarAnterior: boolean }
-): Promise<Resultado<{ ano: number }>> {
+): Promise<Resultado<{ id: string; ano: number }>> {
 	const repetida = falha(409, `Já existe a premiação de ${entrada.ano}.`);
 	try {
 		return await banco.transaction(async (tx) => {
@@ -262,7 +263,7 @@ export async function criarEdicao(
 					}
 				}
 			}
-			return { ok: true as const, valor: { ano: entrada.ano } };
+			return { ok: true as const, valor: { id: nova!.id, ano: entrada.ano } };
 		});
 	} catch (erro) {
 		// Duas pessoas criando o mesmo ano ao mesmo tempo: o índice único decide.
@@ -307,7 +308,9 @@ export async function salvarConteudo(
 			const achadas = await tx
 				.select({ id: person.id })
 				.from(person)
-				.where(and(eq(person.teamId, actor.teamId), inArray(person.id, pessoas)));
+				.where(
+					and(eq(person.teamId, actor.teamId), inArray(person.id, pessoas), naoEhMaster(person.id))
+				);
 			if (achadas.length !== pessoas.length) return falha(400, 'Pessoa não encontrada.');
 		}
 
@@ -574,6 +577,13 @@ export async function pessoasParaIndicar(
 	const linhas = await banco
 		.select({ id: person.id, nome: person.fullName })
 		.from(person)
-		.where(and(eq(person.teamId, teamId), isNull(person.deletedAt), isNull(person.anonymizedAt)));
+		.where(
+			and(
+				eq(person.teamId, teamId),
+				isNull(person.deletedAt),
+				isNull(person.anonymizedAt),
+				naoEhMaster(person.id)
+			)
+		);
 	return linhas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }

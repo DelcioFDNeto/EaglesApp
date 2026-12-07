@@ -8,6 +8,7 @@ import sharp from 'sharp';
 import { fileAsset } from '../../src/lib/server/db/schema';
 import * as arquivosRoute from '../../src/routes/api/arquivos/+server';
 import * as arquivoRoute from '../../src/routes/api/arquivos/[id]/+server';
+import * as trofeusRoute from '../../src/routes/api/hall/trofeus/+server';
 import { montarCenarioHall, type CenarioHall } from './helpers/hall';
 
 let c: CenarioHall;
@@ -61,5 +62,34 @@ describe('arquivos do Hall da Fama', () => {
 		const { id } = await c.enviarImagem(c.tokens.lider, 'trofeu_foto', 800, 600);
 		expect((await apagar(c.tokens.membro, id!)).status).toBe(403);
 		expect((await apagar(c.tokens.conselheira, id!)).status).toBe(200);
+	});
+
+	it('arte ou foto vinculada a um troféu não pode ser removida diretamente (409)', async () => {
+		const arte = await c.enviarImagem(c.tokens.lider, 'trofeu_arte', 600, 800);
+		const foto = await c.enviarImagem(c.tokens.lider, 'trofeu_foto', 800, 600);
+		expect(arte.status).toBe(201);
+		expect(foto.status).toBe(201);
+
+		const criado = await c.chamar(trofeusRoute, 'POST', '/api/hall/trofeus', c.tokens.lider, {
+			nome: 'Troféu Protegido',
+			ano: 2025,
+			eventoId: null,
+			eventoNome: 'Outside',
+			forma: 'taca',
+			emblema: 'barraca',
+			metal: 'ouro',
+			arte: { arquivoId: arte.id, formato: 'retrato' },
+			texto: null,
+			fotos: [foto.id]
+		});
+		expect(criado.status).toBe(201);
+
+		const resArte = await apagar(c.tokens.lider, arte.id!);
+		expect(resArte.status).toBe(409);
+		expect(resArte.corpo.erro).toContain('vinculada a um troféu');
+
+		const resFoto = await apagar(c.tokens.conselheira, foto.id!);
+		expect(resFoto.status).toBe(409);
+		expect(resFoto.corpo.erro).toContain('vinculada a um troféu');
 	});
 });

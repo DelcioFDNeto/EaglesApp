@@ -1,6 +1,6 @@
-import { and, eq, ilike, notExists, sql, type SQL } from 'drizzle-orm';
+import { and, eq, ilike, lt, notExists, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../db';
-import { fileAsset, personProfile } from '../db/schema';
+import { fileAsset, financeTransaction, personProfile, trophy, trophyPhoto } from '../db/schema';
 import { can, groupsWhere, type Actor } from '../policy/policy';
 import { MAIORIDADE, idadeEm } from '../pessoas/menores';
 
@@ -50,4 +50,62 @@ export async function apagarFotosSemUso(banco: Database, quais: SQL): Promise<nu
 		)
 		.returning({ id: fileAsset.id });
 	return apagadas.length;
+}
+
+/**
+ * Apaga arquivos enviados e abandonados antes de salvar (Hall da Fama e comprovantes)
+ * criados antes de `antesDe` (normalmente 24h de folga para formulários abertos).
+ */
+export async function apagarArquivosOrfaos(banco: Database, antesDe: Date): Promise<number> {
+	const [artes, fotosHall, comprovantes] = await Promise.all([
+		banco
+			.delete(fileAsset)
+			.where(
+				and(
+					eq(fileAsset.scope, 'trofeu_arte'),
+					lt(fileAsset.createdAt, antesDe),
+					notExists(
+						banco.select({ id: trophy.id }).from(trophy).where(eq(trophy.artFileId, fileAsset.id))
+					)
+				)
+			)
+			.returning({ id: fileAsset.id }),
+		banco
+			.delete(fileAsset)
+			.where(
+				and(
+					eq(fileAsset.scope, 'trofeu_foto'),
+					lt(fileAsset.createdAt, antesDe),
+					notExists(
+						banco
+							.select({ id: trophyPhoto.id })
+							.from(trophyPhoto)
+							.where(eq(trophyPhoto.fileId, fileAsset.id))
+					)
+				)
+			)
+			.returning({ id: fileAsset.id }),
+		banco
+			.delete(fileAsset)
+			.where(
+				and(
+					eq(fileAsset.scope, 'comprovante'),
+					lt(fileAsset.createdAt, antesDe),
+					notExists(
+						banco
+							.select({ id: financeTransaction.id })
+							.from(financeTransaction)
+							.where(
+								and(
+									eq(financeTransaction.teamId, fileAsset.teamId),
+									eq(financeTransaction.receiptUrl, sql`'/api/arquivos/' || ${fileAsset.id}`)
+								)
+							)
+					)
+				)
+			)
+			.returning({ id: fileAsset.id })
+	]);
+
+	return artes.length + fotosHall.length + comprovantes.length;
 }

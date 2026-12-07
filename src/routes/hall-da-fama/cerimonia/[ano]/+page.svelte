@@ -78,7 +78,7 @@
 			return;
 		}
 		try {
-			// Projetada para todos: sem a foto de menores.
+			// Projetada para todos: mostra as mesmas fotos do cadastro, como decidido pela liderança.
 			const [e, lista] = await Promise.all([buscarEdicao(alvo), listarTrofeus()]);
 			if (meu !== pedido) return;
 			edicao = e;
