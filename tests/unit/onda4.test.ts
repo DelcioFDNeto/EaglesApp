@@ -20,7 +20,11 @@ import {
 } from '../../src/lib/server/financeiro/aprovacao';
 import { Pseudonimos, classificarPergunta } from '../../src/lib/server/ia/perguntas';
 import { detectarSinaisDeAtencao } from '../../src/lib/server/ia/motor';
-import { configProvedor, perguntarAoLlm, type ClienteLlm } from '../../src/lib/server/ia/provedor';
+import {
+	configProvedor,
+	gerarRespostaLlm,
+	type ClienteLlm
+} from '../../src/lib/server/ia/provedor';
 import type { Actor } from '../../src/lib/server/policy/policy';
 import type { Permission } from '../../src/lib/server/policy/permissions';
 
@@ -174,25 +178,23 @@ describe('provedor externo (Claude)', () => {
 
 	it('monta o pedido com modelo, fallback e contexto, e lê só o texto', async () => {
 		const enviados: any[] = [];
-		const r = await perguntarAoLlm(
-			'Quais tarefas?',
-			{ topicos: { tarefas: [] } },
-			{
-				config,
-				cliente: clienteFalso(
-					{
-						model: 'claude-opus-5-5',
-						stop_reason: 'end_turn',
-						content: [
-							{ type: 'thinking', thinking: '' },
-							{ type: 'text', text: 'Nenhuma tarefa.' }
-						],
-						usage: { input_tokens: 100, output_tokens: 20 }
-					},
-					enviados
-				)
-			}
-		);
+		const r = await gerarRespostaLlm({
+			system: 'Instruções',
+			user: '<contexto>\n{"topicos":{"tarefas":[]}}\n</contexto>\n\nMensagem: Quais tarefas?',
+			config,
+			cliente: clienteFalso(
+				{
+					model: 'claude-opus-5-5',
+					stop_reason: 'end_turn',
+					content: [
+						{ type: 'thinking', thinking: '' },
+						{ type: 'text', text: 'Nenhuma tarefa.' }
+					],
+					usage: { input_tokens: 100, output_tokens: 20 }
+				},
+				enviados
+			)
+		});
 		expect(r).toEqual({
 			ok: true,
 			texto: 'Nenhuma tarefa.',
@@ -210,18 +212,21 @@ describe('provedor externo (Claude)', () => {
 
 	it('recusa e erro viram falha controlada (sem lançar)', async () => {
 		expect(
-			await perguntarAoLlm(
-				'x',
-				{},
-				{
-					config,
-					cliente: clienteFalso({ stop_reason: 'refusal', content: [], usage: {} })
-				}
-			)
-		).toEqual({ ok: false, motivo: 'recusa' });
+			await gerarRespostaLlm({
+				system: 's',
+				user: 'x',
+				config,
+				cliente: clienteFalso({ stop_reason: 'refusal', content: [], usage: {} })
+			})
+		).toMatchObject({ ok: false, motivo: 'recusa' });
 		expect(
-			await perguntarAoLlm('x', {}, { config, cliente: clienteFalso(new Error('rede')) })
-		).toEqual({ ok: false, motivo: 'indisponivel' });
+			await gerarRespostaLlm({
+				system: 's',
+				user: 'x',
+				config,
+				cliente: clienteFalso(new Error('rede'))
+			})
+		).toMatchObject({ ok: false, motivo: 'indisponivel' });
 	});
 });
 

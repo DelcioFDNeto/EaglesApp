@@ -16,7 +16,7 @@ import { PROVEDORES_IA, metadadoProvedorIa, type ProvedorIa } from '$shared/inte
  *   - `openai_compat`  (Qualquer servidor OpenAI-compatível: DeepSeek, Mistral, LM Studio, vLLM…)
  *
  * Segurança e privacidade:
- *   - Perguntas sempre recebem contexto filtrado pelo RBAC e pseudonimizado (`[P1]`).
+ *   - O chat sempre recebe contexto filtrado pelo RBAC e pseudonimizado (`[P1]`).
  *   - Credenciais nunca vão para logs nem em query strings de URL.
  *   - Qualquer falha retorna `{ ok: false }` para fallback automático ao motor determinístico.
  */
@@ -122,16 +122,6 @@ export function provedorEstaPronto(cfg: {
 
 /** O pedaço do cliente Anthropic que usamos — permite injetar um falso nos testes. */
 export type ClienteLlm = { beta: { messages: Pick<Anthropic['beta']['messages'], 'create'> } };
-
-export const INSTRUCOES = `Você é o assistente do app de gestão dos Eagles, um grupo de jovens de uma igreja.
-Responda em português do Brasil, de forma curta e direta (no máximo uns 6 parágrafos curtos ou uma lista).
-
-Use SOMENTE os dados do bloco <contexto>. Eles já são exatamente o que a pessoa que pergunta pode ver.
-- Se a resposta não estiver no contexto, diga que não tem essa informação e sugira a tela do app que mostra isso (Agenda, Tarefas, Frequência, Financeiro, Pessoas).
-- Tópicos marcados como "sem_permissao" a pessoa não pode ver: diga isso, sem tentar adivinhar.
-- Pessoas aparecem como marcadores no formato [P3]. Escreva os marcadores exatamente assim, sem inventar nomes.
-- Não invente números, datas, nomes nem conclusões que os dados não sustentam. Não faça juízo sobre a vida espiritual de ninguém.
-- Datas estão no fuso de Brasília.`;
 
 export type RespostaLlm =
 	| { ok: true; texto: string; modelo: string; tokens: number }
@@ -579,26 +569,6 @@ export async function gerarRespostaLlm(params: ChamadaLlmParams): Promise<Respos
 				: 'Não foi possível conectar ao servidor do provedor de IA.'
 		};
 	}
-}
-
-/**
- * Faz uma pergunta em linguagem natural sobre o contexto pseudonimizado.
- */
-export async function perguntarAoLlm(
-	pergunta: string,
-	contexto: unknown,
-	opcoes: { config?: ConfigProvedor; cliente?: ClienteLlm; fetchImpl?: typeof fetch } = {}
-): Promise<RespostaLlm> {
-	const config = opcoes.config ?? configProvedor();
-	const r = await gerarRespostaLlm({
-		system: INSTRUCOES,
-		user: `<contexto>\n${JSON.stringify(contexto)}\n</contexto>\n\nPergunta: ${pergunta}`,
-		config,
-		maxTokens: 2500,
-		cliente: opcoes.cliente,
-		fetchImpl: opcoes.fetchImpl
-	});
-	return r.ok ? r : { ok: false, motivo: r.motivo };
 }
 
 function extrairJson<T>(texto: string, schema: z.ZodType<T>): T | null {
