@@ -8,9 +8,12 @@ import {
 	event as eventTable,
 	eventType as eventTypeTable,
 	featureFlag,
+	group as groupTable,
+	groupMember,
 	team
 } from '../../src/lib/server/db/schema';
 import { mesDe } from '../../src/lib/shared/financeiro/meses';
+import { CONFIG_PADRAO, salvarConfigAprovacao } from '../../src/lib/server/financeiro/aprovacao';
 import * as painelRoute from '../../src/routes/api/financeiro/painel/+server';
 import * as eventosRoute from '../../src/routes/api/financeiro/eventos/+server';
 import * as eventoRoute from '../../src/routes/api/financeiro/eventos/[id]/+server';
@@ -19,7 +22,12 @@ import * as transferenciasRoute from '../../src/routes/api/financeiro/transferen
 import * as movsRoute from '../../src/routes/api/financeiro/movimentacoes/+server';
 import * as configRoute from '../../src/routes/api/financeiro/contribuicoes/config/+server';
 import * as contribuintesRoute from '../../src/routes/api/financeiro/contribuintes/+server';
-import { montarCenarioFinanceiro, req, type CenarioFinanceiro } from './helpers/financeiro';
+import {
+	criarPessoaComPapel,
+	montarCenarioFinanceiro,
+	req,
+	type CenarioFinanceiro
+} from './helpers/financeiro';
 
 let c: CenarioFinanceiro;
 let tipoEventoId: string;
@@ -331,5 +339,92 @@ describe('painel do financeiro', () => {
 			faltaCents: 0,
 			mesesAtrasados: 0
 		});
+
+		// Master é invisível para a equipe e não pode ser incluído como contribuinte.
+		const master = await criarPessoaComPapel(
+			c.ctx,
+			'Master Oculto',
+			'master-fin@eagles.test',
+			'master'
+		);
+		const incluirMaster = await chamar(
+			contribuintesRoute,
+			'POST',
+			'/api/financeiro/contribuintes',
+			c.tokens.lider,
+			{ personId: master.id }
+		);
+		expect(incluirMaster.status).toBe(404);
+	});
+
+	it('aprovacoesPendentes respeita etapa atual, escopo do subgrupo e não conta a própria despesa', async () => {
+		const [pgSul, pgNorte] = await c.ctx.db
+			.insert(groupTable)
+			.values([
+				{ teamId: c.ctx.teamId, name: 'PG Sul', slug: 'pg-sul-painel' },
+				{ teamId: c.ctx.teamId, name: 'PG Norte', slug: 'pg-norte-painel' }
+			])
+			.returning({ id: groupTable.id });
+		const conselheiroSul = await criarPessoaComPapel(
+			c.ctx,
+			'Conselheiro Sul',
+			'sul@eagles.test',
+			'conselheiro',
+			{ grupo: pgSul!.id }
+		);
+		const conselheiroNorte = await criarPessoaComPapel(
+			c.ctx,
+			'Conselheiro Norte',
+			'norte@eagles.test',
+			'conselheiro',
+			{ grupo: pgNorte!.id }
+		);
+		await c.ctx.db
+			.insert(groupMember)
+			.values({ groupId: pgSul!.id, personId: c.pessoas.membro, roleKey: 'membro' });
+
+		await ligarFlag('aprovacao_despesas', true);
+		await salvarConfigAprovacao(
+			c.ctx.db,
+			c.ctx.teamId,
+			{ conselheiro: { ativa: true, acimaDeCentavos: 0 }, lider: { acimaDeCentavos: 0 } },
+			c.pessoas.lider
+		);
+		try {
+			// Conselheira global lança uma despesa: vai direto para etapa 'lider' e é dela mesma.
+			const daConselheira = await lancar(
+				{
+					kind: 'saida',
+					categoryId: c.categorias['materiais'],
+					amountCents: 1800,
+					paymentMethod: 'pix'
+				},
+				c.tokens.conselheira
+			);
+			expect(daConselheira.status).toBe(201);
+			expect((await painel(c.tokens.conselheira)).aprovacoesPendentes).toBe(0);
+			expect((await painel(conselheiroSul.token)).aprovacoesPendentes).toBe(0);
+			expect((await painel(conselheiroNorte.token)).aprovacoesPendentes).toBe(0);
+
+			// Membro do PG Sul pede reembolso no PG Sul: só o conselheiro do PG Sul (e a líder) vê.
+			const pedidoSul = await lancar(
+				{
+					kind: 'saida',
+					categoryId: c.categorias['materiais'],
+					amountCents: 1200,
+					paymentMethod: 'pix',
+					groupId: pgSul!.id
+				},
+				c.tokens.membro
+			);
+			expect(pedidoSul.status).toBe(201);
+			expect((await painel(conselheiroSul.token)).aprovacoesPendentes).toBe(1);
+			expect((await painel(conselheiroNorte.token)).aprovacoesPendentes).toBe(0);
+			// Líder vê todas as despesas pendentes em que não é parte interessada (1 anterior + 2 novas = 3).
+			expect((await painel(c.tokens.lider)).aprovacoesPendentes).toBe(3);
+		} finally {
+			await salvarConfigAprovacao(c.ctx.db, c.ctx.teamId, CONFIG_PADRAO, c.pessoas.lider);
+			await ligarFlag('aprovacao_despesas', false);
+		}
 	});
 });

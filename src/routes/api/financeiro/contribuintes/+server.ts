@@ -5,6 +5,7 @@ import { db } from '$server/db';
 import { auditLog, financeContributor, person } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
+import { naoEhMaster } from '$server/lideranca/regras';
 import { lerConfigContribuicao } from '$server/financeiro/config-contribuicao';
 import { ehMes, mesDe } from '$shared/financeiro/meses';
 
@@ -56,7 +57,12 @@ export const POST = async ({ request, locals }) => {
 		.select({ id: person.id })
 		.from(person)
 		.where(
-			and(eq(person.id, dados.personId), eq(person.teamId, actor.teamId), isNull(person.deletedAt))
+			and(
+				eq(person.id, dados.personId),
+				eq(person.teamId, actor.teamId),
+				isNull(person.deletedAt),
+				naoEhMaster(person.id)
+			)
 		)
 		.limit(1);
 	if (!pessoa) return json({ erro: 'Pessoa não encontrada.' }, { status: 404 });

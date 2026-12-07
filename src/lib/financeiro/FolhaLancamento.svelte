@@ -32,6 +32,7 @@
 	import Gaveta from '$ui/Gaveta.svelte';
 	import Segmentos, { type OpcaoSegmento } from '$ui/Segmentos.svelte';
 	import VistoDesenhado from '$ui/VistoDesenhado.svelte';
+	import { api } from '$lib/api';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 	import { toasts } from '$lib/toasts.svelte';
 	import { contasDoMetodo } from '$shared/financeiro/contas';
@@ -116,9 +117,25 @@
 	let erro = $state<string | null>(null);
 	let salvando = $state(false);
 	let enviandoComprovante = $state(false);
+	/** Comprovantes enviados nesta sessão da folha que ainda não foram gravados em um lançamento. */
+	let comprovantesNaoSalvos: string[] = [];
 	/** A mensagem do último "Salvar e lançar outro" (a folha continua aberta). */
 	let confirmacao = $state<string | null>(null);
 	let inputComprovante: HTMLInputElement | undefined = $state();
+
+	function descartarComprovante(url: string | null) {
+		if (!url || !url.startsWith('/api/arquivos/')) return;
+		if (!comprovantesNaoSalvos.includes(url)) return;
+		comprovantesNaoSalvos = comprovantesNaoSalvos.filter((u) => u !== url);
+		void api.delete(url).catch(() => {});
+	}
+
+	function descartarComprovantesNaoSalvos() {
+		for (const url of comprovantesNaoSalvos) {
+			void api.delete(url).catch(() => {});
+		}
+		comprovantesNaoSalvos = [];
+	}
 
 	// ---- Abertura ----------------------------------------------------------------
 
@@ -126,6 +143,7 @@
 	$effect(() => {
 		const estaAberta = aberta;
 		if (estaAberta && !abertaAntes) untrack(abrir);
+		else if (!estaAberta && abertaAntes) untrack(descartarComprovantesNaoSalvos);
 		abertaAntes = estaAberta;
 	});
 
@@ -133,6 +151,7 @@
 		agora = new Date();
 		erro = null;
 		confirmacao = null;
+		comprovantesNaoSalvos = [];
 		estado = estadoInicial(ctx, { ...inicial, ...(modoPedido && { tipo: 'saida' as const }) });
 		valorPreenchido = null;
 		modoData = estado.data === hoje ? 'hoje' : estado.data === ontem ? 'ontem' : 'outra';
@@ -256,6 +275,10 @@
 	// ---- Escolhas ----------------------------------------------------------------
 
 	function trocarTipo() {
+		if (estado.tipo !== 'saida' && estado.comprovanteUrl) {
+			descartarComprovante(estado.comprovanteUrl);
+			estado.comprovanteUrl = null;
+		}
 		estado.categoriaId = null;
 		estado.contaId = null;
 		erro = null;
@@ -298,7 +321,12 @@
 				erro = 'O comprovante deve ter no máximo 3 MB.';
 				return;
 			}
-			estado.comprovanteUrl = await enviarComprovante(foto);
+			const url = await enviarComprovante(foto);
+			if (estado.comprovanteUrl && estado.comprovanteUrl !== url) {
+				descartarComprovante(estado.comprovanteUrl);
+			}
+			comprovantesNaoSalvos = [...comprovantesNaoSalvos, url];
+			estado.comprovanteUrl = url;
 		} catch (falha) {
 			erro = falha instanceof Error ? falha.message : 'Não foi possível enviar o comprovante.';
 		} finally {
@@ -331,6 +359,10 @@
 		salvando = true;
 		try {
 			const r = await lancar(pedido.rota, pedido.corpo);
+			// O comprovante usado já pertence à movimentação; qualquer outro sobrando sai.
+			const usado = estado.tipo === 'saida' ? estado.comprovanteUrl : null;
+			comprovantesNaoSalvos = comprovantesNaoSalvos.filter((u) => u !== usado);
+			descartarComprovantesNaoSalvos();
 			toasts.sucesso(r.mensagem);
 			aoSalvar?.(r);
 			if (mensal) void atualizarContribuicoes();
@@ -530,7 +562,10 @@
 								<button
 									type="button"
 									class="remover"
-									onclick={() => (estado.comprovanteUrl = null)}
+									onclick={() => {
+										descartarComprovante(estado.comprovanteUrl);
+										estado.comprovanteUrl = null;
+									}}
 								>
 									Remover
 								</button>
@@ -607,11 +642,18 @@
 			{/if}
 
 			<div class="acoes">
-				<Botao tipo="submit" largura="cheia" carregando={salvando}>Salvar</Botao>
+				<Botao
+					tipo="submit"
+					largura="cheia"
+					carregando={salvando}
+					desabilitado={enviandoComprovante}
+				>
+					Salvar
+				</Botao>
 				<Botao
 					variante="secundario"
 					largura="cheia"
-					desabilitado={salvando}
+					desabilitado={salvando || enviandoComprovante}
 					onclick={() => salvar(true)}
 				>
 					Salvar e lançar outro

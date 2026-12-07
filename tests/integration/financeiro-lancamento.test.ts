@@ -12,13 +12,19 @@ import {
 	featureFlag,
 	financeAccount,
 	notification,
+	personRole,
 	team
 } from '../../src/lib/server/db/schema';
 import { mesDe, rotuloMes, somarMeses } from '../../src/lib/shared/financeiro/meses';
 import { salvarConfigContribuicao } from '../../src/lib/server/financeiro/config-contribuicao';
 import * as movsRoute from '../../src/routes/api/financeiro/movimentacoes/+server';
 import * as estornarRoute from '../../src/routes/api/financeiro/movimentacoes/[id]/estornar/+server';
-import { montarCenarioFinanceiro, req, type CenarioFinanceiro } from './helpers/financeiro';
+import {
+	criarPessoaComPapel,
+	montarCenarioFinanceiro,
+	req,
+	type CenarioFinanceiro
+} from './helpers/financeiro';
 
 let c: CenarioFinanceiro;
 const mesAtual = mesDe(new Date());
@@ -272,5 +278,106 @@ describe('lançar com conta pela forma de pagamento, meses e vendas em duas part
 		} as any);
 		expect(res.status).toBe(201);
 		expect((await res.json()).estorno.referenceMonth).toBe(mesPassado);
+	});
+
+	it('aviso de meses não consecutivos lista os meses com "e" em vez de intervalo contínuo', async () => {
+		const m1 = somarMeses(mesAtual, -4);
+		const m2 = somarMeses(mesAtual, -1);
+		const r = await lancar(
+			contribuicao({ personId: c.pessoas.conselheira, referenceMonths: [m1, m2] })
+		);
+		expect(r.status).toBe(201);
+
+		const avisos = await c.ctx.db
+			.select()
+			.from(notification)
+			.where(
+				and(
+					eq(notification.personId, c.pessoas.conselheira),
+					eq(notification.dedupeKey, `financeiro:mov:${r.corpo.movimentacao.id}`)
+				)
+			);
+		expect(avisos).toHaveLength(1);
+		expect(avisos[0]!.body).toContain(`(${rotuloMes(m1)} e ${rotuloMes(m2)})`);
+	});
+
+	it('valor mínimo usa o maior mínimo entre papéis ativos e ignora papéis expirados', async () => {
+		const pessoaMulti = await criarPessoaComPapel(
+			c.ctx,
+			'Membro Multi',
+			'multi@eagles.test',
+			'membro',
+			'self'
+		);
+		// Adiciona conselheiro ativo + papel lider expirado.
+		await c.ctx.db.insert(personRole).values([
+			{
+				personId: pessoaMulti.id,
+				roleId: c.ctx.papeis.conselheiro!,
+				scopeType: 'global'
+			},
+			{
+				personId: pessoaMulti.id,
+				roleId: c.ctx.papeis.lider!,
+				scopeType: 'global',
+				expiresAt: new Date(Date.now() - 86_400_000)
+			}
+		]);
+		await c.ctx.db.insert(contributionRule).values([
+			{
+				teamId: c.ctx.teamId,
+				categoryId: c.categorias['inscricoes-e-eventos']!,
+				roleKey: 'membro',
+				minAmountCents: 2000,
+				period: 'avulso'
+			},
+			{
+				teamId: c.ctx.teamId,
+				categoryId: c.categorias['inscricoes-e-eventos']!,
+				roleKey: 'conselheiro',
+				minAmountCents: 4500,
+				period: 'avulso'
+			},
+			{
+				teamId: c.ctx.teamId,
+				categoryId: c.categorias['inscricoes-e-eventos']!,
+				roleKey: 'lider',
+				minAmountCents: 9000,
+				period: 'avulso'
+			}
+		]);
+
+		// Abaixo de R$ 45,00 (conselheiro ativo) deve ser recusado, mesmo sendo >= R$ 20,00 (membro).
+		const baixo = await lancar(
+			oferta({
+				categoryId: c.categorias['inscricoes-e-eventos'],
+				amountCents: 3500,
+				personId: pessoaMulti.id
+			})
+		);
+		expect(baixo.status).toBe(400);
+		expect(baixo.corpo.erro).toContain('45,00');
+
+		// R$ 45,00 passa porque o papel 'lider' (R$ 90,00) está expirado.
+		const ok = await lancar(
+			oferta({
+				categoryId: c.categorias['inscricoes-e-eventos'],
+				amountCents: 4500,
+				personId: pessoaMulti.id
+			})
+		);
+		expect(ok.status).toBe(201);
+	});
+
+	it('recusa vincular movimentação ao Master (invisibilidade)', async () => {
+		const master = await criarPessoaComPapel(
+			c.ctx,
+			'Master Lançamento',
+			'master-lanc@eagles.test',
+			'master'
+		);
+		const r = await lancar(oferta({ personId: master.id }));
+		expect(r.status).toBe(404);
+		expect(r.corpo.erro).toBe('Pessoa não encontrada.');
 	});
 });

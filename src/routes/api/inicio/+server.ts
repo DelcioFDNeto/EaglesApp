@@ -35,6 +35,7 @@ import {
 	frequenciaDaPessoa
 } from '$server/presenca/frequencia';
 import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
+import { contarAprovacoesPendentes } from '$server/financeiro/aprovacao';
 
 const DIA_MS = 86_400_000;
 
@@ -534,16 +535,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 		podeDespesasPendentes
 			? (async () => {
 					try {
-						const [row] = await banco
-							.select({ total: count() })
-							.from(financeTransaction)
-							.where(
-								and(
-									eq(financeTransaction.teamId, actor.teamId),
-									eq(financeTransaction.status, 'pendente_aprovacao')
-								)
-							);
-						return Number(row?.total ?? 0);
+						return await contarAprovacoesPendentes(banco, actor);
 					} catch {
 						return 0;
 					}

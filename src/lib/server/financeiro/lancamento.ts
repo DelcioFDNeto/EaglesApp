@@ -10,7 +10,7 @@
  *
  * Tudo o que um pedido cria entra numa transação só, com auditoria por linha.
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database } from '$server/db';
 import {
@@ -28,10 +28,12 @@ import {
 } from '$server/db/schema';
 import { flagAtiva } from '../auth/middleware';
 import { can, type Actor } from '../policy/policy';
+import { naoEhMaster } from '../lideranca/regras';
 import { notificarAprovadoresDespesa, notificarPessoa } from '../notificacoes/motor';
 import { formatarCentavos } from '$shared/financeiro/dinheiro';
 import { contaPorMetodo, tiposDeContaDoMetodo } from '$shared/financeiro/contas';
-import { ehMes, mesDe, rotuloMes } from '$shared/financeiro/meses';
+import { minimoDaPessoa } from '$shared/financeiro/contribuicoes';
+import { ehMes, mesDe, rotuloMes, somarMeses } from '$shared/financeiro/meses';
 import type { Mes } from '$shared/financeiro/tipos';
 import { lerConfigAprovacao, planoDeEtapas } from './aprovacao';
 import { lerConfigContribuicao } from './config-contribuicao';
@@ -253,7 +255,13 @@ export async function registrarLancamento(
 		const [p] = await banco
 			.select({ id: personTable.id })
 			.from(personTable)
-			.where(and(eq(personTable.id, dados.personId), eq(personTable.teamId, actor.teamId)))
+			.where(
+				and(
+					eq(personTable.id, dados.personId),
+					eq(personTable.teamId, actor.teamId),
+					naoEhMaster(personTable.id)
+				)
+			)
 			.limit(1);
 		if (!p) return falha(404, 'Pessoa não encontrada.');
 	}
@@ -278,25 +286,24 @@ export async function registrarLancamento(
 			);
 
 		if (regras.length > 0) {
-			let papeisContribuinte = new Set<string>();
+			let papeisContribuinte: string[] = [];
 			if (dados.personId) {
 				const papeis = await banco
 					.select({ key: roleTable.key })
 					.from(personRoleTable)
 					.innerJoin(roleTable, eq(roleTable.id, personRoleTable.roleId))
-					.where(eq(personRoleTable.personId, dados.personId));
-				papeisContribuinte = new Set(papeis.map((p) => p.key));
+					.where(
+						and(
+							eq(personRoleTable.personId, dados.personId),
+							or(isNull(personRoleTable.expiresAt), gt(personRoleTable.expiresAt, agora))
+						)
+					);
+				papeisContribuinte = papeis.map((p) => p.key);
 			}
 
-			const regraAplicavel =
-				regras.find((r) => r.roleKey !== null && papeisContribuinte.has(r.roleKey)) ??
-				regras.find((r) => r.roleKey === null);
-
-			if (regraAplicavel && totalPorMes < regraAplicavel.minAmountCents) {
-				return falha(
-					400,
-					`O valor mínimo para "${categoria.name}" é ${formatarCentavos(regraAplicavel.minAmountCents)}.`
-				);
+			const minimo = minimoDaPessoa(regras, papeisContribuinte);
+			if (minimo !== null && totalPorMes < minimo) {
+				return falha(400, `O valor mínimo para "${categoria.name}" é ${formatarCentavos(minimo)}.`);
 			}
 		}
 	}
@@ -411,10 +418,18 @@ export async function registrarLancamento(
 		const mesesDoAviso = [
 			...new Set(criadas.map((m) => m.referenceMonth).filter((m): m is Mes => Boolean(m)))
 		].sort();
-		const detalhe =
-			mesesDoAviso.length > 1
-				? `${rotuloMes(mesesDoAviso[0]!)} a ${rotuloMes(mesesDoAviso.at(-1)!)}`
-				: primeira.description;
+		let detalhe = primeira.description;
+		if (mesesDoAviso.length > 1) {
+			const consecutivos = mesesDoAviso.every(
+				(m, i) => i === 0 || somarMeses(mesesDoAviso[i - 1]!, 1) === m
+			);
+			if (consecutivos) {
+				detalhe = `${rotuloMes(mesesDoAviso[0]!)} a ${rotuloMes(mesesDoAviso.at(-1)!)}`;
+			} else {
+				const rotulos = mesesDoAviso.map((m) => rotuloMes(m));
+				detalhe = `${rotulos.slice(0, -1).join(', ')} e ${rotulos.at(-1)}`;
+			}
+		}
 		try {
 			await notificarPessoa(banco, {
 				teamId: actor.teamId,
@@ -429,15 +444,19 @@ export async function registrarLancamento(
 			// Melhor esforço: nunca desfaz o lançamento financeiro.
 		}
 	} else if (primeira.status === 'pendente_aprovacao' && precisaAprovacao) {
-		await notificarAprovadoresDespesa(banco, {
-			teamId: actor.teamId,
-			transactionId: primeira.id,
-			descricao: primeira.description,
-			valorFormatado: formatarCentavos(primeira.amountCents),
-			groupId: primeira.groupId,
-			solicitantePersonId: actor.personId,
-			primeiraEtapa: plano[0]!
-		});
+		try {
+			await notificarAprovadoresDespesa(banco, {
+				teamId: actor.teamId,
+				transactionId: primeira.id,
+				descricao: primeira.description,
+				valorFormatado: formatarCentavos(primeira.amountCents),
+				groupId: primeira.groupId,
+				solicitantePersonId: actor.personId,
+				primeiraEtapa: plano[0]!
+			});
+		} catch {
+			// Melhor esforço: nunca desfaz o lançamento financeiro.
+		}
 	}
 
 	const mensagem =

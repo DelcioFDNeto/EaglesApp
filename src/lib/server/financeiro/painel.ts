@@ -2,7 +2,7 @@
  * O painel do financeiro (spec do painel, seção 1) e o resultado de cada evento.
  * Tudo somado no banco, sobre todos os lançamentos, nunca sobre uma página da lista.
  */
-import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt } from 'drizzle-orm';
 import type { Database } from '$server/db';
 import {
 	event as eventTable,
@@ -12,6 +12,7 @@ import {
 } from '$server/db/schema';
 import type { Actor } from '../policy/policy';
 import { calcularResumoFinanceiro, saldosPorConta } from './calculos';
+import { contarAprovacoesPendentes } from './aprovacao';
 import { montarContribuicoes } from './contribuicoes';
 import { condicaoDeEscopo, escopoFinanceiro, permissoesFinanceiro } from './visibilidade';
 import { limitesDoMes, mesDe } from '$shared/financeiro/meses';
@@ -172,16 +173,7 @@ export async function montarPainel(
 
 	let aprovacoesPendentes: number | null = null;
 	if (permissoes.aprovacaoDespesasAtiva && (permissoes.podeRevisar || permissoes.podeAprovar)) {
-		const [linha] = await banco
-			.select({ n: count() })
-			.from(financeTransaction)
-			.where(
-				and(
-					eq(financeTransaction.teamId, actor.teamId),
-					eq(financeTransaction.status, 'pendente_aprovacao')
-				)
-			);
-		aprovacoesPendentes = Number(linha?.n ?? 0);
+		aprovacoesPendentes = await contarAprovacoesPendentes(banco, actor);
 	}
 
 	let primeiroUso = false;

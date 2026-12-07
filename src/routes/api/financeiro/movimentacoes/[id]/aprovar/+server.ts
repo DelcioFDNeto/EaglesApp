@@ -132,32 +132,50 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 		}
 	}
 
-	const atualizada = await banco.transaction(async (tx) => {
-		await tx.insert(financeApproval).values(
-			cobertas.map((nivel) => ({
-				teamId: actor.teamId,
-				transactionId: atual.id,
-				level: nivel,
-				decision: decisao === 'aprovar' ? 'aprovado' : 'rejeitado',
-				decidedByPersonId: actor.personId,
-				reason: motivo ?? null,
-				decidedAt: agora
-			}))
-		);
-		if (!finaliza) return atual;
-		const [salva] = await tx
-			.update(financeTransaction)
-			.set({
-				status: novoStatus,
-				approvedByPersonId: actor.personId,
-				approvedAt: agora,
-				accountId: contaFinal,
-				rejectionReason: decisao === 'rejeitar' ? (motivo ?? null) : null
-			})
-			.where(eq(financeTransaction.id, atual.id))
-			.returning();
-		return salva!;
-	});
+	const CONFLITO = 'conflito_aprovacao';
+	let atualizada: typeof financeTransaction.$inferSelect;
+	try {
+		atualizada = await banco.transaction(async (tx) => {
+			await tx.insert(financeApproval).values(
+				cobertas.map((nivel) => ({
+					teamId: actor.teamId,
+					transactionId: atual.id,
+					level: nivel,
+					decision: decisao === 'aprovar' ? 'aprovado' : 'rejeitado',
+					decidedByPersonId: actor.personId,
+					reason: motivo ?? null,
+					decidedAt: agora
+				}))
+			);
+			if (!finaliza) return atual;
+			const [salva] = await tx
+				.update(financeTransaction)
+				.set({
+					status: novoStatus,
+					approvedByPersonId: actor.personId,
+					approvedAt: agora,
+					accountId: contaFinal,
+					rejectionReason: decisao === 'rejeitar' ? (motivo ?? null) : null
+				})
+				.where(
+					and(
+						eq(financeTransaction.id, atual.id),
+						eq(financeTransaction.status, 'pendente_aprovacao')
+					)
+				)
+				.returning();
+			if (!salva) throw new Error(CONFLITO);
+			return salva;
+		});
+	} catch (erro) {
+		const codigo =
+			(erro as { code?: string; cause?: { code?: string } })?.code ??
+			(erro as { cause?: { code?: string } })?.cause?.code;
+		if (codigo === '23505' || (erro instanceof Error && erro.message === CONFLITO)) {
+			return json({ erro: 'Esta etapa já foi decidida por outra pessoa.' }, { status: 409 });
+		}
+		throw erro;
+	}
 
 	await audit(banco, {
 		teamId: actor.teamId,
@@ -177,17 +195,21 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 	// Quem pediu/lançou fica sabendo da decisão final.
 	const interessado = atual.personId ?? atual.responsiblePersonId;
 	if (finaliza && interessado !== actor.personId) {
-		await notificarPessoa(banco, {
-			teamId: actor.teamId,
-			personId: interessado,
-			kind: 'financeiro',
-			title: decisao === 'aprovar' ? 'Despesa aprovada' : 'Despesa não aprovada',
-			body: `${atual.description} — ${formatarCentavos(atual.amountCents)}${
-				decisao === 'rejeitar' && motivo ? `. Motivo: ${motivo}` : ''
-			}`,
-			href: '/financeiro',
-			dedupeKey: `financeiro:decisao:${atual.id}`
-		});
+		try {
+			await notificarPessoa(banco, {
+				teamId: actor.teamId,
+				personId: interessado,
+				kind: 'financeiro',
+				title: decisao === 'aprovar' ? 'Despesa aprovada' : 'Despesa não aprovada',
+				body: `${atual.description} — ${formatarCentavos(atual.amountCents)}${
+					decisao === 'rejeitar' && motivo ? `. Motivo: ${motivo}` : ''
+				}`,
+				href: '/financeiro',
+				dedupeKey: `financeiro:decisao:${atual.id}`
+			});
+		} catch {
+			// Melhor esforço: a decisão já foi registrada no livro-caixa.
+		}
 	}
 
 	const proxima = finaliza

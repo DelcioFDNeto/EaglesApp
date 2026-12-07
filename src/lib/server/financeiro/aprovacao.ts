@@ -1,7 +1,7 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database } from '$server/db';
-import { financeApproval, setting } from '$server/db/schema';
+import { financeApproval, financeTransaction, setting } from '$server/db/schema';
 import { can, type Actor } from '$server/policy/policy';
 
 /**
@@ -186,4 +186,52 @@ export function etapasCobertas(
 ): Nivel[] {
 	const restantes = plano.slice(plano.indexOf(atual));
 	return can(actor, 'finance.approve', { groupId }) ? restantes : [atual];
+}
+
+/**
+ * Quantas despesas pendentes aguardam decisão deste ator agora, respeitando
+ * etapa atual, escopo de subgrupo e proibição de decidir a própria despesa.
+ * Bate com o que aparece em `GET /api/financeiro/aprovacoes`.
+ */
+export async function contarAprovacoesPendentes(banco: Database, actor: Actor): Promise<number> {
+	const pendentes = await banco
+		.select({
+			id: financeTransaction.id,
+			groupId: financeTransaction.groupId,
+			responsiblePersonId: financeTransaction.responsiblePersonId,
+			personId: financeTransaction.personId,
+			approvalLevels: financeTransaction.approvalLevels
+		})
+		.from(financeTransaction)
+		.where(
+			and(
+				eq(financeTransaction.teamId, actor.teamId),
+				eq(financeTransaction.status, 'pendente_aprovacao')
+			)
+		);
+	if (pendentes.length === 0) return 0;
+
+	const decisoes = await banco
+		.select()
+		.from(financeApproval)
+		.where(
+			inArray(
+				financeApproval.transactionId,
+				pendentes.map((p) => p.id)
+			)
+		);
+	const porTx = new Map<string, Decisao[]>();
+	for (const d of decisoes) {
+		const lista = porTx.get(d.transactionId) ?? [];
+		lista.push(d);
+		porTx.set(d.transactionId, lista);
+	}
+
+	let total = 0;
+	for (const t of pendentes) {
+		if (ehParteDaDespesa(actor, t)) continue;
+		const etapa = etapaAtual(lerPlano(t.approvalLevels), porTx.get(t.id) ?? []);
+		if (etapa && podeDecidirEtapa(actor, etapa, t.groupId)) total++;
+	}
+	return total;
 }
