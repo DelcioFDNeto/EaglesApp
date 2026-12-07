@@ -85,8 +85,8 @@
 				registro,
 				lugar: lugares[i]!,
 				classe: 'entra',
-				estilo: `animation-delay: ${seg(0.5 + i * 0.6)}`,
-				flash: 0.75 + i * 0.6
+				estilo: `animation-delay: ${seg(0.35 + i * 0.45)}`,
+				flash: 0.6 + i * 0.45
 			}));
 		}
 		if (etapa.tipo === 'suspense') {
@@ -340,7 +340,7 @@
 		<div class="categoria">
 			<!-- O brasão chega quando a cortina termina de abrir, e as asas se abrem. -->
 			<span class="brasao-categoria">
-				<BrasaoAguia tamanho={150} abrir={!calmo} atraso={1450} />
+				<BrasaoAguia tamanho={150} abrir={!calmo} atraso={1450} imediato />
 			</span>
 			<h2 class="titulo-categoria" style="font-size: {tamanhoDoTexto(nomeCategoria, 76)}px">
 				<TextoOuro texto={nomeCategoria} atraso={2.5} brilhar={!calmo} sombra />

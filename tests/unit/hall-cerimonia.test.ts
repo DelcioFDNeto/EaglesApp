@@ -158,6 +158,22 @@ describe('controle', () => {
 		expect(bloqueioDaEtapa({ tipo: 'abertura' }, 1000, false)).toBe(2200);
 		expect(bloqueioDaEtapa({ tipo: 'abertura' }, 1000, true)).toBe(1600);
 	});
+	it('o bloqueio acompanha o número de indicados, troféus e a troca de cortina', () => {
+		expect(bloqueioDaEtapa({ tipo: 'indicados', indice: 0 }, 1000, false, { itens: 2 })).toBe(2400);
+		expect(bloqueioDaEtapa({ tipo: 'indicados', indice: 0 }, 1000, false, { itens: 6 })).toBe(4200);
+		expect(bloqueioDaEtapa({ tipo: 'trofeus' }, 1000, false, { itens: 5 })).toBe(3700);
+		expect(
+			bloqueioDaEtapa({ tipo: 'categoria', indice: 1 }, 1000, false, { trocaCortina: true })
+		).toBe(4200);
+		expect(
+			bloqueioDaEtapa({ tipo: 'categoria', indice: 1 }, 1000, false, { trocaCortina: false })
+		).toBe(2800);
+		// Em modo calmo o bloqueio continua curto mesmo com muitos indicados ou troca de categoria.
+		expect(bloqueioDaEtapa({ tipo: 'indicados', indice: 0 }, 1000, true, { itens: 6 })).toBe(1600);
+		expect(
+			bloqueioDaEtapa({ tipo: 'categoria', indice: 1 }, 1000, true, { trocaCortina: true })
+		).toBe(1600);
+	});
 });
 
 describe('palco', () => {

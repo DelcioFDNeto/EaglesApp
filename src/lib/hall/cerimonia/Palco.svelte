@@ -174,29 +174,36 @@
 					<stop offset="0" stop-color="#1a0a0c" />
 					<stop offset="1" stop-color="#3b1a20" />
 				</linearGradient>
-				<filter
-					id={id('veludo')}
-					x="0"
-					y="0"
-					width="1"
-					height="1"
-					color-interpolation-filters="sRGB"
-				>
-					<feTurbulence
-						type="fractalNoise"
-						baseFrequency="0.9 0.012"
-						numOctaves="2"
-						seed="5"
-						result="r"
+				<pattern id={id('veludo')} width="6" height="24" patternUnits="userSpaceOnUse">
+					<rect width="6" height="24" fill="none" />
+					<line
+						x1="1"
+						y1="0"
+						x2="1"
+						y2="24"
+						stroke="#000000"
+						stroke-opacity=".22"
+						stroke-width="1"
 					/>
-					<feColorMatrix
-						in="r"
-						type="matrix"
-						values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.5 -0.5"
-						result="g"
+					<line
+						x1="4"
+						y1="0"
+						x2="4"
+						y2="24"
+						stroke="#ffd8d8"
+						stroke-opacity=".04"
+						stroke-width="1"
 					/>
-					<feComposite in="g" in2="SourceAlpha" operator="in" />
-				</filter>
+					<line
+						x1="0"
+						y1="12"
+						x2="6"
+						y2="12"
+						stroke="#000000"
+						stroke-opacity=".08"
+						stroke-width="1"
+					/>
+				</pattern>
 				<!-- A cabeça da águia (a mesma silhueta do cadastro) recorta o ouro do brasão. -->
 				<mask id={id('aguia')}>
 					<image href="/arte/aguia-marca-dagua.svg" x="619" y="18" width="42" height="44" />
@@ -204,7 +211,7 @@
 				{#each ['e', 'd'] as lado (lado)}
 					<symbol id={id(`pano-${lado}`)} viewBox="0 0 660 720">
 						<rect width="660" height="720" fill={url('dobras')} />
-						<rect width="660" height="720" fill="#000000" filter={url('veludo')} opacity=".55" />
+						<rect width="660" height="720" fill={url('veludo')} />
 						<rect width="660" height="720" fill={url('sombra')} />
 						<rect width="660" height="720" fill={url(`luz-${lado}`)} />
 						<rect width="660" height="720" fill={url(`borda-${lado}`)} />
@@ -255,10 +262,10 @@
 
 		<svg class="bando" viewBox="0 0 1280 260" width="1280" height="260" aria-hidden="true">
 			<rect width="1280" height="40" fill={url('dobras')} />
-			<rect width="1280" height="40" fill="#000000" filter={url('veludo')} opacity=".5" />
+			<rect width="1280" height="40" fill={url('veludo')} />
 			<rect width="1280" height="40" fill={url('sombra')} />
 			<path d={SWAG_CORPO} fill={url('swag')} />
-			<path d={SWAG_CORPO} fill="#000000" filter={url('veludo')} opacity=".45" />
+			<path d={SWAG_CORPO} fill={url('veludo')} opacity=".85" />
 			<path
 				d={SWAG_FRANJA}
 				fill="none"
@@ -268,7 +275,7 @@
 			/>
 			<path d={SWAG_FRISO} fill="none" stroke="#f2c14e" stroke-width="4" />
 			<path d="M0 24H74L52 236L28 214L0 242Z" fill={url('dobras')} />
-			<path d="M0 24H74L52 236L28 214L0 242Z" fill="#000000" filter={url('veludo')} opacity=".5" />
+			<path d="M0 24H74L52 236L28 214L0 242Z" fill={url('veludo')} />
 			<path
 				d="M0 251L28 223L53 245"
 				fill="none"
@@ -277,12 +284,7 @@
 				stroke-dasharray="2.5 3.5"
 			/>
 			<path d="M1280 24H1206L1228 236L1252 214L1280 242Z" fill={url('dobras')} />
-			<path
-				d="M1280 24H1206L1228 236L1252 214L1280 242Z"
-				fill="#000000"
-				filter={url('veludo')}
-				opacity=".5"
-			/>
+			<path d="M1280 24H1206L1228 236L1252 214L1280 242Z" fill={url('veludo')} />
 			<path
 				d="M1280 251L1252 223L1227 245"
 				fill="none"
@@ -299,7 +301,7 @@
 			<!-- O brasão dos Eagles bordado em ouro no meio do bandô. -->
 			<g class="brasao-bando">
 				<circle cx="640" cy="40" r="35" fill="#4a0710" stroke={url('ouro')} stroke-width="5" />
-				<circle cx="640" cy="40" r="35" fill="#000000" filter={url('veludo')} opacity=".4" />
+				<circle cx="640" cy="40" r="35" fill={url('veludo')} opacity=".7" />
 				<circle
 					cx="640"
 					cy="40"
@@ -456,6 +458,7 @@
 	}
 
 	[data-animacao='abrir'] .cortina {
+		will-change: transform;
 		animation: abrir 2.2s cubic-bezier(0.65, 0, 0.25, 1) both;
 	}
 
@@ -464,6 +467,7 @@
 	}
 
 	[data-animacao='fechar'] .cortina {
+		will-change: transform;
 		animation: fechar 1.6s cubic-bezier(0.65, 0, 0.25, 1) both;
 	}
 
@@ -624,6 +628,12 @@
 		32%,
 		100% {
 			opacity: 1;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.palco * {
+			animation: none !important;
 		}
 	}
 </style>

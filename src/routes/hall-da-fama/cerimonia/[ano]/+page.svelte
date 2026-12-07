@@ -16,10 +16,12 @@
 		comandoDaTecla,
 		concluirSuspense,
 		type Comando,
+		type ContextoBloqueio,
 		type EstadoCerimonia
 	} from '$lib/hall/cerimonia/controle';
 	import { prepararArte } from '$lib/hall/cerimonia/arte';
 	import { prepararImagens } from '$lib/hall/cerimonia/preparar';
+	import { criarSomCerimonia } from '$lib/hall/cerimonia/som';
 	import {
 		indiceAnterior,
 		montarSequencia,
@@ -163,6 +165,33 @@
 
 	const etapaAtual = $derived(seq[estado.indice]);
 	const rotuloAvancar = $derived(rotuloDoAvanco(seq, estado.indice));
+	const progressoFracao = $derived(
+		seq.length > 1 ? Math.min(1, Math.max(0, estado.indice / (seq.length - 1))) : 1
+	);
+
+	// ---- Som opcional (desligado por padrão) -----------------------------------------------------
+	let somAtivo = $state(false);
+	const som = criarSomCerimonia();
+
+	function alternarSom() {
+		somAtivo = !somAtivo;
+		if (!somAtivo) som.parar();
+	}
+
+	function contextoDaEtapa(etapa: Etapa, anterior?: Etapa): ContextoBloqueio | undefined {
+		if (etapa.tipo === 'indicados') {
+			return { itens: edicao?.categorias[etapa.indice]?.registros.length ?? 0 };
+		}
+		if (etapa.tipo === 'trofeus') {
+			return { itens: trofeus.length };
+		}
+		if (etapa.tipo === 'categoria' || etapa.tipo === 'encerramento') {
+			const estavaAberta =
+				anterior !== undefined && anterior.tipo !== 'abertura' && anterior.tipo !== 'encerramento';
+			return { trocaCortina: estavaAberta };
+		}
+		return undefined;
+	}
 
 	function comecar() {
 		const e = edicao;
@@ -177,7 +206,10 @@
 		});
 		calmo = movimentoReduzido();
 		const agora = performance.now();
-		estado = { indice: 0, bloqueadoAte: bloqueioDaEtapa(seq[0]!, agora, calmo) };
+		estado = {
+			indice: 0,
+			bloqueadoAte: bloqueioDaEtapa(seq[0]!, agora, calmo, contextoDaEtapa(seq[0]!))
+		};
 		cena = null;
 		aberta = false;
 		indiceDaCena = -1;
@@ -197,10 +229,22 @@
 		const etapa = seq[alvo];
 		if (!etapa) return;
 		const frente = alvo > indiceDaCena;
+		const eraFechada = !aberta;
 		indiceDaCena = alvo;
 		const fechada = etapa.tipo === 'abertura' || etapa.tipo === 'encerramento';
 		// Voltar mostra a etapa pronta, sem animar a cortina nem a cena.
 		cortinaInstantanea = !frente;
+		if (!frente) {
+			som.parar();
+		} else if (somAtivo) {
+			if (etapa.tipo === 'suspense') {
+				som.suspense(Math.max(400, estado.bloqueadoAte - performance.now()));
+			} else if (etapa.tipo === 'vencedor') {
+				som.vencedor();
+			} else if (eraFechada && !fechada) {
+				som.cortina();
+			}
+		}
 		if (frente && !calmo && aberta && (etapa.tipo === 'categoria' || fechada)) {
 			// A cortina fecha sobre a cena que sai; a nova entra atrás dela e, numa categoria, a
 			// cortina reabre.
@@ -208,6 +252,7 @@
 			const timer = setTimeout(() => {
 				cena = { indice: alvo, animar: true };
 				aberta = !fechada;
+				if (somAtivo && !fechada) som.cortina();
 			}, TROCA_MS);
 			return () => clearTimeout(timer);
 		}
@@ -232,7 +277,7 @@
 	function executar(comando: Comando) {
 		if (comando === 'tela_cheia') alternarTelaCheia();
 		else if (comando === 'sair') sair();
-		else estado = aplicarComando(seq, estado, comando, performance.now(), calmo);
+		else estado = aplicarComando(seq, estado, comando, performance.now(), calmo, contextoDaEtapa);
 	}
 
 	function aoTeclar(e: KeyboardEvent) {
@@ -252,6 +297,7 @@
 	 * parou, para retomar dali.
 	 */
 	function sair() {
+		som.parar();
 		const etapa = etapaAtual;
 		inicio = etapa && 'indice' in etapa ? String(etapa.indice) : '';
 		confirmarPublicar = false;
@@ -278,6 +324,7 @@
 		return () => {
 			document.removeEventListener('fullscreenchange', aoMudar);
 			clearTimeout(timerControles);
+			som.destruir();
 			if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
 		};
 	});
@@ -376,6 +423,9 @@
 	onmousemove={() => {
 		if (fase === 'apresentando') mostrarControles();
 	}}
+	onpointerdown={() => {
+		if (fase === 'apresentando') mostrarControles();
+	}}
 />
 
 {#snippet voltarAoHall()}
@@ -402,7 +452,13 @@
 						/>
 					{/key}
 				{/if}
-				<div class="controles" class:escondidos={!controlesVisiveis}>
+				<div class="linha-progresso" aria-hidden="true">
+					<span class="linha-progresso-fill" style:transform="scaleX({progressoFracao})"></span>
+				</div>
+				<div
+					class="controles"
+					class:escondidos={!controlesVisiveis && etapaAtual.tipo !== 'encerramento'}
+				>
 					<span class="progresso">{progresso}</span>
 					<p class="publicada" role="status">
 						{#if publicadaAgora}
@@ -433,6 +489,16 @@
 								Publicar resultados
 							</button>
 						{/if}
+						<button
+							type="button"
+							class="secundario botao-icone"
+							aria-pressed={somAtivo}
+							aria-label={somAtivo ? 'Desligar som da cerimônia' : 'Ligar som da cerimônia'}
+							title={somAtivo ? 'Som ligado' : 'Som desligado'}
+							onclick={alternarSom}
+						>
+							<Icone nome={somAtivo ? 'som' : 'som_mudo'} tamanho={18} />
+						</button>
 						<button
 							type="button"
 							class="secundario"
@@ -658,6 +724,27 @@
 		padding-left: 1.2em;
 	}
 
+	/* ---- Linha de progresso discreta no rodapé do palco ---- */
+	.linha-progresso {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 3px;
+		z-index: 11;
+		background: rgba(242, 193, 78, 0.14);
+		pointer-events: none;
+	}
+
+	.linha-progresso-fill {
+		display: block;
+		width: 100%;
+		height: 100%;
+		transform-origin: left center;
+		background: linear-gradient(90deg, #c8902a, #f2c14e, #fff1b8);
+		transition: transform 320ms var(--ease-saida);
+	}
+
 	/* ---- Botões na tela, dentro do palco (como no protótipo) ---- */
 	.controles {
 		position: absolute;
@@ -670,22 +757,25 @@
 		justify-content: space-between;
 		gap: 16px;
 		font-size: 16px;
-		transition: opacity 0.3s ease;
+		transition: opacity 0.28s var(--ease-saida);
 	}
 
 	.controles.escondidos {
 		opacity: 0;
+		pointer-events: none;
 	}
 
 	.controles:focus-within {
 		opacity: 1;
+		pointer-events: auto;
 	}
 
 	.progresso,
 	.botoes {
 		border: 1px solid #3b1e25;
 		border-radius: 999px;
-		background: rgba(10, 3, 4, 0.72);
+		background: rgba(10, 3, 4, 0.78);
+		backdrop-filter: blur(8px);
 	}
 
 	.progresso {
@@ -694,6 +784,7 @@
 		height: 44px;
 		padding: 0 18px;
 		color: #cbb5b8;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.botoes {
@@ -709,6 +800,41 @@
 		font: inherit;
 		font-weight: 600;
 		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			transform var(--dur-toque) var(--ease-saida),
+			background-color 150ms var(--ease-saida),
+			border-color 150ms var(--ease-saida),
+			filter 150ms var(--ease-saida);
+	}
+
+	.botoes .botao-icone {
+		width: 44px;
+		padding: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.botoes .botao-icone[aria-pressed='true'] {
+		border-color: #f2c14e;
+		color: #fff1b8;
+		background: rgba(242, 193, 78, 0.16);
+	}
+
+	@media (hover: hover) {
+		.botoes .secundario:not(:disabled):hover {
+			border-color: #f2c14e;
+			background: rgba(242, 193, 78, 0.12);
+		}
+
+		.botoes .principal:not(:disabled):hover {
+			filter: brightness(1.08);
+		}
+	}
+
+	.botoes button:not(:disabled):active {
+		transform: scale(0.96);
 	}
 
 	.botoes button:disabled {

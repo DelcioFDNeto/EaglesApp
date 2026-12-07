@@ -13,18 +13,38 @@
 	let {
 		tamanho = 120,
 		abrir = false,
-		atraso = 140
-	}: { tamanho?: number; abrir?: boolean; atraso?: number } = $props();
+		atraso = 140,
+		imediato = false
+	}: { tamanho?: number; abrir?: boolean; atraso?: number; imediato?: boolean } = $props();
 </script>
 
 <span class="brasao" class:abrir style="--t: {tamanho}px; --atraso: {atraso}ms" aria-hidden="true">
 	<span class="asa esquerda">
-		<img src="/arte/brasao-asa.webp" alt="" width="296" height="410" loading="lazy" />
+		<img
+			src="/arte/brasao-asa.webp"
+			alt=""
+			width="296"
+			height="410"
+			loading={imediato ? 'eager' : 'lazy'}
+		/>
 	</span>
 	<span class="asa direita">
-		<img src="/arte/brasao-asa.webp" alt="" width="296" height="410" loading="lazy" />
+		<img
+			src="/arte/brasao-asa.webp"
+			alt=""
+			width="296"
+			height="410"
+			loading={imediato ? 'eager' : 'lazy'}
+		/>
 	</span>
-	<img class="corpo" src="/arte/brasao-corpo.webp" alt="" width="326" height="412" loading="lazy" />
+	<img
+		class="corpo"
+		src="/arte/brasao-corpo.webp"
+		alt=""
+		width="326"
+		height="412"
+		loading={imediato ? 'eager' : 'lazy'}
+	/>
 </span>
 
 <style>

@@ -49,9 +49,35 @@ export function comandoDaTecla(e: { key: string; repeat: boolean }): Comando | n
 
 export type EstadoCerimonia = { indice: number; bloqueadoAte: number };
 
+/** Contexto opcional para ajustar o bloqueio ao número de cards ou à troca de cortina. */
+export type ContextoBloqueio = {
+	/** Quantidade de indicados ou troféus que entram em cascata na etapa. */
+	itens?: number;
+	/** Verdadeiro quando a cortina fecha antes de a próxima etapa entrar. */
+	trocaCortina?: boolean;
+};
+
 /** Até quando a etapa que acaba de entrar ignora o avançar. */
-export function bloqueioDaEtapa(etapa: Etapa, agora: number, calmo: boolean): number {
-	if (!calmo) return agora + DURACAO_ETAPA_MS[etapa.tipo];
+export function bloqueioDaEtapa(
+	etapa: Etapa,
+	agora: number,
+	calmo: boolean,
+	contexto?: ContextoBloqueio
+): number {
+	if (!calmo) {
+		let duracao = DURACAO_ETAPA_MS[etapa.tipo];
+		if (etapa.tipo === 'indicados' && contexto?.itens && contexto.itens > 2) {
+			duracao += (contexto.itens - 2) * 450;
+		} else if (etapa.tipo === 'trofeus' && contexto?.itens && contexto.itens > 3) {
+			duracao += (contexto.itens - 3) * 250;
+		} else if (
+			(etapa.tipo === 'categoria' || etapa.tipo === 'encerramento') &&
+			contexto?.trocaCortina
+		) {
+			duracao += 1400;
+		}
+		return agora + duracao;
+	}
 	if (etapa.tipo === 'suspense') return agora + SUSPENSE_CALMO_MS;
 	// O vencedor é a revelação: fica na tela o mesmo tempo que com movimento.
 	if (etapa.tipo === 'vencedor') return agora + DURACAO_ETAPA_MS.vencedor;
@@ -63,7 +89,8 @@ export function aplicarComando(
 	estado: EstadoCerimonia,
 	comando: 'avancar' | 'voltar',
 	agora: number,
-	calmo: boolean
+	calmo: boolean,
+	contextoDaEtapa?: (etapa: Etapa, anterior: Etapa) => ContextoBloqueio | undefined
 ): EstadoCerimonia {
 	if (comando === 'voltar') {
 		// Voltar nunca espera, e a etapa a que se volta não fica bloqueada.
@@ -74,7 +101,10 @@ export function aplicarComando(
 	const proxima = seq[estado.indice + 1];
 	// O suspense termina sozinho (concluirSuspense); apertar durante ele não pula a revelação.
 	if (!atual || !proxima || atual.tipo === 'suspense' || agora < estado.bloqueadoAte) return estado;
-	return { indice: estado.indice + 1, bloqueadoAte: bloqueioDaEtapa(proxima, agora, calmo) };
+	return {
+		indice: estado.indice + 1,
+		bloqueadoAte: bloqueioDaEtapa(proxima, agora, calmo, contextoDaEtapa?.(proxima, atual))
+	};
 }
 
 /**
