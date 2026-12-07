@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icone from '$ui/Icone.svelte';
 	import type { FormatoArte } from '$shared/hall/colecao';
 
 	let {
@@ -37,6 +38,9 @@
 		onclick={aoAbrir}
 	>
 		{@render miolo()}
+		<span class="selo-expandir" aria-hidden="true">
+			<Icone nome="expandir" tamanho={12} />
+		</span>
 	</button>
 {:else}
 	<span class="quadro-arte {tamanho} {formato}">
@@ -70,11 +74,58 @@
 
 	button.quadro-arte {
 		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			transform var(--dur-toque) var(--ease-saida),
+			box-shadow 180ms var(--ease-saida),
+			filter 180ms var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		button.quadro-arte:hover {
+			transform: translateY(-2px);
+			box-shadow:
+				4px 8px 16px rgba(0, 0, 0, 0.58),
+				0 0 0 1px rgba(255, 241, 184, 0.38);
+			filter: brightness(1.06);
+		}
+	}
+
+	button.quadro-arte:active {
+		transform: scale(0.97);
 	}
 
 	button.quadro-arte:focus-visible {
 		outline: 3px solid #f2c14e;
 		outline-offset: 3px;
+	}
+
+	.selo-expandir {
+		position: absolute;
+		right: calc(var(--espessura) + 4px);
+		bottom: calc(var(--espessura) + 4px);
+		width: 22px;
+		height: 22px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 50%;
+		background: rgba(17, 6, 8, 0.78);
+		border: 1px solid rgba(242, 193, 78, 0.45);
+		color: #fff1b8;
+		opacity: 0.72;
+		pointer-events: none;
+		transition:
+			opacity 160ms var(--ease-saida),
+			transform 160ms var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		button.quadro-arte:hover .selo-expandir,
+		button.quadro-arte:focus-visible .selo-expandir {
+			opacity: 1;
+			transform: scale(1.06);
+		}
 	}
 
 	.retrato {
@@ -110,15 +161,15 @@
 	}
 
 	.parede.retrato {
-		width: 96px;
+		width: calc(96px * var(--escala-parede, 1));
 	}
 
 	.parede.quadrado {
-		width: 112px;
+		width: calc(112px * var(--escala-parede, 1));
 	}
 
 	.parede.paisagem {
-		width: 128px;
+		width: calc(128px * var(--escala-parede, 1));
 	}
 
 	.passe-partout {

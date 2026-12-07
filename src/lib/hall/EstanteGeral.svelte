@@ -33,12 +33,32 @@
 		return [...porAno].map(([ano, lista]) => ({ ano, trofeus: lista }));
 	});
 
-	// As luzes acendem prateleira por prateleira, e os troféus sobem um depois do outro, com
-	// 90 ms entre eles. Os limites seguram a espera de quem está no fim de uma estante cheia.
-	const atrasoDaPrateleira = (p: number) => Math.min(p, 4) * 0.35;
+	// As luzes acendem prateleira por prateleira e os troféus surgem em cascata rápida.
+	const atrasoDaPrateleira = (p: number) => Math.min(p, 4) * 0.14;
 	const atrasoDaSubida = (p: number, t: number) =>
-		0.7 + atrasoDaPrateleira(p) + Math.min(t, 8) * 0.09;
-	const atrasoDoBrilho = (p: number, t: number) => 1.8 + p * 0.5 + t * 0.7;
+		0.18 + atrasoDaPrateleira(p) + Math.min(t, 8) * 0.055;
+	const atrasoDoBrilho = (p: number, t: number) => 1.0 + p * 0.35 + t * 0.45;
+
+	/** Marca as bordas com rolagem horizontal disponível para aplicar o fade sutil. */
+	function observarRolagem(no: HTMLElement) {
+		const atualizar = () => {
+			const sobra = no.scrollWidth - no.clientWidth;
+			no.style.setProperty('--fade-e', sobra > 4 && no.scrollLeft > 4 ? '18px' : '0px');
+			no.style.setProperty('--fade-d', sobra > 4 && no.scrollLeft < sobra - 4 ? '18px' : '0px');
+		};
+		atualizar();
+		no.addEventListener('scroll', atualizar, { passive: true });
+		const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(atualizar) : null;
+		obs?.observe(no);
+		const trilho = no.firstElementChild;
+		if (trilho) obs?.observe(trilho);
+		return {
+			destroy() {
+				no.removeEventListener('scroll', atualizar);
+				obs?.disconnect();
+			}
+		};
+	}
 </script>
 
 <div class="estante" class:calmo>
@@ -46,31 +66,35 @@
 		{#each prateleiras as prateleira, p (prateleira.ano)}
 			<div class="prateleira" style:--nicho-atraso="{atrasoDaPrateleira(p)}s">
 				<Nicho placa={String(prateleira.ano)}>
-					<div class="faixa">
+					<div class="faixa" use:observarRolagem>
 						<div class="trilho">
 							{#each prateleira.trofeus as t, i (t.id)}
 								<button
 									type="button"
 									class="item"
+									title={t.nome}
 									aria-label="{t.nome}, {t.ano}"
 									onclick={() => aoAbrir(t.id)}
 									style:--atraso="{atrasoDaSubida(p, i)}s"
 									style:--brilho-atraso="{atrasoDoBrilho(p, i)}s"
 								>
-									{#if t.arte}
-										<span class="lugar-quadro">
-											<QuadroArte
-												src={imagens.get(t.arte.url) ?? null}
-												formato={t.arte.formato}
-												tamanho="nicho"
-												alt={t.nome}
-											/>
+									<span class="peca">
+										{#if t.arte}
+											<span class="lugar-quadro">
+												<QuadroArte
+													src={imagens.get(t.arte.url) ?? null}
+													formato={t.arte.formato}
+													tamanho="nicho"
+													alt={t.nome}
+												/>
+											</span>
+										{/if}
+										<span class="lugar-trofeu" class:atras-do-quadro={t.arte !== null}>
+											<span class="sombra" aria-hidden="true"></span>
+											<Trofeu forma={t.forma} emblema={t.emblema} metal={t.metal} largura={67} />
 										</span>
-									{/if}
-									<span class="lugar-trofeu" class:atras-do-quadro={t.arte !== null}>
-										<span class="sombra" aria-hidden="true"></span>
-										<Trofeu forma={t.forma} emblema={t.emblema} metal={t.metal} largura={67} />
 									</span>
+									<span class="etiqueta" aria-hidden="true">{t.nome}</span>
 								</button>
 							{/each}
 						</div>
@@ -106,14 +130,28 @@
 		position: absolute;
 		left: 24px;
 		right: 24px;
-		top: 32px;
-		height: 116px;
+		top: 22px;
+		height: 140px;
 		overflow-x: auto;
 		overflow-y: hidden;
 		scroll-snap-type: x mandatory;
 		overscroll-behavior-x: contain;
 		scrollbar-width: thin;
 		scrollbar-color: #5c3a0c transparent;
+		mask-image: linear-gradient(
+			to right,
+			transparent 0,
+			#000 var(--fade-e, 0px),
+			#000 calc(100% - var(--fade-d, 0px)),
+			transparent 100%
+		);
+	}
+
+	@media (max-width: 440px) {
+		.faixa {
+			left: 18px;
+			right: 18px;
+		}
 	}
 
 	.trilho {
@@ -121,32 +159,86 @@
 		display: flex;
 		align-items: flex-end;
 		justify-content: space-evenly;
-		gap: 8px;
+		gap: 12px;
 		min-width: 100%;
 		width: max-content;
 		height: 100%;
-		padding: 16px 10px 8px;
+		padding: 12px 12px 6px;
 	}
 
 	.item {
 		position: relative;
 		display: flex;
-		align-items: flex-end;
+		flex-direction: column;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 7px;
 		flex: none;
 		padding: 0;
 		border: 0;
-		border-radius: 6px;
+		border-radius: 8px;
 		background: none;
 		color: inherit;
 		cursor: pointer;
+		touch-action: manipulation;
 		scroll-snap-align: center;
 		--brilho: running;
-		animation: subir 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.3) var(--atraso) both;
+		animation: subir 0.52s var(--ease-saida) var(--atraso) both;
+	}
+
+	.peca {
+		display: flex;
+		align-items: flex-end;
+		transition:
+			transform 180ms var(--ease-saida),
+			filter 180ms var(--ease-saida);
+	}
+
+	.etiqueta {
+		max-width: 108px;
+		padding: 2px 7px;
+		border-radius: 999px;
+		border: 1px solid rgba(242, 193, 78, 0.22);
+		background: rgba(14, 5, 7, 0.78);
+		color: #ead7c8;
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 1.25;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		transition:
+			color 160ms var(--ease-saida),
+			border-color 160ms var(--ease-saida),
+			background-color 160ms var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		.item:hover .peca {
+			transform: translateY(-4px);
+			filter: drop-shadow(0 6px 10px rgba(242, 193, 78, 0.28));
+		}
+
+		.item:hover .etiqueta {
+			color: #fff1b8;
+			border-color: rgba(242, 193, 78, 0.65);
+			background: rgba(28, 10, 14, 0.92);
+		}
+	}
+
+	.item:active .peca {
+		transform: translateY(-1px) scale(0.96);
+		transition-duration: var(--dur-toque);
 	}
 
 	.item:focus-visible {
 		outline: 3px solid #f2c14e;
 		outline-offset: 3px;
+	}
+
+	.item:focus-visible .etiqueta {
+		color: #fff1b8;
+		border-color: #f2c14e;
 	}
 
 	/* Com arte, o quadro fica ao lado do troféu, um pouco atrás e menor (forma 2). */
@@ -197,15 +289,11 @@
 	}
 
 	@keyframes subir {
-		0% {
+		from {
 			opacity: 0;
-			transform: translateY(26px) scale(0.9);
+			transform: translateY(18px) scale(0.94);
 		}
-		65% {
-			opacity: 1;
-			transform: translateY(-6px) scale(1.03);
-		}
-		100% {
+		to {
 			opacity: 1;
 			transform: none;
 		}
@@ -216,9 +304,17 @@
 		animation: none;
 	}
 
+	.calmo .peca {
+		transition: none;
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.item {
 			animation: none;
+		}
+
+		.peca {
+			transition: none;
 		}
 	}
 </style>

@@ -26,7 +26,11 @@
 		| 'link'
 		| 'desligar'
 		| 'enviar'
-		| 'relogio';
+		| 'relogio'
+		| 'compartilhar'
+		| 'som'
+		| 'som_mudo'
+		| 'expandir';
 
 	export type NomeIcone = NomeIconeNav | NomeIconeExtra;
 
@@ -160,7 +164,20 @@
 		],
 		desligar: [{ d: 'M8 2v5.5' }, { d: 'M4.6 4.4a5 5 0 1 0 6.8 0' }],
 		enviar: [{ d: 'M14 2 7 9M14 2 9.5 14 7 9 2 6.5Z' }],
-		relogio: [{ c: [8, 8, 5.8] }, { d: 'M8 4.8V8l2.2 1.4' }]
+		relogio: [{ c: [8, 8, 5.8] }, { d: 'M8 4.8V8l2.2 1.4' }],
+		compartilhar: [
+			{ d: 'M8 2.5v7M5.5 5 8 2.5 10.5 5' },
+			{ d: 'M3.5 8.5v4a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1v-4' }
+		],
+		som: [
+			{ d: 'M3 6.2h2.6l3.2-2.7v9l-3.2-2.7H3a.8.8 0 0 1-.8-.8V7a.8.8 0 0 1 .8-.8Z' },
+			{ d: 'M11.2 5.6a3.5 3.5 0 0 1 0 4.8M13 3.9a5.8 5.8 0 0 1 0 8.2' }
+		],
+		som_mudo: [
+			{ d: 'M3 6.2h2.6l3.2-2.7v9l-3.2-2.7H3a.8.8 0 0 1-.8-.8V7a.8.8 0 0 1 .8-.8Z' },
+			{ d: 'M11 6l3.2 4M14.2 6 11 10' }
+		],
+		expandir: [{ d: 'M9.8 2.8h3.4v3.4M13.2 2.8 9.2 6.8' }, { d: 'M6.2 13.2H2.8V9.8M2.8 13.2l4-4' }]
 	};
 </script>
 

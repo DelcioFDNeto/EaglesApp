@@ -38,7 +38,17 @@
 		} else if (e.key === 'ArrowRight') {
 			e.preventDefault();
 			ir('proximo');
+		} else if (e.key === 'Home' && total > 1) {
+			e.preventDefault();
+			indice = 0;
+		} else if (e.key === 'End' && total > 1) {
+			e.preventDefault();
+			indice = total - 1;
 		}
+	}
+
+	function clicarNoFundo(e: MouseEvent) {
+		if (e.target === e.currentTarget) aberta = false;
 	}
 </script>
 
@@ -61,9 +71,11 @@
 				Fechar
 			</button>
 		</div>
-		<div class="palco" use:deslize={ir}>
+		<div class="palco" role="presentation" use:deslize={ir} onclick={clicarNoFundo}>
 			{#if atual.src}
-				<img src={atual.src} alt={atual.alt} draggable="false" />
+				{#key posicao}
+					<img class="imagem" src={atual.src} alt={atual.alt} draggable="false" />
+				{/key}
 			{:else}
 				<p class="carregando">Carregando a imagem…</p>
 			{/if}
@@ -106,11 +118,13 @@
 		background: #000;
 		color: #f4eeee;
 		overflow: hidden;
+		overscroll-behavior: contain;
 	}
 
 	.galeria[open] {
 		display: flex;
 		flex-direction: column;
+		animation: abrir-galeria 180ms var(--ease-saida) both;
 	}
 
 	.galeria::backdrop {
@@ -129,6 +143,7 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: #cbb5b8;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.fechar {
@@ -144,6 +159,22 @@
 		font: inherit;
 		font-weight: 600;
 		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			transform var(--dur-toque) var(--ease-saida),
+			background-color 150ms var(--ease-saida),
+			border-color 150ms var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		.fechar:hover {
+			background: rgba(255, 255, 255, 0.16);
+			border-color: rgba(255, 255, 255, 0.42);
+		}
+	}
+
+	.fechar:active {
+		transform: scale(0.96);
 	}
 
 	.palco {
@@ -156,11 +187,12 @@
 		touch-action: pan-y pinch-zoom;
 	}
 
-	img {
+	.imagem {
 		max-width: 100%;
 		max-height: 100%;
 		object-fit: contain;
 		user-select: none;
+		animation: surgir-imagem 160ms var(--ease-saida) both;
 	}
 
 	.carregando {
@@ -179,9 +211,28 @@
 		padding: 0;
 		border: 1px solid #5c3a0c;
 		border-radius: 50%;
-		background: rgba(20, 8, 11, 0.72);
+		background: rgba(20, 8, 11, 0.78);
 		color: #f2c14e;
 		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			transform var(--dur-toque) var(--ease-saida),
+			background-color 150ms var(--ease-saida),
+			border-color 150ms var(--ease-saida),
+			color 150ms var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		.seta:not(:disabled):hover {
+			background: rgba(48, 18, 24, 0.92);
+			border-color: #f2c14e;
+			color: #fff1b8;
+			transform: scale(1.06);
+		}
+	}
+
+	.seta:not(:disabled):active {
+		transform: scale(0.94);
 	}
 
 	.seta:disabled {
@@ -201,5 +252,34 @@
 	.seta:focus-visible {
 		outline: 3px solid #f2c14e;
 		outline-offset: 3px;
+	}
+
+	@keyframes abrir-galeria {
+		from {
+			opacity: 0;
+			transform: scale(0.98);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	@keyframes surgir-imagem {
+		from {
+			opacity: 0;
+			transform: scale(0.985);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.galeria[open],
+		.imagem {
+			animation: none;
+		}
 	}
 </style>

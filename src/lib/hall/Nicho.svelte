@@ -13,14 +13,12 @@
 		children: Snippet;
 	} = $props();
 
-	// Seis partículas de poeira no ar, espalhadas pela largura do nicho.
+	// Quatro partículas suaves de poeira no ar, espalhadas pela largura do nicho.
 	const POEIRA = [
-		{ x: '16%', y: '64%', duracao: 7, atraso: 1.5 },
-		{ x: '30%', y: '70%', duracao: 8.5, atraso: 4.1 },
-		{ x: '45%', y: '61%', duracao: 6.5, atraso: 2.6 },
-		{ x: '57%', y: '69%', duracao: 8, atraso: 3.2 },
-		{ x: '72%', y: '62%', duracao: 7.5, atraso: 5.3 },
-		{ x: '85%', y: '67%', duracao: 6.8, atraso: 4.4 }
+		{ x: '18%', y: '64%', duracao: 7.4, atraso: 1.2 },
+		{ x: '40%', y: '69%', duracao: 8.4, atraso: 3.1 },
+		{ x: '63%', y: '62%', duracao: 7, atraso: 2.2 },
+		{ x: '82%', y: '67%', duracao: 7.8, atraso: 4.3 }
 	];
 </script>
 
@@ -64,13 +62,13 @@
 <style>
 	.nicho {
 		/* Largura das laterais, altura do teto, onde começa o piso e a altura do desenho. */
-		--parede: 30px;
+		--parede: 28px;
 		--teto: 18px;
-		--piso: 120px;
-		--altura: 150px;
+		--piso: 124px;
+		--altura: 164px;
 		--atraso: var(--nicho-atraso, 0s);
 		position: relative;
-		height: calc(var(--altura) + 16px);
+		height: calc(var(--altura) + 18px);
 		isolation: isolate;
 	}
 
@@ -79,6 +77,16 @@
 		--teto: 24px;
 		--piso: 224px;
 		--altura: 280px;
+	}
+
+	@media (max-width: 440px) {
+		.nicho {
+			--parede: 20px;
+		}
+
+		.nicho.alto {
+			--parede: 24px;
+		}
 	}
 
 	.face,
@@ -149,7 +157,7 @@
 			rgba(255, 206, 130, 0.3),
 			rgba(255, 206, 130, 0) 70%
 		);
-		animation: clarear 0.9s ease-out calc(0.45s + var(--atraso)) both;
+		animation: clarear 0.55s var(--ease-saida) calc(0.18s + var(--atraso)) both;
 	}
 
 	.lavagem {
@@ -159,7 +167,7 @@
 		height: calc(var(--altura) - 4px);
 		background: linear-gradient(to bottom, rgba(255, 224, 160, 0.16), rgba(255, 224, 160, 0) 75%);
 		clip-path: polygon(4% 0, 96% 0, 100% 100%, 0 100%);
-		animation: clarear 0.9s ease-out calc(0.45s + var(--atraso)) both;
+		animation: clarear 0.55s var(--ease-saida) calc(0.18s + var(--atraso)) both;
 	}
 
 	.led {
@@ -171,7 +179,7 @@
 		background: #fff1b8;
 		box-shadow: 0 0 10px 3px rgba(255, 214, 140, 0.75);
 		z-index: 4;
-		animation: ligar 1.3s linear calc(0.2s + var(--atraso)) both;
+		animation: ligar 0.85s linear calc(0.08s + var(--atraso)) both;
 	}
 
 	.poeira {
@@ -227,7 +235,7 @@
 		left: -8px;
 		right: -8px;
 		bottom: 0;
-		height: 16px;
+		height: 18px;
 		z-index: 5;
 		display: flex;
 		align-items: center;
@@ -238,8 +246,8 @@
 	}
 
 	.placa {
-		height: 14px;
-		padding: 0 10px;
+		height: 15px;
+		padding: 0 11px;
 		display: flex;
 		align-items: center;
 		border-radius: 3px;
@@ -249,6 +257,7 @@
 		font-weight: 700;
 		font-size: 12px;
 		line-height: 1;
+		font-variant-numeric: tabular-nums;
 		color: #3a2405;
 	}
 

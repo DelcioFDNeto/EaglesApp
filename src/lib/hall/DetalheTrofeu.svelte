@@ -7,6 +7,7 @@
 	import { toasts } from '$lib/toasts.svelte';
 	import type { TrofeuApi } from '$shared/hall/tipos';
 	import { ErroHall, apagarTrofeu } from './api';
+	import { compartilharLink } from './compartilhar';
 	import Galeria from './Galeria.svelte';
 	import { deslize, type Direcao } from './gestos';
 	import Nicho from './Nicho.svelte';
@@ -39,9 +40,48 @@
 	const posicao = $derived(Math.min(Math.max(indice, 0), Math.max(total - 1, 0)));
 	const atual = $derived(trofeus[posicao]);
 
+	/** Direção da troca para animar a peça sem relançar o holofote toda vez. */
+	let direcaoTroca = $state<'inicial' | 'proximo' | 'anterior'>('inicial');
+
 	function ir(direcao: Direcao) {
-		if (direcao === 'anterior' && posicao > 0) indice = posicao - 1;
-		else if (direcao === 'proximo' && posicao < total - 1) indice = posicao + 1;
+		if (direcao === 'anterior' && posicao > 0) {
+			direcaoTroca = 'anterior';
+			indice = posicao - 1;
+		} else if (direcao === 'proximo' && posicao < total - 1) {
+			direcaoTroca = 'proximo';
+			indice = posicao + 1;
+		}
+	}
+
+	function aoTeclar(e: KeyboardEvent) {
+		if (galeriaAberta || confirmando || total <= 1) return;
+		if (e.altKey || e.ctrlKey || e.metaKey) return;
+		const alvo = e.target as HTMLElement | null;
+		if (
+			alvo &&
+			(alvo.tagName === 'INPUT' ||
+				alvo.tagName === 'TEXTAREA' ||
+				alvo.tagName === 'SELECT' ||
+				alvo.isContentEditable)
+		) {
+			return;
+		}
+		if (e.key === 'ArrowLeft') {
+			e.preventDefault();
+			ir('anterior');
+		} else if (e.key === 'ArrowRight') {
+			e.preventDefault();
+			ir('proximo');
+		}
+	}
+
+	function compartilhar() {
+		if (!atual || typeof window === 'undefined') return;
+		const url = new URL(window.location.href);
+		url.searchParams.delete('aba');
+		url.searchParams.set('visao', 'detalhe');
+		url.searchParams.set('t', atual.id);
+		void compartilharLink(`${atual.nome} (${atual.ano}) · Hall da Fama Eagles`, url.toString());
 	}
 
 	// ---- Galeria: a arte sozinha ou as fotos ----------------------------------------
@@ -107,13 +147,21 @@
 	];
 </script>
 
+<svelte:window onkeydown={aoTeclar} />
+
 {#if atual}
 	<div class="detalhe" class:calmo>
 		<!-- O deslizar vale no nicho inteiro; as setas ficam por cima das paredes. -->
 		<div class="vitrine" use:deslize={ir}>
 			<Nicho alto placa={String(atual.ano)}>
 				{#key atual.id}
-					<div class="cena" class:com-arte={atual.arte !== null}>
+					<div
+						class="cena"
+						class:com-arte={atual.arte !== null}
+						class:troca={direcaoTroca !== 'inicial'}
+						class:vem-direita={direcaoTroca === 'proximo'}
+						class:vem-esquerda={direcaoTroca === 'anterior'}
+					>
 						{#if atual.arte}
 							<div class="parede-arte">
 								<span class="luminaria-quadro" aria-hidden="true"></span>
@@ -242,12 +290,16 @@
 						</div>
 					</div>
 				{/if}
-				{#if podeGerenciar}
-					<div class="acoes">
+				<div class="acoes">
+					<Botao variante="secundario" onclick={compartilhar}>
+						<Icone nome="compartilhar" tamanho={16} />
+						Compartilhar
+					</Botao>
+					{#if podeGerenciar}
 						<Botao variante="secundario" href="/hall-da-fama/trofeus/{atual.id}">Editar</Botao>
 						<Botao variante="destrutivo" onclick={pedirParaApagar}>Apagar</Botao>
-					</div>
-				{/if}
+					{/if}
+				</div>
 			</div>
 		{/key}
 	</div>
@@ -280,6 +332,7 @@
 	/* O armário em volta do nicho, sempre escuro, como na estante. */
 	.vitrine {
 		position: relative;
+		container-type: inline-size;
 		padding: 8px 8px 10px;
 		border-radius: 12px;
 		border-top: 2px solid #5c3a0c;
@@ -394,7 +447,12 @@
 		height: 196px;
 		background: linear-gradient(to bottom, rgba(255, 232, 170, 0.42), rgba(255, 232, 170, 0.06));
 		clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
-		animation: acender 1.2s linear 0.1s both;
+		animation: acender 0.9s linear 0.05s both;
+	}
+
+	/* Nas trocas entre troféus o holofote permanece aceso, evitando piscar repetido. */
+	.cena.troca .holofote {
+		animation: none;
 	}
 
 	.pedestal {
@@ -411,13 +469,46 @@
 
 	.pouso {
 		perspective: 600px;
-		animation: pousar 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.3s both;
+		animation: pousar 0.68s var(--ease-saida) 0.14s both;
+	}
+
+	.cena.vem-direita .pouso,
+	.cena.vem-direita .parede-arte {
+		animation: deslizar-direita 280ms var(--ease-saida) both;
+	}
+
+	.cena.vem-esquerda .pouso,
+	.cena.vem-esquerda .parede-arte {
+		animation: deslizar-esquerda 280ms var(--ease-saida) both;
 	}
 
 	.giro {
 		--brilho: running;
-		--brilho-atraso: 1.6s;
-		animation: girar 6s ease-in-out 1.4s infinite alternate;
+		--brilho-atraso: 1.1s;
+		animation: girar 6s ease-in-out 1s infinite alternate;
+	}
+
+	@container (max-width: 420px) {
+		.cena.com-arte {
+			--dx: 46px;
+		}
+
+		.parede-arte {
+			left: calc(50% - 108px);
+			top: 44px;
+			--escala-parede: 0.74;
+		}
+
+		.cena.com-arte .pedestal {
+			transform: scale(0.84);
+			transform-origin: center bottom;
+		}
+
+		.cena.com-arte .lugar-trofeu {
+			top: 96px;
+			transform: scale(0.86);
+			transform-origin: center bottom;
+		}
 	}
 
 	.estrela {
@@ -439,9 +530,28 @@
 		padding: 0;
 		border: 1px solid #5c3a0c;
 		border-radius: 50%;
-		background: rgba(20, 8, 11, 0.72);
+		background: rgba(20, 8, 11, 0.78);
 		color: #f2c14e;
 		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			transform var(--dur-toque) var(--ease-saida),
+			background-color 160ms var(--ease-saida),
+			border-color 160ms var(--ease-saida),
+			color 160ms var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		.seta:not(:disabled):hover {
+			background: rgba(48, 18, 24, 0.92);
+			border-color: #f2c14e;
+			color: #fff1b8;
+			transform: scale(1.06);
+		}
+	}
+
+	.seta:not(:disabled):active {
+		transform: scale(0.94);
 	}
 
 	.seta:disabled {
@@ -462,7 +572,17 @@
 		right: 6px;
 	}
 
-	/* Abaixo do nicho: o texto segue o tema do app. */
+	@container (max-width: 420px) {
+		.anterior {
+			left: 4px;
+		}
+
+		.proxima {
+			right: 4px;
+		}
+	}
+
+	/* Abaixo do nicho: o texto segue o tema do app e aparece sem atrasar a leitura. */
 	.info {
 		display: flex;
 		flex-direction: column;
@@ -470,23 +590,23 @@
 	}
 
 	.info > * {
-		animation: surgir 0.45s ease-out both;
+		animation: surgir 260ms var(--ease-saida) both;
 	}
 
 	.info > :nth-child(1) {
-		animation-delay: 0.5s;
+		animation-delay: 40ms;
 	}
 
 	.info > :nth-child(2) {
-		animation-delay: 0.6s;
+		animation-delay: 85ms;
 	}
 
 	.info > :nth-child(3) {
-		animation-delay: 0.7s;
+		animation-delay: 125ms;
 	}
 
 	.info > :nth-child(n + 4) {
-		animation-delay: 0.8s;
+		animation-delay: 165ms;
 	}
 
 	h2 {
@@ -518,6 +638,7 @@
 		color: var(--mod-hall);
 		font-weight: 700;
 		font-size: 13px;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.evento {
@@ -533,6 +654,7 @@
 	.posicao {
 		margin-left: auto;
 		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.texto {
@@ -573,6 +695,10 @@
 		border: 1px solid var(--cor-linha);
 		background: var(--cor-superficie-2);
 		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			transform var(--dur-toque) var(--ease-saida),
+			border-color 160ms var(--ease-saida);
 	}
 
 	.miniatura img {
@@ -580,6 +706,21 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+		transition: transform 220ms var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		.miniatura:hover {
+			border-color: var(--mod-hall);
+		}
+
+		.miniatura:hover img {
+			transform: scale(1.05);
+		}
+	}
+
+	.miniatura:active {
+		transform: scale(0.96);
 	}
 
 	.miniatura:focus-visible {
@@ -630,18 +771,33 @@
 	}
 
 	@keyframes pousar {
-		0% {
+		from {
 			opacity: 0;
-			transform: translateY(-80px);
+			transform: translateY(-48px) scale(0.95);
 		}
-		55% {
+		to {
 			opacity: 1;
-			transform: translateY(4px);
+			transform: none;
 		}
-		72% {
-			transform: translateY(-8px);
+	}
+
+	@keyframes deslizar-direita {
+		from {
+			opacity: 0;
+			transform: translateX(26px);
 		}
-		100% {
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	@keyframes deslizar-esquerda {
+		from {
+			opacity: 0;
+			transform: translateX(-26px);
+		}
+		to {
 			opacity: 1;
 			transform: none;
 		}
@@ -683,6 +839,7 @@
 	.calmo .halo,
 	.calmo .holofote,
 	.calmo .pouso,
+	.calmo .parede-arte,
 	.calmo .giro,
 	.calmo .estrela,
 	.calmo .info > * {
@@ -693,6 +850,7 @@
 		.halo,
 		.holofote,
 		.pouso,
+		.parede-arte,
 		.giro,
 		.estrela,
 		.info > * {
