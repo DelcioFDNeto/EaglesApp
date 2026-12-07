@@ -1,7 +1,7 @@
 # Chat com IA no Assistente — desenho
 
 - **Data:** 07/12/2026
-- **Situação:** aguardando aprovação
+- **Situação:** implementado
 - **Pedido:** "fazer um rework no assistente de IA onde teremos um chat com a LLM porém com contexto voltado ao sistema e a bíblia no geral e ao banco de dados, e tornando suas configurações e funções envolvendo ele mais acessíveis e intuitivas para todos os usuários"
 
 ## 1. Intenção
