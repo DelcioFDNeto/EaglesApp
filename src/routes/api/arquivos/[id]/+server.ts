@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { db, type Database } from '$server/db';
 import {
+	awardAudio,
 	consent,
 	event as eventTable,
 	eventAttachment,
@@ -16,7 +17,11 @@ import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { podeVerEvento } from '$server/eventos/publico';
 import { audit } from '$server/audit/log';
-import { cabecalhoContentDisposition, ehEscopoDoHall } from '$server/arquivos/validacao';
+import {
+	cabecalhoContentDisposition,
+	ehEscopoAudioHall,
+	ehEscopoDoHall
+} from '$server/arquivos/validacao';
 import { podeVerFotoDePerfil } from '$server/arquivos/fotos';
 import { escopoDoHall } from '$server/hall/acesso';
 
@@ -90,6 +95,9 @@ export const GET = async ({ request, params, locals }) => {
 	} else if (ehEscopoDoHall(row.scope)) {
 		// A arte e as fotos dos troféus: quem vê o Hall da Fama.
 		autorizado = can(actor, 'hall.view', escopoDoHall(actor, 'hall.view'));
+	} else if (ehEscopoAudioHall(row.scope)) {
+		// Áudios da cerimônia do Eagles Awards: quem gerencia o Hall (apresentadores).
+		autorizado = can(actor, 'hall.manage', escopoDoHall(actor, 'hall.manage'));
 	} else if (row.scope === 'evento_anexo') {
 		const [dono] = await banco
 			.select({
@@ -189,7 +197,7 @@ export const DELETE = async ({ request, params, locals }) => {
 
 	let podeRemover = row.uploadedByPersonId === actor.personId || can(actor, 'settings.manage');
 
-	if (!podeRemover && ehEscopoDoHall(row.scope)) {
+	if (!podeRemover && (ehEscopoDoHall(row.scope) || ehEscopoAudioHall(row.scope))) {
 		podeRemover = can(actor, 'hall.manage', escopoDoHall(actor, 'hall.manage'));
 	}
 
@@ -246,6 +254,23 @@ export const DELETE = async ({ request, params, locals }) => {
 		if (comoArte || comoFoto) {
 			return json(
 				{ erro: 'Esta imagem está vinculada a um troféu e não pode ser removida diretamente.' },
+				{ status: 409 }
+			);
+		}
+	}
+
+	// Áudios do Eagles Awards vinculados à biblioteca só saem ao remover o áudio.
+	if (ehEscopoAudioHall(row.scope)) {
+		const [vinculado] = await banco
+			.select({ id: awardAudio.id })
+			.from(awardAudio)
+			.where(eq(awardAudio.fileId, row.id))
+			.limit(1);
+		if (vinculado) {
+			return json(
+				{
+					erro: 'Este áudio está salvo na biblioteca do Eagles Awards e não pode ser removido diretamente.'
+				},
 				{ status: 409 }
 			);
 		}

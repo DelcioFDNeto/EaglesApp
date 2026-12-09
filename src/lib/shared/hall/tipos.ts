@@ -1,6 +1,11 @@
 /** O contrato da API do Hall da Fama com as telas. */
 
-import type { ChaveAguiaAward, EfeitoSomAward } from './aguias-awards';
+import type {
+	ChaveAguiaAward,
+	EfeitoSomCategoria,
+	SlotAudioAward,
+	TipoAudioAward
+} from './aguias-awards';
 import type { Emblema, Forma, FormatoArte, Metal } from './colecao';
 
 export type TrofeuApi = {
@@ -24,7 +29,7 @@ export type CategoriaApi = {
 	nome: string;
 	revelarDireto: boolean;
 	aguia: ChaveAguiaAward;
-	efeitoSom: EfeitoSomAward;
+	efeitoSom: EfeitoSomCategoria;
 	registros: RegistroApi[];
 };
 
@@ -46,3 +51,14 @@ export type ResumoEdicaoApi = {
 export type SeloApi = { categoria: string; ano: number };
 export type EventoParaTrofeuApi = { id: string; titulo: string; inicio: string };
 export type PessoaParaIndicarApi = { id: string; nome: string };
+
+export type AudioAwardApi = {
+	id: string;
+	arquivoId: string;
+	nome: string;
+	tipo: TipoAudioAward;
+	padraoDe: SlotAudioAward | null;
+	url: string;
+	mimeType: string;
+	tamanhoBytes: number;
+};

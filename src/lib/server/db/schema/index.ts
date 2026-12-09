@@ -1864,11 +1864,11 @@ export const fileAsset = pgTable(
 		teamId: uuid('team_id')
 			.notNull()
 			.references(() => team.id, { onDelete: 'cascade' }),
-		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' | 'consentimento' | 'trofeu_arte' | 'trofeu_foto' */
+		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' | 'consentimento' | 'trofeu_arte' | 'trofeu_foto' | 'award_audio' */
 		scope: text('scope').notNull(),
 		ownerPersonId: uuid('owner_person_id').references(() => person.id, { onDelete: 'set null' }),
 		filename: text('filename').notNull(),
-		/** 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf' */
+		/** 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf' | 'audio/mpeg' | 'audio/wav' | 'audio/ogg' | 'audio/mp4' | 'audio/webm' */
 		mimeType: text('mime_type').notNull(),
 		sizeBytes: integer('size_bytes').notNull(),
 		dataBase64: text('data_base64').notNull(),
@@ -2329,6 +2329,42 @@ export const awardCategoryRelations = relations(awardCategory, ({ one, many }) =
 export const awardEntryRelations = relations(awardEntry, ({ one, many }) => ({
 	category: one(awardCategory, { fields: [awardEntry.categoryId], references: [awardCategory.id] }),
 	members: many(awardEntryMember)
+}));
+
+/** Áudios personalizados da cerimônia do Eagles Awards (aplausos, suspense, tambores, reações). */
+export const awardAudio = pgTable(
+	'award_audio',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		fileId: uuid('file_id')
+			.notNull()
+			.references(() => fileAsset.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		/** 'aplausos' | 'suspense' | 'tambores' | 'fanfarra' | 'comedia' | 'drama' | 'reacao' */
+		kind: text('kind').notNull().default('reacao'),
+		/** Quando preenchido, substitui o som padrão da cerimônia ('cortina' | 'suspense' | 'vencedor'). */
+		slot: text('slot'),
+		createdByPersonId: uuid('created_by_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		createdAt: createdAt()
+	},
+	(t) => [
+		index('award_audio_team_idx').on(t.teamId, t.createdAt),
+		uniqueIndex('award_audio_file_idx').on(t.fileId),
+		uniqueIndex('award_audio_team_slot_idx')
+			.on(t.teamId, t.slot)
+			.where(sql`${t.slot} is not null`)
+	]
+);
+
+export const awardAudioRelations = relations(awardAudio, ({ one }) => ({
+	team: one(team, { fields: [awardAudio.teamId], references: [team.id] }),
+	file: one(fileAsset, { fields: [awardAudio.fileId], references: [fileAsset.id] }),
+	createdBy: one(person, { fields: [awardAudio.createdByPersonId], references: [person.id] })
 }));
 
 export const awardEntryMemberRelations = relations(awardEntryMember, ({ one }) => ({

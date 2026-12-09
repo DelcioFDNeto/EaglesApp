@@ -7,6 +7,7 @@
 import { and, asc, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import type { Database } from '../db';
 import {
+	awardAudio,
 	awardCategory,
 	awardEdition,
 	awardEntry,
@@ -22,6 +23,7 @@ import { podeVerFotoDePerfil } from '../arquivos/fotos';
 import { audit } from '../audit/log';
 import {
 	buscarAguiaAward,
+	idDoAudioCustom,
 	normalizarEfeitoSom,
 	type ChaveAguiaAward
 } from '$shared/hall/aguias-awards';
@@ -328,6 +330,23 @@ export async function salvarConteudo(
 					and(eq(person.teamId, actor.teamId), inArray(person.id, pessoas), naoEhMaster(person.id))
 				);
 			if (achadas.length !== pessoas.length) return falha(400, 'Pessoa não encontrada.');
+		}
+
+		const audiosCustom = [
+			...new Set(
+				entrada.categorias
+					.map((c) => idDoAudioCustom(c.efeitoSom))
+					.filter((id): id is string => id !== null)
+			)
+		];
+		if (audiosCustom.length > 0) {
+			const achados = await tx
+				.select({ id: awardAudio.id })
+				.from(awardAudio)
+				.where(and(eq(awardAudio.teamId, actor.teamId), inArray(awardAudio.id, audiosCustom)));
+			if (achados.length !== audiosCustom.length) {
+				return falha(400, 'Áudio personalizado não encontrado.');
+			}
 		}
 
 		const problemas = problemasDaEdicao(

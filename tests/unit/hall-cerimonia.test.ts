@@ -2,7 +2,16 @@ import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { AGUIAS_AWARDS, miniaturaDaAguia } from '../../src/lib/shared/hall/aguias-awards';
+import {
+	AGUIAS_AWARDS,
+	chaveAudioCustom,
+	ehEfeitoSomCustom,
+	idDoAudioCustom,
+	miniaturaDaAguia,
+	normalizarEfeitoSom,
+	pulsoDoTipoAudio
+} from '../../src/lib/shared/hall/aguias-awards';
+import { validarArquivo } from '../../src/lib/server/arquivos/validacao';
 import {
 	aplicarComando,
 	bloqueioDaEtapa,
@@ -287,5 +296,110 @@ describe('catálogo de águias do Eagles Awards', () => {
 				expect(meta.hasAlpha, item.chave).toBe(true);
 			}
 		}
+	});
+});
+
+describe('áudios personalizados do Eagles Awards', () => {
+	const uuid = '11111111-2222-4333-8444-555555555555';
+
+	it('reconhece e normaliza chaves de áudio personalizado', () => {
+		const chave = chaveAudioCustom(uuid);
+		expect(chave).toBe(`custom:${uuid}`);
+		expect(ehEfeitoSomCustom(chave)).toBe(true);
+		expect(idDoAudioCustom(chave)).toBe(uuid);
+		expect(normalizarEfeitoSom(chave)).toBe(chave);
+
+		expect(ehEfeitoSomCustom('fanfarra')).toBe(false);
+		expect(ehEfeitoSomCustom('custom:invalido')).toBe(false);
+		expect(idDoAudioCustom('custom:invalido')).toBeNull();
+		expect(normalizarEfeitoSom('custom:invalido')).toBe('fanfarra');
+		expect(normalizarEfeitoSom('aplausos')).toBe('aplausos');
+		expect(pulsoDoTipoAudio('aplausos')).toBe('ouro');
+		expect(pulsoDoTipoAudio('comedia')).toBe('comedia');
+		expect(pulsoDoTipoAudio('drama')).toBe('drama');
+		expect(pulsoDoTipoAudio('suspense')).toBeUndefined();
+	});
+
+	it('valida magic bytes de MP3, WAV, OGG, M4A e WebM para award_audio', () => {
+		const mp3Id3 = Buffer.from([
+			0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+		]);
+		const mp3Sync = Buffer.from([
+			0xff, 0xfb, 0x90, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+		]);
+		const wav = Buffer.from('RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00', 'binary');
+		const ogg = Buffer.from('OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00', 'binary');
+		const m4a = Buffer.from([
+			0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20, 0x00, 0x00, 0x00, 0x00
+		]);
+		const webm = Buffer.from([
+			0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81
+		]);
+
+		expect(
+			validarArquivo({
+				bytes: mp3Id3,
+				filename: 'aplausos.mp3',
+				scope: 'award_audio',
+				mimeType: 'audio/mpeg'
+			})
+		).toMatchObject({ ok: true, mimeType: 'audio/mpeg' });
+		expect(
+			validarArquivo({
+				bytes: mp3Sync,
+				filename: 'tambores.mp3',
+				scope: 'award_audio',
+				mimeType: 'audio/mp3'
+			})
+		).toMatchObject({ ok: true, mimeType: 'audio/mpeg' });
+		expect(
+			validarArquivo({
+				bytes: wav,
+				filename: 'suspense.wav',
+				scope: 'award_audio',
+				mimeType: 'audio/x-wav'
+			})
+		).toMatchObject({ ok: true, mimeType: 'audio/wav' });
+		expect(
+			validarArquivo({
+				bytes: ogg,
+				filename: 'fanfarra.ogg',
+				scope: 'award_audio',
+				mimeType: 'audio/ogg'
+			})
+		).toMatchObject({ ok: true, mimeType: 'audio/ogg' });
+		expect(
+			validarArquivo({
+				bytes: m4a,
+				filename: 'risada.m4a',
+				scope: 'award_audio',
+				mimeType: 'audio/x-m4a'
+			})
+		).toMatchObject({ ok: true, mimeType: 'audio/mp4' });
+		expect(
+			validarArquivo({
+				bytes: webm,
+				filename: 'efeito.webm',
+				scope: 'award_audio',
+				mimeType: 'audio/webm'
+			})
+		).toMatchObject({ ok: true, mimeType: 'audio/webm' });
+
+		// JPEG ou PDF não passam como áudio
+		const jpeg = Buffer.from([
+			0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01
+		]);
+		const resJpeg = validarArquivo({ bytes: jpeg, filename: 'foto.jpg', scope: 'award_audio' });
+		expect(resJpeg).toEqual({
+			ok: false,
+			erro: 'Áudio do Eagles Awards aceita apenas MP3, WAV, OGG, M4A ou WebM.'
+		});
+
+		// MP3 não passa como foto de troféu
+		const resTrofeu = validarArquivo({ bytes: mp3Id3, filename: 'som.mp3', scope: 'trofeu_foto' });
+		expect(resTrofeu).toEqual({
+			ok: false,
+			erro: 'O Hall da Fama aceita apenas imagens JPEG, PNG ou WebP.'
+		});
 	});
 });

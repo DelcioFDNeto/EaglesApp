@@ -99,6 +99,9 @@ export type AuditAction =
 	| 'hall.premiacao_apagada'
 	| 'hall.premiacao_publicada'
 	| 'hall.premiacao_despublicada'
+	| 'hall.audio_criado'
+	| 'hall.audio_editado'
+	| 'hall.audio_apagado'
 	// RBAC
 	| 'rbac.papel_atribuido'
 	| 'rbac.papel_removido'

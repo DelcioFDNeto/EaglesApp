@@ -181,9 +181,85 @@ export const CHAVES_EFEITO_SOM_AWARD = EFEITOS_SOM_AWARD.map((e) => e.chave) as 
 
 export const EFEITO_SOM_PADRAO: EfeitoSomAward = 'fanfarra';
 
-export function normalizarEfeitoSom(valor: string | null | undefined): EfeitoSomAward {
+export const AUDIO_CUSTOM_PREFIXO = 'custom:';
+export const AUDIO_CUSTOM_RE =
+	/^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type EfeitoSomCategoria = EfeitoSomAward | `custom:${string}`;
+
+export function ehEfeitoSomCustom(valor: string | null | undefined): valor is `custom:${string}` {
+	return typeof valor === 'string' && AUDIO_CUSTOM_RE.test(valor);
+}
+
+export function idDoAudioCustom(valor: string | null | undefined): string | null {
+	return ehEfeitoSomCustom(valor) ? valor.slice(AUDIO_CUSTOM_PREFIXO.length) : null;
+}
+
+export function chaveAudioCustom(id: string): `custom:${string}` {
+	return `${AUDIO_CUSTOM_PREFIXO}${id}`;
+}
+
+export function normalizarEfeitoSom(valor: string | null | undefined): EfeitoSomCategoria {
+	if (ehEfeitoSomCustom(valor)) return valor;
 	const achado = EFEITOS_SOM_AWARD.find((e) => e.chave === valor);
 	return achado ? achado.chave : EFEITO_SOM_PADRAO;
+}
+
+export const LIMITE_AUDIOS_AWARD = 30;
+
+export const TIPOS_AUDIO_AWARD = [
+	{ chave: 'aplausos', rotulo: 'Aplausos' },
+	{ chave: 'suspense', rotulo: 'Suspense' },
+	{ chave: 'tambores', rotulo: 'Tambores' },
+	{ chave: 'fanfarra', rotulo: 'Fanfarra / Vitória' },
+	{ chave: 'comedia', rotulo: 'Comédia / Zoeira' },
+	{ chave: 'drama', rotulo: 'Drama / Plot twist' },
+	{ chave: 'reacao', rotulo: 'Reação livre' }
+] as const;
+
+export type TipoAudioAward = (typeof TIPOS_AUDIO_AWARD)[number]['chave'];
+export const CHAVES_TIPO_AUDIO_AWARD = TIPOS_AUDIO_AWARD.map((t) => t.chave) as [
+	TipoAudioAward,
+	...TipoAudioAward[]
+];
+
+export const SLOTS_AUDIO_AWARD = [
+	{ chave: 'suspense', rotulo: 'Suspense (“E o vencedor é…”)' },
+	{ chave: 'cortina', rotulo: 'Abertura da cortina' },
+	{ chave: 'vencedor', rotulo: 'Vencedor (padrão geral)' }
+] as const;
+
+export type SlotAudioAward = (typeof SLOTS_AUDIO_AWARD)[number]['chave'];
+export const CHAVES_SLOT_AUDIO_AWARD = SLOTS_AUDIO_AWARD.map((s) => s.chave) as [
+	SlotAudioAward,
+	...SlotAudioAward[]
+];
+
+export function rotuloTipoAudio(tipo: TipoAudioAward): string {
+	return TIPOS_AUDIO_AWARD.find((t) => t.chave === tipo)?.rotulo ?? 'Reação livre';
+}
+
+export function rotuloSlotAudio(slot: SlotAudioAward | null): string | null {
+	if (!slot) return null;
+	return SLOTS_AUDIO_AWARD.find((s) => s.chave === slot)?.rotulo ?? null;
+}
+
+export function pulsoDoTipoAudio(tipo: TipoAudioAward): PulsoPalco | undefined {
+	switch (tipo) {
+		case 'aplausos':
+		case 'fanfarra':
+			return 'ouro';
+		case 'comedia':
+			return 'comedia';
+		case 'drama':
+			return 'drama';
+		case 'reacao':
+			return 'festa';
+		case 'suspense':
+		case 'tambores':
+		default:
+			return undefined;
+	}
 }
 
 export type ReacaoPalcoId =

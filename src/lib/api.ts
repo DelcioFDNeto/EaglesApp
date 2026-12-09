@@ -67,6 +67,14 @@ export async function buscarBlobUrl(path: string): Promise<string | null> {
 	return URL.createObjectURL(blob);
 }
 
+/** Baixa um arquivo autenticado como `ArrayBuffer` (usado para decodificar áudios na Web Audio API). */
+export async function buscarArrayBuffer(path: string): Promise<ArrayBuffer | null> {
+	if (!path) return null;
+	const res = await apiFetch(path, { method: 'GET' });
+	if (!res.ok) return null;
+	return res.arrayBuffer();
+}
+
 const cacheFotos = new Map<string, Promise<string | null>>();
 
 /**

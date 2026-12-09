@@ -1,6 +1,13 @@
 import { and, eq, ilike, lt, notExists, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../db';
-import { fileAsset, financeTransaction, personProfile, trophy, trophyPhoto } from '../db/schema';
+import {
+	awardAudio,
+	fileAsset,
+	financeTransaction,
+	personProfile,
+	trophy,
+	trophyPhoto
+} from '../db/schema';
 import { can, groupsWhere, type Actor } from '../policy/policy';
 import { MAIORIDADE, idadeEm } from '../pessoas/menores';
 
@@ -57,7 +64,7 @@ export async function apagarFotosSemUso(banco: Database, quais: SQL): Promise<nu
  * criados antes de `antesDe` (normalmente 24h de folga para formulários abertos).
  */
 export async function apagarArquivosOrfaos(banco: Database, antesDe: Date): Promise<number> {
-	const [artes, fotosHall, comprovantes] = await Promise.all([
+	const [artes, fotosHall, audiosHall, comprovantes] = await Promise.all([
 		banco
 			.delete(fileAsset)
 			.where(
@@ -89,6 +96,21 @@ export async function apagarArquivosOrfaos(banco: Database, antesDe: Date): Prom
 			.delete(fileAsset)
 			.where(
 				and(
+					eq(fileAsset.scope, 'award_audio'),
+					lt(fileAsset.createdAt, antesDe),
+					notExists(
+						banco
+							.select({ id: awardAudio.id })
+							.from(awardAudio)
+							.where(eq(awardAudio.fileId, fileAsset.id))
+					)
+				)
+			)
+			.returning({ id: fileAsset.id }),
+		banco
+			.delete(fileAsset)
+			.where(
+				and(
 					eq(fileAsset.scope, 'comprovante'),
 					lt(fileAsset.createdAt, antesDe),
 					notExists(
@@ -107,5 +129,5 @@ export async function apagarArquivosOrfaos(banco: Database, antesDe: Date): Prom
 			.returning({ id: fileAsset.id })
 	]);
 
-	return artes.length + fotosHall.length + comprovantes.length;
+	return artes.length + fotosHall.length + audiosHall.length + comprovantes.length;
 }

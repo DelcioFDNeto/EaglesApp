@@ -5,9 +5,13 @@
 import { z } from 'zod';
 import {
 	AGUIA_AWARD_PADRAO,
+	AUDIO_CUSTOM_RE,
 	CHAVES_AGUIA_AWARD,
 	CHAVES_EFEITO_SOM_AWARD,
-	EFEITO_SOM_PADRAO
+	CHAVES_SLOT_AUDIO_AWARD,
+	CHAVES_TIPO_AUDIO_AWARD,
+	EFEITO_SOM_PADRAO,
+	type EfeitoSomCategoria
 } from './aguias-awards';
 import { EMBLEMAS, FORMAS, FORMATOS_ARTE, METAIS } from './colecao';
 import {
@@ -75,12 +79,19 @@ export const registroEntrada = z.object({
 		.max(LIMITE_MEMBROS, `No máximo ${LIMITE_MEMBROS} pessoas por registro.`)
 });
 
+const efeitoSomEntrada = z
+	.union([
+		z.enum(CHAVES_EFEITO_SOM_AWARD),
+		z.string().regex(AUDIO_CUSTOM_RE, 'Áudio personalizado inválido.')
+	])
+	.default(EFEITO_SOM_PADRAO) as z.ZodType<EfeitoSomCategoria, z.ZodTypeDef, unknown>;
+
 export const categoriaEntrada = z.object({
 	nome: z.string().trim().min(1, 'Dê um nome à categoria.').max(60, 'Use no máximo 60 caracteres.'),
 	// Sem o campo (app antigo), a categoria mostra os indicados.
 	revelarDireto: z.boolean().default(false),
 	aguia: z.enum(CHAVES_AGUIA_AWARD).default(AGUIA_AWARD_PADRAO),
-	efeitoSom: z.enum(CHAVES_EFEITO_SOM_AWARD).default(EFEITO_SOM_PADRAO),
+	efeitoSom: efeitoSomEntrada,
 	registros: z
 		.array(registroEntrada)
 		.max(LIMITE_REGISTROS, `No máximo ${LIMITE_REGISTROS} registros.`)
@@ -102,3 +113,25 @@ export const novaEdicaoEntrada = z.object({
 	ano,
 	copiarAnterior: z.boolean()
 });
+
+export const audioAwardCriarEntrada = z.object({
+	arquivoId: z.string().uuid('Arquivo de áudio inválido.'),
+	nome: z.string().trim().min(1, 'Dê um nome ao áudio.').max(60, 'Use no máximo 60 caracteres.'),
+	tipo: z.enum(CHAVES_TIPO_AUDIO_AWARD).default('reacao'),
+	padraoDe: z.enum(CHAVES_SLOT_AUDIO_AWARD).nullable().default(null)
+});
+
+export type AudioAwardCriarEntrada = z.infer<typeof audioAwardCriarEntrada>;
+
+export const audioAwardEditarEntrada = z.object({
+	nome: z
+		.string()
+		.trim()
+		.min(1, 'Dê um nome ao áudio.')
+		.max(60, 'Use no máximo 60 caracteres.')
+		.optional(),
+	tipo: z.enum(CHAVES_TIPO_AUDIO_AWARD).optional(),
+	padraoDe: z.enum(CHAVES_SLOT_AUDIO_AWARD).nullable().optional()
+});
+
+export type AudioAwardEditarEntrada = z.infer<typeof audioAwardEditarEntrada>;

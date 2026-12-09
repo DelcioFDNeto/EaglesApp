@@ -9,7 +9,7 @@ import {
 	buscarAguiaAward,
 	normalizarEfeitoSom,
 	type ChaveAguiaAward,
-	type EfeitoSomAward
+	type EfeitoSomCategoria
 } from '$shared/hall/aguias-awards';
 import type { EdicaoEntrada } from '$shared/hall/esquemas';
 import type { EdicaoApi } from '$shared/hall/tipos';
@@ -31,7 +31,7 @@ export type CategoriaLocal = {
 	/** Ícone da águia que identifica a categoria no telão e nos cards. */
 	aguia: ChaveAguiaAward;
 	/** Efeito sonoro tocado na revelação do vencedor desta categoria. */
-	efeitoSom: EfeitoSomAward;
+	efeitoSom: EfeitoSomCategoria;
 	registros: RegistroLocal[];
 };
 

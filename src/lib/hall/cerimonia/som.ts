@@ -1,17 +1,36 @@
-import type { EfeitoSomAward, ReacaoPalcoId } from '$shared/hall/aguias-awards';
+import {
+	idDoAudioCustom,
+	type EfeitoSomCategoria,
+	type ReacaoPalcoId
+} from '$shared/hall/aguias-awards';
 
 /**
- * Motor de áudio da cerimônia e da mesa de reações, sintetizado via Web Audio API.
- * Funciona 100% offline (sem depender de rede no acampamento) e usa compressor na saída
- * para manter volume equilibrado em caixas de som / TV sem distorção.
+ * Motor de áudio da cerimônia e da mesa de reações, sintetizado via Web Audio API com
+ * suporte completo a áudios personalizados da equipe (MP3, WAV, OGG, M4A, WebM) pré-carregados
+ * em memória para tocar sem latência e 100% offline durante o evento.
  */
 
+export type OpcoesReproducao = {
+	duracaoMaxMs?: number;
+	fadeOutMs?: number;
+	interromper?: boolean;
+};
+
 export type SomCerimonia = {
-	cortina: () => void;
-	suspense: (duracaoMs: number) => void;
-	vencedor: (efeito?: EfeitoSomAward) => void;
+	/** Destrava o AudioContext dentro de um gesto da pessoa (ex.: botão Começar). */
+	desbloquear: () => void;
+	/** Registra os buffers brutos pré-carregados (mapa `audioId -> ArrayBuffer`). */
+	carregarPersonalizados: (buffers: Map<string, ArrayBuffer>) => void;
+	/** Registra/atualiza um único áudio em memória (usado na prévia do cadastro). */
+	registrarPersonalizado: (id: string, dados: ArrayBuffer) => void;
+	/** Observa quando há áudio personalizado tocando (para exibir botão de parar). */
+	aoMudarTocando: (cb: ((ativo: boolean) => void) | null) => void;
+	cortina: (audioCustomId?: string | null) => void;
+	suspense: (duracaoMs: number, audioCustomId?: string | null) => void;
+	vencedor: (efeito?: EfeitoSomCategoria, audioPadraoId?: string | null) => void;
 	reacao: (id: ReacaoPalcoId) => void;
-	parar: () => void;
+	tocarPersonalizado: (id: string, opcoes?: OpcoesReproducao) => Promise<boolean>;
+	parar: (fadeMs?: number) => void;
 	destruir: () => void;
 };
 
@@ -19,11 +38,27 @@ type AudioWindow = Window & {
 	webkitAudioContext?: typeof AudioContext;
 };
 
+type FonteAtiva = {
+	source: AudioBufferSourceNode;
+	gain: GainNode;
+};
+
 export function criarSomCerimonia(): SomCerimonia {
 	let ctx: AudioContext | null = null;
 	let saida: AudioNode | null = null;
 	let bufferRuido: AudioBuffer | null = null;
 	let timers: ReturnType<typeof setTimeout>[] = [];
+
+	const brutos = new Map<string, ArrayBuffer>();
+	const decodificados = new Map<string, AudioBuffer>();
+	const decodificando = new Map<string, Promise<AudioBuffer | null>>();
+	const fontesAtivas = new Set<FonteAtiva>();
+	let observadorTocando: ((ativo: boolean) => void) | null = null;
+	let geracao = 0;
+
+	function notificarTocando() {
+		observadorTocando?.(fontesAtivas.size > 0);
+	}
 
 	function contexto(): { c: AudioContext; out: AudioNode } | null {
 		if (typeof window === 'undefined') return null;
@@ -46,6 +81,10 @@ export function criarSomCerimonia(): SomCerimonia {
 		return saida ? { c: ctx, out: saida } : null;
 	}
 
+	function desbloquear() {
+		contexto();
+	}
+
 	function ruido(c: AudioContext): AudioBuffer {
 		if (bufferRuido && bufferRuido.sampleRate === c.sampleRate) return bufferRuido;
 		const tamanho = Math.floor(c.sampleRate * 2.5);
@@ -58,14 +97,128 @@ export function criarSomCerimonia(): SomCerimonia {
 		return buf;
 	}
 
-	function parar() {
+	function pararTimers() {
 		for (const t of timers) clearTimeout(t);
 		timers = [];
+	}
+
+	function pararFontes(fadeMs = 0) {
+		const agora = ctx?.currentTime ?? 0;
+		const fadeSeg = Math.max(0, fadeMs / 1000);
+		for (const item of [...fontesAtivas]) {
+			fontesAtivas.delete(item);
+			try {
+				if (fadeSeg > 0 && ctx) {
+					item.gain.gain.cancelScheduledValues(agora);
+					item.gain.gain.setValueAtTime(Math.max(0.0001, item.gain.gain.value), agora);
+					item.gain.gain.exponentialRampToValueAtTime(0.0001, agora + fadeSeg);
+					item.source.stop(agora + fadeSeg + 0.02);
+				} else {
+					item.source.stop();
+				}
+			} catch {
+				// Fonte já encerrada.
+			}
+		}
+		notificarTocando();
+	}
+
+	function parar(fadeMs = 0) {
+		geracao++;
+		pararTimers();
+		pararFontes(fadeMs);
 	}
 
 	function agendar(fn: () => void, ms: number) {
 		const id = setTimeout(fn, ms);
 		timers.push(id);
+	}
+
+	function carregarPersonalizados(buffers: Map<string, ArrayBuffer>) {
+		brutos.clear();
+		decodificados.clear();
+		decodificando.clear();
+		for (const [id, dados] of buffers) {
+			brutos.set(id, dados);
+		}
+	}
+
+	function registrarPersonalizado(id: string, dados: ArrayBuffer) {
+		brutos.set(id, dados);
+		decodificados.delete(id);
+		decodificando.delete(id);
+	}
+
+	async function obterAudioBuffer(id: string): Promise<AudioBuffer | null> {
+		const pronto = decodificados.get(id);
+		if (pronto) return pronto;
+		const emCurso = decodificando.get(id);
+		if (emCurso) return emCurso;
+		const bruto = brutos.get(id);
+		const a = contexto();
+		if (!bruto || !a) return null;
+
+		const promessa = a.c
+			.decodeAudioData(bruto.slice(0))
+			.then((decoded) => {
+				decodificados.set(id, decoded);
+				decodificando.delete(id);
+				return decoded;
+			})
+			.catch(() => {
+				decodificando.delete(id);
+				return null;
+			});
+		decodificando.set(id, promessa);
+		return promessa;
+	}
+
+	async function tocarPersonalizado(id: string, opcoes: OpcoesReproducao = {}): Promise<boolean> {
+		const a = contexto();
+		if (!a) return false;
+		const interromper = opcoes.interromper !== false;
+		if (interromper) {
+			geracao++;
+			pararTimers();
+			pararFontes(120);
+		}
+		const minhaGeracao = geracao;
+		const buffer = await obterAudioBuffer(id);
+		if (!buffer || minhaGeracao !== geracao) return false;
+
+		const { c, out } = a;
+		const source = c.createBufferSource();
+		source.buffer = buffer;
+		const gain = c.createGain();
+		const agora = c.currentTime + 0.01;
+		gain.gain.setValueAtTime(0.001, agora);
+		gain.gain.linearRampToValueAtTime(0.92, agora + 0.02);
+
+		source.connect(gain);
+		gain.connect(out);
+
+		const entrada: FonteAtiva = { source, gain };
+		fontesAtivas.add(entrada);
+		notificarTocando();
+
+		source.onended = () => {
+			fontesAtivas.delete(entrada);
+			notificarTocando();
+		};
+
+		const durMaxSeg = opcoes.duracaoMaxMs ? opcoes.duracaoMaxMs / 1000 : null;
+		const fadeOutSeg = (opcoes.fadeOutMs ?? 240) / 1000;
+
+		if (durMaxSeg !== null && durMaxSeg > 0 && buffer.duration > durMaxSeg) {
+			const inicioFade = Math.max(agora + 0.05, agora + durMaxSeg - fadeOutSeg);
+			gain.gain.setValueAtTime(0.92, inicioFade);
+			gain.gain.exponentialRampToValueAtTime(0.0001, agora + durMaxSeg);
+			source.start(agora);
+			source.stop(agora + durMaxSeg + 0.03);
+		} else {
+			source.start(agora);
+		}
+		return true;
 	}
 
 	function nota(
@@ -131,7 +284,6 @@ export function criarSomCerimonia(): SomCerimonia {
 		if (!a) return;
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
-		// Acorde dourado Dmaj9 crescente e caloroso.
 		const notas = [293.66, 369.99, 440, 587.33, 659.25];
 		notas.forEach((f, i) => {
 			nota(
@@ -152,7 +304,6 @@ export function criarSomCerimonia(): SomCerimonia {
 		if (!a) return;
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
-		// Camadas de palmas orgânicas + leve brilho festivo.
 		for (let i = 0; i < 28; i++) {
 			const atraso = i * 0.055 + (i % 3) * 0.017;
 			const envoltorio = Math.sin(((i + 1) / 29) * Math.PI);
@@ -168,7 +319,6 @@ export function criarSomCerimonia(): SomCerimonia {
 		if (!a) return;
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
-		// Quinta heróica + metais quentes + prato brilhante.
 		tambor(c, out, t0, 140, 0.24);
 		tambor(c, out, t0 + 0.18, 120, 0.2);
 		nota(c, out, 146.83, t0, 1.8, 0.12, 'sawtooth');
@@ -184,7 +334,6 @@ export function criarSomCerimonia(): SomCerimonia {
 		if (!a) return;
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
-		// Ba-dum-tss! (caixa + surdo + prato aberto)
 		tambor(c, out, t0, 185, 0.2);
 		golpeRuido(c, out, t0, 0.09, 0.11, 1800, 'bandpass', 1.5);
 		tambor(c, out, t0 + 0.19, 130, 0.24);
@@ -196,7 +345,6 @@ export function criarSomCerimonia(): SomCerimonia {
 		if (!a) return;
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
-		// Womp-womp-womp-wooomp (trombone bem-humorado descendente).
 		const passos: [number, number, number, number][] = [
 			[311.13, 0, 0.28, 302],
 			[293.66, 0.3, 0.28, 285],
@@ -229,7 +377,6 @@ export function criarSomCerimonia(): SomCerimonia {
 		if (!a) return;
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
-		// Dun-dun-duuun! (virada de plot twist teatral).
 		const golpes: [number, number, number][] = [
 			[196, 0, 0.22],
 			[185, 0.24, 0.22],
@@ -247,7 +394,6 @@ export function criarSomCerimonia(): SomCerimonia {
 		if (!a) return;
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
-		// Corneta / buzina festiva em 3 toques rápidos ("pe-pe-peeeem!").
 		const toques: [number, number][] = [
 			[0, 0.14],
 			[0.18, 0.14],
@@ -281,7 +427,6 @@ export function criarSomCerimonia(): SomCerimonia {
 		if (!a) return;
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
-		// Harpa / sinos quentes em arpejo suave.
 		const arpejo = [261.63, 329.63, 392, 493.88, 523.25, 659.25, 783.99];
 		arpejo.forEach((f, i) => {
 			nota(c, out, f, t0 + i * 0.085, 1.5, 0.085, 'sine');
@@ -290,7 +435,7 @@ export function criarSomCerimonia(): SomCerimonia {
 	}
 
 	function tocarRufar(duracaoMs = 2100) {
-		parar();
+		parar(120);
 		const a = contexto();
 		if (!a) return;
 		const totalBatidas = Math.max(8, Math.floor(duracaoMs / 85));
@@ -312,7 +457,7 @@ export function criarSomCerimonia(): SomCerimonia {
 		}
 	}
 
-	function cortina() {
+	function tocarCortinaSintetizada() {
 		const a = contexto();
 		if (!a) return;
 		const { c, out } = a;
@@ -321,8 +466,7 @@ export function criarSomCerimonia(): SomCerimonia {
 		nota(c, out, 293.66, t0 + 0.09, 0.75, 0.07, 'sine');
 	}
 
-	function suspense(duracaoMs: number) {
-		parar();
+	function tocarSuspenseSintetizado(duracaoMs: number) {
 		const a = contexto();
 		if (!a) return;
 		const pulsos = duracaoMs >= 2000 ? 9 : 3;
@@ -340,8 +484,52 @@ export function criarSomCerimonia(): SomCerimonia {
 		}
 	}
 
-	function vencedor(efeito: EfeitoSomAward = 'fanfarra') {
-		parar();
+	function cortina(audioCustomId?: string | null) {
+		if (audioCustomId && brutos.has(audioCustomId)) {
+			const minhaGeracao = geracao + 1;
+			void tocarPersonalizado(audioCustomId, { duracaoMaxMs: 3200, fadeOutMs: 300 }).then((ok) => {
+				if (!ok && minhaGeracao === geracao) tocarCortinaSintetizada();
+			});
+			return;
+		}
+		tocarCortinaSintetizada();
+	}
+
+	function suspense(duracaoMs: number, audioCustomId?: string | null) {
+		parar(120);
+		if (audioCustomId && brutos.has(audioCustomId)) {
+			const minhaGeracao = geracao + 1;
+			void tocarPersonalizado(audioCustomId, { duracaoMaxMs: duracaoMs, fadeOutMs: 280 }).then(
+				(ok) => {
+					if (!ok && minhaGeracao === geracao) tocarSuspenseSintetizado(duracaoMs);
+				}
+			);
+			return;
+		}
+		tocarSuspenseSintetizado(duracaoMs);
+	}
+
+	function vencedor(efeito: EfeitoSomCategoria = 'fanfarra', audioPadraoId?: string | null) {
+		parar(180);
+		const customId = idDoAudioCustom(efeito);
+		if (customId) {
+			if (brutos.has(customId)) {
+				const minhaGeracao = geracao + 1;
+				void tocarPersonalizado(customId).then((ok) => {
+					if (!ok && minhaGeracao === geracao) tocarFanfarra();
+				});
+				return;
+			}
+			tocarFanfarra();
+			return;
+		}
+		if (efeito === 'fanfarra' && audioPadraoId && brutos.has(audioPadraoId)) {
+			const minhaGeracao = geracao + 1;
+			void tocarPersonalizado(audioPadraoId).then((ok) => {
+				if (!ok && minhaGeracao === geracao) tocarFanfarra();
+			});
+			return;
+		}
 		switch (efeito) {
 			case 'nenhum':
 				return;
@@ -380,8 +568,16 @@ export function criarSomCerimonia(): SomCerimonia {
 		vencedor(id);
 	}
 
+	function aoMudarTocando(cb: ((ativo: boolean) => void) | null) {
+		observadorTocando = cb;
+	}
+
 	function destruir() {
 		parar();
+		observadorTocando = null;
+		brutos.clear();
+		decodificados.clear();
+		decodificando.clear();
 		if (ctx) {
 			void ctx.close().catch(() => {});
 			ctx = null;
@@ -390,5 +586,17 @@ export function criarSomCerimonia(): SomCerimonia {
 		}
 	}
 
-	return { cortina, suspense, vencedor, reacao, parar, destruir };
+	return {
+		desbloquear,
+		carregarPersonalizados,
+		registrarPersonalizado,
+		aoMudarTocando,
+		cortina,
+		suspense,
+		vencedor,
+		reacao,
+		tocarPersonalizado,
+		parar,
+		destruir
+	};
 }

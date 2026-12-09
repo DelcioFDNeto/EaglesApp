@@ -4,8 +4,14 @@
  * problemas a corrigir.
  */
 import { api } from '$lib/api';
-import type { EdicaoEntrada, TrofeuEntrada } from '$shared/hall/esquemas';
 import type {
+	AudioAwardCriarEntrada,
+	AudioAwardEditarEntrada,
+	EdicaoEntrada,
+	TrofeuEntrada
+} from '$shared/hall/esquemas';
+import type {
+	AudioAwardApi,
 	EdicaoApi,
 	EventoParaTrofeuApi,
 	PessoaParaIndicarApi,
@@ -100,6 +106,39 @@ export async function enviarImagem(
 		api.upload('/api/arquivos', dados)
 	);
 	return { id: r.arquivo.id, url: r.arquivo.url };
+}
+
+export async function enviarArquivoAudio(arquivo: File): Promise<{ id: string; url: string }> {
+	const dados = new FormData();
+	dados.append('file', arquivo);
+	dados.append('scope', 'award_audio');
+	const r = await ler<{ arquivo: { id: string; url: string } }>(() =>
+		api.upload('/api/arquivos', dados)
+	);
+	return { id: r.arquivo.id, url: r.arquivo.url };
+}
+
+export async function listarAudios(): Promise<AudioAwardApi[]> {
+	return (await ler<{ audios: AudioAwardApi[] }>(() => api.get('/api/hall/audios'))).audios;
+}
+
+export async function criarAudio(entrada: AudioAwardCriarEntrada): Promise<AudioAwardApi> {
+	return (await ler<{ audio: AudioAwardApi }>(() => api.post('/api/hall/audios', entrada))).audio;
+}
+
+export async function editarAudio(
+	id: string,
+	entrada: AudioAwardEditarEntrada
+): Promise<AudioAwardApi> {
+	return (
+		await ler<{ audio: AudioAwardApi }>(() =>
+			api.patch(`/api/hall/audios/${encodeURIComponent(id)}`, entrada)
+		)
+	).audio;
+}
+
+export async function apagarAudio(id: string): Promise<void> {
+	await ler(() => api.delete(`/api/hall/audios/${encodeURIComponent(id)}`));
 }
 
 export async function apagarArquivo(id: string): Promise<void> {

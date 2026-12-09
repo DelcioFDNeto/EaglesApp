@@ -260,6 +260,13 @@
       "when": 1798500000000,
       "tag": "0036_awards_aguia_e_som",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798600000000,
+      "tag": "0037_awards_audios_personalizados",
+      "breakpoints": true
     }
   ]
 }

@@ -6,8 +6,14 @@
 	 */
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { buscarFotoUrl } from '$lib/api';
-	import { ErroHall, buscarEdicao, listarTrofeus, publicarEdicao } from '$lib/hall/api';
+	import { buscarArrayBuffer, buscarFotoUrl } from '$lib/api';
+	import {
+		ErroHall,
+		buscarEdicao,
+		listarAudios,
+		listarTrofeus,
+		publicarEdicao
+	} from '$lib/hall/api';
 	import CenaEtapa from '$lib/hall/cerimonia/CenaEtapa.svelte';
 	import Palco from '$lib/hall/cerimonia/Palco.svelte';
 	import {
@@ -23,7 +29,14 @@
 	import { prepararArte } from '$lib/hall/cerimonia/arte';
 	import { prepararImagens } from '$lib/hall/cerimonia/preparar';
 	import { criarSomCerimonia } from '$lib/hall/cerimonia/som';
-	import { REACOES_PALCO, type PulsoPalco, type ReacaoPalcoId } from '$shared/hall/aguias-awards';
+	import {
+		REACOES_PALCO,
+		idDoAudioCustom,
+		pulsoDoTipoAudio,
+		rotuloTipoAudio,
+		type PulsoPalco,
+		type ReacaoPalcoId
+	} from '$shared/hall/aguias-awards';
 	import {
 		indiceAnterior,
 		montarSequencia,
@@ -33,7 +46,7 @@
 	import { paraEntrada, paraLocal } from '$lib/hall/edicao-local';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { juntarNomes, nomeDoRegistro, problemasDaEdicao } from '$shared/hall/regras';
-	import type { EdicaoApi, TrofeuApi } from '$shared/hall/tipos';
+	import type { AudioAwardApi, EdicaoApi, TrofeuApi } from '$shared/hall/tipos';
 	import Aviso from '$ui/Aviso.svelte';
 	import BadgeStatus from '$ui/BadgeStatus.svelte';
 	import BarraProgresso from '$ui/BarraProgresso.svelte';
@@ -63,13 +76,19 @@
 	let fase = $state<Fase>('carregando');
 	let edicao = $state<EdicaoApi | null>(null);
 	let trofeus = $state.raw<TrofeuApi[]>([]);
+	let audios = $state.raw<AudioAwardApi[]>([]);
 	let erroCarga = $state('');
 	let feitas = $state(0);
 	let total = $state(0);
 	let falhas = $state(0);
+	let falhasAudio = $state(0);
 	let imagens = $state.raw(new Map<string, string>());
 	/** "" é a abertura; senão, a posição da categoria. */
 	let inicio = $state('');
+
+	const slotCortina = $derived(audios.find((a) => a.padraoDe === 'cortina')?.id ?? null);
+	const slotSuspense = $derived(audios.find((a) => a.padraoDe === 'suspense')?.id ?? null);
+	const slotVencedor = $derived(audios.find((a) => a.padraoDe === 'vencedor')?.id ?? null);
 
 	// ---- Carregar e preparar -----------------------------------------------------------------
 	let pedido = 0;
@@ -83,12 +102,17 @@
 		}
 		try {
 			// Projetada para todos: mostra as mesmas fotos do cadastro, como decidido pela liderança.
-			const [e, lista] = await Promise.all([buscarEdicao(alvo), listarTrofeus()]);
+			const [e, lista, listaAudios] = await Promise.all([
+				buscarEdicao(alvo),
+				listarTrofeus(),
+				listarAudios().catch(() => [] as AudioAwardApi[])
+			]);
 			if (meu !== pedido) return;
 			edicao = e;
 			trofeus = lista.trofeus.filter((t) => t.ano === alvo);
+			audios = listaAudios;
 			inicio = '';
-			await preparar(e, trofeus, meu);
+			await preparar(e, trofeus, listaAudios, meu);
 		} catch (err) {
 			if (meu !== pedido) return;
 			if (err instanceof ErroHall && err.status === 403) fase = 'sem-permissao';
@@ -106,7 +130,12 @@
 		untrack(() => void carregar(alvo));
 	});
 
-	async function preparar(e: EdicaoApi, doAno: TrofeuApi[], meu: number) {
+	async function preparar(
+		e: EdicaoApi,
+		doAno: TrofeuApi[],
+		listaAudios: AudioAwardApi[],
+		meu: number
+	) {
 		const urls = [
 			...e.categorias.flatMap((c) =>
 				c.registros.flatMap((r) => r.membros.flatMap((m) => (m.fotoUrl ? [m.fotoUrl] : [])))
@@ -116,19 +145,47 @@
 		feitas = 0;
 		total = new Set(urls).size;
 		falhas = 0;
+		falhasAudio = 0;
 		fase = 'preparando';
-		const [pronto] = await Promise.all([
+		const [pronto, prontoAudios] = await Promise.all([
 			prepararImagens(urls, carregarImagem, (f, t) => {
 				if (meu !== pedido) return;
 				feitas = f;
 				total = t;
 			}),
+			prepararAudios(listaAudios),
 			prepararArte(PRAZO_IMAGEM_MS)
 		]);
 		if (meu !== pedido) return;
 		imagens = pronto.mapa;
 		falhas = pronto.falhas;
+		falhasAudio = prontoAudios.falhas;
+		som.carregarPersonalizados(prontoAudios.mapa);
 		fase = 'pronta';
+	}
+
+	async function prepararAudios(
+		lista: AudioAwardApi[]
+	): Promise<{ mapa: Map<string, ArrayBuffer>; falhas: number }> {
+		const mapa = new Map<string, ArrayBuffer>();
+		let erros = 0;
+		if (lista.length === 0) return { mapa, falhas: 0 };
+		await Promise.all(
+			lista.map(async (item) => {
+				const dados = await carregarAudioBuffer(item.url);
+				if (dados) mapa.set(item.id, dados);
+				else erros++;
+			})
+		);
+		return { mapa, falhas: erros };
+	}
+
+	function carregarAudioBuffer(url: string): Promise<ArrayBuffer | null> {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const prazo = new Promise<null>((resolver) => {
+			timer = setTimeout(() => resolver(null), PRAZO_IMAGEM_MS);
+		});
+		return Promise.race([buscarArrayBuffer(url), prazo]).finally(() => clearTimeout(timer));
 	}
 
 	/** Baixa a imagem e a decodifica, com prazo, para ela não aparecer pela metade no telão. */
@@ -174,14 +231,17 @@
 	// ---- Som opcional e mesa de reações ao vivo -------------------------------------------------
 	let somAtivo = $state(false);
 	let mesaAberta = $state(false);
+	let audioTocando = $state(false);
 	let pulso = $state<{ chave: number; tipo: PulsoPalco } | null>(null);
 	let pulsoSeq = 0;
 	const som = criarSomCerimonia();
 
 	function alternarSom() {
 		somAtivo = !somAtivo;
-		if (!somAtivo) {
-			som.parar();
+		if (somAtivo) {
+			som.desbloquear();
+		} else {
+			som.parar(120);
 			mesaAberta = false;
 		}
 	}
@@ -194,9 +254,21 @@
 	function dispararReacao(id: ReacaoPalcoId, forcarSom = false) {
 		if (!somAtivo && !forcarSom) return;
 		if (forcarSom && !somAtivo) somAtivo = true;
+		som.desbloquear();
 		som.reacao(id);
 		const item = REACOES_PALCO.find((r) => r.id === id);
 		dispararPulso(item?.pulso);
+	}
+
+	function dispararAudioCustom(item: AudioAwardApi) {
+		if (!somAtivo) somAtivo = true;
+		som.desbloquear();
+		void som.tocarPersonalizado(item.id);
+		dispararPulso(pulsoDoTipoAudio(item.tipo));
+	}
+
+	function pararSomAtual() {
+		som.parar(160);
 	}
 
 	function contextoDaEtapa(etapa: Etapa, anterior?: Etapa): ContextoBloqueio | undefined {
@@ -235,6 +307,7 @@
 		aberta = false;
 		indiceDaCena = -1;
 		publicadaAgora = false;
+		if (somAtivo) som.desbloquear();
 		fase = 'apresentando';
 		pedirTelaCheia();
 		mostrarControles();
@@ -256,24 +329,34 @@
 		// Voltar mostra a etapa pronta, sem animar a cortina nem a cena.
 		cortinaInstantanea = !frente;
 		if (!frente) {
-			som.parar();
+			som.parar(120);
 		} else if (somAtivo) {
 			if (etapa.tipo === 'suspense') {
-				som.suspense(Math.max(400, estado.bloqueadoAte - performance.now()));
+				som.suspense(Math.max(400, estado.bloqueadoAte - performance.now()), slotSuspense);
 			} else if (etapa.tipo === 'vencedor') {
 				const cat = edicao?.categorias[etapa.indice];
-				som.vencedor(cat?.efeitoSom);
-				dispararPulso(
-					cat?.efeitoSom === 'hype'
-						? 'festa'
-						: cat?.efeitoSom === 'risadas'
-							? 'comedia'
-							: cat?.efeitoSom === 'dramatico' || cat?.efeitoSom === 'misterio'
-								? 'drama'
-								: 'ouro'
-				);
+				som.vencedor(cat?.efeitoSom, slotVencedor);
+				const customId = idDoAudioCustom(cat?.efeitoSom);
+				const customItem = customId
+					? audios.find((a) => a.id === customId)
+					: cat?.efeitoSom === 'fanfarra' && slotVencedor
+						? audios.find((a) => a.id === slotVencedor)
+						: undefined;
+				if (customItem) {
+					dispararPulso(pulsoDoTipoAudio(customItem.tipo) ?? 'ouro');
+				} else {
+					dispararPulso(
+						cat?.efeitoSom === 'hype'
+							? 'festa'
+							: cat?.efeitoSom === 'risadas'
+								? 'comedia'
+								: cat?.efeitoSom === 'dramatico' || cat?.efeitoSom === 'misterio'
+									? 'drama'
+									: 'ouro'
+					);
+				}
 			} else if (eraFechada && !fechada) {
-				som.cortina();
+				som.cortina(slotCortina);
 			}
 		}
 		if (frente && !calmo && aberta && (etapa.tipo === 'categoria' || fechada)) {
@@ -283,7 +366,7 @@
 			const timer = setTimeout(() => {
 				cena = { indice: alvo, animar: true };
 				aberta = !fechada;
-				if (somAtivo && !fechada) som.cortina();
+				if (somAtivo && !fechada) som.cortina(slotCortina);
 			}, TROCA_MS);
 			return () => clearTimeout(timer);
 		}
@@ -314,6 +397,11 @@
 	function aoTeclar(e: KeyboardEvent) {
 		if (fase !== 'apresentando' || confirmarPublicar) return;
 		if (e.altKey || e.ctrlKey || e.metaKey) return;
+		if (e.key === '0' && !e.repeat && somAtivo) {
+			e.preventDefault();
+			pararSomAtual();
+			return;
+		}
 		const reacao = reacaoDaTecla({ key: e.key, repeat: e.repeat });
 		if (reacao) {
 			if (!somAtivo) return;
@@ -360,6 +448,7 @@
 	onMount(() => {
 		const aoMudar = () => (emTelaCheia = !!document.fullscreenElement);
 		document.addEventListener('fullscreenchange', aoMudar);
+		som.aoMudarTocando((ativo) => (audioTocando = ativo));
 		return () => {
 			document.removeEventListener('fullscreenchange', aoMudar);
 			clearTimeout(timerControles);
@@ -496,12 +585,56 @@
 				</div>
 				{#if mesaAberta}
 					<div class="mesa-reacoes" role="toolbar" aria-label="Mesa de reações sonoras">
-						{#each REACOES_PALCO as r (r.id)}
-							<button type="button" class="botao-reacao" onclick={() => dispararReacao(r.id, true)}>
-								<span class="tecla-reacao" aria-hidden="true">{r.tecla}</span>
-								<span>{r.rotulo}</span>
-							</button>
-						{/each}
+						{#if audios.length > 0}
+							<div class="grupo-reacoes">
+								<div class="topo-grupo-reacoes">
+									<span class="rotulo-grupo-reacoes">Seus áudios</span>
+									{#if audioTocando}
+										<button type="button" class="botao-parar-som" onclick={pararSomAtual}>
+											<span class="tecla-reacao" aria-hidden="true">0</span>
+											<span>Parar áudio</span>
+										</button>
+									{/if}
+								</div>
+								<div class="lista-reacoes">
+									{#each audios as item (item.id)}
+										<button
+											type="button"
+											class="botao-reacao botao-reacao-custom"
+											onclick={() => dispararAudioCustom(item)}
+										>
+											<Icone nome="som" tamanho={15} />
+											<span>{item.nome}</span>
+											<span class="tipo-audio-chip">{rotuloTipoAudio(item.tipo)}</span>
+										</button>
+									{/each}
+								</div>
+							</div>
+						{:else if audioTocando}
+							<div class="topo-grupo-reacoes">
+								<button type="button" class="botao-parar-som" onclick={pararSomAtual}>
+									<span class="tecla-reacao" aria-hidden="true">0</span>
+									<span>Parar áudio</span>
+								</button>
+							</div>
+						{/if}
+						<div class="grupo-reacoes">
+							{#if audios.length > 0}
+								<span class="rotulo-grupo-reacoes">Reações rápidas (1–8)</span>
+							{/if}
+							<div class="lista-reacoes">
+								{#each REACOES_PALCO as r (r.id)}
+									<button
+										type="button"
+										class="botao-reacao"
+										onclick={() => dispararReacao(r.id, true)}
+									>
+										<span class="tecla-reacao" aria-hidden="true">{r.tecla}</span>
+										<span>{r.rotulo}</span>
+									</button>
+								{/each}
+							</div>
+						</div>
 					</div>
 				{/if}
 				<div
@@ -538,13 +671,26 @@
 								Publicar resultados
 							</button>
 						{/if}
+						{#if audioTocando}
+							<button
+								type="button"
+								class="secundario botao-parar-barra"
+								title="Parar áudio em reprodução (tecla 0)"
+								onclick={pararSomAtual}
+							>
+								Parar som
+							</button>
+						{/if}
 						<button
 							type="button"
 							class="secundario"
 							aria-pressed={mesaAberta}
 							onclick={() => {
 								mesaAberta = !mesaAberta;
-								if (mesaAberta && !somAtivo) somAtivo = true;
+								if (mesaAberta && !somAtivo) {
+									somAtivo = true;
+									som.desbloquear();
+								}
 							}}
 						>
 							Reações
@@ -628,6 +774,14 @@
 							Os retratos aparecem com as iniciais.
 						</Aviso>
 					{/if}
+					{#if fase === 'pronta' && falhasAudio > 0}
+						<Aviso tom="aviso">
+							{falhasAudio === 1
+								? '1 áudio personalizado não carregou.'
+								: `${falhasAudio} áudios personalizados não carregaram.`}
+							Nos momentos em que faltarem, entram os efeitos prontos da cerimônia.
+						</Aviso>
+					{/if}
 					{#if faltas.length > 0}
 						<section class="faltas" aria-labelledby="faltas-titulo">
 							<h2 id="faltas-titulo">O que falta</h2>
@@ -649,20 +803,37 @@
 						</select>
 						<p class="nota">Para retomar do meio, se a apresentação parar.</p>
 					</div>
-					<label class="opcao-som">
-						<input type="checkbox" bind:checked={somAtivo} />
-						<span>
-							<strong>Ativar som e mesa de reações</strong>
-							<small>
-								Toca os efeitos da cerimônia e libera as teclas 1 a 8 para reações ao vivo.
-							</small>
-						</span>
-					</label>
+					<div class="bloco-som-preparo">
+						<label class="opcao-som">
+							<input type="checkbox" bind:checked={somAtivo} />
+							<span>
+								<strong>Ativar som e mesa de reações</strong>
+								<small>
+									Toca os efeitos da cerimônia, seus áudios personalizados e libera as teclas 1 a 8
+									para reações ao vivo.
+								</small>
+							</span>
+						</label>
+						<div class="rodape-som-preparo">
+							<span class="nota">
+								{#if audios.length === 0}
+									Nenhum áudio personalizado cadastrado ainda.
+								{:else if audios.length === 1}
+									1 áudio personalizado pronto offline.
+								{:else}
+									{audios.length} áudios personalizados prontos offline.
+								{/if}
+							</span>
+							<a class="link-audios-preparo" href="/hall-da-fama/premiacoes/audios">
+								Gerenciar áudios
+							</a>
+						</div>
+					</div>
 					<Botao largura="cheia" desabilitado={fase !== 'pronta'} onclick={comecar}>Começar</Botao>
 					<p class="nota">
 						Na apresentação, a seta para a direita, o espaço e o Page Down avançam; a seta para a
-						esquerda e o Page Up voltam; F alterna a tela cheia, Esc sai e 1–8 disparam reações
-						quando o som está ligado.
+						esquerda e o Page Up voltam; F alterna a tela cheia, Esc sai, 1–8 disparam reações e 0
+						para o áudio quando o som está ligado.
 					</p>
 				{/if}
 			</div>
@@ -819,22 +990,126 @@
 		color: var(--cor-texto-2);
 	}
 
+	.bloco-som-preparo {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+	}
+
+	.rodape-som-preparo {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--esp-2);
+		padding: 0 var(--esp-1);
+	}
+
+	.link-audios-preparo {
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: #f2c14e;
+		text-decoration: none;
+	}
+
+	.link-audios-preparo:hover {
+		text-decoration: underline;
+	}
+
+	.link-audios-preparo:focus-visible {
+		outline: 2px solid #f2c14e;
+		outline-offset: 2px;
+		border-radius: 4px;
+	}
+
 	.mesa-reacoes {
 		position: absolute;
 		right: 24px;
 		bottom: 84px;
 		z-index: 11;
 		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		gap: 8px;
-		max-width: 780px;
-		padding: 10px;
+		flex-direction: column;
+		gap: 12px;
+		max-width: min(820px, calc(100% - 48px));
+		max-height: min(62vh, 460px);
+		overflow-y: auto;
+		padding: 14px;
 		border: 1px solid #5c3a0c;
 		border-radius: 18px;
-		background: rgba(14, 5, 7, 0.9);
-		backdrop-filter: blur(10px);
+		background: rgba(14, 5, 7, 0.92);
+		backdrop-filter: blur(12px);
 		box-shadow: 0 18px 36px rgba(0, 0, 0, 0.55);
+	}
+
+	.grupo-reacoes {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.topo-grupo-reacoes {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.rotulo-grupo-reacoes {
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: rgba(242, 193, 78, 0.82);
+	}
+
+	.lista-reacoes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.botao-reacao-custom {
+		border-color: rgba(242, 193, 78, 0.52);
+		background: rgba(92, 58, 12, 0.32);
+	}
+
+	.tipo-audio-chip {
+		font-size: 11px;
+		font-weight: 600;
+		color: #f2c14e;
+		opacity: 0.85;
+	}
+
+	.botao-parar-som {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding: 0 12px;
+		border: 1px solid rgba(255, 138, 138, 0.55);
+		border-radius: 999px;
+		background: rgba(164, 38, 44, 0.35);
+		color: #ffd9d9;
+		font: inherit;
+		font-size: 12px;
+		font-weight: 700;
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+
+	.botao-parar-som:hover {
+		background: rgba(164, 38, 44, 0.55);
+	}
+
+	.botao-parar-som:focus-visible {
+		outline: 3px solid #f2c14e;
+		outline-offset: 2px;
+	}
+
+	.botoes .botao-parar-barra {
+		border-color: rgba(255, 138, 138, 0.65);
+		color: #ffd9d9;
+		background: rgba(164, 38, 44, 0.28);
 	}
 
 	.botao-reacao {

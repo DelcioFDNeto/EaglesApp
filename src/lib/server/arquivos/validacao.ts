@@ -17,9 +17,10 @@ export const ESCOPOS_VALIDOS = [
 	'comprovante',
 	'evento_anexo',
 	'consentimento',
-	// Hall da Fama: a arte do evento no quadro do troféu e as fotos do troféu.
+	// Hall da Fama: a arte do evento no quadro do troféu, as fotos do troféu e os áudios do Awards.
 	'trofeu_arte',
-	'trofeu_foto'
+	'trofeu_foto',
+	'award_audio'
 ] as const;
 export type EscopoArquivo = (typeof ESCOPOS_VALIDOS)[number];
 
@@ -28,31 +29,60 @@ export function ehEscopoDoHall(scope: string): scope is 'trofeu_arte' | 'trofeu_
 	return scope === 'trofeu_arte' || scope === 'trofeu_foto';
 }
 
+/** Áudios personalizados da cerimônia do Eagles Awards (MP3, WAV, OGG, M4A, WebM). */
+export function ehEscopoAudioHall(scope: string): scope is 'award_audio' {
+	return scope === 'award_audio';
+}
+
 export const MIMES_PERMITIDOS = [
 	'image/jpeg',
 	'image/png',
 	'image/webp',
-	'application/pdf'
+	'application/pdf',
+	'audio/mpeg',
+	'audio/wav',
+	'audio/ogg',
+	'audio/mp4',
+	'audio/webm'
 ] as const;
 export type MimePermitido = (typeof MIMES_PERMITIDOS)[number];
 
 export const MIMES_IMAGEM: readonly MimePermitido[] = ['image/jpeg', 'image/png', 'image/webp'];
+export const MIMES_DOCUMENTO: readonly MimePermitido[] = [
+	'image/jpeg',
+	'image/png',
+	'image/webp',
+	'application/pdf'
+];
+export const MIMES_AUDIO: readonly MimePermitido[] = [
+	'audio/mpeg',
+	'audio/wav',
+	'audio/ogg',
+	'audio/mp4',
+	'audio/webm'
+];
 
 export const MIMES_POR_ESCOPO: Record<EscopoArquivo, readonly MimePermitido[]> = {
 	perfil_foto: MIMES_IMAGEM,
-	comprovante: MIMES_PERMITIDOS,
-	evento_anexo: MIMES_PERMITIDOS,
+	comprovante: MIMES_DOCUMENTO,
+	evento_anexo: MIMES_DOCUMENTO,
 	// Termo de consentimento assinado: foto do papel ou PDF (ADR 0003).
-	consentimento: MIMES_PERMITIDOS,
+	consentimento: MIMES_DOCUMENTO,
 	trofeu_arte: MIMES_IMAGEM,
-	trofeu_foto: MIMES_IMAGEM
+	trofeu_foto: MIMES_IMAGEM,
+	award_audio: MIMES_AUDIO
 };
 
 const EXTENSAO_POR_MIME: Record<MimePermitido, string> = {
 	'image/jpeg': 'jpg',
 	'image/png': 'png',
 	'image/webp': 'webp',
-	'application/pdf': 'pdf'
+	'application/pdf': 'pdf',
+	'audio/mpeg': 'mp3',
+	'audio/wav': 'wav',
+	'audio/ogg': 'ogg',
+	'audio/mp4': 'm4a',
+	'audio/webm': 'webm'
 };
 
 export const ARQUIVO_URL_INTERNA_RE =
@@ -128,6 +158,92 @@ export function detectarMimePorMagicBytes(bytes: Uint8Array): MimePermitido | nu
 		return 'application/pdf';
 	}
 
+	// WAV: "RIFF" (0..3) e "WAVE" (8..11)
+	if (
+		bytes.length >= 12 &&
+		bytes[0] === 0x52 &&
+		bytes[1] === 0x49 &&
+		bytes[2] === 0x46 &&
+		bytes[3] === 0x46 &&
+		bytes[8] === 0x57 &&
+		bytes[9] === 0x41 &&
+		bytes[10] === 0x56 &&
+		bytes[11] === 0x45
+	) {
+		return 'audio/wav';
+	}
+
+	// OGG: "OggS" (0..3)
+	if (
+		bytes.length >= 4 &&
+		bytes[0] === 0x4f &&
+		bytes[1] === 0x67 &&
+		bytes[2] === 0x67 &&
+		bytes[3] === 0x53
+	) {
+		return 'audio/ogg';
+	}
+
+	// WebM / Matroska: EBML header 1A 45 DF A3
+	if (
+		bytes.length >= 4 &&
+		bytes[0] === 0x1a &&
+		bytes[1] === 0x45 &&
+		bytes[2] === 0xdf &&
+		bytes[3] === 0xa3
+	) {
+		return 'audio/webm';
+	}
+
+	// M4A / MP4 áudio: "ftyp" (4..7) com brand ISO/M4A conhecido
+	if (
+		bytes.length >= 12 &&
+		bytes[4] === 0x66 &&
+		bytes[5] === 0x74 &&
+		bytes[6] === 0x79 &&
+		bytes[7] === 0x70
+	) {
+		const brand = String.fromCharCode(bytes[8]!, bytes[9]!, bytes[10]!, bytes[11]!);
+		if (
+			brand === 'M4A ' ||
+			brand === 'M4B ' ||
+			brand === 'isom' ||
+			brand === 'iso2' ||
+			brand === 'mp41' ||
+			brand === 'mp42' ||
+			brand === 'dash' ||
+			brand === '3gp4' ||
+			brand === '3gp5'
+		) {
+			return 'audio/mp4';
+		}
+	}
+
+	// MP3 com tag ID3v2 ("ID3")
+	if (
+		bytes.length >= 5 &&
+		bytes[0] === 0x49 &&
+		bytes[1] === 0x44 &&
+		bytes[2] === 0x33 &&
+		bytes[3]! <= 4 &&
+		bytes[4] === 0
+	) {
+		return 'audio/mpeg';
+	}
+
+	// MP3 sem tag ID3 (frame sync MPEG válido; JPEG FF D8 FF já foi descartado acima)
+	if (
+		bytes.length >= 4 &&
+		bytes[0] === 0xff &&
+		(bytes[1]! & 0xe0) === 0xe0 &&
+		(bytes[1]! & 0x18) !== 0x08 &&
+		(bytes[1]! & 0x06) !== 0x00 &&
+		(bytes[2]! & 0xf0) !== 0xf0 &&
+		(bytes[2]! & 0x0c) !== 0x0c
+	) {
+		return 'audio/mpeg';
+	}
+
 	return null;
 }
 
@@ -193,6 +309,26 @@ function normalizarMimeDeclarado(mimeType: string | undefined | null): string | 
 	const base = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
 	if (!base || base === 'application/octet-stream') return null;
 	if (base === 'image/jpg') return 'image/jpeg';
+	if (base === 'audio/mp3' || base === 'audio/x-mpeg' || base === 'audio/mpeg3') {
+		return 'audio/mpeg';
+	}
+	if (base === 'audio/x-wav' || base === 'audio/wave' || base === 'audio/vnd.wave') {
+		return 'audio/wav';
+	}
+	if (
+		base === 'audio/x-m4a' ||
+		base === 'audio/m4a' ||
+		base === 'audio/aac' ||
+		base === 'video/mp4'
+	) {
+		return 'audio/mp4';
+	}
+	if (base === 'application/ogg' || base === 'audio/opus') {
+		return 'audio/ogg';
+	}
+	if (base === 'video/webm') {
+		return 'audio/webm';
+	}
 	return base;
 }
 
@@ -253,7 +389,9 @@ export function validarArquivo(params: {
 					? 'Foto de perfil aceita apenas imagens JPEG, PNG ou WebP.'
 					: ehEscopoDoHall(scope)
 						? 'O Hall da Fama aceita apenas imagens JPEG, PNG ou WebP.'
-						: 'Tipo de arquivo não permitido para este escopo.'
+						: ehEscopoAudioHall(scope)
+							? 'Áudio do Eagles Awards aceita apenas MP3, WAV, OGG, M4A ou WebM.'
+							: 'Tipo de arquivo não permitido para este escopo.'
 		};
 	}
 

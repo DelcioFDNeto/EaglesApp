@@ -9,6 +9,7 @@ import { MAIORIDADE, idadeEm, validarIdade } from '$server/pessoas/menores';
 import { consentimentosVigentes } from '$server/pessoas/consentimento';
 import {
 	ehEscopoArquivo,
+	ehEscopoAudioHall,
 	ehEscopoDoHall,
 	lerEntradaUpload,
 	validarArquivo
@@ -39,7 +40,7 @@ export const POST = async ({ request, locals }) => {
 	if (!ehEscopoArquivo(entrada.scope)) {
 		return json(
 			{
-				erro: 'Escopo de arquivo inválido. Use perfil_foto, comprovante, evento_anexo, consentimento, trofeu_arte ou trofeu_foto.'
+				erro: 'Escopo de arquivo inválido. Use perfil_foto, comprovante, evento_anexo, consentimento, trofeu_arte, trofeu_foto ou award_audio.'
 			},
 			{ status: 400 }
 		);
@@ -83,10 +84,17 @@ export const POST = async ({ request, locals }) => {
 		if (!podeCadastro) {
 			return json({ erro: 'Sem permissão para enviar termos de consentimento.' }, { status: 403 });
 		}
-	} else if (ehEscopoDoHall(scope)) {
-		// A arte do evento e as fotos dos troféus: quem gerencia o Hall.
+	} else if (ehEscopoDoHall(scope) || ehEscopoAudioHall(scope)) {
+		// Imagens e áudios do Hall da Fama: quem gerencia o Hall.
 		if (!can(actor, 'hall.manage', escopoDoHall(actor, 'hall.manage'))) {
-			return json({ erro: 'Sem permissão para enviar imagens do Hall da Fama.' }, { status: 403 });
+			return json(
+				{
+					erro: ehEscopoAudioHall(scope)
+						? 'Sem permissão para enviar áudios do Eagles Awards.'
+						: 'Sem permissão para enviar imagens do Hall da Fama.'
+				},
+				{ status: 403 }
+			);
 		}
 	} else if (scope === 'comprovante') {
 		// Onda 4: quem pede reembolso também anexa o comprovante do que gastou.

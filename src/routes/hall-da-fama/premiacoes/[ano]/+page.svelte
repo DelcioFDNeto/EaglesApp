@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { buscarArrayBuffer } from '$lib/api';
 	import Aviso from '$ui/Aviso.svelte';
 	import BadgeStatus from '$ui/BadgeStatus.svelte';
 	import Botao from '$ui/Botao.svelte';
@@ -17,6 +18,7 @@
 		ErroHall,
 		apagarEdicao,
 		buscarEdicao,
+		listarAudios,
 		pessoasParaIndicar,
 		publicarEdicao,
 		salvarEdicao,
@@ -38,8 +40,11 @@
 		EFEITOS_SOM_AWARD,
 		EFEITO_SOM_PADRAO,
 		buscarAguiaAward,
+		chaveAudioCustom,
+		idDoAudioCustom,
 		miniaturaDaAguia,
-		type EfeitoSomAward
+		rotuloTipoAudio,
+		type EfeitoSomCategoria
 	} from '$shared/hall/aguias-awards';
 	import { edicaoEntrada } from '$shared/hall/esquemas';
 	import {
@@ -49,10 +54,19 @@
 		nomeDoRegistro,
 		problemasDaEdicao
 	} from '$shared/hall/regras';
-	import type { EdicaoApi, PessoaParaIndicarApi } from '$shared/hall/tipos';
+	import type { AudioAwardApi, EdicaoApi, PessoaParaIndicarApi } from '$shared/hall/tipos';
 
 	const FALHA = 'Não foi possível concluir. Tente de novo.';
 	const somPrevia = criarSomCerimonia();
+	const cacheAudiosPrevia = new Map<string, ArrayBuffer>();
+	let previaAtivaChave = $state<string | null>(null);
+	let carregandoPreviaChave = $state<string | null>(null);
+
+	onMount(() => {
+		somPrevia.aoMudarTocando((ativo) => {
+			if (!ativo) previaAtivaChave = null;
+		});
+	});
 
 	onDestroy(() => {
 		somPrevia.destruir();
@@ -68,6 +82,7 @@
 	let erroCarga = $state('');
 	let edicao = $state<EdicaoApi | null>(null);
 	let pessoas = $state<PessoaParaIndicarApi[]>([]);
+	let audios = $state<AudioAwardApi[]>([]);
 	let categorias = $state<CategoriaLocal[]>([]);
 
 	type Revelacao = 'indicados' | 'direto';
@@ -114,9 +129,14 @@
 		}
 		estado = 'carregando';
 		try {
-			const [e, lista] = await Promise.all([buscarEdicao(alvo), pessoasParaIndicar()]);
+			const [e, lista, listaAudios] = await Promise.all([
+				buscarEdicao(alvo),
+				pessoasParaIndicar(),
+				listarAudios().catch(() => [] as AudioAwardApi[])
+			]);
 			if (alvo !== ano) return;
 			pessoas = lista;
+			audios = listaAudios;
 			aplicar(e);
 			estado = 'pronto';
 		} catch (err) {
@@ -272,6 +292,47 @@
 	function marcar(i: number, chave: string) {
 		const c = categorias[i];
 		if (c) categorias[i] = marcarVencedor(c, chave);
+	}
+
+	async function ouvirEfeitoCategoria(categoria: CategoriaLocal) {
+		if (categoria.efeitoSom === 'nenhum') return;
+		const customId = idDoAudioCustom(categoria.efeitoSom);
+		if (!customId) {
+			previaAtivaChave = null;
+			somPrevia.desbloquear();
+			somPrevia.vencedor(categoria.efeitoSom);
+			return;
+		}
+		if (previaAtivaChave === categoria.chave) {
+			somPrevia.parar(120);
+			previaAtivaChave = null;
+			return;
+		}
+		const audio = audios.find((a) => a.id === customId);
+		if (!audio) {
+			toasts.erro('Este áudio personalizado não está mais disponível.');
+			return;
+		}
+		somPrevia.desbloquear();
+		let dados = cacheAudiosPrevia.get(audio.id);
+		if (!dados) {
+			carregandoPreviaChave = categoria.chave;
+			const baixado = await buscarArrayBuffer(audio.url);
+			carregandoPreviaChave = null;
+			if (!baixado) {
+				toasts.erro('Não foi possível baixar este áudio para prévia.');
+				return;
+			}
+			dados = baixado;
+			cacheAudiosPrevia.set(audio.id, dados);
+			somPrevia.registrarPersonalizado(audio.id, dados);
+		}
+		previaAtivaChave = categoria.chave;
+		const ok = await somPrevia.tocarPersonalizado(audio.id);
+		if (!ok) {
+			previaAtivaChave = null;
+			toasts.erro('O navegador não conseguiu reproduzir este áudio.');
+		}
 	}
 
 	// ---- Salvar --------------------------------------------------------------------------
@@ -664,29 +725,57 @@
 								</details>
 
 								<div class="campo-estilo">
-									<label class="rotulo-revelacao" for="categoria-{categoria.chave}-som">
-										Efeito sonoro ao revelar
-									</label>
+									<div class="topo-som">
+										<label class="rotulo-revelacao" for="categoria-{categoria.chave}-som">
+											Efeito sonoro ao revelar
+										</label>
+										<a class="link-audios" href="/hall-da-fama/premiacoes/audios">
+											Gerenciar áudios
+										</a>
+									</div>
 									<div class="linha-som">
 										<select
 											id="categoria-{categoria.chave}-som"
 											value={categoria.efeitoSom}
-											onchange={(e) =>
-												(categoria.efeitoSom = e.currentTarget.value as EfeitoSomAward)}
+											onchange={(e) => {
+												if (previaAtivaChave === categoria.chave) {
+													somPrevia.parar(120);
+													previaAtivaChave = null;
+												}
+												categoria.efeitoSom = e.currentTarget.value as EfeitoSomCategoria;
+											}}
 										>
-											{#each EFEITOS_SOM_AWARD as ef (ef.chave)}
-												<option value={ef.chave}>{ef.rotulo} — {ef.descricao}</option>
-											{/each}
+											{#if audios.length > 0}
+												<optgroup label="Áudios personalizados">
+													{#each audios as a (a.id)}
+														<option value={chaveAudioCustom(a.id)}>
+															{a.nome} ({rotuloTipoAudio(a.tipo)})
+														</option>
+													{/each}
+												</optgroup>
+											{/if}
+											<optgroup label="Efeitos prontos">
+												{#each EFEITOS_SOM_AWARD as ef (ef.chave)}
+													<option value={ef.chave}>{ef.rotulo} — {ef.descricao}</option>
+												{/each}
+											</optgroup>
 										</select>
 										<button
 											type="button"
 											class="testar-som"
-											disabled={categoria.efeitoSom === 'nenhum'}
-											aria-label="Ouvir efeito sonoro de {nomeVisivel}"
-											onclick={() => somPrevia.vencedor(categoria.efeitoSom)}
+											class:tocando={previaAtivaChave === categoria.chave}
+											disabled={categoria.efeitoSom === 'nenhum' ||
+												carregandoPreviaChave === categoria.chave}
+											aria-label={previaAtivaChave === categoria.chave
+												? `Parar áudio de ${nomeVisivel}`
+												: `Ouvir efeito sonoro de ${nomeVisivel}`}
+											onclick={() => ouvirEfeitoCategoria(categoria)}
 										>
-											<Icone nome="som" tamanho={16} />
-											<span>Ouvir</span>
+											<Icone
+												nome={previaAtivaChave === categoria.chave ? 'som_mudo' : 'som'}
+												tamanho={16}
+											/>
+											<span>{previaAtivaChave === categoria.chave ? 'Parar' : 'Ouvir'}</span>
 										</button>
 									</div>
 								</div>
@@ -1165,10 +1254,41 @@
 		overflow-wrap: anywhere;
 	}
 
+	.topo-som {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--esp-1) var(--esp-2);
+	}
+
+	.link-audios {
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--mod-hall);
+		text-decoration: none;
+	}
+
+	.link-audios:hover {
+		text-decoration: underline;
+	}
+
+	.link-audios:focus-visible {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 2px;
+		border-radius: 4px;
+	}
+
 	.linha-som {
 		display: flex;
 		align-items: center;
 		gap: var(--esp-2);
+	}
+
+	.testar-som.tocando {
+		border-color: var(--mod-hall);
+		background: color-mix(in srgb, var(--mod-hall) 16%, var(--cor-superficie));
+		color: var(--mod-hall);
 	}
 
 	.linha-som select {

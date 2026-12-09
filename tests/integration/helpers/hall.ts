@@ -17,7 +17,7 @@ export type CenarioHall = {
 	tokens: { lider: string; conselheira: string; membro: string; visitante: string };
 	chamar: (
 		rota: Rota,
-		metodo: 'GET' | 'POST' | 'PUT' | 'DELETE',
+		metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
 		caminho: string,
 		token: string,
 		corpo?: unknown,

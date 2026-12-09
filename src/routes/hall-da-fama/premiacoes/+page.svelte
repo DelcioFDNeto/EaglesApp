@@ -117,8 +117,16 @@
 		<header class="cabecalho-tela">
 			<h1>Eagles Awards</h1>
 			<p class="sub">Uma premiação por ano: as categorias, os indicados e os vencedores.</p>
-			{#if estado === 'pronto' && edicoes.length > 0}
-				<div class="acoes">{@render botaoCriar()}</div>
+			{#if estado === 'pronto'}
+				<div class="acoes">
+					{#if edicoes.length > 0}
+						{@render botaoCriar()}
+					{/if}
+					<Botao variante="secundario" href="/hall-da-fama/premiacoes/audios">
+						<Icone nome="som" tamanho={16} />
+						Áudios da cerimônia
+					</Botao>
+				</div>
 			{/if}
 		</header>
 
