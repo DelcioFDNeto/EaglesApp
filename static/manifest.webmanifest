@@ -8,7 +8,7 @@
 	"start_url": "/inicio",
 	"scope": "/",
 	"display": "standalone",
-	"background_color": "#FBF7F6",
+	"background_color": "#14080B",
 	"theme_color": "#A91825",
 	"categories": ["productivity", "social"],
 	"icons": [

@@ -438,6 +438,13 @@
 		background: var(--cor-superficie);
 	}
 
+	@supports (backdrop-filter: blur(1px)) {
+		.topo-movel {
+			background: color-mix(in srgb, var(--cor-superficie) 86%, transparent);
+			backdrop-filter: blur(14px) saturate(1.15);
+		}
+	}
+
 	.area {
 		padding-bottom: calc(var(--altura-barra) + env(safe-area-inset-bottom, 0px) + var(--esp-4));
 	}

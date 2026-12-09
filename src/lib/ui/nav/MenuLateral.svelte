@@ -238,7 +238,7 @@
 		</div>
 	</div>
 
-	{#if !recolhida && nome}
+	{#if !recolhida && nome && caminho !== '/inicio'}
 		<div class="saudacao-caixa">
 			<Saudacao {nome} {proximoEvento} />
 		</div>

@@ -8,6 +8,7 @@
 	import Botao from '$ui/Botao.svelte';
 	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import { holofote } from '$ui/holofote';
 	import Icone, { type NomeIcone } from '$ui/Icone.svelte';
 	import InstalarPwa from '$ui/InstalarPwa.svelte';
 	import Vazio from '$ui/Vazio.svelte';
@@ -25,10 +26,33 @@
 
 	const podeCriarEvento = $derived((inicio?.permissoes ?? []).includes('event.manage'));
 	const podeVerDraft = $derived((inicio?.permissoes ?? []).includes('person.view'));
+	const podeVerHall = $derived((inicio?.permissoes ?? []).includes('hall.view'));
 	const dashboard = $derived(inicio?.dashboard ?? null);
 	const ehPainelLideranca = $derived(
 		dashboard?.perfil === 'lider' || dashboard?.perfil === 'conselheiro'
 	);
+	const rotuloPapel = $derived.by(() => {
+		if (!dashboard) return null;
+		if (dashboard.perfil === 'lider') return 'Líder';
+		if (dashboard.perfil === 'conselheiro') return 'Conselheiro';
+		if (dashboard.perfil === 'membro') return 'Membro';
+		return null;
+	});
+
+	function contagemEvento(iso: string): string | null {
+		const alvo = new Date(iso);
+		if (Number.isNaN(alvo.getTime())) return null;
+		const agora = new Date();
+		const diffMs = alvo.getTime() - agora.getTime();
+		if (diffMs >= -7_200_000 && diffMs <= 1_800_000) return 'Agora';
+		const dia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+		const dias = Math.round((dia(alvo) - dia(agora)) / 86_400_000);
+		if (dias < 0) return null;
+		if (dias === 0) return 'Hoje';
+		if (dias === 1) return 'Amanhã';
+		if (dias <= 14) return `Em ${dias} dias`;
+		return null;
+	}
 
 	function formatarCentavos(cents: number): string {
 		const inteiro = Math.trunc(cents);
@@ -275,14 +299,34 @@
 			<Botao onclick={carregarInicio}>Tentar novamente</Botao>
 		</Vazio>
 	{:else}
-		<div class="pilha">
+		<div class="pilha entrada-inicio">
 			{#if boasVindas}
 				<Aviso tom="sucesso">
 					Acesso criado, {primeiroNome}. Você já pode ver os encontros e confirmar presença.
 				</Aviso>
 			{/if}
 
-			<Saudacao nome={inicio?.nome ?? ''} comoTitulo />
+			<Saudacao nome={inicio?.nome ?? ''} comoTitulo papel={rotuloPapel}>
+				{#snippet acoes()}
+					{#if podeCriarEvento}
+						<a href="/eventos/novo" class="atalho-hero principal">
+							<Icone nome="plus" tamanho={15} />
+							<span>Novo encontro</span>
+						</a>
+					{/if}
+					{#if podeVerHall}
+						<a href="/hall-da-fama" class="atalho-hero ouro">
+							<Icone nome="trofeu" tamanho={15} />
+							<span>Hall da Fama</span>
+						</a>
+					{:else if !podeCriarEvento}
+						<a href="/eventos" class="atalho-hero">
+							<Icone nome="calendario" tamanho={15} />
+							<span>Ver agenda</span>
+						</a>
+					{/if}
+				{/snippet}
+			</Saudacao>
 
 			{#if inicio?.avisoLideranca}
 				<Aviso tom="aviso" titulo="Liderança">
@@ -310,16 +354,32 @@
 			<div class="painel" class:duas-colunas={temLateral}>
 				<div class="coluna">
 					{#if inicio?.proximoEvento}
-						<section class="destaque ingresso" aria-labelledby="titulo-proximo-evento">
+						{@const contagem = contagemEvento(inicio.proximoEvento.startsAt)}
+						<section
+							class="destaque ingresso"
+							aria-labelledby="titulo-proximo-evento"
+							use:holofote={{ ativo: true }}
+						>
+							<span class="camada-holofote" aria-hidden="true">
+								<span class="holofote-ingresso" data-holofote></span>
+							</span>
 							<div class="ingresso-topo">
 								<BlocoData iso={inicio.proximoEvento.startsAt} />
 								<div class="ingresso-info">
-									<BadgeStatus
-										texto={inicio.proximoEvento.tipoNome ?? 'Próximo encontro'}
-										tom="marca"
-										icone="calendario"
-										class="etiqueta-evento"
-									/>
+									<div class="ingresso-etiquetas">
+										<BadgeStatus
+											texto={inicio.proximoEvento.tipoNome ?? 'Próximo encontro'}
+											tom="marca"
+											icone="calendario"
+											class="etiqueta-evento"
+										/>
+										{#if contagem}
+											<span class="selo-contagem">
+												<Icone nome="relogio" tamanho={12} />
+												<span>{contagem}</span>
+											</span>
+										{/if}
+									</div>
 									<h2 id="titulo-proximo-evento">{inicio.proximoEvento.title}</h2>
 									<p class="meta">
 										{formatadorData.format(new Date(inicio.proximoEvento.startsAt))}
@@ -330,9 +390,16 @@
 								</div>
 							</div>
 							<div class="picote" aria-hidden="true"></div>
-							<Botao href={`/eventos/${inicio.proximoEvento.id}`} largura="cheia">
-								Confirmar presença
-							</Botao>
+							<div class="ingresso-rodape">
+								<a href="/eventos" class="link-agenda">Ver agenda completa</a>
+								<Botao
+									href={`/eventos/${inicio.proximoEvento.id}`}
+									largura="cheia"
+									class="cta-ingresso"
+								>
+									Confirmar presença
+								</Botao>
+							</div>
 						</section>
 					{:else}
 						<section class="destaque sem-evento" aria-labelledby="titulo-sem-evento">
@@ -557,6 +624,91 @@
 </main>
 
 <style>
+	/* --- Entrada cadenciada curta da tela inicial (uma vez, sem bloquear toque) --- */
+
+	.entrada-inicio > * {
+		animation: inicio-subir 280ms var(--ease-saida) both;
+	}
+	.entrada-inicio > :nth-child(2) {
+		animation-delay: 40ms;
+	}
+	.entrada-inicio > :nth-child(3) {
+		animation-delay: 80ms;
+	}
+	.entrada-inicio > :nth-child(4) {
+		animation-delay: 120ms;
+	}
+	.entrada-inicio > :nth-child(n + 5) {
+		animation-delay: 160ms;
+	}
+
+	@keyframes inicio-subir {
+		from {
+			opacity: 0;
+			transform: translateY(10px);
+		}
+	}
+
+	/* --- Atalhos rápidos dentro do banner de saudação --- */
+
+	.atalho-hero {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-3);
+		border-radius: var(--raio);
+		border: 1px solid rgb(255 255 255 / 0.24);
+		background: rgb(255 255 255 / 0.14);
+		color: #ffffff;
+		font-size: var(--texto-sm);
+		font-weight: 700;
+		text-decoration: none;
+		white-space: nowrap;
+		transition:
+			background-color var(--transicao),
+			border-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.atalho-hero.principal {
+		background: #ffffff;
+		border-color: #ffffff;
+		color: #741221;
+	}
+
+	.atalho-hero.ouro {
+		border-color: rgb(242 193 78 / 0.45);
+		background: rgb(242 193 78 / 0.16);
+		color: #fff4c8;
+	}
+
+	.atalho-hero:active {
+		transform: scale(0.97);
+	}
+
+	.atalho-hero:focus-visible {
+		outline: 2px solid #ffffff;
+		outline-offset: 2px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.atalho-hero:hover {
+			background: rgb(255 255 255 / 0.24);
+			transform: translateY(-1px);
+			opacity: 1;
+		}
+
+		.atalho-hero.principal:hover {
+			background: #fbf3f3;
+		}
+
+		.atalho-hero.ouro:hover {
+			background: rgb(242 193 78 / 0.26);
+			border-color: rgb(242 193 78 / 0.72);
+		}
+	}
+
 	/* --- Indicadores (Líder / Conselheiro) e Resumo (Membro) --- */
 
 	.indicadores {
@@ -611,6 +763,8 @@
 	}
 
 	.destaque {
+		position: relative;
+		isolation: isolate;
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-3);
@@ -619,6 +773,54 @@
 		border: 1px solid var(--cor-marca-borda);
 		border-radius: var(--raio-lg);
 		box-shadow: var(--realce-cartao), var(--sombra-1);
+		transition:
+			border-color var(--transicao),
+			box-shadow 220ms var(--ease-saida),
+			transform 220ms var(--ease-saida);
+	}
+
+	.camada-holofote {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: inherit;
+		overflow: hidden;
+		pointer-events: none;
+	}
+
+	.destaque.ingresso {
+		background:
+			radial-gradient(
+				ellipse 65% 80% at 100% 0%,
+				color-mix(in srgb, var(--cor-marca) 8%, transparent),
+				transparent 70%
+			),
+			var(--cor-superficie);
+	}
+
+	.holofote-ingresso {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 280px;
+		height: 280px;
+		margin: -140px 0 0 -140px;
+		border-radius: 50%;
+		opacity: 0;
+		pointer-events: none;
+		background: radial-gradient(
+			circle,
+			color-mix(in srgb, var(--cor-marca) 14%, transparent) 0%,
+			transparent 70%
+		);
+		transition: opacity 220ms var(--ease-saida);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.destaque.ingresso:hover {
+			border-color: color-mix(in srgb, var(--cor-marca) 42%, var(--cor-linha));
+			box-shadow: var(--realce-cartao), var(--sombra-2);
+		}
 	}
 
 	/* Ingresso do próximo encontro: a data em bloco, e o picote com dois recortes
@@ -634,6 +836,67 @@
 		flex-direction: column;
 		gap: var(--esp-1);
 		min-width: 0;
+	}
+
+	.ingresso-etiquetas {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--esp-2);
+	}
+
+	.selo-contagem {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 9px;
+		border-radius: var(--raio-cheio);
+		border: 1px solid var(--cor-linha);
+		background: var(--cor-superficie-2);
+		color: var(--cor-texto-2);
+		font-size: var(--texto-xs);
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		line-height: 1.4;
+	}
+
+	.ingresso-rodape {
+		display: flex;
+		flex-direction: column-reverse;
+		align-items: stretch;
+		gap: var(--esp-2);
+	}
+
+	.link-agenda {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: var(--toque-min);
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-texto-2);
+		text-decoration: none;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.link-agenda:hover {
+			color: var(--cor-marca);
+			opacity: 1;
+		}
+	}
+
+	@media (min-width: 720px) {
+		.ingresso-rodape {
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--esp-4);
+		}
+
+		.ingresso-rodape :global(.cta-ingresso) {
+			width: auto;
+			min-width: 210px;
+		}
 	}
 
 	.picote {
@@ -863,13 +1126,16 @@
 		transition:
 			background-color var(--transicao),
 			border-color var(--transicao),
-			transform var(--dur-toque) var(--ease-saida);
+			box-shadow var(--transicao),
+			transform 160ms var(--ease-saida);
 	}
 
 	@media (hover: hover) and (pointer: fine) {
 		.linha-link:hover {
-			background: var(--cor-superficie-2);
+			background: var(--cor-superficie-elevada);
 			border-color: var(--cor-marca-borda);
+			box-shadow: var(--sombra-1);
+			transform: translateY(-1px);
 			opacity: 1;
 		}
 	}
@@ -900,6 +1166,17 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
+		.entrada-inicio > * {
+			animation: none;
+		}
+
+		.holofote-ingresso {
+			display: none;
+		}
+
+		.atalho-hero:hover,
+		.atalho-hero:active,
+		.linha-link:hover,
 		.linha-link:active,
 		.passo-link:active {
 			transform: none;

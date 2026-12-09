@@ -96,6 +96,13 @@
 		border-top: 1px solid var(--cor-linha-sutil);
 	}
 
+	@supports (backdrop-filter: blur(1px)) {
+		.barra-inferior {
+			background: color-mix(in srgb, var(--cor-superficie) 88%, transparent);
+			backdrop-filter: blur(14px) saturate(1.15);
+		}
+	}
+
 	/* Trilho da pílula: uma "casa" do tamanho de uma aba, deslocada aba a aba. */
 	.pilula {
 		position: absolute;

@@ -1,24 +1,25 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { holofote } from '../holofote';
 	import Icone from '../Icone.svelte';
 
 	/**
-	 * Cartão de saudação do menu: o dia de hoje, um "boa tarde" com o nome da
-	 * pessoa e, se houver, o próximo encontro a um toque. Dá ao menu um lugar
-	 * de chegada (e não só uma lista), sem pedir nenhuma chamada a mais: os
-	 * dados vêm da sessão, que já veio do /api/inicio.
-	 *
-	 * Parado de propósito: é visto toda vez que o menu aparece.
-	 *
-	 * `comoTitulo`: no Início o cumprimento é o título da tela (`h1`).
+	 * Cartão de saudação: usado compacto no menu lateral/gaveta e como banner principal
+	 * da tela inicial (`comoTitulo`). Quando `comoTitulo`, recebe iluminação atmosférica,
+	 * holofote sutil no cursor (desktop), selo de papel opcional e atalhos rápidos.
 	 */
 	let {
 		nome,
 		proximoEvento = null,
-		comoTitulo = false
+		comoTitulo = false,
+		papel = null,
+		acoes = undefined
 	}: {
 		nome: string;
 		proximoEvento?: { id: string; titulo: string; inicio: string } | null;
 		comoTitulo?: boolean;
+		papel?: string | null;
+		acoes?: Snippet;
 	} = $props();
 
 	const agora = new Date();
@@ -53,7 +54,16 @@
 	}
 </script>
 
-<section class="saudacao" class:titulo={comoTitulo} aria-label="Saudação">
+<section
+	class="saudacao"
+	class:titulo={comoTitulo}
+	aria-label="Saudação"
+	use:holofote={{ ativo: comoTitulo }}
+>
+	{#if comoTitulo}
+		<span class="holofote-hero" data-holofote aria-hidden="true"></span>
+		<span class="varredura-hero" aria-hidden="true"></span>
+	{/if}
 	<img
 		class="marca"
 		src="/arte/aguia-marca-dagua.svg"
@@ -62,10 +72,24 @@
 		height="779"
 		decoding="async"
 	/>
-	<p class="dia">{hoje}</p>
-	<svelte:element this={comoTitulo ? 'h1' : 'p'} class="ola">
-		{cumprimento}{primeiroNome ? `, ${primeiroNome}` : ''}
-	</svelte:element>
+	<div class="corpo-hero">
+		<div class="texto-hero">
+			<div class="topo-meta">
+				<p class="dia">{hoje}</p>
+				{#if comoTitulo && papel}
+					<span class="selo-papel">{papel}</span>
+				{/if}
+			</div>
+			<svelte:element this={comoTitulo ? 'h1' : 'p'} class="ola">
+				{cumprimento}{primeiroNome ? `, ${primeiroNome}` : ''}
+			</svelte:element>
+		</div>
+		{#if comoTitulo && acoes}
+			<div class="acoes-hero">
+				{@render acoes()}
+			</div>
+		{/if}
+	</div>
 	{#if proximoEvento}
 		<a href="/eventos/{proximoEvento.id}" class="proximo">
 			<Icone nome="calendario" tamanho={14} />
@@ -85,10 +109,57 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		padding: var(--esp-3) var(--esp-3) var(--esp-3);
+		padding: var(--esp-3);
 		border-radius: var(--raio-lg);
 		background: linear-gradient(140deg, var(--cor-destaque-de), var(--cor-destaque-ate));
 		color: var(--cor-sobre-destaque);
+	}
+
+	.saudacao.titulo {
+		padding: var(--esp-4);
+		border: 1px solid rgb(255 255 255 / 0.14);
+		background:
+			radial-gradient(ellipse 70% 95% at 96% 12%, rgb(242 193 78 / 0.2), transparent 64%),
+			linear-gradient(135deg, var(--cor-destaque-de) 0%, var(--cor-destaque-ate) 100%);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.2),
+			var(--sombra-2);
+	}
+
+	.holofote-hero {
+		position: absolute;
+		left: 0;
+		top: 0;
+		z-index: -1;
+		width: 300px;
+		height: 300px;
+		margin: -150px 0 0 -150px;
+		border-radius: 50%;
+		opacity: 0;
+		pointer-events: none;
+		background: radial-gradient(
+			circle,
+			rgb(255 241 184 / 0.22) 0%,
+			rgb(255 255 255 / 0.08) 42%,
+			transparent 72%
+		);
+		transition: opacity 220ms var(--ease-saida);
+	}
+
+	/* Um único brilho diagonal ao chegar na tela inicial (sem loop). */
+	.varredura-hero {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		background: linear-gradient(
+			112deg,
+			transparent 30%,
+			rgb(255 241 184 / 0.14) 50%,
+			transparent 70%
+		);
+		transform: translateX(120%);
+		animation: brilho-chegada 950ms var(--ease-saida) 120ms both;
 	}
 
 	/* A cabeça da águia em marca-d'água, cortada pela borda, atrás do texto. */
@@ -103,19 +174,55 @@
 		pointer-events: none;
 	}
 
-	.saudacao.titulo {
-		padding: var(--esp-4);
+	.saudacao.titulo .marca {
+		right: -12px;
+		bottom: -34px;
+		width: 150px;
+		opacity: 0.16;
+	}
+
+	.corpo-hero {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+	}
+
+	.texto-hero {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+	}
+
+	.topo-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--esp-2);
 	}
 
 	.dia {
 		font-size: var(--texto-xs);
 		font-weight: 600;
-		opacity: 0.86;
+		opacity: 0.88;
 	}
 
 	/* "terça-feira, 1 de dezembro" → só a primeira letra maiúscula. */
 	.dia::first-letter {
 		text-transform: uppercase;
+	}
+
+	.selo-papel {
+		display: inline-flex;
+		align-items: center;
+		padding: 2px 9px;
+		border-radius: var(--raio-cheio);
+		border: 1px solid rgb(255 255 255 / 0.24);
+		background: rgb(255 255 255 / 0.14);
+		font-size: 0.6875rem;
+		font-weight: 700;
+		letter-spacing: 0.03em;
+		line-height: 1.3;
 	}
 
 	.ola {
@@ -128,8 +235,41 @@
 	}
 
 	.titulo .ola {
-		font-size: var(--texto-2xl);
-		letter-spacing: -0.025em;
+		font-size: clamp(1.5rem, 5.2vw, 2rem);
+		line-height: 1.15;
+		letter-spacing: -0.03em;
+	}
+
+	.acoes-hero {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--esp-2);
+	}
+
+	@media (min-width: 720px) {
+		.saudacao.titulo {
+			padding: var(--esp-5) var(--esp-6);
+		}
+
+		.saudacao.titulo .marca {
+			right: 8px;
+			bottom: -44px;
+			width: 196px;
+			opacity: 0.14;
+		}
+
+		.corpo-hero {
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--esp-5);
+		}
+
+		.acoes-hero {
+			flex: none;
+			justify-content: flex-end;
+		}
 	}
 
 	.proximo {
@@ -183,7 +323,24 @@
 		}
 	}
 
+	@keyframes brilho-chegada {
+		from {
+			transform: translateX(-120%);
+		}
+		to {
+			transform: translateX(120%);
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
+		.varredura-hero {
+			display: none;
+		}
+
+		.holofote-hero {
+			display: none;
+		}
+
 		.proximo:active {
 			transform: none;
 		}

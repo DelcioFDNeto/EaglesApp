@@ -7,6 +7,7 @@
 	import IndicadorConexao from '$lib/ui/IndicadorConexao.svelte';
 	import Moldura from '$lib/ui/Moldura.svelte';
 	import PainelEntrada from '$lib/ui/PainelEntrada.svelte';
+	import SplashScreen from '$lib/ui/SplashScreen.svelte';
 	import Toaster from '$lib/ui/Toaster.svelte';
 	import Conquista from '$lib/conquistas/Conquista.svelte';
 	import { itensNavegacao, telaCheia, usaMoldura } from '$lib/navegacao';
@@ -80,3 +81,4 @@
 
 <Toaster />
 <Conquista />
+<SplashScreen />
