@@ -14,7 +14,6 @@
 	import { recentes } from '$lib/recentes.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tema } from '$lib/tema.svelte';
-	import TourGuiado from '$lib/tour/TourGuiado.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
 	import { comTransicao, trocarTemaComRevelacao } from '$lib/transicoes';
 
@@ -98,6 +97,8 @@
 		return () => obs.disconnect();
 	});
 
+	// A tela do tour chega na primeira abertura (estado.svelte.ts), fora do JS inicial.
+	const TelaTour = $derived(tour.tela);
 	let tourEstavaAtivo = false;
 	$effect(() => {
 		const ativo = tour.ativo;
@@ -180,7 +181,7 @@
 				// Storage indisponível: mantém expansão só em memória.
 			}
 		}
-		tour.iniciar();
+		void tour.iniciar();
 	}
 
 	async function sair() {
@@ -294,7 +295,7 @@
 </Gaveta>
 
 <PaletaComandos bind:aberta={paletaAberta} aoTour={iniciarTour} />
-<TourGuiado />
+{#if TelaTour}<TelaTour />{/if}
 
 <style>
 	.moldura {

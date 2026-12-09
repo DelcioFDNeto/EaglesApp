@@ -103,7 +103,7 @@
 			executar: () => {
 				aberta = false;
 				if (aoTour) aoTour();
-				else tour.iniciar();
+				else void tour.iniciar();
 			}
 		});
 
