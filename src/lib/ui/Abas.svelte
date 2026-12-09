@@ -84,6 +84,7 @@
 			class="aba"
 			class:ativa={selecionada}
 			aria-selected={selecionada}
+			data-aba={item.valor}
 			tabindex={selecionada ? 0 : -1}
 			onclick={() => selecionar(item.valor)}
 			onkeydown={(e) => teclar(e, idx)}

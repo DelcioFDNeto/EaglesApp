@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
 	import Marca from './Marca.svelte';
@@ -14,6 +14,8 @@
 	import { recentes } from '$lib/recentes.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tema } from '$lib/tema.svelte';
+	import TourGuiado from '$lib/tour/TourGuiado.svelte';
+	import { tour } from '$lib/tour/estado.svelte';
 	import { comTransicao, trocarTemaComRevelacao } from '$lib/transicoes';
 
 	/**
@@ -96,8 +98,35 @@
 		return () => obs.disconnect();
 	});
 
+	let tourEstavaAtivo = false;
+	$effect(() => {
+		const ativo = tour.ativo;
+		const solicitar = tour.menuMovelSolicitado;
+		if (ativo) {
+			if (!tourEstavaAtivo) {
+				paletaAberta = false;
+				const estavaRecolhida = untrack(() => recolhida);
+				if (estavaRecolhida && typeof window !== 'undefined' && window.innerWidth >= 960) {
+					recolhida = false;
+					try {
+						localStorage.setItem(CHAVE_RECOLHIDA, '0');
+					} catch {
+						// Storage indisponível: mantém expansão só em memória.
+					}
+				}
+			}
+			tourEstavaAtivo = true;
+			gavetaAberta = solicitar;
+		} else if (tourEstavaAtivo) {
+			tourEstavaAtivo = false;
+			gavetaAberta = false;
+		}
+	});
+
 	afterNavigate(({ to }) => {
-		gavetaAberta = false;
+		if (!tour.ativo || !tour.menuMovelSolicitado) {
+			gavetaAberta = false;
+		}
 		paletaAberta = false;
 		caminhoRecente = to?.url.pathname ?? null;
 		tituloRecente = '';
@@ -140,9 +169,24 @@
 		}, e);
 	}
 
+	function iniciarTour() {
+		gavetaAberta = false;
+		paletaAberta = false;
+		if (recolhida && typeof window !== 'undefined' && window.innerWidth >= 960) {
+			recolhida = false;
+			try {
+				localStorage.setItem(CHAVE_RECOLHIDA, '0');
+			} catch {
+				// Storage indisponível: mantém expansão só em memória.
+			}
+		}
+		tour.iniciar();
+	}
+
 	async function sair() {
 		saindo = true;
 		gavetaAberta = false;
+		await tour.encerrar();
 		await sessao.sair();
 		saindo = false;
 	}
@@ -173,6 +217,7 @@
 		temaEscuro={tema.efetivo === 'escuro'}
 		aoTema={alternarTema}
 		aoBuscar={() => (paletaAberta = true)}
+		aoTour={iniciarTour}
 		aoSair={sair}
 		{saindo}
 	/>
@@ -243,11 +288,13 @@
 		{pendencias}
 		{saindo}
 		aoEscolher={() => (gavetaAberta = false)}
+		aoTour={iniciarTour}
 		aoSair={sair}
 	/>
 </Gaveta>
 
-<PaletaComandos bind:aberta={paletaAberta} />
+<PaletaComandos bind:aberta={paletaAberta} aoTour={iniciarTour} />
+<TourGuiado />
 
 <style>
 	.moldura {

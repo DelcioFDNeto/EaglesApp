@@ -37,6 +37,7 @@
 		temaEscuro,
 		aoTema,
 		aoBuscar,
+		aoTour = undefined,
 		aoSair,
 		saindo = false
 	}: {
@@ -52,6 +53,7 @@
 		temaEscuro: boolean;
 		aoTema: (e: MouseEvent) => void;
 		aoBuscar: () => void;
+		aoTour?: () => void;
 		aoSair: () => void;
 		saindo?: boolean;
 	} = $props();
@@ -349,6 +351,19 @@
 				<span class="icone-alternar"><Icone nome="painel" tamanho={18} /></span>
 			</button>
 		</div>
+		{#if aoTour}
+			<button
+				type="button"
+				class="acao-tour"
+				onclick={aoTour}
+				aria-label="Iniciar tour guiado"
+				title={recolhida ? undefined : 'Tour guiado pelo sistema'}
+				data-dica="Tour guiado"
+			>
+				<Icone nome="bussola" tamanho={16} />
+				<span class="rotulo" aria-hidden="true">Tour guiado</span>
+			</button>
+		{/if}
 		<ul class="acoes-conta">
 			{#each conta as item (item.href)}
 				<li>
@@ -751,6 +766,45 @@
 		min-width: 0;
 	}
 
+	.acao-tour {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		gap: var(--esp-2);
+		min-height: 36px;
+		padding: 0 var(--esp-2);
+		border: 1px solid var(--cor-linha-sutil);
+		border-radius: var(--raio);
+		background: var(--cor-fundo);
+		color: var(--cor-texto-2);
+		font: inherit;
+		font-size: var(--texto-xs);
+		font-weight: 700;
+		cursor: pointer;
+		transition:
+			background-color var(--transicao),
+			border-color var(--transicao),
+			color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.acao-tour :global(svg) {
+		flex: none;
+		color: var(--cor-marca);
+	}
+
+	.acao-tour:active {
+		transform: scale(0.98);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.acao-tour:hover {
+			background: var(--cor-marca-suave);
+			border-color: var(--cor-marca-borda);
+			color: var(--cor-marca);
+		}
+	}
+
 	.acoes-conta {
 		flex-direction: row;
 		gap: 2px;
@@ -951,7 +1005,9 @@
 		width: 100%;
 	}
 
-	.recolhida .acao {
+	.recolhida .acao,
+	.recolhida .acao-tour {
+		justify-content: center;
 		min-height: 40px;
 		padding: 0;
 	}
@@ -1005,6 +1061,7 @@
 		}
 		.item:active,
 		.acao:active,
+		.acao-tour:active,
 		.quem:active,
 		.botao-icone:active,
 		.gatilho-busca:active,

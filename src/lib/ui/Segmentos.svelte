@@ -95,6 +95,7 @@
 				class="seg"
 				class:ativo
 				aria-checked={ativo}
+				data-segmento={String(o.valor)}
 				tabindex={ativo ? 0 : -1}
 				onclick={() => escolher(o.valor)}
 				onkeydown={(e) => teclar(e, idx)}
@@ -108,6 +109,7 @@
 				class="seg"
 				class:ativo
 				aria-pressed={ativo}
+				data-segmento={String(o.valor)}
 				onclick={() => escolher(o.valor)}
 			>
 				{o.rotulo}

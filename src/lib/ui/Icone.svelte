@@ -30,7 +30,8 @@
 		| 'compartilhar'
 		| 'som'
 		| 'som_mudo'
-		| 'expandir';
+		| 'expandir'
+		| 'bussola';
 
 	export type NomeIcone = NomeIconeNav | NomeIconeExtra;
 
@@ -177,7 +178,8 @@
 			{ d: 'M3 6.2h2.6l3.2-2.7v9l-3.2-2.7H3a.8.8 0 0 1-.8-.8V7a.8.8 0 0 1 .8-.8Z' },
 			{ d: 'M11 6l3.2 4M14.2 6 11 10' }
 		],
-		expandir: [{ d: 'M9.8 2.8h3.4v3.4M13.2 2.8 9.2 6.8' }, { d: 'M6.2 13.2H2.8V9.8M2.8 13.2l4-4' }]
+		expandir: [{ d: 'M9.8 2.8h3.4v3.4M13.2 2.8 9.2 6.8' }, { d: 'M6.2 13.2H2.8V9.8M2.8 13.2l4-4' }],
+		bussola: [{ c: [8, 8, 5.8] }, { d: 'M10.4 5.6 9.1 9.1 5.6 10.4 6.9 6.9 10.4 5.6Z' }]
 	};
 </script>
 

@@ -3,6 +3,7 @@
 	import MapaModulos from '$ui/nav/MapaModulos.svelte';
 	import { itensNavegacao } from '$lib/navegacao';
 	import { sessao } from '$lib/sessao.svelte';
+	import { tour } from '$lib/tour/estado.svelte';
 
 	/**
 	 * Tela "Menu": a mesma grade de módulos da gaveta do celular, para quem
@@ -38,6 +39,7 @@
 			proximoEvento={sessao.dados?.proximoEvento ?? null}
 			{saindo}
 			animarEntrada={false}
+			aoTour={() => tour.iniciar()}
 			aoSair={sair}
 		/>
 	</div>

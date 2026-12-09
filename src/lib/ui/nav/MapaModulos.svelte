@@ -30,6 +30,7 @@
 		saindo = false,
 		animarEntrada = true,
 		aoEscolher = undefined,
+		aoTour = undefined,
 		aoSair
 	}: {
 		itens: ItemNav[];
@@ -40,6 +41,7 @@
 		saindo?: boolean;
 		animarEntrada?: boolean;
 		aoEscolher?: () => void;
+		aoTour?: () => void;
 		aoSair: () => void;
 	} = $props();
 
@@ -143,6 +145,15 @@
 					</a>
 				</li>
 			{/each}
+			{#if aoTour}
+				<li>
+					<button type="button" class="linha linha-interativa" onclick={aoTour}>
+						<Icone nome="bussola" tamanho={19} />
+						<span>Tour guiado</span>
+						<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
+					</button>
+				</li>
+			{/if}
 		</ul>
 	</section>
 

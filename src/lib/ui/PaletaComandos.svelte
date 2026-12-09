@@ -6,6 +6,7 @@
 	import { recentes } from '$lib/recentes.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tema } from '$lib/tema.svelte';
+	import { tour } from '$lib/tour/estado.svelte';
 	import { pularProximaTransicao } from '$lib/transicoes';
 
 	/**
@@ -13,7 +14,13 @@
 	 * Regra rígida de performance e ergonomia (remove-animations / Raycast):
 	 * abre e fecha em 0ms — zero animação em atalhos repetidos dezenas de vezes.
 	 */
-	let { aberta = $bindable(false) }: { aberta: boolean } = $props();
+	let {
+		aberta = $bindable(false),
+		aoTour = undefined
+	}: {
+		aberta: boolean;
+		aoTour?: () => void;
+	} = $props();
 
 	let busca = $state('');
 	let indiceAtivo = $state(0);
@@ -86,6 +93,19 @@
 				executar: () => irPara('/eventos/novo')
 			});
 		}
+
+		extras.push({
+			id: 'acao:tour',
+			rotulo: 'Iniciar tour guiado',
+			detalhe: 'Conheça os módulos e abas liberados para você',
+			icone: 'bussola',
+			tom: 'inicio',
+			executar: () => {
+				aberta = false;
+				if (aoTour) aoTour();
+				else tour.iniciar();
+			}
+		});
 
 		extras.push({
 			id: 'acao:tema',

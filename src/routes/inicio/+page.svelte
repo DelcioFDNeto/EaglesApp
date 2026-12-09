@@ -16,6 +16,7 @@
 	import { apiCache, type Inicio } from '$lib/api';
 	import { conquista } from '$lib/conquistas/estado.svelte';
 	import { sessao } from '$lib/sessao.svelte';
+	import { tour } from '$lib/tour/estado.svelte';
 
 	const boasVindas = $derived(page.url.searchParams.get('boas-vindas') === '1');
 
@@ -325,6 +326,15 @@
 							<span>Ver agenda</span>
 						</a>
 					{/if}
+					<button
+						type="button"
+						class="atalho-hero"
+						onclick={() => tour.iniciar()}
+						aria-label="Iniciar tour guiado pelo sistema"
+					>
+						<Icone nome="bussola" tamanho={15} />
+						<span>{tour.jaConcluiu(inicio?.pessoaId) ? 'Tour' : 'Fazer tour'}</span>
+					</button>
 				{/snippet}
 			</Saudacao>
 
@@ -661,10 +671,12 @@
 		border: 1px solid rgb(255 255 255 / 0.24);
 		background: rgb(255 255 255 / 0.14);
 		color: #ffffff;
+		font-family: inherit;
 		font-size: var(--texto-sm);
 		font-weight: 700;
 		text-decoration: none;
 		white-space: nowrap;
+		cursor: pointer;
 		transition:
 			background-color var(--transicao),
 			border-color var(--transicao),
