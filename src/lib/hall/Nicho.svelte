@@ -4,14 +4,66 @@
 	let {
 		placa = undefined,
 		alto = false,
+		interativo = false,
 		children
 	}: {
 		/** O texto da placa de latão (o ano). */
 		placa?: string;
 		/** A versão alta, do detalhe (`EstanteDetalhe.dc.html`). */
 		alto?: boolean;
+		/** Ativa o holofote suave no vidro acompanhando o cursor (desktop). */
+		interativo?: boolean;
 		children: Snippet;
 	} = $props();
+
+	let holofoteEl = $state<HTMLElement | null>(null);
+
+	function rastrearHolofote(no: HTMLElement, ativo: boolean) {
+		let ligado = ativo;
+		let raf = 0;
+		let pendenteX: number | null = null;
+
+		function atualizar() {
+			raf = 0;
+			if (!ligado || !holofoteEl || pendenteX === null) return;
+			const rect = no.getBoundingClientRect();
+			const x = Math.max(0, Math.min(rect.width, pendenteX - rect.left));
+			holofoteEl.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`;
+			holofoteEl.style.opacity = '1';
+		}
+
+		function aoMover(e: PointerEvent) {
+			if (!ligado || e.pointerType === 'touch') return;
+			pendenteX = e.clientX;
+			if (!raf) raf = requestAnimationFrame(atualizar);
+		}
+
+		function aoSair() {
+			if (raf) {
+				cancelAnimationFrame(raf);
+				raf = 0;
+			}
+			pendenteX = null;
+			if (holofoteEl) holofoteEl.style.opacity = '0';
+		}
+
+		no.addEventListener('pointermove', aoMover, { passive: true });
+		no.addEventListener('pointerleave', aoSair, { passive: true });
+		no.addEventListener('pointercancel', aoSair, { passive: true });
+
+		return {
+			update(novo: boolean) {
+				ligado = novo;
+				if (!ligado) aoSair();
+			},
+			destroy() {
+				if (raf) cancelAnimationFrame(raf);
+				no.removeEventListener('pointermove', aoMover);
+				no.removeEventListener('pointerleave', aoSair);
+				no.removeEventListener('pointercancel', aoSair);
+			}
+		};
+	}
 
 	// Quatro partículas suaves de poeira no ar, espalhadas pela largura do nicho.
 	const POEIRA = [
@@ -25,7 +77,7 @@
 <!-- O nicho em perspectiva: fundo, teto, piso e as duas laterais. As laterais ficam na frente
      do palco, então o que rola para o lado passa por trás delas. `--nicho-atraso`, vindo de
      quem usa, desencontra as luzes de uma prateleira para a outra. -->
-<div class="nicho" class:alto>
+<div class="nicho" class:alto use:rastrearHolofote={interativo}>
 	<span class="face fundo" aria-hidden="true"></span>
 	<span class="face teto" aria-hidden="true"></span>
 	<span class="face piso" aria-hidden="true"></span>
@@ -51,7 +103,12 @@
 	{#if !alto}
 		<span class="led" aria-hidden="true"></span>
 	{/if}
-	<span class="vidro" aria-hidden="true"><span class="faixa-vidro"></span></span>
+	<span class="vidro" aria-hidden="true">
+		<span class="faixa-vidro"></span>
+		{#if interativo}
+			<span bind:this={holofoteEl} class="holofote-cursor"></span>
+		{/if}
+	</span>
 	{#if placa}
 		<div class="barra-placa">
 			<span class="placa">{placa}</span>
@@ -228,6 +285,24 @@
 		);
 		transform: translateX(-130%) skewX(-24deg);
 		animation: vidro 8s ease-in-out calc(2.5s + var(--atraso) * 6) infinite;
+	}
+
+	.holofote-cursor {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		width: 196px;
+		margin-left: -98px;
+		opacity: 0;
+		background: radial-gradient(
+			ellipse 58% 76% at 50% 18%,
+			rgba(255, 234, 172, 0.24),
+			rgba(242, 193, 78, 0.08) 54%,
+			transparent 80%
+		);
+		transition: opacity 200ms var(--ease-saida);
+		pointer-events: none;
 	}
 
 	.barra-placa {

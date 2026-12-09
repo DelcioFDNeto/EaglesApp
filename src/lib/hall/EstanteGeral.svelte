@@ -65,7 +65,7 @@
 	<div class="armario">
 		{#each prateleiras as prateleira, p (prateleira.ano)}
 			<div class="prateleira" style:--nicho-atraso="{atrasoDaPrateleira(p)}s">
-				<Nicho placa={String(prateleira.ano)}>
+				<Nicho placa={String(prateleira.ano)} interativo={!calmo}>
 					<div class="faixa" use:observarRolagem>
 						<div class="trilho">
 							{#each prateleira.trofeus as t, i (t.id)}
@@ -213,16 +213,17 @@
 			background-color 160ms var(--ease-saida);
 	}
 
-	@media (hover: hover) {
+	@media (hover: hover) and (pointer: fine) {
 		.item:hover .peca {
-			transform: translateY(-4px);
-			filter: drop-shadow(0 6px 10px rgba(242, 193, 78, 0.28));
+			transform: translateY(-5px) scale(1.045);
+			filter: drop-shadow(0 8px 14px rgba(242, 193, 78, 0.34));
 		}
 
 		.item:hover .etiqueta {
 			color: #fff1b8;
-			border-color: rgba(242, 193, 78, 0.65);
-			background: rgba(28, 10, 14, 0.92);
+			border-color: rgba(242, 193, 78, 0.72);
+			background: rgba(28, 10, 14, 0.94);
+			box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 		}
 	}
 

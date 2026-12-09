@@ -10,6 +10,7 @@
 	import { AGUIA_AWARD_PADRAO, buscarAguiaAward } from '$shared/hall/aguias-awards';
 	import { nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, RegistroApi, TrofeuApi } from '$shared/hall/tipos';
+	import { animarDecodificacao } from '../efeitos';
 	import QuadroArte from '../QuadroArte.svelte';
 	import Retrato from '../Retrato.svelte';
 	import Trofeu from '../Trofeu.svelte';
@@ -36,6 +37,22 @@
 
 	const uid = $props.id();
 	const ouro = `url(#ouro-${uid})`;
+
+	const PALAVRAS_SUSPENSE = ['E', 'o', 'vencedor', 'é…'] as const;
+
+	let anoExibido = $state('');
+
+	$effect(() => {
+		const textoAno = String(edicao.ano);
+		if (etapa.tipo !== 'abertura' || calmo) {
+			anoExibido = textoAno;
+			return;
+		}
+		anoExibido = textoAno;
+		return animarDecodificacao(textoAno, 560, 1020, (t) => {
+			anoExibido = t;
+		});
+	});
 
 	const indice = $derived('indice' in etapa ? etapa.indice : -1);
 	const categoria = $derived(indice >= 0 ? edicao.categorias[indice] : undefined);
@@ -312,8 +329,8 @@
 			<p class="titulo-abertura">
 				<TextoOuro texto="Eagles Awards" atraso={1.6} brilhar={!calmo} sombra />
 			</p>
-			<p class="ano-abertura">
-				<TextoOuro texto={String(edicao.ano)} atraso={1.9} brilhar={!calmo} />
+			<p class="ano-abertura" aria-label={String(edicao.ano)}>
+				<TextoOuro texto={anoExibido || String(edicao.ano)} atraso={1.9} brilhar={!calmo} />
 			</p>
 		</div>
 	{:else if etapa.tipo === 'trofeus'}
@@ -349,8 +366,10 @@
 		</div>
 	{:else if etapa.tipo === 'categoria'}
 		<div class="categoria">
-			<!-- A águia da categoria chega com halo dourado quando a cortina termina de abrir. -->
+			<!-- A águia da categoria chega com feixe de ignição e halo dourado ao abrir a cortina. -->
 			<div class="palco-aguia-categoria">
+				<span class="feixe-ignicao" aria-hidden="true"></span>
+				<span class="clarao-ignicao" aria-hidden="true"></span>
 				<span class="halo-categoria" aria-hidden="true"></span>
 				<span class="anel-categoria" aria-hidden="true"></span>
 				<span class="brasao-categoria">
@@ -439,7 +458,13 @@
 			{#if etapa.tipo === 'indicados'}
 				<p class="subtitulo surge-tarde">Os indicados são</p>
 			{:else if etapa.tipo === 'suspense'}
-				<p class="subtitulo pisca">E o vencedor é…</p>
+				<p class="subtitulo suspense-manifesto">
+					{#each PALAVRAS_SUSPENSE as palavra, w (w)}
+						<span class="palavra-suspense" style:--w-atraso="{(0.22 + w * 0.65).toFixed(2)}s">
+							{palavra}
+						</span>
+					{/each}
+				</p>
 			{/if}
 		</div>
 
@@ -555,6 +580,7 @@
 
 	.ano-abertura {
 		font-size: 52px;
+		font-variant-numeric: tabular-nums;
 		animation: surgir 0.9s ease-out 1s both;
 	}
 
@@ -681,6 +707,44 @@
 		min-height: 204px;
 	}
 
+	/* Feixe vertical de luz que sobe e dispara um clarão ao "acender" a águia da categoria. */
+	.feixe-ignicao {
+		position: absolute;
+		bottom: 50%;
+		left: 50%;
+		width: 4px;
+		height: 260px;
+		margin-left: -2px;
+		border-radius: 999px;
+		background: linear-gradient(
+			to top,
+			#fff8d6 0%,
+			rgba(242, 193, 78, 0.85) 35%,
+			rgba(242, 193, 78, 0) 100%
+		);
+		box-shadow: 0 0 18px 4px rgba(242, 193, 78, 0.55);
+		transform-origin: center bottom;
+		opacity: 0;
+		pointer-events: none;
+		animation: subir-feixe 0.68s cubic-bezier(0.19, 1, 0.22, 1) 1.02s both;
+	}
+
+	.clarao-ignicao {
+		position: absolute;
+		width: 240px;
+		height: 240px;
+		border-radius: 50%;
+		background: radial-gradient(
+			circle,
+			rgba(255, 248, 214, 0.72) 0%,
+			rgba(242, 193, 78, 0.3) 38%,
+			transparent 70%
+		);
+		opacity: 0;
+		pointer-events: none;
+		animation: explodir-ignicao 0.72s var(--ease-saida) 1.3s both;
+	}
+
 	.halo-categoria {
 		position: absolute;
 		width: 280px;
@@ -789,8 +853,24 @@
 		animation: surgir 0.6s ease-out 0.2s both;
 	}
 
-	.pisca {
-		animation: piscar 1s ease-in-out infinite;
+	/* Palavras do suspense acendendo uma a uma em sincronia com o foco e os tambores. */
+	.suspense-manifesto {
+		display: inline-flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.28em;
+	}
+
+	.palavra-suspense {
+		display: inline-block;
+		color: #b7959a;
+		opacity: 0.24;
+		animation: acender-palavra 0.52s cubic-bezier(0.19, 1, 0.22, 1) var(--w-atraso, 0s) forwards;
+	}
+
+	.cena.calmo .palavra-suspense {
+		opacity: 1;
+		color: #fff1b8;
 	}
 
 	.card {
@@ -1243,13 +1323,45 @@
 		}
 	}
 
-	@keyframes piscar {
-		0%,
-		100% {
-			opacity: 0.5;
+	@keyframes subir-feixe {
+		0% {
+			opacity: 0;
+			transform: translateY(150px) scaleY(0.25);
 		}
-		50% {
+		35% {
 			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(-20px) scaleY(1.1);
+		}
+	}
+
+	@keyframes explodir-ignicao {
+		0% {
+			opacity: 0;
+			transform: scale(0.35);
+		}
+		28% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: scale(1.75);
+		}
+	}
+
+	@keyframes acender-palavra {
+		0% {
+			opacity: 0.24;
+			color: #b7959a;
+			transform: translateY(4px);
+		}
+		100% {
+			opacity: 1;
+			color: #fff1b8;
+			text-shadow: 0 0 18px rgba(242, 193, 78, 0.55);
+			transform: none;
 		}
 	}
 
@@ -1354,6 +1466,19 @@
 		to {
 			opacity: 1;
 			transform: translate(10px, 780px) rotate(-720deg);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.palavra-suspense {
+			opacity: 1;
+			color: #fff1b8;
+			animation: none;
+		}
+
+		.feixe-ignicao,
+		.clarao-ignicao {
+			display: none;
 		}
 	}
 </style>

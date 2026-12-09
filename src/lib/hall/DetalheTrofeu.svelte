@@ -8,6 +8,7 @@
 	import type { TrofeuApi } from '$shared/hall/tipos';
 	import { ErroHall, apagarTrofeu } from './api';
 	import { compartilharLink } from './compartilhar';
+	import { inclinacao3d } from './efeitos';
 	import Galeria from './Galeria.svelte';
 	import { deslize, type Direcao } from './gestos';
 	import Nicho from './Nicho.svelte';
@@ -39,6 +40,11 @@
 	const total = $derived(trofeus.length);
 	const posicao = $derived(Math.min(Math.max(indice, 0), Math.max(total - 1, 0)));
 	const atual = $derived(trofeus[posicao]);
+	const anteriorTrofeu = $derived(posicao > 0 ? trofeus[posicao - 1] : null);
+	const proximoTrofeu = $derived(posicao < total - 1 ? trofeus[posicao + 1] : null);
+
+	/** Ângulos sutis das polaroids da galeria para dar aspecto tátil sem atrapalhar a leitura. */
+	const ANGULOS_POLAROID = [-3, 2.2, -1.6, 2.8, -2.4, 1.8];
 
 	/** Direção da troca para animar a peça sem relançar o holofote toda vez. */
 	let direcaoTroca = $state<'inicial' | 'proximo' | 'anterior'>('inicial');
@@ -152,8 +158,43 @@
 {#if atual}
 	<div class="detalhe" class:calmo>
 		<!-- O deslizar vale no nicho inteiro; as setas ficam por cima das paredes. -->
-		<div class="vitrine" use:deslize={ir}>
+		<div
+			class="vitrine"
+			use:deslize={ir}
+			use:inclinacao3d={{ maxGrausX: 8, maxGrausY: 14, desativado: calmo }}
+		>
 			<Nicho alto placa={String(atual.ano)}>
+				{#if anteriorTrofeu}
+					<button
+						type="button"
+						class="vizinho anterior-vizinho"
+						aria-label="Ir para o troféu anterior: {anteriorTrofeu.nome}"
+						onclick={() => ir('anterior')}
+					>
+						<Trofeu
+							forma={anteriorTrofeu.forma}
+							emblema={anteriorTrofeu.emblema}
+							metal={anteriorTrofeu.metal}
+							largura={72}
+						/>
+					</button>
+				{/if}
+				{#if proximoTrofeu}
+					<button
+						type="button"
+						class="vizinho proximo-vizinho"
+						aria-label="Ir para o próximo troféu: {proximoTrofeu.nome}"
+						onclick={() => ir('proximo')}
+					>
+						<Trofeu
+							forma={proximoTrofeu.forma}
+							emblema={proximoTrofeu.emblema}
+							metal={proximoTrofeu.metal}
+							largura={72}
+						/>
+					</button>
+				{/if}
+				<span class="reflexo-vitrine" aria-hidden="true"></span>
 				{#key atual.id}
 					<div
 						class="cena"
@@ -208,13 +249,15 @@
 						</svg>
 						<div class="lugar-trofeu">
 							<div class="pouso">
-								<div class="giro">
-									<Trofeu
-										forma={atual.forma}
-										emblema={atual.emblema}
-										metal={atual.metal}
-										largura={112}
-									/>
+								<div class="inspecao-trofeu">
+									<div class="giro">
+										<Trofeu
+											forma={atual.forma}
+											emblema={atual.emblema}
+											metal={atual.metal}
+											largura={112}
+										/>
+									</div>
 								</div>
 							</div>
 						</div>
@@ -276,15 +319,20 @@
 						<div class="miniaturas">
 							{#each atual.fotos as foto, i (foto.arquivoId)}
 								{@const src = imagens.get(foto.url)}
+								{@const angulo = ANGULOS_POLAROID[i % ANGULOS_POLAROID.length]}
 								<button
 									type="button"
 									class="miniatura"
+									style:--ang="{angulo}deg"
+									style:--polaroid-atraso="{70 + Math.min(i, 5) * 45}ms"
 									aria-label="Abrir foto {i + 1} de {atual.fotos.length}"
 									onclick={() => abrirFoto(i)}
 								>
-									{#if src}
-										<img {src} alt="" draggable="false" />
-									{/if}
+									<span class="foto-quadro">
+										{#if src}
+											<img {src} alt="" draggable="false" />
+										{/if}
+									</span>
 								</button>
 							{/each}
 						</div>
@@ -349,6 +397,7 @@
 		--dx: 0px;
 		position: absolute;
 		inset: 0;
+		pointer-events: none;
 	}
 
 	.cena.com-arte {
@@ -362,6 +411,75 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
+		pointer-events: auto;
+		transform: perspective(640px) rotateX(calc(var(--tilt-rx, 0deg) * 0.55))
+			rotateY(calc(var(--tilt-ry, 0deg) * 0.55));
+		transition: transform var(--tilt-dur, 360ms) var(--ease-saida);
+	}
+
+	/* Reflexo especular óptico que acompanha o ponteiro no vidro da vitrine. */
+	.reflexo-vitrine {
+		position: absolute;
+		inset: 0;
+		z-index: 3;
+		pointer-events: none;
+		opacity: calc(var(--tilt-ativo, 0) * 0.85);
+		background: radial-gradient(
+			circle 170px at var(--brilho-x, 50%) var(--brilho-y, 38%),
+			rgba(255, 241, 184, 0.16),
+			rgba(242, 193, 78, 0.05) 48%,
+			transparent 76%
+		);
+		transition: opacity 240ms var(--ease-saida);
+	}
+
+	/* Prévia desfocada dos troféus vizinhos nas bordas (Carrossel Foco). */
+	.vizinho {
+		position: absolute;
+		top: 132px;
+		z-index: 1;
+		padding: 6px;
+		border: 0;
+		border-radius: 10px;
+		background: none;
+		cursor: pointer;
+		touch-action: manipulation;
+		opacity: 0.28;
+		filter: blur(1.6px) saturate(0.75);
+		transform: scale(0.76);
+		transition:
+			opacity 220ms var(--ease-saida),
+			filter 220ms var(--ease-saida),
+			transform 220ms var(--ease-saida);
+	}
+
+	.anterior-vizinho {
+		left: 44px;
+	}
+
+	.proximo-vizinho {
+		right: 44px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.vizinho:hover {
+			opacity: 0.62;
+			filter: blur(0.4px) saturate(0.95);
+			transform: scale(0.84) translateY(-3px);
+		}
+	}
+
+	.vizinho:focus-visible {
+		opacity: 0.75;
+		filter: none;
+		outline: 2px solid #f2c14e;
+		outline-offset: 2px;
+	}
+
+	@container (max-width: 440px) {
+		.vizinho {
+			display: none;
+		}
 	}
 
 	.luminaria-quadro {
@@ -482,10 +600,17 @@
 		animation: deslizar-esquerda 280ms var(--ease-saida) both;
 	}
 
+	.inspecao-trofeu {
+		transform-style: preserve-3d;
+		transform: rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg));
+		transition: transform var(--tilt-dur, 380ms) var(--ease-saida);
+	}
+
 	.giro {
 		--brilho: running;
 		--brilho-atraso: 1.1s;
 		animation: girar 6s ease-in-out 1s infinite alternate;
+		animation-play-state: var(--tilt-pausa, running);
 	}
 
 	@container (max-width: 420px) {
@@ -680,25 +805,40 @@
 
 	.miniaturas {
 		display: flex;
-		gap: var(--esp-2);
+		align-items: flex-end;
+		gap: var(--esp-3);
 		overflow-x: auto;
-		padding-bottom: 2px;
+		padding: 10px 6px 8px;
+		margin: -6px -6px 0;
 	}
 
 	.miniatura {
 		flex: none;
-		width: 104px;
-		height: 60px;
-		padding: 0;
-		overflow: hidden;
-		border-radius: 8px;
-		border: 1px solid var(--cor-linha);
-		background: var(--cor-superficie-2);
+		width: 112px;
+		padding: 5px 5px 15px;
+		border-radius: 5px;
+		border: 1px solid rgba(200, 144, 42, 0.35);
+		background: #f6f1e7;
+		box-shadow:
+			0 6px 14px rgba(0, 0, 0, 0.24),
+			0 1px 2px rgba(0, 0, 0, 0.16);
 		cursor: pointer;
 		touch-action: manipulation;
+		transform: rotate(var(--ang, 0deg));
+		animation: polaroid-sobe 380ms cubic-bezier(0.22, 1.1, 0.36, 1) var(--polaroid-atraso, 0ms) both;
 		transition:
-			transform var(--dur-toque) var(--ease-saida),
+			transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+			box-shadow 220ms var(--ease-saida),
 			border-color 160ms var(--ease-saida);
+	}
+
+	.foto-quadro {
+		display: block;
+		width: 100%;
+		height: 66px;
+		overflow: hidden;
+		border-radius: 2px;
+		background: var(--cor-superficie-2);
 	}
 
 	.miniatura img {
@@ -706,12 +846,17 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
-		transition: transform 220ms var(--ease-saida);
+		transition: transform 240ms var(--ease-saida);
 	}
 
-	@media (hover: hover) {
+	@media (hover: hover) and (pointer: fine) {
 		.miniatura:hover {
+			z-index: 2;
 			border-color: var(--mod-hall);
+			transform: translateY(-7px) rotate(0deg) scale(1.06);
+			box-shadow:
+				0 14px 24px rgba(0, 0, 0, 0.34),
+				0 0 0 1px rgba(242, 193, 78, 0.45);
 		}
 
 		.miniatura:hover img {
@@ -721,9 +866,12 @@
 
 	.miniatura:active {
 		transform: scale(0.96);
+		transition-duration: var(--dur-toque);
 	}
 
 	.miniatura:focus-visible {
+		z-index: 2;
+		transform: translateY(-4px) rotate(0deg);
 		outline: 3px solid var(--cor-foco);
 		outline-offset: 2px;
 	}
@@ -835,6 +983,17 @@
 		}
 	}
 
+	@keyframes polaroid-sobe {
+		from {
+			opacity: 0;
+			transform: translateY(16px) rotate(calc(var(--ang, 0deg) * 1.8)) scale(0.94);
+		}
+		to {
+			opacity: 1;
+			transform: rotate(var(--ang, 0deg));
+		}
+	}
+
 	/* Movimento reduzido: o troféu já no pedestal, a luz acesa, o texto no lugar. */
 	.calmo .halo,
 	.calmo .holofote,
@@ -842,8 +1001,16 @@
 	.calmo .parede-arte,
 	.calmo .giro,
 	.calmo .estrela,
+	.calmo .miniatura,
 	.calmo .info > * {
 		animation: none;
+	}
+
+	.calmo .inspecao-trofeu,
+	.calmo .parede-arte,
+	.calmo .reflexo-vitrine {
+		transform: none;
+		transition: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
@@ -853,8 +1020,16 @@
 		.parede-arte,
 		.giro,
 		.estrela,
+		.miniatura,
 		.info > * {
 			animation: none;
+		}
+
+		.inspecao-trofeu,
+		.parede-arte,
+		.reflexo-vitrine {
+			transform: none;
+			transition: none;
 		}
 	}
 </style>

@@ -66,6 +66,7 @@
 	import { ehTituloDireto, juntarNomes, nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, RegistroApi } from '$shared/hall/tipos';
 	import TextoOuro from './cerimonia/TextoOuro.svelte';
+	import { inclinacao3d } from './efeitos';
 	import Retrato from './Retrato.svelte';
 
 	let {
@@ -227,111 +228,121 @@
 						class="card"
 						class:virado
 						class:meu-destaque={c.voceVenceu || c.voceConcorreu}
+						use:inclinacao3d={{ maxGrausX: 8, maxGrausY: 10, desativado: calmo || virado }}
 						aria-pressed={virado}
 						aria-label={c.rotulo}
 						aria-describedby="descricao-{uid}-{c.chave.replace(':', '-')}"
 						onclick={() => virar(c.chave)}
 					>
-						<span class="giro">
-							<span class="face frente" aria-hidden={virado}>
-								<span class="luz" style="animation-delay: {seg(c.luz)}"></span>
-								<span class="miolo">
-									<span class="varredura" style="animation-delay: {seg(c.atraso + 0.45)}"></span>
-									{#if c.aguiaSrc}
-										<img
-											class="selo-aguia"
-											src={c.aguiaSrc}
-											alt=""
-											width="28"
-											height="28"
-											loading="lazy"
-											decoding="async"
-											aria-hidden="true"
-										/>
-									{/if}
-									{#if c.voceVenceu || c.voceConcorreu}
-										<span class="selo-voce" class:venceu={c.voceVenceu}>
-											{c.voceVenceu ? 'Você venceu' : 'Você concorreu'}
-										</span>
-									{/if}
-									<span class="categoria">{c.categoria}</span>
-									<span class="coroa" style="animation-delay: {seg(c.atraso + 0.2)}">
-										<svg viewBox="0 0 104 92" width="104" height="92" aria-hidden="true">
-											<path
-												d={HASTES}
-												fill="none"
-												stroke="#c8902a"
-												stroke-width="3"
-												stroke-linecap="round"
-												stroke-linejoin="round"
+						<span class="inclinacao">
+							<span class="giro">
+								<span class="face frente" aria-hidden={virado}>
+									<span class="luz" style="animation-delay: {seg(c.luz)}"></span>
+									<span class="miolo">
+										<span class="varredura" style="animation-delay: {seg(c.atraso + 0.45)}"></span>
+										<span class="brilho-cursor" aria-hidden="true"></span>
+										{#if c.aguiaSrc}
+											<img
+												class="selo-aguia"
+												src={c.aguiaSrc}
+												alt=""
+												width="28"
+												height="28"
+												loading="lazy"
+												decoding="async"
+												aria-hidden="true"
 											/>
-											<path d={FOLHAS} fill="url(#ouro-{uid})" />
-											<circle cx="52" cy="82" r="3.5" fill="#f2c14e" />
-										</svg>
-										{#if c.vencedor}
-											<span class="rosto">
-												<Retrato
-													membros={membrosDe(c.vencedor)}
-													tamanho={c.vencedor.membros.length > 1 ? 40 : 46}
-												/>
+										{/if}
+										{#if c.voceVenceu || c.voceConcorreu}
+											<span class="selo-voce" class:venceu={c.voceVenceu}>
+												{c.voceVenceu ? 'Você venceu' : 'Você concorreu'}
 											</span>
 										{/if}
-									</span>
-									<span class="vencedor">{c.nome}</span>
-									<span class="dica">
-										{@render iconeVirar()}{c.direto
-											? c.membrosGrupo.length > 0
-												? 'Integrantes'
-												: 'Detalhes'
-											: 'Indicados'}
+										<span class="categoria">{c.categoria}</span>
+										<span class="coroa" style="animation-delay: {seg(c.atraso + 0.2)}">
+											{#if c.voceVenceu && !calmo}
+												<span class="selo-vitoria-anel" aria-hidden="true"></span>
+												<span class="faisca-vitoria f1" aria-hidden="true"></span>
+												<span class="faisca-vitoria f2" aria-hidden="true"></span>
+												<span class="faisca-vitoria f3" aria-hidden="true"></span>
+											{/if}
+											<svg viewBox="0 0 104 92" width="104" height="92" aria-hidden="true">
+												<path
+													d={HASTES}
+													fill="none"
+													stroke="#c8902a"
+													stroke-width="3"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+												/>
+												<path d={FOLHAS} fill="url(#ouro-{uid})" />
+												<circle cx="52" cy="82" r="3.5" fill="#f2c14e" />
+											</svg>
+											{#if c.vencedor}
+												<span class="rosto">
+													<Retrato
+														membros={membrosDe(c.vencedor)}
+														tamanho={c.vencedor.membros.length > 1 ? 40 : 46}
+													/>
+												</span>
+											{/if}
+										</span>
+										<span class="vencedor">{c.nome}</span>
+										<span class="dica">
+											{@render iconeVirar()}{c.direto
+												? c.membrosGrupo.length > 0
+													? 'Integrantes'
+													: 'Detalhes'
+												: 'Indicados'}
+										</span>
 									</span>
 								</span>
-							</span>
 
-							<span class="face verso" aria-hidden={!virado}>
-								<span class="brasao-verso"></span>
-								<span class="categoria-verso">{c.categoria}</span>
-								{#if c.direto}
-									<span class="selo-direto">Título direto</span>
-									<span class="lista">
-										<span class="linha venceu">{@render estrela()}<span>{c.nome}</span></span>
-									</span>
-									{#if c.membrosGrupo.length > 0}
-										<span class="rotulo">Integrantes</span>
+								<span class="face verso" aria-hidden={!virado}>
+									<span class="brasao-verso"></span>
+									<span class="categoria-verso">{c.categoria}</span>
+									{#if c.direto}
+										<span class="selo-direto">Título direto</span>
 										<span class="lista">
-											{#each c.membrosGrupo as m, j (j)}
+											<span class="linha venceu">{@render estrela()}<span>{c.nome}</span></span>
+										</span>
+										{#if c.membrosGrupo.length > 0}
+											<span class="rotulo">Integrantes</span>
+											<span class="lista">
+												{#each c.membrosGrupo as m, j (j)}
+													<span
+														class="linha"
+														class:voce={meuPessoaId !== null && m.pessoaId === meuPessoaId}
+													>
+														{@render estrela()}
+														<span>{m.nome}</span>
+													</span>
+												{/each}
+											</span>
+										{:else}
+											<span class="so-vencedor">Nesta categoria só o vencedor foi registrado.</span>
+										{/if}
+									{:else}
+										<span class="rotulo">Indicados</span>
+										<span class="lista">
+											{#each c.registros as r, j (j)}
 												<span
 													class="linha"
-													class:voce={meuPessoaId !== null && m.pessoaId === meuPessoaId}
+													class:venceu={r.venceu}
+													class:voce={temPessoa(r, meuPessoaId)}
 												>
 													{@render estrela()}
-													<span>{m.nome}</span>
+													<span>
+														{nomeDoRegistro(r)}{#if r.venceu}<span class="visualmente-oculto"
+																>, vencedor</span
+															>{/if}
+													</span>
 												</span>
 											{/each}
 										</span>
-									{:else}
-										<span class="so-vencedor">Nesta categoria só o vencedor foi registrado.</span>
 									{/if}
-								{:else}
-									<span class="rotulo">Indicados</span>
-									<span class="lista">
-										{#each c.registros as r, j (j)}
-											<span
-												class="linha"
-												class:venceu={r.venceu}
-												class:voce={temPessoa(r, meuPessoaId)}
-											>
-												{@render estrela()}
-												<span>
-													{nomeDoRegistro(r)}{#if r.venceu}<span class="visualmente-oculto"
-															>, vencedor</span
-														>{/if}
-												</span>
-											</span>
-										{/each}
-									</span>
-								{/if}
-								<span class="dica dica-verso">{@render iconeVirar()}Voltar</span>
+									<span class="dica dica-verso">{@render iconeVirar()}Voltar</span>
+								</span>
 							</span>
 						</span>
 					</button>
@@ -486,9 +497,9 @@
 		transition: transform 180ms var(--ease-saida);
 	}
 
-	@media (hover: hover) {
+	@media (hover: hover) and (pointer: fine) {
 		.card:hover {
-			transform: translateY(-3px);
+			transform: translateY(-4px);
 		}
 	}
 
@@ -500,6 +511,15 @@
 	.card:focus-visible {
 		outline: 3px solid #f2c14e;
 		outline-offset: 3px;
+	}
+
+	/* Inclinação 3D separada do flip 180° para não competir com o giro do verso. */
+	.inclinacao {
+		display: block;
+		height: 100%;
+		transform-style: preserve-3d;
+		transform: rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg));
+		transition: transform var(--tilt-dur, 320ms) var(--ease-saida);
 	}
 
 	/* As duas faces ocupam a mesma célula: o card tem a altura da face mais alta. */
@@ -633,6 +653,21 @@
 		pointer-events: none;
 	}
 
+	/* Reflexo especular dourado acompanhando o ponteiro sobre o card (Cards com Holofote). */
+	.brilho-cursor {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		opacity: var(--tilt-ativo, 0);
+		background: radial-gradient(
+			circle 132px at var(--brilho-x, 50%) var(--brilho-y, 40%),
+			rgba(255, 241, 184, 0.22),
+			rgba(242, 193, 78, 0.07) 48%,
+			transparent 74%
+		);
+		transition: opacity 200ms var(--ease-saida);
+	}
+
 	.categoria {
 		position: relative;
 		min-height: 33px;
@@ -650,7 +685,52 @@
 		flex: none;
 		width: 104px;
 		height: 92px;
+		scale: var(--tilt-escala, 1);
 		animation: brotar 0.56s var(--ease-saida) both;
+		transition: scale 220ms var(--ease-saida);
+	}
+
+	/* Halo giratório sutil e faíscas para o card em que a pessoa logada venceu. */
+	.selo-vitoria-anel {
+		position: absolute;
+		left: 52px;
+		top: 46px;
+		width: 84px;
+		height: 84px;
+		margin: -42px 0 0 -42px;
+		border-radius: 50%;
+		border: 1px dashed rgba(255, 241, 184, 0.34);
+		pointer-events: none;
+		animation: girar 18s linear infinite;
+	}
+
+	.faisca-vitoria {
+		position: absolute;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: radial-gradient(circle, #fff8d6 0%, #f2c14e 65%, transparent 100%);
+		opacity: 0;
+		pointer-events: none;
+		animation: cintilar-card 2.6s ease-in-out infinite;
+	}
+
+	.faisca-vitoria.f1 {
+		left: 6px;
+		top: 14px;
+		animation-delay: 0.2s;
+	}
+
+	.faisca-vitoria.f2 {
+		right: 6px;
+		top: 22px;
+		animation-delay: 1.1s;
+	}
+
+	.faisca-vitoria.f3 {
+		right: 16px;
+		bottom: 8px;
+		animation-delay: 1.9s;
 	}
 
 	.coroa svg {
@@ -841,22 +921,59 @@
 		}
 	}
 
+	@keyframes cintilar-card {
+		0%,
+		100% {
+			opacity: 0;
+			transform: scale(0.4);
+		}
+		50% {
+			opacity: 0.95;
+			transform: scale(1.15);
+		}
+	}
+
 	/* Movimento reduzido: tudo já no lugar, e o card vira sem girar. */
-	.calmo :is(.aguia-faixa, .pena-faixa, .lugar, .luz, .varredura, .coroa) {
+	.calmo
+		:is(
+			.aguia-faixa,
+			.pena-faixa,
+			.lugar,
+			.luz,
+			.varredura,
+			.coroa,
+			.selo-vitoria-anel,
+			.faisca-vitoria
+		) {
 		animation: none;
 	}
 
-	.calmo .giro {
+	.calmo .giro,
+	.calmo .inclinacao,
+	.calmo .brilho-cursor {
 		transition: none;
+		transform: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		:is(.aguia-faixa, .pena-faixa, .lugar, .luz, .varredura, .coroa) {
+		:is(
+			.aguia-faixa,
+			.pena-faixa,
+			.lugar,
+			.luz,
+			.varredura,
+			.coroa,
+			.selo-vitoria-anel,
+			.faisca-vitoria
+		) {
 			animation: none;
 		}
 
-		.giro {
+		.giro,
+		.inclinacao,
+		.brilho-cursor {
 			transition: none;
+			transform: none;
 		}
 	}
 </style>

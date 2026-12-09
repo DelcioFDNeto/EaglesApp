@@ -14,12 +14,15 @@
 	import { untrack } from 'svelte';
 	import type { PulsoPalco } from '$shared/hall/aguias-awards';
 	import { ajustarPalco } from './palco';
+	import type { DisparoPalco } from './particulas';
+	import ParticulasPalco from './ParticulasPalco.svelte';
 
 	let {
 		aberta,
 		calmo,
 		instantanea = false,
 		pulso = null,
+		disparo = null,
 		children
 	}: {
 		aberta: boolean;
@@ -28,21 +31,10 @@
 		instantanea?: boolean;
 		/** Pulso luminoso opcional disparado por reações ao vivo no palco. */
 		pulso?: { chave: number; tipo: PulsoPalco } | null;
+		/** Explosão física em Canvas sincronizada com revelações e reações ao vivo. */
+		disparo?: DisparoPalco | null;
 		children: Snippet;
 	} = $props();
-
-	/** Partículas douradas lentas no ar quando o palco está aberto. */
-	const FAISCAS = [
-		{ x: 140, y: 540, tam: 4, dur: 9.2, atraso: 0.4 },
-		{ x: 260, y: 610, tam: 3, dur: 10.5, atraso: 2.1 },
-		{ x: 390, y: 560, tam: 5, dur: 8.8, atraso: 4.3 },
-		{ x: 520, y: 630, tam: 3, dur: 11.2, atraso: 1.5 },
-		{ x: 640, y: 580, tam: 4, dur: 9.6, atraso: 5.2 },
-		{ x: 760, y: 620, tam: 3, dur: 10.1, atraso: 3.0 },
-		{ x: 890, y: 550, tam: 5, dur: 8.9, atraso: 0.9 },
-		{ x: 1020, y: 600, tam: 4, dur: 10.8, atraso: 4.7 },
-		{ x: 1130, y: 530, tam: 3, dur: 9.4, atraso: 2.6 }
-	];
 
 	const uid = $props.id();
 	const id = (nome: string) => `${nome}-${uid}`;
@@ -257,16 +249,9 @@
 		{#if aberta}
 			<span class="feixe esquerdo" class:varrer={animacao === 'abrir'} aria-hidden="true"></span>
 			<span class="feixe direito" class:varrer={animacao === 'abrir'} aria-hidden="true"></span>
-			{#if !calmo}
-				{#each FAISCAS as f, i (i)}
-					<span
-						class="faisca"
-						style="left: {f.x}px; top: {f.y}px; width: {f.tam}px; height: {f.tam}px; animation-duration: {f.dur}s; animation-delay: {f.atraso}s"
-						aria-hidden="true"
-					></span>
-				{/each}
-			{/if}
 		{/if}
+
+		<ParticulasPalco {aberta} {calmo} {disparo} />
 
 		{#if pulso && !calmo}
 			{#key pulso.chave}
@@ -354,6 +339,10 @@
 		{#each LUZES as luz, i (i)}
 			<span class="luz" style="left: {luz.x}px; --atraso: {luz.atraso}s" aria-hidden="true"></span>
 		{/each}
+
+		{#if !calmo}
+			<span class="grao-filme" aria-hidden="true"></span>
+		{/if}
 	</div>
 </div>
 
@@ -663,14 +652,17 @@
 		}
 	}
 
-	.faisca {
+	/* Textura sutil de grão cinematográfico: reduz banding em TVs/projetores escuros. */
+	.grao-filme {
 		position: absolute;
-		z-index: 2;
-		border-radius: 50%;
-		background: radial-gradient(circle, #fff8d6 0%, #f2c14e 65%, transparent 100%);
-		opacity: 0;
+		inset: -24px;
+		z-index: 9;
 		pointer-events: none;
-		animation: subir-faisca 10s linear infinite;
+		opacity: 0.042;
+		mix-blend-mode: overlay;
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+		background-size: 140px 140px;
+		animation: mover-grao 560ms steps(4) infinite;
 	}
 
 	.pulso-reacao {
@@ -712,20 +704,21 @@
 		animation-duration: 620ms;
 	}
 
-	@keyframes subir-faisca {
+	@keyframes mover-grao {
 		0% {
-			opacity: 0;
-			transform: translate(0, 0) scale(0.6);
+			transform: translate3d(0, 0, 0);
 		}
-		20% {
-			opacity: 0.72;
+		25% {
+			transform: translate3d(-10px, 8px, 0);
 		}
-		80% {
-			opacity: 0.5;
+		50% {
+			transform: translate3d(8px, -10px, 0);
+		}
+		75% {
+			transform: translate3d(-6px, -6px, 0);
 		}
 		100% {
-			opacity: 0;
-			transform: translate(26px, -360px) scale(1.1);
+			transform: translate3d(10px, 6px, 0);
 		}
 	}
 
@@ -744,6 +737,10 @@
 	@media (prefers-reduced-motion: reduce) {
 		.palco * {
 			animation: none !important;
+		}
+
+		.grao-filme {
+			display: none;
 		}
 	}
 </style>

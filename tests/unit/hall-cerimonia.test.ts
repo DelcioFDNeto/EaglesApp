@@ -21,6 +21,13 @@ import {
 } from '../../src/lib/hall/cerimonia/controle';
 import { ajustarPalco, arranjoDosIndicados } from '../../src/lib/hall/cerimonia/palco';
 import { prepararImagens } from '../../src/lib/hall/cerimonia/preparar';
+import {
+	avancarExplosoes,
+	avancarPoeira,
+	criarExplosao,
+	criarPoeiraInicial
+} from '../../src/lib/hall/cerimonia/particulas';
+import { calcularTilt3D } from '../../src/lib/hall/efeitos';
 import { medidasDoRetrato } from '../../src/lib/hall/retrato';
 import { LIMITE_MEMBROS } from '../../src/lib/shared/hall/regras';
 import {
@@ -401,5 +408,34 @@ describe('áudios personalizados do Eagles Awards', () => {
 			ok: false,
 			erro: 'O Hall da Fama aceita apenas imagens JPEG, PNG ou WebP.'
 		});
+	});
+});
+
+describe('efeitos visuais do Hall da Fama e palco em Canvas', () => {
+	it('calcula inclinação 3D e posição do reflexo limitados ao intervalo válido', () => {
+		expect(calcularTilt3D(0, 0, 8, 12)).toEqual({ rx: 0, ry: 0, gx: 50, gy: 50 });
+		expect(calcularTilt3D(1, -1, 8, 12)).toEqual({ rx: 8, ry: 12, gx: 100, gy: 0 });
+		expect(calcularTilt3D(-2.5, 3, 8, 10)).toEqual({ rx: -8, ry: -10, gx: 0, gy: 100 });
+	});
+
+	it('simula poeira dourada contínua e explosões físicas com gravidade no palco', () => {
+		const poeira = criarPoeiraInicial(16);
+		expect(poeira).toHaveLength(16);
+		const yAntes = poeira[0]!.y;
+		avancarPoeira(poeira, 0.5, 1.0);
+		expect(poeira[0]!.y).not.toBe(yAntes);
+
+		const explosaoVencedor = criarExplosao('vencedor', 640, 356);
+		expect(explosaoVencedor.length).toBeGreaterThan(50);
+
+		const explosaoCategoria = criarExplosao('categoria', 640, 245);
+		expect(explosaoCategoria.length).toBeGreaterThan(15);
+
+		// Após avançar tempo suficiente além de vidaMax, todas expiram e liberam memória.
+		let ativas = explosaoCategoria;
+		for (let i = 0; i < 40; i++) {
+			ativas = avancarExplosoes(ativas, 0.1);
+		}
+		expect(ativas).toHaveLength(0);
 	});
 });

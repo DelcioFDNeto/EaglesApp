@@ -27,6 +27,7 @@
 		type EstadoCerimonia
 	} from '$lib/hall/cerimonia/controle';
 	import { prepararArte } from '$lib/hall/cerimonia/arte';
+	import type { DisparoPalco, TipoExplosaoPalco } from '$lib/hall/cerimonia/particulas';
 	import { prepararImagens } from '$lib/hall/cerimonia/preparar';
 	import { criarSomCerimonia } from '$lib/hall/cerimonia/som';
 	import {
@@ -234,7 +235,22 @@
 	let audioTocando = $state(false);
 	let pulso = $state<{ chave: number; tipo: PulsoPalco } | null>(null);
 	let pulsoSeq = 0;
+	let explosao = $state<DisparoPalco | null>(null);
+	let explosaoSeq = 0;
+	let timerExplosao: ReturnType<typeof setTimeout> | undefined;
 	const som = criarSomCerimonia();
+
+	function dispararExplosao(tipo: TipoExplosaoPalco, atrasoMs = 0, x?: number, y?: number) {
+		if (calmo) return;
+		if (atrasoMs > 0) {
+			clearTimeout(timerExplosao);
+			timerExplosao = setTimeout(() => {
+				explosao = { chave: ++explosaoSeq, tipo, x, y };
+			}, atrasoMs);
+			return;
+		}
+		explosao = { chave: ++explosaoSeq, tipo, x, y };
+	}
 
 	function alternarSom() {
 		somAtivo = !somAtivo;
@@ -246,9 +262,10 @@
 		}
 	}
 
-	function dispararPulso(tipo: PulsoPalco | undefined) {
+	function dispararPulso(tipo: PulsoPalco | undefined, comParticulas = false) {
 		if (!tipo || calmo) return;
 		pulso = { chave: ++pulsoSeq, tipo };
+		if (comParticulas) dispararExplosao(tipo);
 	}
 
 	function dispararReacao(id: ReacaoPalcoId, forcarSom = false) {
@@ -257,14 +274,14 @@
 		som.desbloquear();
 		som.reacao(id);
 		const item = REACOES_PALCO.find((r) => r.id === id);
-		dispararPulso(item?.pulso);
+		dispararPulso(item?.pulso, true);
 	}
 
 	function dispararAudioCustom(item: AudioAwardApi) {
 		if (!somAtivo) somAtivo = true;
 		som.desbloquear();
 		void som.tocarPersonalizado(item.id);
-		dispararPulso(pulsoDoTipoAudio(item.tipo));
+		dispararPulso(pulsoDoTipoAudio(item.tipo), true);
 	}
 
 	function pararSomAtual() {
@@ -326,8 +343,19 @@
 		const eraFechada = !aberta;
 		indiceDaCena = alvo;
 		const fechada = etapa.tipo === 'abertura' || etapa.tipo === 'encerramento';
+		clearTimeout(timerExplosao);
 		// Voltar mostra a etapa pronta, sem animar a cortina nem a cena.
 		cortinaInstantanea = !frente;
+		if (frente && !calmo) {
+			if (etapa.tipo === 'vencedor') {
+				const catAtual = edicao?.categorias[etapa.indice];
+				if (catAtual?.registros.some((r) => r.venceu)) {
+					dispararExplosao('vencedor', 320, 640, 356);
+				}
+			} else if (etapa.tipo === 'categoria') {
+				dispararExplosao('categoria', aberta ? TROCA_MS + 1320 : 1320, 640, 245);
+			}
+		}
 		if (!frente) {
 			som.parar(120);
 		} else if (somAtivo) {
@@ -423,6 +451,7 @@
 	 * parou, para retomar dali.
 	 */
 	function sair() {
+		clearTimeout(timerExplosao);
 		som.parar();
 		mesaAberta = false;
 		const etapa = etapaAtual;
@@ -452,6 +481,7 @@
 		return () => {
 			document.removeEventListener('fullscreenchange', aoMudar);
 			clearTimeout(timerControles);
+			clearTimeout(timerExplosao);
 			som.destruir();
 			if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
 		};
@@ -568,7 +598,7 @@
 	{#if fase === 'apresentando' && edicao && etapaAtual}
 		<div class="apresentacao" class:sem-cursor={!controlesVisiveis}>
 			<h1 class="visualmente-oculto">Eagles Awards {edicao.ano}</h1>
-			<Palco {aberta} {calmo} instantanea={cortinaInstantanea} {pulso}>
+			<Palco {aberta} {calmo} instantanea={cortinaInstantanea} {pulso} disparo={explosao}>
 				{#if cena}
 					{#key cena.indice}
 						<CenaEtapa
