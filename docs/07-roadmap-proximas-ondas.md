@@ -1,6 +1,6 @@
 # Roadmap das Próximas Ondas (Pós-Onda 4)
 
-> **Baseline atual:** 10/12/2026 (`c893d8f`) — **140** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **39** migrações SQL (`0000`–`0038`), **65** tabelas no schema e **104** suítes de testes automatizados (**52** de integração com PGlite + **52** de unidade, **1.049** testes), além de **12** arquivos de testes de ponta a ponta (Playwright, **49** testes). JS inicial do Início: **90,7 KB** comprimido (limite de 100 KB, RNF-03).
+> **Baseline atual:** 10/12/2026 (`1994ab6`) — **147** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **40** migrações SQL (`0000`–`0039`), **66** tabelas no schema e **125** suítes de testes automatizados (**60** de integração com PGlite + **65** de unidade, **1.236** testes), além de **15** arquivos de testes de ponta a ponta (Playwright, **54** testes). JS inicial do Início: **90,6 KB** comprimido (limite de 100 KB, RNF-03).
 >
 > Baselines anteriores: Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
@@ -115,6 +115,18 @@ Desenho em `docs/superpowers/specs/2026-12-10-cadastro-foto-senha-consentimentos
 - **Só dois consentimentos (emenda ao ADR 0003):** `dados_cadastrais` e `foto`. Os registros antigos de `compartilhamento_externo` e `uso_ia` ficam no banco, fora das telas, e a API recusa novos. O nome completo de quem tem 16 ou 17 anos vai nas escalas, no Draft e no WhatsApp (`nomeParaCompartilhar` e `nomesRestritos` saíram); nas análises e no chat, o menor entra só como código (`foraPorConsentimento` saiu). As telas de consentimento dizem o que cada um cobre e o que acontece ao revogar.
 - **Textos:** cada etapa do cadastro ganhou uma linha dizendo para que serve.
 
+### Convite, categorias do PG e momentos (`0039_eventos_convite_momentos.sql`)
+
+Desenho em `docs/superpowers/specs/2026-12-10-eventos-convite-categorias-momentos-design.md`; regras E-10 a E-18 em `docs/05-modulo-05-eventos-ciclo-1.md`.
+
+- **Categorias do PG no lugar do responsável geral:** um tipo de responsabilidade pode ser "Categoria fixa de" um tipo de evento (`/responsabilidades`). A migração cria, em cada equipe que tem o tipo PG, as categorias Convite, Dinâmica, Momento de oração, Mensagem e Divisão das comidas (e liga ao PG as de mesmo nome que já existiam). Na página do evento, "Categorias do encontro" mostra cada categoria com quem cuida dela ou "A definir"; quem gerencia a escala atribui uma pessoa do app ou digita um nome (para quem não tem cadastro, ou "todos") e envia ou copia a lista "Se tiver PG, precisamos providenciar:" no formato que o grupo já usa. Nome digitado não recebe notificação nem aparece em "Minhas escalas". O PG com categorias não tem mais o campo "Responsável"; itens da escala que não são categorias ficam em "Outras responsabilidades".
+- **Convite:** uma arte por evento (quem gerencia envia, troca ou remove) e um texto pronto com data, horário e local, que dá para editar. "Enviar convite" (no lugar de "Compartilhar no WhatsApp") abre o compartilhamento do celular com a arte e o texto juntos; sem isso, aparecem "Baixar arte" e "Abrir WhatsApp"; "Copiar texto" está sempre lá. O texto da escala com o link, que o botão antigo mandava, virou "Enviar escala no WhatsApp", nos eventos sem categorias.
+- **Momentos:** fotos e vídeos do evento numa grade, com tela cheia, "Baixar" e "Remover". Adiciona quem gerencia o evento ou participou dele; remove quem enviou ou quem gerencia. A foto é reduzida no aparelho; o vídeo sobe em partes de 5 MB, com barra de progresso e novas tentativas. Limites: foto até 25 MB, vídeo até 300 MB e 3 minutos, 10 GB por equipe (os três últimos ajustáveis no servidor).
+- **Serviço de mídias isolado (`src/midias/`, `deploy/midias/Dockerfile`, `DEPLOY.md` §2.8):** é o único lugar que abre arquivo enviado. Tira localização e metadados, confere o tipo pelos bytes, converte vídeo para MP4 H.264 (lado menor até 720 px) e recusa o que não é foto ou vídeo de verdade. Roda numa rede interna, sem internet e sem banco, sem porta publicada, com disco só leitura e limites de CPU, memória e processos. A arte do convite e as imagens dos anexos também passam por ele (PDF segue como antes). Os links das fotos e dos vídeos são assinados e valem 30 minutos.
+- **Backup das mídias (`deploy/backup/midias.sh`, `DEPLOY.md` §7):** com destino externo configurado, o backup diário copia as fotos e os vídeos depois do banco, criptografados com a `BACKUP_SENHA` e enviando só o que mudou; o que foi removido no app fica 90 dias no destino. `RESTAURAR_MIDIAS=1` no `restaurar.sh` traz o acervo de volta.
+- **Menores:** sem regra extra nas fotos e nos vídeos (D6, nota no ADR 0003).
+- **Sem as chaves do serviço** (`MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO`), o resto do app funciona e a arte, as imagens dos anexos e os Momentos avisam "Fotos e vídeos ainda não estão configurados no servidor."
+
 ---
 
 ## 2. Onda 3 — Cadastro Configurável, Consentimento LGPD e Fluxos de Comunidade (✅ concluída em 30/11/2026)
@@ -183,11 +195,15 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 1. **Destino externo de backup na VPS (`DEPLOY.md` §7.1 / `deploy/backup/backup.sh`):**
    - Atualmente o backup diário já executa `pg_dump`, valida restaurando em `eagles_verificacao_backup` e criptografa em GPG AES-256, mas falha intencionalmente ao final por ausência de destino externo.
    - Falta cadastrar na VPS (Easypanel) as variáveis de **Backblaze B2** (`BACKUP_B2_*`) **ou** `BACKUP_RCLONE_CONF` + `BACKUP_DESTINO`.
+   - Sem destino externo, as fotos e os vídeos dos Momentos também ficam só na VPS.
 2. **Domínio próprio substituindo `sslip.io` (`DEPLOY.md` §6):**
    - Opcional; atualizar DNS, `PUBLIC_API_URL`, `ORIGIN` e configuração do proxy quando houver domínio definitivo.
 3. **Marca e ícones vetoriais (SVG) (`DESIGN.md` / `README.md`):**
    - Cabeçalho, favicon e ícones PWA já saem da logo em alta (04/12/2026). Falta só a versão vetorial em cores, para impressão grande.
-4. **Auditoria WCAG automatizada e piloto real (`README.md` / `docs/adr/0002-escopo-mvp.md`):**
+4. **Serviço de mídias no primeiro deploy (`DEPLOY.md` §2.8):**
+   - Gerar `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (`openssl rand -hex 32` cada uma, diferentes) e cadastrar no Easypanel.
+   - Conferir o build de `deploy/midias/Dockerfile` (a imagem ainda não foi construída: o ambiente onde ela foi escrita não tinha Docker) e se a API continua respondendo no domínio: não verificamos como o Easypanel trata a rede `internal` do serviço.
+5. **Auditoria WCAG automatizada e piloto real (`README.md` / `docs/adr/0002-escopo-mvp.md`):**
    - A suíte E2E de fluxos críticos (`npm run test:e2e`, `playwright.config.ts` + `tests/e2e/`) já roda ponta a ponta contra Vite + PGlite sem Docker; resta adicionar auditoria automatizada de contraste WCAG AA.
    - Validar calibração de regras e usabilidade com dados reais durante o piloto de 3 semanas em um PG.
 

@@ -1,7 +1,7 @@
 # Eventos: convite com arte, categorias do PG e momentos — design
 
 **Data:** 10/12/2026
-**Situação:** aprovado em 10/12/2026
+**Situação:** implementado em 10/12/2026 (aprovado em 10/12/2026)
 
 ## 1. Por quê
 

@@ -335,7 +335,7 @@ três lugares e faça deploy dos dois lados:
 
 ---
 
-## 7. Backup do banco
+## 7. Backup do banco e das mídias
 
 O serviço `backup` do compose roda **5 minutos depois de subir** e depois
 **todo dia às 3h** (Brasília). Em cada execução:
@@ -345,7 +345,16 @@ O serviço `backup` do compose roda **5 minutos depois de subir** e depois
    migrações — dump que não restaura é descartado e a execução falha;
 3. criptografa com AES-256 (`BACKUP_SENHA`) e confere que decifra;
 4. envia para fora da VPS e confere que a cópia chegou inteira;
-5. mantém os 7 últimos na VPS e 90 dias no remoto.
+5. mantém os 7 últimos na VPS e 90 dias no remoto;
+6. copia as fotos e os vídeos dos **Momentos** (a pasta `acervo/` do volume
+   `eagles_midias`, que o serviço `backup` monta só para leitura) para
+   `<destino>/midias`, criptografados pelo `rclone` com a `BACKUP_SENHA`
+   (nomes e conteúdo), enviando só o que mudou. O que foi removido no app vai
+   para uma pasta de removidos no destino e sai depois de 90 dias.
+
+As mídias não passam pela restauração de conferência que o banco passa. Sem
+destino externo, a execução falha no passo 4 e nem o banco nem as mídias saem
+da VPS.
 
 O serviço fica **unhealthy** no Easypanel se passar 26 h sem um backup completo.
 O motivo da última falha fica em `/backups/ultimo-erro.txt`.
@@ -386,6 +395,17 @@ restaurar.sh eagles_2026-11-26_0300.dump.gpg eagles --substituir
 Se a VPS inteira se perdeu: suba a stack numa VPS nova com as mesmas variáveis
 (inclusive `BACKUP_SENHA` e as do B2), e rode o `restaurar.sh` acima — o
 arquivo é baixado do remoto.
+
+**Fotos e vídeos dos Momentos.** Para trazê-los de volta junto com o banco:
+
+1. com o serviço `midias` de pé (ele prepara a pasta do volume), troque
+   `eagles_midias:/midias:ro` por `eagles_midias:/midias` no serviço `backup`
+   do compose e faça o deploy;
+2. pare o serviço `api` e rode
+   `RESTAURAR_MIDIAS=1 restaurar.sh eagles_2026-11-26_0300.dump.gpg eagles --substituir`;
+3. devolva o `:ro` e faça o deploy de novo.
+
+O acervo volta como estava no último backup, com o dono da pasta do volume.
 
 ---
 

@@ -51,3 +51,44 @@ Respostas: 200 `{ alterado }` · 400 dados/período · 403 escopo · 404 fora da
 - [x] Tipos podem ser criados, editados e desativados sem quebrar eventos antigos
 - [x] Toda mudança aparece na auditoria
 - [x] Telas conferidas no celular (360 px, claro e escuro) no Chrome com API simulada — falta apenas conferência ponta a ponta com PostgreSQL local numa máquina com Docker
+
+---
+
+## Atualização de 10/12/2026 — convite, categorias do PG e momentos
+
+Desenho em `docs/superpowers/specs/2026-12-10-eventos-convite-categorias-momentos-design.md`. O convite do PG era montado à mão no WhatsApp, em duas mensagens (a lista do que providenciar e a arte com o texto); agora as duas saem do evento, e o evento guarda as fotos e os vídeos do encontro.
+
+| Camada  | Entrega                                                                                                                                                                                                                                                                         |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Banco   | Migração `0039_eventos_convite_momentos`: `responsabilidade.tipo_evento_id`; `escala.person_id` opcional e `escala.nome_livre`; `event.convite_texto` e `event.convite_arquivo_id` (escopo de arquivo `evento_convite`); tabela `evento_midia`; cinco categorias iniciais do PG |
+| API     | `PUT /api/eventos/[id]/convite` · `POST`/`DELETE /api/eventos/[id]/convite/arte` · `GET`/`POST /api/eventos/[id]/midias` · `PUT …/midias/[midiaId]/partes/[n]` · `POST …/midias/[midiaId]/concluir` · `DELETE …/midias/[midiaId]` · `GET /api/midias/[id]/[variante]`           |
+| Serviço | Container `midias` (`src/midias/`, `deploy/midias/Dockerfile`): limpa imagens e converte vídeos, numa rede interna, sem internet e sem banco (`DEPLOY.md` §2.8)                                                                                                                 |
+| Telas   | `/eventos/[id]`: "Categorias do encontro", "Convite", "Enviar convite", "Momentos" e "Enviar escala no WhatsApp" · `/responsabilidades`: "Categoria fixa de" em cada tipo                                                                                                       |
+| Backup  | As fotos e os vídeos vão para o destino externo junto com o banco, criptografados (`deploy/backup/midias.sh`, `DEPLOY.md` §7)                                                                                                                                                   |
+
+| #    | Regra                                                                                                                                                                                                                                                           | Origem              |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| E-10 | **O PG não tem responsável geral, e sim categorias.** Categoria é um tipo de responsabilidade ligado a um tipo de evento ("Categoria fixa de"); aparece em todo evento desse tipo, na ordem do tipo. Com categorias ativas, o evento grava o responsável vazio. | `[REQ]` D3          |
+| E-11 | Cada categoria recebe pessoas do app ou **nomes digitados** (1 a 80 caracteres, inclusive "todos"), quantos forem. O mesmo nome não se repete na mesma categoria do mesmo evento, sem diferença de maiúsculas.                                                  | `[REQ]` D3          |
+| E-12 | Nome digitado não tem confirmação, troca, "cumprida" nem notificação, e fica fora de "Minhas escalas", do gerador e do intervalo mínimo (RN-19).                                                                                                                | `[DEC]`             |
+| E-13 | A lista "Se tiver PG, precisamos providenciar:" (nos outros tipos, "Precisamos providenciar:") leva só nomes, nunca foto, telefone ou e-mail (RN-33). Enviar, copiar, atribuir e remover ficam com quem gerencia a escala do evento.                            | `[REQ]` D3, `[DEC]` |
+| E-14 | **Convite:** uma arte por evento, enviada, trocada ou removida por quem gerencia o evento; o texto é editável (até 2000 caracteres) e, vazio, é gerado na hora com data, horário e local. Qualquer pessoa que vê o evento usa "Enviar convite".                 | `[REQ]` D1          |
+| E-15 | **Momentos:** veem as fotos e os vídeos todos que veem o evento. Adiciona quem gerencia o evento e quem participou (presença como presente ou atrasado, ou RSVP numa opção que conta como "vou"). Evento cancelado não recebe mídia nova.                       | `[REQ]` D2          |
+| E-16 | Quem enviou remove a sua mídia; quem gerencia o evento remove qualquer uma. Remover apaga o arquivo do serviço de mídias na hora (a tela pede confirmação).                                                                                                     | `[REQ]` D2          |
+| E-17 | **Nenhum arquivo enviado é aberto fora do container de mídias.** Foto, vídeo, arte do convite e imagem de anexo chegam sem localização nem metadados; o tipo é conferido pelos bytes, e o que não é foto ou vídeo de verdade é recusado. PDF segue como antes.  | `[REQ]` D4, D5      |
+| E-18 | Menores (16 e 17 anos) nas fotos e nos vídeos: **sem regra extra**. A galeria é interna (ADR 0003, nota de 10/12/2026).                                                                                                                                         | `[REQ]` D6          |
+
+### Contratos
+
+- `PUT /api/eventos/[id]/convite` `{ texto }`: grava o texto do convite; vazio ou `null` volta ao texto padrão (a tela manda `null` quando o texto salvo é igual ao padrão, para ele continuar acompanhando data e local). Exige `event.manage` no evento.
+- `POST /api/eventos/[id]/convite/arte` (multipart, até 8 MB) envia ou troca a arte; `DELETE` remove. A API manda a imagem ao serviço de mídias e guarda só a versão limpa (até 3 MB).
+- `GET /api/eventos/[id]/midias`: lista do mais novo para o mais antigo, com links assinados que valem 30 minutos, `podeAdicionar` e os limites. Mídia recusada só aparece para quem a enviou.
+- Envio de foto ou vídeo: `POST /api/eventos/[id]/midias` `{ tipo, bytes }` abre o envio, cada `PUT …/partes/[n]` leva 5 MB (a última, o resto) e `POST …/concluir` entrega ao serviço. Respostas de recusa: 403 sem participação, 409 evento cancelado, 413 acima do limite, 507 sem espaço, 503 com o serviço fora do ar ou sem configuração.
+- `GET /api/midias/[id]/[variante]?t=…`: entrega o arquivo limpo, com `Range`; link vencido, adulterado ou de outra mídia dá 403. `&baixar=1` baixa como `momento-<8 caracteres>.jpg` (ou `.webp`, `.mp4`).
+- Limites: foto até 25 MB; com padrão ajustável no servidor, vídeo até 300 MB e 3 minutos e 10 GB para todas as fotos e vídeos da equipe. No aparelho, a foto é reduzida para até 2048 px antes de subir.
+
+### Testes
+
+- Integração: `api-escala-nome-livre`, `api-eventos-categorias`, `eventos-banco-0039`, `api-convite`, `api-anexos-imagem`, `api-momentos`, `midias-imagem` e `midias-galeria` (as quatro últimas com o serviço de mídias de verdade numa porta local, com sharp e ffmpeg: foto com GPS sai sem metadados e na rotação certa, vídeo sai sem localização, dados escondidos no fim do arquivo não passam).
+- Unidade: `categorias`, `whatsapp`, `convite-texto`, `compartilhar-convite`, `midias-*` (tipos, vídeo, link, regras, configuração e isolamento), `envio-midia`, `compose-midias` e `backup-midias`.
+- Ponta a ponta: `13-categorias-do-pg`, `14-convite-do-evento` e `15-momentos-do-evento`.
