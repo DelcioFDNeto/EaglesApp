@@ -16,6 +16,7 @@
 	import type { CategoriaDoEvento } from '$shared/categorias';
 	import CategoriasDoEncontro from '$lib/eventos/CategoriasDoEncontro.svelte';
 	import ConviteDoEvento from '$lib/eventos/ConviteDoEvento.svelte';
+	import MomentosDoEvento from '$lib/eventos/MomentosDoEvento.svelte';
 	import { linkWhatsapp } from '$shared/whatsapp';
 
 	interface BarcodeDetectorResultado {
@@ -1354,6 +1355,8 @@
 					{/if}
 				</section>
 			{/if}
+
+			<MomentosDoEvento eventoId={evento.id} />
 
 			<section class="secao" aria-labelledby="titulo-anexos">
 				<div class="cabecalho-secao">

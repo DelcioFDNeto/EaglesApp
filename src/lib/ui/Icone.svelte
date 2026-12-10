@@ -28,6 +28,7 @@
 		| 'enviar'
 		| 'relogio'
 		| 'compartilhar'
+		| 'baixar'
 		| 'som'
 		| 'som_mudo'
 		| 'expandir'
@@ -169,6 +170,10 @@
 		compartilhar: [
 			{ d: 'M8 2.5v7M5.5 5 8 2.5 10.5 5' },
 			{ d: 'M3.5 8.5v4a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1v-4' }
+		],
+		baixar: [
+			{ d: 'M8 2.5v7M5.5 7 8 9.5 10.5 7' },
+			{ d: 'M3.5 10v2.5a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V10' }
 		],
 		som: [
 			{ d: 'M3 6.2h2.6l3.2-2.7v9l-3.2-2.7H3a.8.8 0 0 1-.8-.8V7a.8.8 0 0 1 .8-.8Z' },
