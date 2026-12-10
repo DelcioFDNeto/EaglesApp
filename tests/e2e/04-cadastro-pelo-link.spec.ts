@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import sharp from 'sharp';
 import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
 
 test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', () => {
@@ -33,7 +34,7 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		const caminhoPublico = `/cadastro/${matchToken![1]}`;
 		await verificarSemOverflow(page, 'cadastros-link-desktop');
 
-		// 2. Contexto deslogado: adulto preenche as 8 etapas reais (só o proxy ViaCEP é mockado para não depender de rede)
+		// 2. Contexto deslogado: adulto preenche as 9 etapas reais (só o proxy ViaCEP é mockado para não depender de rede)
 		// Tema claro no aparelho: o cenário do cadastro continua escuro (Arena).
 		// O service worker do app repassaria a consulta de CEP direto ao servidor, por fora
 		// do mock abaixo (e o ViaCEP de verdade pode estar fora de alcance): bloqueado aqui.
@@ -112,15 +113,53 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await expect(musica).toHaveAttribute('aria-pressed', 'true');
 		await continuar();
 
-		// Etapa 7: Draft
+		// Etapa 7: Sua foto (obrigatória para maior, antes do Draft)
+		await expect(pageAdulto.getByRole('heading', { name: 'Sua foto' })).toBeVisible();
+		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
+		await expect(pageAdulto.getByText('Envie uma foto sua para continuar.')).toBeVisible();
+		const jpeg = await sharp({
+			create: { width: 600, height: 800, channels: 3, background: { r: 190, g: 120, b: 90 } }
+		})
+			.jpeg()
+			.toBuffer();
+		await pageAdulto
+			.getByLabel('Escolher da galeria')
+			.setInputFiles({ name: 'eu.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+		await expect(pageAdulto.getByRole('img', { name: 'Prévia da sua foto' })).toBeVisible();
+		await expect(pageAdulto.getByText('Envie uma foto sua para continuar.')).toHaveCount(0);
+		// O cartão do Draft (no celular, a versão compacta) já mostra a foto.
+		await expect(pageAdulto.locator('.cartao-movel img.foto-perfil')).toBeVisible();
+		// Arquivo que o navegador não abre como imagem: avisa e mantém a foto que já estava.
+		await pageAdulto
+			.getByLabel('Trocar foto')
+			.setInputFiles({ name: 'nao.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('texto') });
+		await expect(
+			pageAdulto.getByText('Não conseguimos abrir essa foto. Tente outra, em JPG ou PNG.')
+		).toBeVisible();
+		await expect(pageAdulto.getByRole('img', { name: 'Prévia da sua foto' })).toBeVisible();
+		await continuar();
+
+		// Etapa 8: Draft
 		await pageAdulto.locator('#altura').fill('168');
 		await pageAdulto.locator('#peso').fill('60');
 		await pageAdulto.locator('#fortes').fill('Comunicação e estratégia');
 		await continuar(/Enviar minha ficha/i);
 
-		// Etapa 8: revisar e aceitar
+		// Etapa 9: revisar e aceitar (dados cadastrais e foto, cada um com o que cobre)
 		await expect(pageAdulto.getByText('Mariana Costa E2E').first()).toBeVisible();
-		await pageAdulto.locator('label.aceite input[type="checkbox"]').check();
+		await expect(pageAdulto.getByRole('img', { name: 'Sua foto' })).toBeVisible();
+		const autorizacao = pageAdulto.getByRole('list', { name: 'O que você autoriza' });
+		await expect(autorizacao.getByRole('listitem')).toHaveCount(2);
+		await expect(autorizacao).toContainText('Dados cadastrais');
+		await expect(autorizacao).toContainText('nas listas e no Hall, só dentro do app');
+		await expect(
+			pageAdulto.getByText('Você pode retirar a autorização quando quiser, em Perfil.')
+		).toBeVisible();
+		await pageAdulto
+			.getByRole('checkbox', {
+				name: 'Autorizo o uso dos meus dados cadastrais e da minha foto pela equipe, como explicado acima.'
+			})
+			.check();
 		await pageAdulto.getByRole('button', { name: /Enviar minha ficha/i }).click();
 		await expect(pageAdulto.getByRole('heading', { name: /Ficha enviada!/i })).toBeVisible();
 		// O cartão é revelado (vira e mostra a frente com o nome).
@@ -189,6 +228,9 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await page.getByText('Mariana Costa E2E').click();
 		await page.waitForURL(/\/pessoas\/cadastros\/[0-9a-f-]+/i, { timeout: 15_000 });
 		await expect(page.getByRole('heading', { name: 'Mariana Costa E2E' })).toBeVisible();
+		await expect(
+			page.getByRole('img', { name: 'Foto enviada por Mariana Costa E2E' })
+		).toBeVisible();
 		await verificarSemOverflow(page, 'cadastro-detalhe-revisao');
 
 		await page.getByRole('button', { name: /Aprovar e cadastrar/i }).click();

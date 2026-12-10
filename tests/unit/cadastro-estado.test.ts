@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	FICHA_VAZIA,
 	etapaDoCampo,
 	etapasPara,
 	paraEnvio,
+	salvarRascunho,
 	validarEtapa,
 	type Ficha
 } from '../../src/lib/cadastro/estado';
@@ -21,7 +22,7 @@ const ficha = (extra: Partial<Ficha> = {}): Ficha => ({
 
 describe('cadastro em etapas (tela)', () => {
 	it('maior de idade passa por todas as etapas; 16–17 só pelo mínimo', () => {
-		expect(etapasPara(ficha(), HOJE)).toHaveLength(9);
+		expect(etapasPara(ficha(), HOJE)).toHaveLength(10);
 		expect(etapasPara(ficha({ nascimento: '2009-06-01' }), HOJE)).toEqual([
 			'inicio',
 			'voce',
@@ -29,7 +30,7 @@ describe('cadastro em etapas (tela)', () => {
 			'revisar'
 		]);
 		// Sem data ainda: mostra o caminho completo.
-		expect(etapasPara(ficha({ nascimento: '' }), HOJE)).toHaveLength(9);
+		expect(etapasPara(ficha({ nascimento: '' }), HOJE)).toHaveLength(10);
 	});
 
 	it('valida cada etapa com as mesmas mensagens do servidor', () => {
@@ -93,5 +94,86 @@ describe('cadastro em etapas (tela)', () => {
 		expect(etapaDoCampo('cep')).toBe('regiao');
 		expect(etapaDoCampo('responsavel')).toBe('contato');
 		expect(etapaDoCampo('desconhecido')).toBeNull();
+	});
+
+	const FOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+
+	it('maior: a foto vem logo antes do Draft', () => {
+		expect(etapasPara(ficha(), HOJE)).toEqual([
+			'inicio',
+			'voce',
+			'contato',
+			'regiao',
+			'chegada',
+			'agenda',
+			'talentos',
+			'foto',
+			'draft',
+			'revisar'
+		]);
+	});
+
+	it('menor: sem etapa de foto', () => {
+		expect(etapasPara(ficha({ nascimento: '2009-06-01' }), HOJE)).not.toContain('foto');
+	});
+
+	it('etapa da foto não avança sem foto', () => {
+		expect(validarEtapa('foto', ficha({ foto: null }), HOJE)).toEqual({
+			foto: 'Envie uma foto sua para continuar.'
+		});
+		expect(validarEtapa('foto', ficha({ foto: FOTO }), HOJE)).toEqual({});
+	});
+
+	it('erro do servidor no campo foto volta para a etapa da foto', () => {
+		expect(etapaDoCampo('foto')).toBe('foto');
+	});
+
+	it('paraEnvio leva a foto de maior e não a de menor', () => {
+		expect((paraEnvio(ficha({ foto: FOTO }), HOJE) as any).foto).toBe(FOTO);
+		const menor = paraEnvio(
+			ficha({
+				nascimento: '2009-06-01',
+				responsavelNome: 'Marta',
+				responsavelTelefone: '91977770000',
+				foto: FOTO
+			}),
+			HOJE
+		);
+		expect(menor).not.toHaveProperty('foto');
+	});
+
+	describe('rascunho no aparelho', () => {
+		afterEach(() => {
+			vi.unstubAllGlobals();
+		});
+
+		it('rascunho grande demais não quebra', () => {
+			const guardado = new Map<string, string>();
+			vi.stubGlobal('localStorage', {
+				getItem: (k: string) => guardado.get(k) ?? null,
+				removeItem: (k: string) => guardado.delete(k),
+				setItem: (k: string, v: string) => {
+					// Como um aparelho sem espaço: a foto não cabe.
+					if (v.includes('data:image')) throw new Error('QuotaExceededError');
+					guardado.set(k, v);
+				}
+			});
+			expect(() => salvarRascunho('tk', 'draft', ficha({ foto: FOTO }))).not.toThrow();
+			const salvo = JSON.parse(guardado.get('eagles:cadastro:tk')!);
+			expect(salvo.etapa).toBe('draft');
+			expect(salvo.ficha.nome).toBe('Ana Nogueira');
+			expect(salvo.ficha.foto).toBeNull();
+		});
+
+		it('sem armazenamento nenhum, segue sem erro', () => {
+			vi.stubGlobal('localStorage', {
+				getItem: () => null,
+				removeItem: () => undefined,
+				setItem: () => {
+					throw new Error('SecurityError');
+				}
+			});
+			expect(() => salvarRascunho('tk', 'draft', ficha({ foto: FOTO }))).not.toThrow();
+		});
 	});
 });

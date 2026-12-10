@@ -141,12 +141,18 @@
 			<Aviso tom="erro">{erro}</Aviso>
 		{:else if ficha}
 			<header>
-				<h1>{ficha.nome}</h1>
-				<p class="sub">
-					{ficha.idade !== null ? `${ficha.idade} anos · ` : ''}enviada em {new Date(
-						ficha.criadoEm
-					).toLocaleDateString('pt-BR')}
-				</p>
+				{#if ficha.foto}
+					<!-- Só na ficha pendente: ao aprovar, vira a foto de perfil; ao descartar, some. -->
+					<img class="foto" src={ficha.foto} alt={`Foto enviada por ${ficha.nome}`} />
+				{/if}
+				<div class="titulo">
+					<h1>{ficha.nome}</h1>
+					<p class="sub">
+						{ficha.idade !== null ? `${ficha.idade} anos · ` : ''}enviada em {new Date(
+							ficha.criadoEm
+						).toLocaleDateString('pt-BR')}
+					</p>
+				</div>
 			</header>
 
 			{#if aprovada}
@@ -385,8 +391,24 @@
 <style>
 	header {
 		display: flex;
+		align-items: center;
+		gap: var(--esp-4);
+	}
+
+	.titulo {
+		display: flex;
 		flex-direction: column;
 		gap: 2px;
+		min-width: 0;
+	}
+
+	.foto {
+		flex: none;
+		width: 88px;
+		height: 88px;
+		border-radius: 50%;
+		object-fit: cover;
+		border: 3px solid var(--cor-marca);
 	}
 
 	.sub,

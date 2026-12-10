@@ -12,7 +12,9 @@ describe('ícones das escolhas do cadastro', () => {
 	});
 
 	it('ícones de apoio existem', () => {
-		for (const c of ['carro', 'a_pe', 'joinha', 'nao', 'ficha', 'mapa', 'agenda', 'cartao', 'pino'])
+		const apoio = ['carro', 'a_pe', 'joinha', 'nao', 'ficha', 'mapa', 'agenda', 'cartao', 'pino'];
+		// Etapa "Sua foto": câmera, galeria e o retrato vazio.
+		for (const c of [...apoio, 'camera', 'galeria', 'retrato'])
 			expect(ICONES[c], c).toMatch(CAMINHO_SVG);
 	});
 });
