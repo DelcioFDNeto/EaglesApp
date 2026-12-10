@@ -62,12 +62,17 @@
 		botoes?.[proximo]?.focus();
 		tocar(opcoes[proximo]!.chave);
 	}
+	const temSelecionada = $derived(!multiplo && opcoes.some((o) => o.chave === selecionada));
+	const descritoPor = $derived(
+		[erro ? `${id}-erro` : null, ajuda ? `${id}-ajuda` : null].filter(Boolean).join(' ') ||
+			undefined
+	);
 </script>
 
-<fieldset class="chips" aria-describedby={erro ? `${id}-erro` : ajuda ? `${id}-ajuda` : undefined}>
-	<legend>{rotulo}</legend>
+<fieldset class="chips" aria-describedby={descritoPor}>
+	<legend id={`${id}-legenda`}>{rotulo}</legend>
 	{#if ajuda}<p id={`${id}-ajuda`} class="ajuda">{ajuda}</p>{/if}
-	<div class="lista" role={multiplo ? 'group' : 'radiogroup'} aria-label={rotulo}>
+	<div class="lista" role={multiplo ? 'group' : 'radiogroup'} aria-labelledby={`${id}-legenda`}>
 		{#each opcoes as o, i (o.chave)}
 			{#if multiplo}
 				<button
@@ -96,10 +101,24 @@
 					class="chip"
 					role="radio"
 					aria-checked={ativo(o.chave)}
-					tabindex={ativo(o.chave) || (selecionada === null && i === 0) ? 0 : -1}
+					tabindex={ativo(o.chave) || (!temSelecionada && i === 0) ? 0 : -1}
 					onclick={() => tocar(o.chave)}
 					onkeydown={(e) => teclar(e, i)}
 				>
+					{#if ativo(o.chave)}
+						<span class="marca" aria-hidden="true">
+							<svg viewBox="0 0 16 16" width="14" height="14">
+								<path
+									d="M3.5 8.5l3 3 6-7"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								/>
+							</svg>
+						</span>
+					{/if}
 					{o.rotulo}
 				</button>
 			{/if}
@@ -188,7 +207,8 @@
 		transition: opacity var(--transicao);
 	}
 
-	.chip[aria-pressed='true'] .marca {
+	.chip[aria-pressed='true'] .marca,
+	.chip[aria-checked='true'] .marca {
 		width: 14px;
 		opacity: 1;
 	}

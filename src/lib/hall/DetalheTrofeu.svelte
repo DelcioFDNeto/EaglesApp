@@ -62,13 +62,15 @@
 	function aoTeclar(e: KeyboardEvent) {
 		if (galeriaAberta || confirmando || total <= 1) return;
 		if (e.altKey || e.ctrlKey || e.metaKey) return;
+		if (e.defaultPrevented) return;
 		const alvo = e.target as HTMLElement | null;
 		if (
 			alvo &&
 			(alvo.tagName === 'INPUT' ||
 				alvo.tagName === 'TEXTAREA' ||
 				alvo.tagName === 'SELECT' ||
-				alvo.isContentEditable)
+				alvo.isContentEditable ||
+				alvo.closest('[role="tablist"], [role="radiogroup"]'))
 		) {
 			return;
 		}
@@ -195,6 +197,7 @@
 					</button>
 				{/if}
 				<span class="reflexo-vitrine" aria-hidden="true"></span>
+
 				{#key atual.id}
 					<div
 						class="cena"
@@ -296,6 +299,12 @@
 			</button>
 		</div>
 
+		<div class="visualmente-oculto" role="status" aria-live="polite" aria-atomic="true">
+			{#if direcaoTroca !== 'inicial'}
+				{atual.nome}, {posicao + 1} de {total}
+			{/if}
+		</div>
+
 		{#key atual.id}
 			<div class="info">
 				<h2>{atual.nome}</h2>
@@ -308,7 +317,7 @@
 							<span class="evento">{atual.evento.titulo}</span>
 						{/if}
 					{/if}
-					<span class="posicao" aria-live="polite">{posicao + 1} de {total}</span>
+					<span class="posicao">{posicao + 1} de {total}</span>
 				</div>
 				{#if atual.texto}
 					<p class="texto">{atual.texto}</p>

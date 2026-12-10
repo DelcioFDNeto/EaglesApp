@@ -29,6 +29,7 @@
 		pendencias = null,
 		saindo = false,
 		animarEntrada = true,
+		nivelTitulo = 3,
 		aoEscolher = undefined,
 		aoTour = undefined,
 		aoSair
@@ -40,10 +41,14 @@
 		pendencias?: Pendencias | null;
 		saindo?: boolean;
 		animarEntrada?: boolean;
+		nivelTitulo?: 2 | 3;
 		aoEscolher?: () => void;
 		aoTour?: () => void;
 		aoSair: () => void;
 	} = $props();
+
+	const idBase = $props.id();
+	const tagTitulo = $derived(nivelTitulo === 2 ? 'h2' : 'h3');
 
 	const SECOES: Secao[] = ['dia_a_dia', 'cuidar', 'administrar'];
 	const NOME_SECAO: Record<Secao, string> = {
@@ -75,8 +80,10 @@
 	{/if}
 
 	{#if recentes.itens.length > 0}
-		<section class="secao" aria-labelledby="mapa-recentes">
-			<h3 id="mapa-recentes">Visitados recentemente</h3>
+		<section class="secao" aria-labelledby="{idBase}-recentes">
+			<svelte:element this={tagTitulo} class="titulo-secao" id="{idBase}-recentes"
+				>Visitados recentemente</svelte:element
+			>
 			<ul class="recentes">
 				{#each recentes.itens as r (r.href)}
 					<li>
@@ -94,8 +101,10 @@
 	{/if}
 
 	{#each grupos as grupo (grupo.secao)}
-		<section class="secao" aria-labelledby="mapa-{grupo.secao}">
-			<h3 id="mapa-{grupo.secao}">{NOME_SECAO[grupo.secao]}</h3>
+		<section class="secao" aria-labelledby="{idBase}-{grupo.secao}">
+			<svelte:element this={tagTitulo} class="titulo-secao" id="{idBase}-{grupo.secao}"
+				>{NOME_SECAO[grupo.secao]}</svelte:element
+			>
 			<ul class="grade">
 				{#each grupo.itens as item (item.href)}
 					{@const ativo = estaAtivo(caminho, item.href)}
@@ -128,8 +137,10 @@
 		</section>
 	{/each}
 
-	<section class="secao" aria-labelledby="mapa-conta">
-		<h3 id="mapa-conta">{NOME_SECAO.conta}</h3>
+	<section class="secao" aria-labelledby="{idBase}-conta">
+		<svelte:element this={tagTitulo} class="titulo-secao" id="{idBase}-conta"
+			>{NOME_SECAO.conta}</svelte:element
+		>
 		<ul class="lista">
 			{#each conta as item (item.href)}
 				<li>
@@ -187,7 +198,7 @@
 		gap: var(--esp-2);
 	}
 
-	h3 {
+	.titulo-secao {
 		font-family: var(--fonte);
 		font-size: var(--texto-xs);
 		font-weight: 700;

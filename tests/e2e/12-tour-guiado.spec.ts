@@ -10,7 +10,7 @@ test.describe('E2E 12 — Tour guiado animado por plataforma e RBAC', () => {
 		await entrarComo(page, 'ana@eagles.local');
 
 		// Inicia pelo atalho no topo da tela inicial
-		await page.getByRole('button', { name: /Iniciar tour guiado pelo sistema/i }).click();
+		await page.getByRole('button', { name: /tour guiado pelo sistema/i }).click();
 
 		const dialogo = page.getByRole('dialog', { name: /Tour guiado:/i });
 		await expect(dialogo).toBeVisible();

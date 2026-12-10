@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
@@ -18,6 +19,7 @@
 	let publico = $state('');
 	let gerando = $state(false);
 	let erro = $state<string | undefined>();
+	const idErro = 'aviso-erro';
 
 	async function gerar() {
 		if (!tema.trim() || !detalhes.trim()) return;
@@ -45,6 +47,11 @@
 				aberta = false;
 			} else {
 				erro = d.erro ?? 'Não foi possível gerar o rascunho.';
+				if (!tema.trim()) {
+					void tick().then(() => document.getElementById('ia-tema')?.focus());
+				} else if (!detalhes.trim()) {
+					void tick().then(() => document.getElementById('ia-detalhes')?.focus());
+				}
 			}
 		} catch {
 			erro = 'Erro ao conectar com o assistente.';
@@ -64,7 +71,7 @@
 	>
 		<p class="desc">Gera uma versão para o mural do app e outra para copiar no WhatsApp.</p>
 		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+			<Aviso tom="erro" id={idErro} role="alert">{erro}</Aviso>
 		{/if}
 		<Campo
 			id="ia-tema"
@@ -72,6 +79,8 @@
 			placeholder="Ex.: Retiro de fim de ano"
 			bind:valor={tema}
 			obrigatorio
+			aria-invalid={erro && !tema.trim() ? 'true' : undefined}
+			aria-describedby={erro ? idErro : undefined}
 		/>
 		<div class="grade-2">
 			<div class="campo-livre">
@@ -97,6 +106,8 @@
 				placeholder="Data, horário, local e o que levar…"
 				bind:value={detalhes}
 				required
+				aria-invalid={erro && !detalhes.trim() ? 'true' : undefined}
+				aria-describedby={erro ? idErro : undefined}
 			></textarea>
 		</div>
 		<Botao tipo="submit" largura="cheia" carregando={gerando}>Gerar rascunho de aviso</Botao>

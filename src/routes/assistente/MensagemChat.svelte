@@ -60,7 +60,7 @@
 					target="_blank"
 					rel="noopener noreferrer"
 				>
-					Abrir no WhatsApp
+					Abrir no WhatsApp<span class="visualmente-oculto"> (abre em nova aba)</span>
 				</a>
 			</div>
 		</div>

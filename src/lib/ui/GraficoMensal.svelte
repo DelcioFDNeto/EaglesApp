@@ -26,7 +26,17 @@
 
 	let ativo = $state<string | null>(null);
 	const ultimo = $derived(pontos.at(-1)?.mes ?? null);
+	const dicaId = $derived(ativo ? `grafico-dica-${ativo}` : null);
+
+	function aoTeclarGrafico(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			ativo = null;
+		}
+	}
 </script>
+
+<svelte:window onkeydown={aoTeclarGrafico} />
 
 <figure class="grafico">
 	<figcaption>{titulo}</figcaption>
@@ -45,6 +55,7 @@
 					type="button"
 					class="coluna"
 					aria-label={`${nomeMes(p.mes, true)}: ${p.taxa === null ? 'sem chamada' : `${p.taxa}%`}`}
+					aria-describedby={ativo === p.mes ? dicaId : undefined}
 					onmouseenter={() => (ativo = p.mes)}
 					onmouseleave={() => (ativo = null)}
 					onfocus={() => (ativo = p.mes)}
@@ -60,7 +71,7 @@
 							</span>
 						{/if}
 						{#if ativo === p.mes}
-							<span class="dica" role="tooltip">
+							<span id={dicaId} class="dica" role="tooltip" aria-hidden="true">
 								<strong>{nomeMes(p.mes, true)}</strong>
 								<span>{rotuloValor}: {p.taxa === null ? 'sem chamada' : `${p.taxa}%`}</span>
 								{#if p.chamadas !== undefined}<span>{p.chamadas} chamada(s)</span>{/if}

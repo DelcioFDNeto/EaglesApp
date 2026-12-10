@@ -5,23 +5,28 @@
 
 	/**
 	 * Bottom sheet / gaveta móvel interrompível.
-	 * Curva iOS `cubic-bezier(0.32, 0.72, 0, 1)`, arraste 1:1 direto no DOM
-	 * (zero estado reativo no pointermove), fechamento por distância ou velocidade.
+	 * Usa <dialog> nativo: em modo modal (`showModal`), o navegador prende o foco
+	 * dentro (focus trap), aplica `inert` ao fundo, fecha com `Esc` e devolve o
+	 * foco ao gatilho ao fechar. Quando `modal={false}` (ex.: durante o Tour
+	 * Guiado no celular), abre via `show()` para permanecer abaixo do cartão do tour.
 	 */
 	let {
 		aberta = $bindable(false),
 		titulo,
+		modal = true,
 		children
 	}: {
 		aberta: boolean;
 		titulo: string;
+		modal?: boolean;
 		children: Snippet;
 	} = $props();
 
+	const id = $props.id();
+	let dialogo: HTMLDialogElement | undefined = $state();
 	let painelEl: HTMLElement | undefined = $state();
 	let fundoEl: HTMLElement | undefined = $state();
-	let fechando = $state(false);
-	let renderizar = $state(false);
+	let gatilhoAntes: HTMLElement | null = null;
 
 	// Controle de gesto direto no DOM (sem re-render por frame).
 	let arrastando = false;
@@ -30,31 +35,35 @@
 	let deltaY = 0;
 
 	$effect(() => {
+		if (!dialogo) return;
 		if (aberta) {
-			renderizar = true;
-			fechando = false;
-			tick().then(() => {
-				painelEl?.focus();
-			});
-		} else if (renderizar) {
-			fechando = true;
-			const timer = setTimeout(() => {
-				renderizar = false;
-				fechando = false;
-			}, 260);
-			return () => clearTimeout(timer);
+			if (!dialogo.open) {
+				if (modal) {
+					gatilhoAntes = document.activeElement as HTMLElement | null;
+					dialogo.showModal();
+					void tick().then(() => painelEl?.focus({ preventScroll: true }));
+				} else {
+					dialogo.show();
+				}
+			}
+		} else if (dialogo.open) {
+			dialogo.close();
+			if (gatilhoAntes?.isConnected) {
+				const alvo = gatilhoAntes;
+				gatilhoAntes = null;
+				void tick().then(() => {
+					if (document.activeElement === document.body || !document.activeElement) {
+						alvo.focus({ preventScroll: true });
+					}
+				});
+			} else {
+				gatilhoAntes = null;
+			}
 		}
 	});
 
 	function fechar() {
 		aberta = false;
-	}
-
-	function aoTeclar(e: KeyboardEvent) {
-		if (e.key === 'Escape' && aberta) {
-			e.preventDefault();
-			fechar();
-		}
 	}
 
 	let alturaArraste = 360;
@@ -102,36 +111,22 @@
 		}
 		deltaY = 0;
 	}
-
-	/**
-	 * A gaveta abre no fim do <body>. Dentro de uma tela, ela ficaria no contexto de
-	 * empilhamento da área de conteúdo (o `view-transition-name` das transições cria um), e a
-	 * barra inferior e o topo passariam por cima dela e do fundo escurecido. Os eventos seguem
-	 * funcionando: o Svelte escuta os delegados também no `document`.
-	 */
-	function noCorpo(no: HTMLElement) {
-		document.body.appendChild(no);
-		return {
-			destroy() {
-				no.remove();
-			}
-		};
-	}
 </script>
 
-<svelte:window onkeydown={aoTeclar} />
-
-{#if renderizar}
-	<div class="camada" class:fechando use:noCorpo>
+<dialog
+	bind:this={dialogo}
+	class="gaveta"
+	aria-labelledby="{id}-titulo"
+	aria-modal={modal ? 'true' : undefined}
+	onclose={() => (aberta = false)}
+	oncancel={(e) => {
+		e.preventDefault();
+		fechar();
+	}}
+>
+	<div class="camada">
 		<div class="fundo" bind:this={fundoEl} aria-hidden="true" onclick={fechar}></div>
-		<div
-			class="painel"
-			role="dialog"
-			aria-modal="true"
-			aria-label={titulo}
-			tabindex="-1"
-			bind:this={painelEl}
-		>
+		<div class="painel" bind:this={painelEl} tabindex="-1">
 			<div
 				class="alca-area"
 				aria-hidden="true"
@@ -144,7 +139,7 @@
 			</div>
 
 			<div class="topo">
-				<h2>{titulo}</h2>
+				<h2 id="{id}-titulo">{titulo}</h2>
 				<button type="button" class="fechar" aria-label="Fechar" onclick={fechar}>
 					<Icone nome="fechar" tamanho={18} />
 				</button>
@@ -155,9 +150,30 @@
 			</div>
 		</div>
 	</div>
-{/if}
+</dialog>
 
 <style>
+	.gaveta {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		width: 100%;
+		height: 100%;
+		max-width: none;
+		max-height: none;
+		overflow: visible;
+	}
+
+	.gaveta:not([open]) {
+		display: none;
+	}
+
+	.gaveta::backdrop {
+		background: transparent;
+	}
+
 	.camada {
 		position: fixed;
 		inset: 0;
@@ -177,11 +193,6 @@
 		@starting-style {
 			opacity: 0;
 		}
-	}
-
-	.fechando .fundo {
-		opacity: 0;
-		transition: opacity 220ms var(--ease-saida);
 	}
 
 	.painel {
@@ -204,13 +215,9 @@
 		}
 	}
 
-	.painel:focus {
-		outline: none;
-	}
-
-	.fechando .painel {
-		transform: translateY(100%);
-		transition: transform 240ms var(--ease-gaveta);
+	.painel:focus-visible {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: -2px;
 	}
 
 	.alca-area {
@@ -290,10 +297,6 @@
 				opacity: 0;
 				transform: none;
 			}
-		}
-		.fechando .painel {
-			opacity: 0;
-			transform: none;
 		}
 	}
 </style>

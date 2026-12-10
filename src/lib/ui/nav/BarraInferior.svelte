@@ -73,10 +73,16 @@
 	<a
 		href="/menu"
 		class="aba"
-		aria-current={menuAtivo ? 'page' : undefined}
+		aria-current={menuAtivo && !menuAberto ? 'page' : undefined}
 		aria-expanded={menuAberto}
 		aria-haspopup="dialog"
 		onclick={aoMenu}
+		onkeydown={(e) => {
+			if (e.key === ' ') {
+				e.preventDefault();
+				aoMenu(e as unknown as MouseEvent);
+			}
+		}}
 		style:--mod="var(--mod-neutro)"
 	>
 		<span class="aba-icone"><Icone nome="grade" tamanho={21} /></span>

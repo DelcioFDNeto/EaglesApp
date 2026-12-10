@@ -130,5 +130,8 @@
 				transform: none;
 			}
 		}
+		.giro-mini {
+			animation: none;
+		}
 	}
 </style>

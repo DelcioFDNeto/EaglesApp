@@ -415,6 +415,9 @@
 							aria-pressed={tipoFiltro === ''}
 							onclick={() => (tipoFiltro = '')}
 						>
+							{#if tipoFiltro === ''}
+								<span class="marca-pill" aria-hidden="true">✓</span>
+							{/if}
 							Todos
 						</button>
 						{#each tipos as t (t.id)}
@@ -426,6 +429,9 @@
 								onclick={() => (tipoFiltro = t.id)}
 							>
 								<span class="ponto" style="--cor: {t.color ?? '#A91825'}" aria-hidden="true"></span>
+								{#if tipoFiltro === t.id}
+									<span class="marca-pill" aria-hidden="true">✓</span>
+								{/if}
 								{t.name}
 							</button>
 						{/each}
@@ -561,6 +567,17 @@
 
 					<div class="agenda-dia">
 						<h3>{rotuloDiaSelecionado}</h3>
+						<p class="visualmente-oculto" role="status" aria-live="polite" aria-atomic="true">
+							{rotuloDiaSelecionado}: {eventosDoDiaSelecionado.length === 0
+								? 'nenhum evento'
+								: eventosDoDiaSelecionado.length === 1
+									? '1 evento'
+									: `${eventosDoDiaSelecionado.length} eventos`}{#if aniversariantesDoDiaSelecionado.length > 0},
+								{aniversariantesDoDiaSelecionado.length}
+								{aniversariantesDoDiaSelecionado.length === 1
+									? 'aniversariante'
+									: 'aniversariantes'}{/if}.
+						</p>
 						{#if aniversariantesDoDiaSelecionado.length > 0}
 							<div class="bloco-aniversariantes">
 								<h4 class="titulo-aniversariantes">
@@ -694,7 +711,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--esp-2);
-		min-height: 36px;
+		min-height: var(--toque-min);
 		padding: 0 var(--esp-3);
 		border-radius: var(--raio-cheio);
 		border: 1px solid var(--cor-linha-forte);
@@ -732,6 +749,19 @@
 	.pill.ativa {
 		background: var(--cor-marca-suave);
 		border-color: var(--cor-marca);
+		color: var(--cor-marca);
+		font-weight: 700;
+	}
+
+	.marca-pill {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 16px;
+		height: 16px;
+		margin-right: 6px;
+		font-size: 12px;
+		font-weight: 700;
 		color: var(--cor-marca);
 	}
 
@@ -863,7 +893,7 @@
 
 	.dia.fora {
 		color: var(--cor-texto-3);
-		opacity: 0.55;
+		background: color-mix(in srgb, var(--cor-superficie-2) 55%, transparent);
 	}
 
 	.dia.hoje {

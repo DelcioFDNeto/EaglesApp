@@ -424,7 +424,16 @@
 
 	function aoTeclar(e: KeyboardEvent) {
 		if (fase !== 'apresentando' || confirmarPublicar) return;
-		if (e.altKey || e.ctrlKey || e.metaKey) return;
+		if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+		const alvo = e.target as HTMLElement | null;
+		const emEditavel = Boolean(
+			alvo &&
+			(alvo.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(alvo.tagName ?? ''))
+		);
+		if (emEditavel) return;
+		const emControle = Boolean(alvo?.closest('button, a[href], [role="button"], [role="switch"]'));
+		// Não sequestra Space/Enter quando o usuário está operando um botão/link focado por teclado.
+		if (emControle && (e.key === ' ' || e.key === 'Enter')) return;
 		if (e.key === '0' && !e.repeat && somAtivo) {
 			e.preventDefault();
 			pararSomAtual();
@@ -439,7 +448,6 @@
 		}
 		const comando = comandoDaTecla({ key: e.key, repeat: false });
 		if (!comando) return;
-		// Também na tecla segurada: o espaço não pode acionar o botão em foco.
 		e.preventDefault();
 		if (e.repeat) return;
 		executar(comando);
@@ -596,7 +604,7 @@
 
 <div class="cerimonia tema-escuro">
 	{#if fase === 'apresentando' && edicao && etapaAtual}
-		<div class="apresentacao" class:sem-cursor={!controlesVisiveis}>
+		<main class="apresentacao" class:sem-cursor={!controlesVisiveis}>
 			<h1 class="visualmente-oculto">Eagles Awards {edicao.ano}</h1>
 			<Palco {aberta} {calmo} instantanea={cortinaInstantanea} {pulso} disparo={explosao}>
 				{#if cena}
@@ -748,7 +756,7 @@
 				</div>
 			</Palco>
 			<p class="visualmente-oculto anuncio" aria-live="polite">{anuncio}</p>
-		</div>
+		</main>
 	{:else}
 		<main class="preparo">
 			<div class="coluna">

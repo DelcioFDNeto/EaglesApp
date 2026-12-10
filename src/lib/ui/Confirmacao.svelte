@@ -24,6 +24,7 @@
 		exigirTexto = undefined,
 		erro = undefined,
 		aoConfirmar,
+		campos = undefined,
 		children
 	}: {
 		aberta: boolean;
@@ -35,10 +36,11 @@
 		exigirTexto?: string;
 		erro?: string;
 		aoConfirmar: () => void | Promise<void>;
+		campos?: Snippet;
 		children: Snippet;
 	} = $props();
 
-	const id = `confirmacao-${Math.random().toString(36).slice(2, 8)}`;
+	const id = $props.id();
 	let dialogo: HTMLDialogElement | undefined = $state();
 	let digitado = $state('');
 	let campoEl: HTMLInputElement | undefined = $state();
@@ -101,6 +103,12 @@
 			{@render children()}
 		</div>
 
+		{#if campos}
+			<div class="campos-extras">
+				{@render campos()}
+			</div>
+		{/if}
+
 		{#if exigirTexto}
 			<label class="digitar" for="{id}-digitar">
 				<span>Para confirmar, digite <strong>{exigirTexto}</strong></span>
@@ -112,12 +120,14 @@
 					autocomplete="off"
 					autocapitalize="off"
 					spellcheck="false"
+					aria-invalid={erro ? 'true' : undefined}
+					aria-describedby={erro ? `${id}-erro` : undefined}
 				/>
 			</label>
 		{/if}
 
 		{#if erro}
-			<p class="erro" role="alert">
+			<p class="erro" id="{id}-erro" role="alert">
 				<Icone nome="fechar" tamanho={14} />
 				{erro}
 			</p>
@@ -224,6 +234,12 @@
 		gap: var(--esp-2);
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-2);
+	}
+
+	.campos-extras {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
 	}
 
 	.digitar {

@@ -326,14 +326,15 @@
 							<span>Ver agenda</span>
 						</a>
 					{/if}
+					{@const textoTour = tour.jaConcluiu(inicio?.pessoaId) ? 'Tour' : 'Fazer tour'}
 					<button
 						type="button"
 						class="atalho-hero"
 						onclick={() => tour.iniciar()}
-						aria-label="Iniciar tour guiado pelo sistema"
+						aria-label={`${textoTour} guiado pelo sistema`}
 					>
 						<Icone nome="bussola" tamanho={15} />
-						<span>{tour.jaConcluiu(inicio?.pessoaId) ? 'Tour' : 'Fazer tour'}</span>
+						<span>{textoTour}</span>
 					</button>
 				{/snippet}
 			</Saudacao>

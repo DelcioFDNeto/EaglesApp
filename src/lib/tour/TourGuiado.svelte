@@ -26,6 +26,7 @@
 	let roteiroAberto = $state(false);
 	let mostrandoCarregando = $state(false);
 	let pulsoChave = $state(0);
+	let elementoFocadoAntes: HTMLElement | null = null;
 
 	let seq = 0;
 	let timerAuto: ReturnType<typeof setTimeout> | undefined;
@@ -178,7 +179,7 @@
 			? rotaAtual !== rotaDestino
 			: window.location.pathname !== destino.pathname;
 		if (precisaNavegar) {
-			await goto(rotaDestino, { keepFocus: false, noScroll: false });
+			await goto(rotaDestino, { keepFocus: true, noScroll: false });
 			await tick();
 			await esperar(reduzido ? 20 : 180);
 		}
@@ -232,6 +233,10 @@
 		requestAnimationFrame(() => {
 			if (meuSeq === seq && tour.ativo) {
 				alvoRect = medirRetangulo(alvoEl);
+				const cartao = document.querySelector<HTMLElement>('.cartao-tour');
+				if (cartao && !cartao.contains(document.activeElement)) {
+					cartao.focus({ preventScroll: true });
+				}
 			}
 		});
 		if (abrirGaveta && !reduzido) {
@@ -261,6 +266,37 @@
 		});
 	});
 
+	// Gerencia o foco: salva o elemento previamente focado ao abrir, move o foco
+	// para o cartão do tour ao abrir e ao trocar de etapa, e restaura ao encerrar.
+	$effect(() => {
+		const ativo = tour.ativo;
+		const passoAtual = tour.passoAtual;
+
+		if (ativo && !elementoFocadoAntes) {
+			elementoFocadoAntes = document.activeElement as HTMLElement | null;
+		}
+
+		if (!ativo && elementoFocadoAntes) {
+			// Restaura o foco ao elemento que estava ativo antes do tour.
+			void tick().then(() => {
+				if (elementoFocadoAntes?.isConnected) {
+					elementoFocadoAntes.focus({ preventScroll: true });
+				}
+				elementoFocadoAntes = null;
+			});
+			return;
+		}
+
+		if (ativo && passoAtual) {
+			void tick().then(() => {
+				const cartao = document.querySelector<HTMLElement>('.cartao-tour');
+				if (cartao) {
+					cartao.focus({ preventScroll: false });
+				}
+			});
+		}
+	});
+
 	// Reprodução automática opcional: aguarda o passo assentar e avança com calma.
 	$effect(() => {
 		const auto = tour.reproducaoAuto;
@@ -281,14 +317,54 @@
 
 	function aoTeclar(e: KeyboardEvent) {
 		if (!tour.ativo) return;
+		if (e.key === 'Tab') {
+			const cartao = document.querySelector<HTMLElement>('.cartao-tour');
+			if (!cartao) return;
+			const focaveis = Array.from(
+				cartao.querySelectorAll<HTMLElement>(
+					'button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
+				)
+			).filter((el) => el.offsetParent !== null);
+			if (focaveis.length === 0) {
+				e.preventDefault();
+				cartao.focus({ preventScroll: true });
+				return;
+			}
+			const primeiro = focaveis[0]!;
+			const ultimo = focaveis[focaveis.length - 1]!;
+			const ativo = document.activeElement as HTMLElement | null;
+			if (!ativo || !cartao.contains(ativo)) {
+				e.preventDefault();
+				(e.shiftKey ? ultimo : primeiro).focus({ preventScroll: true });
+			} else if (e.shiftKey && (ativo === primeiro || ativo === cartao)) {
+				e.preventDefault();
+				ultimo.focus({ preventScroll: true });
+			} else if (!e.shiftKey && ativo === ultimo) {
+				e.preventDefault();
+				primeiro.focus({ preventScroll: true });
+			}
+			return;
+		}
 		if (e.key === 'Escape') {
 			e.preventDefault();
 			void tour.encerrar();
-		} else if (e.key === 'ArrowRight') {
+		} else if (
+			e.key === 'ArrowRight' &&
+			!e.defaultPrevented &&
+			!(e.target as HTMLElement | null)?.closest(
+				'input, textarea, select, [role="combobox"], [role="listbox"], [role="radiogroup"], [role="tablist"], [role="slider"]'
+			)
+		) {
 			e.preventDefault();
 			tour.pararAuto();
 			tour.avancar();
-		} else if (e.key === 'ArrowLeft') {
+		} else if (
+			e.key === 'ArrowLeft' &&
+			!e.defaultPrevented &&
+			!(e.target as HTMLElement | null)?.closest(
+				'input, textarea, select, [role="combobox"], [role="listbox"], [role="radiogroup"], [role="tablist"], [role="slider"]'
+			)
+		) {
 			e.preventDefault();
 			tour.voltar();
 		}
@@ -324,6 +400,12 @@
 
 <svelte:window onkeydown={aoTeclar} />
 
+<div class="visualmente-oculto" role="status" aria-live="polite" aria-atomic="true">
+	{#if tour.ativo && passo}
+		Etapa {tour.indice + 1} de {tour.total}: {passo.titulo}
+	{/if}
+</div>
+
 {#if tour.ativo && passo}
 	<div
 		class="tour-raiz"
@@ -352,7 +434,9 @@
 			class="cartao-tour"
 			data-lado={posicao.lado}
 			role="dialog"
+			aria-modal="true"
 			aria-label="Tour guiado: {passo.titulo}"
+			tabindex="-1"
 			bind:clientWidth={cartaoW}
 			bind:clientHeight={cartaoH}
 			style="transform: translate3d({posicao.left}px, {posicao.top}px, 0);"
@@ -422,6 +506,7 @@
 									class="item-roteiro"
 									class:atual={idx === tour.indice}
 									class:visitado={idx < tour.indice}
+									aria-current={idx === tour.indice ? 'step' : undefined}
 									style:--mod="var(--mod-{item.tom})"
 									onclick={() => tour.irPara(idx)}
 								>
@@ -639,13 +724,20 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 2px 0;
+		min-height: 36px;
+		padding: 2px 4px;
+		margin-left: -4px;
 		border: 0;
+		border-radius: var(--raio-sm);
 		background: transparent;
 		color: var(--cor-texto-2);
 		font-size: var(--texto-xs);
 		font-weight: 700;
 		cursor: pointer;
+	}
+
+	.mobile .botao-indice {
+		min-height: var(--toque-min);
 	}
 
 	.seta-indice {
@@ -682,8 +774,8 @@
 
 	.chip-auto.ligado {
 		border-color: var(--mod, var(--cor-marca));
-		background: color-mix(in srgb, var(--mod, var(--cor-marca)) 14%, var(--cor-superficie));
-		color: var(--mod, var(--cor-marca));
+		background: var(--mod, var(--cor-marca));
+		color: var(--mod-sobre);
 	}
 
 	.botao-fechar {
@@ -981,7 +1073,9 @@
 
 		.pulso-alvo,
 		.corpo-tour,
-		.tour-raiz {
+		.tour-raiz,
+		.fundo-geral,
+		.barra-auto-fill {
 			animation: none;
 		}
 

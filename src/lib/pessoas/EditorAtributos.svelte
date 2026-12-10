@@ -265,14 +265,36 @@
 			<div class="campo-select">
 				<span class="rotulo-grupo" id={`camiseta-lbl-${pessoaId}`}>Tamanho de camiseta</span>
 				<div class="pilulas" role="radiogroup" aria-labelledby={`camiseta-lbl-${pessoaId}`}>
-					{#each TAMANHOS_CAMISETA as t (t)}
+					{#each TAMANHOS_CAMISETA as t, idx (t)}
+						{@const ativo = tamanhoCamiseta === t}
+						{@const temAtivo = TAMANHOS_CAMISETA.includes(
+							tamanhoCamiseta as (typeof TAMANHOS_CAMISETA)[number]
+						)}
 						<button
 							type="button"
 							role="radio"
-							aria-checked={tamanhoCamiseta === t}
+							aria-checked={ativo}
+							tabindex={ativo || (!temAtivo && idx === 0) ? 0 : -1}
 							class="pilula"
-							class:ativa={tamanhoCamiseta === t}
+							class:ativa={ativo}
 							onclick={() => (tamanhoCamiseta = tamanhoCamiseta === t ? '' : t)}
+							onkeydown={(e) => {
+								const passo =
+									e.key === 'ArrowRight' || e.key === 'ArrowDown'
+										? 1
+										: e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+											? -1
+											: 0;
+								if (!passo) return;
+								e.preventDefault();
+								e.stopPropagation();
+								const proximo = (idx + passo + TAMANHOS_CAMISETA.length) % TAMANHOS_CAMISETA.length;
+								tamanhoCamiseta = TAMANHOS_CAMISETA[proximo]!;
+								const botoes = (
+									e.currentTarget as HTMLElement
+								).parentElement?.querySelectorAll<HTMLButtonElement>('button[role="radio"]');
+								botoes?.[proximo]?.focus();
+							}}
 						>
 							{t}
 						</button>

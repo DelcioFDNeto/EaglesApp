@@ -13,13 +13,16 @@
 		valor = $bindable<T>(),
 		rotuloGrupo,
 		papel = 'group',
-		aoTrocar = undefined
+		aoTrocar = undefined,
+		idBase
 	}: {
 		opcoes: ReadonlyArray<OpcaoSegmento<T>>;
 		valor: T;
 		rotuloGrupo: string;
 		papel?: 'group' | 'radiogroup';
 		aoTrocar?: (v: T) => void;
+		/** Base para gerar ids estáveis de `aria-controls`/`tabpanel` (modo `group`). */
+		idBase?: string;
 	} = $props();
 
 	let trilhaEl: HTMLElement | undefined = $state();
@@ -27,6 +30,16 @@
 	let x = $state(0);
 	let largura = $state(0);
 	let pronto = $state(false);
+
+	const temAtivo = $derived(opcoes.some((o) => o.valor === valor));
+	const idxAtivo = $derived(opcoes.findIndex((o) => o.valor === valor));
+
+	function idSegmento(valor: T) {
+		return idBase ? `${idBase}-seg-${String(valor)}` : undefined;
+	}
+	function idPainelSegmento(valor: T) {
+		return idBase ? `${idBase}-painel-${String(valor)}` : undefined;
+	}
 
 	function medir() {
 		const idx = opcoes.findIndex((o) => o.valor === valor);
@@ -70,6 +83,7 @@
 					: 0;
 		if (!passo) return;
 		e.preventDefault();
+		e.stopPropagation();
 		const prox = (idx + passo + opcoes.length) % opcoes.length;
 		escolher(opcoes[prox]!.valor);
 		botoes[prox]?.focus();
@@ -95,6 +109,8 @@
 				class="seg"
 				class:ativo
 				aria-checked={ativo}
+				id={idSegmento(o.valor)}
+				aria-controls={idPainelSegmento(o.valor)}
 				data-segmento={String(o.valor)}
 				tabindex={ativo ? 0 : -1}
 				onclick={() => escolher(o.valor)}
@@ -106,11 +122,16 @@
 			<button
 				bind:this={botoes[idx]}
 				type="button"
+				role="tab"
 				class="seg"
 				class:ativo
-				aria-pressed={ativo}
+				aria-selected={ativo}
+				id={idSegmento(o.valor)}
+				aria-controls={idPainelSegmento(o.valor)}
 				data-segmento={String(o.valor)}
+				tabindex={ativo || (!temAtivo && idx === 0) ? 0 : -1}
 				onclick={() => escolher(o.valor)}
+				onkeydown={(e) => teclar(e, idx)}
 			>
 				{o.rotulo}
 			</button>

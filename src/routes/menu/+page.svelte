@@ -39,6 +39,7 @@
 			proximoEvento={sessao.dados?.proximoEvento ?? null}
 			{saindo}
 			animarEntrada={false}
+			nivelTitulo={2}
 			aoTour={() => tour.iniciar()}
 			aoSair={sair}
 		/>

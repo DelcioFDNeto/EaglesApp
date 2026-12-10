@@ -213,5 +213,8 @@
 		.botao:active:not(:disabled):not(.ocupado) {
 			transform: none;
 		}
+		.giro {
+			animation: none;
+		}
 	}
 </style>
