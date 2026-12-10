@@ -34,6 +34,10 @@ jobs:
       - name: Tipos
         run: npm run check
 
+      # O serviço de mídias (src/midias/) é testado com ffmpeg e ffprobe de verdade.
+      - name: ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       # Os testes de integração usam PGlite (Postgres em WASM) — não precisam
       # de serviço de banco no CI, o que também mantém a execução rápida.
       - name: Testes
