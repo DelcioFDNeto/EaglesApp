@@ -5,13 +5,16 @@ import { db } from '$server/db';
 import { responsabilidade } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
+import { tipoDaEquipe } from '$server/eventos/categorias';
 
 const atualizarResponsabilidadeSchema = z.object({
 	nome: z.string().trim().min(1).max(100).optional(),
 	descricao: z.string().trim().max(500).nullable().optional(),
 	intervaloMinimoDias: z.number().int().min(0).max(365).optional(),
 	ativo: z.boolean().optional(),
-	ordem: z.number().int().min(0).max(1000).optional()
+	ordem: z.number().int().min(0).max(1000).optional(),
+	/** Categoria fixa de um tipo de evento (ex.: PG); null = responsabilidade comum. */
+	tipoEventoId: z.string().uuid().nullable().optional()
 });
 
 /**
@@ -65,6 +68,10 @@ export const PUT = async ({ request, params, locals }) => {
 	}
 
 	const dados = resultado.data;
+	if (dados.tipoEventoId && !(await tipoDaEquipe(banco, actor.teamId, dados.tipoEventoId))) {
+		return json({ erro: 'Tipo de evento não encontrado.' }, { status: 404 });
+	}
+
 	const [atualizada] = await banco
 		.update(responsabilidade)
 		.set({
@@ -73,6 +80,7 @@ export const PUT = async ({ request, params, locals }) => {
 			intervaloMinimoDias: dados.intervaloMinimoDias ?? atual.intervaloMinimoDias,
 			ativo: dados.ativo ?? atual.ativo,
 			ordem: dados.ordem ?? atual.ordem,
+			tipoEventoId: dados.tipoEventoId !== undefined ? dados.tipoEventoId : atual.tipoEventoId,
 			updatedAt: new Date()
 		})
 		.where(eq(responsabilidade.id, id))

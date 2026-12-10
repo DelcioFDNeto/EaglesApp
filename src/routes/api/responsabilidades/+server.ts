@@ -5,12 +5,15 @@ import { db } from '$server/db';
 import { responsabilidade } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
+import { tipoDaEquipe } from '$server/eventos/categorias';
 
 const criarResponsabilidadeSchema = z.object({
 	nome: z.string().trim().min(1).max(100),
 	descricao: z.string().trim().max(500).optional(),
 	intervaloMinimoDias: z.number().int().min(0).max(365).default(14),
-	ordem: z.number().int().min(0).max(1000).default(0)
+	ordem: z.number().int().min(0).max(1000).default(0),
+	/** Categoria fixa de um tipo de evento (ex.: PG); null = responsabilidade comum. */
+	tipoEventoId: z.string().uuid().nullable().optional()
 });
 
 /**
@@ -104,6 +107,11 @@ export const POST = async ({ request, locals }) => {
 		);
 	}
 
+	const tipoEventoId = resultado.data.tipoEventoId ?? null;
+	if (tipoEventoId && !(await tipoDaEquipe(banco, actor.teamId, tipoEventoId))) {
+		return json({ erro: 'Tipo de evento não encontrado.' }, { status: 404 });
+	}
+
 	const [criada] = await banco
 		.insert(responsabilidade)
 		.values({
@@ -111,7 +119,8 @@ export const POST = async ({ request, locals }) => {
 			nome: resultado.data.nome,
 			descricao: resultado.data.descricao || null,
 			intervaloMinimoDias: resultado.data.intervaloMinimoDias,
-			ordem: resultado.data.ordem
+			ordem: resultado.data.ordem,
+			tipoEventoId
 		})
 		.returning();
 
@@ -129,6 +138,7 @@ export const POST = async ({ request, locals }) => {
 				intervaloMinimoDias: criada.intervaloMinimoDias,
 				ordem: criada.ordem,
 				ativo: criada.ativo,
+				tipoEventoId: criada.tipoEventoId,
 				criadaEm: criada.createdAt
 			}
 		},

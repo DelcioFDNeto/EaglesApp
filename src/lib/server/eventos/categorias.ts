@@ -1,6 +1,7 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Database } from '../db';
-import { eventType, responsabilidade } from '../db/schema';
+import { escala, eventType, person, responsabilidade } from '../db/schema';
+import type { CategoriaDoEvento } from '$shared/categorias';
 
 /**
  * Categorias iniciais do PG, na ordem da lista "precisamos providenciar" que a
@@ -53,4 +54,91 @@ export async function garantirCategoriasPg(banco: Database, teamId: string): Pro
 			}))
 		)
 		.onConflictDoNothing();
+}
+
+/** O tipo de evento tem categorias ativas? Então o evento não usa responsável geral. */
+export async function tipoUsaCategorias(
+	banco: Database,
+	teamId: string,
+	eventTypeId: string
+): Promise<boolean> {
+	const [linha] = await banco
+		.select({ id: responsabilidade.id })
+		.from(responsabilidade)
+		.where(
+			and(
+				eq(responsabilidade.teamId, teamId),
+				eq(responsabilidade.tipoEventoId, eventTypeId),
+				eq(responsabilidade.ativo, true)
+			)
+		)
+		.limit(1);
+	return Boolean(linha);
+}
+
+/**
+ * As categorias do evento (as responsabilidades ativas do tipo, por `ordem` e
+ * nome), cada uma com quem foi atribuído. `null` quando o tipo não usa
+ * categorias.
+ */
+export async function categoriasDoEvento(
+	banco: Database,
+	teamId: string,
+	evento: { id: string; eventTypeId: string }
+): Promise<CategoriaDoEvento[] | null> {
+	const categorias = await banco
+		.select({ id: responsabilidade.id, nome: responsabilidade.nome })
+		.from(responsabilidade)
+		.where(
+			and(
+				eq(responsabilidade.teamId, teamId),
+				eq(responsabilidade.tipoEventoId, evento.eventTypeId),
+				eq(responsabilidade.ativo, true)
+			)
+		)
+		.orderBy(asc(responsabilidade.ordem), asc(responsabilidade.nome));
+	if (categorias.length === 0) return null;
+
+	const itens = await banco
+		.select({
+			escalaId: escala.id,
+			responsabilidadeId: escala.responsabilidadeId,
+			personId: escala.personId,
+			nome: sql<string>`coalesce(${person.fullName}, ${escala.nomeLivre})`
+		})
+		.from(escala)
+		.leftJoin(person, eq(person.id, escala.personId))
+		.where(
+			and(
+				eq(escala.eventId, evento.id),
+				ne(escala.status, 'trocada'),
+				inArray(
+					escala.responsabilidadeId,
+					categorias.map((c) => c.id)
+				)
+			)
+		)
+		.orderBy(asc(escala.ordem), asc(escala.createdAt));
+
+	return categorias.map((c) => ({
+		responsabilidadeId: c.id,
+		nome: c.nome,
+		itens: itens
+			.filter((i) => i.responsabilidadeId === c.id)
+			.map(({ escalaId, personId, nome }) => ({ escalaId, personId, nome }))
+	}));
+}
+
+/** O tipo de evento existe e é desta equipe? */
+export async function tipoDaEquipe(
+	banco: Database,
+	teamId: string,
+	eventTypeId: string
+): Promise<boolean> {
+	const [tipo] = await banco
+		.select({ id: eventType.id })
+		.from(eventType)
+		.where(and(eq(eventType.id, eventTypeId), eq(eventType.teamId, teamId)))
+		.limit(1);
+	return Boolean(tipo);
 }

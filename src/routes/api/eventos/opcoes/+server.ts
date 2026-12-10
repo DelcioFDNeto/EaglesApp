@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '$server/db';
-import { eventType, group, groupMember, person } from '$server/db/schema';
+import { eventType, group, groupMember, person, responsabilidade } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { naoEhMaster } from '$server/lideranca/regras';
@@ -54,9 +54,20 @@ export const GET = async ({ request, locals }) => {
 			)
 			.orderBy(asc(group.name))
 	]);
-	const tipos = [...tiposRaw].sort((a, b) =>
-		a.slug === 'pg' ? -1 : b.slug === 'pg' ? 1 : a.name.localeCompare(b.name, 'pt-BR')
+	// Tipos com categorias ativas (ex.: PG) escondem o "Responsável" no formulário.
+	const comCategorias = new Set(
+		(
+			await banco
+				.selectDistinct({ id: responsabilidade.tipoEventoId })
+				.from(responsabilidade)
+				.where(and(eq(responsabilidade.teamId, actor.teamId), eq(responsabilidade.ativo, true)))
+		).map((r) => r.id)
 	);
+	const tipos = [...tiposRaw]
+		.sort((a, b) =>
+			a.slug === 'pg' ? -1 : b.slug === 'pg' ? 1 : a.name.localeCompare(b.name, 'pt-BR')
+		)
+		.map((t) => ({ ...t, usaCategorias: comCategorias.has(t.id) }));
 
 	const filtroEscopo = global
 		? undefined
