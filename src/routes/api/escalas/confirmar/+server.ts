@@ -115,7 +115,7 @@ export const POST = async ({ request, locals }) => {
 				alteradoPorPersonId: actor.personId,
 				observacoes: 'Proposta revisada e confirmada'
 			});
-			if (item.escala.personId !== actor.personId) {
+			if (item.escala.personId && item.escala.personId !== actor.personId) {
 				await notificarPessoa(banco, {
 					teamId: actor.teamId,
 					personId: item.escala.personId,

@@ -13,6 +13,11 @@
 	import { toasts } from '$lib/toasts.svelte';
 	import { conquista } from '$lib/conquistas/estado.svelte';
 	import { opcaoConfirma } from '$shared/rsvp';
+	import type { CategoriaDoEvento } from '$shared/categorias';
+	import CategoriasDoEncontro from '$lib/eventos/CategoriasDoEncontro.svelte';
+	import ConviteDoEvento from '$lib/eventos/ConviteDoEvento.svelte';
+	import MomentosDoEvento from '$lib/eventos/MomentosDoEvento.svelte';
+	import { linkWhatsapp } from '$shared/whatsapp';
 
 	interface BarcodeDetectorResultado {
 		rawValue?: string;
@@ -52,6 +57,8 @@
 	const MIMES_ANEXO = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 
 	let evento = $state<any>(null);
+	/** A seção Convite: o botão do topo pede a ela para enviar. */
+	let conviteEl = $state<ReturnType<typeof ConviteDoEvento>>();
 	let inscricoes: any[] = $state([]);
 	let presencas: any[] = $state([]);
 	/** Chamada: integrantes do PG e quem respondeu, ainda sem registro. */
@@ -85,6 +92,16 @@
 	/** Quem trocou de resposta (RN-12), para quem cuida do PG. */
 	let mudancasDeResposta: any[] = $state([]);
 	let escalas: any[] = $state([]);
+	/** Categorias do encontro (PG): null quando o tipo do evento não tem categorias. */
+	let categorias = $state<CategoriaDoEvento[] | null>(null);
+	/** Itens da escala de responsabilidades que não são categorias deste tipo. */
+	const escalasForaDasCategorias = $derived(
+		categorias
+			? escalas.filter(
+					(e) => !categorias!.some((c) => c.responsabilidadeId === e.responsabilidadeId)
+				)
+			: escalas
+	);
 	let resumoPresenca = $state<any>(null);
 	let permissoesEvento = $state({
 		podeGerenciarEvento: false,
@@ -219,6 +236,7 @@
 			if (res.ok) {
 				const data = await res.json();
 				evento = data.evento;
+				categorias = data.categorias ?? null;
 				inscricoes = data.inscricoes ?? [];
 				minhaInscricao = data.minhaInscricao ?? null;
 				checkinQrAtivo = Boolean(data.checkinQrAtivo);
@@ -257,6 +275,23 @@
 		}
 
 		carregando = false;
+	}
+
+	/** Depois de atribuir ou remover numa categoria: só categorias e escala, sem recarregar a página. */
+	async function recarregarCategorias() {
+		if (!evento) return;
+		const [resEvento, resEscalas] = await Promise.allSettled([
+			api.get(`/api/eventos/${evento.id}`),
+			api.get(`/api/escalas?eventoId=${encodeURIComponent(evento.id)}`)
+		]);
+		if (resEvento.status === 'fulfilled' && resEvento.value.ok) {
+			const data = await resEvento.value.json();
+			categorias = data.categorias ?? null;
+		}
+		if (resEscalas.status === 'fulfilled' && resEscalas.value.ok) {
+			const dataEscalas = await resEscalas.value.json();
+			escalas = (dataEscalas.escalas ?? []).filter((e: any) => e.status !== 'trocada');
+		}
 	}
 
 	async function carregarQrAtivo(eventoId = evento?.id) {
@@ -768,8 +803,9 @@
 		}
 	}
 
-	function compartilharWhatsapp() {
-		if (!evento) return;
+	/** O texto que o antigo "Compartilhar no WhatsApp" mandava: dados, escala e link. */
+	function textoDaEscala(): string {
+		if (!evento) return '';
 		const linhas = [
 			`*${evento.title}*`,
 			`Data: ${formatarData(evento.startsAt)}`,
@@ -780,8 +816,7 @@
 			`\nConfirme presença no Eagles App: ${window.location.href}`
 		].filter(Boolean);
 
-		const texto = encodeURIComponent(linhas.join('\n'));
-		window.open(`https://wa.me/?text=${texto}`, '_blank', 'noopener,noreferrer');
+		return linhas.join('\n');
 	}
 
 	function formatarData(data: string | null) {
@@ -889,7 +924,7 @@
 					{/if}
 				</div>
 
-				{#if evento.responsavelNome}
+				{#if evento.responsavelNome && !evento.usaCategorias}
 					<p class="meta">Responsável: {evento.responsavelNome}</p>
 				{/if}
 
@@ -942,10 +977,8 @@
 				{/if}
 
 				<div class="acoes-topo">
-					{#if evento.status !== 'cancelled'}
-						<Botao variante="secundario" onclick={compartilharWhatsapp}>
-							Compartilhar no WhatsApp
-						</Botao>
+					{#if evento.status !== 'cancelled' && evento.convite}
+						<Botao variante="secundario" onclick={() => conviteEl?.enviar()}>Enviar convite</Botao>
 					{/if}
 					{#if permissoesEvento.podeGerenciarEvento}
 						<Botao variante="secundario" href={`/eventos/${evento.id}/editar`}>Editar</Botao>
@@ -1250,37 +1283,80 @@
 				</section>
 			{/if}
 
-			<section class="secao">
-				<div class="cabecalho-secao">
-					<h2>Escala do encontro</h2>
-					{#if permissoesEvento.podeGerenciarEscala}
-						<a href={`/responsabilidades?eventoId=${evento.id}`} class="link-acao">
-							Gerenciar escala
-						</a>
-					{/if}
-				</div>
+			{#if categorias}
+				<CategoriasDoEncontro
+					eventoId={evento.id}
+					titulo={evento.title}
+					inicio={evento.startsAt}
+					ehPg={Boolean(evento.ehPg)}
+					{categorias}
+					podeGerenciar={Boolean(permissoesEvento.podeGerenciarEscala)}
+					aoMudar={recarregarCategorias}
+				/>
+			{/if}
 
-				{#if escalas.length === 0}
-					<p class="texto-vazio">Nenhuma responsabilidade atribuída ainda para este encontro.</p>
-				{:else}
-					<ul class="lista">
-						{#each escalas as esc (esc.id)}
-							<li class="item">
-								<div class="item-info">
-									<strong>{esc.responsabilidadeNome}</strong>
-									<span class="subitem">{esc.pessoaNome}</span>
-									{#if esc.observacoes}
-										<span class="subitem">{esc.observacoes}</span>
-									{/if}
-								</div>
-								<span class="chip chip-escala-{esc.status}">
-									{STATUS_ESCALA[esc.status] ?? esc.status}
-								</span>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</section>
+			{#if evento.status !== 'cancelled' && evento.convite}
+				<ConviteDoEvento
+					bind:this={conviteEl}
+					evento={{
+						id: evento.id,
+						title: evento.title,
+						startsAt: evento.startsAt,
+						location: evento.location ?? null,
+						ehPg: Boolean(evento.ehPg)
+					}}
+					convite={evento.convite}
+					podeGerenciar={Boolean(permissoesEvento.podeGerenciarEvento)}
+					aoMudar={(novo) => (evento.convite = novo)}
+				/>
+			{/if}
+
+			{#if !categorias || escalasForaDasCategorias.length > 0}
+				<section class="secao">
+					<div class="cabecalho-secao">
+						<h2>{categorias ? 'Outras responsabilidades' : 'Escala do encontro'}</h2>
+						{#if !categorias && evento.status !== 'cancelled'}
+							<Botao
+								variante="secundario"
+								tamanho="compacto"
+								href={linkWhatsapp(textoDaEscala())}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								Enviar escala no WhatsApp
+							</Botao>
+						{/if}
+						{#if permissoesEvento.podeGerenciarEscala && !categorias}
+							<a href={`/responsabilidades?eventoId=${evento.id}`} class="link-acao">
+								Gerenciar escala
+							</a>
+						{/if}
+					</div>
+
+					{#if escalasForaDasCategorias.length === 0}
+						<p class="texto-vazio">Nenhuma responsabilidade atribuída ainda para este encontro.</p>
+					{:else}
+						<ul class="lista">
+							{#each escalasForaDasCategorias as esc (esc.id)}
+								<li class="item">
+									<div class="item-info">
+										<strong>{esc.responsabilidadeNome}</strong>
+										<span class="subitem">{esc.pessoaNome}</span>
+										{#if esc.observacoes}
+											<span class="subitem">{esc.observacoes}</span>
+										{/if}
+									</div>
+									<span class="chip chip-escala-{esc.status}">
+										{STATUS_ESCALA[esc.status] ?? esc.status}
+									</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
+			{/if}
+
+			<MomentosDoEvento eventoId={evento.id} />
 
 			<section class="secao" aria-labelledby="titulo-anexos">
 				<div class="cabecalho-secao">

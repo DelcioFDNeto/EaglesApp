@@ -167,7 +167,10 @@ export const POST = async ({ request, locals }) => {
 		.from(escala)
 		.where(and(eq(escala.eventId, eventoId), ne(escala.status, 'trocada')));
 
-	const jaEscaladosNoEvento = new Set(existentesNoEvento.map((e) => e.personId));
+	// Item com nome digitado preenche a responsabilidade, mas não é pessoa do app.
+	const jaEscaladosNoEvento = new Set(
+		existentesNoEvento.flatMap((e) => (e.personId ? [e.personId] : []))
+	);
 	const responsabilidadesJaPreenchidas = new Set(
 		existentesNoEvento.map((e) => e.responsabilidadeId)
 	);
@@ -240,11 +243,18 @@ export const POST = async ({ request, locals }) => {
 		dataEvento,
 		responsabilidades,
 		candidatos: candidatosEnriquecidos,
-		historico: historico.map((h) => ({
-			personId: h.personId,
-			responsabilidadeId: h.responsabilidadeId,
-			eventoInicio: new Date(h.eventoInicio)
-		})),
+		// Nome digitado não entra no intervalo mínimo (RN-19): só pessoas do app.
+		historico: historico.flatMap((h) =>
+			h.personId
+				? [
+						{
+							personId: h.personId,
+							responsabilidadeId: h.responsabilidadeId,
+							eventoInicio: new Date(h.eventoInicio)
+						}
+					]
+				: []
+		),
 		jaEscaladosNoEvento,
 		responsabilidadesJaPreenchidas
 	});

@@ -4,6 +4,7 @@
 - **Data:** 2026-08-18
 - **Decisor:** usuário (D-03)
 - **Emenda:** 10/12/2026 — só os consentimentos de dados cadastrais e foto (ver o fim)
+- **Nota:** 10/12/2026 — fotos e vídeos dos eventos (Momentos) sem regra extra para menores (ver o fim)
 - **Revisada em:** 2026-08-18 — ver "Revisão" ao final
 - **Criticidade:** alta — obrigação legal, não preferência de produto
 
@@ -149,3 +150,13 @@ Decisão do usuário (D3 e D4 em `docs/superpowers/specs/2026-12-10-cadastro-fot
 - **Menor na IA:** entra nas análises e no chat sempre como código (`[P1]`, `[P2]`…), sem nenhum campo de contato e sem depender de `uso_ia`. A pseudonimização de todas as pessoas continua.
 - **Continuam valendo:** RN-30, RN-31 (a foto de menor exige o consentimento `foto` do responsável), RN-33 no que toca a contato e foto, RN-34 e RN-35.
 - **No cadastro pelo link:** o maior de idade aceita os dois no próprio cadastro; na aprovação, viram dois registros do titular (`dados_cadastrais` e `foto`). Quem tem 16 ou 17 anos continua enviando só nome, nascimento e responsável, sem foto.
+
+---
+
+## Nota de 10/12/2026 — fotos e vídeos dos eventos (Momentos)
+
+Decisão do usuário (D6 em `docs/superpowers/specs/2026-12-10-eventos-convite-categorias-momentos-design.md`): fotos e vídeos dos eventos em que aparecem menores (16 e 17 anos) **não têm regra extra**.
+
+- **Por quê:** a galeria é interna. Só vê as fotos e os vídeos de um evento quem pode ver o evento; os links são assinados e valem 30 minutos.
+- **O que isso quer dizer:** a galeria não confere o consentimento `foto`. A RN-31 continua valendo para a foto de perfil do menor.
+- **O que vale para todos:** todo arquivo enviado chega sem localização nem metadados (D5), e quem enviou ou quem gerencia o evento pode remover a mídia a qualquer momento. Remover apaga o arquivo do servidor na hora; a cópia criptografada no destino externo do backup sai depois de 90 dias.

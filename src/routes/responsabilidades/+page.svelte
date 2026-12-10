@@ -29,6 +29,14 @@
 	let novoTipoNome = $state('');
 	let novoTipoDescricao = $state('');
 	let novoTipoIntervalo = $state('14');
+	let novoTipoCategoria = $state('');
+
+	// Tipos de evento: uma responsabilidade pode ser categoria fixa de um deles (ex.: PG).
+	let tiposEvento = $state<Array<{ id: string; name: string; active: boolean }>>([]);
+	let salvandoCategoriaId = $state<string | null>(null);
+	const tiposEventoAtivos = $derived(tiposEvento.filter((t) => t.active));
+	const nomeDoTipoEvento = (id: string | null | undefined) =>
+		tiposEvento.find((t) => t.id === id)?.name ?? null;
 	let salvandoTipo = $state(false);
 
 	// Formulário: atribuição manual (RN-17 / RF-07.2)
@@ -90,11 +98,17 @@
 		carregando = true;
 		erro = undefined;
 		try {
-			const [resMinhas, resTipos, resEventos] = await Promise.all([
+			const [resMinhas, resTipos, resEventos, resTiposEvento] = await Promise.all([
 				api.get('/api/escalas/minhas'),
 				api.get('/api/responsabilidades'),
-				api.get('/api/eventos')
+				api.get('/api/eventos'),
+				api.get('/api/eventos/tipos')
 			]);
+
+			if (resTiposEvento.ok) {
+				const d = await resTiposEvento.json();
+				tiposEvento = d.tipos ?? [];
+			}
 
 			if (resMinhas.ok) {
 				const d = await resMinhas.json();
@@ -168,7 +182,8 @@
 			const res = await api.post('/api/responsabilidades', {
 				nome: novoTipoNome.trim(),
 				descricao: novoTipoDescricao.trim() || undefined,
-				intervaloMinimoDias: intervalo
+				intervaloMinimoDias: intervalo,
+				tipoEventoId: novoTipoCategoria || undefined
 			});
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
@@ -177,6 +192,7 @@
 				novoTipoNome = '';
 				novoTipoDescricao = '';
 				novoTipoIntervalo = '14';
+				novoTipoCategoria = '';
 				await carregarTudo();
 			} else {
 				erro = d.erro ?? 'Não foi possível criar a responsabilidade.';
@@ -185,6 +201,30 @@
 			erro = 'Erro ao salvar responsabilidade.';
 		} finally {
 			salvandoTipo = false;
+		}
+	}
+
+	async function mudarCategoria(id: string, tipoEventoId: string) {
+		salvandoCategoriaId = id;
+		erro = undefined;
+		mensagem = undefined;
+		try {
+			const res = await api.put(`/api/responsabilidades/${id}`, {
+				tipoEventoId: tipoEventoId || null
+			});
+			const d = await res.json().catch(() => ({}));
+			if (res.ok) {
+				toasts.sucesso(
+					tipoEventoId ? 'Agora é categoria fixa desse tipo.' : 'Deixou de ser categoria fixa.'
+				);
+				await carregarTudo();
+			} else {
+				erro = d.erro ?? 'Não foi possível mudar a categoria.';
+			}
+		} catch {
+			erro = 'Erro ao mudar a categoria.';
+		} finally {
+			salvandoCategoriaId = null;
 		}
 	}
 
@@ -570,7 +610,8 @@
 
 									{#if podeGerenciar}
 										<div class="acoes-item">
-											{#if item.status === 'proposta'}
+											<!-- Nome digitado (sem cadastro) não tem confirmação nem troca. -->
+											{#if item.personId && item.status === 'proposta'}
 												<Botao
 													variante="texto"
 													onclick={() => atualizarItemEscala(item.id, 'confirmar')}
@@ -578,7 +619,7 @@
 													Confirmar
 												</Botao>
 											{/if}
-											{#if item.status === 'confirmada'}
+											{#if item.personId && item.status === 'confirmada'}
 												<Botao
 													variante="texto"
 													onclick={() => atualizarItemEscala(item.id, 'cumprida')}
@@ -586,7 +627,9 @@
 													Marcar cumprida
 												</Botao>
 											{/if}
-											<Botao variante="texto" onclick={() => abrirTroca(item)}>Trocar</Botao>
+											{#if item.personId}
+												<Botao variante="texto" onclick={() => abrirTroca(item)}>Trocar</Botao>
+											{/if}
 											<Botao variante="destrutivo" onclick={() => removerItemEscala(item.id)}>
 												Remover
 											</Botao>
@@ -728,6 +771,24 @@
 										Intervalo mínimo: {t.intervaloMinimoDias}
 										{t.intervaloMinimoDias === 1 ? 'dia' : 'dias'}
 									</span>
+									{#if podeGerenciar}
+										<div class="campo-select campo-categoria">
+											<label for={`categoria-${t.id}`}>Categoria fixa de</label>
+											<select
+												id={`categoria-${t.id}`}
+												value={t.tipoEventoId ?? ''}
+												disabled={salvandoCategoriaId === t.id}
+												onchange={(e) => mudarCategoria(t.id, e.currentTarget.value)}
+											>
+												<option value="">Nenhum tipo de evento</option>
+												{#each tiposEvento.filter((te) => te.active || te.id === t.tipoEventoId) as te (te.id)}
+													<option value={te.id}>{te.name}</option>
+												{/each}
+											</select>
+										</div>
+									{:else if nomeDoTipoEvento(t.tipoEventoId)}
+										<span class="meta">Categoria fixa de {nomeDoTipoEvento(t.tipoEventoId)}</span>
+									{/if}
 								</div>
 								{#if podeGerenciar}
 									<Botao variante="destrutivo" onclick={() => desativarTipo(t.id)}>Desativar</Botao>
@@ -760,6 +821,16 @@
 								inputmode="numeric"
 								bind:valor={novoTipoIntervalo}
 							/>
+							<div class="campo-select">
+								<label for="novo-tipo-categoria">Categoria fixa de</label>
+								<select id="novo-tipo-categoria" bind:value={novoTipoCategoria}>
+									<option value="">Nenhum tipo de evento</option>
+									{#each tiposEventoAtivos as te (te.id)}
+										<option value={te.id}>{te.name}</option>
+									{/each}
+								</select>
+								<p class="meta">Aparece em todo evento desse tipo, como as categorias do PG.</p>
+							</div>
 							<Botao tipo="submit" largura="cheia" carregando={salvandoTipo}>
 								Criar responsabilidade
 							</Botao>
@@ -793,6 +864,11 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
+	}
+
+	.campo-categoria {
+		margin-top: var(--esp-2);
+		gap: var(--esp-1);
 	}
 
 	.acoes-linha {

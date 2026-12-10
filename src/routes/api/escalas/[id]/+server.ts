@@ -90,6 +90,13 @@ export const PATCH = async ({ request, params, locals }) => {
 	const atual = registro.escala;
 	const agora = new Date();
 
+	if (!atual.personId) {
+		return json(
+			{ erro: 'Itens com nome digitado não têm confirmação nem troca.' },
+			{ status: 400 }
+		);
+	}
+
 	if (dados.acao === 'confirmar') {
 		const [atualizada] = await banco
 			.update(escala)
@@ -110,7 +117,7 @@ export const PATCH = async ({ request, params, locals }) => {
 			observacoes: dados.observacoes || 'Confirmada pela liderança'
 		});
 
-		if (atual.status === 'proposta' && atual.personId !== actor.personId) {
+		if (atual.personId && atual.status === 'proposta' && atual.personId !== actor.personId) {
 			await notificarPessoa(banco, {
 				teamId: actor.teamId,
 				personId: atual.personId,
@@ -231,7 +238,7 @@ export const PATCH = async ({ request, params, locals }) => {
 				dedupeKey: `escala:troca:novo:${novaEscala.id}`
 			});
 		}
-		if (atual.personId !== actor.personId) {
+		if (atual.personId && atual.personId !== actor.personId) {
 			await notificarPessoa(banco, {
 				teamId: actor.teamId,
 				personId: atual.personId,

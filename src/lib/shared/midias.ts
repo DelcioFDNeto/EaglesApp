@@ -1,0 +1,64 @@
+/**
+ * Peças puras das fotos e vídeos dos eventos ("Momentos"), usadas pela API,
+ * pela tela e pelo serviço isolado de mídias (src/midias/). O serviço importa
+ * este arquivo por caminho relativo: aqui não pode haver apelidos ($lib…).
+ */
+
+/** Tamanho de cada parte no envio de um arquivo grande (5 MB). */
+export const TAMANHO_PARTE = 5 * 1024 * 1024;
+/** Partes no máximo por arquivo (100 × 5 MB = 500 MB). */
+export const MAX_PARTES = 100;
+
+export type TipoMidia = 'foto' | 'video';
+export type SituacaoMidia = 'enviando' | 'processando' | 'pronta' | 'recusada';
+export type VarianteMidia = 'grande' | 'miniatura' | 'video' | 'capa';
+
+const VARIANTES: Record<TipoMidia, readonly VarianteMidia[]> = {
+	foto: ['grande', 'miniatura'],
+	video: ['video', 'capa']
+};
+
+/** As versões que o serviço guarda de cada tipo de mídia. */
+export function variantesDe(tipo: TipoMidia): readonly VarianteMidia[] {
+	return VARIANTES[tipo];
+}
+
+/** Tipo de conteúdo fixo de cada versão (nunca o que o arquivo diz de si). */
+export const CONTENT_TYPE_DA_VARIANTE: Record<VarianteMidia, string> = {
+	grande: 'image/jpeg',
+	miniatura: 'image/webp',
+	video: 'video/mp4',
+	capa: 'image/webp'
+};
+
+/** Limite de duração em português: "3 minutos", "1 minuto", "40 segundos", "1 segundo". */
+export function formatarLimite(segundos: number): string {
+	if (segundos >= 60 && segundos % 60 === 0) {
+		const minutos = segundos / 60;
+		return minutos === 1 ? '1 minuto' : `${minutos} minutos`;
+	}
+	return segundos === 1 ? '1 segundo' : `${segundos} segundos`;
+}
+
+/** Uma foto ou um vídeo dos momentos, como a API entrega à tela. */
+export type MidiaApi = {
+	id: string;
+	tipo: TipoMidia;
+	situacao: SituacaoMidia;
+	/** Por que o serviço recusou (só em `recusada`). */
+	motivo: string | null;
+	largura: number | null;
+	altura: number | null;
+	duracaoSegundos: number | null;
+	enviadoPorNome: string | null;
+	podeRemover: boolean;
+	/** Links assinados de cada versão, válidos por 30 minutos; só em `pronta`. */
+	urls: Partial<Record<VarianteMidia, string>>;
+};
+
+/** Resposta de `GET /api/eventos/[id]/midias`. */
+export type ListaMidiasApi = {
+	podeAdicionar: boolean;
+	limites: { videoMaxSegundos: number; videoMaxMb: number };
+	itens: MidiaApi[];
+};

@@ -58,6 +58,14 @@ export const GET = async ({ request, params, locals }) => {
 		return json({ erro: 'Escala não encontrada.' }, { status: 404 });
 	}
 
+	if (!registro.personId) {
+		return json(
+			{ erro: 'Itens com nome digitado não têm confirmação nem troca.' },
+			{ status: 400 }
+		);
+	}
+	const pessoaAtualId = registro.personId;
+
 	if (!can(actor, 'responsibility.manage', { groupId: registro.groupId })) {
 		return json(
 			{ erro: 'Apenas líderes e conselheiros autorizados podem consultar substitutos.' },
@@ -107,12 +115,12 @@ export const GET = async ({ request, params, locals }) => {
 	const jaNaMesmaResp = new Set(
 		existentesNoEvento
 			.filter((e) => e.responsabilidadeId === registro.responsabilidadeId)
-			.map((e) => e.personId)
+			.flatMap((e) => (e.personId ? [e.personId] : []))
 	);
 	const jaEscaladosNoEvento = new Set(
 		existentesNoEvento
 			.filter((e) => e.responsabilidadeId !== registro.responsabilidadeId)
-			.map((e) => e.personId)
+			.flatMap((e) => (e.personId ? [e.personId] : []))
 	);
 
 	const candidatosFiltrados = candidatosBase.filter(
@@ -193,12 +201,19 @@ export const GET = async ({ request, params, locals }) => {
 			rsvp: mapaRsvp.get(c.personId) ?? null,
 			frequencia90d: mapaFrequencia90d.get(c.personId) ?? 0
 		})),
-		historico: historico.map((h) => ({
-			personId: h.personId,
-			responsabilidadeId: h.responsabilidadeId,
-			eventoInicio: new Date(h.eventoInicio)
-		})),
-		pessoaAtualId: registro.personId,
+		// Nome digitado não entra no intervalo mínimo (RN-19): só pessoas do app.
+		historico: historico.flatMap((h) =>
+			h.personId
+				? [
+						{
+							personId: h.personId,
+							responsabilidadeId: h.responsabilidadeId,
+							eventoInicio: new Date(h.eventoInicio)
+						}
+					]
+				: []
+		),
+		pessoaAtualId,
 		jaEscaladosNoEvento,
 		limite: 3
 	});

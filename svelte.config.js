@@ -98,6 +98,8 @@ const config = {
 				'img-src': ['self', 'data:', 'blob:', 'https:'],
 				'font-src': ['self'],
 				'connect-src': origemApi ? ['self', origemApi] : ['self'],
+				// Vídeos dos momentos do evento vêm da API (link assinado no <video>).
+				'media-src': origemApi ? ['self', 'blob:', origemApi] : ['self', 'blob:'],
 				'object-src': ['none'],
 				'base-uri': ['self'],
 				'form-action': ['self'],

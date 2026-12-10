@@ -86,6 +86,11 @@ export type AuditAction =
 	| 'event.reativado'
 	| 'event.anexo_adicionado'
 	| 'event.anexo_removido'
+	| 'event.convite_texto_alterado'
+	| 'event.convite_arte_alterada'
+	| 'event.convite_arte_removida'
+	| 'event.midia_adicionada'
+	| 'event.midia_removida'
 	| 'event_type.criado'
 	| 'event_type.atualizado'
 	// Arquivos

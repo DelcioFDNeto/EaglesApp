@@ -6,7 +6,9 @@ import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { podeVerEvento } from '$server/eventos/publico';
 import { audit } from '$server/audit/log';
-import { lerEntradaUpload, validarArquivo } from '$server/arquivos/validacao';
+import { lerEntradaUpload, sanitizarNomeArquivo, validarArquivo } from '$server/arquivos/validacao';
+import { clienteMidias, trocarExtensao } from '$server/midias/cliente';
+import { respostaDeFalhaDasMidias } from '$server/midias/resposta';
 
 /**
  * Lista os anexos de um evento (roteiros, avisos em PDF, mapas em imagem).
@@ -75,6 +77,7 @@ export const GET = async ({ request, params, locals }) => {
 /**
  * Adiciona um anexo (PDF ou imagem até 3 MB) a um evento.
  * Aceita `multipart/form-data` (`file`, `titulo?`) ou JSON (`{ filename, mimeType?, dataBase64, titulo? }`).
+ * Imagem passa antes pelo serviço de mídias (sai sem EXIF nem localização); PDF vai como veio.
  */
 export const POST = async ({ request, params, locals }) => {
 	const banco = db();
@@ -126,7 +129,30 @@ export const POST = async ({ request, params, locals }) => {
 	if (tituloBruto.length > 160) {
 		return json({ erro: 'O título do anexo deve ter no máximo 160 caracteres.' }, { status: 400 });
 	}
-	const titulo = tituloBruto || validado.filename;
+
+	const guardar: { filename: string; mimeType: string; sizeBytes: number; dataBase64: string } = {
+		filename: validado.filename,
+		mimeType: validado.mimeType,
+		sizeBytes: validado.sizeBytes,
+		dataBase64: validado.dataBase64
+	};
+	if (validado.mimeType.startsWith('image/')) {
+		try {
+			const limpa = await clienteMidias().limparImagem(validado.bytes, 'anexo');
+			guardar.filename = sanitizarNomeArquivo(
+				trocarExtensao(validado.filename, limpa.mime),
+				limpa.mime
+			);
+			guardar.mimeType = limpa.mime;
+			guardar.sizeBytes = limpa.bytes.byteLength;
+			guardar.dataBase64 = Buffer.from(limpa.bytes).toString('base64');
+		} catch (e) {
+			const resposta = respostaDeFalhaDasMidias(e, 'a imagem');
+			if (resposta) return resposta;
+			throw e;
+		}
+	}
+	const titulo = tituloBruto || guardar.filename;
 
 	const resultado = await banco.transaction(async (tx) => {
 		const [arquivo] = await tx
@@ -135,10 +161,10 @@ export const POST = async ({ request, params, locals }) => {
 				teamId: actor.teamId,
 				scope: 'evento_anexo',
 				ownerPersonId: null,
-				filename: validado.filename,
-				mimeType: validado.mimeType,
-				sizeBytes: validado.sizeBytes,
-				dataBase64: validado.dataBase64,
+				filename: guardar.filename,
+				mimeType: guardar.mimeType,
+				sizeBytes: guardar.sizeBytes,
+				dataBase64: guardar.dataBase64,
 				uploadedByPersonId: actor.personId
 			})
 			.returning({

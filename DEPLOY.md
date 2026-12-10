@@ -87,18 +87,19 @@ tráfego entra só pelo domínio, em HTTPS.
 
 Cole o conteúdo de [`deploy/.env.example`](deploy/.env.example) e preencha:
 
-| Variável                                                   | Valor                                                                |
-| ---------------------------------------------------------- | -------------------------------------------------------------------- |
-| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                               |
-| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)       |
-| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                               |
-| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK) |
-| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                               |
-| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha")       |
-| `WHATSAPP_CONSELHEIRO`                                     | só dígitos, ex. `5591999999999` (vazio = sem link)                   |
-| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)      |
-| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                     |
-| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude (Onda 4)  |
+| Variável                                                   | Valor                                                                                                       |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                                                                      |
+| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)                                              |
+| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                                                                      |
+| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK)                                        |
+| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                                                                      |
+| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha")                                              |
+| `WHATSAPP_CONSELHEIRO`                                     | só dígitos, ex. `5591999999999` (vazio = sem link)                                                          |
+| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                             |
+| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                            |
+| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude (Onda 4)                                         |
+| `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite e as fotos e vídeos dos eventos (§2.8) |
 
 Sem `JWT_SECRET`, `POSTGRES_PASSWORD`, `FRONTEND_URL`, `PUBLIC_API_URL` ou
 `BACKUP_SENHA`, o compose se recusa a subir e diz qual falta.
@@ -208,6 +209,51 @@ Líderes e conselheiros cadastram e convidam pessoas em
 Quem já tem acesso não recebe convite: se esqueceu a senha, usa
 "Esqueci minha senha" (precisa de e-mail cadastrado).
 
+### 2.8 Serviço de mídias (fotos e vídeos dos eventos)
+
+A arte do convite, as imagens dos anexos e as fotos e vídeos dos **Momentos**
+de cada evento passam por um container próprio, o `midias` (código em
+`src/midias/`, imagem em `deploy/midias/Dockerfile`). É o único serviço que
+abre arquivo enviado: tira localização e os demais metadados, converte foto
+para JPEG/WebP e vídeo para MP4 (H.264, lado menor até 720 px) e guarda o
+resultado no volume `eagles_midias`. Arquivo que não é foto ou vídeo de
+verdade é recusado.
+
+Como ele fica isolado no compose:
+
+- rede `midias` com `internal: true`: o serviço não sai para a internet e não
+  enxerga o banco; só a API fala com ele (a API fica nas redes `default` e
+  `midias`);
+- nenhuma porta publicada, disco só leitura fora de `/dados` e `/tmp`,
+  `cap_drop: ALL`, `no-new-privileges`, até 1 CPU, 768 MB e 128 processos;
+- a API se identifica com `MIDIAS_CHAVE`; os links de foto e vídeo que ela
+  entrega ao app são assinados com `MIDIAS_LINK_SEGREDO` e valem 30 minutos.
+
+| Variável                    | Padrão | Para quê                                                               |
+| --------------------------- | ------ | ---------------------------------------------------------------------- |
+| `MIDIAS_CHAVE`              | —      | `openssl rand -hex 32`; a mesma vai para a API e para o serviço        |
+| `MIDIAS_LINK_SEGREDO`       | —      | `openssl rand -hex 32`, diferente da chave; assina os links das mídias |
+| `MIDIAS_VIDEO_MAX_MB`       | `300`  | tamanho máximo de um vídeo enviado                                     |
+| `MIDIAS_VIDEO_MAX_SEGUNDOS` | `180`  | duração máxima de um vídeo                                             |
+| `MIDIAS_COTA_GB`            | `10`   | espaço total para fotos e vídeos (aceita fração, ex. `2.5`)            |
+| `MIDIAS_VIDEO_ALTURA`       | `720`  | só no serviço: lado menor do vídeo convertido, em px                   |
+| `MIDIAS_TEMPO_MAX_SEGUNDOS` | `900`  | só no serviço: tempo máximo para converter um vídeo                    |
+
+Sem `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO`, o resto do app funciona como
+antes: essas funções avisam "Fotos e vídeos ainda não estão configurados no
+servidor." e o serviço `midias` fica parado, com o motivo no log.
+
+Depois do deploy:
+
+1. No log do serviço `midias` deve aparecer
+   `[midias] ouvindo na porta 4000, pasta /dados`.
+2. Confira que a API continua respondendo no domínio
+   (`curl https://api.164-152-195-199.sslip.io/api/health`) e que o e-mail de
+   "esqueci minha senha" ainda sai. **Não verificamos** como o Easypanel trata
+   uma rede `internal` nem um serviço com `networks:` explícito. Se a API sumir
+   do domínio, reverta na `main` o commit que trouxe o serviço de mídias
+   (`git revert`), faça o deploy de novo e anote o que o painel mostrou.
+
 ---
 
 ## 3. Frontend no Firebase Hosting
@@ -289,7 +335,7 @@ três lugares e faça deploy dos dois lados:
 
 ---
 
-## 7. Backup do banco
+## 7. Backup do banco e das mídias
 
 O serviço `backup` do compose roda **5 minutos depois de subir** e depois
 **todo dia às 3h** (Brasília). Em cada execução:
@@ -299,7 +345,16 @@ O serviço `backup` do compose roda **5 minutos depois de subir** e depois
    migrações — dump que não restaura é descartado e a execução falha;
 3. criptografa com AES-256 (`BACKUP_SENHA`) e confere que decifra;
 4. envia para fora da VPS e confere que a cópia chegou inteira;
-5. mantém os 7 últimos na VPS e 90 dias no remoto.
+5. mantém os 7 últimos na VPS e 90 dias no remoto;
+6. copia as fotos e os vídeos dos **Momentos** (a pasta `acervo/` do volume
+   `eagles_midias`, que o serviço `backup` monta só para leitura) para
+   `<destino>/midias`, criptografados pelo `rclone` com a `BACKUP_SENHA`
+   (nomes e conteúdo), enviando só o que mudou. O que foi removido no app vai
+   para uma pasta de removidos no destino e sai depois de 90 dias.
+
+As mídias não passam pela restauração de conferência que o banco passa. Sem
+destino externo, a execução falha no passo 4 e nem o banco nem as mídias saem
+da VPS.
 
 O serviço fica **unhealthy** no Easypanel se passar 26 h sem um backup completo.
 O motivo da última falha fica em `/backups/ultimo-erro.txt`.
@@ -340,6 +395,17 @@ restaurar.sh eagles_2026-11-26_0300.dump.gpg eagles --substituir
 Se a VPS inteira se perdeu: suba a stack numa VPS nova com as mesmas variáveis
 (inclusive `BACKUP_SENHA` e as do B2), e rode o `restaurar.sh` acima — o
 arquivo é baixado do remoto.
+
+**Fotos e vídeos dos Momentos.** Para trazê-los de volta junto com o banco:
+
+1. com o serviço `midias` de pé (ele prepara a pasta do volume), troque
+   `eagles_midias:/midias:ro` por `eagles_midias:/midias` no serviço `backup`
+   do compose e faça o deploy;
+2. pare o serviço `api` e rode
+   `RESTAURAR_MIDIAS=1 restaurar.sh eagles_2026-11-26_0300.dump.gpg eagles --substituir`;
+3. devolva o `:ro` e faça o deploy de novo.
+
+O acervo volta como estava no último backup, com o dono da pasta do volume.
 
 ---
 

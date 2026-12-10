@@ -30,6 +30,15 @@ const API_URL = ((envPublico as Record<string, string | undefined>).PUBLIC_API_U
 	''
 );
 
+/**
+ * Endereço completo de um caminho da API, na mesma base do `apiFetch`. Para o que o navegador
+ * busca sozinho (`<img>`, `<video>`, link de download), que não leva o token: só serve com
+ * caminho que já traz a própria autorização, como os links assinados das mídias.
+ */
+export function urlDaApi(path: string): string {
+	return `${API_URL}${path}`;
+}
+
 export async function apiFetch(path: string, opts: RequestInit = {}): Promise<Response> {
 	const token = typeof localStorage !== 'undefined' ? localStorage.getItem('eagles_token') : null;
 	const ehFormData = typeof FormData !== 'undefined' && opts.body instanceof FormData;

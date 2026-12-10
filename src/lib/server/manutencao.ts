@@ -1,6 +1,12 @@
 import { and, eq, isNotNull, lt, ne, or } from 'drizzle-orm';
 import type { Database } from './db';
-import { cadastroPendente, cadastroRecebido, fileAsset, senhaReset } from './db/schema';
+import {
+	cadastroPendente,
+	cadastroRecebido,
+	eventoMidia,
+	fileAsset,
+	senhaReset
+} from './db/schema';
 import { apagarArquivosOrfaos, apagarFotosSemUso } from './arquivos/fotos';
 import { NOME_CADASTRO_ANONIMIZADO, apagarCopiasAntigas } from './pessoas/copias';
 import { pruneSessions } from './auth/session';
@@ -44,6 +50,8 @@ export type ResultadoLimpeza = {
 	nomes: number;
 	pedidosDeAcesso: number;
 	fichasDescartadas: number;
+	/** Fotos e vídeos que ficaram em `enviando` por mais de 24 h (o envio parou no meio). */
+	midiasAbandonadas: number;
 };
 
 /** Remove o que já não serve a ninguém no banco. */
@@ -66,6 +74,12 @@ export async function limparBanco(db: Database): Promise<ResultadoLimpeza> {
 	const corte24h = new Date(Date.now() - 86_400_000);
 	const fotos = await apagarFotosSemUso(db, lt(fileAsset.createdAt, corte24h));
 	const arquivosOrfaos = await apagarArquivosOrfaos(db, corte24h);
+
+	// Envio de foto ou vídeo que parou no meio: a quarentena do serviço some sozinha em 24 h.
+	const abandonadas = await db
+		.delete(eventoMidia)
+		.where(and(eq(eventoMidia.situacao, 'enviando'), lt(eventoMidia.createdAt, corte24h)))
+		.returning({ id: eventoMidia.id });
 
 	const nomes = await apagarCopiasAntigas(db);
 
@@ -95,7 +109,8 @@ export async function limparBanco(db: Database): Promise<ResultadoLimpeza> {
 		arquivosOrfaos,
 		nomes,
 		pedidosDeAcesso: pedidos.length,
-		fichasDescartadas: descartadas.length
+		fichasDescartadas: descartadas.length,
+		midiasAbandonadas: abandonadas.length
 	};
 }
 
@@ -128,11 +143,12 @@ export function iniciarManutencao(banco: () => Database): void {
 					r.arquivosOrfaos +
 					r.nomes +
 					r.pedidosDeAcesso +
-					r.fichasDescartadas >
+					r.fichasDescartadas +
+					r.midiasAbandonadas >
 				0
 			) {
 				console.log(
-					`[MANUTENÇÃO] removidos: ${r.sessoes} sessões, ${r.linksDeSenha} links de senha, ${r.fotos} fotos sem uso, ${r.arquivosOrfaos} arquivos órfãos, ${r.nomes} nomes de pessoas excluídas, ${r.pedidosDeAcesso} pedidos de acesso e ${r.fichasDescartadas} nomes de fichas descartadas`
+					`[MANUTENÇÃO] removidos: ${r.sessoes} sessões, ${r.linksDeSenha} links de senha, ${r.fotos} fotos sem uso, ${r.arquivosOrfaos} arquivos órfãos, ${r.nomes} nomes de pessoas excluídas, ${r.pedidosDeAcesso} pedidos de acesso, ${r.fichasDescartadas} nomes de fichas descartadas e ${r.midiasAbandonadas} envios de fotos e vídeos abandonados`
 				);
 			}
 		} catch (erro) {

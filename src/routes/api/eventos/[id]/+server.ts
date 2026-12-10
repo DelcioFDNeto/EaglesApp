@@ -13,6 +13,7 @@ import {
 	presence
 } from '$server/db/schema';
 import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
+import { categoriasDoEvento, tipoUsaCategorias } from '$server/eventos/categorias';
 import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import {
@@ -79,6 +80,8 @@ export const GET = async ({ request, params, locals }) => {
 			responsiblePersonId: event.responsiblePersonId,
 			seriesId: event.seriesId,
 			seriesIndex: event.seriesIndex,
+			conviteTexto: event.conviteTexto,
+			conviteArquivoId: event.conviteArquivoId,
 			createdAt: event.createdAt
 		})
 		.from(event)
@@ -125,6 +128,9 @@ export const GET = async ({ request, params, locals }) => {
 			.where(and(eq(presence.eventId, eventoId), eq(presence.personId, actor.personId)))
 			.limit(1)
 	]);
+
+	// Tipos com categorias (ex.: PG): cada categoria com quem foi atribuído.
+	const categorias = await categoriasDoEvento(banco, actor.teamId, evento);
 
 	const meuCheckin =
 		minhaPresenca && (minhaPresenca.status === 'present' || minhaPresenca.status === 'late')
@@ -231,9 +237,17 @@ export const GET = async ({ request, params, locals }) => {
 			},
 			responsiblePersonId: evento.responsiblePersonId,
 			responsavelNome: nomeDe(evento.responsiblePersonId),
+			usaCategorias: categorias !== null,
+			ehPg: tipo?.slug === 'pg',
+			// Texto próprio (null = padrão gerado na tela) e a arte, que abre para quem vê o evento.
+			convite: {
+				texto: evento.conviteTexto,
+				arteUrl: evento.conviteArquivoId ? `/api/arquivos/${evento.conviteArquivoId}` : null
+			},
 			serie,
 			createdAt: evento.createdAt
 		},
+		categorias,
 		minhaInscricao: minha
 			? {
 					id: minha.id,
@@ -375,7 +389,14 @@ export const PATCH = async ({ request, params, locals }) => {
 		dados.endsAt !== undefined ? (dados.endsAt ? new Date(dados.endsAt) : null) : atual.endsAt;
 
 	const mudaTipo = dados.eventTypeId !== undefined && dados.eventTypeId !== atual.eventTypeId;
+	// Tipo com categorias (ex.: PG) não usa responsável geral: salvar limpa o antigo.
+	const usaCategorias = await tipoUsaCategorias(
+		banco,
+		actor.teamId,
+		dados.eventTypeId ?? atual.eventTypeId
+	);
 	const mudaResponsavel =
+		!usaCategorias &&
 		dados.responsiblePersonId !== undefined &&
 		dados.responsiblePersonId !== atual.responsiblePersonId;
 
@@ -417,7 +438,8 @@ export const PATCH = async ({ request, params, locals }) => {
 	if (dados.startsAt !== undefined) mudancas.startsAt = inicio;
 	if (dados.endsAt !== undefined) mudancas.endsAt = fim;
 	if (dados.location !== undefined) mudancas.location = dados.location || null;
-	if (dados.responsiblePersonId !== undefined)
+	if (usaCategorias) mudancas.responsiblePersonId = null;
+	else if (dados.responsiblePersonId !== undefined)
 		mudancas.responsiblePersonId = dados.responsiblePersonId;
 	if (dados.groupId !== undefined) mudancas.groupId = dados.groupId;
 	if (publicoNovo) mudancas.audienceScope = publicoNovo.scope;

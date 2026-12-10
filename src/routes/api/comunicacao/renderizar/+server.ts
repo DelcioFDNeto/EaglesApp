@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
 import {
@@ -123,11 +123,12 @@ export const POST = async ({ request, locals }) => {
 		const itensEscala = await banco
 			.select({
 				responsabilidadeNome: responsabilidadeTable.nome,
-				pessoaNome: personTable.fullName,
+				// Pessoa do app ou nome digitado (quem não tem cadastro, ou "todos").
+				pessoaNome: sql<string>`coalesce(${personTable.fullName}, ${escala.nomeLivre})`,
 				status: escala.status
 			})
 			.from(escala)
-			.innerJoin(personTable, eq(personTable.id, escala.personId))
+			.leftJoin(personTable, eq(personTable.id, escala.personId))
 			.innerJoin(responsabilidadeTable, eq(responsabilidadeTable.id, escala.responsabilidadeId))
 			.where(and(eq(escala.eventId, ev.id), ne(escala.status, 'trocada')))
 			.orderBy(asc(escala.ordem), asc(responsabilidadeTable.nome));

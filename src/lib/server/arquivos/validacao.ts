@@ -20,7 +20,9 @@ export const ESCOPOS_VALIDOS = [
 	// Hall da Fama: a arte do evento no quadro do troféu, as fotos do troféu e os áudios do Awards.
 	'trofeu_arte',
 	'trofeu_foto',
-	'award_audio'
+	'award_audio',
+	// Arte do convite do evento: só entra pela rota do convite, já limpa pelo container de mídias.
+	'evento_convite'
 ] as const;
 export type EscopoArquivo = (typeof ESCOPOS_VALIDOS)[number];
 
@@ -70,7 +72,8 @@ export const MIMES_POR_ESCOPO: Record<EscopoArquivo, readonly MimePermitido[]> =
 	consentimento: MIMES_DOCUMENTO,
 	trofeu_arte: MIMES_IMAGEM,
 	trofeu_foto: MIMES_IMAGEM,
-	award_audio: MIMES_AUDIO
+	award_audio: MIMES_AUDIO,
+	evento_convite: MIMES_IMAGEM
 };
 
 const EXTENSAO_POR_MIME: Record<MimePermitido, string> = {

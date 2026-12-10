@@ -11,7 +11,9 @@
 #   3. criptografa (AES-256, senha em BACKUP_SENHA) antes de sair daqui;
 #   4. envia para fora da VPS (rclone) e confere que chegou inteiro;
 #   5. aplica retenção local e remota;
-#   6. só então marca sucesso — o healthcheck do container lê essa marca.
+#   6. copia as fotos e vídeos dos momentos para o mesmo destino, criptografados
+#      (midias.sh);
+#   7. só então marca sucesso — o healthcheck do container lê essa marca.
 #
 # Conexão com o banco pelas variáveis padrão do Postgres: PGHOST, PGUSER,
 # PGPASSWORD, PGDATABASE.
@@ -117,7 +119,11 @@ done
 rclone delete "$REMOTO" --min-age "${RETENCAO_REMOTA_DIAS}d" --include 'eagles_*.dump.gpg' \
 	> /dev/null 2>&1 || log "AVISO: não foi possível aplicar a retenção remota."
 
-# --- 6. Sucesso --------------------------------------------------------------
+# --- 6. Fotos e vídeos dos momentos ------------------------------------------
+# Só depois de o banco estar a salvo fora da VPS. Ver midias.sh.
+REMOTO="$REMOTO" DATA="$DATA" "$(dirname "$0")/midias.sh" || falhar "a cópia das mídias falhou."
+
+# --- 7. Sucesso --------------------------------------------------------------
 printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$NOME" > "$DIR/ultimo-sucesso.txt"
 rm -f "$DIR/ultimo-erro.txt"
 log "backup concluído: $NOME"

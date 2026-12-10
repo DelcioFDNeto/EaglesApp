@@ -274,6 +274,13 @@
       "when": 1798700000000,
       "tag": "0038_cadastro_foto",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798800000000,
+      "tag": "0039_eventos_convite_momentos",
+      "breakpoints": true
     }
   ]
 }

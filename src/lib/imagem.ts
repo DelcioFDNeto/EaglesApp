@@ -57,6 +57,24 @@ export async function reduzirFoto(arquivo: File): Promise<File> {
 }
 
 /**
+ * Reduz a imagem para enviar: lado maior em até `ladoMaximo`, em JPEG 0,9.
+ * Se o navegador não abre a imagem (ex.: HEIC fora do Safari), devolve o
+ * arquivo original e o servidor decide.
+ */
+export async function reduzirParaEnvio(arquivo: File, ladoMaximo = 2048): Promise<File> {
+	try {
+		const tela = await desenharReduzida(arquivo, ladoMaximo);
+		const menor = await new Promise<Blob | null>((ok) => tela.toBlob(ok, 'image/jpeg', 0.9));
+		if (!menor) return arquivo;
+		return new File([menor], `${arquivo.name.replace(/\.[^.]+$/, '') || 'imagem'}.jpg`, {
+			type: 'image/jpeg'
+		});
+	} catch {
+		return arquivo;
+	}
+}
+
+/**
  * A foto da ficha do cadastro pelo link: JPEG em data URL, com o lado maior em
  * até 800 px. Pequena para caber no rascunho do aparelho e ir junto com a ficha.
  * Rejeita quando o navegador não abre a imagem; quem chama avisa a pessoa.

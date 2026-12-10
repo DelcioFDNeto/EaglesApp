@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
 import {
@@ -12,11 +12,16 @@ import {
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
+import { normalizarNomeLivre } from '$shared/categorias';
+
+const PESSOA_OU_NOME = 'Informe uma pessoa do app ou um nome.';
 
 const criarEscalaSchema = z.object({
 	eventoId: z.string().uuid(),
 	responsabilidadeId: z.string().uuid(),
-	personId: z.string().uuid(),
+	/** Pessoa do app OU nome digitado (para quem não tem cadastro), nunca os dois. */
+	personId: z.string().uuid().optional(),
+	nomeLivre: z.string().max(1000).optional(),
 	ordem: z.number().int().min(0).default(0),
 	observacoes: z.string().trim().max(500).optional()
 });
@@ -57,6 +62,7 @@ export const GET = async ({ request, url, locals }) => {
 			eventoInicio: eventTable.startsAt,
 			responsabilidadeId: escala.responsabilidadeId,
 			personId: escala.personId,
+			nomeLivre: escala.nomeLivre,
 			status: escala.status,
 			origem: escala.origem,
 			propostaId: escala.propostaId,
@@ -64,12 +70,13 @@ export const GET = async ({ request, url, locals }) => {
 			ordem: escala.ordem,
 			observacoes: escala.observacoes,
 			createdAt: escala.createdAt,
-			pessoaNome: personTable.fullName,
+			// Nome completo da pessoa do app ou o nome digitado.
+			pessoaNome: sql<string>`coalesce(${personTable.fullName}, ${escala.nomeLivre})`,
 			responsabilidadeNome: responsabilidadeTable.nome
 		})
 		.from(escala)
 		.innerJoin(eventTable, eq(eventTable.id, escala.eventId))
-		.innerJoin(personTable, eq(personTable.id, escala.personId))
+		.leftJoin(personTable, eq(personTable.id, escala.personId))
 		.innerJoin(responsabilidadeTable, eq(responsabilidadeTable.id, escala.responsabilidadeId))
 		.where(and(...filtros))
 		.orderBy(asc(eventTable.startsAt), asc(escala.ordem), asc(responsabilidadeTable.nome));
@@ -108,9 +115,18 @@ export const POST = async ({ request, locals }) => {
 		eventoId,
 		responsabilidadeId,
 		personId: pessoaAlvoId,
+		nomeLivre: nomeDigitado,
 		ordem,
 		observacoes
 	} = resultado.data;
+
+	const nomeLivre = nomeDigitado === undefined ? null : normalizarNomeLivre(nomeDigitado);
+	if (
+		Boolean(pessoaAlvoId) === (nomeDigitado !== undefined) ||
+		(nomeDigitado !== undefined && !nomeLivre)
+	) {
+		return json({ erro: PESSOA_OU_NOME }, { status: 400 });
+	}
 
 	const [evento] = await banco
 		.select({
@@ -147,6 +163,20 @@ export const POST = async ({ request, locals }) => {
 
 	if (!respEncontrada) {
 		return json({ erro: 'Responsabilidade não encontrada.' }, { status: 404 });
+	}
+
+	if (nomeLivre) {
+		return atribuirNomeDigitado({
+			eventoId,
+			responsabilidadeId,
+			nomeLivre,
+			ordem,
+			observacoes,
+			atorId: actor.personId
+		});
+	}
+	if (!pessoaAlvoId) {
+		return json({ erro: PESSOA_OU_NOME }, { status: 400 });
 	}
 
 	const [pessoaAlvo] = await banco
@@ -229,6 +259,7 @@ export const POST = async ({ request, locals }) => {
 				eventoId: novaEscala.eventId,
 				responsabilidadeId: novaEscala.responsabilidadeId,
 				personId: novaEscala.personId,
+				nomeLivre: null,
 				status: novaEscala.status,
 				origem: novaEscala.origem,
 				ordem: novaEscala.ordem,
@@ -239,3 +270,83 @@ export const POST = async ({ request, locals }) => {
 		{ status: 201 }
 	);
 };
+
+/**
+ * Nome digitado à mão (quem não tem cadastro, ou "todos"): entra confirmado e
+ * manual, sem notificação, confirmação, troca, "Minhas escalas" nem gerador.
+ */
+async function atribuirNomeDigitado(d: {
+	eventoId: string;
+	responsabilidadeId: string;
+	nomeLivre: string;
+	ordem: number;
+	observacoes: string | undefined;
+	atorId: string;
+}) {
+	const banco = db();
+	const [repetido] = await banco
+		.select({ id: escala.id })
+		.from(escala)
+		.where(
+			and(
+				eq(escala.eventId, d.eventoId),
+				eq(escala.responsabilidadeId, d.responsabilidadeId),
+				eq(escala.nomeLivreChave, sql`lower(${d.nomeLivre})`),
+				ne(escala.status, 'trocada')
+			)
+		)
+		.limit(1);
+	if (repetido) {
+		return json(
+			{ erro: 'Este nome já está nesta responsabilidade neste evento.' },
+			{ status: 400 }
+		);
+	}
+
+	const agora = new Date();
+	const [nova] = await banco
+		.insert(escala)
+		.values({
+			eventId: d.eventoId,
+			responsabilidadeId: d.responsabilidadeId,
+			personId: null,
+			nomeLivre: d.nomeLivre,
+			status: 'confirmada',
+			origem: 'manual',
+			confirmadoPorPersonId: d.atorId,
+			confirmadoEm: agora,
+			ordem: d.ordem,
+			observacoes: d.observacoes || null
+		})
+		.returning();
+	if (!nova) {
+		return json({ erro: 'Não foi possível criar a escala.' }, { status: 500 });
+	}
+
+	await banco.insert(escalaHistorico).values({
+		escalaId: nova.id,
+		acao: 'adicionada',
+		pessoaAlvoId: null,
+		alteradoPorPersonId: d.atorId,
+		observacoes: `Nome digitado: ${d.nomeLivre}`
+	});
+
+	return json(
+		{
+			ok: true,
+			escala: {
+				id: nova.id,
+				eventoId: nova.eventId,
+				responsabilidadeId: nova.responsabilidadeId,
+				personId: null,
+				nomeLivre: nova.nomeLivre,
+				status: nova.status,
+				origem: nova.origem,
+				ordem: nova.ordem,
+				observacoes: nova.observacoes,
+				criadaEm: nova.createdAt
+			}
+		},
+		{ status: 201 }
+	);
+}
