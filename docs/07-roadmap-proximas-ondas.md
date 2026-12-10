@@ -58,7 +58,7 @@ Este documento consolida o que já foi entregue e validado até a **Onda 4** e o
 - **Reembolso pedido por membro:** chega sem conta e, na aprovação final, sai da conta da forma de pagamento; com mais de uma conta possível, quem aprova escolhe. O gatilho do livro-caixa só deixa a conta passar de vazia a preenchida, ao confirmar.
 - **Telas próprias:** `/financeiro/lancamentos` (mês a mês, por dia, com estorno, comprovante e o resumo do mês para o WhatsApp, só para quem vê tudo), `/financeiro/aprovacoes`, `/financeiro/eventos` e `/financeiro/eventos/[id]` (o que entrou, o que saiu e o resultado) e `/financeiro/ajustes` (saldo inicial, contas, contribuição mensal, categorias e etapas da aprovação).
 
-### Hall da Fama (`0034_hall_da_fama.sql` e `0035_revelar_direto.sql`)
+### Hall da Fama (`0034_hall_da_fama.sql` a `0037_awards_audios_personalizados.sql`)
 
 - **O que é (`/hall-da-fama`):** item "Hall da Fama" no menu, depois de Aniversariantes, com duas abas. **Troféus** é a estante da equipe: na visão Geral, uma prateleira por ano que tem troféu, a mais recente no topo; na visão Detalhe, um troféu por vez num pedestal com holofote, com o evento, o texto sobre a conquista, as fotos em tela cheia e a arte do evento num quadro dourado. **Eagles Awards** mostra os destaques do último PG do ano em cards, ano a ano. A estante, a cerimônia e os cards são cenas escuras nos dois temas.
 - **Permissões:** `hall.view` ("Ver o Hall da Fama") vai para líder, conselheiro e membro; `hall.manage` ("Gerenciar troféus e o Eagles Awards"), para líder e conselheiro. O visitante não vê o Hall e o Master tem tudo. Papéis personalizados não recebem as permissões sozinhos: a liderança acrescenta em Administração.
@@ -75,6 +75,11 @@ Este documento consolida o que já foi entregue e validado até a **Onda 4** e o
 - **Cards de resultados:** a águia com a estrela pousa na faixa do ano, e o verso de cada card traz o brasão em ouro, apagado, atrás dos indicados.
 - **Selo no cartão de jogador (`/perfil`):** com a premiação publicada, quem venceu ganha um selo dourado com a categoria e o ano do prêmio mais recente (no mesmo ano, o da categoria que vem primeiro na cerimônia). Em grupo vencedor, cada pessoa ganha o selo; nome digitado não tem cartão nem selo.
 - **Limites:** até 8 fotos por troféu, de 1 a 6 registros por categoria para publicar e até 4 pessoas por registro, conferidos na API. O banco garante no máximo um vencedor por categoria.
+- **Águia e som por categoria (`0036_awards_aguia_e_som.sql`):** cada categoria escolhe a águia que aparece na cerimônia, de um catálogo de 17 (Brasão clássico, Águia dorminhoca, Prova bíblica, Passou mal no DRAFT…), e o efeito sonoro do vencedor, entre 8 (Fanfarra clássica, o padrão, Aplausos e festa, Épico / Campeão, Comédia, Drama, Plot twist, Hype / Corneta e Emocionante / Sinos). O catálogo fica em `src/lib/shared/hall/aguias-awards.ts`, sem CHECK no banco, para poder crescer. A cópia do ano anterior leva a águia e o som junto com a forma de revelar.
+- **Áudios da equipe (`0037_awards_audios_personalizados.sql`, `/hall-da-fama/premiacoes/audios`, `/api/hall/audios`, `hall.manage`):** a liderança sobe aplausos, suspense, tambores ou vinhetas próprias (MP3, WAV, OGG, M4A ou WebM, conferidos pelo conteúdo do arquivo) para tocar nas categorias, nos momentos padrão da cerimônia (cortina, suspense e vencedor, um áudio por momento) e na mesa de reações. Um áudio ligado a uma categoria não pode ser apagado direto pelo arquivo; apagar o áudio devolve a categoria à fanfarra. Membro e visitante não sobem, não listam nem gerenciam áudios.
+- **Mesa de reações na cerimônia:** as teclas 1 a 8 tocam, ao vivo, Aplausos, Fanfarra, Ba-dum-tss, Womp-womp, Tambores, Plot twist, Hype! e Emocionante; segurar a tecla não repete. O palco ganhou poeira dourada contínua e explosões com gravidade, e o som é opcional.
+- **Estante e cards:** a vitrine detalhada, a galeria e o compartilhamento de troféus foram reforçados; os cards do Eagles Awards ganharam destaque para os prêmios da própria pessoa, e o Hall ganhou atalhos.
+- **Proteções:** o Master não aparece na lista de pessoas para indicar e não pode ser salvo como indicado; a arte ou foto ligada a um troféu não pode ser apagada direto (409); a limpeza periódica apaga arquivos órfãos do Hall e comprovantes antigos sem vínculo, e mantém os ligados e os recentes. Os formulários de troféu e premiação ganharam ajustes de acessibilidade, proteção do rascunho e reordenação.
 
 ### Chat com IA no Assistente (sem migração)
 
@@ -86,6 +91,19 @@ Este documento consolida o que já foi entregue e validado até a **Onda 4** e o
 - **Limites:** 30 mensagens por pessoa por dia (a tela avisa quando restam 5 ou menos); cada envio leva até 12 mensagens; a nova tem de 3 a 500 caracteres; as anteriores vão cortadas em 3.000 caracteres.
 - **Atalhos:** acima do campo, "Redigir aviso" e "Resumir ata" (`ai.use_basic`), "Análises" e "Sugestões pendentes" (quem vê as análises). Cada atalho abre o formulário de antes numa folha. O resultado entra na conversa como um cartão com as ações de antes: copiar a versão do app e a do WhatsApp, criar as tarefas da ata depois de revisar, confirmar ou descartar sugestões. Ele volta ao assistente como texto, para a pessoa pedir ajustes por mensagem. As rotas `/api/ia/redigir`, `/api/ia/analisar` e `/api/ia/sugestoes/[id]/decidir` não mudaram.
 - **Configurar IA (só o Master):** botão no Assistente que abre uma folha guiada: o interruptor "Assistente ligado" (flag `ia_assistente`), um cartão por provedor, só os campos do provedor escolhido (chave mascarada, modelo com "Buscar modelos", URL quando o provedor pede ou aceita), "Avançado" (esforço, só para Anthropic, e tempo limite), "Testar conexão" e "Salvar". Em Administração → Integrações fica só o link "Configurar no Assistente" (`/assistente?configurar=ia`).
+
+### Abertura, Início e tour guiado (sem migração)
+
+- **Tela de abertura (`src/lib/splash.ts`, `SplashScreen.svelte`):** aparece no máximo uma vez por sessão do navegador, por cerca de 1,2 s, enquanto `/inicio` ou `/entrar` carrega por trás. Não aparece com movimento reduzido, em testes automatizados, nos links públicos de cadastro nem na cerimônia em tela cheia.
+- **Início:** cartões de indicadores da própria pessoa (por exemplo "Meu subgrupo", "Minha frequência (90d)" e "Minhas contribuições"), saudação e navegação revistas.
+- **Tour guiado (`src/lib/tour/`):** apresenta os módulos que a pessoa pode usar, abrindo as abas reais de cada tela. Abre pelo botão "Fazer tour" no Início (vira "Tour" depois de concluído), pelo Menu e pela busca rápida. O roteiro segue as permissões reais de cada papel (nunca mostra rota sem permissão) e muda entre celular (abaixo de 960 px: barra e gaveta do menu) e desktop (menu lateral e busca), inclusive se a janela mudar no meio. Tem avanço automático opcional; Esc encerra e as setas avançam e voltam. A conclusão fica marcada no aparelho, por pessoa. O roteiro e a tela do tour só são baixados quando alguém abre o tour, para não pesar no JS inicial (RNF-03).
+
+### Ajustes de 07/12/2026 (sem migração)
+
+- **Pessoas:** etiquetas de Líder e Conselheiro, bairro, cidade, UF e talentos no cartão, e gestão rápida de Conselheiro.
+- **Financeiro:** as aprovações pendentes respeitam a etapa atual e o escopo do subgrupo e não contam a própria despesa; o mínimo da contribuição usa o maior mínimo entre os papéis ativos e ignora os vencidos; nenhuma movimentação pode ser ligada ao Master; o aviso de meses não consecutivos lista os meses com "e".
+- **Administração:** a auditoria mostra rótulos legíveis para as ações do Hall da Fama, Financeiro, Avisos, Flags e IA, com um texto legível para ações desconhecidas.
+- **Cache:** ao sair da conta, o app apaga os caches de dados do service worker (`eagles-dados-*`); o cache offline do perfil foi corrigido.
 
 ---
 
