@@ -1,7 +1,7 @@
 # Eventos: convite com arte, categorias do PG e momentos — design
 
 **Data:** 10/12/2026
-**Situação:** em revisão, aguardando aprovação
+**Situação:** aprovado em 10/12/2026
 
 ## 1. Por quê
 
@@ -118,7 +118,7 @@ Anexos (como hoje)
 
 ### 5.2 Container de mídias
 
-- **Serviço `midias`** no `deploy/docker-compose.yml`, com imagem própria (`deploy/midias/Dockerfile`: Node 22 Alpine com ffmpeg e sharp) e código em `servicos/midias/` (TypeScript, empacotado como a API).
+- **Serviço `midias`** no `deploy/docker-compose.yml`, com imagem própria (`deploy/midias/Dockerfile`: Node 22 Alpine com ffmpeg e sharp) e código em `src/midias/` (TypeScript conferido pelo `npm run check` junto com o resto e empacotado num arquivo só; o app nunca importa de lá, e um teste garante isso).
 - **Isolamento:**
   - rede `midias` com `internal: true`, só com `api` e `midias`: sem saída para a internet e sem acesso ao banco;
   - usuário sem privilégios, `read_only: true`, `/tmp` em tmpfs, `cap_drop: [ALL]`, `no-new-privileges`, limites de CPU, memória e processos (ponto de partida: 1 CPU e 768 MB, ajustáveis);
@@ -137,7 +137,7 @@ Anexos (como hoje)
   - aceita só a família MP4/MOV/3GP e WebM/MKV, conferidas pelos bytes; nada de listas de reprodução (HLS), `concat` ou sequências de imagens;
   - `ffprobe` e `ffmpeg` rodam com `-protocol_whitelist file,pipe`, para o arquivo não conseguir mandar o ffmpeg buscar outra coisa;
   - precisa ter uma faixa de vídeo e durar até `MIDIAS_VIDEO_MAX_SEGUNDOS` (padrão 180);
-  - converte para MP4 H.264 (CRF 23, `veryfast`) com altura até `MIDIAS_VIDEO_ALTURA` (padrão 720) e AAC de 128 kb/s, só com a primeira faixa de vídeo e a primeira de áudio, `-map_metadata -1`, `-map_chapters -1`, sem legendas nem faixas de dados, com `+faststart`;
+  - converte para MP4 H.264 (CRF 23, `veryfast`) com o lado menor até `MIDIAS_VIDEO_ALTURA` (padrão 720; vale para vídeo deitado ou em pé) e AAC de 128 kb/s, só com a primeira faixa de vídeo e a primeira de áudio, `-map_metadata -1`, `-map_chapters -1`, sem legendas nem faixas de dados, com `+faststart`;
   - `capa`: um quadro perto do primeiro segundo, em WebP de 480 px;
   - fila de um arquivo por vez, com tempo máximo por arquivo de `MIDIAS_TEMPO_MAX_SEGUNDOS` (padrão 900).
 - **Depois da limpeza:** o original sai da quarentena, pronto ou recusado. Arquivo que não decodifica, passa dos limites ou dá erro é recusado. Envio abandonado some da quarentena em 24 h. Ao reiniciar, o serviço retoma a fila.
@@ -164,7 +164,7 @@ Anexos (como hoje)
 
 - **Seção "Momentos"** na página do evento: grade de miniaturas (fotos e capas dos vídeos com o símbolo de play). Tocar abre em tela cheia (foto, ou vídeo com controles), com "Baixar" e, quando permitido, "Remover".
 - **Quem vê:** quem pode ver o evento (`podeVerEvento`).
-- **Quem adiciona:** quem gerencia o evento e quem participou, ou seja, quem tem presença registrada como presente ou atrasado, ou respondeu ao RSVP com confirmado, atrasado ou "vou levar convidado". Evento cancelado não recebe mídia nova; as que já estão lá ficam.
+- **Quem adiciona:** quem gerencia o evento e quem participou, ou seja, quem tem presença registrada como presente ou atrasado, ou respondeu ao RSVP com uma opção que conta como "vou" (confirmado, atrasado, "vou levar convidado" e opções novas marcadas assim, pela regra que o app já usa). Evento cancelado não recebe mídia nova; as que já estão lá ficam.
 - **Quem remove:** quem enviou remove a sua; quem gerencia o evento remove qualquer uma. Remover apaga do container na hora.
 - **Envio:** "Adicionar fotos e vídeos" aceita vários arquivos de uma vez.
   - Fotos: reduzidas no aparelho para até 2048 px antes de subir (função nova em `src/lib/imagem.ts`, sobre `desenharReduzida`). Isso também resolve fotos HEIC do iPhone quando o navegador consegue abri-las; quando não consegue, o servidor recusa.
@@ -187,7 +187,7 @@ Imagens enviadas em "Anexos" passam por `limpar-imagem` antes de ir para o banco
 
 ### 5.7 Implantação
 
-O compose ganha o serviço `midias`, a rede interna e o volume. A API ganha `MIDIAS_URL`, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (as duas últimas obrigatórias em produção) e os limites com padrão. O README ganha o passo a passo. Subir na VPS (Easypanel) fica com quem administra.
+O compose ganha o serviço `midias`, a rede interna e o volume. A API ganha `MIDIAS_URL`, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` e os limites com padrão. Sem as três, o resto do app sobe e funciona, e todo envio de imagem ou vídeo (arte, anexo de imagem, galeria) responde "Fotos e vídeos ainda não estão configurados no servidor."; assim um deploy sem as variáveis não derruba a API. O README ganha o passo a passo. Subir na VPS (Easypanel) fica com quem administra.
 
 ### 5.8 Ordem de entrega
 
@@ -214,7 +214,7 @@ O compose ganha o serviço `midias`, a rede interna e o volume. A API ganha `MID
 
 ## 7. Fica para quem constrói
 
-- A organização interna de `servicos/midias/`, os nomes das rotas internas e o cabeçalho da chave.
+- A organização interna de `src/midias/`, os nomes das rotas internas e o cabeçalho da chave.
 - O layout das seções e do visualizador em tela cheia, com os componentes do app.
 - O intervalo da consulta de situação e quando parar.
 - Os valores finais de CPU e memória do container.
