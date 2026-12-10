@@ -13,6 +13,8 @@
 	import { toasts } from '$lib/toasts.svelte';
 	import { conquista } from '$lib/conquistas/estado.svelte';
 	import { opcaoConfirma } from '$shared/rsvp';
+	import type { CategoriaDoEvento } from '$shared/categorias';
+	import CategoriasDoEncontro from '$lib/eventos/CategoriasDoEncontro.svelte';
 
 	interface BarcodeDetectorResultado {
 		rawValue?: string;
@@ -85,6 +87,16 @@
 	/** Quem trocou de resposta (RN-12), para quem cuida do PG. */
 	let mudancasDeResposta: any[] = $state([]);
 	let escalas: any[] = $state([]);
+	/** Categorias do encontro (PG): null quando o tipo do evento não tem categorias. */
+	let categorias = $state<CategoriaDoEvento[] | null>(null);
+	/** Itens da escala de responsabilidades que não são categorias deste tipo. */
+	const escalasForaDasCategorias = $derived(
+		categorias
+			? escalas.filter(
+					(e) => !categorias!.some((c) => c.responsabilidadeId === e.responsabilidadeId)
+				)
+			: escalas
+	);
 	let resumoPresenca = $state<any>(null);
 	let permissoesEvento = $state({
 		podeGerenciarEvento: false,
@@ -219,6 +231,7 @@
 			if (res.ok) {
 				const data = await res.json();
 				evento = data.evento;
+				categorias = data.categorias ?? null;
 				inscricoes = data.inscricoes ?? [];
 				minhaInscricao = data.minhaInscricao ?? null;
 				checkinQrAtivo = Boolean(data.checkinQrAtivo);
@@ -257,6 +270,23 @@
 		}
 
 		carregando = false;
+	}
+
+	/** Depois de atribuir ou remover numa categoria: só categorias e escala, sem recarregar a página. */
+	async function recarregarCategorias() {
+		if (!evento) return;
+		const [resEvento, resEscalas] = await Promise.allSettled([
+			api.get(`/api/eventos/${evento.id}`),
+			api.get(`/api/escalas?eventoId=${encodeURIComponent(evento.id)}`)
+		]);
+		if (resEvento.status === 'fulfilled' && resEvento.value.ok) {
+			const data = await resEvento.value.json();
+			categorias = data.categorias ?? null;
+		}
+		if (resEscalas.status === 'fulfilled' && resEscalas.value.ok) {
+			const dataEscalas = await resEscalas.value.json();
+			escalas = (dataEscalas.escalas ?? []).filter((e: any) => e.status !== 'trocada');
+		}
 	}
 
 	async function carregarQrAtivo(eventoId = evento?.id) {
@@ -889,7 +919,7 @@
 					{/if}
 				</div>
 
-				{#if evento.responsavelNome}
+				{#if evento.responsavelNome && !evento.usaCategorias}
 					<p class="meta">Responsável: {evento.responsavelNome}</p>
 				{/if}
 
@@ -1250,37 +1280,51 @@
 				</section>
 			{/if}
 
-			<section class="secao">
-				<div class="cabecalho-secao">
-					<h2>Escala do encontro</h2>
-					{#if permissoesEvento.podeGerenciarEscala}
-						<a href={`/responsabilidades?eventoId=${evento.id}`} class="link-acao">
-							Gerenciar escala
-						</a>
-					{/if}
-				</div>
+			{#if categorias}
+				<CategoriasDoEncontro
+					eventoId={evento.id}
+					titulo={evento.title}
+					inicio={evento.startsAt}
+					ehPg={Boolean(evento.ehPg)}
+					{categorias}
+					podeGerenciar={Boolean(permissoesEvento.podeGerenciarEscala)}
+					aoMudar={recarregarCategorias}
+				/>
+			{/if}
 
-				{#if escalas.length === 0}
-					<p class="texto-vazio">Nenhuma responsabilidade atribuída ainda para este encontro.</p>
-				{:else}
-					<ul class="lista">
-						{#each escalas as esc (esc.id)}
-							<li class="item">
-								<div class="item-info">
-									<strong>{esc.responsabilidadeNome}</strong>
-									<span class="subitem">{esc.pessoaNome}</span>
-									{#if esc.observacoes}
-										<span class="subitem">{esc.observacoes}</span>
-									{/if}
-								</div>
-								<span class="chip chip-escala-{esc.status}">
-									{STATUS_ESCALA[esc.status] ?? esc.status}
-								</span>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</section>
+			{#if !categorias || escalasForaDasCategorias.length > 0}
+				<section class="secao">
+					<div class="cabecalho-secao">
+						<h2>{categorias ? 'Outras responsabilidades' : 'Escala do encontro'}</h2>
+						{#if permissoesEvento.podeGerenciarEscala && !categorias}
+							<a href={`/responsabilidades?eventoId=${evento.id}`} class="link-acao">
+								Gerenciar escala
+							</a>
+						{/if}
+					</div>
+
+					{#if escalasForaDasCategorias.length === 0}
+						<p class="texto-vazio">Nenhuma responsabilidade atribuída ainda para este encontro.</p>
+					{:else}
+						<ul class="lista">
+							{#each escalasForaDasCategorias as esc (esc.id)}
+								<li class="item">
+									<div class="item-info">
+										<strong>{esc.responsabilidadeNome}</strong>
+										<span class="subitem">{esc.pessoaNome}</span>
+										{#if esc.observacoes}
+											<span class="subitem">{esc.observacoes}</span>
+										{/if}
+									</div>
+									<span class="chip chip-escala-{esc.status}">
+										{STATUS_ESCALA[esc.status] ?? esc.status}
+									</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
+			{/if}
 
 			<section class="secao" aria-labelledby="titulo-anexos">
 				<div class="cabecalho-secao">
