@@ -90,6 +90,13 @@ export const PATCH = async ({ request, params, locals }) => {
 	const atual = registro.escala;
 	const agora = new Date();
 
+	if (!atual.personId) {
+		return json(
+			{ erro: 'Itens com nome digitado não têm confirmação nem troca.' },
+			{ status: 400 }
+		);
+	}
+
 	if (dados.acao === 'confirmar') {
 		const [atualizada] = await banco
 			.update(escala)
