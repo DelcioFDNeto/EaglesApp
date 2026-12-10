@@ -110,7 +110,7 @@ export const PATCH = async ({ request, params, locals }) => {
 			observacoes: dados.observacoes || 'Confirmada pela liderança'
 		});
 
-		if (atual.status === 'proposta' && atual.personId !== actor.personId) {
+		if (atual.personId && atual.status === 'proposta' && atual.personId !== actor.personId) {
 			await notificarPessoa(banco, {
 				teamId: actor.teamId,
 				personId: atual.personId,
@@ -231,7 +231,7 @@ export const PATCH = async ({ request, params, locals }) => {
 				dedupeKey: `escala:troca:novo:${novaEscala.id}`
 			});
 		}
-		if (atual.personId !== actor.personId) {
+		if (atual.personId && atual.personId !== actor.personId) {
 			await notificarPessoa(banco, {
 				teamId: actor.teamId,
 				personId: atual.personId,

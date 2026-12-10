@@ -629,6 +629,8 @@ export async function gerarLembretesAutomaticos(
 				);
 
 			for (const item of escalasProximas) {
+				// Item com nome digitado não tem pessoa do app para avisar.
+				if (!item.personId) continue;
 				const dataHora = formatarDataHoraCurta(item.eventoInicio);
 				const res = await notificarPessoa(banco, {
 					teamId,

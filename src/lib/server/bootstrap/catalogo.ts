@@ -5,6 +5,7 @@ import { ALL_PERMISSIONS, PERMISSIONS } from '../policy/permissions';
 import { ROLE_SEEDS } from '../policy/roles';
 import { CATALOGO_FEATURE_FLAGS } from '../admin/flags';
 import { garantirEstagiosPadrao } from '../pessoas/jornada';
+import { garantirCategoriasPg } from '../eventos/categorias';
 import {
 	garantirCategoriasIniciais,
 	garantirDadosFinanceiros
@@ -120,6 +121,9 @@ export async function garantirCatalogo(
 			}))
 		)
 		.onConflictDoNothing();
+
+	// Categorias do PG (Convite, Dinâmica…): o PG não usa responsável geral.
+	await garantirCategoriasPg(db, teamId);
 
 	await db
 		.insert(featureFlag)

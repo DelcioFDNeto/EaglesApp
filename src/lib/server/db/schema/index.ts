@@ -15,6 +15,7 @@
 
 import { relations, sql } from 'drizzle-orm';
 import {
+	bigint,
 	boolean,
 	date,
 	index,
@@ -740,6 +741,12 @@ export const event = pgTable(
 		seriesId: uuid('series_id').references(() => eventSeries.id, { onDelete: 'set null' }),
 		/** Posição da ocorrência na série (0, 1, 2…). */
 		seriesIndex: integer('series_index'),
+		/** Texto próprio do convite (até 2000 caracteres); null = texto padrão gerado na hora. */
+		conviteTexto: text('convite_texto'),
+		/** Arte do convite, já limpa pelo container de mídias (`file_asset` de escopo `evento_convite`). */
+		conviteArquivoId: uuid('convite_arquivo_id').references(() => fileAsset.id, {
+			onDelete: 'set null'
+		}),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
@@ -1061,11 +1068,17 @@ export const responsabilidade = pgTable(
 		intervaloMinimoDias: integer('intervalo_minimo_dias').notNull().default(14),
 		ativo: boolean('ativo').notNull().default(true),
 		ordem: integer('ordem').notNull().default(0),
+		/**
+		 * Tipo de evento em que esta responsabilidade aparece como categoria fixa
+		 * (ex.: as categorias do PG). Null = responsabilidade comum da escala.
+		 */
+		tipoEventoId: uuid('tipo_evento_id').references(() => eventType.id, { onDelete: 'set null' }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
 	(t) => [
 		index('responsabilidade_team_idx').on(t.teamId),
+		index('responsabilidade_tipo_evento_idx').on(t.tipoEventoId),
 		uniqueIndex('responsabilidade_team_nome_idx').on(t.teamId, t.nome)
 	]
 );
@@ -1084,9 +1097,15 @@ export const escala = pgTable(
 		responsabilidadeId: uuid('responsabilidade_id')
 			.notNull()
 			.references(() => responsabilidade.id, { onDelete: 'cascade' }),
-		personId: uuid('person_id')
-			.notNull()
-			.references(() => person.id, { onDelete: 'cascade' }),
+		/** Pessoa do app; null quando o item tem nome digitado (o banco exige um dos dois). */
+		personId: uuid('person_id').references(() => person.id, { onDelete: 'cascade' }),
+		/**
+		 * Nome digitado à mão para quem não tem cadastro (ou "todos"). Sempre
+		 * confirmado e manual: sem notificação, troca, "Minhas escalas" nem gerador.
+		 */
+		nomeLivre: text('nome_livre'),
+		/** `lower(nome_livre)`, gerada pelo banco: base do índice que impede nome repetido. */
+		nomeLivreChave: text('nome_livre_chave').generatedAlwaysAs(sql`lower("nome_livre")`),
 		/** 'proposta' | 'confirmada' | 'trocada' | 'cumprida' */
 		status: text('status').notNull().default('confirmada'),
 		/** 'manual' | 'gerada' */
@@ -1108,7 +1127,10 @@ export const escala = pgTable(
 		index('escala_proposta_idx').on(t.propostaId),
 		uniqueIndex('escala_event_responsabilidade_person_ativa_idx')
 			.on(t.eventId, t.responsabilidadeId, t.personId)
-			.where(sql`${t.status} <> 'trocada'`)
+			.where(sql`${t.status} <> 'trocada'`),
+		uniqueIndex('escala_event_responsabilidade_nome_ativo_idx')
+			.on(t.eventId, t.responsabilidadeId, t.nomeLivreChave)
+			.where(sql`${t.nomeLivreChave} is not null and ${t.status} <> 'trocada'`)
 	]
 );
 
@@ -1870,7 +1892,7 @@ export const fileAsset = pgTable(
 		teamId: uuid('team_id')
 			.notNull()
 			.references(() => team.id, { onDelete: 'cascade' }),
-		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' | 'consentimento' | 'trofeu_arte' | 'trofeu_foto' | 'award_audio' */
+		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' | 'consentimento' | 'trofeu_arte' | 'trofeu_foto' | 'award_audio' | 'evento_convite' */
 		scope: text('scope').notNull(),
 		ownerPersonId: uuid('owner_person_id').references(() => person.id, { onDelete: 'set null' }),
 		filename: text('filename').notNull(),
@@ -1910,6 +1932,50 @@ export const eventAttachment = pgTable(
 		uniqueIndex('event_attachment_file_idx').on(t.fileAssetId)
 	]
 );
+
+/**
+ * Fotos e vídeos dos momentos do evento. O arquivo fica no container de
+ * mídias (volume próprio, sem internet); aqui ficam só os dados. Sem nome
+ * original do arquivo.
+ */
+export const eventoMidia = pgTable(
+	'evento_midia',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		eventId: uuid('event_id')
+			.notNull()
+			.references(() => event.id, { onDelete: 'cascade' }),
+		tipo: text('tipo').$type<'foto' | 'video'>().notNull(),
+		situacao: text('situacao')
+			.$type<'enviando' | 'processando' | 'pronta' | 'recusada'>()
+			.notNull()
+			.default('enviando'),
+		motivoRecusa: text('motivo_recusa'),
+		partesEsperadas: integer('partes_esperadas').notNull(),
+		bytesDeclarados: bigint('bytes_declarados', { mode: 'number' }).notNull(),
+		largura: integer('largura'),
+		altura: integer('altura'),
+		duracaoSegundos: integer('duracao_segundos'),
+		bytes: bigint('bytes', { mode: 'number' }),
+		enviadoPorPersonId: uuid('enviado_por_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		index('evento_midia_event_idx').on(t.eventId),
+		index('evento_midia_team_idx').on(t.teamId)
+	]
+);
+
+export const eventoMidiaRelations = relations(eventoMidia, ({ one }) => ({
+	evento: one(event, { fields: [eventoMidia.eventId], references: [event.id] }),
+	enviadoPor: one(person, { fields: [eventoMidia.enviadoPorPersonId], references: [person.id] })
+}));
 
 export const fileAssetRelations = relations(fileAsset, ({ one }) => ({
 	team: one(team, { fields: [fileAsset.teamId], references: [team.id] }),
