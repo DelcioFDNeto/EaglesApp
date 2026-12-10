@@ -18,7 +18,8 @@
 		"test:e2e": "playwright test",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "node --env-file-if-exists=.env --experimental-strip-types src/lib/server/db/migrate.ts",
-		"db:seed": "esbuild seed/seed.ts --bundle --platform=node --format=esm --packages=external --outfile=.svelte-kit/seed.mjs --log-level=warning && node --env-file-if-exists=.env .svelte-kit/seed.mjs"
+		"db:seed": "esbuild seed/seed.ts --bundle --platform=node --format=esm --packages=external --outfile=.svelte-kit/seed.mjs --log-level=warning && node --env-file-if-exists=.env .svelte-kit/seed.mjs",
+		"midias:dev": "esbuild src/midias/principal.ts --bundle --platform=node --format=esm --packages=external --outfile=.svelte-kit/midias.mjs --log-level=warning && node .svelte-kit/midias.mjs"
 	},
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.14.0",
