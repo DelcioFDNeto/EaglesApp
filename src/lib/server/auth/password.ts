@@ -3,6 +3,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
 	MIN_PASSWORD_LENGTH,
 	PASSWORD_PROBLEM_MESSAGE,
+	requisitosDaSenha,
 	type PasswordProblem
 } from '../../shared/senha';
 
@@ -88,12 +89,12 @@ export function needsRehash(stored: string): boolean {
 }
 
 /**
- * Política de senha.
- *
- * Deliberadamente simples: comprimento mínimo generoso em vez de exigir
- * símbolo, maiúscula e número. Regras de composição empurram as pessoas para
- * "Senha@123" e para o papelzinho colado no monitor. Comprimento é o que
- * realmente protege.
+ * Política de senha (decisão de 10/12/2026): pelo menos 6 caracteres, uma
+ * letra maiúscula e uma minúscula, com um guia embaixo do campo mostrando o
+ * que falta. A regra é a mesma da tela (`requisitosDaSenha`). Continua
+ * recusando senha comum e senha com o primeiro nome; o login segue com
+ * limite de tentativas por IP e por e-mail. Senhas antigas continuam valendo:
+ * a regra só é conferida ao escolher uma senha nova.
  */
 const SENHAS_COMUNS = new Set([
 	'senha123456',
@@ -104,13 +105,32 @@ const SENHAS_COMUNS = new Set([
 	'eaglesapp1',
 	'qwertyuiop',
 	'password12',
-	'minhasenha'
+	'minhasenha',
+	// Curtas, que a regra de 6 caracteres deixaria passar.
+	'senha1',
+	'senha12',
+	'senha123',
+	'senha1234',
+	'abc123',
+	'abcdef',
+	'eagles',
+	'eagles1',
+	'eagles123',
+	'mudar123',
+	'password',
+	'password1',
+	'qwerty',
+	'qwerty123',
+	'jesus123'
 ]);
 
 export function validatePassword(password: string, fullName?: string): PasswordProblem | null {
 	const limpa = password.trim();
 
-	if (limpa.length < MIN_PASSWORD_LENGTH) return 'curta';
+	const [tamanho, maiuscula, minuscula] = requisitosDaSenha(limpa);
+	if (!tamanho!.ok) return 'curta';
+	if (!maiuscula!.ok) return 'sem_maiuscula';
+	if (!minuscula!.ok) return 'sem_minuscula';
 	if (SENHAS_COMUNS.has(limpa.toLowerCase())) return 'comum';
 
 	if (fullName) {

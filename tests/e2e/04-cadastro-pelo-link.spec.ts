@@ -213,8 +213,8 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 			'#14080b'
 		);
 		await verificarSemOverflow(pc, 'convite-mobile');
-		await pc.locator('#senha').fill('uma frase longa de teste 2026');
-		await pc.locator('#confirmacao').fill('uma frase longa de teste 2026');
+		await pc.locator('#senha').fill('Uma frase longa de teste 2026');
+		await pc.locator('#confirmacao').fill('Uma frase longa de teste 2026');
 		await pc.getByRole('button', { name: /Criar meu acesso/i }).click();
 		await pc.waitForURL(/\/inicio/);
 		// A troca de tela termina depois de a URL mudar: a asserção espera a Arena sair.

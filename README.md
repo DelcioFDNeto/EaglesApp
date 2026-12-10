@@ -79,7 +79,7 @@ npm run dev                                            # http://localhost:5173
 Em desenvolvimento a API roda dentro do próprio `npm run dev` (mesma origem),
 então não há nada mais para subir.
 
-Contas criadas pela semeadura — senha `eagles-desenvolvimento`:
+Contas criadas pela semeadura — senha `Eagles-desenvolvimento` (em banco semeado antes de 10/12/2026, continua `eagles-desenvolvimento`):
 
 | Conta                  | Papel                                        |
 | ---------------------- | -------------------------------------------- |

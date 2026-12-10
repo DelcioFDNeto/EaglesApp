@@ -73,7 +73,7 @@ test.describe('E2E 06 — Navegação por módulos e troca de senha', () => {
 
 	test('troca a própria senha conferindo a atual e entra com a nova', async ({ page }) => {
 		const erros = monitorarErros(page, { permitir401Console: true });
-		const NOVA_SENHA = 'uma frase nova e comprida';
+		const NOVA_SENHA = 'Uma frase nova e comprida';
 		let alterou = false;
 
 		try {
