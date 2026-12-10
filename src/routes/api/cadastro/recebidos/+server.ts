@@ -23,8 +23,16 @@ export const GET = async ({ request, locals }) => {
 	}
 
 	const [pendentes, decididos] = await Promise.all([
+		// Colunas escolhidas: a lista (até 300 fichas) não carrega as fotos.
 		banco
-			.select()
+			.select({
+				id: cadastroRecebido.id,
+				nome: cadastroRecebido.nome,
+				nascimento: cadastroRecebido.nascimento,
+				menor: cadastroRecebido.menor,
+				respostas: cadastroRecebido.respostas,
+				criadoEm: cadastroRecebido.criadoEm
+			})
 			.from(cadastroRecebido)
 			.where(
 				and(eq(cadastroRecebido.teamId, actor.teamId), eq(cadastroRecebido.status, 'pendente'))

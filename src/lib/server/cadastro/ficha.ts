@@ -22,7 +22,7 @@ import { IDADE_MINIMA, MAIORIDADE, dataDeNascimentoValida, idadeEm } from '$serv
  *   - 16 e 17: ficha mínima — nome, nascimento e o nome e telefone de um
  *     responsável. Contato próprio, CEP, extras e Draft NÃO são guardados,
  *     mesmo que cheguem: o consentimento do responsável é colhido em pessoa;
- *   - 18 ou mais: ficha completa, com o aceite do uso dos dados.
+ *   - 18 ou mais: ficha completa, com foto e o aceite do uso dos dados e da foto.
  */
 
 const chaves = <T extends ReadonlyArray<{ chave: string }>>(lista: T) =>
@@ -92,6 +92,8 @@ export const fichaSchema = z.object({
 				.optional()
 		})
 		.optional(),
+	/** Foto da pessoa em data URL (só maior de idade). 3 MB em base64, com o prefixo. */
+	foto: z.string().max(4_500_000, 'A foto passou do limite de 3 MB.').optional().nullable(),
 	aceite: z.boolean().optional(),
 	/** Armadilha para robôs: campo escondido que gente não preenche. */
 	site: z.string().optional()
@@ -138,6 +140,8 @@ export type FichaNormalizada = {
 	telefone: string | null;
 	respostas: RespostasFicha;
 	aceite: boolean;
+	/** Data URL da foto, como veio; null para menor. */
+	foto: string | null;
 };
 
 export type ErroFicha = { erro: string; campo?: string };
@@ -178,6 +182,7 @@ export function normalizarFicha(
 			email: null,
 			telefone: null,
 			aceite: false,
+			foto: null,
 			respostas: {
 				cep: null,
 				bairro: null,
@@ -202,6 +207,7 @@ export function normalizarFicha(
 	}
 	const cep = entrada.cep ? normalizarCep(entrada.cep) : null;
 	if (!cep) return { erro: 'Informe um CEP com 8 números.', campo: 'cep' };
+	if (!entrada.foto) return { erro: 'Envie uma foto sua para continuar.', campo: 'foto' };
 	if (entrada.aceite !== true) {
 		return {
 			erro: 'Para enviar, confirme que está de acordo com o uso dos dados.',
@@ -221,6 +227,7 @@ export function normalizarFicha(
 		email: entrada.email ?? null,
 		telefone: normalizarTelefone(entrada.telefone),
 		aceite: true,
+		foto: entrada.foto,
 		respostas: {
 			cep,
 			bairro: null,
@@ -252,4 +259,12 @@ export function normalizarFicha(
 			responsavel: null
 		}
 	};
+}
+
+/** Lê uma foto em data URL (`data:image/jpeg;base64,...`). Null se não for uma. */
+export function lerFotoDataUrl(dataUrl: string): { bytes: Uint8Array; mime: string } | null {
+	const m = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.trim());
+	if (!m) return null;
+	const bytes = new Uint8Array(Buffer.from(m[2]!, 'base64'));
+	return bytes.length > 0 ? { bytes, mime: m[1]! } : null;
 }

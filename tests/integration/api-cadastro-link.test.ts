@@ -6,11 +6,13 @@
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
+import sharp from 'sharp';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
 	cadastroRecebido,
 	consent,
+	fileAsset,
 	person as personTable,
 	personAttribute,
 	personProfile,
@@ -40,6 +42,9 @@ let ctx: BancoDeTeste;
 const id: Record<string, string> = {};
 const tk: Record<string, string> = {};
 let token: string;
+/** Foto de verdade (JPEG 40×40), como a tela manda: data URL. */
+let FOTO = '';
+const FOTO_ANTIGA = '/api/arquivos/00000000-0000-4000-8000-000000000001';
 
 function chamar(
 	opts: { token?: string; body?: unknown; params?: Record<string, string>; method?: string } = {}
@@ -92,6 +97,7 @@ const ficha = (extra: Record<string, unknown> = {}) => ({
 		tamanhoCamiseta: 'M',
 		autoavaliacao: { fisico: 6, biblico: 9, mental: 7, coordenacaoMotora: 5 }
 	},
+	foto: FOTO,
 	aceite: true,
 	...extra
 });
@@ -113,6 +119,12 @@ describe('cadastro pelo link', () => {
 		ctx = await criarBancoDeTeste();
 		setTestDatabase(ctx.db);
 
+		const jpeg = await sharp({
+			create: { width: 40, height: 40, channels: 3, background: { r: 200, g: 40, b: 60 } }
+		})
+			.jpeg()
+			.toBuffer();
+		FOTO = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
 		id.lider = await criar('Lider Ana', 'lider', 'global');
 		id.conselheiro = await criar('Conselheiro Pedro', 'conselheiro', 'global');
 		id.membro = await criar('Membro Joao', 'membro');
@@ -188,6 +200,42 @@ describe('cadastro pelo link', () => {
 			expect(r!.respostas).toMatchObject({ bairro: 'Umarizal', cidade: 'Belém', uf: 'PA' });
 		});
 
+		it('ficha de maior guarda a foto comprimida', async () => {
+			const [r] = await ctx.db
+				.select()
+				.from(cadastroRecebido)
+				.where(eq(cadastroRecebido.nome, 'Carla Souza'));
+			expect(r!.fotoMime).toBe('image/webp');
+			expect(r!.fotoBase64).toBeTruthy();
+		});
+
+		it('ficha de maior sem foto é recusada', async () => {
+			const res = await enviar(ficha({ nome: 'Sem Foto', foto: undefined }));
+			expect(res.status).toBe(400);
+			expect(await res.json()).toEqual({
+				erro: 'Envie uma foto sua para continuar.',
+				campo: 'foto'
+			});
+		});
+
+		it('arquivo que não é imagem é recusado, e foto HEIC também', async () => {
+			const pdf = `data:application/pdf;base64,${Buffer.from('%PDF-1.4 teste').toString('base64')}`;
+			const heic = `data:image/heic;base64,${Buffer.concat([
+				Buffer.from([0, 0, 0, 0x18]),
+				Buffer.from('ftypheic'),
+				Buffer.alloc(24)
+			]).toString('base64')}`;
+			for (const foto of [pdf, heic, 'não é uma foto']) {
+				const res = await enviar(ficha({ nome: 'Foto Errada', foto }));
+				expect(res.status).toBe(400);
+				expect(await res.json()).toEqual({
+					erro: 'Envie a foto em JPG, PNG ou WebP.',
+					campo: 'foto'
+				});
+			}
+			expect((await pendentes()).some((p) => p.nome === 'Foto Errada')).toBe(false);
+		});
+
 		it('16 e 17 anos: só nome, nascimento e responsável chegam ao banco', async () => {
 			const res = await enviar(
 				ficha({
@@ -202,6 +250,8 @@ describe('cadastro pelo link', () => {
 				.from(cadastroRecebido)
 				.where(eq(cadastroRecebido.nome, 'Lucas Teen'));
 			expect(r).toMatchObject({ menor: true, email: null, telefone: null, aceiteEm: null });
+			// A ficha de menor não guarda foto, mesmo que ela venha (RN-31).
+			expect(r).toMatchObject({ fotoBase64: null, fotoMime: null });
 			expect(r!.respostas).toMatchObject({ cep: null, draft: null, talentos: [] });
 			expect(JSON.stringify(r)).not.toContain('carla@exemplo.com');
 		});
@@ -233,6 +283,18 @@ describe('cadastro pelo link', () => {
 			expect(d.duplicados[0]).toMatchObject({ nome: 'Carla Souza', motivo: 'nome' });
 			// Conselheiro não oferece "membro" (só líderes).
 			expect(d.estagios.map((e: any) => e.key)).not.toContain('membro');
+		});
+
+		it('a lista da fila não traz a foto; o detalhe traz', async () => {
+			const lista = await (await recebidosRoute.GET(chamar({ token: tk.lider }))).json();
+			expect(JSON.stringify(lista)).not.toContain('base64');
+			const carla = (lista.pendentes as Array<{ id: string; nome: string }>).find(
+				(p) => p.nome === 'Carla Souza'
+			)!;
+			const d = await (
+				await recebidoRoute.GET(chamar({ token: tk.lider, params: { id: carla.id } }))
+			).json();
+			expect(d.ficha.foto).toMatch(/^data:image\/webp;base64,/);
 		});
 
 		it('conselheiro não aprova como membro; líder aprova como pessoa nova', async () => {
@@ -274,8 +336,23 @@ describe('cadastro pelo link', () => {
 			// Autoavaliação guardada à parte; a nota oficial continua vazia.
 			expect(attr).toMatchObject({ selfBiblical: 9, biblical: null, heightCm: 165 });
 
-			const [aceite] = await ctx.db.select().from(consent).where(eq(consent.personId, personId));
-			expect(aceite).toMatchObject({ kind: 'dados_cadastrais', grantedBy: 'titular' });
+			// A foto da ficha vira a foto de perfil, enviada por quem aprovou.
+			expect(perfil!.photoUrl).toMatch(/^\/api\/arquivos\/[0-9a-f-]{36}$/);
+			const [foto] = await ctx.db
+				.select()
+				.from(fileAsset)
+				.where(eq(fileAsset.id, perfil!.photoUrl!.split('/').pop()!));
+			expect(foto).toMatchObject({
+				scope: 'perfil_foto',
+				ownerPersonId: personId,
+				uploadedByPersonId: id.lider,
+				mimeType: 'image/webp'
+			});
+
+			// O aceite do link vira os dois consentimentos do titular.
+			const aceites = await ctx.db.select().from(consent).where(eq(consent.personId, personId));
+			expect(aceites.map((a) => a.kind).sort()).toEqual(['dados_cadastrais', 'foto']);
+			expect(aceites.every((a) => a.grantedBy === 'titular')).toBe(true);
 
 			const papeis = await ctx.db
 				.select({ key: roleTable.key })
@@ -289,7 +366,14 @@ describe('cadastro pelo link', () => {
 				.select()
 				.from(cadastroRecebido)
 				.where(eq(cadastroRecebido.id, davi.id));
-			expect(r).toMatchObject({ status: 'aprovado', personId, telefone: null, respostas: null });
+			expect(r).toMatchObject({
+				status: 'aprovado',
+				personId,
+				telefone: null,
+				respostas: null,
+				fotoBase64: null,
+				fotoMime: null
+			});
 
 			expect(
 				(await aprovarRoute.POST(chamar({ token: tk.lider, body: {}, params: { id: davi.id } })))
@@ -305,7 +389,7 @@ describe('cadastro pelo link', () => {
 				.where(and(eq(personTable.fullName, 'Carla Souza'), eq(personTable.teamId, ctx.teamId)));
 			await ctx.db
 				.update(personProfile)
-				.set({ notes: 'Anotação da liderança', cep: '01310100' })
+				.set({ notes: 'Anotação da liderança', cep: '01310100', photoUrl: FOTO_ANTIGA })
 				.where(eq(personProfile.personId, antiga!.id));
 
 			const res = await aprovarRoute.POST(
@@ -325,8 +409,19 @@ describe('cadastro pelo link', () => {
 				notes: 'Anotação da liderança',
 				cep: '01310100', // já tinha: não troca
 				phone: '91988880001', // estava em branco: preenche
-				talentos: ['musica']
+				talentos: ['musica'],
+				photoUrl: FOTO_ANTIGA // já tinha foto: fica a antiga
 			});
+			const arquivos = await ctx.db
+				.select({ id: fileAsset.id })
+				.from(fileAsset)
+				.where(and(eq(fileAsset.ownerPersonId, antiga!.id), eq(fileAsset.scope, 'perfil_foto')));
+			expect(arquivos).toHaveLength(0);
+			const [fechada] = await ctx.db
+				.select()
+				.from(cadastroRecebido)
+				.where(eq(cadastroRecebido.id, carla.id));
+			expect(fechada).toMatchObject({ fotoBase64: null, fotoMime: null });
 		});
 
 		it('contato que já é login de outra pessoa pede para juntar', async () => {
@@ -365,6 +460,43 @@ describe('cadastro pelo link', () => {
 				motivoDescarte: 'Teste'
 			});
 			expect((await recebidosRoute.GET(chamar({ token: tk.membro }))).status).toBe(403);
+		});
+
+		it('descartar tira a foto da ficha', async () => {
+			const outra = (await pendentes()).find((p) => p.nome === 'Outra Pessoa')!;
+			const res = await descartarRoute.POST(
+				chamar({ token: tk.lider, body: {}, params: { id: outra.id } })
+			);
+			expect(res.status).toBe(200);
+			const [r] = await ctx.db
+				.select()
+				.from(cadastroRecebido)
+				.where(eq(cadastroRecebido.id, outra.id));
+			expect(r).toMatchObject({ status: 'descartado', fotoBase64: null, fotoMime: null });
+		});
+
+		it('ficha antiga, sem foto, ainda é aprovada e gera só dados cadastrais', async () => {
+			await enviar(
+				ficha({ nome: 'Ficha Antiga', email: 'antiga@ex.com', telefone: '91944440000' })
+			);
+			const velha = (await pendentes()).find((p) => p.nome === 'Ficha Antiga')!;
+			await ctx.db
+				.update(cadastroRecebido)
+				.set({ fotoBase64: null, fotoMime: null })
+				.where(eq(cadastroRecebido.id, velha.id));
+
+			const res = await aprovarRoute.POST(
+				chamar({ token: tk.lider, body: { estagio: 'membro' }, params: { id: velha.id } })
+			);
+			expect(res.status).toBe(201);
+			const { personId } = await res.json();
+			const aceites = await ctx.db.select().from(consent).where(eq(consent.personId, personId));
+			expect(aceites.map((a) => a.kind)).toEqual(['dados_cadastrais']);
+			const [perfil] = await ctx.db
+				.select()
+				.from(personProfile)
+				.where(eq(personProfile.personId, personId));
+			expect(perfil!.photoUrl).toBeNull();
 		});
 
 		it('o banco não aceita ficha decidida sem data, nem status fora da lista', async () => {

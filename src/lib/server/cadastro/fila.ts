@@ -3,6 +3,7 @@ import type { Database } from '../db';
 import {
 	cadastroRecebido,
 	consent,
+	fileAsset,
 	person,
 	personAttribute,
 	personProfile,
@@ -178,7 +179,10 @@ export async function gravarFicha(
 		teamId: string;
 		personId: string;
 		porPersonId: string;
-		recebido: Pick<LinhaRecebida, 'email' | 'telefone' | 'nascimento' | 'aceiteEm' | 'menor'>;
+		recebido: Pick<
+			LinhaRecebida,
+			'email' | 'telefone' | 'nascimento' | 'aceiteEm' | 'menor' | 'fotoBase64' | 'fotoMime'
+		>;
 		respostas: RespostasFicha;
 		pessoaNova: boolean;
 	}
@@ -207,12 +211,33 @@ export async function gravarFicha(
 		.where(eq(personProfile.personId, personId))
 		.limit(1);
 
+	// Foto do link (maior de idade): vira a foto de perfil só se a pessoa não
+	// tiver uma (C-09). O arquivo é da pessoa e enviado por quem aprovou.
+	let fotoUrl: string | null = null;
+	if (!recebido.menor && recebido.fotoBase64 && recebido.fotoMime && vazio(perfil?.photoUrl)) {
+		const [arquivo] = await tx
+			.insert(fileAsset)
+			.values({
+				teamId: args.teamId,
+				scope: 'perfil_foto',
+				ownerPersonId: personId,
+				filename: `foto-do-cadastro.${recebido.fotoMime === 'image/webp' ? 'webp' : 'jpg'}`,
+				mimeType: recebido.fotoMime,
+				sizeBytes: Buffer.from(recebido.fotoBase64, 'base64').length,
+				dataBase64: recebido.fotoBase64,
+				uploadedByPersonId: args.porPersonId
+			})
+			.returning({ id: fileAsset.id });
+		fotoUrl = `/api/arquivos/${arquivo!.id}`;
+	}
+
 	const desejado: Record<string, unknown> = {
 		...camposDoPerfil(r),
 		phone: recebido.telefone,
 		whatsapp: recebido.telefone,
 		email: recebido.email,
-		birthDate: recebido.nascimento
+		birthDate: recebido.nascimento,
+		photoUrl: fotoUrl
 	};
 	const mudancas: Record<string, unknown> = {};
 	for (const [campo, valor] of Object.entries(desejado)) {
@@ -323,6 +348,19 @@ export async function gravarFicha(
 			collectedByPersonId: args.porPersonId,
 			occurredAt: recebido.aceiteEm
 		});
+		// O aceite do link também cobre a foto, quando a ficha trouxe uma.
+		if (recebido.fotoBase64) {
+			await tx.insert(consent).values({
+				teamId: args.teamId,
+				personId,
+				kind: 'foto',
+				action: 'concedido',
+				grantedBy: 'titular',
+				notes: 'Aceite no link de cadastro.',
+				collectedByPersonId: args.porPersonId,
+				occurredAt: recebido.aceiteEm
+			});
+		}
 	}
 
 	return preenchidos;
@@ -354,7 +392,9 @@ export async function fecharRecebido(
 			nascimento: null,
 			email: null,
 			telefone: null,
-			respostas: null
+			respostas: null,
+			fotoBase64: null,
+			fotoMime: null
 		})
 		.where(eq(cadastroRecebido.id, id));
 }
