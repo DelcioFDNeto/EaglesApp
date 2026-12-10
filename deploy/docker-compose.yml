@@ -163,8 +163,13 @@ services:
       # …ou qualquer provedor do rclone: rclone.conf em base64 + destino.
       BACKUP_RCLONE_CONF: ${BACKUP_RCLONE_CONF:-}
       BACKUP_DESTINO: ${BACKUP_DESTINO:-}
+      # Fotos e vídeos dos momentos: lidos do volume das mídias e copiados,
+      # criptografados, para o mesmo destino (deploy/backup/midias.sh).
+      MIDIAS_DIR: /midias/acervo
     volumes:
       - eagles_backups:/backups
+      # Só leitura: quem grava nas mídias é só o serviço midias.
+      - eagles_midias:/midias:ro
 
 networks:
   # Sem saída para a internet: só a API e o serviço de mídias estão nela.

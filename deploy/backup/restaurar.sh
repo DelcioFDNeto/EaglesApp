@@ -9,9 +9,18 @@
 #   restaurar.sh <arquivo> eagles --substituir
 #                                             # desastre: SUBSTITUI o banco da
 #                                             # API (pare a API antes!)
+#   RESTAURAR_MIDIAS=1 restaurar.sh <arquivo> eagles --substituir
+#                                             # o mesmo, e traz também as fotos e
+#                                             # vídeos dos momentos do destino
 #
 # <arquivo> pode ser um nome local (eagles_AAAA-MM-DD_HHMM.dump.gpg) ou estar
 # só no remoto — nesse caso é baixado. Pede a mesma BACKUP_SENHA do backup.
+#
+# Mídias: o serviço backup monta o volume das mídias só para leitura. Para
+# restaurá-las, com o serviço midias já de pé (ele prepara a pasta do volume),
+# troque `eagles_midias:/midias:ro` por `eagles_midias:/midias` no serviço
+# backup do compose, refaça o deploy, rode o comando acima e depois devolva o
+# `:ro`. Os arquivos voltam com o dono da pasta do volume (ver midias.sh).
 
 set -eu
 
@@ -78,5 +87,9 @@ pg_restore --no-owner --no-privileges --exit-on-error -d "$DESTINO" "$TMP/banco.
 
 PESSOAS=$(psql -d "$DESTINO" -tAc "select count(*) from person")
 log "restaurado em '$DESTINO': $PESSOAS pessoas."
+
+if [ "${RESTAURAR_MIDIAS:-}" = 1 ]; then
+	REMOTO="$REMOTO" "$(dirname "$0")/midias.sh" restaurar || falhar "as mídias não foram restauradas."
+fi
 [ "$DESTINO" = "${PGDATABASE:-eagles}" ] && log "Banco da API substituído. Pode subir a API de novo."
 exit 0

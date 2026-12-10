@@ -62,9 +62,14 @@ describe.each(ARQUIVOS)('%s: serviço de mídias isolado', (arquivo) => {
 		expect(bloco(bloco(COMPOSE, 'networks', 0), 'midias', 2)).toMatch(/^ {4}internal: true$/m);
 	});
 
-	it('o volume das mídias é montado só no serviço midias', () => {
+	it('o volume das mídias é gravável só no serviço midias; o backup só lê', () => {
 		expect(lista(servico('midias'), 'volumes')).toEqual(['eagles_midias:/dados']);
-		for (const outro of ['db', 'api', 'backup']) {
+		expect(lista(servico('backup'), 'volumes')).toEqual([
+			'eagles_backups:/backups',
+			'eagles_midias:/midias:ro'
+		]);
+		expect(servico('backup')).toContain('MIDIAS_DIR: /midias/acervo');
+		for (const outro of ['db', 'api']) {
 			expect(servico(outro)).not.toContain('eagles_midias');
 		}
 		expect(bloco(COMPOSE, 'volumes', 0)).toMatch(/^ {2}eagles_midias:$/m);
