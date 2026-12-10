@@ -114,7 +114,7 @@ export function ehMenor(ficha: Pick<Ficha, 'nascimento'>, hoje: Date = new Date(
 
 /**
  * As etapas de quem está preenchendo. 16 e 17 anos: só nome, nascimento e
- * responsável (ADR 0003); o resto da ficha nem aparece, nem a foto (RN-33).
+ * responsável (ADR 0003); o resto da ficha nem aparece, nem a foto (RN-31).
  * A foto vem antes do Draft: o cartão do Draft já aparece com ela.
  */
 export function etapasPara(ficha: Pick<Ficha, 'nascimento'>, hoje: Date = new Date()): Etapa[] {

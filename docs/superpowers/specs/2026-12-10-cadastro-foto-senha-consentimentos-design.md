@@ -1,7 +1,7 @@
 # Cadastro inicial: foto, senha e consentimentos — design
 
 **Data:** 10/12/2026
-**Situação:** aprovado em 10/12/2026
+**Situação:** implementado em 10/12/2026 (aprovado no mesmo dia)
 
 ## 1. Por quê
 
