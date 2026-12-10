@@ -27,6 +27,7 @@ const adulto = {
 		pontosFortes: 'Memória boa',
 		autoavaliacao: { fisico: 6, biblico: 8, mental: 7, coordenacaoMotora: null }
 	},
+	foto: 'data:image/jpeg;base64,/9j/4AAQ',
 	aceite: true
 };
 
@@ -50,9 +51,13 @@ describe('ficha do cadastro pelo link', () => {
 		expect(f.aceite).toBe(true);
 	});
 
-	it('maior de idade precisa de celular, CEP e aceite', () => {
+	it('maior de idade precisa de celular, CEP, foto e aceite', () => {
 		expect(normalizar({ ...adulto, telefone: '' })).toMatchObject({ campo: 'telefone' });
 		expect(normalizar({ ...adulto, cep: '123' })).toMatchObject({ campo: 'cep' });
+		expect(normalizar({ ...adulto, foto: undefined })).toEqual({
+			erro: 'Envie uma foto sua para continuar.',
+			campo: 'foto'
+		});
 		expect(normalizar({ ...adulto, aceite: false })).toMatchObject({ campo: 'aceite' });
 	});
 
@@ -67,6 +72,8 @@ describe('ficha do cadastro pelo link', () => {
 		expect(f.email).toBeNull();
 		expect(f.telefone).toBeNull();
 		expect(f.aceite).toBe(false);
+		// A foto de quem tem 16 ou 17 anos não é guardada (RN-31).
+		expect(f.foto).toBeNull();
 		expect(f.respostas).toMatchObject({
 			cep: null,
 			talentos: [],
