@@ -63,8 +63,21 @@ services:
       IA_MODELO: ${IA_MODELO:-claude-opus-5-5}
       IA_ESFORCO: ${IA_ESFORCO:-medium}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Serviço de mídias (arte do convite, imagens dos anexos, fotos e vídeos
+      # dos eventos). Sem MIDIAS_CHAVE e MIDIAS_LINK_SEGREDO (openssl rand -hex 32),
+      # essas funções avisam que não estão configuradas; o resto do app segue.
+      MIDIAS_URL: http://midias:4000
+      MIDIAS_CHAVE: ${MIDIAS_CHAVE:-}
+      MIDIAS_LINK_SEGREDO: ${MIDIAS_LINK_SEGREDO:-}
+      MIDIAS_VIDEO_MAX_MB: ${MIDIAS_VIDEO_MAX_MB:-300}
+      MIDIAS_VIDEO_MAX_SEGUNDOS: ${MIDIAS_VIDEO_MAX_SEGUNDOS:-180}
+      MIDIAS_COTA_GB: ${MIDIAS_COTA_GB:-10}
       NODE_ENV: production
       PORT: 3000
+    # `default` para o banco e o proxy; `midias` só para falar com o serviço de mídias.
+    networks:
+      - default
+      - midias
     healthcheck:
       # 127.0.0.1 explícito: `localhost` pode resolver para ::1, onde o Node
       # (adapter-node em 0.0.0.0) não escuta, e o container fica "unhealthy".
@@ -74,6 +87,36 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  # Fotos e vídeos: o único serviço que abre arquivo enviado. Rede interna
+  # (sem internet e sem o banco), sem privilégios, disco só leitura fora do
+  # volume e do /tmp, com limite de CPU, memória e processos.
+  midias:
+    build:
+      context: .
+      dockerfile: deploy/midias/Dockerfile
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    cpus: 1
+    mem_limit: 768m
+    environment:
+      # A mesma chave da API. Sem ela o serviço fica parado (sem escutar).
+      MIDIAS_CHAVE: ${MIDIAS_CHAVE:-}
+      # Lado menor do vídeo convertido (px), duração máxima e tempo máximo de conversão (s).
+      MIDIAS_VIDEO_ALTURA: ${MIDIAS_VIDEO_ALTURA:-720}
+      MIDIAS_VIDEO_MAX_SEGUNDOS: ${MIDIAS_VIDEO_MAX_SEGUNDOS:-180}
+      MIDIAS_TEMPO_MAX_SEGUNDOS: ${MIDIAS_TEMPO_MAX_SEGUNDOS:-900}
+    volumes:
+      - eagles_midias:/dados
+    networks:
+      - midias
 
   # Backup diário: dump → restauração de verificação → criptografia → cópia
   # fora da VPS. Fica "unhealthy" se passar 26 h sem um backup completo.
@@ -106,6 +149,12 @@ services:
     volumes:
       - eagles_backups:/backups
 
+networks:
+  # Sem saída para a internet: só a API e o serviço de mídias estão nela.
+  midias:
+    internal: true
+
 volumes:
   eagles_db_data:
   eagles_backups:
+  eagles_midias:

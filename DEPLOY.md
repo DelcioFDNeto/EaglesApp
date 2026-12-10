@@ -87,18 +87,19 @@ tráfego entra só pelo domínio, em HTTPS.
 
 Cole o conteúdo de [`deploy/.env.example`](deploy/.env.example) e preencha:
 
-| Variável                                                   | Valor                                                                |
-| ---------------------------------------------------------- | -------------------------------------------------------------------- |
-| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                               |
-| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)       |
-| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                               |
-| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK) |
-| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                               |
-| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha")       |
-| `WHATSAPP_CONSELHEIRO`                                     | só dígitos, ex. `5591999999999` (vazio = sem link)                   |
-| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)      |
-| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                     |
-| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude (Onda 4)  |
+| Variável                                                   | Valor                                                                                                       |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                                                                      |
+| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)                                              |
+| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                                                                      |
+| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK)                                        |
+| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                                                                      |
+| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha")                                              |
+| `WHATSAPP_CONSELHEIRO`                                     | só dígitos, ex. `5591999999999` (vazio = sem link)                                                          |
+| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                             |
+| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                            |
+| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude (Onda 4)                                         |
+| `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite e as fotos e vídeos dos eventos (§2.8) |
 
 Sem `JWT_SECRET`, `POSTGRES_PASSWORD`, `FRONTEND_URL`, `PUBLIC_API_URL` ou
 `BACKUP_SENHA`, o compose se recusa a subir e diz qual falta.
@@ -207,6 +208,51 @@ Líderes e conselheiros cadastram e convidam pessoas em
 
 Quem já tem acesso não recebe convite: se esqueceu a senha, usa
 "Esqueci minha senha" (precisa de e-mail cadastrado).
+
+### 2.8 Serviço de mídias (fotos e vídeos dos eventos)
+
+A arte do convite, as imagens dos anexos e as fotos e vídeos dos **Momentos**
+de cada evento passam por um container próprio, o `midias` (código em
+`src/midias/`, imagem em `deploy/midias/Dockerfile`). É o único serviço que
+abre arquivo enviado: tira localização e os demais metadados, converte foto
+para JPEG/WebP e vídeo para MP4 (H.264, lado menor até 720 px) e guarda o
+resultado no volume `eagles_midias`. Arquivo que não é foto ou vídeo de
+verdade é recusado.
+
+Como ele fica isolado no compose:
+
+- rede `midias` com `internal: true`: o serviço não sai para a internet e não
+  enxerga o banco; só a API fala com ele (a API fica nas redes `default` e
+  `midias`);
+- nenhuma porta publicada, disco só leitura fora de `/dados` e `/tmp`,
+  `cap_drop: ALL`, `no-new-privileges`, até 1 CPU, 768 MB e 128 processos;
+- a API se identifica com `MIDIAS_CHAVE`; os links de foto e vídeo que ela
+  entrega ao app são assinados com `MIDIAS_LINK_SEGREDO` e valem 30 minutos.
+
+| Variável                    | Padrão | Para quê                                                               |
+| --------------------------- | ------ | ---------------------------------------------------------------------- |
+| `MIDIAS_CHAVE`              | —      | `openssl rand -hex 32`; a mesma vai para a API e para o serviço        |
+| `MIDIAS_LINK_SEGREDO`       | —      | `openssl rand -hex 32`, diferente da chave; assina os links das mídias |
+| `MIDIAS_VIDEO_MAX_MB`       | `300`  | tamanho máximo de um vídeo enviado                                     |
+| `MIDIAS_VIDEO_MAX_SEGUNDOS` | `180`  | duração máxima de um vídeo                                             |
+| `MIDIAS_COTA_GB`            | `10`   | espaço total para fotos e vídeos (aceita fração, ex. `2.5`)            |
+| `MIDIAS_VIDEO_ALTURA`       | `720`  | só no serviço: lado menor do vídeo convertido, em px                   |
+| `MIDIAS_TEMPO_MAX_SEGUNDOS` | `900`  | só no serviço: tempo máximo para converter um vídeo                    |
+
+Sem `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO`, o resto do app funciona como
+antes: essas funções avisam "Fotos e vídeos ainda não estão configurados no
+servidor." e o serviço `midias` fica parado, com o motivo no log.
+
+Depois do deploy:
+
+1. No log do serviço `midias` deve aparecer
+   `[midias] ouvindo na porta 4000, pasta /dados`.
+2. Confira que a API continua respondendo no domínio
+   (`curl https://api.164-152-195-199.sslip.io/api/health`) e que o e-mail de
+   "esqueci minha senha" ainda sai. **Não verificamos** como o Easypanel trata
+   uma rede `internal` nem um serviço com `networks:` explícito. Se a API sumir
+   do domínio, reverta na `main` o commit que trouxe o serviço de mídias
+   (`git revert`), faça o deploy de novo e anote o que o painel mostrou.
 
 ---
 
