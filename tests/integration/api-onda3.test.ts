@@ -702,7 +702,7 @@ describe('Onda 3 — cadastro configurável, consentimento LGPD e comunidade', (
 			await ctx.db.insert(consent).values({
 				teamId: ctx.teamId,
 				personId: adultoNovo,
-				kind: 'uso_ia',
+				kind: 'foto',
 				action: 'concedido',
 				grantedBy: 'responsavel',
 				guardianName: 'Pai',
@@ -713,10 +713,54 @@ describe('Onda 3 — cadastro configurável, consentimento LGPD e comunidade', (
 				await consentRoute.GET(chamar(tk.conselheiro!, undefined, { id: adultoNovo }))
 			).json();
 			expect(d.recoletarComTitular).toBe(true);
-			const ia = d.estados.find((e: any) => e.tipo === 'uso_ia');
-			expect(ia.vigente).toBe(false);
-			expect(ia.recoletar).toBe(true);
+			const foto = d.estados.find((e: any) => e.tipo === 'foto');
+			expect(foto.vigente).toBe(false);
+			expect(foto.recoletar).toBe(true);
 			expect(d.permissoes.exigeResponsavel).toBe(false);
+		});
+
+		it('só dados cadastrais e foto: os tipos que saíram são recusados e o histórico antigo fica guardado', async () => {
+			const menorNovo = await criar('Menor Antigo', 'visitante', {
+				grupo: pgA,
+				conta: false,
+				nascimento: nascidoHa(16, 6)
+			});
+			for (const tipo of ['uso_ia', 'compartilhamento_externo']) {
+				const r = await consentRoute.POST(
+					chamar(
+						tk.conselheiro!,
+						{ tipo, acao: 'conceder', responsavelNome: 'Mãe' },
+						{ id: menorNovo }
+					)
+				);
+				expect(r.status).toBe(400);
+				expect((await r.json()).campo).toBe('tipo');
+			}
+
+			const [antiga] = await ctx.db
+				.insert(consent)
+				.values({
+					teamId: ctx.teamId,
+					personId: menorNovo,
+					kind: 'uso_ia',
+					action: 'concedido',
+					grantedBy: 'responsavel',
+					guardianName: 'Mãe',
+					collectedByPersonId: id.conselheiro!,
+					occurredAt: new Date(Date.now() - 86_400_000)
+				})
+				.returning({ id: consent.id });
+
+			const d = await (
+				await consentRoute.GET(chamar(tk.conselheiro!, undefined, { id: menorNovo }))
+			).json();
+			expect(d.estados.map((e: any) => e.tipo)).toEqual(['dados_cadastrais', 'foto']);
+			expect(d.historico.some((h: any) => h.tipo === 'uso_ia')).toBe(false);
+			const guardada = await ctx.db
+				.select({ id: consent.id })
+				.from(consent)
+				.where(eq(consent.id, antiga!.id));
+			expect(guardada).toHaveLength(1);
 		});
 
 		it('adulto: enviar a própria foto registra o consentimento; revogar apaga a foto', async () => {

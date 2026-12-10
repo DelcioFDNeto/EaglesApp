@@ -64,10 +64,16 @@
 	const EFEITO_REVOGAR: Record<string, string> = {
 		dados_cadastrais:
 			'Apaga agora contato, família, observações, foto, atributos e campos extras. Para menor, também encerra o acesso ao app.',
-		foto: 'Apaga agora a foto de perfil.',
-		compartilhamento_externo: 'O nome volta a aparecer só pelas iniciais em mensagens de WhatsApp.',
-		uso_ia: 'A pessoa deixa de entrar nas análises do assistente.'
+		foto: 'Apaga agora a foto de perfil.'
 	};
+
+	const O_QUE_COBRE: Record<string, string> = {
+		dados_cadastrais:
+			'O que a pessoa informou no cadastro, como contato, família e região, para a equipe cuidar dela e organizar agenda e escalas.',
+		foto: 'A foto de perfil, que aparece no cartão, nas listas e no Hall, só dentro do app.'
+	};
+
+	const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
 	onMount(carregar);
 
@@ -207,6 +213,10 @@
 					<div class="topo">
 						<div class="info">
 							<strong>{e.rotulo}</strong>
+							{#if O_QUE_COBRE[e.tipo]}
+								<span class="cobre">{O_QUE_COBRE[e.tipo]}</span>
+								<span class="cobre">Se revogar: {minuscula(EFEITO_REVOGAR[e.tipo] ?? '')}</span>
+							{/if}
 							<span class="estado" class:vigente={e.vigente}>
 								{e.vigente ? 'Autorizado' : e.recoletar ? 'Precisa recolher' : 'Sem autorização'}
 							</span>
@@ -340,6 +350,11 @@
 	.meta {
 		color: var(--cor-texto-2);
 		font-size: var(--texto-xs);
+	}
+	.cobre {
+		color: var(--cor-texto-2);
+		font-size: var(--texto-sm);
+		line-height: 1.4;
 	}
 	.lista,
 	.historico {

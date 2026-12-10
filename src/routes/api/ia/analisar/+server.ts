@@ -17,8 +17,6 @@ import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
 import { naoEhMaster } from '$server/lideranca/regras';
-import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
-import { consentimentosVigentesDe } from '$server/pessoas/consentimento';
 import {
 	detectarSinaisDeAtencao,
 	resumirFinanceiroEmTexto,
@@ -178,16 +176,9 @@ export const POST = async ({ request, locals }) => {
 		? pessoasRaw
 		: pessoasRaw.filter((p) => p.groupId !== null && gruposAnalytics.includes(p.groupId));
 
-	// ADR 0003: menor só entra na IA com consentimento `uso_ia` vigente (e
-	// sempre pseudonimizado pelo motor). Sem ele, fica de fora da análise.
-	const menores = noEscopo
-		.map((p) => ({ id: p.id, birthDate: p.birthDate ?? p.profileBirthDate }))
-		.filter((p) => p.birthDate !== null && idadeEm(p.birthDate) < MAIORIDADE);
-	const consentimentosMenores = await consentimentosVigentesDe(banco, menores);
-	const semConsentimentoIa = new Set(
-		menores.filter((m) => !consentimentosMenores.get(m.id)?.has('uso_ia')).map((m) => m.id)
-	);
-	const pessoasVisiveis = noEscopo.filter((p) => !semConsentimentoIa.has(p.id));
+	// ADR 0003 (emenda de 10/12/2026): o menor entra na análise sem pedir
+	// consentimento, sempre pseudonimizado pelo motor.
+	const pessoasVisiveis = noEscopo;
 
 	const idsVisiveis = pessoasVisiveis.map((p) => p.id);
 	const presencasRecentes =
@@ -229,8 +220,7 @@ export const POST = async ({ request, locals }) => {
 				requestedByPersonId: actor.personId,
 				inputSnapshot: {
 					pessoasAvaliadas: pessoasVisiveis.length,
-					janelaDias: 60,
-					foraPorConsentimento: semConsentimentoIa.size
+					janelaDias: 60
 				},
 				output: saida,
 				status: 'pendente',
@@ -248,10 +238,7 @@ export const POST = async ({ request, locals }) => {
 			tokensEstimated: pessoasVisiveis.length * 6
 		});
 
-		return json(
-			{ ok: true, sugestao, resultado: saida, foraPorConsentimento: semConsentimentoIa.size },
-			{ status: 201 }
-		);
+		return json({ ok: true, sugestao, resultado: saida }, { status: 201 });
 	}
 
 	// divisao_grupos (RF-10.4 / F4 / RN-09 / RN-27)
@@ -293,7 +280,6 @@ export const POST = async ({ request, locals }) => {
 			inputSnapshot: {
 				totalGrupos: grupos.length,
 				totalPessoas: pessoasVisiveis.length,
-				foraPorConsentimento: semConsentimentoIa.size,
 				criterios: criterios ?? null
 			},
 			output: saida,
@@ -312,8 +298,5 @@ export const POST = async ({ request, locals }) => {
 		tokensEstimated: pessoasVisiveis.length * 10
 	});
 
-	return json(
-		{ ok: true, sugestao, resultado: saida, foraPorConsentimento: semConsentimentoIa.size },
-		{ status: 201 }
-	);
+	return json({ ok: true, sugestao, resultado: saida }, { status: 201 });
 };

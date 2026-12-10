@@ -2033,7 +2033,10 @@ export const consent = pgTable(
 		personId: uuid('person_id')
 			.notNull()
 			.references(() => person.id, { onDelete: 'cascade' }),
-		/** 'dados_cadastrais' | 'foto' | 'compartilhamento_externo' | 'uso_ia' */
+		/**
+		 * 'dados_cadastrais' | 'foto'. Registros anteriores a 10/12/2026 podem ter
+		 * 'compartilhamento_externo' | 'uso_ia': ficam como histórico.
+		 */
 		kind: text('kind').notNull(),
 		/** 'concedido' | 'revogado' */
 		action: text('action').notNull(),

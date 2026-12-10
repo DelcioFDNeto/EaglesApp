@@ -74,7 +74,6 @@
 	let podeSalvarDraft = $state(false);
 	let podeAbrirFicha = $state(false);
 	let sessoes = $state<SessaoSalva[]>([]);
-	let nomesRestritos = $state<Record<string, string>>({});
 
 	// Filtros da aba Perfis
 	let busca = $state('');
@@ -208,7 +207,6 @@
 			podeAvaliar = Boolean(dPerfis.podeAvaliar);
 			podeSalvarDraft = Boolean(dPerfis.podeSalvarDraft);
 			podeAbrirFicha = Boolean(dPerfis.podeAbrirFicha);
-			nomesRestritos = dPerfis.nomesRestritos ?? {};
 
 			if (resSessoes.ok) {
 				const dSessoes = await resSessoes.json().catch(() => ({}));
@@ -430,7 +428,7 @@
 	) {
 		const comNomes = times.map((t) => ({
 			nome: t.nome,
-			membros: t.membros.map((m) => ({ nome: nomesRestritos[m.personId] ?? m.nome }))
+			membros: t.membros.map((m) => ({ nome: m.nome }))
 		}));
 		return mensagemWhatsAppDraft(titulo, comNomes, observacao);
 	}

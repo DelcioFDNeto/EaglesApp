@@ -11,7 +11,6 @@ import {
 } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
-import { nomesRestritos } from '$server/pessoas/consentimento';
 import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
 
 const criarEscalaSchema = z.object({
@@ -23,8 +22,8 @@ const criarEscalaSchema = z.object({
 });
 
 /**
- * Lista escalas de um evento (?eventoId=...) ou da equipe. `nomeParaCompartilhar`
- * é o que vai em texto para fora do app (ADR 0003).
+ * Lista escalas de um evento (?eventoId=...) ou da equipe. O texto para o
+ * WhatsApp usa `pessoaNome`, o nome completo de todos (decisão de 10/12/2026).
  */
 export const GET = async ({ request, url, locals }) => {
 	const banco = db();
@@ -66,7 +65,6 @@ export const GET = async ({ request, url, locals }) => {
 			observacoes: escala.observacoes,
 			createdAt: escala.createdAt,
 			pessoaNome: personTable.fullName,
-			nascimento: personTable.birthDate,
 			responsabilidadeNome: responsabilidadeTable.nome
 		})
 		.from(escala)
@@ -76,16 +74,7 @@ export const GET = async ({ request, url, locals }) => {
 		.where(and(...filtros))
 		.orderBy(asc(eventTable.startsAt), asc(escala.ordem), asc(responsabilidadeTable.nome));
 
-	const restritos = await nomesRestritos(
-		banco,
-		linhas.map((l) => ({ id: l.personId, nome: l.pessoaNome, nascimento: l.nascimento }))
-	);
-	const escalas = linhas.map(({ nascimento: _, ...l }) => ({
-		...l,
-		nomeParaCompartilhar: restritos.get(l.personId) ?? l.pessoaNome
-	}));
-
-	return json({ escalas });
+	return json({ escalas: linhas });
 };
 
 /**

@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '$server/db';
 import {
 	group,
@@ -16,7 +16,6 @@ import { ehLider, ehMaster, naoEhMaster } from '$server/lideranca/regras';
 import { PAPEL_LIDER, PAPEL_MASTER } from '$server/policy/roles';
 import { serializarAtributos } from '$server/draft/atributos';
 import { mapaDeEstagios, rotuloEstagio } from '$server/pessoas/jornada';
-import { nomesRestritos } from '$server/pessoas/consentimento';
 
 /**
  * Perfis de atributos para visualização entre membros e montagem de Draft.
@@ -42,7 +41,7 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Sem permissão para acessar o Draft.' }, { status: 403 });
 	}
 
-	const [linhas, subgrupos, lideresRows, comNascimento] = await Promise.all([
+	const [linhas, subgrupos, lideresRows] = await Promise.all([
 		banco
 			.select({
 				id: person.id,
@@ -68,12 +67,7 @@ export const GET = async ({ request, locals }) => {
 			.select({ personId: personRole.personId })
 			.from(personRole)
 			.innerJoin(role, eq(role.id, personRole.roleId))
-			.where(and(eq(role.teamId, actor.teamId), inArray(role.key, [PAPEL_LIDER, PAPEL_MASTER]))),
-		// Inclui quem já saiu da equipe: pode estar num draft salvo.
-		banco
-			.select({ id: person.id, nome: person.fullName, nascimento: person.birthDate })
-			.from(person)
-			.where(and(eq(person.teamId, actor.teamId), isNotNull(person.birthDate)))
+			.where(and(eq(role.teamId, actor.teamId), inArray(role.key, [PAPEL_LIDER, PAPEL_MASTER])))
 	]);
 
 	const lideres = new Set(lideresRows.map((l) => l.personId));
@@ -104,8 +98,6 @@ export const GET = async ({ request, locals }) => {
 		podeAbrirFicha:
 			can(actor, 'person.create') || can(actor, 'person.invite') || can(actor, 'person.update'),
 		subgrupos,
-		/** Como estas pessoas aparecem em texto para fora do app (ADR 0003). */
-		nomesRestritos: Object.fromEntries(await nomesRestritos(banco, comNascimento)),
 		perfis: linhas.map((l) => {
 			const alvoEhLider = lideres.has(l.id);
 			const contexto = { groupId: l.groupId, personId: l.id };

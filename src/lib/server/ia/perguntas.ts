@@ -17,7 +17,6 @@ import { naoEhMaster } from '$server/lideranca/regras';
 import { filtroVisibilidadeEventos } from '$server/eventos/publico';
 import { dataLocal } from '$server/eventos/recorrencia';
 import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
-import { consentimentosVigentesDe } from '$server/pessoas/consentimento';
 import { listarEstagios } from '$server/pessoas/jornada';
 import { listarTarefas } from '$server/tarefas/regras';
 import { calcularResumoFinanceiro, formatarCentavos } from '$server/financeiro/calculos';
@@ -32,8 +31,8 @@ import { detectarSinaisDeAtencao } from './motor';
  *      financeiro, pessoas);
  *   2. coletar os dados de cada tópico com o MESMO RBAC das telas — um tópico
  *      sem permissão vira "sem_permissao" e nenhum dado dele é lido;
- *   3. trocar cada pessoa por um marcador `[P1]`, `[P2]`… (menor sem
- *      consentimento `uso_ia` nem entra);
+ *   3. trocar cada pessoa por um marcador `[P1]`, `[P2]`… (menores também
+ *      entram só como código);
  *   4. responder: com o LLM externo, se configurado, senão com texto
  *      determinístico. Os marcadores só viram nome de novo no servidor.
  *
@@ -396,13 +395,9 @@ async function pessoasNoAlcance(
 		? linhas
 		: linhas.filter((l) => l.groupId !== null && grupos.includes(l.groupId));
 
-	const menores = noEscopo
-		.filter((l) => l.nascimento !== null && idadeEm(l.nascimento) < MAIORIDADE)
-		.map((l) => ({ id: l.id, birthDate: l.nascimento }));
-	const consent = await consentimentosVigentesDe(banco, menores);
-	return noEscopo.filter(
-		(l) => !menores.some((m) => m.id === l.id) || consent.get(l.id)?.has('uso_ia')
-	);
+	// ADR 0003 (emenda de 10/12/2026): menores entram sem pedir consentimento,
+	// só como código.
+	return noEscopo;
 }
 
 async function atencao(banco: Database, actor: Actor, p: Pseudonimos) {

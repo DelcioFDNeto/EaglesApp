@@ -232,13 +232,14 @@ describe('chat do assistente com LLM externo', () => {
 		expect((contexto.topicos.tarefas as unknown[]).length).toBe(1);
 	});
 
-	it('menor sem consentimento de IA não entra em nenhum dado enviado', async () => {
+	it('menor entra nos dados enviados só como código, sem pedir consentimento', async () => {
 		responder = responderOk('ok');
 		await conversar(tk.lider!, [pessoa('Quem está sumido?')]);
 		expect(enviados.at(-1)!.user).not.toContain('Pedrinho');
+		expect(JSON.stringify(contextoEnviado())).not.toContain('Pedrinho');
 		const atencao = contextoEnviado()!.topicos.atencao as unknown[];
-		// Os três adultos, sem presença em 60 dias; o menor fica fora.
-		expect(atencao.length).toBe(3);
+		// Decisão de 10/12/2026: os três adultos e o menor, todos sem presença em 60 dias.
+		expect(atencao.length).toBe(4);
 	});
 
 	it('nome que veio numa resposta anterior volta ao provedor como código', async () => {
