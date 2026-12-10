@@ -276,9 +276,9 @@ describe('M07 — Responsabilidades e Escalas', () => {
 		} as any);
 		const { escalas } = await res.json();
 		const dela = escalas.find((e: any) => e.personId === menor!.id);
-		expect(dela.nomeParaCompartilhar).toBe('J. S. P.');
+		// Decisão de 10/12/2026: o nome completo vai no texto do WhatsApp.
+		expect(dela.pessoaNome).toBe('Júlia da Silva Prado');
+		expect(dela).not.toHaveProperty('nomeParaCompartilhar');
 		expect(dela).not.toHaveProperty('nascimento');
-		const adulto = escalas.find((e: any) => e.personId !== menor!.id);
-		expect(adulto.nomeParaCompartilhar).toBe(adulto.pessoaNome);
 	});
 });

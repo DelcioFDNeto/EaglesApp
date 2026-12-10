@@ -68,7 +68,8 @@
 	let fotoFalhou = $state(false);
 
 	$effect(() => {
-		const origem = ficha.fotoUrl?.trim() ?? '';
+		// A foto anexada no cadastro (data URL) vem antes da foto do perfil.
+		const origem = ficha.foto?.trim() || ficha.fotoUrl?.trim() || '';
 		fotoFalhou = false;
 		if (!origem) {
 			fotoResolvida = null;

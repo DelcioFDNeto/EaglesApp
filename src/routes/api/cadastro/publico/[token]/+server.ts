@@ -4,7 +4,9 @@ import { db } from '$server/db';
 import { cadastroRecebido, team } from '$server/db/schema';
 import { checkRateLimit, RULES } from '$server/auth/ratelimit';
 import { linkPorToken } from '$server/cadastro/link';
-import { fichaSchema, normalizarFicha } from '$server/cadastro/ficha';
+import { fichaSchema, lerFotoDataUrl, normalizarFicha } from '$server/cadastro/ficha';
+import { validarArquivo } from '$server/arquivos/validacao';
+import { comprimirParaWebP } from '$server/arquivos/comprimir-webp';
 import { consultarCep } from '$server/cadastro/cep';
 import { revisoresDaEquipe } from '$server/cadastro/fila';
 import { notificarPessoa } from '$server/notificacoes/motor';
@@ -92,6 +94,32 @@ export const POST = async ({ params, request, getClientAddress }) => {
 		if (regiao) Object.assign(ficha.respostas, regiao);
 	}
 
+	// Foto (só de maior): o tipo é conferido pelo conteúdo, e ela é guardada
+	// já comprimida. Vira arquivo do app só na aprovação.
+	let foto: { base64: string; mime: string } | null = null;
+	if (ficha.foto) {
+		const lida = lerFotoDataUrl(ficha.foto);
+		const valida = lida
+			? validarArquivo({
+					bytes: lida.bytes,
+					filename: 'foto-do-cadastro',
+					mimeType: lida.mime,
+					scope: 'perfil_foto'
+				})
+			: null;
+		if (!valida?.ok) {
+			return json({ erro: 'Envie a foto em JPG, PNG ou WebP.', campo: 'foto' }, { status: 400 });
+		}
+		const webp = await comprimirParaWebP({
+			bytes: valida.bytes,
+			qualidade: 85,
+			larguraMaxima: 800
+		});
+		foto = webp.ok
+			? { base64: Buffer.from(webp.bytes).toString('base64'), mime: webp.mimeType }
+			: { base64: valida.dataBase64, mime: valida.mimeType };
+	}
+
 	await banco.insert(cadastroRecebido).values({
 		teamId: link.teamId,
 		linkId: link.id,
@@ -101,7 +129,9 @@ export const POST = async ({ params, request, getClientAddress }) => {
 		email: ficha.email,
 		telefone: ficha.telefone,
 		respostas: ficha.respostas,
-		aceiteEm: ficha.aceite ? new Date() : null
+		aceiteEm: ficha.aceite ? new Date() : null,
+		fotoBase64: foto?.base64 ?? null,
+		fotoMime: foto?.mime ?? null
 	});
 
 	// Um aviso por dia para quem revisa, não um por ficha. O nome não vai no

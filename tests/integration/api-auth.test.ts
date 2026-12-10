@@ -43,7 +43,7 @@ import * as healthRoute from '../../src/routes/api/health/+server';
 let ctx: BancoDeTeste;
 let liderId: string;
 
-const SENHA = 'uma frase longa e secreta';
+const SENHA = 'Uma frase longa e secreta';
 
 function evento(
 	method: string,
@@ -132,6 +132,12 @@ describe('M01 — autenticação via API (JWT + sessão no banco)', () => {
 			const me = await meRoute.GET(evento('GET', '/api/auth/me', { token: corpo.token }));
 			expect(me.status).toBe(200);
 			expect((await me.json()).pessoa.id).toBe(liderId);
+		});
+
+		it('senha antiga fora da regra ainda entra', async () => {
+			// A regra de 10/12/2026 só vale ao escolher uma senha nova.
+			await criarPessoa('Diana Antiga', 'diana@eagles.test', 'uma senha antiga minuscula');
+			expect((await entrar('diana@eagles.test', 'uma senha antiga minuscula')).status).toBe(200);
 		});
 
 		it('recusa senha errada e corpo inválido sem revelar o motivo', async () => {
@@ -319,6 +325,14 @@ describe('M01 — autenticação via API (JWT + sessão no banco)', () => {
 			expect(fraca.status).toBe(400);
 			expect((await fraca.json()).erros.senha).toBeTruthy();
 
+			const semMaiuscula = await conviteRoute.POST(
+				evento('POST', caminho, { params, body: { senha: 'abcdefgh', confirmacao: 'abcdefgh' } })
+			);
+			expect(semMaiuscula.status).toBe(400);
+			expect((await semMaiuscula.json()).erros.senha).toBe(
+				'A senha precisa ter pelo menos uma letra maiúscula.'
+			);
+
 			const aceito = await conviteRoute.POST(
 				evento('POST', caminho, { params, body: { senha: SENHA, confirmacao: SENHA } })
 			);
@@ -376,8 +390,13 @@ describe('M01 — autenticação via API (JWT + sessão no banco)', () => {
 			// Senha fraca é recusada e NÃO queima o link.
 			const fraca = await redefinir(token, '123');
 			expect(fraca.status).toBe(400);
+			const semMaiuscula = await redefinir(token, 'abcdefgh');
+			expect(semMaiuscula.status).toBe(400);
+			expect((await semMaiuscula.json()).erro).toBe(
+				'A senha precisa ter pelo menos uma letra maiúscula.'
+			);
 
-			const nova = 'outra frase longa e secreta';
+			const nova = 'Outra frase longa e secreta';
 			const ok = await redefinir(token, nova);
 			expect(ok.status).toBe(200);
 
@@ -385,11 +404,11 @@ describe('M01 — autenticação via API (JWT + sessão no banco)', () => {
 			expect((await entrar('carla@eagles.test', SENHA)).status).toBe(401);
 			expect((await entrar('carla@eagles.test', nova)).status).toBe(200);
 
-			expect((await redefinir(token, 'mais uma frase secreta')).status).toBe(400);
+			expect((await redefinir(token, 'Mais uma frase secreta')).status).toBe(400);
 		});
 
 		it('recusa token inventado e corpo inválido', async () => {
-			expect((await redefinir('inventado', 'uma senha qualquer longa')).status).toBe(400);
+			expect((await redefinir('inventado', 'Uma senha qualquer longa')).status).toBe(400);
 			const semCorpo = await resetarRoute.POST(evento('POST', '/api/auth/resetar-senha'));
 			expect(semCorpo.status).toBe(400);
 		});

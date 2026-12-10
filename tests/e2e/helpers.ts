@@ -1,6 +1,6 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 
-export const SENHA_DEV = 'eagles-desenvolvimento';
+export const SENHA_DEV = 'Eagles-desenvolvimento';
 export const MINOR_ID = '018f0000-0000-7000-8000-000000000999';
 
 export type MonitorErros = {

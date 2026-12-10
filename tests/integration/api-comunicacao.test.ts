@@ -275,6 +275,45 @@ describe('M08 — Comunicação (anúncios, modelos WhatsApp e preferências)', 
 		expect(body.whatsappUrl.startsWith('https://wa.me/?text=')).toBe(true);
 	});
 
+	it('a escala no WhatsApp leva o nome completo de quem tem 16 ou 17 anos', async () => {
+		const [tipo] = await ctx.db.select({ id: eventType.id }).from(eventType).limit(1);
+		const [ev] = await ctx.db
+			.insert(eventTable)
+			.values({
+				teamId: ctx.teamId,
+				eventTypeId: tipo!.id,
+				title: 'Ensaio',
+				startsAt: new Date(Date.now() + 2 * 86_400_000)
+			})
+			.returning({ id: eventTable.id });
+		const [menor] = await ctx.db
+			.insert(personTable)
+			.values({
+				teamId: ctx.teamId,
+				fullName: 'Lucas da Silva Mota',
+				birthDate: `${new Date().getFullYear() - 17}-01-01`
+			})
+			.returning({ id: personTable.id });
+		const [resp] = await ctx.db.select({ id: responsabilidade.id }).from(responsabilidade).limit(1);
+		await ctx.db.insert(escala).values({
+			eventId: ev!.id,
+			responsabilidadeId: resp!.id,
+			personId: menor!.id,
+			status: 'confirmada',
+			origem: 'manual'
+		});
+
+		const res = await renderizarRoute.POST({
+			request: req('POST', '/api/comunicacao/renderizar', tokenMembroA, {
+				conteudo: '{{escala}}',
+				eventoId: ev!.id
+			}),
+			locals: {}
+		} as any);
+		expect(res.status).toBe(200);
+		expect((await res.json()).texto).toContain('Lucas da Silva Mota');
+	});
+
 	it('a mensagem do WhatsApp leva o horário de Brasília', async () => {
 		const [tipo] = await ctx.db.select({ id: eventType.id }).from(eventType).limit(1);
 		const [noturno] = await ctx.db

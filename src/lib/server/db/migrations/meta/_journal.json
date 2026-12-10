@@ -267,6 +267,13 @@
       "when": 1798600000000,
       "tag": "0037_awards_audios_personalizados",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798700000000,
+      "tag": "0038_cadastro_foto",
+      "breakpoints": true
     }
   ]
 }

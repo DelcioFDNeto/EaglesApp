@@ -50,7 +50,7 @@ let tokenLider: string;
 let tokenLider2: string;
 let tokenConselheiro: string;
 
-const SENHA = 'uma frase longa e secreta';
+const SENHA = 'Uma frase longa e secreta';
 
 function evento(
 	method: string,
@@ -195,7 +195,7 @@ describe('Suporte a contas, remoção de pessoas e troca de senha', () => {
 		expect(horas).toBeGreaterThan(23.9);
 
 		const token = new URL(r.corpo.link).searchParams.get('token')!;
-		const novaSenha = 'outra frase bem comprida';
+		const novaSenha = 'Outra frase bem comprida';
 		const reset = await resetarRoute.POST(
 			evento('POST', '/api/auth/resetar-senha', { body: { token, novaSenha } })
 		);
@@ -206,7 +206,7 @@ describe('Suporte a contas, remoção de pessoas e troca de senha', () => {
 		// Uso único.
 		const deNovo = await resetarRoute.POST(
 			evento('POST', '/api/auth/resetar-senha', {
-				body: { token, novaSenha: 'mais uma frase longa' }
+				body: { token, novaSenha: 'Mais uma frase longa' }
 			})
 		);
 		expect(deNovo.status).toBe(400);
@@ -218,17 +218,23 @@ describe('Suporte a contas, remoção de pessoas e troca de senha', () => {
 		const fraca = await acao(tokenLider, membroId, { acao: 'senha_provisoria', senha: '123' });
 		expect(fraca.status).toBe(400);
 		expect(fraca.corpo.campo).toBe('senha');
+		const semMaiuscula = await acao(tokenLider, membroId, {
+			acao: 'senha_provisoria',
+			senha: 'abcdefgh'
+		});
+		expect(semMaiuscula.status).toBe(400);
+		expect(semMaiuscula.corpo.erro).toBe('A senha precisa ter pelo menos uma letra maiúscula.');
 
 		const r = await acao(tokenLider, membroId, {
 			acao: 'senha_provisoria',
-			senha: 'aguia-norte-4821'
+			senha: 'Aguia-norte-4821'
 		});
 		expect(r.status).toBe(200);
 		expect((await meRoute.GET(evento('GET', '/api/auth/me', { token: tokenAntigo }))).status).toBe(
 			401
 		);
 
-		const login = await entrar('duda@eagles.test', 'aguia-norte-4821');
+		const login = await entrar('duda@eagles.test', 'Aguia-norte-4821');
 		expect(login.status).toBe(200);
 		expect(login.corpo.trocarSenha).toBe(true);
 
@@ -247,7 +253,7 @@ describe('Suporte a contas, remoção de pessoas e troca de senha', () => {
 		const igual = await senhaRoute.POST(
 			evento('POST', '/api/conta/senha', {
 				token: login.corpo.token,
-				body: { novaSenha: 'aguia-norte-4821' }
+				body: { novaSenha: 'Aguia-norte-4821' }
 			})
 		);
 		expect(igual.status).toBe(400);
@@ -255,13 +261,13 @@ describe('Suporte a contas, remoção de pessoas e troca de senha', () => {
 		const troca = await senhaRoute.POST(
 			evento('POST', '/api/conta/senha', {
 				token: login.corpo.token,
-				body: { novaSenha: 'minha própria frase secreta' }
+				body: { novaSenha: 'Minha própria frase secreta' }
 			})
 		);
 		expect(troca.status).toBe(200);
 		expect((await conta(membroId)).mustChangePassword).toBe(false);
 		expect(
-			(await entrar('duda@eagles.test', 'minha própria frase secreta')).corpo.trocarSenha
+			(await entrar('duda@eagles.test', 'Minha própria frase secreta')).corpo.trocarSenha
 		).toBe(false);
 	});
 
@@ -272,17 +278,28 @@ describe('Suporte a contas, remoção de pessoas e troca de senha', () => {
 		const errada = await senhaRoute.POST(
 			evento('POST', '/api/conta/senha', {
 				token: tokenA,
-				body: { senhaAtual: 'não é esta', novaSenha: 'visitante com frase nova' }
+				body: { senhaAtual: 'não é esta', novaSenha: 'Visitante com frase nova' }
 			})
 		);
 		expect(errada.status).toBe(400);
 		expect((await errada.json()).campo).toBe('senhaAtual');
 
+		const semMaiuscula = await senhaRoute.POST(
+			evento('POST', '/api/conta/senha', {
+				token: tokenA,
+				body: { senhaAtual: SENHA, novaSenha: 'abcdefgh' }
+			})
+		);
+		expect(semMaiuscula.status).toBe(400);
+		expect((await semMaiuscula.json()).erro).toBe(
+			'A senha precisa ter pelo menos uma letra maiúscula.'
+		);
+
 		// Visitante não tem `person.view`, e mesmo assim troca a própria senha.
 		const ok = await senhaRoute.POST(
 			evento('POST', '/api/conta/senha', {
 				token: tokenA,
-				body: { senhaAtual: SENHA, novaSenha: 'visitante com frase nova' }
+				body: { senhaAtual: SENHA, novaSenha: 'Visitante com frase nova' }
 			})
 		);
 		expect(ok.status).toBe(200);
@@ -352,7 +369,7 @@ describe('Suporte a contas, remoção de pessoas e troca de senha', () => {
 
 		const provisoria = await acao(tokenLider2, liderId, {
 			acao: 'senha_provisoria',
-			senha: 'aguia-norte-4821'
+			senha: 'Aguia-norte-4821'
 		});
 		expect(provisoria.status).toBe(403);
 		expect(provisoria.corpo.codigo).toBe('alvo_lideranca');
@@ -456,7 +473,7 @@ describe('Suporte a contas, remoção de pessoas e troca de senha', () => {
 		);
 		expect(restaurar.status).toBe(200);
 		expect((await restaurar.json()).acessoReativado).toBe(true);
-		expect((await entrar('duda@eagles.test', 'minha própria frase secreta')).status).toBe(200);
+		expect((await entrar('duda@eagles.test', 'Minha própria frase secreta')).status).toBe(200);
 
 		const sessoesAtivas = await ctx.db
 			.select()

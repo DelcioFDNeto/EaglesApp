@@ -24,7 +24,7 @@ import { garantirCatalogo } from './catalogo';
  * NUNCA em produção — a senha é conhecida (o CLI recusa NODE_ENV=production).
  */
 
-export const SENHA_DEV = 'eagles-desenvolvimento';
+export const SENHA_DEV = 'Eagles-desenvolvimento';
 
 const GRUPOS = [
 	{

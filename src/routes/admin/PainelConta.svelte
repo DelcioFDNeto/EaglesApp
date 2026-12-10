@@ -19,7 +19,8 @@
 		type EstadoConta
 	} from '$shared/contas';
 	import { dataHoraCurta, tempoRelativo } from '$shared/tempo';
-	import { MIN_PASSWORD_LENGTH } from '$shared/senha';
+	import { faltaNaSenha, PASSWORD_PROBLEM_MESSAGE } from '$shared/senha';
+	import GuiaSenha from '$ui/GuiaSenha.svelte';
 
 	/**
 	 * Painel de suporte de UMA conta (Administração → Contas).
@@ -217,8 +218,9 @@
 	function pedirSenha(e: SubmitEvent) {
 		e.preventDefault();
 		erroSenha = undefined;
-		if (senha.trim().length < MIN_PASSWORD_LENGTH) {
-			erroSenha = `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`;
+		const falta = faltaNaSenha(senha);
+		if (falta) {
+			erroSenha = PASSWORD_PROBLEM_MESSAGE[falta];
 			return;
 		}
 		pedir({
@@ -531,6 +533,7 @@
 								ajuda="Sugerimos uma fácil de ditar. Pode trocar se quiser."
 								autocomplete="off"
 							/>
+							<GuiaSenha {senha} />
 							<div class="acoes">
 								<Botao tipo="submit" tamanho="compacto" desabilitado={ocupado !== null}>
 									Definir senha

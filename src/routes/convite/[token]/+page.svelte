@@ -6,7 +6,7 @@
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import BrasaoAguia from '$lib/arena/BrasaoAguia.svelte';
-	import { MIN_PASSWORD_LENGTH } from '$shared/senha';
+	import GuiaSenha from '$ui/GuiaSenha.svelte';
 	import { api } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
 
@@ -107,10 +107,10 @@
 					tipo="password"
 					bind:valor={senha}
 					erro={erros.senha}
-					ajuda="Pelo menos {MIN_PASSWORD_LENGTH} caracteres. Uma frase que só você lembra funciona melhor que símbolos."
 					autocomplete="new-password"
 					obrigatorio
 				/>
+				<GuiaSenha {senha} {confirmacao} />
 
 				<Campo
 					id="confirmacao"

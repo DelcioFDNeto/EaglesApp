@@ -56,26 +56,26 @@ describe('hash de senha', () => {
 describe('política de senha', () => {
 	it('recusa senha curta', () => {
 		expect(validatePassword('curta')).toBe('curta');
-		expect(validatePassword('123456789')).toBe('curta'); // 9 caracteres
+		expect(validatePassword('Abc12')).toBe('curta'); // 5 caracteres
 	});
 
 	it('aceita senha longa', () => {
-		expect(validatePassword('uma frase que eu lembro')).toBeNull();
+		expect(validatePassword('Uma frase que eu lembro')).toBeNull();
 	});
 
 	it('recusa senha da lista de comuns', () => {
-		expect(validatePassword('senha123456')).toBe('comum');
-		expect(validatePassword('EAGLES2026')).toBe('comum');
+		expect(validatePassword('Senha123456')).toBe('comum');
+		expect(validatePassword('Eagles2026')).toBe('comum');
 	});
 
 	it('recusa senha que contém o primeiro nome', () => {
-		expect(validatePassword('marina123456', 'Marina Souza')).toBe('contem_nome');
+		expect(validatePassword('Marina123456', 'Marina Souza')).toBe('contem_nome');
 		expect(validatePassword('MARINAgostosa1', 'marina souza')).toBe('contem_nome');
 	});
 
 	it('não confunde nome curto com coincidência', () => {
 		// "Ana" tem 3 letras: curto demais para virar regra sem falso positivo.
-		expect(validatePassword('ananas e bananas', 'Ana Clara')).toBeNull();
+		expect(validatePassword('Ananas e bananas', 'Ana Clara')).toBeNull();
 	});
 });
 

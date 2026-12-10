@@ -33,7 +33,7 @@ let cliente: PGlite;
 let jwtMaster: string;
 let db: Database;
 
-const SENHA = 'a primeira senha do lider';
+const SENHA = 'A primeira senha do lider';
 
 function evento(
 	method: string,

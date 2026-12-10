@@ -1,12 +1,8 @@
 import { goto } from '$app/navigation';
 import { sessao } from '$lib/sessao.svelte';
 import { toasts } from '$lib/toasts.svelte';
-import {
-	detectarPlataforma,
-	montarRoteiroTour,
-	type PassoTour,
-	type PlataformaTour
-} from './roteiro';
+import type { Component } from 'svelte';
+import type { PassoTour, PlataformaTour } from './roteiro';
 
 /**
  * Estado global do Tour Guiado do Eagles App.
@@ -50,9 +46,36 @@ let reproducaoAuto = $state(false);
 let menuMovelSolicitado = $state(false);
 let concluidoVersao = $state(0);
 
+/**
+ * O roteiro e a tela do tour só servem a quem abre o tour: chegam por import()
+ * na primeira abertura, fora do JS inicial de toda página (RNF-03).
+ */
+let roteiro: typeof import('./roteiro') | null = null;
+let tela = $state.raw<Component | null>(null);
+
+async function baixarTour(): Promise<typeof import('./roteiro') | null> {
+	if (roteiro && tela) return roteiro;
+	try {
+		const [modRoteiro, modTela] = await Promise.all([
+			import('./roteiro'),
+			import('./TourGuiado.svelte')
+		]);
+		roteiro = modRoteiro;
+		tela = modTela.default;
+		return roteiro;
+	} catch {
+		toasts.erro('Não foi possível abrir o tour. Verifique a conexão e tente de novo.');
+		return null;
+	}
+}
+
 export const tour = {
 	get ativo() {
 		return ativo;
+	},
+	/** A tela do tour: `null` até a primeira abertura. */
+	get tela() {
+		return tela;
 	},
 	get plataforma() {
 		return plataforma;
@@ -91,11 +114,13 @@ export const tour = {
 		return lerConcluido(pessoaId ?? sessao.dados?.pessoaId);
 	},
 
-	iniciar(opcoes: { indiceInicial?: number } = {}) {
+	async iniciar(opcoes: { indiceInicial?: number } = {}) {
 		if (typeof window === 'undefined') return;
+		const r = await baixarTour();
+		if (!r) return;
 		const perms = sessao.dados?.permissoes ?? [];
-		const plat = detectarPlataforma(window.innerWidth);
-		const lista = montarRoteiroTour(perms, plat);
+		const plat = r.detectarPlataforma(window.innerWidth);
+		const lista = r.montarRoteiroTour(perms, plat);
 		if (lista.length === 0) return;
 
 		plataforma = plat;
@@ -108,13 +133,13 @@ export const tour = {
 
 	/** Recalcula o roteiro se a pessoa redimensionar entre celular e desktop no meio do tour. */
 	atualizarPlataforma(largura: number) {
-		if (!ativo) return;
-		const nova = detectarPlataforma(largura);
+		if (!ativo || !roteiro) return;
+		const nova = roteiro.detectarPlataforma(largura);
 		if (nova === plataforma) return;
 		const idAtual = passos[indice]?.id;
 		const rotaAtual = passos[indice]?.rota;
 		const perms = sessao.dados?.permissoes ?? [];
-		const novos = montarRoteiroTour(perms, nova);
+		const novos = roteiro.montarRoteiroTour(perms, nova);
 		plataforma = nova;
 		passos = novos;
 		if (nova === 'desktop') menuMovelSolicitado = false;

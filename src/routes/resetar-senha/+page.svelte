@@ -5,12 +5,15 @@
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Marca from '$ui/Marca.svelte';
+	import GuiaSenha from '$ui/GuiaSenha.svelte';
 	import { api } from '$lib/api';
 
 	let token = $state(page.url.searchParams.get('token') ?? '');
 	let erro = $state<string | undefined>(undefined);
 	let sucesso = $state<string | undefined>(undefined);
 	let enviando = $state(false);
+	let senha = $state('');
+	let confirmacao = $state('');
 
 	onMount(() => {
 		// Remove o token da barra de endereço assim que a tela abre (evita ficar no histórico/Referer).
@@ -25,9 +28,7 @@
 		sucesso = undefined;
 		enviando = true;
 
-		const form = e.target as HTMLFormElement;
-		const novaSenha = (form.elements.namedItem('senha') as HTMLInputElement).value;
-		const confirmacao = (form.elements.namedItem('confirmacao') as HTMLInputElement).value;
+		const novaSenha = senha;
 
 		if (novaSenha !== confirmacao) {
 			erro = 'As senhas não são iguais.';
@@ -84,14 +85,17 @@
 					id="senha"
 					rotulo="Nova senha"
 					tipo="password"
+					bind:valor={senha}
 					autocomplete="new-password"
 					obrigatorio
 				/>
+				<GuiaSenha {senha} {confirmacao} />
 
 				<Campo
 					id="confirmacao"
 					rotulo="Confirmar senha"
 					tipo="password"
+					bind:valor={confirmacao}
 					autocomplete="new-password"
 					obrigatorio
 				/>

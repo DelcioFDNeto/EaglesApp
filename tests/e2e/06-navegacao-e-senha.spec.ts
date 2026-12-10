@@ -73,7 +73,7 @@ test.describe('E2E 06 — Navegação por módulos e troca de senha', () => {
 
 	test('troca a própria senha conferindo a atual e entra com a nova', async ({ page }) => {
 		const erros = monitorarErros(page, { permitir401Console: true });
-		const NOVA_SENHA = 'uma frase nova e comprida';
+		const NOVA_SENHA = 'Uma frase nova e comprida';
 		let alterou = false;
 
 		try {
@@ -81,8 +81,24 @@ test.describe('E2E 06 — Navegação por módulos e troca de senha', () => {
 			await page.goto('/conta/senha', { waitUntil: 'networkidle' });
 
 			await page.getByLabel('Senha atual').fill('não é a senha');
+
+			// O guia embaixo do campo marca o que a senha já cumpre.
+			const guia = page.getByRole('list', { name: 'O que a senha precisa ter' });
+			const item = (texto: string) => guia.getByRole('listitem').filter({ hasText: texto });
+			await page.getByRole('textbox', { name: 'Nova senha', exact: true }).fill('abc');
+			await expect(item('Pelo menos 6 caracteres')).toHaveAttribute('data-ok', 'false');
+			await expect(item('Uma letra maiúscula')).toHaveAttribute('data-ok', 'false');
+			await expect(item('Uma letra minúscula')).toHaveAttribute('data-ok', 'true');
+			await expect(
+				page.getByText(
+					'Falta: pelo menos 6 caracteres, uma letra maiúscula, as duas senhas iguais.'
+				)
+			).toBeAttached();
+
 			await page.getByRole('textbox', { name: 'Nova senha', exact: true }).fill(NOVA_SENHA);
 			await page.getByLabel('Repita a nova senha').fill(NOVA_SENHA);
+			await expect(guia.locator('li[data-ok="true"]')).toHaveCount(4);
+			await expect(page.getByText('A senha cumpre todos os requisitos.')).toBeAttached();
 			await page.getByRole('button', { name: /Salvar nova senha/i }).click();
 			await expect(page.getByText('A senha atual não confere.')).toBeVisible();
 			// O 400 da senha errada é a resposta esperada; o navegador o registra no console.

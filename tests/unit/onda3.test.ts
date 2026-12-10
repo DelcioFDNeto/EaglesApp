@@ -11,8 +11,6 @@ import {
 } from '../../src/lib/server/pessoas/menores';
 import {
 	estadoDosConsentimentos,
-	iniciais,
-	nomeParaCompartilhar,
 	type LinhaConsentimento
 } from '../../src/lib/server/pessoas/consentimento';
 import {
@@ -97,11 +95,11 @@ describe('estadoDosConsentimentos', () => {
 
 	it('RN-35: parental não migra aos 18; titular continua valendo', () => {
 		const h = [
-			linha('uso_ia', 'concedido', 'responsavel', 1),
+			linha('dados_cadastrais', 'concedido', 'responsavel', 1),
 			linha('foto', 'concedido', 'titular', 2)
 		];
 		const estados = estadoDosConsentimentos(h, '2008-01-01', HOJE);
-		expect(estados.find((e) => e.kind === 'uso_ia')).toMatchObject({
+		expect(estados.find((e) => e.kind === 'dados_cadastrais')).toMatchObject({
 			vigente: false,
 			recoletar: true
 		});
@@ -110,21 +108,17 @@ describe('estadoDosConsentimentos', () => {
 			recoletar: false
 		});
 	});
-});
 
-describe('nome em texto externo (WhatsApp)', () => {
-	it('menor sem compartilhamento_externo aparece por iniciais', () => {
-		expect(iniciais('Lucas da Silva Souza')).toBe('L. S. S.');
-		expect(nomeParaCompartilhar('Lucas da Silva', '2009-06-10', new Set(), HOJE)).toBe('L. S.');
-		expect(
-			nomeParaCompartilhar(
-				'Lucas da Silva',
-				'2009-06-10',
-				new Set(['compartilhamento_externo']),
-				HOJE
-			)
-		).toBe('Lucas da Silva');
-		expect(nomeParaCompartilhar('Ana Lima', '1990-01-01', undefined, HOJE)).toBe('Ana Lima');
+	it('estados mostram só dados cadastrais e foto, mesmo com histórico antigo', () => {
+		const h = [
+			linha('uso_ia', 'concedido', 'responsavel', 1),
+			linha('compartilhamento_externo', 'concedido', 'responsavel', 2),
+			linha('foto', 'concedido', 'responsavel', 3)
+		];
+		expect(estadoDosConsentimentos(h, '2009-06-10', HOJE).map((e) => e.kind)).toEqual([
+			'dados_cadastrais',
+			'foto'
+		]);
 	});
 });
 

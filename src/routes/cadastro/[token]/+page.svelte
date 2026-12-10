@@ -42,6 +42,7 @@
 	} from '$shared/cadastro';
 	import { ATRIBUTOS, LATERALIDADES, TAMANHOS_CAMISETA } from '$shared/atributos';
 	import { api } from '$lib/api';
+	import { fotoParaFicha } from '$lib/imagem';
 
 	const token = page.params.token ?? '';
 
@@ -161,6 +162,27 @@
 		ultimoCepBuscado = '';
 	}
 
+	// --- Foto: reduzida no aparelho, vai no cartão e na ficha ---
+	let lendoFoto = $state(false);
+
+	async function escolherFoto(e: Event) {
+		const entrada = e.currentTarget as HTMLInputElement;
+		const arquivo = entrada.files?.[0];
+		// Limpa para que escolher a mesma foto de novo também funcione.
+		entrada.value = '';
+		if (!arquivo) return;
+		lendoFoto = true;
+		try {
+			ficha.foto = await fotoParaFicha(arquivo);
+			const { foto: _, ...resto } = erros;
+			erros = resto;
+		} catch {
+			erros = { ...erros, foto: 'Não conseguimos abrir essa foto. Tente outra, em JPG ou PNG.' };
+		} finally {
+			lendoFoto = false;
+		}
+	}
+
 	// --- CEP: bairro e cidade aparecem ao completar os 8 números ---
 	type EstadoCep = 'vazio' | 'buscando' | 'achado' | 'nao_existe' | 'indisponivel';
 	let estadoCep = $state<EstadoCep>('vazio');
@@ -235,7 +257,7 @@
 		{ icone: 'ficha', texto: 'Nome, nascimento e contato' },
 		{ icone: 'mapa', texto: 'CEP, para escolher locais perto de todo mundo' },
 		{ icone: 'agenda', texto: 'Como você chegou, seus horários e talentos' },
-		{ icone: 'cartao', texto: 'Seu cartão do Draft, para as gincanas' }
+		{ icone: 'cartao', texto: 'Sua foto e seu cartão do Draft, para as gincanas' }
 	];
 	const ICONES_CONDUCAO = { sim: ICONES.carro!, nao: ICONES.a_pe! };
 	const ICONES_CARONA = { sim: ICONES.joinha!, nao: ICONES.nao! };
@@ -355,6 +377,7 @@
 								{/if}
 							{:else if etapa === 'voce'}
 								<div class="etapa-campos">
+									<p class="sub">Para a equipe saber quem é você e como te chamar.</p>
 									<Campo
 										id="nome"
 										rotulo="Nome completo"
@@ -413,6 +436,7 @@
 											ajuda="Com DDD, ex.: (91) 99999-0001."
 										/>
 									{:else}
+										<p class="sub">Para a equipe falar com você.</p>
 										<Campo
 											id="telefone"
 											tipo="tel"
@@ -497,6 +521,7 @@
 								</div>
 							{:else if etapa === 'chegada'}
 								<div class="etapa-campos">
+									<p class="sub">Ajuda a equipe a saber o que traz gente nova para os Eagles.</p>
 									<Escolhas
 										id="como"
 										rotulo="Como você conheceu os Eagles?"
@@ -516,6 +541,7 @@
 								</div>
 							{:else if etapa === 'agenda'}
 								<div class="etapa-campos">
+									<p class="sub">Para marcar PGs e escalas nos dias e horários em que você pode.</p>
 									<Escolhas
 										id="dias"
 										rotulo="Em que dias você consegue ir ao PG?"
@@ -559,16 +585,82 @@
 								</div>
 							{:else if etapa === 'talentos'}
 								<div class="etapa-campos">
+									<p class="sub">Para a equipe montar as escalas com o que você gosta de fazer.</p>
 									<Escolhas
 										id="talentos"
 										rotulo="Do que você gosta ou sabe fazer?"
-										ajuda="Marque quantos quiser. Ajuda a montar as escalas dos encontros."
+										ajuda="Marque quantos quiser."
 										opcoes={TALENTOS}
 										formato="cartoes"
 										icones={ICONES}
 										multiplo
 										bind:selecionadas={ficha.talentos}
 									/>
+								</div>
+							{:else if etapa === 'foto'}
+								<div class="etapa-campos">
+									<p class="sub">
+										Ela aparece no seu cartão do Draft e ajuda a equipe a te reconhecer. Só a equipe
+										vê.
+									</p>
+									<div class="foto-quadro">
+										{#if ficha.foto}
+											<img class="foto-previa" src={ficha.foto} alt="Prévia da sua foto" />
+										{:else}
+											<span class="foto-vazia" aria-hidden="true">
+												<svg viewBox="0 0 24 24"><path d={ICONES.retrato} /></svg>
+											</span>
+										{/if}
+										<ul class="dicas" aria-label="Dicas para a foto">
+											<li>Rosto de frente.</li>
+											<li>Lugar com boa luz.</li>
+											<li>Só você na foto.</li>
+										</ul>
+									</div>
+									<div class="foto-botoes" class:ocupado={lendoFoto}>
+										{#if ficha.foto}
+											<label class="botao-foto">
+												<input
+													type="file"
+													accept="image/*"
+													disabled={lendoFoto}
+													onchange={escolherFoto}
+													aria-invalid={erros.foto ? 'true' : undefined}
+													aria-describedby={erros.foto ? 'foto-erro' : undefined}
+												/>
+												<svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONES.galeria} /></svg
+												>
+												<span>Trocar foto</span>
+											</label>
+										{:else}
+											<label class="botao-foto principal">
+												<input
+													type="file"
+													accept="image/*"
+													capture="user"
+													disabled={lendoFoto}
+													onchange={escolherFoto}
+													aria-invalid={erros.foto ? 'true' : undefined}
+													aria-describedby={erros.foto ? 'foto-erro' : undefined}
+												/>
+												<svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONES.camera} /></svg>
+												<span>Tirar foto</span>
+											</label>
+											<label class="botao-foto">
+												<input
+													type="file"
+													accept="image/*"
+													disabled={lendoFoto}
+													onchange={escolherFoto}
+												/>
+												<svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONES.galeria} /></svg
+												>
+												<span>Escolher da galeria</span>
+											</label>
+										{/if}
+									</div>
+									{#if lendoFoto}<p class="sub" aria-live="polite">Preparando a foto…</p>{/if}
+									{#if erros.foto}<p id="foto-erro" class="erro" role="alert">{erros.foto}</p>{/if}
 								</div>
 							{:else if etapa === 'draft'}
 								<div class="etapa-campos">
@@ -631,7 +723,18 @@
 								</div>
 							{:else if etapa === 'revisar'}
 								<div class="etapa-campos">
+									<p class="sub">
+										{menor
+											? 'Confira o que você preencheu antes de enviar.'
+											: 'Confira o que você preencheu e diga se autoriza o uso pela equipe.'}
+									</p>
 									<dl class="resumo">
+										{#if !menor && ficha.foto}
+											<div>
+												<dt>Foto</dt>
+												<dd><img class="resumo-foto" src={ficha.foto} alt="Sua foto" /></dd>
+											</div>
+										{/if}
 										<div>
 											<dt>Nome</dt>
 											<dd>{ficha.nome}</dd>
@@ -688,6 +791,20 @@
 											seus dados antes de completar a ficha.
 										</Aviso>
 									{:else}
+										<ul class="autoriza" aria-label="O que você autoriza">
+											<li>
+												<strong>Dados cadastrais</strong>
+												<span
+													>O que você preencheu, para a equipe cuidar de você e organizar agenda e
+													escalas.</span
+												>
+											</li>
+											<li>
+												<strong>Foto</strong>
+												<span>No seu cartão, nas listas e no Hall, só dentro do app.</span>
+											</li>
+										</ul>
+										<p class="sub">Você pode retirar a autorização quando quiser, em Perfil.</p>
 										<label class="aceite" class:invalido={erros.aceite}>
 											<span class="caixa">
 												<input type="checkbox" bind:checked={ficha.aceite} />
@@ -696,9 +813,8 @@
 												>
 											</span>
 											<span>
-												Concordo que os Eagles guardem estes dados para organizar encontros, PGs e
-												escalas. Só a liderança vê. Posso pedir para corrigir ou apagar quando
-												quiser.
+												Autorizo o uso dos meus dados cadastrais e da minha foto pela equipe, como
+												explicado acima.
 											</span>
 										</label>
 										{#if erros.aceite}<p class="erro" role="alert">{erros.aceite}</p>{/if}
@@ -1217,6 +1333,176 @@
 		margin-top: var(--esp-2);
 	}
 
+	/* --- Etapa "Sua foto" --- */
+	.foto-quadro {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: var(--esp-4);
+		padding: var(--esp-4);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-lg);
+		background: var(--cor-superficie);
+	}
+
+	.foto-previa,
+	.foto-vazia {
+		width: 112px;
+		height: 112px;
+		border-radius: 50%;
+	}
+
+	/* O mesmo aro vermelho do retrato no cartão. */
+	.foto-previa {
+		display: block;
+		object-fit: cover;
+		border: 3px solid var(--cor-marca);
+		animation: idade-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+	}
+
+	.foto-vazia {
+		display: grid;
+		place-items: center;
+		border: 2px dashed var(--cor-linha-forte);
+		color: var(--cor-texto-3);
+	}
+
+	.foto-vazia svg,
+	.botao-foto svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.75;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.foto-vazia svg {
+		width: 56px;
+		height: 56px;
+	}
+
+	.dicas {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+		font-size: var(--texto-sm);
+		color: var(--cor-texto-2);
+	}
+
+	.dicas li {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-2);
+	}
+
+	.dicas li::before {
+		content: '';
+		flex: none;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--cor-marca);
+	}
+
+	/* No celular, um embaixo do outro; na tela larga, lado a lado. */
+	.foto-botoes {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+		gap: var(--esp-2);
+	}
+
+	.foto-botoes.ocupado {
+		opacity: 0.6;
+		pointer-events: none;
+	}
+
+	.botao-foto {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--esp-2);
+		min-height: var(--toque-min);
+		padding: var(--esp-2) var(--esp-4);
+		border: 1px solid var(--cor-linha-forte);
+		border-radius: var(--raio);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		font-weight: 600;
+		cursor: pointer;
+		transition:
+			border-color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.botao-foto.principal {
+		border-color: var(--cor-marca);
+	}
+
+	.botao-foto svg {
+		flex: none;
+		width: 20px;
+		height: 20px;
+		color: var(--cor-marca);
+	}
+
+	.botao-foto:active {
+		transform: scale(0.97);
+	}
+
+	.botao-foto:focus-within {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 2px;
+	}
+
+	/* O campo de arquivo fica dentro do botão, fora da vista, mas no teclado. */
+	.botao-foto input {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	.resumo-foto {
+		display: block;
+		width: 56px;
+		height: 56px;
+		border-radius: 50%;
+		object-fit: cover;
+	}
+
+	/* --- O que a pessoa autoriza, item por item --- */
+	.autoriza {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+	}
+
+	.autoriza li {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: var(--esp-3) var(--esp-4);
+		border-radius: var(--raio);
+		background: var(--cor-superficie-2);
+		font-size: var(--texto-sm);
+	}
+
+	.autoriza span {
+		color: var(--cor-texto-2);
+	}
+
 	/* Wrapper dos campos dentro de cada etapa (mantém espaçamento igual ao .etapa) */
 	.etapa-campos {
 		display: flex;
@@ -1228,8 +1514,12 @@
 	@media (prefers-reduced-motion: reduce) {
 		.heroi img,
 		.idade,
-		.pino {
+		.pino,
+		.foto-previa {
 			animation: none;
+		}
+		.botao-foto {
+			transition: none;
 		}
 		.caixa path {
 			transition: none;

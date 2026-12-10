@@ -775,7 +775,7 @@
 			`Data: ${formatarData(evento.startsAt)}`,
 			evento.location ? `Local: ${evento.location}` : null,
 			escalas.length > 0
-				? `\n*Escala:*\n${escalas.map((e) => `• ${e.responsabilidadeNome}: ${e.nomeParaCompartilhar ?? e.pessoaNome}`).join('\n')}`
+				? `\n*Escala:*\n${escalas.map((e) => `• ${e.responsabilidadeNome}: ${e.pessoaNome}`).join('\n')}`
 				: null,
 			`\nConfirme presença no Eagles App: ${window.location.href}`
 		].filter(Boolean);

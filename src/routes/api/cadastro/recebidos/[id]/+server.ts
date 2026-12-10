@@ -61,6 +61,7 @@ export const GET = async ({ request, params, locals }) => {
 			telefone: r.telefone,
 			respostas: r.respostas,
 			aceiteEm: r.aceiteEm,
+			foto: r.fotoBase64 && r.fotoMime ? `data:${r.fotoMime};base64,${r.fotoBase64}` : null,
 			criadoEm: r.criadoEm,
 			decididoEm: r.decididoEm,
 			personId: r.personId,

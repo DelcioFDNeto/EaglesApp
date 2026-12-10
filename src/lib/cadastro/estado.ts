@@ -43,7 +43,10 @@ export type Ficha = {
 	pontosFortes: string;
 	auto: Autoavaliacao;
 	aceite: boolean;
+	/** Foto da pessoa no perfil (a carta do Perfil usa esta). */
 	fotoUrl: string | null;
+	/** Foto anexada no cadastro pelo link: JPEG em data URL, até 800 px. */
+	foto: string | null;
 };
 
 export const FICHA_VAZIA: Ficha = {
@@ -70,7 +73,8 @@ export const FICHA_VAZIA: Ficha = {
 	pontosFortes: '',
 	auto: { fisico: null, biblico: null, mental: null, coordenacaoMotora: null },
 	aceite: false,
-	fotoUrl: null
+	fotoUrl: null,
+	foto: null
 };
 
 export type Etapa =
@@ -81,6 +85,7 @@ export type Etapa =
 	| 'chegada'
 	| 'agenda'
 	| 'talentos'
+	| 'foto'
 	| 'draft'
 	| 'revisar';
 
@@ -92,6 +97,7 @@ export const TITULO_ETAPA: Record<Etapa, string> = {
 	chegada: 'Como você chegou',
 	agenda: 'Seus horários',
 	talentos: 'Como você gosta de servir',
+	foto: 'Sua foto',
 	draft: 'Seu cartão do Draft',
 	revisar: 'Conferir e enviar'
 };
@@ -108,7 +114,8 @@ export function ehMenor(ficha: Pick<Ficha, 'nascimento'>, hoje: Date = new Date(
 
 /**
  * As etapas de quem está preenchendo. 16 e 17 anos: só nome, nascimento e
- * responsável (ADR 0003); o resto da ficha nem aparece.
+ * responsável (ADR 0003); o resto da ficha nem aparece, nem a foto (RN-31).
+ * A foto vem antes do Draft: o cartão do Draft já aparece com ela.
  */
 export function etapasPara(ficha: Pick<Ficha, 'nascimento'>, hoje: Date = new Date()): Etapa[] {
 	if (ehMenor(ficha, hoje)) return ['inicio', 'voce', 'contato', 'revisar'];
@@ -120,6 +127,7 @@ export function etapasPara(ficha: Pick<Ficha, 'nascimento'>, hoje: Date = new Da
 		'chegada',
 		'agenda',
 		'talentos',
+		'foto',
 		'draft',
 		'revisar'
 	];
@@ -165,6 +173,9 @@ export function validarEtapa(etapa: Etapa, ficha: Ficha, hoje: Date = new Date()
 	if (etapa === 'regiao' && !normalizarCep(ficha.cep)) {
 		e.cep = 'Informe um CEP com 8 números.';
 	}
+	if (etapa === 'foto' && !ficha.foto) {
+		e.foto = 'Envie uma foto sua para continuar.';
+	}
 	if (etapa === 'draft') {
 		if (ficha.alturaCm) {
 			const a = numero(ficha.alturaCm);
@@ -196,6 +207,7 @@ export function etapaDoCampo(campo: string | null | undefined): Etapa | null {
 		email: 'contato',
 		responsavel: 'contato',
 		cep: 'regiao',
+		foto: 'foto',
 		aceite: 'revisar'
 	};
 	return mapa[campo] ?? null;
@@ -236,6 +248,7 @@ export function paraEnvio(ficha: Ficha, hoje: Date = new Date()) {
 			pontosFortes: ficha.pontosFortes.trim() || null,
 			...(temAuto && { autoavaliacao: ficha.auto })
 		},
+		foto: ficha.foto,
 		aceite: ficha.aceite
 	};
 }
@@ -252,11 +265,20 @@ const VALIDADE_RASCUNHO_MS = 7 * 24 * 60 * 60 * 1000;
 const chave = (token: string) => `eagles:cadastro:${token}`;
 
 export function salvarRascunho(token: string, etapa: Etapa, ficha: Ficha): void {
-	try {
-		const r: Rascunho = { etapa, ficha, salvoEm: Date.now() };
+	const gravar = (f: Ficha) => {
+		const r: Rascunho = { etapa, ficha: f, salvoEm: Date.now() };
 		localStorage.setItem(chave(token), JSON.stringify(r));
+	};
+	try {
+		gravar(ficha);
 	} catch {
-		// Armazenamento cheio ou bloqueado (aba anônima): segue sem rascunho.
+		// Sem espaço, quase sempre por causa da foto: guarda o resto. A foto
+		// fica só na tela; se recarregar, a pessoa envia a foto de novo.
+		try {
+			if (ficha.foto) gravar({ ...ficha, foto: null });
+		} catch {
+			// Armazenamento cheio ou bloqueado (aba anônima): segue sem rascunho.
+		}
 	}
 }
 

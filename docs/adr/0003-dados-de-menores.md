@@ -3,6 +3,7 @@
 - **Status:** aceita
 - **Data:** 2026-08-18
 - **Decisor:** usuário (D-03)
+- **Emenda:** 10/12/2026 — só os consentimentos de dados cadastrais e foto (ver o fim)
 - **Revisada em:** 2026-08-18 — ver "Revisão" ao final
 - **Criticidade:** alta — obrigação legal, não preferência de produto
 
@@ -136,3 +137,15 @@ A lacuna acima foi fechada (`docs/07-roadmap-proximas-ondas.md`, Onda 3; migraç
 - **Data de nascimento:** ela define o regime do registro. Quem é menor pela data em vigor não muda nem apaga a própria; quem muda é a liderança. Toda mudança de data fica na auditoria, sem o valor.
 - **Foto de menor:** o arquivo só é entregue a ele e a quem tem `person.view_sensitive` sobre ele. Antes a regra valia só na lista de aniversariantes, e o link abria para qualquer membro.
 - **Foto trocada ou removida** (de qualquer idade): é apagada do banco ao salvar o perfil. A limpeza periódica apaga as que ficaram sem uso.
+
+---
+
+## Emenda de 10/12/2026 — só dois consentimentos
+
+Decisão do usuário (D3 e D4 em `docs/superpowers/specs/2026-12-10-cadastro-foto-senha-consentimentos-design.md`), por o app ser de uso interno da equipe:
+
+- **Tipos oferecidos:** só `dados_cadastrais` e `foto`. `compartilhamento_externo` e `uso_ia` deixam de ser registrados (a API recusa) e de aparecer nas telas. Os registros antigos ficam na tabela `consent` como histórico, que continua append-only.
+- **Nome de menor nos textos:** o nome completo de quem tem 16 ou 17 anos vai nas escalas, no Draft e nas mensagens de WhatsApp com a escala; as iniciais saem. Foto, telefone e e-mail de menor continuam fora desses textos (RN-33).
+- **Menor na IA:** entra nas análises e no chat sempre como código (`[P1]`, `[P2]`…), sem nenhum campo de contato e sem depender de `uso_ia`. A pseudonimização de todas as pessoas continua.
+- **Continuam valendo:** RN-30, RN-31 (a foto de menor exige o consentimento `foto` do responsável), RN-33 no que toca a contato e foto, RN-34 e RN-35.
+- **No cadastro pelo link:** o maior de idade aceita os dois no próprio cadastro; na aprovação, viram dois registros do titular (`dados_cadastrais` e `foto`). Quem tem 16 ou 17 anos continua enviando só nome, nascimento e responsável, sem foto.

@@ -437,6 +437,12 @@ export const cadastroRecebido = pgTable(
 		respostas: jsonb('respostas'),
 		/** Quando a pessoa (maior de idade) aceitou o uso dos dados descrito no link. */
 		aceiteEm: timestamp('aceite_em', { withTimezone: true }),
+		/**
+		 * Foto da pessoa (maior de idade), já comprimida, até a decisão: na
+		 * aprovação vira a foto de perfil; aprovar ou descartar apaga as duas.
+		 */
+		fotoBase64: text('foto_base64'),
+		fotoMime: text('foto_mime'),
 		criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
 		decididoEm: timestamp('decidido_em', { withTimezone: true }),
 		decididoPorPersonId: uuid('decidido_por_person_id').references(() => person.id, {
@@ -2033,7 +2039,10 @@ export const consent = pgTable(
 		personId: uuid('person_id')
 			.notNull()
 			.references(() => person.id, { onDelete: 'cascade' }),
-		/** 'dados_cadastrais' | 'foto' | 'compartilhamento_externo' | 'uso_ia' */
+		/**
+		 * 'dados_cadastrais' | 'foto'. Registros anteriores a 10/12/2026 podem ter
+		 * 'compartilhamento_externo' | 'uso_ia': ficam como histórico.
+		 */
 		kind: text('kind').notNull(),
 		/** 'concedido' | 'revogado' */
 		action: text('action').notNull(),

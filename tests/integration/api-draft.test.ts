@@ -327,8 +327,8 @@ describe('API de Atributos e Draft', () => {
 		expect(nomes).toContain('Ana Lider');
 		expect(nomes).toContain('Joao Membro');
 
-		// Menor sem consentimento sai do app só com as iniciais (ADR 0003).
-		expect(data.nomesRestritos).toEqual({ [id.menor!]: 'L. M.' });
+		// Decisão de 10/12/2026: o nome completo vai no texto do WhatsApp.
+		expect(data).not.toHaveProperty('nomesRestritos');
 
 		// Nenhum dado sensível exposto (telefone, email, observações pastorais)
 		const serializado = JSON.stringify(data);

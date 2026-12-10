@@ -35,7 +35,7 @@ let grupo2: string;
 const id: Record<string, string> = {};
 const tk: Record<string, string> = {};
 
-const SENHA = 'uma senha longa e boa';
+const SENHA = 'Uma senha longa e boa';
 
 function evento(
 	method: string,

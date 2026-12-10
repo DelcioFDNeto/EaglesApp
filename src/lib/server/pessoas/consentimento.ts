@@ -20,27 +20,22 @@ import { MAIORIDADE, idadeEm } from './menores';
  *   - `dados_cadastrais` — tira o menor do cadastro mínimo (RN-30): contato,
  *     família, observações, atributos e campos personalizados.
  *   - `foto` — foto de perfil (RN-31). Vale para todos (RNF-09).
- *   - `compartilhamento_externo` — nome do menor em textos para WhatsApp.
- *     Contato e foto de menor NUNCA vão, mesmo com consentimento (RN-33).
- *   - `uso_ia` — o menor entra (pseudonimizado) nas análises da IA.
+ *
+ * Desde 10/12/2026 só esses dois são oferecidos. Os registros antigos de
+ * `compartilhamento_externo` e `uso_ia` ficam no banco como histórico e não
+ * aparecem: o nome completo vai nos textos de WhatsApp (contato e foto de
+ * menor continuam fora, RN-33) e o menor entra na IA só pseudonimizado.
  *
  * RN-35: o consentimento dado pelo responsável não migra quando a pessoa
  * completa 18 anos — deixa de valer e o sistema sinaliza a recoleta.
  */
 
-export const TIPOS_CONSENTIMENTO = [
-	'dados_cadastrais',
-	'foto',
-	'compartilhamento_externo',
-	'uso_ia'
-] as const;
+export const TIPOS_CONSENTIMENTO = ['dados_cadastrais', 'foto'] as const;
 export type TipoConsentimento = (typeof TIPOS_CONSENTIMENTO)[number];
 
 export const ROTULO_CONSENTIMENTO: Record<TipoConsentimento, string> = {
-	dados_cadastrais: 'Dados cadastrais (contato, família, observações)',
-	foto: 'Foto de perfil',
-	compartilhamento_externo: 'Nome em mensagens compartilhadas (WhatsApp)',
-	uso_ia: 'Uso nas análises do assistente de IA'
+	dados_cadastrais: 'Dados cadastrais',
+	foto: 'Foto de perfil'
 };
 
 export function ehTipoConsentimento(valor: string): valor is TipoConsentimento {
@@ -95,7 +90,7 @@ export async function historicoDeConsentimento(
 	return banco
 		.select()
 		.from(consent)
-		.where(eq(consent.personId, personId))
+		.where(and(eq(consent.personId, personId), inArray(consent.kind, [...TIPOS_CONSENTIMENTO])))
 		.orderBy(desc(consent.occurredAt));
 }
 
@@ -145,53 +140,6 @@ export async function consentimentosVigentesDe(
 		);
 	}
 	return resultado;
-}
-
-/** Iniciais ("João da Silva" → "J. S."): como um menor sem consentimento aparece em texto externo. */
-export function iniciais(nome: string): string {
-	return nome
-		.split(/\s+/)
-		.filter((p) => p.length > 2 || /^[A-ZÀ-Ý]/.test(p))
-		.map((p) => `${p[0]!.toUpperCase()}.`)
-		.join(' ');
-}
-
-/**
- * Nome como vai para um texto compartilhado fora do app (WhatsApp). Menor sem
- * consentimento `compartilhamento_externo` vigente aparece só pelas iniciais.
- */
-export function nomeParaCompartilhar(
-	nome: string,
-	nascimento: string | null,
-	vigentes: ReadonlySet<string> | undefined,
-	hoje: Date = new Date()
-): string {
-	const menor = nascimento !== null && idadeEm(nascimento, hoje) < MAIORIDADE;
-	if (!menor || vigentes?.has('compartilhamento_externo')) return nome;
-	return iniciais(nome) || 'Participante';
-}
-
-/**
- * Nomes que mudam ao sair do app (`nomeParaCompartilhar`), por pessoa. Só traz
- * os menores sem consentimento vigente: os demais vão com o próprio nome.
- */
-export async function nomesRestritos(
-	banco: Database,
-	pessoas: ReadonlyArray<{ id: string; nome: string; nascimento: string | null }>
-): Promise<Map<string, string>> {
-	const menores = pessoas.filter(
-		(p) => p.nascimento !== null && idadeEm(p.nascimento) < MAIORIDADE
-	);
-	const vigentes = await consentimentosVigentesDe(
-		banco,
-		menores.map((p) => ({ id: p.id, birthDate: p.nascimento }))
-	);
-	const restritos = new Map<string, string>();
-	for (const p of menores) {
-		const nome = nomeParaCompartilhar(p.nome, p.nascimento, vigentes.get(p.id));
-		if (nome !== p.nome) restritos.set(p.id, nome);
-	}
-	return restritos;
 }
 
 export type DadosRemovidos = {

@@ -1,5 +1,4 @@
 import { json } from '@sveltejs/kit';
-import { nomesRestritos } from '$server/pessoas/consentimento';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
@@ -124,9 +123,7 @@ export const POST = async ({ request, locals }) => {
 		const itensEscala = await banco
 			.select({
 				responsabilidadeNome: responsabilidadeTable.nome,
-				pessoaId: personTable.id,
 				pessoaNome: personTable.fullName,
-				nascimento: personTable.birthDate,
 				status: escala.status
 			})
 			.from(escala)
@@ -135,19 +132,9 @@ export const POST = async ({ request, locals }) => {
 			.where(and(eq(escala.eventId, ev.id), ne(escala.status, 'trocada')))
 			.orderBy(asc(escala.ordem), asc(responsabilidadeTable.nome));
 
-		// Texto vai para fora do app: menor sem consentimento de
-		// compartilhamento externo aparece só pelas iniciais (ADR 0003).
-		const restritos = await nomesRestritos(
-			banco,
-			itensEscala.map((i) => ({ id: i.pessoaId, nome: i.pessoaNome, nascimento: i.nascimento }))
-		);
-		variaveis.escala = formatarEscalaParaWhatsapp(
-			itensEscala.map((i) => ({
-				responsabilidadeNome: i.responsabilidadeNome,
-				status: i.status,
-				pessoaNome: restritos.get(i.pessoaId) ?? i.pessoaNome
-			}))
-		);
+		// Texto vai para fora do app com o nome completo de todos (decisão de
+		// 10/12/2026); contato e foto nunca entram (RN-33).
+		variaveis.escala = formatarEscalaParaWhatsapp(itensEscala);
 	}
 
 	if (dados.anuncioId) {
