@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetEnvCache } from '../../src/lib/server/env';
-import { configMidias } from '../../src/lib/server/midias/config';
+import { configMidias, limitesMidias } from '../../src/lib/server/midias/config';
 
 const CHAVE = 'chave-do-servico-de-midias-0123456789abcdef';
 const SEGREDO = 'segredo-dos-links-das-midias-0123456789abcdef';
@@ -67,5 +67,23 @@ describe('configMidias', () => {
 			MIDIAS_COTA_GB: '0.5'
 		});
 		expect(configMidias()?.cotaBytes).toBe(536870912);
+	});
+
+	it('vídeo nunca passa do que cabe em 100 partes de 5 MB, nem com MIDIAS_VIDEO_MAX_MB maior', () => {
+		com({ MIDIAS_VIDEO_MAX_MB: '800' });
+		expect(limitesMidias().videoMaxBytes).toBe(500 * 1024 * 1024);
+		com({ MIDIAS_VIDEO_MAX_MB: '120' });
+		expect(limitesMidias().videoMaxBytes).toBe(120 * 1024 * 1024);
+	});
+
+	it('os limites valem também sem o serviço configurado', () => {
+		com({});
+		expect(configMidias()).toBeNull();
+		expect(limitesMidias()).toEqual({
+			videoMaxBytes: 300 * 1024 * 1024,
+			videoMaxSegundos: 180,
+			fotoMaxBytes: 25 * 1024 * 1024,
+			cotaBytes: 10 * 1024 * 1024 * 1024
+		});
 	});
 });

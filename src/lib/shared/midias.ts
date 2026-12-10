@@ -39,3 +39,26 @@ export function formatarLimite(segundos: number): string {
 	}
 	return segundos === 1 ? '1 segundo' : `${segundos} segundos`;
 }
+
+/** Uma foto ou um vídeo dos momentos, como a API entrega à tela. */
+export type MidiaApi = {
+	id: string;
+	tipo: TipoMidia;
+	situacao: SituacaoMidia;
+	/** Por que o serviço recusou (só em `recusada`). */
+	motivo: string | null;
+	largura: number | null;
+	altura: number | null;
+	duracaoSegundos: number | null;
+	enviadoPorNome: string | null;
+	podeRemover: boolean;
+	/** Links assinados de cada versão, válidos por 30 minutos; só em `pronta`. */
+	urls: Partial<Record<VarianteMidia, string>>;
+};
+
+/** Resposta de `GET /api/eventos/[id]/midias`. */
+export type ListaMidiasApi = {
+	podeAdicionar: boolean;
+	limites: { videoMaxSegundos: number; videoMaxMb: number };
+	itens: MidiaApi[];
+};

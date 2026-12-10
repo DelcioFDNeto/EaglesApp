@@ -1,4 +1,5 @@
 import { env } from '$server/env';
+import { MAX_PARTES, TAMANHO_PARTE } from '$shared/midias';
 
 /** Como a API fala com o serviço de mídias e os limites que ela confere antes. */
 export type ConfigMidias = {
@@ -17,6 +18,26 @@ export type ConfigMidias = {
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
 const FOTO_MAX_BYTES = 25 * MB;
+
+export type LimitesMidias = Pick<
+	ConfigMidias,
+	'videoMaxBytes' | 'videoMaxSegundos' | 'fotoMaxBytes' | 'cotaBytes'
+>;
+
+/**
+ * Os limites de tamanho, duração e espaço, valendo também sem o serviço
+ * configurado (a tela mostra os limites mesmo assim). O vídeo nunca passa do
+ * que cabe em partes (100 × 5 MB), qualquer que seja `MIDIAS_VIDEO_MAX_MB`.
+ */
+export function limitesMidias(): LimitesMidias {
+	const e = env();
+	return {
+		videoMaxBytes: Math.min((e.MIDIAS_VIDEO_MAX_MB ?? 300) * MB, MAX_PARTES * TAMANHO_PARTE),
+		videoMaxSegundos: e.MIDIAS_VIDEO_MAX_SEGUNDOS ?? 180,
+		fotoMaxBytes: FOTO_MAX_BYTES,
+		cotaBytes: Math.floor((e.MIDIAS_COTA_GB ?? 10) * GB)
+	};
+}
 
 let avisado = false;
 
@@ -40,9 +61,6 @@ export function configMidias(): ConfigMidias | null {
 		url: e.MIDIAS_URL.replace(/\/+$/, ''),
 		chave: e.MIDIAS_CHAVE,
 		segredoLink: e.MIDIAS_LINK_SEGREDO,
-		videoMaxBytes: (e.MIDIAS_VIDEO_MAX_MB ?? 300) * MB,
-		videoMaxSegundos: e.MIDIAS_VIDEO_MAX_SEGUNDOS ?? 180,
-		fotoMaxBytes: FOTO_MAX_BYTES,
-		cotaBytes: Math.floor((e.MIDIAS_COTA_GB ?? 10) * GB)
+		...limitesMidias()
 	};
 }

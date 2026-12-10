@@ -10,6 +10,9 @@ import {
 	cadastroPendente,
 	cadastroRecebido,
 	draftSession,
+	event as eventTable,
+	eventoMidia,
+	eventType,
 	fileAsset,
 	financeCategory,
 	financeTransaction,
@@ -92,7 +95,8 @@ describe('manutenção periódica', () => {
 			arquivosOrfaos: 0,
 			nomes: 0,
 			pedidosDeAcesso: 0,
-			fichasDescartadas: 0
+			fichasDescartadas: 0,
+			midiasAbandonadas: 0
 		});
 
 		const sessoes = (await ctx.db.select({ t: session.tokenHash }).from(session)).map((s) => s.t);
@@ -108,7 +112,8 @@ describe('manutenção periódica', () => {
 			arquivosOrfaos: 0,
 			nomes: 0,
 			pedidosDeAcesso: 0,
-			fichasDescartadas: 0
+			fichasDescartadas: 0,
+			midiasAbandonadas: 0
 		});
 		await ctx.db.delete(session).where(eq(session.accountId, contaId));
 	});
@@ -366,6 +371,57 @@ describe('manutenção periódica', () => {
 		const res2 = await limparBanco(ctx.db);
 		expect(res2.pedidosDeAcesso).toBe(0);
 		expect(res2.fichasDescartadas).toBe(0);
+	});
+
+	it('apaga envio abandonado há mais de 24 h e mantém o recente', async () => {
+		const [tipo] = await ctx.db
+			.insert(eventType)
+			.values({ teamId: ctx.teamId, name: 'Culto', slug: 'culto-manutencao' })
+			.returning({ id: eventType.id });
+		const [evento] = await ctx.db
+			.insert(eventTable)
+			.values({
+				teamId: ctx.teamId,
+				eventTypeId: tipo!.id,
+				title: 'Culto de domingo',
+				startsAt: atras(3)
+			})
+			.returning({ id: eventTable.id });
+		const midia = (
+			situacao: 'enviando' | 'processando' | 'pronta' | 'recusada',
+			createdAt: Date
+		) => ({
+			teamId: ctx.teamId,
+			eventId: evento!.id,
+			tipo: 'foto' as const,
+			situacao,
+			partesEsperadas: 1,
+			bytesDeclarados: 1000,
+			enviadoPorPersonId: personId,
+			createdAt
+		});
+		const linhas = await ctx.db
+			.insert(eventoMidia)
+			.values([
+				midia('enviando', atras(1.5)),
+				midia('enviando', atras(0.5)),
+				midia('processando', atras(3)),
+				midia('pronta', atras(3)),
+				midia('recusada', atras(3))
+			])
+			.returning({ id: eventoMidia.id });
+
+		expect((await limparBanco(ctx.db)).midiasAbandonadas).toBe(1);
+		const restantes = (await ctx.db.select({ id: eventoMidia.id }).from(eventoMidia)).map(
+			(m) => m.id
+		);
+		expect(restantes.sort()).toEqual(
+			linhas
+				.slice(1)
+				.map((m) => m.id)
+				.sort()
+		);
+		expect((await limparBanco(ctx.db)).midiasAbandonadas).toBe(0);
 	});
 
 	it('o rate limit em memória não guarda entrada ociosa para sempre', () => {
