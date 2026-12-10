@@ -80,6 +80,8 @@ export const GET = async ({ request, params, locals }) => {
 			responsiblePersonId: event.responsiblePersonId,
 			seriesId: event.seriesId,
 			seriesIndex: event.seriesIndex,
+			conviteTexto: event.conviteTexto,
+			conviteArquivoId: event.conviteArquivoId,
 			createdAt: event.createdAt
 		})
 		.from(event)
@@ -237,6 +239,11 @@ export const GET = async ({ request, params, locals }) => {
 			responsavelNome: nomeDe(evento.responsiblePersonId),
 			usaCategorias: categorias !== null,
 			ehPg: tipo?.slug === 'pg',
+			// Texto próprio (null = padrão gerado na tela) e a arte, que abre para quem vê o evento.
+			convite: {
+				texto: evento.conviteTexto,
+				arteUrl: evento.conviteArquivoId ? `/api/arquivos/${evento.conviteArquivoId}` : null
+			},
 			serie,
 			createdAt: evento.createdAt
 		},

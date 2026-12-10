@@ -46,6 +46,11 @@ export const POST = async ({ request, locals }) => {
 		);
 	}
 
+	// A arte do convite só entra pela rota do evento, depois de limpa pelo serviço de mídias.
+	if (entrada.scope === 'evento_convite') {
+		return json({ erro: 'A arte do convite se envia na página do evento.' }, { status: 400 });
+	}
+
 	const scope = entrada.scope;
 	let dataNascimento: string | null = null;
 	let consentimentosFoto: ReadonlySet<string> = new Set();

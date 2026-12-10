@@ -15,6 +15,8 @@
 	import { opcaoConfirma } from '$shared/rsvp';
 	import type { CategoriaDoEvento } from '$shared/categorias';
 	import CategoriasDoEncontro from '$lib/eventos/CategoriasDoEncontro.svelte';
+	import ConviteDoEvento from '$lib/eventos/ConviteDoEvento.svelte';
+	import { linkWhatsapp } from '$shared/whatsapp';
 
 	interface BarcodeDetectorResultado {
 		rawValue?: string;
@@ -54,6 +56,8 @@
 	const MIMES_ANEXO = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 
 	let evento = $state<any>(null);
+	/** A seção Convite: o botão do topo pede a ela para enviar. */
+	let conviteEl = $state<ReturnType<typeof ConviteDoEvento>>();
 	let inscricoes: any[] = $state([]);
 	let presencas: any[] = $state([]);
 	/** Chamada: integrantes do PG e quem respondeu, ainda sem registro. */
@@ -798,8 +802,9 @@
 		}
 	}
 
-	function compartilharWhatsapp() {
-		if (!evento) return;
+	/** O texto que o antigo "Compartilhar no WhatsApp" mandava: dados, escala e link. */
+	function textoDaEscala(): string {
+		if (!evento) return '';
 		const linhas = [
 			`*${evento.title}*`,
 			`Data: ${formatarData(evento.startsAt)}`,
@@ -810,8 +815,7 @@
 			`\nConfirme presença no Eagles App: ${window.location.href}`
 		].filter(Boolean);
 
-		const texto = encodeURIComponent(linhas.join('\n'));
-		window.open(`https://wa.me/?text=${texto}`, '_blank', 'noopener,noreferrer');
+		return linhas.join('\n');
 	}
 
 	function formatarData(data: string | null) {
@@ -972,10 +976,8 @@
 				{/if}
 
 				<div class="acoes-topo">
-					{#if evento.status !== 'cancelled'}
-						<Botao variante="secundario" onclick={compartilharWhatsapp}>
-							Compartilhar no WhatsApp
-						</Botao>
+					{#if evento.status !== 'cancelled' && evento.convite}
+						<Botao variante="secundario" onclick={() => conviteEl?.enviar()}>Enviar convite</Botao>
 					{/if}
 					{#if permissoesEvento.podeGerenciarEvento}
 						<Botao variante="secundario" href={`/eventos/${evento.id}/editar`}>Editar</Botao>
@@ -1292,10 +1294,37 @@
 				/>
 			{/if}
 
+			{#if evento.status !== 'cancelled' && evento.convite}
+				<ConviteDoEvento
+					bind:this={conviteEl}
+					evento={{
+						id: evento.id,
+						title: evento.title,
+						startsAt: evento.startsAt,
+						location: evento.location ?? null,
+						ehPg: Boolean(evento.ehPg)
+					}}
+					convite={evento.convite}
+					podeGerenciar={Boolean(permissoesEvento.podeGerenciarEvento)}
+					aoMudar={(novo) => (evento.convite = novo)}
+				/>
+			{/if}
+
 			{#if !categorias || escalasForaDasCategorias.length > 0}
 				<section class="secao">
 					<div class="cabecalho-secao">
 						<h2>{categorias ? 'Outras responsabilidades' : 'Escala do encontro'}</h2>
+						{#if !categorias && evento.status !== 'cancelled'}
+							<Botao
+								variante="secundario"
+								tamanho="compacto"
+								href={linkWhatsapp(textoDaEscala())}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								Enviar escala no WhatsApp
+							</Botao>
+						{/if}
 						{#if permissoesEvento.podeGerenciarEscala && !categorias}
 							<a href={`/responsabilidades?eventoId=${evento.id}`} class="link-acao">
 								Gerenciar escala

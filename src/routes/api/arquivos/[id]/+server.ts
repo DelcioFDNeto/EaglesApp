@@ -111,6 +111,19 @@ export const GET = async ({ request, params, locals }) => {
 			.where(eq(eventAttachment.fileAssetId, row.id))
 			.limit(1);
 		autorizado = dono ? await podeVerEvento(banco, actor, dono) : false;
+	} else if (row.scope === 'evento_convite') {
+		// Arte do convite: quem vê o evento que a usa.
+		const [dono] = await banco
+			.select({
+				id: eventTable.id,
+				groupId: eventTable.groupId,
+				responsiblePersonId: eventTable.responsiblePersonId,
+				audienceScope: eventTable.audienceScope
+			})
+			.from(eventTable)
+			.where(and(eq(eventTable.conviteArquivoId, row.id), eq(eventTable.teamId, actor.teamId)))
+			.limit(1);
+		autorizado = dono ? await podeVerEvento(banco, actor, dono) : false;
 	} else if (row.scope === 'comprovante') {
 		// Abre para quem vê a movimentação (RN-24) ou decide sobre ela.
 		const movimentacoes = await movimentacoesDoComprovante(banco, row);
@@ -193,6 +206,14 @@ export const DELETE = async ({ request, params, locals }) => {
 
 	if (!row) {
 		return json({ erro: 'Arquivo não encontrado.' }, { status: 404 });
+	}
+
+	// A arte do convite só se troca ou remove pelo evento (PUT/DELETE de /convite/arte).
+	if (row.scope === 'evento_convite') {
+		return json(
+			{ erro: 'A arte do convite se troca ou remove na página do evento.' },
+			{ status: 403 }
+		);
 	}
 
 	let podeRemover = row.uploadedByPersonId === actor.personId || can(actor, 'settings.manage');
