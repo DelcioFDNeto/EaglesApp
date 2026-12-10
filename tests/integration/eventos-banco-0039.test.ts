@@ -160,14 +160,12 @@ describe('migração 0039 — categorias, nome digitado, convite e momentos', ()
 			ctx.db.insert(escala).values({ eventId: eventoId, responsabilidadeId: r1 })
 		).rejects.toThrow();
 		await expect(
-			ctx.db
-				.insert(escala)
-				.values({
-					eventId: eventoId,
-					responsabilidadeId: r1,
-					personId: pessoaId,
-					nomeLivre: 'todos'
-				})
+			ctx.db.insert(escala).values({
+				eventId: eventoId,
+				responsabilidadeId: r1,
+				personId: pessoaId,
+				nomeLivre: 'todos'
+			})
 		).rejects.toThrow();
 
 		await ctx.db
