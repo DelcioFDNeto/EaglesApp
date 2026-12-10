@@ -1,7 +1,7 @@
 # Cadastro inicial: foto, senha e consentimentos — design
 
 **Data:** 10/12/2026
-**Situação:** aguardando aprovação
+**Situação:** aprovado em 10/12/2026
 
 ## 1. Por quê
 
@@ -37,15 +37,14 @@ Há um caminho sensato em cada ponto; as alternativas e por que não servem:
 
 - **Ordem para maiores:** Boas-vindas → Quem é você → Contato → Região → Chegada → Agenda → Talentos → **Sua foto** → Draft → Revisar. Para 16 e 17 anos, nada muda.
 - **A etapa:** diz para que serve ("aparece no seu cartão do Draft e ajuda a equipe a te reconhecer; só a equipe vê"), dá dicas curtas (rosto de frente, boa luz, só você na foto) e oferece "Tirar foto" (câmera frontal no celular) e "Escolher da galeria". Com a foto escolhida, mostra a prévia e "Trocar foto". Sem foto, não avança: "Envie uma foto sua para continuar."
-- **No aparelho:** a foto é reduzida com `reduzirFoto` (`src/lib/imagem.ts`), aparece no cartão do Draft e na revisão e vai no rascunho do aparelho; se o aparelho não tiver espaço, fica só na memória e a pessoa reenvia se recarregar.
-- **Envio:** a ficha vai com a foto em `POST /api/cadastro/publico/[token]`. O servidor confere o tipo pelo conteúdo (`validarArquivo`), comprime para WebP de até 800 px (`comprimirParaWebP`) e grava como arquivo do escopo novo `cadastro_foto`, ligado à ficha (`cadastro_recebido.foto_arquivo_id`). Ficha de maior sem foto é recusada (400). As proteções da rota pública (limite por IP, armadilha para robôs, teto de fichas) continuam.
-- **Revisão (`/pessoas/cadastros/[id]`):** mostra a foto. Só quem revisa a fila (`person.create`, como a lista) abre o arquivo.
+- **No aparelho:** a foto é reduzida para até 800 px (função nova em `src/lib/imagem.ts`; a `reduzirFoto` de hoje só reduz arquivos acima de 3 MB, e o rascunho do aparelho tem pouco espaço), aparece no cartão do Draft e na revisão e vai no rascunho do aparelho; se o aparelho não tiver espaço, fica só na memória e a pessoa reenvia se recarregar.
+- **Envio:** a ficha vai com a foto em `POST /api/cadastro/publico/[token]`. O servidor confere o tipo pelo conteúdo (`validarArquivo`), comprime para WebP de até 800 px (`comprimirParaWebP`) e guarda a foto na própria ficha (`cadastro_recebido.foto_base64` e `foto_mime`). Ela só vira arquivo do app na aprovação: todo arquivo do app tem uma pessoa como autora, e quem preenche o link ainda não é pessoa no app. Ficha de maior sem foto é recusada (400). As proteções da rota pública (limite por IP, armadilha para robôs, teto de fichas) continuam.
+- **Revisão (`/pessoas/cadastros/[id]`):** mostra a foto, que vem só no detalhe da ficha (a lista da fila não carrega fotos). O detalhe já é só de quem revisa a fila (`person.create`).
 - **Fechar a ficha:**
-  - aprovar como pessoa nova: a foto vira a foto de perfil (`perfil_foto`, dona a pessoa nova);
-  - juntar com quem já existe: a foto só entra se a pessoa não tiver foto (C-09); se tiver, a foto da ficha é apagada;
-  - descartar: a foto é apagada (C-11);
-  - a limpeza periódica apaga a foto de ficha já fechada que tenha sobrado.
-- **Migração `0038`:** coluna `foto_arquivo_id` em `cadastro_recebido` (FK para `file_asset`, `on delete set null`) e `cadastro_foto` no CHECK de escopo de `file_asset`.
+  - aprovar como pessoa nova: a foto vira a foto de perfil (arquivo `perfil_foto`, dona a pessoa nova, enviado por quem aprovou);
+  - juntar com quem já existe: a foto só entra se a pessoa não tiver foto (C-09); se tiver, fica a foto antiga;
+  - nos dois casos e ao descartar, a foto sai da ficha junto com os outros dados pessoais (C-11).
+- **Migração `0038`:** colunas `foto_base64` e `foto_mime` em `cadastro_recebido`.
 
 ### 5.2 Aceite no cadastro
 
@@ -59,7 +58,7 @@ Há um caminho sensato em cada ponto; as alternativas e por que não servem:
 ### 5.3 Só dois consentimentos
 
 - **Tipos oferecidos:** `dados_cadastrais` e `foto`. Os registros antigos de `compartilhamento_externo` e `uso_ia` ficam no banco como histórico, não aparecem nas telas, e a API de consentimentos não aceita registrar novos.
-- **Efeitos (D4):** `nomeParaCompartilhar` devolve o nome completo de todos e `nomesRestritos` deixa de restringir (escalas, Draft e mensagens renderizadas); as análises (`/api/ia/analisar`) e o chat (`perguntas.ts`) deixam de tirar o menor sem `uso_ia` — a pseudonimização de todos continua.
+- **Efeitos (D4):** o nome completo de todos vai nas escalas, no Draft e nas mensagens com a escala (`nomeParaCompartilhar` e `nomesRestritos` saem); as análises (`/api/ia/analisar`) e o chat (`perguntas.ts`) deixam de tirar o menor sem `uso_ia` — a pseudonimização de todos continua.
 - **Telas:** Consentimentos, no Perfil e na ficha da pessoa, mostram só os dois, cada um com uma frase dizendo o que cobre e o que acontece ao revogar (regras de hoje, RN-34: revogar a foto apaga a foto; revogar os dados cadastrais apaga os dados cobertos).
 - **ADR 0003:** emenda registrando D3 e D4; RN-33 e a pseudonimização na IA continuam.
 
@@ -76,15 +75,16 @@ Cada etapa do cadastro ganha uma linha dizendo para que serve. O convite continu
 
 ## 6. Testes
 
-- **Unidade:** a regra da senha (cada requisito e as mensagens); a ordem das etapas (foto antes do Draft para maior; menor sem foto); a etapa da foto não avança sem foto; `nomeParaCompartilhar` devolve o nome completo do menor.
+- **Unidade:** a regra da senha (cada requisito e as mensagens); a ordem das etapas (foto antes do Draft para maior; menor sem foto); a etapa da foto não avança sem foto; os estados de consentimento mostram só os dois tipos, mesmo com histórico antigo.
 - **Integração:**
-  - ficha de maior sem foto → 400; com foto → arquivo `cadastro_foto` ligado à ficha;
-  - aprovar → foto de perfil e os dois consentimentos; juntar com quem já tem foto → a foto da ficha é apagada; descartar → a foto é apagada;
-  - quem não revisa a fila não abre a foto (403);
+  - ficha de maior sem foto → 400; arquivo que não é imagem → 400; com foto → foto comprimida guardada na ficha; ficha de menor não guarda foto;
+  - aprovar → foto de perfil e os dois consentimentos; juntar com quem já tem foto → fica a foto antiga; descartar → a foto sai da ficha; ficha antiga sem foto ainda é aprovada;
+  - a lista da fila não traz a foto, o detalhe traz;
   - a API de consentimentos recusa os dois tipos que saíram;
   - as análises da IA incluem o menor sem `uso_ia`;
+  - escalas, Draft e mensagens com a escala trazem o nome completo do menor;
   - senha fora da regra é recusada nas quatro rotas.
-- **Ponta a ponta:** cadastro pelo link de maior com foto até o envio; convite com o guia marcando os requisitos.
+- **Ponta a ponta:** cadastro pelo link de maior com foto até o envio; o guia marcando os requisitos na troca de senha (o mesmo componente do convite, que não tem teste de ponta a ponta por depender de um link de convite).
 
 ## 7. Fica para quem constrói
 
