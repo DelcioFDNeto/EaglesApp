@@ -1,7 +1,7 @@
 # Eventos: convite com arte, categorias do PG e momentos — design
 
 **Data:** 10/12/2026
-**Situação:** em revisão; falta uma decisão de quem pediu (seção 9)
+**Situação:** em revisão, aguardando aprovação
 
 ## 1. Por quê
 
@@ -16,6 +16,7 @@ Hoje o convite do PG é montado à mão no WhatsApp, em duas mensagens. A primei
 | D3  | O **PG não usa responsável geral**, e sim **categorias**; cada categoria recebe uma pessoa do app ou um **nome digitado** à mão, para quem não tem cadastro. |
 | D4  | Fotos e vídeos ficam **no disco da VPS**, num **container isolado** (escolhido no lugar de um bucket S3 na VPS).                                             |
 | D5  | Todo envio de imagem e vídeo chega **limpo**: sem localização, sem metadados e sem nada escondido que possa levar malware ou spyware.                        |
+| D6  | Fotos e vídeos em que aparecem menores (16 e 17 anos): **sem regra extra**. A galeria é interna; só quem vê o evento vê as mídias.                           |
 
 As duas mensagens de hoje, com nomes e endereço trocados:
 
@@ -39,7 +40,7 @@ Boa noite minhas águias! Nesta sexta-feira temos mais um encontro especial do n
 
 ## 3. Objetivos, fora do escopo e o que não pode acontecer
 
-- **Objetivos:** D1 a D5.
+- **Objetivos:** D1 a D6.
 - **Fora do escopo:**
   - mandar a arte pela integração de WhatsApp do app (hoje os quatro provedores só enviam texto; fica para depois);
   - limpar PDFs (anexos em PDF seguem como hoje);
@@ -194,7 +195,7 @@ O compose ganha o serviço `midias`, a rede interna e o volume. A API ganha `MID
 2. Container de mídias e imagens limpas nos anexos.
 3. Convite.
 4. Momentos.
-5. Backup das mídias, documentos e verificação final.
+5. Backup das mídias, documentos (com uma nota no ADR 0003 registrando D6) e verificação final.
 
 ## 6. Testes
 
@@ -225,7 +226,3 @@ O compose ganha o serviço `midias`, a rede interna e o volume. A API ganha `MID
 - **Limpeza não é garantia absoluta:** um arquivo feito para atacar o decodificador fica contido pelo isolamento; dados escondidos nos próprios pixels podem sobreviver, mas não executam sozinhos.
 - **Texto do convite no WhatsApp:** pode ser descartado ao compartilhar junto com imagem; "Copiar texto" cobre.
 - **Backup das mídias:** depende do destino externo, que ainda não está configurado.
-
-## 9. Em aberto: decisão de quem pediu
-
-- **Menores nas fotos e vídeos.** O ADR 0003 diz que foto de menor exige o consentimento `foto` do responsável (RN-31) e que o WhatsApp nunca leva foto de menor (RN-33). Hoje o piso de idade é 16 anos, mas quem tem 16 ou 17 continua menor. Numa foto de grupo, o app não tem como saber quem aparece.
