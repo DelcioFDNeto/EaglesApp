@@ -43,3 +43,14 @@ export function requisitosDaSenha(senha: string): RequisitoSenha[] {
 		{ chave: 'minuscula', texto: 'Uma letra minúscula', ok: /\p{Ll}/u.test(limpa) }
 	];
 }
+
+/** O primeiro requisito do guia que falta, como problema de senha; null se cumpre os três. */
+export function faltaNaSenha(senha: string): 'curta' | 'sem_maiuscula' | 'sem_minuscula' | null {
+	const PROBLEMA = {
+		tamanho: 'curta',
+		maiuscula: 'sem_maiuscula',
+		minuscula: 'sem_minuscula'
+	} as const;
+	const falta = requisitosDaSenha(senha).find((r) => !r.ok);
+	return falta ? PROBLEMA[falta.chave] : null;
+}

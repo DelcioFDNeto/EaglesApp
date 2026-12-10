@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { validatePassword } from '../../src/lib/server/auth/password';
-import { PASSWORD_PROBLEM_MESSAGE, requisitosDaSenha } from '../../src/lib/shared/senha';
+import { sugerirSenhaProvisoria } from '../../src/lib/shared/contas';
+import {
+	faltaNaSenha,
+	PASSWORD_PROBLEM_MESSAGE,
+	requisitosDaSenha
+} from '../../src/lib/shared/senha';
 
 describe('regra da senha (6 caracteres, maiúscula e minúscula)', () => {
 	it('requisitos marcam o que a senha já cumpre', () => {
@@ -44,5 +49,17 @@ describe('regra da senha (6 caracteres, maiúscula e minúscula)', () => {
 		expect(PASSWORD_PROBLEM_MESSAGE.sem_minuscula).toBe(
 			'A senha precisa ter pelo menos uma letra minúscula.'
 		);
+	});
+
+	it('faltaNaSenha diz o primeiro requisito que falta, como o servidor', () => {
+		expect(faltaNaSenha('abc')).toBe('curta');
+		expect(faltaNaSenha('abcdef')).toBe('sem_maiuscula');
+		expect(faltaNaSenha('ABCDEF')).toBe('sem_minuscula');
+		expect(faltaNaSenha('Aguia7')).toBeNull();
+	});
+
+	it('a senha provisória sugerida segue a regra', () => {
+		for (let i = 0; i < 40; i++) expect(validatePassword(sugerirSenhaProvisoria())).toBeNull();
+		expect(sugerirSenhaProvisoria(() => 0)).toMatch(/^\p{Lu}/u);
 	});
 });

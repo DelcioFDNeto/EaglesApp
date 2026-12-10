@@ -72,7 +72,7 @@ export const ACOES_PERMITIDAS_NO_TOPO: readonly AcaoConta[] = ['desbloquear', 'd
 
 /**
  * Sugestão de senha provisória fácil de ditar ou digitar: duas palavras e
- * quatro números (ex.: "aguia-voo-4821"). Só uma sugestão: o servidor valida
+ * quatro números (ex.: "Aguia-voo-4821"). Só uma sugestão: o servidor valida
  * como qualquer senha, e a pessoa troca por uma dela ao entrar.
  */
 const PALAVRAS = [
@@ -151,7 +151,8 @@ export function sugerirSenhaProvisoria(
 	const a = PALAVRAS[idxA]!;
 	const b = PALAVRAS[idxB]!;
 	const numero = String(1000 + aleatorio(9000));
-	return `${a}-${b}-${numero}`;
+	// Primeira letra maiúscula: a regra da senha pede maiúscula e minúscula.
+	return `${a[0]!.toUpperCase()}${a.slice(1)}-${b}-${numero}`;
 }
 
 /** Inteiro uniforme em [0, max) via rejection sampling (sem viés de módulo). */

@@ -3,7 +3,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
 	MIN_PASSWORD_LENGTH,
 	PASSWORD_PROBLEM_MESSAGE,
-	requisitosDaSenha,
+	faltaNaSenha,
 	type PasswordProblem
 } from '../../shared/senha';
 
@@ -91,7 +91,7 @@ export function needsRehash(stored: string): boolean {
 /**
  * Política de senha (decisão de 10/12/2026): pelo menos 6 caracteres, uma
  * letra maiúscula e uma minúscula, com um guia embaixo do campo mostrando o
- * que falta. A regra é a mesma da tela (`requisitosDaSenha`). Continua
+ * que falta. A regra é a mesma da tela (`requisitosDaSenha` e `faltaNaSenha`). Continua
  * recusando senha comum e senha com o primeiro nome; o login segue com
  * limite de tentativas por IP e por e-mail. Senhas antigas continuam valendo:
  * a regra só é conferida ao escolher uma senha nova.
@@ -127,10 +127,8 @@ const SENHAS_COMUNS = new Set([
 export function validatePassword(password: string, fullName?: string): PasswordProblem | null {
 	const limpa = password.trim();
 
-	const [tamanho, maiuscula, minuscula] = requisitosDaSenha(limpa);
-	if (!tamanho!.ok) return 'curta';
-	if (!maiuscula!.ok) return 'sem_maiuscula';
-	if (!minuscula!.ok) return 'sem_minuscula';
+	const falta = faltaNaSenha(limpa);
+	if (falta) return falta;
 	if (SENHAS_COMUNS.has(limpa.toLowerCase())) return 'comum';
 
 	if (fullName) {

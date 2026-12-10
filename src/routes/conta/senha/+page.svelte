@@ -9,7 +9,8 @@
 	import { api } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
-	import { MIN_PASSWORD_LENGTH } from '$shared/senha';
+	import { faltaNaSenha, PASSWORD_PROBLEM_MESSAGE } from '$shared/senha';
+	import GuiaSenha from '$ui/GuiaSenha.svelte';
 	import { dataHoraCurta, tempoRelativo } from '$shared/tempo';
 
 	/**
@@ -32,18 +33,6 @@
 	let concluido = $state(false);
 
 	const primeiroNome = $derived((sessao.dados?.nome ?? '').trim().split(/\s+/)[0] ?? '');
-
-	// Força: a política é de comprimento (frase longa > símbolos). O medidor
-	// segue a digitação na hora, sem animação — é manipulação direta.
-	const forca = $derived.by(() => {
-		const n = novaSenha.trim().length;
-		if (n === 0) return { nivel: 0, rotulo: '' };
-		if (n < MIN_PASSWORD_LENGTH)
-			return { nivel: 1, rotulo: `Faltam ${MIN_PASSWORD_LENGTH - n} caracteres` };
-		if (n < 14) return { nivel: 2, rotulo: 'Boa' };
-		if (n < 20) return { nivel: 3, rotulo: 'Forte' };
-		return { nivel: 4, rotulo: 'Excelente' };
-	});
 
 	const temNome = $derived(
 		primeiroNome.length >= 4 && novaSenha.toLowerCase().includes(primeiroNome.toLowerCase())
@@ -68,8 +57,8 @@
 	function validar(): boolean {
 		const e: typeof erros = {};
 		if (estado?.exigeSenhaAtual && !senhaAtual) e.senhaAtual = 'Digite a sua senha atual.';
-		if (novaSenha.trim().length < MIN_PASSWORD_LENGTH)
-			e.novaSenha = `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`;
+		const falta = faltaNaSenha(novaSenha);
+		if (falta) e.novaSenha = PASSWORD_PROBLEM_MESSAGE[falta];
 		else if (temNome) e.novaSenha = 'A senha não pode conter o seu nome.';
 		else if (estado?.exigeSenhaAtual && senhaAtual === novaSenha)
 			e.novaSenha = 'A nova senha precisa ser diferente da atual.';
@@ -178,23 +167,10 @@
 						tipo="password"
 						bind:valor={novaSenha}
 						erro={erros.novaSenha}
-						ajuda="Pelo menos {MIN_PASSWORD_LENGTH} caracteres. Pode ser uma frase, com espaços."
 						autocomplete="new-password"
 						obrigatorio
 					/>
-					{#if forca.nivel > 0}
-						<div class="forca nivel-{forca.nivel}" aria-live="polite">
-							<span class="barras" aria-hidden="true">
-								{#each [1, 2, 3, 4] as n (n)}
-									<span class="barra" class:cheia={n <= forca.nivel}></span>
-								{/each}
-							</span>
-							<span class="forca-rotulo">
-								<Icone nome={forca.nivel >= 2 ? 'check' : 'cadeado'} tamanho={13} />
-								{forca.rotulo}
-							</span>
-						</div>
-					{/if}
+					<GuiaSenha senha={novaSenha} confirmacao={confirmar} />
 					{#if temNome && !erros.novaSenha}
 						<p class="alerta-nome">A senha não pode conter o seu nome.</p>
 					{/if}
@@ -251,52 +227,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-2);
-	}
-
-	.forca {
-		display: flex;
-		align-items: center;
-		gap: var(--esp-3);
-		font-size: var(--texto-xs);
-		font-weight: 700;
-	}
-
-	.barras {
-		flex: 1;
-		display: grid;
-		grid-template-columns: repeat(4, 1fr);
-		gap: 4px;
-		max-width: 220px;
-	}
-
-	.barra {
-		height: 5px;
-		border-radius: var(--raio-cheio);
-		background: var(--cor-superficie-3);
-	}
-
-	.nivel-1 {
-		color: var(--cor-aviso);
-	}
-	.nivel-1 .barra.cheia {
-		background: var(--cor-aviso);
-	}
-	.nivel-2,
-	.nivel-3,
-	.nivel-4 {
-		color: var(--cor-sucesso);
-	}
-	.nivel-2 .barra.cheia,
-	.nivel-3 .barra.cheia,
-	.nivel-4 .barra.cheia {
-		background: var(--cor-sucesso);
-	}
-
-	.forca-rotulo {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		white-space: nowrap;
 	}
 
 	.alerta-nome {
