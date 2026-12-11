@@ -924,7 +924,7 @@
 					{/if}
 				</div>
 
-				{#if evento.responsavelNome && !evento.usaCategorias}
+				{#if evento.responsavelNome}
 					<p class="meta">Responsável: {evento.responsavelNome}</p>
 				{/if}
 

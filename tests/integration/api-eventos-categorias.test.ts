@@ -127,8 +127,8 @@ describe('categorias do PG (servidor)', () => {
 		await ctx?.fechar();
 	});
 
-	it('PG criado sem responsável mesmo se o corpo mandar um', async () => {
-		const id = await criarEvento(tipoPgId, { responsiblePersonId: liderId });
+	it('PG nasce sem responsável por padrão e traz as 5 categorias', async () => {
+		const id = await criarEvento(tipoPgId);
 		expect(await responsavelNoBanco(id)).toBeNull();
 
 		const corpo = await lerEvento(id);
@@ -145,28 +145,36 @@ describe('categorias do PG (servidor)', () => {
 		expect(corpo.categorias.every((c: { itens: unknown[] }) => c.itens.length === 0)).toBe(true);
 	});
 
-	it('evento de tipo sem categorias segue com o criador como responsável', async () => {
-		const id = await criarEvento(tipoCultoId);
-		expect(await responsavelNoBanco(id)).toBe(liderId);
-		const corpo = await lerEvento(id);
+	it('evento de tipo sem categorias também nasce sem responsável por padrão (e aceita responsável opcional)', async () => {
+		const idSem = await criarEvento(tipoCultoId);
+		expect(await responsavelNoBanco(idSem)).toBeNull();
+		const corpo = await lerEvento(idSem);
 		expect(corpo.evento.usaCategorias).toBe(false);
 		expect(corpo.evento.ehPg).toBe(false);
 		expect(corpo.categorias).toBeNull();
+
+		const idCom = await criarEvento(tipoCultoId, { responsiblePersonId: liderId });
+		expect(await responsavelNoBanco(idCom)).toBe(liderId);
 	});
 
-	it('salvar PG antigo limpa o responsável', async () => {
-		const id = await criarEvento(tipoPgId);
-		await ctx.db
-			.update(eventTable)
-			.set({ responsiblePersonId: liderId })
-			.where(eq(eventTable.id, id));
+	it('responsável geral é opcional também em tipo com categorias (definir, preservar e limpar)', async () => {
+		const id = await criarEvento(tipoPgId, { responsiblePersonId: liderId });
+		expect(await responsavelNoBanco(id)).toBe(liderId);
 
-		const res = await eventoRoute.PATCH({
+		const resTitulo = await eventoRoute.PATCH({
 			request: req('PATCH', `/api/eventos/${id}`, { title: 'PG de Sexta' }),
 			params: { id },
 			locals: {}
 		} as never);
-		expect(res.status).toBe(200);
+		expect(resTitulo.status).toBe(200);
+		expect(await responsavelNoBanco(id)).toBe(liderId);
+
+		const resLimpar = await eventoRoute.PATCH({
+			request: req('PATCH', `/api/eventos/${id}`, { responsiblePersonId: null }),
+			params: { id },
+			locals: {}
+		} as never);
+		expect(resLimpar.status).toBe(200);
 		expect(await responsavelNoBanco(id)).toBeNull();
 	});
 
@@ -193,14 +201,14 @@ describe('categorias do PG (servidor)', () => {
 		]);
 	});
 
-	it('tipo com as categorias desativadas volta a usar responsável', async () => {
+	it('tipo com as categorias desativadas deixa de mostrar categorias e segue sem responsável por padrão', async () => {
 		await ctx.db
 			.update(responsabilidade)
 			.set({ ativo: false })
 			.where(eq(responsabilidade.tipoEventoId, tipoPgId));
 		try {
 			const id = await criarEvento(tipoPgId);
-			expect(await responsavelNoBanco(id)).toBe(liderId);
+			expect(await responsavelNoBanco(id)).toBeNull();
 			const corpo = await lerEvento(id);
 			expect(corpo.evento.usaCategorias).toBe(false);
 			expect(corpo.categorias).toBeNull();

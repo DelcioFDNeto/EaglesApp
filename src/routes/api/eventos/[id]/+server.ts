@@ -13,7 +13,7 @@ import {
 	presence
 } from '$server/db/schema';
 import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
-import { categoriasDoEvento, tipoUsaCategorias } from '$server/eventos/categorias';
+import { categoriasDoEvento } from '$server/eventos/categorias';
 import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import {
@@ -389,14 +389,7 @@ export const PATCH = async ({ request, params, locals }) => {
 		dados.endsAt !== undefined ? (dados.endsAt ? new Date(dados.endsAt) : null) : atual.endsAt;
 
 	const mudaTipo = dados.eventTypeId !== undefined && dados.eventTypeId !== atual.eventTypeId;
-	// Tipo com categorias (ex.: PG) não usa responsável geral: salvar limpa o antigo.
-	const usaCategorias = await tipoUsaCategorias(
-		banco,
-		actor.teamId,
-		dados.eventTypeId ?? atual.eventTypeId
-	);
 	const mudaResponsavel =
-		!usaCategorias &&
 		dados.responsiblePersonId !== undefined &&
 		dados.responsiblePersonId !== atual.responsiblePersonId;
 
@@ -438,8 +431,7 @@ export const PATCH = async ({ request, params, locals }) => {
 	if (dados.startsAt !== undefined) mudancas.startsAt = inicio;
 	if (dados.endsAt !== undefined) mudancas.endsAt = fim;
 	if (dados.location !== undefined) mudancas.location = dados.location || null;
-	if (usaCategorias) mudancas.responsiblePersonId = null;
-	else if (dados.responsiblePersonId !== undefined)
+	if (dados.responsiblePersonId !== undefined)
 		mudancas.responsiblePersonId = dados.responsiblePersonId;
 	if (dados.groupId !== undefined) mudancas.groupId = dados.groupId;
 	if (publicoNovo) mudancas.audienceScope = publicoNovo.scope;

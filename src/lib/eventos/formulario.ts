@@ -22,7 +22,7 @@ export type DadosFormulario = {
 	inicio: string;
 	fim: string;
 	location: string;
-	/** '' = padrão (quem cria) ao criar; sem responsável ao editar. */
+	/** '' = sem responsável (opcional ao criar e ao editar). */
 	responsiblePersonId: string;
 	description: string;
 	rsvpEnabled: boolean;

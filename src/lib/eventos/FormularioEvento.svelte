@@ -14,7 +14,7 @@
 
 	export type OpcoesFormulario = {
 		podeSemGrupo: boolean;
-		/** `usaCategorias`: o tipo tem categorias (ex.: PG), e o evento fica sem responsável geral. */
+		/** `usaCategorias`: o tipo já organiza funções por categoria fixa (ex.: PG). */
 		tipos: Array<{ id: string; name: string; slug?: string; usaCategorias?: boolean }>;
 		grupos: Array<{ id: string; name: string }>;
 		pessoas: Array<{ id: string; nome: string }>;
@@ -61,7 +61,7 @@
 	}
 
 	let dados = $state<DadosFormulario>(copiaInicial());
-	// Tipo com categorias (ex.: PG): cada categoria tem quem cuida, sem responsável geral.
+	// Tipo com categorias (ex.: PG): usado para orientar que o responsável geral é opcional.
 	const tipoUsaCategorias = $derived(
 		opcoes.tipos.find((t) => t.id === dados.eventTypeId)?.usaCategorias === true
 	);
@@ -250,17 +250,27 @@
 		placeholder="Ex.: Casa da Ana, salão da igreja"
 	/>
 
-	{#if !tipoUsaCategorias}
-		<div class="campo-select">
-			<label for="responsavel">Responsável</label>
-			<select id="responsavel" bind:value={dados.responsiblePersonId}>
-				<option value="">{modo === 'criar' ? 'Você (padrão)' : 'Sem responsável'}</option>
-				{#each opcoes.pessoas as p (p.id)}
-					<option value={p.id}>{p.nome}</option>
-				{/each}
-			</select>
-		</div>
-	{/if}
+	<div class="campo-select">
+		<label for="responsavel">Responsável</label>
+		<select
+			id="responsavel"
+			bind:value={dados.responsiblePersonId}
+			aria-describedby="responsavel-ajuda"
+		>
+			<option value="">Sem responsável</option>
+			{#each opcoes.pessoas as p (p.id)}
+				<option value={p.id}>{p.nome}</option>
+			{/each}
+		</select>
+		<p id="responsavel-ajuda" class="ajuda">
+			{#if tipoUsaCategorias}
+				Opcional. Este tipo já divide funções por categoria; só escolha alguém se houver um
+				responsável geral.
+			{:else}
+				Opcional. Deixe sem responsável quando o evento não tiver um único responsável.
+			{/if}
+		</p>
+	</div>
 
 	<div class="campo-select">
 		<label for="descricao">Descrição</label>

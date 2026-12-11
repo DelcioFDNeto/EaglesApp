@@ -32,7 +32,6 @@
 	let pronto = $state(false);
 
 	const temAtivo = $derived(opcoes.some((o) => o.valor === valor));
-	const idxAtivo = $derived(opcoes.findIndex((o) => o.valor === valor));
 
 	function idSegmento(valor: T) {
 		return idBase ? `${idBase}-seg-${String(valor)}` : undefined;
@@ -112,7 +111,7 @@
 				id={idSegmento(o.valor)}
 				aria-controls={idPainelSegmento(o.valor)}
 				data-segmento={String(o.valor)}
-				tabindex={ativo ? 0 : -1}
+				tabindex={ativo || (!temAtivo && idx === 0) ? 0 : -1}
 				onclick={() => escolher(o.valor)}
 				onkeydown={(e) => teclar(e, idx)}
 			>
@@ -122,16 +121,13 @@
 			<button
 				bind:this={botoes[idx]}
 				type="button"
-				role="tab"
 				class="seg"
 				class:ativo
-				aria-selected={ativo}
+				aria-pressed={ativo}
 				id={idSegmento(o.valor)}
 				aria-controls={idPainelSegmento(o.valor)}
 				data-segmento={String(o.valor)}
-				tabindex={ativo || (!temAtivo && idx === 0) ? 0 : -1}
 				onclick={() => escolher(o.valor)}
-				onkeydown={(e) => teclar(e, idx)}
 			>
 				{o.rotulo}
 			</button>

@@ -56,7 +56,7 @@ export async function garantirCategoriasPg(banco: Database, teamId: string): Pro
 		.onConflictDoNothing();
 }
 
-/** O tipo de evento tem categorias ativas? Então o evento não usa responsável geral. */
+/** O tipo de evento tem categorias fixas ativas? */
 export async function tipoUsaCategorias(
 	banco: Database,
 	teamId: string,

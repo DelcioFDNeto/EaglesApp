@@ -54,7 +54,7 @@ export const GET = async ({ request, locals }) => {
 			)
 			.orderBy(asc(group.name))
 	]);
-	// Tipos com categorias ativas (ex.: PG) escondem o "Responsável" no formulário.
+	// Tipos com categorias ativas (ex.: PG) mostram orientação contextual no campo Responsável.
 	const comCategorias = new Set(
 		(
 			await banco

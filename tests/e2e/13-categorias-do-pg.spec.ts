@@ -4,6 +4,7 @@ import {
 	daquiADias,
 	entrarComo,
 	monitorarErros,
+	valorLocal,
 	verificarSemOverflow
 } from './helpers';
 
@@ -71,10 +72,37 @@ test.describe('E2E 13 — Categorias do PG', () => {
 			linhas.filter({ hasText: 'Divisão das comidas' }).getByText('A definir')
 		).toBeVisible();
 
-		// Na edição do PG não há o campo Responsável.
+		// Na edição do PG, Responsável é opcional e começa como "Sem responsável".
 		await page.goto(`${urlEvento}/editar`, { waitUntil: 'networkidle' });
 		await expect(page.getByLabel('Nome do evento')).toBeVisible();
-		await expect(page.getByLabel('Responsável', { exact: true })).toHaveCount(0);
+		const selectResponsavel = page.getByLabel('Responsável', { exact: true });
+		await expect(selectResponsavel).toBeVisible();
+		await expect(selectResponsavel).toHaveValue('');
+		await expect(selectResponsavel.locator('option[value=""]')).toHaveText('Sem responsável');
+
+		// Em outro tipo de evento (sem categorias), Responsável também nasce como "Sem responsável".
+		await page.goto('/eventos/novo', { waitUntil: 'networkidle' });
+		const selectTipo = page.getByLabel(/^Tipo/);
+		const outroTipo = await selectTipo.evaluate((el: HTMLSelectElement) => {
+			const opt = [...el.options].find((o) => o.value && !/PG/i.test(o.textContent ?? ''));
+			return opt?.value ?? null;
+		});
+		if (outroTipo) {
+			await selectTipo.selectOption(outroTipo);
+			const respNovo = page.getByLabel('Responsável', { exact: true });
+			await expect(respNovo).toHaveValue('');
+			await expect(respNovo.locator('option[value=""]')).toHaveText('Sem responsável');
+
+			await page.getByLabel(/^Nome do evento/).fill('Encontro Sem Responsável E2E');
+			await page
+				.locator('input[type="datetime-local"]')
+				.first()
+				.fill(valorLocal(daquiADias(4, 19, 0)));
+			await page.getByRole('button', { name: /Criar evento/i }).click();
+			await page.waitForURL(/\/eventos\/[0-9a-f-]+$/i, { timeout: 15_000 });
+			await page.waitForLoadState('networkidle');
+			await expect(page.getByText(/^Responsável:/)).toHaveCount(0);
+		}
 
 		// A responsabilidade pode ser categoria fixa de um tipo de evento.
 		await page.goto('/responsabilidades', { waitUntil: 'networkidle' });

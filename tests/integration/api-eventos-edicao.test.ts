@@ -210,7 +210,7 @@ describe('M05 — eventos: edição, cancelamento, tipos e formulário', () => {
 			const d = await (await detalhe(tokens.lider!, id)).json();
 			expect(d.evento.title).toBe('PG de quinta (sala nova)');
 			expect(d.evento.location).toBe('Salão 2');
-			expect(d.evento.responsavelNome).toBe('Lider Ana');
+			expect(d.evento.responsavelNome).toBeNull();
 
 			const log = await ultimaAuditoria(id);
 			expect(log?.action).toBe('event.atualizado');
@@ -258,17 +258,30 @@ describe('M05 — eventos: edição, cancelamento, tipos e formulário', () => {
 			);
 		});
 
-		it('responsável de outra equipe é recusado, ao criar e ao editar', async () => {
+		it('responsável é opcional (aceita null, pessoa da equipe e recusa de outra equipe)', async () => {
 			expect((await criarEvento(tokens.lider!, { responsiblePersonId: estranhoId })).status).toBe(
 				404
 			);
-			const id = await novoEventoId();
-			expect((await editar(tokens.lider!, id, { responsiblePersonId: estranhoId })).status).toBe(
+			const idSem = await novoEventoId({ responsiblePersonId: null });
+			expect(
+				(await (await detalhe(tokens.lider!, idSem)).json()).evento.responsiblePersonId
+			).toBeNull();
+
+			const idCom = await novoEventoId({ responsiblePersonId: liderId });
+			expect((await (await detalhe(tokens.lider!, idCom)).json()).evento.responsavelNome).toBe(
+				'Lider Ana'
+			);
+
+			expect((await editar(tokens.lider!, idCom, { responsiblePersonId: estranhoId })).status).toBe(
 				404
 			);
-			expect((await editar(tokens.lider!, id, { responsiblePersonId: membroAId })).status).toBe(
+			expect((await editar(tokens.lider!, idCom, { responsiblePersonId: membroAId })).status).toBe(
 				200
 			);
+			expect((await editar(tokens.lider!, idCom, { responsiblePersonId: null })).status).toBe(200);
+			expect(
+				(await (await detalhe(tokens.lider!, idCom)).json()).evento.responsiblePersonId
+			).toBeNull();
 		});
 	});
 

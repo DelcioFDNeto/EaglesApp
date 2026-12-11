@@ -22,7 +22,6 @@ import {
 	validarPublico
 } from '$server/eventos/publico';
 import { FREQUENCIAS, MAX_DIAS_SERIE, dataLocal, estenderSerie } from '$server/eventos/recorrencia';
-import { tipoUsaCategorias } from '$server/eventos/categorias';
 
 const criarEventoSchema = z.object({
 	eventTypeId: z.string().uuid(),
@@ -31,7 +30,7 @@ const criarEventoSchema = z.object({
 	startsAt: z.string().datetime(),
 	endsAt: z.string().datetime().optional(),
 	location: z.string().trim().max(200).optional(),
-	responsiblePersonId: z.string().uuid().optional(),
+	responsiblePersonId: z.string().uuid().nullable().optional(),
 	groupId: z.string().uuid().optional(),
 	/** Público-alvo (RF-05.5). Sem o campo, o evento é para a equipe toda. */
 	audience: publicoSchema.optional(),
@@ -198,9 +197,8 @@ export const POST = async ({ request, locals }) => {
 
 	const inicio = new Date(startsAt);
 	const fim = endsAt ? new Date(endsAt) : null;
-	// Tipo com categorias (ex.: PG) não usa responsável geral: cada categoria tem o seu.
-	const usaCategorias = await tipoUsaCategorias(banco, actor.teamId, eventTypeId);
-	const responsavel = usaCategorias ? null : (resultado.data.responsiblePersonId ?? actor.personId);
+	// Responsável geral é opcional em todos os tipos de evento (padrão: sem responsável).
+	const responsavel = resultado.data.responsiblePersonId ?? null;
 	/**
 	 * Sem público explícito, evento com PG anfitrião vale para aquele PG —
 	 * é o comportamento anterior à RF-05.5 e evita abrir um encontro de PG
@@ -215,7 +213,7 @@ export const POST = async ({ request, locals }) => {
 			eventTypeId,
 			exigirTipoAtivo: true,
 			groupId: groupId ?? null,
-			responsiblePersonId: usaCategorias ? null : (resultado.data.responsiblePersonId ?? null)
+			responsiblePersonId: responsavel
 		})) ??
 		(await validarPublico(banco, actor.teamId, publico));
 	if (erroRegra) {
