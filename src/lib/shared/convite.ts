@@ -94,6 +94,7 @@ export function textoPadraoConvite(e: {
 	titulo: string;
 	inicio: string | Date;
 	local: string | null;
+	localUrl?: string | null;
 	ehPg: boolean;
 	agora?: Date;
 }): string {
@@ -107,11 +108,13 @@ export function textoPadraoConvite(e: {
 
 	const dia = DIAS[inicio.diaDaSemana] ?? '';
 	const local = e.local?.trim();
+	const localUrl = e.localUrl?.trim();
 	return [
 		abertura,
 		`📅 Data: ${dia.charAt(0).toUpperCase()}${dia.slice(1)}, ${doisDigitos(inicio.dia)}/${doisDigitos(inicio.mes)}`,
 		`⏰ Horário: ${inicio.hora}h${inicio.minuto ? doisDigitos(inicio.minuto) : ''}`,
-		local ? `📍 Local: ${local}` : null
+		local ? `📍 Local: ${local}` : null,
+		localUrl ? `🗺️ Mapa: ${localUrl}` : null
 	]
 		.filter((linha) => linha !== null)
 		.join('\n');

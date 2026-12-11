@@ -18,6 +18,8 @@
 	import ConviteDoEvento from '$lib/eventos/ConviteDoEvento.svelte';
 	import MomentosDoEvento from '$lib/eventos/MomentosDoEvento.svelte';
 	import { linkWhatsapp } from '$shared/whatsapp';
+	import { urlAbrirNoMapa } from '$shared/local-evento';
+	import { gerarArquivoIcs, nomeArquivoIcs, urlGoogleAgenda } from '$shared/calendario-ics';
 
 	interface BarcodeDetectorResultado {
 		rawValue?: string;
@@ -132,6 +134,46 @@
 
 	// Check-in opcional por QR Code (RN-14 / RN-29): só aparece quando a flag está ligada.
 	let checkinQrAtivo = $state(false);
+	let iaAtiva = $state(false);
+	let menuAgendaEl = $state<HTMLDetailsElement | undefined>(undefined);
+
+	const linkMapaEvento = $derived(
+		evento ? urlAbrirNoMapa(evento.location, evento.locationUrl) : null
+	);
+
+	const dadosAgenda = $derived.by(() => {
+		if (!evento) return null;
+		const urlEvento =
+			typeof window !== 'undefined' ? `${window.location.origin}/eventos/${evento.id}` : null;
+		return {
+			id: evento.id,
+			titulo: evento.title,
+			inicio: evento.startsAt,
+			fim: evento.endsAt ?? null,
+			local: evento.location ?? null,
+			localUrl: evento.locationUrl ?? null,
+			descricao: evento.description ?? null,
+			urlEvento
+		};
+	});
+
+	const linkGoogleAgenda = $derived(dadosAgenda ? urlGoogleAgenda(dadosAgenda) : null);
+
+	function baixarIcs() {
+		if (!dadosAgenda) return;
+		const conteudo = gerarArquivoIcs(dadosAgenda);
+		const blob = new Blob([conteudo], { type: 'text/calendar;charset=utf-8' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = nomeArquivoIcs(dadosAgenda.titulo);
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+		if (menuAgendaEl) menuAgendaEl.open = false;
+		toasts.sucesso('Arquivo de agenda (.ics) baixado.');
+	}
 	let meuCheckin = $state<MeuCheckin | null>(null);
 	let qrAtivo = $state<QrAtivo | null>(null);
 	let validadeMinutos = $state(120);
@@ -240,6 +282,7 @@
 				inscricoes = data.inscricoes ?? [];
 				minhaInscricao = data.minhaInscricao ?? null;
 				checkinQrAtivo = Boolean(data.checkinQrAtivo);
+				iaAtiva = Boolean(data.iaAtiva);
 				meuCheckin = data.meuCheckin ?? null;
 				if (data.permissoesEvento) {
 					permissoesEvento = data.permissoesEvento;
@@ -837,6 +880,16 @@
 	}
 </script>
 
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === 'Escape' && menuAgendaEl?.open) {
+			e.preventDefault();
+			menuAgendaEl.open = false;
+			menuAgendaEl.querySelector('summary')?.focus();
+		}
+	}}
+/>
+
 <svelte:head>
 	<title>{evento?.title || 'Evento'} · Eagles</title>
 </svelte:head>
@@ -901,8 +954,8 @@
 						{#if evento.endsAt}
 							— {formatarData(evento.endsAt)}{/if}
 					</p>
-					{#if evento.location}
-						<p class="meta">
+					{#if evento.location || linkMapaEvento}
+						<p class="meta meta-local">
 							<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
 								<path
 									d="M8 14s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 9.9 8 14 8 14z"
@@ -919,7 +972,18 @@
 									stroke-width="1.3"
 								/>
 							</svg>
-							{evento.location}
+							<span>{evento.location || 'Local no mapa'}</span>
+							{#if linkMapaEvento}
+								<a
+									class="link-maps"
+									href={linkMapaEvento}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									Abrir no Maps
+									<span class="visualmente-oculto"> (abre em nova aba)</span>
+								</a>
+							{/if}
 						</p>
 					{/if}
 				</div>
@@ -980,8 +1044,33 @@
 					{#if evento.status !== 'cancelled' && evento.convite}
 						<Botao variante="secundario" onclick={() => conviteEl?.enviar()}>Enviar convite</Botao>
 					{/if}
+					{#if evento.status !== 'cancelled' && linkGoogleAgenda}
+						<details class="menu-agenda" bind:this={menuAgendaEl}>
+							<summary class="botao-agenda">
+								<Icone nome="calendario" tamanho={15} />
+								<span>Salvar na agenda</span>
+							</summary>
+							<div class="opcoes-agenda">
+								<a
+									href={linkGoogleAgenda}
+									target="_blank"
+									rel="noopener noreferrer"
+									onclick={() => {
+										if (menuAgendaEl) menuAgendaEl.open = false;
+									}}
+								>
+									Google Agenda
+									<span class="visualmente-oculto"> (abre em nova aba)</span>
+								</a>
+								<button type="button" onclick={baixarIcs}>Baixar arquivo (.ics)</button>
+							</div>
+						</details>
+					{/if}
 					{#if permissoesEvento.podeGerenciarEvento}
 						<Botao variante="secundario" href={`/eventos/${evento.id}/editar`}>Editar</Botao>
+						<Botao variante="secundario" href={`/eventos/novo?duplicar=${evento.id}`}>
+							Duplicar
+						</Botao>
 						{#if evento.status === 'cancelled'}
 							<Botao
 								variante="secundario"
@@ -1303,10 +1392,14 @@
 						title: evento.title,
 						startsAt: evento.startsAt,
 						location: evento.location ?? null,
+						locationUrl: evento.locationUrl ?? null,
+						description: evento.description ?? null,
+						tipoNome: evento.eventType?.name ?? null,
 						ehPg: Boolean(evento.ehPg)
 					}}
 					convite={evento.convite}
 					podeGerenciar={Boolean(permissoesEvento.podeGerenciarEvento)}
+					{iaAtiva}
 					aoMudar={(novo) => (evento.convite = novo)}
 				/>
 			{/if}
@@ -2376,6 +2469,89 @@
 		display: flex;
 		align-items: center;
 		padding: var(--esp-2);
+	}
+
+	.meta-local {
+		flex-wrap: wrap;
+	}
+
+	.link-maps {
+		color: var(--cor-marca);
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 2px;
+		margin-left: var(--esp-1);
+	}
+
+	.menu-agenda {
+		position: relative;
+	}
+
+	.botao-agenda {
+		list-style: none;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--esp-2);
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-4);
+		border: 1px solid var(--cor-linha-forte);
+		border-radius: var(--raio);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		cursor: pointer;
+		user-select: none;
+	}
+
+	.botao-agenda::-webkit-details-marker {
+		display: none;
+	}
+
+	.botao-agenda:focus-visible {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 2px;
+	}
+
+	.opcoes-agenda {
+		position: absolute;
+		top: calc(100% + 6px);
+		left: 0;
+		z-index: 20;
+		min-width: 13rem;
+		max-width: calc(100vw - 2rem);
+		display: flex;
+		flex-direction: column;
+		padding: var(--esp-1);
+		background: var(--cor-superficie-elevada);
+		border: 1px solid var(--cor-linha-forte);
+		border-radius: var(--raio);
+		box-shadow: var(--sombra-2);
+	}
+
+	.opcoes-agenda a,
+	.opcoes-agenda button {
+		display: flex;
+		align-items: center;
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-3);
+		border: 0;
+		border-radius: var(--raio-sm);
+		background: transparent;
+		color: var(--cor-texto);
+		font-size: var(--texto-sm);
+		font-weight: 500;
+		font-family: inherit;
+		text-decoration: none;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.opcoes-agenda a:hover,
+		.opcoes-agenda button:hover {
+			background: var(--cor-superficie-2);
+		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {

@@ -7,6 +7,8 @@
  * do mesmo erro.
  */
 
+import { validarUrlLocal } from '$shared/local-evento';
+
 /** `confirma`: a resposta conta como "vou"? (ver `$shared/rsvp`). */
 export type OpcaoRsvp = { key: string; label: string; confirma?: boolean };
 
@@ -22,6 +24,8 @@ export type DadosFormulario = {
 	inicio: string;
 	fim: string;
 	location: string;
+	/** Link opcional do Google Maps / Waze (`https://…`). */
+	locationUrl?: string;
 	/** '' = sem responsável (opcional ao criar e ao editar). */
 	responsiblePersonId: string;
 	description: string;
@@ -62,6 +66,43 @@ export function deInputLocal(valor: string): string | null {
 	if (!valor) return null;
 	const d = new Date(valor);
 	return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** Soma `minutos` a um valor de `datetime-local` e devolve outro `datetime-local`. */
+export function somarMinutosLocal(inicioLocal: string, minutos: number): string {
+	if (!inicioLocal) return '';
+	const d = new Date(inicioLocal);
+	if (Number.isNaN(d.getTime())) return '';
+	return paraInputLocal(new Date(d.getTime() + minutos * 60_000));
+}
+
+/**
+ * Sugere a próxima ocorrência (+7 dias, preservando horário e duração) ao
+ * duplicar um evento existente. Se o evento original for antigo, avança
+ * semanas inteiras até cair no futuro.
+ */
+export function sugerirProximaSemana(
+	inicioIso: string | Date,
+	fimIso?: string | Date | null,
+	agora: Date = new Date()
+): { inicio: string; fim: string } {
+	const origInicio = new Date(inicioIso);
+	if (Number.isNaN(origInicio.getTime())) return { inicio: '', fim: '' };
+	const origFim = fimIso ? new Date(fimIso) : null;
+	const duracaoMs =
+		origFim && !Number.isNaN(origFim.getTime()) && origFim > origInicio
+			? origFim.getTime() - origInicio.getTime()
+			: null;
+
+	const semanaMs = 7 * 24 * 60 * 60 * 1000;
+	const proximo = new Date(origInicio.getTime() + semanaMs);
+	while (proximo.getTime() <= agora.getTime()) {
+		proximo.setDate(proximo.getDate() + 7);
+	}
+	return {
+		inicio: paraInputLocal(proximo),
+		fim: duracaoMs !== null ? paraInputLocal(new Date(proximo.getTime() + duracaoMs)) : ''
+	};
 }
 
 /**
@@ -105,6 +146,10 @@ export function validar(
 		erros.fim = 'O término do evento deve ser posterior ao início.';
 	}
 
+	if (dados.locationUrl?.trim() && !validarUrlLocal(dados.locationUrl)) {
+		erros.locationUrl = 'Informe um link válido começando com https:// (ex.: Google Maps).';
+	}
+
 	if (dados.rsvpEnabled) {
 		const rotulos = dados.rsvpOptions.map((o) => o.label.trim());
 		if (rotulos.length === 0) {
@@ -141,6 +186,9 @@ export function paraApi(dados: DadosFormulario, modo: 'criar' | 'editar'): Recor
 		startsAt: deInputLocal(dados.inicio),
 		endsAt: deInputLocal(dados.fim) ?? vazio,
 		location: texto(dados.location),
+		locationUrl: dados.locationUrl?.trim()
+			? (validarUrlLocal(dados.locationUrl) ?? dados.locationUrl.trim())
+			: vazio,
 		description: texto(dados.description),
 		responsiblePersonId: dados.responsiblePersonId || vazio,
 		audience: {

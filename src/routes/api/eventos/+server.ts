@@ -22,6 +22,13 @@ import {
 	validarPublico
 } from '$server/eventos/publico';
 import { FREQUENCIAS, MAX_DIAS_SERIE, dataLocal, estenderSerie } from '$server/eventos/recorrencia';
+import { MAX_LOCAL_URL, validarUrlLocal } from '$shared/local-evento';
+
+const locationUrlSchema = z
+	.string()
+	.trim()
+	.max(MAX_LOCAL_URL)
+	.refine((v) => v === '' || validarUrlLocal(v) !== null, 'Informe um link válido (https://…).');
 
 const criarEventoSchema = z.object({
 	eventTypeId: z.string().uuid(),
@@ -30,6 +37,7 @@ const criarEventoSchema = z.object({
 	startsAt: z.string().datetime(),
 	endsAt: z.string().datetime().optional(),
 	location: z.string().trim().max(200).optional(),
+	locationUrl: locationUrlSchema.nullable().optional(),
 	responsiblePersonId: z.string().uuid().nullable().optional(),
 	groupId: z.string().uuid().optional(),
 	/** Público-alvo (RF-05.5). Sem o campo, o evento é para a equipe toda. */
@@ -91,6 +99,7 @@ export const GET = async ({ request, url, locals }) => {
 			startsAt: event.startsAt,
 			endsAt: event.endsAt,
 			location: event.location,
+			locationUrl: event.locationUrl,
 			status: event.status,
 			cancelReason: event.cancelReason,
 			rsvpEnabled: event.rsvpEnabled,
@@ -144,6 +153,7 @@ export const GET = async ({ request, url, locals }) => {
 			startsAt: e.startsAt,
 			endsAt: e.endsAt,
 			location: e.location,
+			locationUrl: e.locationUrl,
 			status: e.status,
 			encerrado: e.encerrado,
 			cancelReason: e.cancelReason,
@@ -258,6 +268,7 @@ export const POST = async ({ request, locals }) => {
 				startsAt: inicio,
 				endsAt: fim,
 				location: resultado.data.location || null,
+				locationUrl: validarUrlLocal(resultado.data.locationUrl) ?? null,
 				responsiblePersonId: responsavel,
 				groupId: groupId ?? null,
 				audienceScope: publico.scope,
@@ -306,6 +317,7 @@ export const POST = async ({ request, locals }) => {
 				startsAt: novoEvento.startsAt,
 				endsAt: novoEvento.endsAt,
 				location: novoEvento.location,
+				locationUrl: novoEvento.locationUrl,
 				status: novoEvento.status,
 				rsvpEnabled: novoEvento.rsvpEnabled,
 				rsvpOptions: novoEvento.rsvpOptions,

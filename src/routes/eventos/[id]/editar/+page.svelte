@@ -77,6 +77,7 @@
 				inicio: paraInputLocal(ev.startsAt),
 				fim: paraInputLocal(ev.endsAt),
 				location: ev.location ?? '',
+				locationUrl: ev.locationUrl ?? '',
 				responsiblePersonId: ev.responsiblePersonId ?? '',
 				description: ev.description ?? '',
 				rsvpEnabled: ev.rsvpEnabled,

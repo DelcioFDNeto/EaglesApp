@@ -3,13 +3,25 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import Icone from '$ui/Icone.svelte';
+	import { api } from '$lib/api';
+	import { toasts } from '$lib/toasts.svelte';
 	import {
+		deInputLocal,
 		gerarChave,
 		paraApi,
+		somarMinutosLocal,
 		validar,
 		type DadosFormulario,
 		type ErrosFormulario
 	} from './formulario';
+	import {
+		MAX_LOCAL_URL,
+		extrairLocalDeUrlMaps,
+		formatarCep,
+		normalizarCep,
+		urlAbrirNoMapa
+	} from '$shared/local-evento';
 	import { opcaoConfirma } from '$shared/rsvp';
 
 	export type OpcoesFormulario = {
@@ -18,6 +30,8 @@
 		tipos: Array<{ id: string; name: string; slug?: string; usaCategorias?: boolean }>;
 		grupos: Array<{ id: string; name: string }>;
 		pessoas: Array<{ id: string; nome: string }>;
+		locaisRecentes?: Array<{ local: string; localUrl: string | null }>;
+		iaAtiva?: boolean;
 	};
 
 	let {
@@ -56,18 +70,146 @@
 		// Cada opção chega com o "conta como vou" já resolvido, para a caixa mostrar o real.
 		return {
 			...inicial,
+			locationUrl: inicial.locationUrl ?? '',
 			rsvpOptions: inicial.rsvpOptions.map((o) => ({ ...o, confirma: opcaoConfirma(o) }))
 		};
 	}
 
 	let dados = $state<DadosFormulario>(copiaInicial());
+	const tipoAtual = $derived(opcoes.tipos.find((t) => t.id === dados.eventTypeId));
 	// Tipo com categorias (ex.: PG): usado para orientar que o responsável geral é opcional.
-	const tipoUsaCategorias = $derived(
-		opcoes.tipos.find((t) => t.id === dados.eventTypeId)?.usaCategorias === true
-	);
+	const tipoUsaCategorias = $derived(tipoAtual?.usaCategorias === true);
 	let erros = $state<ErrosFormulario>({});
 	let novaOpcao = $state('');
 	let formEl: HTMLFormElement | undefined = $state();
+
+	// Local: busca por CEP + extração automática do link do Google Maps.
+	let cep = $state('');
+	let buscandoCep = $state(false);
+	let statusCep = $state<string | undefined>(undefined);
+	let erroCep = $state<string | undefined>(undefined);
+
+	const urlMapaPreview = $derived(urlAbrirNoMapa(dados.location, dados.locationUrl));
+
+	// IA para sugestão variada de descrição.
+	type TomIa = 'acolhedor' | 'animado' | 'direto';
+	const TONS_IA: ReadonlyArray<{ valor: TomIa; rotulo: string }> = [
+		{ valor: 'acolhedor', rotulo: 'Acolhedor' },
+		{ valor: 'animado', rotulo: 'Animado' },
+		{ valor: 'direto', rotulo: 'Direto' }
+	];
+	let tomDescricao = $state<TomIa>('acolhedor');
+	let gerandoDescricao = $state(false);
+	let variacaoDescricao = $state(0);
+	let anterioresDescricao = $state<string[]>([]);
+	let erroIaDescricao = $state<string | undefined>(undefined);
+
+	const ATALHOS_DURACAO: ReadonlyArray<{ rotulo: string; minutos: number }> = [
+		{ rotulo: '+1h30', minutos: 90 },
+		{ rotulo: '+2h', minutos: 120 },
+		{ rotulo: '+3h', minutos: 180 }
+	];
+
+	function aplicarDuracao(minutos: number) {
+		if (!dados.inicio) return;
+		dados.fim = somarMinutosLocal(dados.inicio, minutos);
+		erros.fim = undefined;
+	}
+
+	function aplicarLocalRecente(item: { local: string; localUrl: string | null }) {
+		dados.location = item.local;
+		dados.locationUrl = item.localUrl ?? '';
+		erros.locationUrl = undefined;
+		erroCep = undefined;
+		statusCep = 'Local preenchido a partir de eventos anteriores.';
+	}
+
+	function aoDigitarCep(e: Event) {
+		const el = e.currentTarget as HTMLInputElement;
+		cep = formatarCep(el.value);
+		erroCep = undefined;
+		if (normalizarCep(cep).length === 8) {
+			void buscarCep();
+		}
+	}
+
+	async function buscarCep() {
+		const digitos = normalizarCep(cep);
+		erroCep = undefined;
+		statusCep = undefined;
+		if (digitos.length !== 8) {
+			erroCep = 'Informe um CEP com 8 dígitos.';
+			return;
+		}
+		buscandoCep = true;
+		try {
+			const res = await api.get(`/api/eventos/cep/${digitos}`);
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroCep = d.erro ?? 'Não foi possível consultar o CEP.';
+				return;
+			}
+			dados.location = d.formatado;
+			statusCep = 'Endereço preenchido — adicione o número ou referência (ex.: Casa do Yago).';
+			await tick();
+			document.getElementById('local')?.focus();
+		} catch {
+			erroCep = 'Sem conexão para consultar o CEP. Preencha o local manualmente.';
+		} finally {
+			buscandoCep = false;
+		}
+	}
+
+	function aoMudarUrlMapa() {
+		erros.locationUrl = undefined;
+		const url = dados.locationUrl?.trim() ?? '';
+		if (!url) return;
+		if (!dados.location.trim()) {
+			const extraido = extrairLocalDeUrlMaps(url);
+			if (extraido) {
+				dados.location = extraido;
+				statusCep = 'Local preenchido a partir do link do Google Maps.';
+			}
+		}
+	}
+
+	async function sugerirDescricaoComIa() {
+		erroIaDescricao = undefined;
+		const tituloBase = dados.title.trim() || tipoAtual?.name?.trim() || 'Nosso encontro';
+		gerandoDescricao = true;
+		try {
+			const anterior = dados.description.trim() || null;
+			const res = await api.post('/api/eventos/ia-texto', {
+				tipo: 'descricao',
+				titulo: tituloBase,
+				tipoEvento: tipoAtual?.name ?? null,
+				ehPg: tipoAtual?.slug === 'pg',
+				inicio: deInputLocal(dados.inicio),
+				local: dados.location.trim() || null,
+				localUrl: dados.locationUrl?.trim() || null,
+				textoAnterior: anterior,
+				anteriores: anterioresDescricao.slice(-5),
+				tom: tomDescricao,
+				variacao: variacaoDescricao
+			});
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok || !d.texto) {
+				erroIaDescricao = d.erro ?? 'Não foi possível gerar a descrição agora.';
+				return;
+			}
+			if (anterior && !anterioresDescricao.includes(anterior)) {
+				anterioresDescricao = [...anterioresDescricao.slice(-5), anterior];
+			}
+			dados.description = d.texto;
+			anterioresDescricao = [...anterioresDescricao.slice(-5), d.texto];
+			variacaoDescricao += 1;
+			if (d.aviso) toasts.info(d.aviso);
+		} catch {
+			erroIaDescricao = 'Sem conexão para gerar a descrição agora.';
+		} finally {
+			gerandoDescricao = false;
+		}
+	}
 
 	const comResposta = $derived(new Set(chavesComResposta));
 	let buscaPublico = $state('');
@@ -232,23 +374,148 @@
 			erro={erros.inicio}
 			obrigatorio
 		/>
-		<Campo
-			id="fim"
-			tipo="datetime-local"
-			rotulo="Termina"
-			bind:valor={dados.fim}
-			erro={erros.fim}
-			ajuda="Opcional."
-		/>
+		<div class="bloco-fim">
+			<Campo
+				id="fim"
+				tipo="datetime-local"
+				rotulo="Termina"
+				bind:valor={dados.fim}
+				erro={erros.fim}
+				ajuda={dados.inicio ? undefined : 'Opcional.'}
+			/>
+			{#if dados.inicio}
+				<div class="atalhos-duracao" role="group" aria-label="Atalhos de duração">
+					{#each ATALHOS_DURACAO as a (a.minutos)}
+						<button
+							type="button"
+							class="chip-atalho"
+							aria-label={`Definir término para ${a.rotulo} após o início`}
+							onclick={() => aplicarDuracao(a.minutos)}
+						>
+							{a.rotulo}
+						</button>
+					{/each}
+					{#if dados.fim}
+						<button
+							type="button"
+							class="chip-atalho limpar"
+							aria-label="Limpar horário de término"
+							onclick={() => (dados.fim = '')}
+						>
+							Limpar
+						</button>
+					{/if}
+				</div>
+			{/if}
+		</div>
 	</div>
 
-	<Campo
-		id="local"
-		rotulo="Local"
-		bind:valor={dados.location}
-		maxlength="200"
-		placeholder="Ex.: Casa da Ana, salão da igreja"
-	/>
+	<div class="bloco-local">
+		<Campo
+			id="local"
+			rotulo="Local"
+			bind:valor={dados.location}
+			maxlength="200"
+			placeholder="Ex.: Rua Baião, 154 - Marambaia (Casa do Yago)"
+		/>
+
+		{#if opcoes.locaisRecentes && opcoes.locaisRecentes.length > 0}
+			<div class="locais-recentes" role="group" aria-label="Locais recentes">
+				<span class="rotulo-mini">Locais recentes:</span>
+				<div class="chips-inline">
+					{#each opcoes.locaisRecentes as item (item.local)}
+						<button
+							type="button"
+							class="chip-atalho"
+							class:ativo={dados.location.trim() === item.local}
+							onclick={() => aplicarLocalRecente(item)}
+						>
+							{#if item.localUrl}
+								<Icone nome="pin" tamanho={13} />
+							{/if}
+							<span>{item.local}</span>
+						</button>
+					{/each}
+				</div>
+			</div>
+		{/if}
+
+		<div class="local-extras">
+			<div class="campo-cep">
+				<label for="cep-local">Buscar por CEP</label>
+				<div class="linha-cep">
+					<input
+						id="cep-local"
+						type="text"
+						inputmode="numeric"
+						autocomplete="postal-code"
+						maxlength="9"
+						placeholder="00000-000"
+						value={cep}
+						oninput={aoDigitarCep}
+						onkeydown={(e) => {
+							if (e.key === 'Enter') {
+								e.preventDefault();
+								void buscarCep();
+							}
+						}}
+						aria-invalid={erroCep ? 'true' : undefined}
+						aria-describedby={erroCep ? 'cep-erro' : 'cep-status'}
+					/>
+					<Botao
+						variante="secundario"
+						tamanho="compacto"
+						carregando={buscandoCep}
+						desabilitado={normalizarCep(cep).length !== 8}
+						onclick={buscarCep}
+					>
+						Buscar
+					</Botao>
+				</div>
+				{#if erroCep}
+					<p id="cep-erro" class="erro" role="alert">{erroCep}</p>
+				{:else}
+					<p id="cep-status" class="ajuda" role="status" aria-live="polite">
+						{statusCep ?? 'Opcional: preenche rua e bairro automaticamente.'}
+					</p>
+				{/if}
+			</div>
+
+			<div class="campo-select">
+				<label for="local-url">Link do Google Maps</label>
+				<input
+					id="local-url"
+					type="url"
+					class="entrada-url"
+					maxlength={MAX_LOCAL_URL}
+					placeholder="https://maps.app.goo.gl/… ou google.com/maps"
+					bind:value={dados.locationUrl}
+					onblur={aoMudarUrlMapa}
+					onpaste={() => void tick().then(aoMudarUrlMapa)}
+					aria-invalid={erros.locationUrl ? 'true' : undefined}
+					aria-describedby={erros.locationUrl ? 'local-url-erro' : 'local-url-ajuda'}
+				/>
+				{#if erros.locationUrl}
+					<p id="local-url-erro" class="erro" role="alert">{erros.locationUrl}</p>
+				{:else}
+					<p id="local-url-ajuda" class="ajuda linha-ajuda-mapa">
+						<span>Opcional: entra no convite e no botão Abrir no Maps.</span>
+						{#if urlMapaPreview}
+							<a
+								class="link-mapa-previa"
+								href={urlMapaPreview}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								Testar no Maps
+								<span class="visualmente-oculto"> (abre em nova aba)</span>
+							</a>
+						{/if}
+					</p>
+				{/if}
+			</div>
+		</div>
+	</div>
 
 	<div class="campo-select">
 		<label for="responsavel">Responsável</label>
@@ -273,7 +540,34 @@
 	</div>
 
 	<div class="campo-select">
-		<label for="descricao">Descrição</label>
+		<div class="cabecalho-campo-ia">
+			<label for="descricao">Descrição</label>
+			{#if opcoes.iaAtiva}
+				<div class="barra-ia">
+					<div class="tons-ia" role="group" aria-label="Tom da descrição com IA">
+						{#each TONS_IA as t (t.valor)}
+							<button
+								type="button"
+								aria-pressed={tomDescricao === t.valor}
+								class="chip-tom"
+								class:ativo={tomDescricao === t.valor}
+								onclick={() => (tomDescricao = t.valor)}
+							>
+								{t.rotulo}
+							</button>
+						{/each}
+					</div>
+					<Botao
+						variante="secundario"
+						tamanho="compacto"
+						carregando={gerandoDescricao}
+						onclick={sugerirDescricaoComIa}
+					>
+						{variacaoDescricao > 0 ? 'Gerar outra versão' : 'Sugerir com IA'}
+					</Botao>
+				</div>
+			{/if}
+		</div>
 		<textarea
 			id="descricao"
 			bind:value={dados.description}
@@ -281,6 +575,9 @@
 			maxlength="2000"
 			placeholder="O que vai acontecer, o que levar, recados…"
 		></textarea>
+		{#if erroIaDescricao}
+			<p class="erro" role="alert">{erroIaDescricao}</p>
+		{/if}
 	</div>
 
 	<fieldset class="publico" aria-describedby="publico-ajuda">
@@ -779,5 +1076,199 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-2);
+	}
+
+	.bloco-fim {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+	}
+
+	.atalhos-duracao,
+	.chips-inline {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--esp-1);
+	}
+
+	.chip-atalho {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		min-height: 36px;
+		padding: 0 var(--esp-3);
+		border: 1px solid var(--cor-linha-forte);
+		border-radius: var(--raio-cheio);
+		background: var(--cor-superficie);
+		color: var(--cor-texto-2);
+		font-size: var(--texto-xs);
+		font-weight: 600;
+		font-family: inherit;
+		cursor: pointer;
+		max-width: 100%;
+		transition:
+			border-color var(--transicao),
+			color var(--transicao),
+			background-color var(--transicao);
+	}
+
+	.chip-atalho span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.chip-atalho.ativo {
+		border-color: var(--cor-marca);
+		background: var(--cor-marca-suave);
+		color: var(--cor-texto);
+	}
+
+	.chip-atalho.limpar {
+		border-style: dashed;
+		color: var(--cor-texto-3);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.chip-atalho:hover {
+			border-color: var(--cor-marca-borda);
+			color: var(--cor-texto);
+		}
+	}
+
+	@media (pointer: coarse) {
+		.chip-atalho,
+		.chip-tom {
+			min-height: var(--toque-min);
+		}
+	}
+
+	.bloco-local {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+	}
+
+	.locais-recentes {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
+	}
+
+	.rotulo-mini {
+		font-size: var(--texto-xs);
+		font-weight: 600;
+		color: var(--cor-texto-3);
+	}
+
+	.local-extras {
+		display: grid;
+		gap: var(--esp-3);
+		padding: var(--esp-3);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-lg);
+		background: var(--cor-superficie);
+	}
+
+	@media (min-width: 600px) {
+		.local-extras {
+			grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+			align-items: start;
+		}
+	}
+
+	.campo-cep {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+	}
+
+	.campo-cep label {
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-texto-2);
+	}
+
+	.linha-cep {
+		display: flex;
+		gap: var(--esp-2);
+		align-items: center;
+	}
+
+	.linha-cep input,
+	.entrada-url {
+		flex: 1;
+		min-width: 0;
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-3);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		border: 1px solid var(--cor-linha-forte);
+		border-radius: var(--raio);
+		font-size: 16px;
+		font-family: inherit;
+	}
+
+	.linha-cep input:focus-visible,
+	.entrada-url:focus-visible {
+		border-color: var(--cor-foco);
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 1px;
+	}
+
+	.linha-ajuda-mapa {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--esp-2);
+	}
+
+	.link-mapa-previa {
+		color: var(--cor-marca);
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.cabecalho-campo-ia {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--esp-2);
+	}
+
+	.barra-ia {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--esp-2);
+	}
+
+	.tons-ia {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.chip-tom {
+		display: inline-flex;
+		align-items: center;
+		min-height: 32px;
+		padding: 0 var(--esp-2);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-cheio);
+		background: var(--cor-superficie);
+		color: var(--cor-texto-2);
+		font-size: var(--texto-xs);
+		font-weight: 600;
+		font-family: inherit;
+		cursor: pointer;
+	}
+
+	.chip-tom.ativo {
+		border-color: var(--cor-marca);
+		background: var(--cor-marca-suave);
+		color: var(--cor-texto);
 	}
 </style>

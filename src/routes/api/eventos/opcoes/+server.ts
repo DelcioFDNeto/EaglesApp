@@ -1,8 +1,8 @@
 import { json } from '@sveltejs/kit';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { db } from '$server/db';
-import { eventType, group, groupMember, person, responsabilidade } from '$server/db/schema';
-import { autenticarAtor } from '$lib/server/auth/middleware';
+import { event, eventType, group, groupMember, person, responsabilidade } from '$server/db/schema';
+import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { naoEhMaster } from '$server/lideranca/regras';
 
@@ -101,5 +101,34 @@ export const GET = async ({ request, locals }) => {
 		if (eu) pessoas.unshift(eu);
 	}
 
-	return json({ podeSemGrupo: global, tipos, grupos, pessoas });
+	const [iaAtiva, locaisBrutos] = await Promise.all([
+		flagAtiva(banco, actor.teamId, 'ia_assistente'),
+		banco
+			.select({ location: event.location, locationUrl: event.locationUrl })
+			.from(event)
+			.where(
+				and(
+					eq(event.teamId, actor.teamId),
+					isNotNull(event.location),
+					global ? undefined : inArray(event.groupId, gruposDoEscopo)
+				)
+			)
+			.orderBy(desc(event.createdAt))
+			.limit(40)
+	]);
+
+	// Últimos 6 locais distintos usados recentemente pela equipe/PG, preservando o link do Maps.
+	const vistos = new Set<string>();
+	const locaisRecentes: Array<{ local: string; localUrl: string | null }> = [];
+	for (const item of locaisBrutos) {
+		const local = item.location?.trim();
+		if (!local) continue;
+		const chave = local.toLocaleLowerCase('pt-BR');
+		if (vistos.has(chave)) continue;
+		vistos.add(chave);
+		locaisRecentes.push({ local, localUrl: item.locationUrl ?? null });
+		if (locaisRecentes.length >= 6) break;
+	}
+
+	return json({ podeSemGrupo: global, tipos, grupos, pessoas, locaisRecentes, iaAtiva });
 };

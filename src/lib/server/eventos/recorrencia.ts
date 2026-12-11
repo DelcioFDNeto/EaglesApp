@@ -120,6 +120,7 @@ function novaOcorrencia(
 		startsAt: inicioReal,
 		endsAt: duracao !== null ? new Date(inicioReal.getTime() + duracao) : null,
 		location: modelo.location,
+		locationUrl: modelo.locationUrl,
 		responsiblePersonId: modelo.responsiblePersonId,
 		groupId: modelo.groupId,
 		audienceScope: modelo.audienceScope,
