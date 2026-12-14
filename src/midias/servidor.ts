@@ -194,7 +194,7 @@ export function criarServidorMidias(cfg: ConfigServico): Server {
 
 		if (req.method === 'POST' && url.pathname === '/limpar-imagem') {
 			const destino = url.searchParams.get('destino');
-			if (destino !== 'arte' && destino !== 'anexo') {
+			if (destino !== 'arte' && destino !== 'anexo' && destino !== 'retrato') {
 				req.resume();
 				responderJson(res, 400, { erro: 'destino_invalido' });
 				return;

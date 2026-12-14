@@ -83,6 +83,13 @@ describe('limparImagem e processarFoto (sharp de verdade)', () => {
 		expect((await sharp(arte.bytes).metadata()).width).toBe(2048);
 	});
 
+	it('retrato vai até 800 px', async () => {
+		const entrada = await imagem(2000, 1500).jpeg().toBuffer();
+		const retrato = await limparImagem(entrada, 'retrato');
+		expect([retrato.largura, retrato.altura]).toEqual([800, 600]);
+		expect((await sharp(retrato.bytes).metadata()).width).toBe(800);
+	});
+
 	it('resultado acima de 3 MB é reduzido até caber', async () => {
 		const ruido = await sharp(randomBytes(2500 * 2500 * 3), {
 			raw: { width: 2500, height: 2500, channels: 3 }

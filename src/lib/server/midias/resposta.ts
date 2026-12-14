@@ -14,7 +14,7 @@ import {
  */
 export function respostaDeFalhaDasMidias(
 	erro: unknown,
-	oQue: 'a arte' | 'a imagem' | 'o arquivo'
+	oQue: 'a arte' | 'a imagem' | 'o arquivo' | 'a foto'
 ): Response | null {
 	if (erro instanceof MidiasNaoConfiguradas) {
 		return json({ erro: MENSAGEM_NAO_CONFIGURADO }, { status: 503 });

@@ -10,6 +10,9 @@ export const LIMITE_REGISTROS = 6;
 export const LIMITE_MEMBROS = 4;
 export const LIMITE_CATEGORIAS = 30;
 export const ANO_MINIMO = 1990;
+/** Foto de quem não tem cadastro: até 8 MB no envio; acima de 7 MB o aparelho reduz antes. */
+export const MAX_BYTES_FOTO_NOME = 8 * 1024 * 1024;
+export const REDUZIR_FOTO_NOME_ACIMA_DE = 7 * 1024 * 1024;
 
 /** O ano de agora no relógio de Brasília. */
 export function anoAtual(agora: Date = new Date()): number {
