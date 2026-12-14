@@ -68,63 +68,71 @@
 		deltaY = 0;
 		toasts.retomarTodos();
 	}
+	const toastsPolite = $derived(toasts.itens.filter((i) => i.tom !== 'erro'));
+	const toastsAssertive = $derived(toasts.itens.filter((i) => i.tom === 'erro'));
 </script>
 
-{#if toasts.itens.length > 0}
+{#snippet cartaoToast(item: (typeof toasts.itens)[number])}
 	<div
-		class="toaster"
-		role="region"
-		aria-label="Notificações rápidas"
-		onmouseenter={() => toasts.pausarTodos()}
-		onmouseleave={() => toasts.retomarTodos()}
+		class="toast tom-{item.tom}"
+		class:saindo={item.saindo}
+		role="group"
+		onpointerdown={(e) => iniciarArraste(e, item.id)}
+		onpointermove={(e) => moverArraste(e, item.id)}
+		onpointerup={(e) => finalizarArraste(e, item.id)}
+		onpointercancel={(e) => finalizarArraste(e, item.id)}
 	>
-		{#each toasts.itens as item (item.id)}
-			<div
-				class="toast tom-{item.tom}"
-				class:saindo={item.saindo}
-				role={item.tom === 'erro' ? 'alert' : 'status'}
-				aria-live={item.tom === 'erro' ? 'assertive' : 'polite'}
-				onpointerdown={(e) => iniciarArraste(e, item.id)}
-				onpointermove={(e) => moverArraste(e, item.id)}
-				onpointerup={(e) => finalizarArraste(e, item.id)}
-				onpointercancel={(e) => finalizarArraste(e, item.id)}
-			>
-				<svg class="icone-tom" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-					{#if item.tom !== 'sucesso'}
-						<circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.5" />
-					{:else}
-						<circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.5" />
-					{/if}
-					<path
-						d={CAMINHOS[item.tom]}
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.8"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					/>
-				</svg>
-				<span class="texto">{item.texto}</span>
-				<button
-					type="button"
-					class="fechar"
-					aria-label="Fechar aviso"
-					onclick={() => toasts.dispensar(item.id)}
-				>
-					<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-						<path
-							d="M4.5 4.5l7 7M11.5 4.5l-7 7"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.7"
-							stroke-linecap="round"
-						/>
-					</svg>
-				</button>
-			</div>
+		<svg class="icone-tom" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+			<circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+			<path
+				d={CAMINHOS[item.tom]}
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			/>
+		</svg>
+		<span class="texto">{item.texto}</span>
+		<button
+			type="button"
+			class="fechar"
+			aria-label="Fechar aviso"
+			onclick={() => toasts.dispensar(item.id)}
+		>
+			<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+				<path
+					d="M4.5 4.5l7 7M11.5 4.5l-7 7"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.7"
+					stroke-linecap="round"
+				/>
+			</svg>
+		</button>
+	</div>
+{/snippet}
+
+<div
+	class="toaster"
+	role="region"
+	aria-label="Notificações rápidas"
+	onmouseenter={() => toasts.pausarTodos()}
+	onmouseleave={() => toasts.retomarTodos()}
+	onfocusin={() => toasts.pausarTodos()}
+	onfocusout={() => toasts.retomarTodos()}
+>
+	<div class="grupo-toasts" role="status" aria-live="polite" aria-relevant="additions text">
+		{#each toastsPolite as item (item.id)}
+			{@render cartaoToast(item)}
 		{/each}
 	</div>
-{/if}
+	<div class="grupo-toasts" role="alert" aria-live="assertive" aria-relevant="additions text">
+		{#each toastsAssertive as item (item.id)}
+			{@render cartaoToast(item)}
+		{/each}
+	</div>
+</div>
 
 <style>
 	.toaster {
@@ -138,6 +146,19 @@
 		align-items: center;
 		gap: var(--esp-2);
 		pointer-events: none;
+	}
+
+	.grupo-toasts {
+		display: flex;
+		flex-direction: column;
+		align-items: inherit;
+		gap: var(--esp-2);
+		width: 100%;
+		pointer-events: none;
+	}
+
+	.grupo-toasts:empty {
+		display: none;
 	}
 
 	@media (min-width: 960px) {

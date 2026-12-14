@@ -692,3 +692,249 @@ export function resumirFinanceiroEmTexto(params: {
 		destaques
 	};
 }
+
+export type TomTextoEvento = 'acolhedor' | 'animado' | 'direto';
+
+export type EntradaTextoEvento = {
+	tipo: 'convite' | 'descricao';
+	titulo: string;
+	tipoEvento?: string | null;
+	ehPg?: boolean;
+	inicio?: string | null;
+	local?: string | null;
+	localUrl?: string | null;
+	descricao?: string | null;
+	textoBase?: string | null;
+	textoAnterior?: string | null;
+	anteriores?: string[];
+	tom: TomTextoEvento;
+	variacao?: number;
+	agora?: Date;
+};
+
+const FUSO_BR = 'America/Sao_Paulo';
+const DIAS_SEMANA = [
+	'domingo',
+	'segunda-feira',
+	'terça-feira',
+	'quarta-feira',
+	'quinta-feira',
+	'sexta-feira',
+	'sábado'
+];
+const DIAS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const FORMATO_BR = new Intl.DateTimeFormat('en-US', {
+	timeZone: FUSO_BR,
+	year: 'numeric',
+	month: 'numeric',
+	day: 'numeric',
+	hour: 'numeric',
+	minute: 'numeric',
+	hourCycle: 'h23',
+	weekday: 'short'
+});
+
+function partesBr(d: Date) {
+	const p = Object.fromEntries(FORMATO_BR.formatToParts(d).map((x) => [x.type, x.value]));
+	return {
+		ano: Number(p.year),
+		mes: Number(p.month),
+		dia: Number(p.day),
+		hora: Number(p.hour) % 24,
+		minuto: Number(p.minute),
+		diaDaSemana: DIAS_EN.indexOf(p.weekday ?? '')
+	};
+}
+
+const dois = (n: number) => String(n).padStart(2, '0');
+
+function saudacaoBr(hora: number): string {
+	if (hora < 12) return 'Bom dia';
+	if (hora < 18) return 'Boa tarde';
+	return 'Boa noite';
+}
+
+function fraseQuando(
+	inicio: ReturnType<typeof partesBr>,
+	agora: ReturnType<typeof partesBr>
+): string {
+	const dias = Math.round(
+		(Date.UTC(inicio.ano, inicio.mes - 1, inicio.dia) -
+			Date.UTC(agora.ano, agora.mes - 1, agora.dia)) /
+			86_400_000
+	);
+	if (dias === 0) return 'Hoje';
+	if (dias === 1) return 'Amanhã';
+	if (dias >= 2 && dias <= 6) {
+		const fds = inicio.diaDaSemana === 0 || inicio.diaDaSemana === 6;
+		return `${fds ? 'Neste' : 'Nesta'} ${DIAS_SEMANA[inicio.diaDaSemana]}`;
+	}
+	return `No dia ${dois(inicio.dia)}/${dois(inicio.mes)}`;
+}
+
+function normalizarComparacao(texto: string): string {
+	return texto.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function escolherVariacao(candidatos: string[], anteriores: string[], variacao: number): string {
+	const usados = new Set(anteriores.map(normalizarComparacao).filter(Boolean));
+	const inicio = Math.abs(Math.floor(variacao)) % candidatos.length;
+	for (let i = 0; i < candidatos.length; i++) {
+		const item = candidatos[(inicio + i) % candidatos.length]!;
+		if (!usados.has(normalizarComparacao(item))) return item;
+	}
+	return candidatos[(inicio + 1) % candidatos.length]!;
+}
+
+/**
+ * Monta o rodapé exato (data, horário, local e mapa) para o convite,
+ * garantindo que nenhum dado seja inventado ou alterado.
+ */
+export function rodapeDadosConvite(entrada: {
+	inicio?: string | null;
+	local?: string | null;
+	localUrl?: string | null;
+}): string[] {
+	const linhas: string[] = [];
+	if (entrada.inicio) {
+		const d = new Date(entrada.inicio);
+		if (!Number.isNaN(d.getTime())) {
+			const p = partesBr(d);
+			const dia = DIAS_SEMANA[p.diaDaSemana] ?? '';
+			linhas.push(
+				`📅 Data: ${dia.charAt(0).toUpperCase()}${dia.slice(1)}, ${dois(p.dia)}/${dois(p.mes)}`
+			);
+			linhas.push(`⏰ Horário: ${p.hora}h${p.minuto ? dois(p.minuto) : ''}`);
+		}
+	}
+	const local = entrada.local?.trim();
+	if (local) linhas.push(`📍 Local: ${local}`);
+	const mapa = entrada.localUrl?.trim();
+	if (mapa) linhas.push(`🗺️ Mapa: ${mapa}`);
+	return linhas;
+}
+
+/**
+ * Gera variações autênticas de convite ou descrição no motor local (fallback
+ * imediato quando não há LLM externo ou se o provedor falhar). Sempre evita
+ * repetir versões já enviadas em `textoAnterior`/`anteriores`.
+ */
+export function gerarTextoEventoLocal(entrada: EntradaTextoEvento): string {
+	const titulo = entrada.titulo.trim() || 'Nosso encontro';
+	const tipo = entrada.tipoEvento?.trim();
+	const agora = partesBr(entrada.agora ?? new Date());
+	const ola = saudacaoBr(agora.hora);
+	const inicioData = entrada.inicio ? new Date(entrada.inicio) : null;
+	const inicioValido =
+		inicioData && !Number.isNaN(inicioData.getTime()) ? partesBr(inicioData) : null;
+	const quando = inicioValido ? fraseQuando(inicioValido, agora) : 'Em breve';
+	const anteriores = [
+		...(entrada.anteriores ?? []),
+		...(entrada.textoAnterior ? [entrada.textoAnterior] : []),
+		...(entrada.textoBase ? [entrada.textoBase] : [])
+	];
+	const variacao = entrada.variacao ?? 0;
+
+	if (entrada.tipo === 'descricao') {
+		const contextoLocal = entrada.local?.trim() ? ` em ${entrada.local.trim()}` : '';
+		const ehPg = Boolean(entrada.ehPg);
+
+		const bancoDesc: Record<TomTextoEvento, string[]> = ehPg
+			? {
+					acolhedor: [
+						`Nosso encontro de PG (${titulo}) é um espaço leve para desacelerar da semana, conversar com sinceridade e crescer juntos na Palavra. Chegue no seu tempo e sinta-se em casa — amigos convidados são sempre bem-vindos.`,
+						`Vamos nos reunir para mais um tempo de comunhão, oração e reflexão bíblica em família. Se você está precisando recarregar as energias e estar perto da galera, esse encontro é para você.`,
+						`Um momento preparado com carinho para estarmos juntos${contextoLocal}, compartilhar a vida, rir junto e ouvir o que Deus tem a falar ao nosso coração. Traga sua Bíblia e, se quiser, um amigo!`,
+						`Mais uma noite para fortalecer amizades, dividir a mesa e mergulhar na Palavra sem pressa. Confirme sua presença aqui no app para nos ajudar na organização.`
+					],
+					animado: [
+						`Bora fazer mais um PG inesquecível! Vai ter dinâmica, conversa boa, comunhão e uma Palavra edificante para fechar a semana lá em cima. Garanta sua presença e chama alguém para vir com você!`,
+						`A semana pede um respiro com a galera certa! Nosso encontro (${titulo}) vai reunir risadas, oração, reflexão e aquele clima leve dos Eagles. Confirme aqui no app que você vem!`,
+						`Chegou a hora de reunir as águias${contextoLocal}! Prepare-se para uma noite de troca verdadeira, música, Palavra e muita comunhão. Vem somar com a gente!`,
+						`Nosso PG está chegando e a expectativa está lá no alto: tempo de qualidade, amigos de verdade e crescimento juntos em Deus. Não fica de fora!`
+					],
+					direto: [
+						`Encontro do PG (${titulo}) com momento de oração, reflexão na Palavra e comunhão. Confirme sua presença pelo app para apoiar a organização.`,
+						`Reunião do Pequeno Grupo${contextoLocal} para comunhão, estudo bíblico e partilha. Convidados são bem-vindos — avise na confirmação de presença.`,
+						`Programação do encontro: recepção, dinâmica, reflexão na Palavra e tempo de convivência. Por favor, confirme sua presença antecipadamente.`,
+						`Nosso próximo PG acontece${contextoLocal || ' em breve'}. Reserve o horário e confirme aqui no Eagles App se vai participar.`
+					]
+				}
+			: {
+					acolhedor: [
+						`${titulo} será um tempo especial para estarmos juntos${contextoLocal}, fortalecer amizades e viver momentos marcantes como equipe. Confirme sua presença no app e, se fizer sentido, convide quem você gostaria de ter por perto.`,
+						`Preparamos ${titulo} com cuidado para ser um encontro leve, edificante e cheio de comunhão${tipo ? ` (${tipo})` : ''}. Vai ser muito bom contar com você lá!`,
+						`Um convite aberto para desacelerar e aproveitar ${titulo} ao lado dos Eagles${contextoLocal}. Sua presença faz diferença — confirme aqui para ajudar a equipe na organização.`,
+						`Vamos nos reunir em ${titulo} para compartilhar boas histórias, comunhão e propósito. Separe esse tempo na sua agenda e confirme presença no app.`
+					],
+					animado: [
+						`${titulo} vem aí e você não vai querer ficar de fora! Vai ser um encontro especial${contextoLocal} para reunir a equipe toda, dar boas risadas e viver momentos que ficam na memória. Confirme já!`,
+						`Anota aí: ${titulo} está chegando com tudo! Chama o pessoal, garante sua confirmação aqui no app e vem viver esse tempo incrível com os Eagles.`,
+						`Energia lá em cima para ${titulo}${contextoLocal}! Preparamos um encontro marcante para conectar toda a galera — bora confirmar presença e espalhar o convite!`,
+						`Vem aí ${titulo}: encontro perfeito para rever amigos, fazer novas conexões e aproveitar cada minuto juntos. Confirme sua presença agora mesmo!`
+					],
+					direto: [
+						`${titulo}${tipo ? ` (${tipo})` : ''}${contextoLocal}. Confira horário e detalhes nesta página e confirme sua presença para facilitar a organização.`,
+						`Informações sobre ${titulo}: encontro voltado para a integração e participação da equipe${contextoLocal}. Registre sua resposta de presença no app.`,
+						`Reserve o horário para ${titulo}${contextoLocal}. Em caso de dúvidas ou carona, use o campo de observação ao confirmar presença.`,
+						`${titulo} confirmado na agenda dos Eagles${contextoLocal}. Por favor, informe se vai participar para o fechamento da lista.`
+					]
+				};
+
+		const opcoes = bancoDesc[entrada.tom] ?? bancoDesc.acolhedor;
+		return escolherVariacao(opcoes, anteriores, variacao);
+	}
+
+	// Modo 'convite'
+	const rodape = rodapeDadosConvite(entrada);
+	const extraDesc = entrada.descricao?.trim();
+	const toqueDesc =
+		extraDesc && extraDesc.length <= 160 ? ` ${extraDesc.replace(/\s+/g, ' ')}` : '';
+	const ehPg = Boolean(entrada.ehPg);
+
+	const aberturas: Record<TomTextoEvento, string[]> = ehPg
+		? {
+				acolhedor: [
+					`${ola}, águias! ${quando} é dia de desacelerar e estarmos juntos no nosso PG. Vai ser um tempo gostoso de comunhão, risadas e uma Palavra para renovar o coração — sinta-se à vontade para trazer um amigo! 💛`,
+					`${ola} família Eagles! ${quando} temos encontro marcado no nosso PG! Um espaço leve para dividir a semana, orar juntos e crescer na Palavra. Seu lugar já está guardado — vem com a gente! 🦅💛`,
+					`${ola} pessoal! ${quando} nos reunimos para mais um PG especial. Conversa boa, amigos de verdade e aquele tempo abençoado na presença de Deus que faz diferença na semana. Traga alguém especial com você! ✨`,
+					`${ola} minhas águias! Passando para lembrar que ${quando.toLowerCase()} tem PG! Vai ser uma noite leve, de muita troca, comunhão e Palavra. A casa está de portas abertas para você e seus convidados! 💛`,
+					`${ola}, turma! ${quando} é hora de pausar a correria e recarregar as energias juntos no PG. Comunhão sincera, oração e reflexão na Palavra esperam por você — não fique de fora! 🙌`
+				],
+				animado: [
+					`${ola} águias!! 🦅 ${quando} tem PG e a expectativa já está lá em cima! Vai ter dinâmica, conversa boa, Palavra edificante e aquela resenha leve que a gente ama. Já separa o horário e chama um amigo! 🔥💛`,
+					`${ola} galera!! Chegou a hora de reunir o bando: ${quando.toLowerCase()} temos mais um PG dos Eagles! Bora viver uma noite incrível de comunhão, risadas e propósito juntos! 🚀`,
+					`Ei, águias! ${ola}! ${quando} a programação já está garantida: nosso PG! Um tempo massa para conectar a galera, ouvir uma Palavra forte e sair com o coração cheio. Vem somar com a gente! ⚡💛`,
+					`${ola} time!! ${quando} é dia de PG! Traz sua energia, sua Bíblia e, se puder, um convidado — vai ser bom demais estar todo mundo junto de novo! 🎉🦅`
+				],
+				direto: [
+					`${ola}, águias! ${quando} acontece nosso próximo PG. Confirme sua presença no app e, se quiser trazer um amigo, será bem-vindo! 💛`,
+					`${ola} pessoal! Lembrete do nosso PG (${quando.toLowerCase()}). Tempo de comunhão, oração e Palavra — esperamos você lá! 🦅`,
+					`${ola}! Nosso encontro de PG está confirmado para ${quando.toLowerCase()}. Confira os detalhes abaixo e confirme presença no Eagles App:`,
+					`${ola}, equipe! ${quando} nos encontramos no PG. Confirme pelo app para ajudar na organização:`
+				]
+			}
+		: {
+				acolhedor: [
+					`${ola}, águias! ${quando} temos um encontro muito especial: ${titulo}!${toqueDesc} Vai ser um tempo marcante de comunhão e boas memórias juntos — esperamos você lá! 💛`,
+					`${ola} pessoal! Fica o convite cheio de carinho para ${titulo}, ${quando.toLowerCase()}.${toqueDesc} Vai ser bom demais compartilhar esse momento com você! 🦅`,
+					`${ola} família Eagles! ${quando} nos reunimos para ${titulo}.${toqueDesc} Separe esse tempo na sua agenda e confirme presença no app — sua presença faz toda diferença! ✨`,
+					`${ola}! Passando para te convidar para ${titulo} (${quando.toLowerCase()}).${toqueDesc} Um tempo preparado para estarmos juntos e fortalecer nossa caminhada! 💛`
+				],
+				animado: [
+					`${ola} águias!! 🦅 ${quando} é dia de ${titulo}!${toqueDesc} Já marca na agenda, confirma presença no app e vem viver esse momento incrível com toda a galera! 🔥`,
+					`${ola} galera!! Vem aí ${titulo} (${quando.toLowerCase()})!${toqueDesc} Não fica de fora — vai ser sensacional reunir todo mundo! 🚀💛`,
+					`Bora, time! ${ola}! ${titulo} está chegando (${quando.toLowerCase()})!${toqueDesc} Garanta sua confirmação e chama o pessoal para não perder! ⚡`
+				],
+				direto: [
+					`${ola}, águias! Convite para ${titulo} (${quando.toLowerCase()}). Confira as informações e confirme presença no app:`,
+					`${ola} pessoal! ${titulo} está confirmado na agenda dos Eagles. Seguem os detalhes:`,
+					`${ola}! Lembrete de ${titulo} (${quando.toLowerCase()}). Confirme sua presença pelo Eagles App:`
+				]
+			};
+
+	const candidatos = (aberturas[entrada.tom] ?? aberturas.acolhedor).map((abertura) =>
+		[abertura, ...rodape].join('\n')
+	);
+	return escolherVariacao(candidatos, anteriores, variacao);
+}

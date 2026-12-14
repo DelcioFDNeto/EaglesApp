@@ -556,7 +556,7 @@
 				{#if estado.tipo === 'saida'}
 					<div class="comprovante">
 						{#if estado.comprovanteUrl}
-							<p class="anexado">
+							<p class="anexado" role="status" aria-live="polite">
 								<VistoDesenhado tamanho={18} />
 								<span>Comprovante anexado</span>
 								<button
@@ -635,7 +635,10 @@
 			</details>
 
 			{#if confirmacao}
-				<p class="confirmacao surgir"><VistoDesenhado tamanho={18} /> {confirmacao}</p>
+				<p class="confirmacao surgir" role="status" aria-live="polite">
+					<VistoDesenhado tamanho={18} />
+					{confirmacao}
+				</p>
 			{/if}
 			{#if erro}
 				<p class="erro" role="alert">{erro}</p>

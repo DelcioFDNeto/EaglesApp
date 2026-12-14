@@ -198,7 +198,11 @@
 				{#each ATRIBUTOS as a, i (a.chave)}
 					{@const nota = ficha.auto[a.chave]}
 					<div class="eixo" style="--i: {i}">
-						<dt title={a.rotulo}>{a.sigla}</dt>
+						<dt title={a.rotulo}>
+							<span aria-hidden="true">{a.sigla}</span><span class="visualmente-oculto"
+								>{a.rotulo}</span
+							>
+						</dt>
 						<dd>
 							<span class="trilho" aria-hidden="true">
 								<span class="barra" style="transform: scaleX({(nota ?? 0) / 10})"></span>
@@ -362,7 +366,7 @@
 	}
 
 	.placeholder {
-		color: rgb(244 238 238 / 0.45);
+		color: rgb(244 238 238 / 0.7);
 		font-weight: 600;
 	}
 
@@ -473,7 +477,7 @@
 	}
 
 	.eixos.apagado {
-		opacity: 0.5;
+		opacity: 0.8;
 	}
 
 	.eixo {

@@ -13,7 +13,8 @@ import {
 	presence
 } from '$server/db/schema';
 import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
-import { categoriasDoEvento, tipoUsaCategorias } from '$server/eventos/categorias';
+import { categoriasDoEvento } from '$server/eventos/categorias';
+import { MAX_LOCAL_URL, validarUrlLocal } from '$shared/local-evento';
 import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import {
@@ -70,6 +71,7 @@ export const GET = async ({ request, params, locals }) => {
 			startsAt: event.startsAt,
 			endsAt: event.endsAt,
 			location: event.location,
+			locationUrl: event.locationUrl,
 			status: event.status,
 			cancelledAt: event.cancelledAt,
 			cancelledByPersonId: event.cancelledByPersonId,
@@ -99,7 +101,7 @@ export const GET = async ({ request, params, locals }) => {
 		return json({ erro: 'Sem permissão para ver este evento.' }, { status: 403 });
 	}
 
-	const [[tipo], grupoRow, checkinQrAtivo, [minhaPresenca]] = await Promise.all([
+	const [[tipo], grupoRow, checkinQrAtivo, iaAtiva, [minhaPresenca]] = await Promise.all([
 		banco
 			.select({
 				id: eventType.id,
@@ -119,6 +121,7 @@ export const GET = async ({ request, params, locals }) => {
 					.then((rows) => rows[0] ?? null)
 			: Promise.resolve(null),
 		flagAtiva(banco, actor.teamId, 'checkin_qrcode'),
+		flagAtiva(banco, actor.teamId, 'ia_assistente'),
 		banco
 			.select({
 				id: presence.id,
@@ -221,6 +224,7 @@ export const GET = async ({ request, params, locals }) => {
 			startsAt: evento.startsAt,
 			endsAt: evento.endsAt,
 			location: evento.location,
+			locationUrl: evento.locationUrl,
 			status: evento.status,
 			encerrado: eventoEncerrado(evento),
 			cancelamento: evento.cancelledAt
@@ -267,6 +271,7 @@ export const GET = async ({ request, params, locals }) => {
 				}
 			: null,
 		checkinQrAtivo,
+		iaAtiva,
 		meuCheckin,
 		permissoesEvento: {
 			podeGerenciarEvento: podeGerenciar,
@@ -300,6 +305,12 @@ const editarEventoSchema = z
 		startsAt: z.string().datetime(),
 		endsAt: z.string().datetime().nullable(),
 		location: z.string().trim().max(200).nullable(),
+		locationUrl: z
+			.string()
+			.trim()
+			.max(MAX_LOCAL_URL)
+			.refine((v) => v === '' || validarUrlLocal(v) !== null, 'Informe um link válido (https://…).')
+			.nullable(),
 		responsiblePersonId: z.string().uuid().nullable(),
 		groupId: z.string().uuid().nullable(),
 		audience: publicoSchema.optional(),
@@ -324,6 +335,7 @@ const CAMPOS_AUDITADOS = [
 	'startsAt',
 	'endsAt',
 	'location',
+	'locationUrl',
 	'responsiblePersonId',
 	'groupId',
 	'audienceScope',
@@ -399,14 +411,7 @@ export const PATCH = async ({ request, params, locals }) => {
 		dados.endsAt !== undefined ? (dados.endsAt ? new Date(dados.endsAt) : null) : atual.endsAt;
 
 	const mudaTipo = dados.eventTypeId !== undefined && dados.eventTypeId !== atual.eventTypeId;
-	// Tipo com categorias (ex.: PG) não usa responsável geral: salvar limpa o antigo.
-	const usaCategorias = await tipoUsaCategorias(
-		banco,
-		actor.teamId,
-		dados.eventTypeId ?? atual.eventTypeId
-	);
 	const mudaResponsavel =
-		!usaCategorias &&
 		dados.responsiblePersonId !== undefined &&
 		dados.responsiblePersonId !== atual.responsiblePersonId;
 
@@ -448,8 +453,9 @@ export const PATCH = async ({ request, params, locals }) => {
 	if (dados.startsAt !== undefined) mudancas.startsAt = inicio;
 	if (dados.endsAt !== undefined) mudancas.endsAt = fim;
 	if (dados.location !== undefined) mudancas.location = dados.location || null;
-	if (usaCategorias) mudancas.responsiblePersonId = null;
-	else if (dados.responsiblePersonId !== undefined)
+	if (dados.locationUrl !== undefined)
+		mudancas.locationUrl = validarUrlLocal(dados.locationUrl) ?? null;
+	if (dados.responsiblePersonId !== undefined)
 		mudancas.responsiblePersonId = dados.responsiblePersonId;
 	if (dados.groupId !== undefined) mudancas.groupId = dados.groupId;
 	if (publicoNovo) mudancas.audienceScope = publicoNovo.scope;
@@ -533,6 +539,7 @@ export const PATCH = async ({ request, params, locals }) => {
 			'title',
 			'description',
 			'location',
+			'locationUrl',
 			'responsiblePersonId',
 			'groupId',
 			'audienceScope',

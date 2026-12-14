@@ -197,38 +197,40 @@
 				</Aviso>
 			{/if}
 
-			{#if conversa.mensagens.length === 0}
-				<Vazio
-					aguia="mergulho"
-					titulo="Como posso ajudar?"
-					texto="Pergunte sobre o app, a Bíblia ou a equipe."
-				/>
-				{#if podeConversar}
-					<ul class="sugestoes" aria-label="Sugestões de pergunta">
-						{#each sugestoes as s (s)}
-							<li>
-								<button type="button" class="sugestao" onclick={() => enviar(s)}>{s}</button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			{:else}
-				<ol class="mensagens" aria-live="polite" aria-label="Conversa com o assistente">
-					{#each conversa.mensagens as m (m.id)}
-						<MensagemChat mensagem={m} />
-					{/each}
-					{#if conversa.enviando}
-						<li class="pensando"><span class="pontos" aria-hidden="true"></span>Pensando…</li>
+			<div class="area-conversa" aria-live="polite" aria-relevant="additions">
+				{#if conversa.mensagens.length === 0}
+					<Vazio
+						aguia="mergulho"
+						titulo="Como posso ajudar?"
+						texto="Pergunte sobre o app, a Bíblia ou a equipe."
+					/>
+					{#if podeConversar}
+						<ul class="sugestoes" aria-label="Sugestões de pergunta">
+							{#each sugestoes as s (s)}
+								<li>
+									<button type="button" class="sugestao" onclick={() => enviar(s)}>{s}</button>
+								</li>
+							{/each}
+						</ul>
 					{/if}
-				</ol>
-			{/if}
+				{:else}
+					<ol class="mensagens" aria-label="Conversa com o assistente">
+						{#each conversa.mensagens as m (m.id)}
+							<MensagemChat mensagem={m} />
+						{/each}
+						{#if conversa.enviando}
+							<li class="pensando"><span class="pontos" aria-hidden="true"></span>Pensando…</li>
+						{/if}
+					</ol>
+				{/if}
+			</div>
 
 			{#if iaAtiva}
 				<Atalhos permissoes={permissoesIa} onabrir={abrirAtalho} />
 			{/if}
 
 			{#if avisoRestantes}
-				<p class="restantes">{avisoRestantes}</p>
+				<p class="restantes" role="status" aria-live="polite">{avisoRestantes}</p>
 			{/if}
 
 			<form
@@ -392,5 +394,12 @@
 	}
 	.compositor textarea:focus {
 		outline: none;
+	}
+
+	@media (forced-colors: active) {
+		.compositor textarea:focus {
+			outline: 1px solid CanvasText;
+			outline-offset: 0;
+		}
 	}
 </style>

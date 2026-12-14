@@ -14,7 +14,8 @@
 		rotuloGrupo,
 		papel = 'group',
 		desabilitado = false,
-		aoTrocar = undefined
+		aoTrocar = undefined,
+		idBase
 	}: {
 		opcoes: ReadonlyArray<OpcaoSegmento<T>>;
 		valor: T;
@@ -23,6 +24,8 @@
 		/** Trava a escolha por um momento (ex.: enquanto uma foto é enviada). */
 		desabilitado?: boolean;
 		aoTrocar?: (v: T) => void;
+		/** Base para gerar ids estáveis de `aria-controls`/`tabpanel` (modo `group`). */
+		idBase?: string;
 	} = $props();
 
 	let trilhaEl: HTMLElement | undefined = $state();
@@ -30,6 +33,15 @@
 	let x = $state(0);
 	let largura = $state(0);
 	let pronto = $state(false);
+
+	const temAtivo = $derived(opcoes.some((o) => o.valor === valor));
+
+	function idSegmento(valor: T) {
+		return idBase ? `${idBase}-seg-${String(valor)}` : undefined;
+	}
+	function idPainelSegmento(valor: T) {
+		return idBase ? `${idBase}-painel-${String(valor)}` : undefined;
+	}
 
 	function medir() {
 		const idx = opcoes.findIndex((o) => o.valor === valor);
@@ -73,6 +85,7 @@
 					: 0;
 		if (!passo) return;
 		e.preventDefault();
+		e.stopPropagation();
 		const prox = (idx + passo + opcoes.length) % opcoes.length;
 		escolher(opcoes[prox]!.valor);
 		botoes[prox]?.focus();
@@ -98,8 +111,10 @@
 				class="seg"
 				class:ativo
 				aria-checked={ativo}
+				id={idSegmento(o.valor)}
+				aria-controls={idPainelSegmento(o.valor)}
 				data-segmento={String(o.valor)}
-				tabindex={ativo ? 0 : -1}
+				tabindex={ativo || (!temAtivo && idx === 0) ? 0 : -1}
 				disabled={desabilitado}
 				onclick={() => escolher(o.valor)}
 				onkeydown={(e) => teclar(e, idx)}
@@ -113,6 +128,8 @@
 				class="seg"
 				class:ativo
 				aria-pressed={ativo}
+				id={idSegmento(o.valor)}
+				aria-controls={idPainelSegmento(o.valor)}
 				data-segmento={String(o.valor)}
 				disabled={desabilitado}
 				onclick={() => escolher(o.valor)}

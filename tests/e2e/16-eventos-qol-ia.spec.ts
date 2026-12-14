@@ -1,0 +1,102 @@
+import { expect, test } from '@playwright/test';
+import {
+	daquiADias,
+	entrarComo,
+	garantirFlagLigada,
+	monitorarErros,
+	valorLocal,
+	verificarSemOverflow
+} from './helpers';
+
+test.describe('E2E 16 — Eventos: IA variada, Google Maps, duração, agenda e duplicar', () => {
+	test('cria evento com atalho de duração, link do Maps e descrição por IA, varia convite e duplica', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		await garantirFlagLigada(page, /Assistente de IA/i);
+
+		await page.goto('/eventos/novo', { waitUntil: 'networkidle' });
+		const titulo = 'PG QoL e IA E2E';
+		await page.getByLabel(/^Nome do evento/).fill(titulo);
+		await page
+			.locator('input[type="datetime-local"]')
+			.first()
+			.fill(valorLocal(daquiADias(5, 19, 0)));
+
+		// 1. Atalho de duração (+2h) preenche o campo Termina automaticamente.
+		await page.getByRole('button', { name: /\+2h/ }).click();
+		await expect(page.locator('#fim')).not.toHaveValue('');
+
+		// 2. Colar link do Google Maps preenche o Local automaticamente e mostra "Testar no Maps".
+		const mapsUrl =
+			'https://www.google.com/maps/place/Rua+Bai%C3%A3o,+154+-+Marambaia/@-1.41,-48.44,17z';
+		const campoUrl = page.getByLabel('Link do Google Maps');
+		await campoUrl.fill(mapsUrl);
+		await campoUrl.blur();
+		await expect(page.getByLabel('Local', { exact: true })).toHaveValue(
+			'Rua Baião, 154 - Marambaia'
+		);
+		await expect(page.getByRole('link', { name: /Testar no Maps/i })).toBeVisible();
+
+		// 3. Sugerir descrição com IA e gerar uma segunda versão diferente.
+		await page.getByRole('button', { name: 'Sugerir com IA' }).click();
+		const campoDesc = page.getByLabel('Descrição', { exact: true });
+		await expect(campoDesc).not.toHaveValue('');
+		const desc1 = await campoDesc.inputValue();
+
+		await page.getByRole('button', { name: 'Gerar outra versão' }).click();
+		await expect(campoDesc).not.toHaveValue(desc1);
+		await verificarSemOverflow(page, 'novo-evento-qol-desktop');
+
+		await page.getByRole('button', { name: /Criar evento/i }).click();
+		await page.waitForURL(/\/eventos\/[0-9a-f-]+$/i, { timeout: 15_000 });
+		await page.waitForLoadState('networkidle');
+
+		// 4. Na página do evento: Abrir no Maps + Salvar na agenda + Convite com IA variada.
+		const linkMaps = page.getByRole('link', { name: /Abrir no Maps/i });
+		await expect(linkMaps).toHaveAttribute('href', mapsUrl);
+
+		await page.locator('summary.botao-agenda').click();
+		await expect(page.getByRole('link', { name: /Google Agenda/i })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Baixar arquivo (.ics)' })).toBeVisible();
+		await page.keyboard.press('Escape');
+
+		const secaoConvite = page.getByRole('region', { name: 'Convite' });
+		const campoConvite = secaoConvite.getByLabel('Texto do convite');
+		await expect(campoConvite).toHaveValue(new RegExp('🗺️ Mapa:'));
+		const textoPadrao = await campoConvite.inputValue();
+
+		await secaoConvite.getByRole('button', { name: 'Gerar com IA' }).click();
+		await expect(campoConvite).not.toHaveValue(textoPadrao);
+		const convite1 = await campoConvite.inputValue();
+		expect(convite1).toContain(`🗺️ Mapa: ${mapsUrl}`);
+
+		await secaoConvite.getByRole('button', { name: 'Gerar outra versão' }).click();
+		await expect(campoConvite).not.toHaveValue(convite1);
+
+		await verificarSemOverflow(page, 'detalhe-evento-qol-desktop');
+
+		// 5. Duplicar evento: pré-preenche título, local, Maps, descrição, data +7d e mostra Locais recentes.
+		await page.getByRole('link', { name: 'Duplicar' }).click();
+		await page.waitForURL(/\/eventos\/novo\?duplicar=/, { timeout: 15_000 });
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByRole('heading', { name: 'Duplicar evento' })).toBeVisible();
+		await expect(page.getByLabel(/^Nome do evento/)).toHaveValue(titulo);
+		await expect(page.getByLabel('Local', { exact: true })).toHaveValue(
+			'Rua Baião, 154 - Marambaia'
+		);
+		await expect(page.getByLabel('Link do Google Maps')).toHaveValue(mapsUrl);
+		await expect(
+			page.getByRole('group', { name: 'Locais recentes' }).getByRole('button', {
+				name: /Rua Baião, 154 - Marambaia/i
+			})
+		).toBeVisible();
+
+		// Sem overflow também no celular.
+		await page.setViewportSize({ width: 390, height: 844 });
+		await verificarSemOverflow(page, 'duplicar-evento-qol-mobile');
+
+		erros.verificar();
+	});
+});

@@ -20,12 +20,24 @@
 		evento,
 		convite,
 		podeGerenciar,
+		iaAtiva = false,
 		aoMudar
 	}: {
-		evento: { id: string; title: string; startsAt: string; location: string | null; ehPg: boolean };
+		evento: {
+			id: string;
+			title: string;
+			startsAt: string;
+			location: string | null;
+			locationUrl?: string | null;
+			description?: string | null;
+			tipoNome?: string | null;
+			ehPg: boolean;
+		};
 		convite: DadosConvite;
 		/** Quem gerencia o evento troca a arte e edita o texto. */
 		podeGerenciar: boolean;
+		/** Feature flag `ia_assistente` ativa para a equipe. */
+		iaAtiva?: boolean;
 		/** Chamado com o convite novo depois de salvar. */
 		aoMudar: (convite: DadosConvite) => void;
 	} = $props();
@@ -42,11 +54,23 @@
 	let alternativas = $state(false);
 	let textoEditado = $state('');
 
+	type TomIa = 'acolhedor' | 'animado' | 'direto';
+	const TONS_IA: ReadonlyArray<{ valor: TomIa; rotulo: string }> = [
+		{ valor: 'acolhedor', rotulo: 'Acolhedor' },
+		{ valor: 'animado', rotulo: 'Animado' },
+		{ valor: 'direto', rotulo: 'Direto' }
+	];
+	let tomIa = $state<TomIa>('acolhedor');
+	let gerandoIa = $state(false);
+	let variacaoIa = $state(0);
+	let anterioresIa = $state<string[]>([]);
+
 	const padrao = () =>
 		textoPadraoConvite({
 			titulo: evento.title,
 			inicio: evento.startsAt,
 			local: evento.location,
+			localUrl: evento.locationUrl ?? null,
 			ehPg: evento.ehPg
 		});
 
@@ -202,6 +226,46 @@
 			removendoArte = false;
 		}
 	}
+
+	async function gerarTextoComIa() {
+		gerandoIa = true;
+		erro = undefined;
+		try {
+			const atual = textoEditado.trim() || null;
+			const res = await api.post('/api/eventos/ia-texto', {
+				tipo: 'convite',
+				titulo: evento.title,
+				tipoEvento: evento.tipoNome ?? null,
+				ehPg: evento.ehPg,
+				inicio: evento.startsAt,
+				local: evento.location,
+				localUrl: evento.locationUrl ?? null,
+				descricao: evento.description ?? null,
+				textoBase: padrao(),
+				textoAnterior: atual,
+				anteriores: anterioresIa.slice(-5),
+				tom: tomIa,
+				variacao: variacaoIa
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok || !data.texto) {
+				erro = data.erro ?? 'Não foi possível gerar o texto com IA agora.';
+				return;
+			}
+			if (atual && !anterioresIa.includes(atual)) {
+				anterioresIa = [...anterioresIa.slice(-5), atual];
+			}
+			textoEditado = data.texto;
+			anterioresIa = [...anterioresIa.slice(-5), data.texto];
+			variacaoIa += 1;
+			if (data.aviso) toasts.info(data.aviso);
+			else toasts.sucesso('Nova versão gerada! Revise e clique em Salvar texto.');
+		} catch {
+			erro = 'Sem conexão. Não foi possível gerar o texto com IA agora.';
+		} finally {
+			gerandoIa = false;
+		}
+	}
 </script>
 
 <section class="convite" aria-labelledby="titulo-convite" bind:this={secao}>
@@ -277,7 +341,34 @@
 
 		<div class="texto">
 			{#if podeGerenciar}
-				<label for="texto-convite">Texto do convite</label>
+				<div class="topo-texto">
+					<label for="texto-convite">Texto do convite</label>
+					{#if iaAtiva}
+						<div class="barra-ia">
+							<div class="tons-ia" role="group" aria-label="Tom do convite com IA">
+								{#each TONS_IA as t (t.valor)}
+									<button
+										type="button"
+										aria-pressed={tomIa === t.valor}
+										class="chip-tom"
+										class:ativo={tomIa === t.valor}
+										onclick={() => (tomIa = t.valor)}
+									>
+										{t.rotulo}
+									</button>
+								{/each}
+							</div>
+							<Botao
+								variante="secundario"
+								tamanho="compacto"
+								carregando={gerandoIa}
+								onclick={gerarTextoComIa}
+							>
+								{variacaoIa > 0 ? 'Gerar outra versão' : 'Gerar com IA'}
+							</Botao>
+						</div>
+					{/if}
+				</div>
 				<textarea
 					id="texto-convite"
 					rows="10"
@@ -419,6 +510,54 @@
 	.texto label {
 		font-size: var(--texto-sm);
 		font-weight: 600;
+	}
+
+	.topo-texto {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--esp-2);
+	}
+
+	.barra-ia {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--esp-2);
+	}
+
+	.tons-ia {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.chip-tom {
+		display: inline-flex;
+		align-items: center;
+		min-height: 32px;
+		padding: 0 var(--esp-2);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-cheio);
+		background: var(--cor-superficie);
+		color: var(--cor-texto-2);
+		font-size: var(--texto-xs);
+		font-weight: 600;
+		font-family: inherit;
+		cursor: pointer;
+	}
+
+	.chip-tom.ativo {
+		border-color: var(--cor-marca);
+		background: var(--cor-marca-suave);
+		color: var(--cor-texto);
+	}
+
+	@media (pointer: coarse) {
+		.chip-tom {
+			min-height: var(--toque-min);
+		}
 	}
 
 	.texto textarea {

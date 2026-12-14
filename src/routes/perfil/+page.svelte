@@ -235,15 +235,19 @@
 		}
 	}
 
+	let campoErro = $state<string | null>(null);
+
 	async function salvarPerfil() {
 		erro = undefined;
 		mensagem = undefined;
+		campoErro = null;
 
 		let alturaCm: number | null = null;
 		if (formAltura.trim()) {
 			const n = Number(formAltura.trim());
 			if (!Number.isInteger(n) || n < 100 || n > 250) {
 				erro = 'Informe a altura em centímetros inteiros entre 100 e 250 (ex.: 178).';
+				campoErro = 'altura';
 				return;
 			}
 			alturaCm = n;
@@ -254,6 +258,7 @@
 			const p = parsePesoTexto(formPeso);
 			if (p === null || Number.isNaN(p) || p < 30 || p > 250) {
 				erro = 'Informe um peso válido entre 30 e 250 kg (ex.: 72,5).';
+				campoErro = 'peso';
 				return;
 			}
 			pesoKg = p;
@@ -355,7 +360,7 @@
 		{/if}
 
 		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+			<Aviso tom="erro" id="perfil-erro" role="alert">{erro}</Aviso>
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
@@ -371,20 +376,48 @@
 						salvarPerfil();
 					}}
 				>
-					<Campo id="nome" rotulo="Nome completo" bind:valor={formNome} obrigatorio />
+					<Campo
+						id="nome"
+						rotulo="Nome completo"
+						bind:valor={formNome}
+						obrigatorio
+						autocomplete="name"
+						aria-invalid={erro && !campoErro ? 'true' : undefined}
+						aria-describedby={erro && !campoErro ? 'perfil-erro' : undefined}
+					/>
 					<Campo
 						id="apelido"
 						rotulo="Como gosta de ser chamado"
 						ajuda="Apelido ou nome abreviado. Se deixar em branco, usa seu primeiro nome."
+						autocomplete="nickname"
 						bind:valor={formApelido}
 					/>
-					<Campo id="telefone" rotulo="Telefone" tipo="tel" bind:valor={formTelefone} />
-					<Campo id="whatsapp" rotulo="WhatsApp" tipo="tel" bind:valor={formWhatsapp} />
-					<Campo id="email" rotulo="E-mail" tipo="email" bind:valor={formEmail} />
+					<Campo
+						id="telefone"
+						rotulo="Telefone"
+						tipo="tel"
+						bind:valor={formTelefone}
+						autocomplete="tel"
+					/>
+					<Campo
+						id="whatsapp"
+						rotulo="WhatsApp"
+						tipo="tel"
+						bind:valor={formWhatsapp}
+						autocomplete="tel"
+					/>
+					<Campo
+						id="email"
+						rotulo="E-mail"
+						tipo="email"
+						bind:valor={formEmail}
+						autocomplete="email"
+					/>
 					<Campo
 						id="dataNascimento"
 						rotulo="Data de nascimento"
 						tipo="date"
+						autocomplete="bday"
 						ajuda={ehMenor ? 'Para corrigir a data, fale com a liderança.' : undefined}
 						disabled={ehMenor}
 						bind:valor={formDataNascimento}
@@ -469,6 +502,8 @@
 								placeholder="Ex.: 178"
 								ajuda={previewAltura ? `Equivale a ${previewAltura}.` : 'Entre 100 e 250 cm.'}
 								bind:valor={formAltura}
+								aria-invalid={campoErro === 'altura' ? 'true' : undefined}
+								aria-describedby={campoErro === 'altura' ? 'perfil-erro' : undefined}
 							/>
 							<Campo
 								id="peso"
@@ -476,6 +511,8 @@
 								placeholder="Ex.: 72,5"
 								ajuda="Entre 30 e 250 kg."
 								bind:valor={formPeso}
+								aria-invalid={campoErro === 'peso' ? 'true' : undefined}
+								aria-describedby={campoErro === 'peso' ? 'perfil-erro' : undefined}
 							/>
 						</div>
 						<div class="par">
@@ -617,7 +654,7 @@
 
 					<section class="bloco-atributos" aria-labelledby="titulo-meus-atributos">
 						<div class="cabecalho-bloco">
-							<h3 id="titulo-meus-atributos">Perfil de atributos (Draft)</h3>
+							<h2 id="titulo-meus-atributos">Perfil de atributos (Draft)</h2>
 							<div class="acoes-bloco">
 								<a href="/draft" class="link-draft">Ver Draft</a>
 								{#if perfil.podeAvaliarAtributos && !editandoAtributos}
@@ -665,7 +702,7 @@
 
 					{#if perfil.historico && perfil.historico.length > 0}
 						<section class="historico">
-							<h3>Histórico na comunidade</h3>
+							<h2>Histórico na comunidade</h2>
 							<ul>
 								{#each perfil.historico as h (h.id)}
 									<li>
@@ -908,7 +945,7 @@
 		gap: var(--esp-2);
 	}
 
-	.historico h3 {
+	.historico h2 {
 		font-size: var(--texto-base);
 	}
 
@@ -987,7 +1024,7 @@
 		gap: var(--esp-2);
 	}
 
-	.cabecalho-bloco h3 {
+	.cabecalho-bloco h2 {
 		font-size: var(--texto-base);
 		margin: 0;
 	}

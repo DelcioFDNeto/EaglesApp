@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { HTMLInputAttributes } from 'svelte/elements';
 	import Icone from './Icone.svelte';
 
 	let {
@@ -21,7 +22,7 @@
 		erro?: string;
 		ajuda?: string;
 		obrigatorio?: boolean;
-		autocomplete?: AutoFill;
+		autocomplete?: HTMLInputAttributes['autocomplete'];
 		inputmode?: 'text' | 'email' | 'tel' | 'numeric' | 'decimal' | 'search';
 		limpavel?: boolean;
 		[key: string]: unknown;

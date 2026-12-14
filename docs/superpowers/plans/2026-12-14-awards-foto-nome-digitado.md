@@ -39,7 +39,7 @@
 
 **Files:**
 
-- Create: `src/lib/server/db/migrations/0040_awards_foto_nome_digitado.sql`
+- Create: `src/lib/server/db/migrations/0041_awards_foto_nome_digitado.sql`
 - Modify: `src/lib/server/db/migrations/meta/_journal.json`, `src/lib/server/db/schema/index.ts`, `src/lib/server/arquivos/validacao.ts`
 - Test: `tests/integration/hall-banco.test.ts` (e `migracoes-batem-com-schema.test.ts` sem mudança)
 
@@ -66,7 +66,7 @@ it('foto só em nome digitado; apagar o arquivo tira a foto do membro', async ()
 Run: `npx vitest run tests/integration/hall-banco.test.ts`
 Expected: FAIL (coluna `photo_file_id` não existe; escopo `award_foto` recusado).
 
-- [ ] **Step 3: Escrever a migração 0040, a entrada no journal** (`idx: 40`, `when: 1798900000000`, `tag: "0040_awards_foto_nome_digitado"`), **o schema e a validação**. O CHECK de escopo é recriado com a lista da 0039 mais `'award_foto'`.
+- [ ] **Step 3: Escrever a migração 0041, a entrada no journal** (`idx: 41`, `when: 1799000000000`, `tag: "0041_awards_foto_nome_digitado"`), **o schema e a validação**. O CHECK de escopo é recriado com a lista da 0039 mais `'award_foto'`.
 
 - [ ] **Step 4: Rodar e ver passar**
 
@@ -307,7 +307,7 @@ Expected: PASS; check com 0 erros.
 
 **Files:**
 
-- Modify: `docs/07-roadmap-proximas-ondas.md` (seção do Hall da Fama: item "Foto para nome digitado (`0040_awards_foto_nome_digitado.sql`)", com D1 a D6, a dependência do serviço de mídias — `DEPLOY.md` §2.8 — e a linha de base atualizada), o spec (situação: implementado)
+- Modify: `docs/07-roadmap-proximas-ondas.md` (seção do Hall da Fama: item "Foto para nome digitado (`0041_awards_foto_nome_digitado.sql`)", com D1 a D6, a dependência do serviço de mídias — `DEPLOY.md` §2.8 — e a linha de base atualizada), o spec (situação: implementado)
 
 - [ ] **Step 1: Verificação completa.** `npm test`, `npm run check`, `npm run build`, `npm run build:api`, `node deploy/peso-inicial.mjs` (limite 100 KB), `git ls-files -z | xargs -0 npx prettier --check --ignore-unknown` e todos os E2E.
       Expected: tudo passa; anotar os números para a linha de base.

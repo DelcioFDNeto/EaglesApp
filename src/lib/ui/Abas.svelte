@@ -13,12 +13,15 @@
 		itens,
 		ativa = $bindable<T>(),
 		rotuloLista,
-		aoTrocar = undefined
+		aoTrocar = undefined,
+		idBase
 	}: {
 		itens: ReadonlyArray<ItemAba<T>>;
 		ativa: T;
 		rotuloLista: string;
 		aoTrocar?: (valor: T) => void;
+		/** Base para gerar ids estáveis de `aria-controls`/`tabpanel`. */
+		idBase?: string;
 	} = $props();
 
 	let listaEl: HTMLElement | undefined = $state();
@@ -47,12 +50,22 @@
 		return () => obs.disconnect();
 	});
 
+	const temAtivo = $derived(itens.some((i) => i.valor === ativa));
+	const idxAtivo = $derived(itens.findIndex((i) => i.valor === ativa));
+
 	$effect(() => {
 		// Reage à aba ativa e a mudanças nas contagens (que alteram a largura do rótulo).
 		ativa;
 		itens.map((i) => `${i.valor}:${i.rotulo}:${i.contagem ?? ''}`).join('|');
 		tick().then(medir);
 	});
+
+	function idAba(valor: T) {
+		return idBase ? `${idBase}-aba-${String(valor)}` : undefined;
+	}
+	function idPainel(valor: T) {
+		return idBase ? `${idBase}-painel-${String(valor)}` : undefined;
+	}
 
 	function selecionar(valor: T) {
 		if (ativa === valor) return;
@@ -68,6 +81,7 @@
 		else if (e.key === 'End') proximo = itens.length - 1;
 		if (proximo === -1) return;
 		e.preventDefault();
+		e.stopPropagation();
 		const alvo = itens[proximo]!;
 		selecionar(alvo.valor);
 		botoes[proximo]?.focus();
@@ -81,11 +95,13 @@
 			bind:this={botoes[idx]}
 			type="button"
 			role="tab"
+			id={idAba(item.valor)}
 			class="aba"
 			class:ativa={selecionada}
 			aria-selected={selecionada}
+			aria-controls={idPainel(item.valor)}
 			data-aba={item.valor}
-			tabindex={selecionada ? 0 : -1}
+			tabindex={selecionada || (!temAtivo && idx === 0) ? 0 : -1}
 			onclick={() => selecionar(item.valor)}
 			onkeydown={(e) => teclar(e, idx)}
 		>

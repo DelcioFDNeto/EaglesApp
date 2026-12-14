@@ -709,6 +709,8 @@ export const event = pgTable(
 		startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
 		endsAt: timestamp('ends_at', { withTimezone: true }),
 		location: text('location'),
+		/** Link opcional do local (Google Maps / Waze, https://, até 500 chars). */
+		locationUrl: text('location_url'),
 		responsiblePersonId: uuid('responsible_person_id').references(() => person.id),
 		/** Subgrupo anfitrião (ex.: PG que se reúne). Não é o público-alvo. */
 		groupId: uuid('group_id').references(() => group.id),

@@ -53,6 +53,8 @@
 	function aoTeclar(e: KeyboardEvent) {
 		if (!visivel || saindo) return;
 		if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			e.stopPropagation();
 			dispensar();
 		}
 	}

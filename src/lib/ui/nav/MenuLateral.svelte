@@ -183,10 +183,21 @@
 
 	function sair(e: Event) {
 		const para = (e as PointerEvent | FocusEvent).relatedTarget as HTMLElement | null;
-		if (para?.closest?.('[data-dica]')) return; // vai para outro item: `entrar` cuida
+		if (para?.closest?.('[data-dica], .dica')) return; // vai para outro item ou para a própria dica
 		alvoDica = null;
 		clearTimeout(timerMostrar);
-		timerEsconder = setTimeout(() => (dica.visivel = false), 60);
+		timerEsconder = setTimeout(() => (dica.visivel = false), 120);
+	}
+
+	function entrarNaDica() {
+		clearTimeout(timerEsconder);
+	}
+
+	function sairDaDica(e: PointerEvent) {
+		const para = e.relatedTarget as HTMLElement | null;
+		if (para?.closest?.('[data-dica]')) return;
+		alvoDica = null;
+		timerEsconder = setTimeout(() => (dica.visivel = false), 80);
 	}
 
 	$effect(() => {
@@ -250,7 +261,7 @@
 		type="button"
 		class="gatilho-busca"
 		onclick={aoBuscar}
-		aria-label="Abrir busca rápida (Ctrl+K)"
+		aria-label="Ir para… Abrir busca rápida (Ctrl+K)"
 		data-dica="Buscar · Ctrl K"
 	>
 		<Icone nome="busca" tamanho={16} />
@@ -398,7 +409,14 @@
 </aside>
 
 {#if recolhida}
-	<div class="dica" class:visivel={dica.visivel} style:top="{dica.y}px" aria-hidden="true">
+	<div
+		class="dica"
+		class:visivel={dica.visivel}
+		style:top="{dica.y}px"
+		role="tooltip"
+		onpointerenter={entrarNaDica}
+		onpointerleave={sairDaDica}
+	>
 		{dica.texto}
 	</div>
 {/if}
@@ -1049,6 +1067,7 @@
 	}
 
 	.dica.visivel {
+		pointer-events: auto;
 		opacity: 1;
 		transform: translate(0, -50%);
 	}

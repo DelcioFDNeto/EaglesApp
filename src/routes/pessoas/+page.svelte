@@ -402,7 +402,7 @@
 				</p>
 				<div class="acoes-convite">
 					<Botao href={convitePronto.whatsapp} target="_blank" rel="noopener" largura="cheia">
-						Enviar pelo WhatsApp
+						Enviar pelo WhatsApp<span class="visualmente-oculto"> (abre em nova aba)</span>
 					</Botao>
 					<Botao variante="secundario" largura="cheia" onclick={copiarLink}>
 						{copiado ? 'Link copiado' : 'Copiar link'}
@@ -584,7 +584,7 @@
 						bind:valor={busca}
 						autocomplete="off"
 					/>
-					<p class="resumo tabular">
+					<p class="resumo tabular" role="status" aria-live="polite">
 						{#if busca.trim()}
 							{filtradas.length} de {pessoas.length}
 							{pessoas.length === 1 ? 'pessoa' : 'pessoas'}

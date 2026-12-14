@@ -294,16 +294,16 @@
 
 <Arena {cena} passo={posicao}>
 	{#if situacao === 'carregando'}
-		<div class="centro">
+		<main class="centro">
 			<Marca tamanho={48} />
-			<p>Abrindo…</p>
-		</div>
+			<p role="status">Abrindo…</p>
+		</main>
 	{:else if situacao === 'invalido'}
-		<div class="centro">
+		<main class="centro">
 			<Marca tamanho={56} comNome />
 			<h1>Link indisponível</h1>
 			<p>{erroLink}</p>
-		</div>
+		</main>
 	{:else if situacao === 'enviado'}
 		<FichaEnviada {ficha} menor={enviadoMenor} onrecomecar={recomecar} />
 	{:else}
@@ -392,6 +392,7 @@
 										rotulo="Como gosta de ser chamado"
 										bind:valor={ficha.apelido}
 										erro={erros.apelido}
+										autocomplete="nickname"
 										ajuda="Apelido ou nome abreviado. Opcional — se deixar em branco, usa seu primeiro nome."
 										maxlength="80"
 									/>
@@ -401,6 +402,7 @@
 										rotulo="Data de nascimento"
 										bind:valor={ficha.nascimento}
 										erro={erros.nascimento}
+										autocomplete="bday"
 										obrigatorio
 									/>
 								</div>
@@ -807,7 +809,12 @@
 										<p class="sub">Você pode retirar a autorização quando quiser, em Perfil.</p>
 										<label class="aceite" class:invalido={erros.aceite}>
 											<span class="caixa">
-												<input type="checkbox" bind:checked={ficha.aceite} />
+												<input
+													type="checkbox"
+													bind:checked={ficha.aceite}
+													aria-invalid={erros.aceite ? 'true' : undefined}
+													aria-describedby={erros.aceite ? 'aceite-erro' : undefined}
+												/>
 												<svg viewBox="0 0 16 16" aria-hidden="true"
 													><path d="M3.5 8.5l3 3 6-7" /></svg
 												>
@@ -819,7 +826,8 @@
 										</label>
 										{#if erros.aceite}<p class="erro" role="alert">{erros.aceite}</p>{/if}
 									{/if}
-									{#if erroEnvio}<Aviso tom="erro">{erroEnvio}</Aviso>{/if}
+									{#if erroEnvio}<Aviso tom="erro" id="envio-erro" role="alert">{erroEnvio}</Aviso
+										>{/if}
 								</div>
 							{/if}
 
@@ -1146,6 +1154,15 @@
 		border-color: var(--cor-foco);
 		box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor-foco) 24%, transparent);
 		outline: none;
+	}
+
+	@media (forced-colors: active) {
+		.campo-cep input:focus-visible,
+		textarea:focus-visible {
+			outline: 1px solid CanvasText;
+			outline-offset: 0;
+			box-shadow: none;
+		}
 	}
 
 	[aria-invalid='true'] {

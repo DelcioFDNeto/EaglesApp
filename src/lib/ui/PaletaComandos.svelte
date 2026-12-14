@@ -13,6 +13,11 @@
 	 * Paleta de comandos (Ctrl+K / ⌘K).
 	 * Regra rígida de performance e ergonomia (remove-animations / Raycast):
 	 * abre e fecha em 0ms — zero animação em atalhos repetidos dezenas de vezes.
+	 *
+	 * Acessibilidade: <dialog> nativo (focus trap, `inert` no backdrop, devolve
+	 * o foco ao fechar), input como `role="combobox"` com
+	 * `aria-expanded`/`aria-controls`/`aria-activedescendant`, e opções como
+	 * `role="option"` (sem `<button>` aninhado, proibido pelo ARIA 1.2).
 	 */
 	let {
 		aberta = $bindable(false),
@@ -22,9 +27,16 @@
 		aoTour?: () => void;
 	} = $props();
 
+	const idBase = $props.id();
+	const inputId = `${idBase}-busca`;
+	const listboxId = `${idBase}-resultados`;
+
 	let busca = $state('');
 	let indiceAtivo = $state(0);
 	let inputEl: HTMLInputElement | undefined = $state();
+	let dialogo: HTMLDialogElement | undefined = $state();
+	let gatilhoAntes: HTMLElement | null = null;
+	let navegandoAoFechar = false;
 
 	type Opcao = {
 		id: string;
@@ -44,6 +56,7 @@
 			.replace(/\p{Diacritic}/gu, '');
 
 	function irPara(href: string) {
+		navegandoAoFechar = true;
 		aberta = false;
 		pularProximaTransicao();
 		goto(href);
@@ -101,6 +114,7 @@
 			icone: 'bussola',
 			tom: 'inicio',
 			executar: () => {
+				navegandoAoFechar = true;
 				aberta = false;
 				if (aoTour) aoTour();
 				else void tour.iniciar();
@@ -131,16 +145,31 @@
 			.map((o) => ({ ...o, grupo: undefined }));
 	});
 
+	const temResultados = $derived(filtradas.length > 0);
+
 	$effect(() => {
 		filtradas.length;
 		indiceAtivo = 0;
 	});
 
 	$effect(() => {
-		if (aberta) {
+		if (!dialogo) return;
+		if (aberta && !dialogo.open) {
+			gatilhoAntes = document.activeElement as HTMLElement | null;
+			navegandoAoFechar = false;
 			busca = '';
 			indiceAtivo = 0;
-			tick().then(() => inputEl?.focus());
+			dialogo.showModal();
+			void tick().then(() => inputEl?.focus());
+		} else if (!aberta && dialogo.open) {
+			dialogo.close();
+			const alvo = gatilhoAntes;
+			const navegando = navegandoAoFechar;
+			gatilhoAntes = null;
+			navegandoAoFechar = false;
+			if (!navegando && alvo?.isConnected) {
+				void tick().then(() => alvo.focus({ preventScroll: true }));
+			}
 		}
 	});
 
@@ -155,83 +184,140 @@
 			e.preventDefault();
 			aberta = false;
 		} else if (e.key === 'ArrowDown') {
-			e.preventDefault();
-			if (filtradas.length > 0) indiceAtivo = (indiceAtivo + 1) % filtradas.length;
+			if (document.activeElement === inputEl) {
+				e.preventDefault();
+				if (filtradas.length > 0) indiceAtivo = (indiceAtivo + 1) % filtradas.length;
+			}
 		} else if (e.key === 'ArrowUp') {
-			e.preventDefault();
-			if (filtradas.length > 0) {
-				indiceAtivo = (indiceAtivo - 1 + filtradas.length) % filtradas.length;
+			if (document.activeElement === inputEl) {
+				e.preventDefault();
+				if (filtradas.length > 0) {
+					indiceAtivo = (indiceAtivo - 1 + filtradas.length) % filtradas.length;
+				}
 			}
 		} else if (e.key === 'Enter') {
-			const alvo = filtradas[indiceAtivo];
-			if (alvo) {
-				e.preventDefault();
-				alvo.executar();
+			// Enter só dispara a opção quando o foco está no input (não sequestra o botão Esc).
+			if (document.activeElement === inputEl) {
+				const alvo = filtradas[indiceAtivo];
+				if (alvo) {
+					e.preventDefault();
+					alvo.executar();
+				}
 			}
 		}
+	}
+
+	function aoClicarOpcao(opcao: Opcao) {
+		opcao.executar();
 	}
 </script>
 
 <svelte:window onkeydown={aoTeclarJanela} />
 
-{#if aberta}
+<dialog
+	bind:this={dialogo}
+	class="paleta"
+	aria-label="Navegação rápida"
+	aria-modal="true"
+	onclose={() => (aberta = false)}
+	oncancel={(e) => {
+		e.preventDefault();
+		aberta = false;
+	}}
+>
 	<div class="paleta-camada">
 		<div class="paleta-fundo" aria-hidden="true" onclick={() => (aberta = false)}></div>
-		<div class="paleta-caixa" role="dialog" aria-modal="true" aria-label="Navegação rápida">
+		<div class="paleta-caixa">
 			<div class="topo-busca">
 				<Icone nome="busca" tamanho={18} class="icone-busca" />
 				<input
 					bind:this={inputEl}
 					type="search"
+					id={inputId}
 					class="entrada"
 					placeholder="Ir para tela ou ação…"
+					role="combobox"
 					aria-label="Buscar tela ou ação"
+					aria-expanded={temResultados}
+					aria-controls={temResultados ? listboxId : undefined}
+					aria-activedescendant={temResultados ? `${listboxId}-opcao-${indiceAtivo}` : undefined}
+					aria-autocomplete="list"
 					bind:value={busca}
 				/>
 				<button
 					type="button"
 					class="tecla-esc"
 					onclick={() => (aberta = false)}
-					aria-label="Fechar busca rápida"
+					aria-label="Esc — Fechar busca rápida"
 				>
 					Esc
 				</button>
 			</div>
 
-			<ul class="resultados" role="listbox" aria-label="Atalhos disponíveis">
-				{#if filtradas.length === 0}
-					<li class="sem-match">Nenhum atalho para “{busca.trim()}”.</li>
-				{:else}
+			{#if temResultados}
+				<ul role="listbox" id={listboxId} aria-label="Atalhos disponíveis" class="resultados">
 					{#each filtradas as opcao, idx (opcao.id)}
 						{#if opcao.grupo}
 							<li class="grupo-rotulo" role="presentation">{opcao.grupo}</li>
 						{/if}
-						<li role="option" aria-selected={idx === indiceAtivo}>
-							<button
-								type="button"
-								class="opcao"
-								class:ativa={idx === indiceAtivo}
-								onmouseenter={() => (indiceAtivo = idx)}
-								onclick={opcao.executar}
-							>
-								<span class="opcao-icone tile-mod" style:--mod="var(--mod-{opcao.tom})">
-									<Icone nome={opcao.icone} tamanho={17} />
-								</span>
-								<span class="opcao-texto">
-									<strong>{opcao.rotulo}</strong>
-									<span>{opcao.detalhe}</span>
-								</span>
-								<Icone nome="chevron_direita" tamanho={15} class="seta-icone" />
-							</button>
+						<li
+							class="opcao"
+							role="option"
+							id={`${listboxId}-opcao-${idx}`}
+							aria-selected={idx === indiceAtivo}
+							onpointerenter={() => (indiceAtivo = idx)}
+							onclick={() => aoClicarOpcao(opcao)}
+							onkeydown={(e) => {
+								if (e.key === 'Enter' || e.key === ' ') {
+									e.preventDefault();
+									aoClicarOpcao(opcao);
+								}
+							}}
+						>
+							<span class="opcao-icone tile-mod" style:--mod="var(--mod-{opcao.tom})">
+								<Icone nome={opcao.icone} tamanho={17} />
+							</span>
+							<span class="opcao-texto">
+								<strong>{opcao.rotulo}</strong>
+								<span>{opcao.detalhe}</span>
+							</span>
+							<Icone nome="chevron_direita" tamanho={15} class="seta-icone" />
 						</li>
 					{/each}
+				</ul>
+			{/if}
+
+			<div class="estado-vazio" role="status" aria-live="polite">
+				{#if !temResultados && busca.trim() !== ''}
+					<p class="sem-match">Nenhum atalho para “{busca.trim()}”.</p>
 				{/if}
-			</ul>
+			</div>
 		</div>
 	</div>
-{/if}
+</dialog>
 
 <style>
+	.paleta {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		width: 100%;
+		height: 100%;
+		max-width: none;
+		max-height: none;
+		overflow: visible;
+	}
+
+	.paleta:not([open]) {
+		display: none;
+	}
+
+	.paleta::backdrop {
+		background: transparent;
+	}
+
 	/* Zero transição de abertura/fechamento (0ms) por regra de atalho de teclado. */
 	.paleta-camada {
 		position: fixed;
@@ -271,6 +357,11 @@
 		border-bottom: 1px solid var(--cor-linha);
 	}
 
+	.topo-busca:focus-within {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: -2px;
+	}
+
 	.topo-busca :global(.icone-busca) {
 		flex: none;
 		color: var(--cor-texto-3);
@@ -284,7 +375,10 @@
 		background: transparent;
 		color: var(--cor-texto);
 		font-size: 16px;
-		outline: none;
+	}
+
+	.entrada:focus-visible {
+		outline: 2px solid transparent;
 	}
 
 	.entrada::-webkit-search-cancel-button {
@@ -293,7 +387,8 @@
 
 	.tecla-esc {
 		flex: none;
-		padding: 4px 8px;
+		min-height: 32px;
+		padding: 4px 10px;
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio-sm);
 		background: var(--cor-superficie-2);
@@ -313,6 +408,11 @@
 		gap: 2px;
 	}
 
+	.opcao-icone {
+		width: 32px;
+		height: 32px;
+	}
+
 	.opcao {
 		width: 100%;
 		display: flex;
@@ -328,23 +428,9 @@
 		cursor: pointer;
 	}
 
-	.opcao.ativa {
+	.opcao[aria-selected='true'] {
 		background: var(--cor-marca-suave);
 		color: var(--cor-marca);
-	}
-
-	.opcao-icone {
-		width: 32px;
-		height: 32px;
-	}
-
-	.grupo-rotulo {
-		padding: var(--esp-2) var(--esp-3) 2px;
-		font-size: 0.6875rem;
-		font-weight: 700;
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-		color: var(--cor-texto-3);
 	}
 
 	.opcao-texto {
@@ -365,9 +451,17 @@
 		color: var(--cor-texto-3);
 	}
 
-	.opcao.ativa .opcao-texto span {
+	.opcao[aria-selected='true'] .opcao-texto span {
 		color: var(--cor-marca);
-		opacity: 0.85;
+	}
+
+	.grupo-rotulo {
+		padding: var(--esp-2) var(--esp-3) 2px;
+		font-size: 0.6875rem;
+		font-weight: 700;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--cor-texto-3);
 	}
 
 	.sem-match {
@@ -375,5 +469,9 @@
 		text-align: center;
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-2);
+	}
+
+	:global(.seta-icone) {
+		flex: none;
 	}
 </style>

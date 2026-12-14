@@ -26,6 +26,7 @@
 	} = $props();
 
 	function acionar() {
+		if (desabilitado || ocupado) return;
 		if (onclick) {
 			onclick();
 			return;
@@ -41,11 +42,11 @@
 	aria-checked={ligado}
 	aria-label={rotuloAria ?? rotulo}
 	aria-busy={ocupado || undefined}
+	aria-disabled={desabilitado || ocupado || undefined}
 	class="interruptor"
 	class:com-rotulo={Boolean(rotulo)}
 	class:ligado
 	class:ocupado
-	disabled={desabilitado || ocupado}
 	onclick={acionar}
 >
 	<span class="trilho" aria-hidden="true">
@@ -110,9 +111,13 @@
 		color: var(--cor-sucesso);
 	}
 
-	.interruptor:disabled {
+	.interruptor[aria-disabled='true'] {
 		opacity: 0.65;
 		cursor: not-allowed;
+	}
+
+	.interruptor[aria-disabled='true']:active {
+		transform: none;
 	}
 
 	.trilho {

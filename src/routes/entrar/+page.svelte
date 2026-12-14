@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { tick } from 'svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
@@ -10,6 +11,7 @@
 	let senha = $state('');
 	let erro = $state<string | undefined>(undefined);
 	let enviando = $state(false);
+	const idErro = 'entrar-erro';
 
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
@@ -30,6 +32,7 @@
 				await goto(data.trocarSenha ? '/conta/senha' : '/inicio');
 			} else {
 				erro = data.erro ?? 'Não foi possível entrar. Confira os dados e tente novamente.';
+				void tick().then(() => document.getElementById('identificador')?.focus());
 			}
 		} catch {
 			erro = 'Não foi possível conectar ao servidor. Verifique sua internet e tente novamente.';
@@ -61,7 +64,7 @@
 		</header>
 
 		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+			<Aviso tom="erro" id={idErro} role="alert">{erro}</Aviso>
 		{/if}
 
 		<form onsubmit={handleSubmit}>
@@ -71,6 +74,8 @@
 				bind:valor={identificador}
 				autocomplete="username"
 				obrigatorio
+				aria-invalid={erro ? 'true' : undefined}
+				aria-describedby={erro ? idErro : undefined}
 			/>
 
 			<Campo
@@ -80,6 +85,8 @@
 				bind:valor={senha}
 				autocomplete="current-password"
 				obrigatorio
+				aria-invalid={erro ? 'true' : undefined}
+				aria-describedby={erro ? idErro : undefined}
 			/>
 
 			<Botao tipo="submit" largura="cheia" carregando={enviando}>Entrar</Botao>

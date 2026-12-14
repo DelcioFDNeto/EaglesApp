@@ -436,9 +436,10 @@
 		min-height: var(--toque-min);
 		display: inline-flex;
 		align-items: center;
-		color: var(--cor-primaria);
-		text-decoration: none;
+		color: var(--cor-marca);
+		text-decoration: underline;
 		text-underline-offset: 4px;
+		text-decoration-thickness: 1.5px;
 		transition: opacity 150ms var(--ease-saida);
 	}
 

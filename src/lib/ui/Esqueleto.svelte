@@ -16,88 +16,94 @@
 	} = $props();
 </script>
 
-<div class="esqueleto" role="status" aria-busy="true" aria-label={rotulo}>
-	{#if variante === 'inicio'}
-		<div class="topo-saudacao">
-			<span class="barra curta"></span>
-			<span class="barra titulo"></span>
-		</div>
-		<div class="grade-kpis">
-			{#each Array(4) as _, i (i)}
-				<div class="caixa kpi">
-					<span class="barra curta"></span>
-					<span class="barra media grande"></span>
-					<span class="barra media"></span>
-				</div>
-			{/each}
-		</div>
-		<div class="grade-painel">
-			<div class="caixa destaque">
+<div class="esqueleto" role="status" aria-busy="true">
+	<div class="formas" aria-hidden="true">
+		{#if variante === 'inicio'}
+			<div class="topo-saudacao">
 				<span class="barra curta"></span>
-				<span class="barra larga grande"></span>
-				<span class="barra media"></span>
-				<span class="barra botao"></span>
+				<span class="barra titulo"></span>
 			</div>
-			<div class="caixa destaque">
+			<div class="grade-kpis">
+				{#each Array(4) as _, i (i)}
+					<div class="caixa kpi">
+						<span class="barra curta"></span>
+						<span class="barra media grande"></span>
+						<span class="barra media"></span>
+					</div>
+				{/each}
+			</div>
+			<div class="grade-painel">
+				<div class="caixa destaque">
+					<span class="barra curta"></span>
+					<span class="barra larga grande"></span>
+					<span class="barra media"></span>
+					<span class="barra botao"></span>
+				</div>
+				<div class="caixa destaque">
+					<span class="barra media"></span>
+					<span class="barra larga"></span>
+					<span class="barra larga"></span>
+				</div>
+			</div>
+		{:else if variante === 'perfil'}
+			<div class="caixa perfil-topo">
+				<span class="circulo"></span>
+				<div class="col">
+					<span class="barra media grande"></span>
+					<span class="barra curta"></span>
+				</div>
+			</div>
+			<div class="caixa bloco-alto">
 				<span class="barra media"></span>
 				<span class="barra larga"></span>
 				<span class="barra larga"></span>
 			</div>
-		</div>
-	{:else if variante === 'perfil'}
-		<div class="caixa perfil-topo">
-			<span class="circulo"></span>
-			<div class="col">
-				<span class="barra media grande"></span>
-				<span class="barra curta"></span>
-			</div>
-		</div>
-		<div class="caixa bloco-alto">
-			<span class="barra media"></span>
-			<span class="barra larga"></span>
-			<span class="barra larga"></span>
-		</div>
-	{:else if variante === 'cartoes'}
-		<div class="grade-cartoes">
-			{#each Array(linhas) as _, i (i)}
-				<div class="caixa cartao">
-					<span class="barra media grande"></span>
-					<span class="barra larga"></span>
-					<span class="barra curta"></span>
-				</div>
-			{/each}
-		</div>
-	{:else if variante === 'blocos'}
-		<div class="pilha-esq">
-			{#each Array(linhas) as _, i (i)}
-				<div class="caixa bloco-alto">
-					<span class="barra media"></span>
-					<span class="barra larga"></span>
-					<span class="barra curta"></span>
-				</div>
-			{/each}
-		</div>
-	{:else}
-		<div class="pilha-esq">
-			{#each Array(linhas) as _, i (i)}
-				<div class="caixa linha-item">
-					<div class="col">
+		{:else if variante === 'cartoes'}
+			<div class="grade-cartoes">
+				{#each Array(linhas) as _, i (i)}
+					<div class="caixa cartao">
 						<span class="barra media grande"></span>
 						<span class="barra larga"></span>
+						<span class="barra curta"></span>
 					</div>
-					<span class="barra pilula"></span>
-				</div>
-			{/each}
-		</div>
-	{/if}
+				{/each}
+			</div>
+		{:else if variante === 'blocos'}
+			<div class="pilha-esq">
+				{#each Array(linhas) as _, i (i)}
+					<div class="caixa bloco-alto">
+						<span class="barra media"></span>
+						<span class="barra larga"></span>
+						<span class="barra curta"></span>
+					</div>
+				{/each}
+			</div>
+		{:else}
+			<div class="pilha-esq">
+				{#each Array(linhas) as _, i (i)}
+					<div class="caixa linha-item">
+						<div class="col">
+							<span class="barra media grande"></span>
+							<span class="barra larga"></span>
+						</div>
+						<span class="barra pilula"></span>
+					</div>
+				{/each}
+			</div>
+		{/if}
+	</div>
 	<span class="visualmente-oculto">{rotulo}</span>
 </div>
 
 <style>
-	.esqueleto {
+	.esqueleto,
+	.formas {
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-4);
+	}
+
+	.esqueleto {
 		opacity: 1;
 		transition: opacity var(--dur-rapida) var(--ease-saida);
 

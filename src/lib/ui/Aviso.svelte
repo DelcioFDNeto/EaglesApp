@@ -6,16 +6,29 @@
 	let {
 		tom = 'info',
 		titulo = undefined,
+		aoVivo = undefined,
 		class: classeExtra = '',
 		children,
 		...resto
 	}: {
 		tom?: Tom;
 		titulo?: string;
+		/** Anuncia como região viva (padrão: ativo para erro/sucesso; opcional para avisos estáticos). */
+		aoVivo?: boolean;
 		class?: string;
 		children: Snippet;
 		[key: string]: unknown;
 	} = $props();
+
+	const papel = $derived(
+		tom === 'erro'
+			? 'alert'
+			: aoVivo === false
+				? undefined
+				: aoVivo === true || tom === 'sucesso'
+					? 'status'
+					: undefined
+	);
 
 	const caminhos: Record<Tom, string> = {
 		info: 'M10 6.2v.6M10 9v5',
@@ -25,7 +38,7 @@
 	};
 </script>
 
-<div class="caixa tom-{tom} {classeExtra}" role={tom === 'erro' ? 'alert' : 'status'} {...resto}>
+<div class="caixa tom-{tom} {classeExtra}" role={papel} {...resto}>
 	<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
 		<circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.45" />
 		<path

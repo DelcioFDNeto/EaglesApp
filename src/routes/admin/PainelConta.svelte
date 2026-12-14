@@ -509,7 +509,11 @@
 									rel="noopener noreferrer"
 								>
 									<span class="com-icone"
-										><Icone nome="enviar" tamanho={16} />Enviar pelo WhatsApp</span
+										><Icone nome="enviar" tamanho={16} />Enviar pelo WhatsApp<span
+											class="visualmente-oculto"
+										>
+											(abre em nova aba)</span
+										></span
 									>
 								</Botao>
 								<Botao
@@ -828,31 +832,33 @@
 		aoConfirmar={confirmar}
 	>
 		<p>{pedido.texto}</p>
-		{#if pedido.acao === 'remover' || pedido.acao === 'excluir_permanente'}
-			<label class="motivo" for="motivo-{conta.personId}">
-				<span>Motivo (opcional, fica na auditoria)</span>
-				<textarea id="motivo-{conta.personId}" rows="2" maxlength="300" bind:value={motivo}
-				></textarea>
-			</label>
-		{/if}
-		{#if pedido.acao === 'excluir_permanente' && oferecerAnonimizacao}
-			<div class="alt-anonimizar surgir">
-				<p>
-					<strong>Alternativa LGPD (irreversível):</strong> apaga conta, senha, telefone, e-mail, perfil
-					e foto — liberando o contato para reuso e removendo da lista — enquanto mantém íntegros o caixa
-					e a auditoria sem dados pessoais.
-				</p>
-				<Botao
-					variante="destrutivo"
-					tamanho="compacto"
-					carregando={ocupado === 'anonimizar'}
-					desabilitado={ocupado !== null && ocupado !== 'anonimizar'}
-					onclick={anonimizarPessoa}
-				>
-					Anonimizar definitivamente
-				</Botao>
-			</div>
-		{/if}
+		{#snippet campos()}
+			{#if pedido?.acao === 'remover' || pedido?.acao === 'excluir_permanente'}
+				<label class="motivo" for="motivo-{conta.personId}">
+					<span>Motivo (opcional, fica na auditoria)</span>
+					<textarea id="motivo-{conta.personId}" rows="2" maxlength="300" bind:value={motivo}
+					></textarea>
+				</label>
+			{/if}
+			{#if pedido?.acao === 'excluir_permanente' && oferecerAnonimizacao}
+				<div class="alt-anonimizar surgir">
+					<p>
+						<strong>Alternativa LGPD (irreversível):</strong> apaga conta, senha, telefone, e-mail, perfil
+						e foto — liberando o contato para reuso e removendo da lista — enquanto mantém íntegros o
+						caixa e a auditoria sem dados pessoais.
+					</p>
+					<Botao
+						variante="destrutivo"
+						tamanho="compacto"
+						carregando={ocupado === 'anonimizar'}
+						desabilitado={ocupado !== null && ocupado !== 'anonimizar'}
+						onclick={anonimizarPessoa}
+					>
+						Anonimizar definitivamente
+					</Botao>
+				</div>
+			{/if}
+		{/snippet}
 	</Confirmacao>
 {/if}
 

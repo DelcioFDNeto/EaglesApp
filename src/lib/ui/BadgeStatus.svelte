@@ -121,7 +121,9 @@
 	}
 
 	.personalizada {
-		background: color-mix(in srgb, var(--cor-badge) 14%, transparent);
-		color: var(--cor-badge);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		border: 1px solid var(--cor-badge);
+		box-shadow: inset 0 0 0 1px var(--cor-badge);
 	}
 </style>

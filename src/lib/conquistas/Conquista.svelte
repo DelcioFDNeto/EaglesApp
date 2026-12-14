@@ -9,19 +9,36 @@
 	import { CONQUISTAS } from './regras';
 
 	const DURACAO_MS = 6000;
+	let pausado = $state(false);
 
 	$effect(() => {
-		if (!conquista.atual) return;
+		if (!conquista.atual || pausado) return;
 		const temporizador = setTimeout(() => conquista.fechar(), DURACAO_MS);
 		return () => clearTimeout(temporizador);
 	});
 </script>
 
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === 'Escape' && conquista.atual) {
+			conquista.fechar();
+		}
+	}}
+/>
+
 <div class="conquistas" role="status" aria-live="polite">
 	{#if conquista.atual}
 		{@const c = CONQUISTAS[conquista.atual]}
 		{#key conquista.atual}
-			<div class="conquista pop">
+			<div
+				class="conquista pop"
+				role="group"
+				aria-label="Conquista"
+				onmouseenter={() => (pausado = true)}
+				onmouseleave={() => (pausado = false)}
+				onfocusin={() => (pausado = true)}
+				onfocusout={() => (pausado = false)}
+			>
 				<img
 					class="aguia"
 					src={ARTE.estrela.src}

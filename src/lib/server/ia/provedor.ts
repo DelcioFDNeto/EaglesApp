@@ -1,6 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { PROVEDORES_IA, metadadoProvedorIa, type ProvedorIa } from '$shared/integracoes';
+import { MAX_TEXTO_CONVITE } from '$shared/convite';
+import { rodapeDadosConvite, type EntradaTextoEvento } from './motor';
 
 /**
  * Motor multi-provedor de IA do Eagles App.
@@ -638,6 +640,100 @@ export async function redigirAvisoComLlm(
 	const parsed = extrairJson(res.texto, avisoLlmSchema);
 	if (!parsed) return { ok: false };
 	return { ok: true, resultado: parsed, modelo: res.modelo, tokens: res.tokens };
+}
+
+const textoEventoLlmSchema = z.object({
+	texto: z.string().trim().min(15).max(MAX_TEXTO_CONVITE)
+});
+
+/**
+ * Gera texto inédito de convite ou descrição de evento usando o LLM configurado
+ * da equipe. Usa o texto base como referência de estilo, mas obriga a variar
+ * abertura, vocabulário e estrutura em relação às versões anteriores.
+ */
+export async function gerarTextoEventoComLlm(
+	entrada: EntradaTextoEvento,
+	opcoes: { config: ConfigProvedor; fetchImpl?: typeof fetch }
+): Promise<{ ok: true; texto: string; modelo: string; tokens: number } | { ok: false }> {
+	const rodape = entrada.tipo === 'convite' ? rodapeDadosConvite(entrada) : [];
+	const guiasTom: Record<EntradaTextoEvento['tom'], string> = {
+		acolhedor: 'acolhedor, leve, próximo e caloroso (foco em comunhão, amizade e Palavra)',
+		animado: 'animado, vibrante e convidativo, com energia jovem sem soar forçado',
+		direto: 'curto, claro e objetivo (2 a 3 linhas antes das informações), sem rodeios'
+	};
+
+	const evitar = [
+		...(entrada.anteriores ?? []),
+		...(entrada.textoAnterior ? [entrada.textoAnterior] : [])
+	]
+		.map((t) => t.trim())
+		.filter(Boolean)
+		.slice(-5);
+
+	const system =
+		entrada.tipo === 'convite'
+			? 'Você escreve convites naturais e acolhedores em português do Brasil para os Eagles (comunidade jovem cristã). ' +
+				'Responda APENAS com um objeto JSON válido contendo exatamente a chave: { "texto": "..." }. ' +
+				'Use o textoBase (se fornecido) apenas como inspiração de estilo e identidade ("águias", clima leve, convidar amigos), ' +
+				'MAS SEMPRE crie uma versão NOVA e claramente diferente em abertura, frases e fechamento. ' +
+				'NUNCA repita nem parafraseie quase igual nenhum texto listado em "evitar". ' +
+				'Preserve no final do texto, EXATAMENTE como fornecidas, todas as linhas de "rodapeObrigatorio" (se houver), sem inventar data, horário, local ou link. ' +
+				'Use no máximo 2 a 3 emojis no parágrafo de abertura (além dos emojis do rodapé). Máximo 1800 caracteres.'
+			: 'Você escreve descrições claras e convidativas em português do Brasil para eventos dos Eagles (comunidade jovem cristã). ' +
+				'Responda APENAS com um objeto JSON válido contendo exatamente a chave: { "texto": "..." }. ' +
+				'Escreva entre 2 e 4 frases naturais (sem listas extensas nem clichês) explicando o clima do encontro e incentivando a confirmação de presença. ' +
+				'SEMPRE crie uma versão nova e diferente de qualquer texto listado em "evitar". ' +
+				'Não invente horários, endereços, valores ou atividades que não estejam nos dados fornecidos. Máximo 900 caracteres.';
+
+	const user = JSON.stringify({
+		tipo: entrada.tipo,
+		titulo: entrada.titulo,
+		tipoEvento: entrada.tipoEvento ?? (entrada.ehPg ? 'PG (Pequeno Grupo)' : null),
+		ehPg: Boolean(entrada.ehPg),
+		tom: `${entrada.tom} — ${guiasTom[entrada.tom]}`,
+		local: entrada.local ?? null,
+		localUrl: entrada.localUrl ?? null,
+		descricaoAtual: entrada.descricao ?? null,
+		textoBase: entrada.textoBase ?? null,
+		rodapeObrigatorio: rodape,
+		evitar,
+		variacao: entrada.variacao ?? 0
+	});
+
+	const res = await gerarRespostaLlm({
+		config: opcoes.config,
+		fetchImpl: opcoes.fetchImpl,
+		respostaJson: true,
+		temperatura: 0.92,
+		maxTokens: 900,
+		system,
+		user
+	});
+
+	if (!res.ok) return { ok: false };
+	const parsed = extrairJson(res.texto, textoEventoLlmSchema);
+	if (!parsed) return { ok: false };
+
+	let texto = parsed.texto.trim();
+	// Garante que nenhuma linha do rodapé (data, horário, local, link do Maps) foi perdida pelo LLM.
+	if (entrada.tipo === 'convite' && rodape.length > 0) {
+		const faltantes = rodape.filter((linha) => !texto.includes(linha));
+		if (faltantes.length > 0) {
+			texto = `${texto}\n${faltantes.join('\n')}`.trim();
+		}
+	}
+
+	const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+	if (evitar.some((ant) => norm(ant) === norm(texto))) {
+		return { ok: false };
+	}
+
+	return {
+		ok: true,
+		texto: Array.from(texto).slice(0, MAX_TEXTO_CONVITE).join(''),
+		modelo: res.modelo,
+		tokens: res.tokens
+	};
 }
 
 const ataLlmSchema = z.object({

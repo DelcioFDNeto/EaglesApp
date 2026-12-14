@@ -280,7 +280,7 @@
 </div>
 
 <!-- Celular: "Menu" com a grade de módulos (arrastável e interrompível) -->
-<Gaveta bind:aberta={gavetaAberta} titulo="Menu">
+<Gaveta bind:aberta={gavetaAberta} titulo="Menu" modal={!tour.ativo}>
 	<MapaModulos
 		{itens}
 		{caminho}
