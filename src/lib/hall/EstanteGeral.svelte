@@ -201,12 +201,13 @@
 		top: 10px;
 		right: 12px;
 		z-index: 3;
-		width: 34px;
-		height: 34px;
+		width: 38px;
+		height: 38px;
 		object-fit: contain;
-		opacity: 0.9;
+		opacity: 0.94;
 		pointer-events: none;
-		filter: drop-shadow(0 0 10px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.65));
+		filter: drop-shadow(0 0 10px rgba(255, 46, 76, 0.72))
+			drop-shadow(0 0 16px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.35));
 	}
 
 	/* Os troféus rolam para o lado dentro do nicho; as paredes ficam paradas, na frente. */

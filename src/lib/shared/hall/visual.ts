@@ -42,6 +42,7 @@ export const ASSETS_TEMA_STAR_WARS = {
 	portaEsquerda: '/arte/temas/star-wars/porta-esquerda.webp',
 	portaDireita: '/arte/temas/star-wars/porta-direita.webp',
 	brasao: '/arte/temas/star-wars/brasao-galatico.webp',
+	simboloResistencia: '/arte/awards/resistencia.webp',
 	mascote: '/arte/awards/jedi.webp',
 	mascoteMini: '/arte/awards/p/jedi.webp'
 } as const;
@@ -163,35 +164,35 @@ export const PRESETS_VISUAIS: readonly PresetVisualCatalogo[] = [
 		id: 'star-wars',
 		nome: 'Star Wars · Galáxia',
 		descricao:
-			'Hiperespaço 3D, comportas blindadas em beskar, sabres ciano × carmesim, holocron e Águia Jedi.',
-		amostras: ['#03060f', '#ffe81f', '#38e8ff'],
+			'Resistência dos Eagles em carmesim & ouro 24k, comportas em beskar, hiperespaço 3D, sabres e Águia Jedi.',
+		amostras: ['#14050a', '#ff334b', '#ffd447'],
 		miniatura: ASSETS_TEMA_STAR_WARS.fundoMini,
 		emblema: ASSETS_TEMA_STAR_WARS.brasao,
 		selo: 'Template 3D + Assets',
 		config: configVisualHallSchema.parse({
 			preset: 'star-wars',
 			cores: {
-				fundoPrimario: '#03060f',
-				fundoSecundario: '#0b152a',
-				cortina: '#141e33',
-				destaque: '#ffe81f',
-				brilho: '#e8fbff',
-				acento: '#38e8ff',
-				metalicidade: 0.94,
+				fundoPrimario: '#090306',
+				fundoSecundario: '#260912',
+				cortina: '#1a0b10',
+				destaque: '#ffd447',
+				brilho: '#fff4d4',
+				acento: '#ff334b',
+				metalicidade: 0.95,
 				rugosidade: 0.16,
 				intensidadeReflexo: 1.45
 			},
 			luzes: {
 				ambiente: 0.88,
 				holofotes: 1.65,
-				corLuz: '#38e8ff',
-				corRecorte: '#ff2e4c',
+				corLuz: '#ffd27a',
+				corRecorte: '#ff2e46',
 				feixesVolumetricos: true,
 				quantidadeFeixes: 6,
-				nevoaVolumetrica: 0.62,
-				bloom: 1.25,
-				velocidadeLuzes: 1.25,
-				graoCinema: 0.24
+				nevoaVolumetrica: 0.6,
+				bloom: 1.2,
+				velocidadeLuzes: 1.2,
+				graoCinema: 0.25
 			},
 			efeitos3d: {
 				cenarioTema: 'star-wars',

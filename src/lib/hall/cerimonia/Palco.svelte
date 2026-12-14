@@ -346,25 +346,25 @@
 
 		<svg class="bando" viewBox="0 0 1280 260" width="1280" height="260" aria-hidden="true">
 			{#if ehStarWars}
-				<!-- Viga blindada espacial de ponte de comando em beskar escuro com frisos luminosos -->
-				<path d="M0 0H1280V34L1228 60H860L810 44H470L420 60H52L0 34Z" fill="#080e1c" />
+				<!-- Viga blindada espacial de ponte de comando em beskar Eagles com frisos carmesim & ouro -->
+				<path d="M0 0H1280V34L1228 60H860L810 44H470L420 60H52L0 34Z" fill="#100509" />
 				<path
 					d="M0 34L52 60H420L470 44H810L860 60H1228L1280 34"
 					fill="none"
-					stroke={config.cores.acento}
+					stroke={corOuro}
 					stroke-width="2.4"
-					stroke-opacity="0.85"
+					stroke-opacity="0.88"
 				/>
 				<path
 					d="M44 46H412M868 46H1236"
 					fill="none"
-					stroke={corOuro}
-					stroke-width="1.5"
-					stroke-opacity="0.7"
+					stroke={config.cores.acento}
+					stroke-width="1.8"
+					stroke-opacity="0.85"
 				/>
-				<path d="M0 0H1280V8H0Z" fill="#131e33" />
+				<path d="M0 0H1280V8H0Z" fill="#1e0a11" />
 				{#each [220, 420, 860, 1060] as cx (cx)}
-					<rect x={cx - 24} y="16" width="48" height="4" rx="2" fill={config.cores.acento} opacity="0.75" />
+					<rect x={cx - 24} y="16" width="48" height="4" rx="2" fill={config.cores.acento} opacity="0.85" />
 				{/each}
 			{:else}
 				<rect width="1280" height="40" fill={url('dobras')} />
@@ -405,11 +405,18 @@
 					<circle {cx} cy="38" r="7" fill={corOuroMedio} />
 				{/each}
 			{/if}
-			<!-- O brasão dos Eagles bordado em ouro no meio do bandô. -->
+			<!-- O brasão oficial dos Eagles (medalhão 3D da Resistência dos Eagles no tema Star Wars). -->
 			<g class="brasao-bando">
 				{#if starWarsAssets}
-					<circle cx="640" cy="40" r="37" fill="#040915" stroke={config.cores.acento} stroke-width="2.5" />
-					<image href={ASSETS_TEMA_STAR_WARS.brasao} x="603" y="3" width="74" height="74" />
+					<circle
+						cx="640"
+						cy="40"
+						r="37"
+						fill="#0a0407"
+						stroke={corOuro}
+						stroke-width="2"
+					/>
+					<image href={ASSETS_TEMA_STAR_WARS.brasao} x="602" y="2" width="76" height="76" />
 				{:else}
 					<circle cx="640" cy="40" r="35" fill={corCortinaMuitoEscura} stroke={url('ouro')} stroke-width="5" />
 					<circle cx="640" cy="40" r="35" fill={url('veludo')} opacity=".7" />

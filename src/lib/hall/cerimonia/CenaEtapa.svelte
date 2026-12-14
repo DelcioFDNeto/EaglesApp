@@ -537,12 +537,23 @@
 				<span class="halo-categoria" aria-hidden="true"></span>
 				<span class="anel-categoria" aria-hidden="true"></span>
 				<span class="brasao-categoria">
-					<AguiaCategoria
-						aguia={aguiaCategoria}
-						tamanho={aguiaCategoria === 'padrao' ? 166 : 216}
-						animar={!calmo}
-						atraso={1350}
-					/>
+					{#if starWarsAssets && aguiaCategoria === 'padrao'}
+						<img
+							class="simbolo-resistencia-categoria"
+							src={ASSETS_TEMA_STAR_WARS.brasao}
+							alt=""
+							width="196"
+							height="196"
+							aria-hidden="true"
+						/>
+					{:else}
+						<AguiaCategoria
+							aguia={aguiaCategoria}
+							tamanho={aguiaCategoria === 'padrao' ? 166 : 216}
+							animar={!calmo}
+							atraso={1350}
+						/>
+					{/if}
 				</span>
 			</div>
 			<h2 class="titulo-categoria" style="font-size: {tamanhoDoTexto(nomeCategoria, 76)}px">
@@ -683,6 +694,16 @@
 			/>
 		{/if}
 		<div class="encerramento">
+			{#if starWarsAssets}
+				<img
+					class="brasao-galatico-encerramento"
+					src={ASSETS_TEMA_STAR_WARS.brasao}
+					alt=""
+					width="108"
+					height="108"
+					aria-hidden="true"
+				/>
+			{/if}
 			<p class="fim">
 				<TextoOuro texto="Fim da premiação" atraso={1.2} brilhar={!calmo} sombra />
 			</p>
@@ -748,26 +769,46 @@
 	}
 
 	.cena.star-wars .abertura {
-		top: 152px;
+		top: 136px;
 	}
 
 	.brasao-galatico-abertura {
-		width: 112px;
-		height: 112px;
+		width: 134px;
+		height: 134px;
 		object-fit: contain;
-		margin-bottom: 6px;
-		filter: drop-shadow(0 0 22px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.68));
+		margin-bottom: 4px;
+		filter: drop-shadow(0 0 18px rgba(255, 46, 76, 0.72))
+			drop-shadow(0 0 36px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.45));
+	}
+
+	.brasao-galatico-encerramento {
+		width: 108px;
+		height: 108px;
+		object-fit: contain;
+		margin-bottom: 10px;
+		filter: drop-shadow(0 0 18px rgba(255, 46, 76, 0.72))
+			drop-shadow(0 0 30px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.45));
+	}
+
+	.simbolo-resistencia-categoria {
+		width: 196px;
+		height: 196px;
+		object-fit: contain;
+		filter: drop-shadow(0 0 22px rgba(255, 46, 76, 0.75))
+			drop-shadow(0 0 40px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.42));
 	}
 
 	.eyebrow-galaxia {
 		margin: 0 0 6px;
 		font-family: var(--fonte-titulo);
 		font-size: 19px;
-		font-weight: 600;
+		font-weight: 700;
 		letter-spacing: 0.16em;
 		text-transform: uppercase;
-		color: var(--hall-acento, #38e8ff);
-		text-shadow: 0 0 18px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.65);
+		color: var(--hall-brilho, #fff4d4);
+		text-shadow:
+			0 0 18px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.8),
+			0 2px 12px rgba(0, 0, 0, 0.85);
 		animation: surgir 0.9s ease-out 0.55s both;
 	}
 

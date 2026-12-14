@@ -110,8 +110,8 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 		expect(sw.efeitos3d.usarAssetsTematicos).toBe(true);
 		expect(sw.efeitos3d.sabresCruzados).toBe(true);
 		expect(sw.particulas.estilo).toBe('hiperespaco');
-		expect(sw.cores.destaque).toBe('#ffe81f');
-		expect(sw.cores.acento).toBe('#38e8ff');
+		expect(sw.cores.destaque).toBe('#ffd447');
+		expect(sw.cores.acento).toBe('#ff334b');
 
 		for (const [chave, caminho] of Object.entries(ASSETS_TEMA_STAR_WARS)) {
 			const arq = join('static', caminho);

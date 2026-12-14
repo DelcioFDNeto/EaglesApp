@@ -1291,18 +1291,18 @@
 		gap: 6px;
 		background: linear-gradient(
 			145deg,
-			rgba(56, 232, 255, 0.08),
-			rgba(255, 232, 31, 0.06) 55%,
-			rgba(255, 46, 76, 0.07)
+			rgba(255, 51, 75, 0.12),
+			rgba(255, 212, 71, 0.08) 55%,
+			rgba(140, 20, 32, 0.14)
 		);
-		border-color: rgba(56, 232, 255, 0.34);
+		border-color: rgba(255, 212, 71, 0.36);
 	}
 
 	.preset-card.destaque-tema.ativo {
-		border-color: #38e8ff;
+		border-color: #ffd447;
 		box-shadow:
-			0 0 22px rgba(56, 232, 255, 0.22),
-			inset 0 0 0 1px rgba(255, 232, 31, 0.35);
+			0 0 22px rgba(255, 51, 75, 0.28),
+			inset 0 0 0 1px rgba(255, 212, 71, 0.4);
 	}
 
 	.preset-capa {
@@ -1311,8 +1311,8 @@
 		height: 82px;
 		border-radius: 10px;
 		overflow: hidden;
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		background: #03060f;
+		border: 1px solid rgba(255, 212, 71, 0.2);
+		background: #090306;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -1330,10 +1330,11 @@
 	.preset-capa-emblema {
 		position: relative;
 		z-index: 1;
-		width: 52px;
-		height: 52px;
+		width: 64px;
+		height: 64px;
 		object-fit: contain;
-		filter: drop-shadow(0 0 12px rgba(56, 232, 255, 0.55));
+		filter: drop-shadow(0 0 12px rgba(255, 51, 75, 0.72))
+			drop-shadow(0 0 18px rgba(255, 212, 71, 0.38));
 	}
 
 	.preset-selo {
@@ -1343,9 +1344,9 @@
 		z-index: 2;
 		padding: 2px 7px;
 		border-radius: 999px;
-		background: rgba(3, 6, 15, 0.82);
-		border: 1px solid rgba(56, 232, 255, 0.45);
-		color: #e8fbff;
+		background: rgba(14, 4, 8, 0.86);
+		border: 1px solid rgba(255, 212, 71, 0.5);
+		color: #fff4d4;
 		font-size: 9.5px;
 		font-weight: 700;
 		letter-spacing: 0.06em;

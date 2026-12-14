@@ -11,6 +11,7 @@
  */
 import type * as ThreeNS from 'three';
 import {
+	ASSETS_TEMA_STAR_WARS,
 	detectarCapacidadeNavegador,
 	misturarHex,
 	resolverPerfilGrafico,
@@ -195,6 +196,46 @@ export async function montarCenaPalco3D(
 	pocaMesh.rotation.x = -Math.PI / 2;
 	pocaMesh.position.set(0, -2.53, -0.4);
 	cena.add(pocaMesh);
+
+	// Projeção holográfica 3D do Símbolo oficial da Resistência dos Eagles no piso do palco (Star Wars)
+	const emblemaPisoGeo = new THREE.PlaneGeometry(3.2, 3.2);
+	let texturaResistencia: ThreeNS.Texture | null = null;
+	const emblemaPisoMat = new THREE.MeshBasicMaterial({
+		color: '#ffffff',
+		transparent: true,
+		opacity: 0,
+		blending: THREE.AdditiveBlending,
+		depthWrite: false
+	});
+	const emblemaPisoMesh = new THREE.Mesh(emblemaPisoGeo, emblemaPisoMat);
+	emblemaPisoMesh.rotation.x = -Math.PI / 2;
+	emblemaPisoMesh.position.set(0, -2.5, -0.2);
+	emblemaPisoMesh.visible = false;
+	cena.add(emblemaPisoMesh);
+
+	let carregandoTexturaResistencia = false;
+	function garantirTexturaResistencia() {
+		if (texturaResistencia || carregandoTexturaResistencia || destruido) return;
+		carregandoTexturaResistencia = true;
+		const loader = new THREE.TextureLoader();
+		loader.load(
+			ASSETS_TEMA_STAR_WARS.simboloResistencia,
+			(tex) => {
+				if (destruido) {
+					tex.dispose();
+					return;
+				}
+				tex.colorSpace = THREE.SRGBColorSpace;
+				texturaResistencia = tex;
+				emblemaPisoMat.map = tex;
+				emblemaPisoMat.needsUpdate = true;
+			},
+			undefined,
+			() => {
+				carregandoTexturaResistencia = false;
+			}
+		);
+	}
 
 	// ---- 3. Iluminação física 3D ----
 	const luzAmb = new THREE.AmbientLight(
@@ -526,6 +567,7 @@ export async function montarCenaPalco3D(
 		fundoMat.uniforms.uBloom.value = cfg.luzes.bloom;
 		const ehStarWars = cfg.efeitos3d.cenarioTema === 'star-wars';
 		fundoMat.uniforms.uAlpha.value = ehStarWars && cfg.efeitos3d.usarAssetsTematicos ? 0.34 : 1.0;
+		if (ehStarWars && cfg.efeitos3d.usarAssetsTematicos) garantirTexturaResistencia();
 
 		holocronMat.color.set(cfg.cores.acento);
 		sabreMatE.uniforms.uColor.value.set(cfg.luzes.corLuz);
@@ -685,6 +727,16 @@ export async function montarCenaPalco3D(
 		fundoMat.uniforms.uFocus.value = focusFundo;
 		pocaMat.uniforms.uOpacity.value =
 			(estado.aberta ? 0.42 : 0.12) * cfg.luzes.holofotes * (1 + audioSuave * 0.45);
+
+		const mostrarEmblemaPiso =
+			ehStarWars && cfg.efeitos3d.usarAssetsTematicos && estado.aberta && texturaResistencia !== null;
+		emblemaPisoMesh.visible = mostrarEmblemaPiso;
+		if (mostrarEmblemaPiso) {
+			const pulsoEmblema = 0.85 + 0.15 * Math.sin(tempo * 1.8) + audioSuave * 0.35;
+			emblemaPisoMat.opacity =
+				Math.min(0.42, (ehVencedor ? 0.34 : ehCategoria ? 0.28 : 0.18) * Math.max(0.4, cfg.efeitos3d.holograma)) *
+				pulsoEmblema;
+		}
 
 		// Intensidade das luzes físicas + pulso de áudio
 		const pulsoAudio = 1 + audioSuave * 0.55;
@@ -857,6 +909,9 @@ export async function montarCenaPalco3D(
 			pisoMat.dispose();
 			pocaGeo.dispose();
 			pocaMat.dispose();
+			emblemaPisoGeo.dispose();
+			emblemaPisoMat.dispose();
+			texturaResistencia?.dispose();
 			anelExt.geometry.dispose();
 			anelMed.geometry.dispose();
 			anelInt.geometry.dispose();

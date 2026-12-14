@@ -246,8 +246,8 @@
 					class="brasao-sw-faixa"
 					src={ASSETS_TEMA_STAR_WARS.brasao}
 					alt=""
-					width="46"
-					height="46"
+					width="54"
+					height="54"
 					aria-hidden="true"
 					decoding="async"
 				/>
@@ -283,10 +283,10 @@
 											<span class="foil-holo"></span>
 											<span class="brilho-cursor"></span>
 										</span>
-										{#if c.aguiaSrc}
+										{#if c.aguiaSrc || starWarsAssets}
 											<img
 												class="selo-aguia"
-												src={c.aguiaSrc}
+												src={c.aguiaSrc ?? ASSETS_TEMA_STAR_WARS.brasao}
 												alt=""
 												width="28"
 												height="28"
@@ -445,17 +445,30 @@
 		font-weight: 700;
 		letter-spacing: 0.16em;
 		text-transform: uppercase;
-		color: var(--hall-acento, #38e8ff);
-		text-shadow: 0 0 10px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.55);
+		color: var(--hall-brilho, #fff4d4);
+		text-shadow: 0 0 12px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.78);
 	}
 
 	.brasao-sw-faixa {
 		margin-left: auto;
-		width: 46px;
-		height: 46px;
+		width: 56px;
+		height: 56px;
 		object-fit: contain;
 		flex: none;
-		filter: drop-shadow(0 0 12px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.6));
+		filter: drop-shadow(0 0 12px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.72))
+			drop-shadow(0 0 18px rgba(var(--hall-ouro-rgb, 255, 212, 71), 0.4));
+	}
+
+	.resultados.star-wars .brasao-verso {
+		right: -8%;
+		bottom: -6%;
+		width: 72%;
+		aspect-ratio: 1;
+		background: url('/arte/awards/resistencia.webp') center / contain no-repeat;
+		-webkit-mask: none;
+		mask: none;
+		opacity: 0.28;
+		filter: drop-shadow(0 0 14px rgba(255, 51, 75, 0.45));
 	}
 
 	.resultados.star-wars .frente {

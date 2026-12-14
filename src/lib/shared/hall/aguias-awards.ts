@@ -147,6 +147,13 @@ export const AGUIAS_AWARDS = [
 		src: '/arte/awards/jedi.webp',
 		miniatura: '/arte/awards/p/jedi.webp',
 		movimento: 'brilhar'
+	},
+	{
+		chave: 'resistencia',
+		rotulo: 'Resistência dos Eagles',
+		src: '/arte/awards/resistencia.webp',
+		miniatura: '/arte/awards/p/resistencia.webp',
+		movimento: 'pulsar'
 	}
 ] as const satisfies readonly AguiaAward[];
 

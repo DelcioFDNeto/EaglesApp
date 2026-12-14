@@ -506,11 +506,12 @@
 		top: 14px;
 		left: 32px;
 		z-index: 6;
-		width: 36px;
-		height: 36px;
+		width: 40px;
+		height: 40px;
 		object-fit: contain;
 		pointer-events: none;
-		filter: drop-shadow(0 0 12px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.72));
+		filter: drop-shadow(0 0 12px rgba(255, 46, 76, 0.72))
+			drop-shadow(0 0 18px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.38));
 	}
 
 	@container (max-width: 420px) {
