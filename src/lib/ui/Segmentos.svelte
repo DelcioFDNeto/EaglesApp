@@ -13,12 +13,15 @@
 		valor = $bindable<T>(),
 		rotuloGrupo,
 		papel = 'group',
+		desabilitado = false,
 		aoTrocar = undefined
 	}: {
 		opcoes: ReadonlyArray<OpcaoSegmento<T>>;
 		valor: T;
 		rotuloGrupo: string;
 		papel?: 'group' | 'radiogroup';
+		/** Trava a escolha por um momento (ex.: enquanto uma foto é enviada). */
+		desabilitado?: boolean;
 		aoTrocar?: (v: T) => void;
 	} = $props();
 
@@ -97,6 +100,7 @@
 				aria-checked={ativo}
 				data-segmento={String(o.valor)}
 				tabindex={ativo ? 0 : -1}
+				disabled={desabilitado}
 				onclick={() => escolher(o.valor)}
 				onkeydown={(e) => teclar(e, idx)}
 			>
@@ -110,6 +114,7 @@
 				class:ativo
 				aria-pressed={ativo}
 				data-segmento={String(o.valor)}
+				disabled={desabilitado}
 				onclick={() => escolher(o.valor)}
 			>
 				{o.rotulo}
@@ -180,12 +185,17 @@
 		inset: -3px 0;
 	}
 
-	.seg:active {
+	.seg:active:not(:disabled) {
 		transform: scale(0.96);
 	}
 
+	.seg:disabled {
+		cursor: not-allowed;
+		opacity: 0.55;
+	}
+
 	@media (hover: hover) and (pointer: fine) {
-		.seg:hover:not(.ativo) {
+		.seg:hover:not(.ativo):not(:disabled) {
 			color: var(--cor-texto);
 		}
 	}

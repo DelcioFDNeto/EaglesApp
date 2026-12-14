@@ -15,6 +15,7 @@
 		nome,
 		foto,
 		comNome = false,
+		abertura,
 		enviando = $bindable(false),
 		aoMudar,
 		aoErro
@@ -23,6 +24,8 @@
 		foto: FotoLocal | null;
 		/** No grupo: o nome aparece ao lado da foto e entra no nome dos botões. */
 		comNome?: boolean;
+		/** Muda a cada abertura da folha: o envio de uma abertura anterior é descartado. */
+		abertura: number;
 		enviando?: boolean;
 		aoMudar: (foto: FotoLocal | null) => void;
 		aoErro: (mensagem: string | null) => void;
@@ -43,22 +46,30 @@
 		let arquivo = input.files?.[0];
 		input.value = '';
 		if (!arquivo) return;
+		// Se a folha foi fechada e aberta de novo no meio do envio, o registro é outro: o que
+		// chega depois fica de fora (a foto não salva sai na limpeza de 24 h).
+		const daAbertura = abertura;
+		const valeAinda = () => abertura === daAbertura;
 		aoErro(null);
 		enviando = true;
 		try {
 			// Foto de celular passa fácil do limite: o aparelho reduz antes de enviar.
 			if (arquivo.size > REDUZIR_FOTO_NOME_ACIMA_DE) arquivo = await reduzirParaEnvio(arquivo);
+			if (!valeAinda()) return;
 			if (arquivo.size > MAX_BYTES_FOTO_NOME) {
 				aoErro('A foto pode ter até 8 MB.');
 				return;
 			}
-			aoMudar(await enviarFotoDoNome(arquivo));
+			const foto = await enviarFotoDoNome(arquivo);
+			if (valeAinda()) aoMudar(foto);
 		} catch (err) {
-			aoErro(
-				err instanceof ErroHall ? err.message : 'Não foi possível enviar a foto. Tente de novo.'
-			);
+			if (valeAinda()) {
+				aoErro(
+					err instanceof ErroHall ? err.message : 'Não foi possível enviar a foto. Tente de novo.'
+				);
+			}
 		} finally {
-			enviando = false;
+			if (valeAinda()) enviando = false;
 		}
 	}
 

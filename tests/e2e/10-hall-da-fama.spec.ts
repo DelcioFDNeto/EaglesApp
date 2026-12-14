@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
 
@@ -254,6 +254,76 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		folha = page.getByRole('dialog', { name: 'Editar registro' });
 		await expect(folha.getByRole('button', { name: 'Trocar foto de fulano antigo' })).toBeVisible();
 		await verificarSemOverflow(page, 'premiacao-foto-390');
+		erros.verificar();
+	});
+
+	test('premiação: a foto que chega depois de fechar a folha não cai em outro registro', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		let folha = await abrirFolhaDeNovoRegistro(page, new Date().getFullYear() - 3);
+		await folha.getByRole('radio', { name: 'Nome digitado' }).click();
+		await folha.getByLabel('Nome', { exact: true }).fill('Fulano Lento');
+		// O envio fica parado até o teste soltar, como numa conexão lenta.
+		let soltar = () => {};
+		const parado = new Promise<void>((ok) => (soltar = ok));
+		await page.route('**/api/hall/fotos', async (rota) => {
+			await parado;
+			await rota.continue();
+		});
+		const [escolha] = await Promise.all([
+			page.waitForEvent('filechooser'),
+			folha.getByRole('button', { name: 'Adicionar foto' }).click()
+		]);
+		await escolha.setFiles({
+			name: 'fulano.png',
+			mimeType: 'image/png',
+			buffer: await pngDeTeste()
+		});
+		await expect(folha.getByRole('button', { name: 'Enviando foto…' })).toBeVisible();
+		// Durante o envio, o registro não muda de modo: a foto não fica sem dono.
+		await expect(folha.getByRole('radio', { name: 'Grupo' })).toBeDisabled();
+		await folha.getByRole('button', { name: 'Fechar' }).click();
+		await expect(page.getByRole('dialog', { name: 'Novo registro' })).toHaveCount(0);
+
+		await page.getByRole('button', { name: 'Adicionar registro' }).click();
+		folha = page.getByRole('dialog', { name: 'Novo registro' });
+		await folha.getByRole('radio', { name: 'Nome digitado' }).click();
+		await folha.getByLabel('Nome', { exact: true }).fill('Ciclano Outro');
+		const resposta = page.waitForResponse('**/api/hall/fotos');
+		soltar();
+		await (await resposta).finished();
+		// Dá tempo de a tela tratar a resposta antes de conferir que nada mudou.
+		await page.waitForTimeout(700);
+		await expect(folha.getByRole('button', { name: 'Adicionar foto' })).toBeVisible();
+		await expect(folha.getByRole('button', { name: 'Trocar foto' })).toHaveCount(0);
+		erros.verificar();
+	});
+
+	test('premiação: o nome digitado com foto vira o primeiro membro ao trocar para Grupo', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		const folha = await abrirFolhaDeNovoRegistro(page, new Date().getFullYear() - 4);
+		await folha.getByRole('radio', { name: 'Nome digitado' }).click();
+		await folha.getByLabel('Nome', { exact: true }).fill('Beltrana Avulsa');
+		const [escolha] = await Promise.all([
+			page.waitForEvent('filechooser'),
+			folha.getByRole('button', { name: 'Adicionar foto' }).click()
+		]);
+		await escolha.setFiles({
+			name: 'beltrana.png',
+			mimeType: 'image/png',
+			buffer: await pngDeTeste()
+		});
+		await expect(folha.getByRole('button', { name: 'Trocar foto' })).toBeVisible();
+		await folha.getByRole('radio', { name: 'Grupo' }).click();
+		await expect(folha.getByRole('button', { name: 'Tirar Beltrana Avulsa' })).toBeVisible();
+		await expect(
+			folha.getByRole('button', { name: 'Trocar foto de Beltrana Avulsa' })
+		).toBeVisible();
 		erros.verificar();
 	});
 
@@ -535,3 +605,24 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		expect((await guardados()).filter((c) => c.startsWith('/api/hall/premiacoes'))).toEqual([]);
 	});
 });
+
+/** Cria a premiação do ano e abre a folha de um registro novo na primeira categoria. */
+async function abrirFolhaDeNovoRegistro(page: Page, ano: number) {
+	await page.goto('/hall-da-fama/premiacoes', { waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Criar premiação' }).click();
+	const criar = page.getByRole('dialog', { name: 'Criar premiação' });
+	await criar.getByLabel('Ano').fill(String(ano));
+	await criar.getByRole('button', { name: 'Criar' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: `Eagles Awards ${ano}` })).toBeVisible();
+	await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+	await page.getByLabel('Nome da categoria').nth(0).fill('Revelação');
+	await page.getByRole('button', { name: 'Adicionar registro' }).click();
+	return page.getByRole('dialog', { name: 'Novo registro' });
+}
+
+/** Uma imagem PNG pequena, de uma cor só, para os envios de foto. */
+function pngDeTeste() {
+	return sharp({ create: { width: 300, height: 300, channels: 3, background: '#335577' } })
+		.png()
+		.toBuffer();
+}

@@ -641,11 +641,43 @@ describe('API de gestão do Eagles Awards', () => {
 					revisao: 0,
 					categorias: [categoria('Mais animado', registro(true, { nome: 'Beltrana', fotoId }))]
 				})
-			).toEqual({ status: 400, corpo: { erro: 'Foto não encontrada.' } });
+			).toEqual({
+				status: 400,
+				corpo: {
+					erro: 'A foto de Beltrana na categoria Mais animado não foi encontrada. Abra o registro e envie a foto de novo.'
+				}
+			});
 		}
 		const aberta = (await abrir(ano)).corpo;
 		expect(aberta.revisao).toBe(0);
 		expect(aberta.categorias).toEqual([]);
+	});
+
+	it('foto apagada pela limpeza: o erro diz de quem é e em qual categoria', async () => {
+		const ano = anoAtual() - 21;
+		await criar(ano);
+		const valida = await arquivo('award_foto');
+		expect(
+			await salvar(ano, {
+				revisao: 0,
+				categorias: [
+					categoria('Mais animado', registro(true, { nome: 'Fulano', fotoId: valida })),
+					categoria(
+						'Melhor amigo',
+						registro(
+							true,
+							{ nome: 'Beltrano' },
+							{ nome: 'Ciclano Sumido', fotoId: crypto.randomUUID() }
+						)
+					)
+				]
+			})
+		).toEqual({
+			status: 400,
+			corpo: {
+				erro: 'A foto de Ciclano Sumido na categoria Melhor amigo não foi encontrada. Abra o registro e envie a foto de novo.'
+			}
+		});
 	});
 
 	it('foto junto de pessoa do app é recusada', async () => {

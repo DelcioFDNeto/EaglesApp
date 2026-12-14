@@ -63,6 +63,9 @@
 	let enviandoNome = $state(false);
 	let enviandoGrupo = $state<boolean[]>([]);
 	const enviandoFoto = $derived(enviandoNome || enviandoGrupo.some(Boolean));
+	// Conta as aberturas da folha: a foto que chega de uma abertura anterior (a folha foi
+	// fechada no meio do envio) é descartada, e não cai no registro aberto agora.
+	let abertura = $state(0);
 
 	let abridor: HTMLElement | null = null;
 
@@ -92,7 +95,9 @@
 		membros = [];
 		nomeGrupo = '';
 		estadoFoto = SEM_FOTO;
+		enviandoNome = false;
 		enviandoGrupo = [];
+		abertura += 1;
 		if (!r) {
 			modo = 'pessoa';
 			return;
@@ -137,10 +142,19 @@
 		if (!('pessoaId' in m)) m.foto = foto;
 	}
 
-	/** A pessoa escolhida vira o primeiro membro quando o registro passa a ser um grupo. */
+	/**
+	 * Quem já estava no registro vira o primeiro membro quando ele passa a ser um grupo: o nome
+	 * digitado (com a foto) ou a pessoa escolhida. Durante um envio de foto, o modo não muda.
+	 */
 	function trocarModo(novo: Modo) {
+		if (novo === modo || enviandoFoto) return;
 		erro = null;
-		if (novo === 'grupo' && membros.length === 0 && escolhida) membros = [{ ...escolhida }];
+		if (novo === 'grupo' && membros.length === 0) {
+			const nome = nomeDigitado.trim();
+			if (modo === 'nome' && nome) membros = [{ nome, foto: estadoFoto.foto }];
+			else if (escolhida) membros = [{ ...escolhida }];
+		}
+		modo = novo;
 	}
 
 	// ---- Busca --------------------------------------------------------------------------
@@ -239,10 +253,10 @@
 	<form class="folha" novalidate onsubmit={salvar}>
 		<Segmentos
 			opcoes={MODOS}
-			bind:valor={modo}
+			bind:valor={() => modo, trocarModo}
 			rotuloGrupo="Quem está no registro"
 			papel="radiogroup"
-			aoTrocar={trocarModo}
+			desabilitado={enviandoFoto}
 		/>
 
 		{#if modo === 'nome'}
@@ -258,6 +272,7 @@
 			<FotoDoNome
 				nome={nomeDigitado.trim()}
 				foto={estadoFoto.foto}
+				{abertura}
 				bind:enviando={enviandoNome}
 				aoMudar={mudarFotoDoNome}
 				aoErro={(mensagem) => (erro = mensagem)}
@@ -306,6 +321,7 @@
 										comNome
 										nome={m.nome}
 										foto={m.foto ?? null}
+										{abertura}
 										bind:enviando={
 											() => enviandoGrupo[i] ?? false, (valor) => (enviandoGrupo[i] = valor)
 										}

@@ -360,7 +360,20 @@ export async function salvarConteudo(
 						inArray(fileAsset.id, fotos)
 					)
 				);
-			if (achadas.length !== fotos.length) return falha(400, 'Foto não encontrada.');
+			// A que falta, em geral, foi apagada pela limpeza (enviada e não salva em 24 h): o erro
+			// diz de quem é e em qual categoria, para a pessoa achar o registro e enviar de novo.
+			const existem = new Set(achadas.map((a) => a.id));
+			for (const c of entrada.categorias) {
+				for (const r of c.registros) {
+					const sem = r.membros.find((m) => 'fotoId' in m && m.fotoId && !existem.has(m.fotoId));
+					if (sem && 'nome' in sem) {
+						return falha(
+							400,
+							`A foto de ${sem.nome} na categoria ${c.nome} não foi encontrada. Abra o registro e envie a foto de novo.`
+						);
+					}
+				}
+			}
 		}
 
 		const audiosCustom = [
