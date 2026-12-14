@@ -1,6 +1,6 @@
 # Roadmap das Próximas Ondas (Pós-Onda 4)
 
-> **Baseline atual:** 14/12/2026 (`8cda583`) — **148** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **41** migrações SQL (`0000`–`0040`), **66** tabelas no schema e **126** suítes de testes automatizados (**61** de integração com PGlite + **65** de unidade, **1.257** testes), além de **15** arquivos de testes de ponta a ponta (Playwright, **58** testes). JS inicial do Início: **90,7 KB** comprimido (limite de 100 KB, RNF-03).
+> **Baseline atual:** 14/12/2026 (`06619dd`) — **150** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **42** migrações SQL (`0000`–`0041`), **66** tabelas no schema e **128** suítes de testes automatizados (**62** de integração com PGlite + **66** de unidade, **1.275** testes), além de **17** arquivos de testes de ponta a ponta (Playwright, **61** testes). JS inicial do Início: **91,1 KB** comprimido (limite de 100 KB, RNF-03).
 >
 > Baselines anteriores: Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
@@ -143,7 +143,7 @@ Entregue na `main` em 10 e 11/12/2026 (`22d51a1`, `80d82b1` e `ba52aab`) e integ
 - **Responsável geral opcional (E-10):** vale para todos os tipos de evento, com "Sem responsável" como padrão. No PG, que já divide as funções por categoria, quem gerencia ainda pode escolher um responsável geral.
 - **Praticidades nos eventos:** link opcional do Google Maps (`event.location_url`, só http ou https), que preenche o Local quando ele está vazio e entra no convite como "🗺️ Mapa:"; busca de endereço por CEP no servidor (`GET /api/eventos/cep/[cep]`, pelo ViaCEP); locais recentes em um toque; atalhos de duração (+1h30, +2h e +3h); "Duplicar" (`/eventos/novo?duplicar=…`), que repete título, local, link do Maps e descrição com a data uma semana depois; e, na página do evento, "Salvar na agenda" (Google Agenda e arquivo `.ics`) e "Abrir no Maps".
 - **Textos com IA (`POST /api/eventos/ia-texto`):** versões novas do convite e da descrição em três tons (acolhedor, animado e direto), pelo provedor de IA da equipe; sem provedor ligado, ou se ele não responde, a versão sai do motor local do app. Exige `event.manage` e a flag `ia_assistente`.
-- **Ajustes na integração (14/12/2026):** no celular, o bloco do CEP e do link do Maps passava 2 px da largura da tela; a coluna agora acompanha a largura do formulário. O E2E 05 passou a achar o aviso do público pelo texto, porque o formulário ganhou outro aviso ao vivo, o do CEP.
+- **Ajustes na integração (14/12/2026):** no celular, o bloco do CEP e do link do Maps passava 2 px da largura da tela; a coluna agora acompanha a largura do formulário. O E2E 05 passou a achar o aviso do público pelo texto, porque o formulário ganhou outro aviso ao vivo, o do CEP. O E2E 15 rola até a grade dos Momentos antes de esperar as miniaturas: elas carregam só perto da tela (`loading="lazy"`), e a grade ficou 1 px além desse limite.
 
 ---
 
