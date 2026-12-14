@@ -1164,6 +1164,9 @@
 
 	.local-extras {
 		display: grid;
+		/* Sem isto a coluna cresce até a largura mínima do campo de CEP com o
+		   botão e passa da tela no celular. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--esp-3);
 		padding: var(--esp-3);
 		border: 1px solid var(--cor-linha);
