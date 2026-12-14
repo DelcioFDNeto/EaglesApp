@@ -693,4 +693,53 @@ describe('API de gestão do Eagles Awards', () => {
 		expect(r.status).toBe(400);
 		expect((await abrir(ano)).corpo.revisao).toBe(0);
 	});
+
+	it('empate: aceita múltiplos vencedores na categoria e conta categorias sem duplicar no resumo', async () => {
+		const ano = anoAtual() - 22;
+		expect((await criar(ano)).status).toBe(201);
+		expect(
+			(
+				await salvar(ano, {
+					revisao: 0,
+					categorias: [
+						categoria(
+							'Empate histórico',
+							registro(true, pessoa(c.pessoas.membro)),
+							registro(true, pessoa(c.pessoas.lider)),
+							registro(false, pessoa(c.pessoas.conselheira))
+						),
+						categoria('Sem ganhador ainda', registro(false, { nome: 'Alguém' }))
+					]
+				})
+			).status
+		).toBe(200);
+
+		const resumo = (await listar()).corpo.edicoes.find((e: { ano: number }) => e.ano === ano);
+		expect(resumo).toEqual({
+			ano,
+			situacao: 'rascunho',
+			categorias: 2,
+			semVencedor: 1
+		});
+
+		expect(
+			(
+				await salvar(ano, {
+					revisao: 1,
+					categorias: [
+						categoria(
+							'Empate histórico',
+							registro(true, pessoa(c.pessoas.membro)),
+							registro(true, pessoa(c.pessoas.lider))
+						)
+					]
+				})
+			).status
+		).toBe(200);
+		const pub = await publicar(ano, 2);
+		expect(pub.status).toBe(200);
+		expect(pub.corpo.categorias[0].registros.filter((r: { venceu: boolean }) => r.venceu)).toHaveLength(
+			2
+		);
+	});
 });

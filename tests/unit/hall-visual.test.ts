@@ -112,6 +112,23 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 		expect(sw.particulas.estilo).toBe('hiperespaco');
 		expect(sw.cores.destaque).toBe('#ffd447');
 		expect(sw.cores.acento).toBe('#ff334b');
+		expect(sw.efeitos3d.formatoFotoCard).toBe('inteira');
+		expect(sw.introducao.ativa).toBe(true);
+		expect(sw.introducao.mostrarCategorias).toBe(true);
+		expect(sw.introducao.estilo).toBe('crawl-star-wars');
+
+		// Preserva a história personalizada da equipe ao trocar de tema
+		const comHistoria = normalizarConfigVisual({
+			introducao: {
+				ativa: true,
+				tituloHistoria: 'A GRANDE NOITE',
+				historia: 'Texto exclusivo escrito pela equipe.'
+			}
+		});
+		const trocado = aplicarPresetVisual('star-wars', comHistoria, true);
+		expect(trocado.introducao.historia).toBe('Texto exclusivo escrito pela equipe.');
+		expect(trocado.introducao.tituloHistoria).toBe('A GRANDE NOITE');
+		expect(trocado.introducao.estilo).toBe('crawl-star-wars');
 
 		for (const [chave, caminho] of Object.entries(ASSETS_TEMA_STAR_WARS)) {
 			const arq = join('static', caminho);

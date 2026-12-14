@@ -148,8 +148,8 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await folha.getByLabel('Nome', { exact: true }).fill('Pedro Antigo');
 		await folha.getByRole('button', { name: 'Salvar registro' }).click();
 		await page
-			.getByRole('radiogroup', { name: 'Vencedor de Mais animado' })
-			.getByRole('radio', { name: 'João Vitor Cavalcanti' })
+			.getByRole('group', { name: 'Vencedores de Mais animado' })
+			.getByRole('checkbox', { name: 'João Vitor Cavalcanti' })
 			.check();
 
 		await page.getByRole('button', { name: 'Adicionar categoria' }).click();
@@ -164,8 +164,8 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await folha.getByLabel('Nome do grupo (opcional)').fill('Dupla dinâmica');
 		await folha.getByRole('button', { name: 'Salvar registro' }).click();
 		await page
-			.getByRole('radiogroup', { name: 'Vencedor de Melhor dupla' })
-			.getByRole('radio', { name: 'Dupla dinâmica' })
+			.getByRole('group', { name: 'Vencedores de Melhor dupla' })
+			.getByRole('checkbox', { name: 'Dupla dinâmica' })
 			.check();
 		// Com um registro só, não há o que escolher: a categoria já é direta.
 		await expect(
@@ -182,8 +182,8 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			await folha.getByRole('button', { name: 'Salvar registro' }).click();
 		}
 		await page
-			.getByRole('radiogroup', { name: 'Vencedor de Revelação' })
-			.getByRole('radio', { name: 'Carla Nova' })
+			.getByRole('group', { name: 'Vencedores de Revelação' })
+			.getByRole('checkbox', { name: 'Carla Nova' })
 			.check();
 		const revelar = page.getByRole('radiogroup', {
 			name: 'Como revelar Revelação na cerimônia'
@@ -498,7 +498,17 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await expect(card).toHaveAttribute('aria-pressed', 'true');
 		await expect(card).toContainText('Pedro Antigo');
 		await expect(card.locator('.brasao-verso')).toBeAttached();
-		await expect(page.getByRole('button', { name: /^Melhor dupla: Dupla dinâmica/ })).toBeVisible();
+		// Em grupo vencedor, cada integrante ganha seu próprio card individual no Hall.
+		await expect(
+			page.getByRole('button', {
+				name: /^Melhor dupla: Letícia Ferreira dos Santos \(Dupla dinâmica\)/
+			})
+		).toBeVisible();
+		await expect(
+			page.getByRole('button', {
+				name: /^Melhor dupla: Marina Souza Albuquerque \(Dupla dinâmica\)/
+			})
+		).toBeVisible();
 		// Revelada direto na cerimônia, mas os indicados continuam no verso do card.
 		const revelacao = page.getByRole('button', { name: /^Revelação: Carla Nova/ });
 		await revelacao.click();
@@ -650,6 +660,84 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		// Fechar o Estúdio 3D com Escape não deve encerrar a cerimônia.
 		await expect(page.getByRole('button', { name: 'Começar' })).toHaveCount(0);
 
+		erros.verificar();
+	});
+
+	test('múltiplos vencedores (empate): cada vencedor recebe seu próprio card na Cerimônia e no Hall', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear() - 5;
+
+		await page.goto('/hall-da-fama/premiacoes', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Criar premiação' }).click();
+		const criar = page.getByRole('dialog', { name: 'Criar premiação' });
+		await criar.getByLabel('Ano').fill(String(ano));
+		await criar.getByRole('button', { name: 'Criar' }).click();
+		await expect(
+			page.getByRole('heading', { level: 1, name: `Eagles Awards ${ano}` })
+		).toBeVisible();
+
+		await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+		await page.getByLabel('Nome da categoria').nth(0).fill('Destaque Jedi');
+		for (const nome of ['Luke Skywalker', 'Leia Organa', 'Han Solo']) {
+			await page.getByRole('button', { name: 'Adicionar registro' }).nth(0).click();
+			const folha = page.getByRole('dialog', { name: 'Novo registro' });
+			await folha.getByRole('radio', { name: 'Nome digitado' }).click();
+			await folha.getByLabel('Nome', { exact: true }).fill(nome);
+			await folha.getByRole('button', { name: 'Salvar registro' }).click();
+		}
+		const grupoVencedores = page.getByRole('group', { name: 'Vencedores de Destaque Jedi' });
+		await grupoVencedores.getByRole('checkbox', { name: 'Luke Skywalker' }).check();
+		await grupoVencedores.getByRole('checkbox', { name: 'Leia Organa' }).check();
+		await expect(page.getByText(/Empate: 2 vencedores marcados/)).toBeVisible();
+
+		await page.getByRole('button', { name: 'Salvar alterações' }).click();
+		await expect(page.getByRole('link', { name: 'Abrir cerimônia' })).toBeVisible();
+
+		// Na cerimônia: revela os dois vencedores empatados em cards individuais lado a lado.
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		await page.getByLabel('Começar por').selectOption({ label: 'Destaque Jedi' });
+		await page.getByRole('button', { name: 'Começar' }).click();
+		const anuncio = page.locator('p.anuncio');
+		for (let i = 0; i < 12; i++) {
+			const txt = (await anuncio.textContent())?.trim() ?? '';
+			if (txt.startsWith('Vencedores:')) break;
+			await page.keyboard.press('ArrowRight');
+			await page.waitForTimeout(700);
+		}
+		await expect(anuncio).toHaveText('Vencedores: Luke Skywalker e Leia Organa');
+		await expect(page.locator('.card.vence')).toHaveCount(2);
+		await expect(page.locator('.card.vence').nth(0)).toContainText('Luke Skywalker');
+		await expect(page.locator('.card.vence').nth(1)).toContainText('Leia Organa');
+		await expect(page.getByText('Empate · 2 vencedores')).toBeVisible();
+
+		// Avança para o encerramento e publica os resultados.
+		const publicar = page.getByRole('button', { name: 'Publicar resultados' });
+		for (let i = 0; i < 8 && !(await publicar.isVisible()); i++) {
+			await page.keyboard.press('ArrowRight');
+			await page.waitForTimeout(700);
+		}
+		await publicar.click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Publicar' }).click();
+		await expect(page.getByText('Resultados publicados')).toBeVisible();
+
+		// No Hall da Fama (Resultados): cada vencedor empatado tem seu próprio card.
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(`/hall-da-fama?aba=premios&ano=${ano}`, { waitUntil: 'networkidle' });
+		const cardLuke = page.getByRole('button', { name: /^Destaque Jedi: Luke Skywalker/ });
+		const cardLeia = page.getByRole('button', { name: /^Destaque Jedi: Leia Organa/ });
+		await expect(cardLuke).toBeVisible();
+		await expect(cardLeia).toBeVisible();
+		// Virar um card não vira o outro, e o verso mostra ambos vencedores e o outro indicado.
+		await cardLuke.click();
+		await expect(cardLuke).toHaveAttribute('aria-pressed', 'true');
+		await expect(cardLeia).toHaveAttribute('aria-pressed', 'false');
+		await expect(cardLuke).toContainText('Han Solo');
+		await verificarSemOverflow(page, 'empate-cards-390');
 		erros.verificar();
 	});
 });

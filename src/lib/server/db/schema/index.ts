@@ -2349,7 +2349,7 @@ export const awardEntry = pgTable(
 	},
 	(t) => [
 		index('award_entry_category_idx').on(t.categoryId, t.position),
-		uniqueIndex('award_entry_one_winner_idx')
+		index('award_entry_winners_idx')
 			.on(t.categoryId)
 			.where(sql`${t.isWinner}`)
 	]

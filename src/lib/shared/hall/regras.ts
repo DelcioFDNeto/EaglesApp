@@ -45,7 +45,6 @@ export function problemasDaEdicao(
 	categorias.forEach((categoria, i) => {
 		const c = categoria.nome.trim() || `Categoria ${i + 1}`;
 		const vencedores = categoria.registros.filter((r) => r.venceu).length;
-		if (vencedores > 1) problemas.push(`${c}: só um vencedor por categoria.`);
 
 		const pessoas = categoria.registros.flatMap((r) =>
 			r.membros.flatMap((m) => ('pessoaId' in m ? [m.pessoaId] : []))
@@ -85,6 +84,48 @@ export function nomeDoRegistro(r: {
 /** Categoria com um registro só: não tem indicados, só o vencedor. */
 export function ehTituloDireto(c: { registros: readonly unknown[] }): boolean {
 	return c.registros.length === 1;
+}
+
+export type VencedorIndividual<M extends { nome: string } = { nome: string }> = {
+	indiceRegistro: number;
+	indiceMembro: number;
+	membro: M;
+	nomeGrupo: string | null;
+	ehEmpate: boolean;
+	ehGrupo: boolean;
+};
+
+/**
+ * Expande todos os vencedores de uma categoria em itens individuais — um por pessoa vencedora,
+ * tanto em caso de empate (mais de um registro vencedor) quanto em registro de Grupo.
+ */
+export function expandirVencedoresIndividuais<M extends { nome: string }>(
+	registros: readonly { venceu: boolean; nomeGrupo: string | null; membros: readonly M[] }[]
+): VencedorIndividual<M>[] {
+	const vencedores: {
+		registro: { venceu: boolean; nomeGrupo: string | null; membros: readonly M[] };
+		indiceRegistro: number;
+	}[] = [];
+	registros.forEach((registro, indiceRegistro) => {
+		if (registro.venceu) vencedores.push({ registro, indiceRegistro });
+	});
+	const ehEmpate = vencedores.length > 1;
+	const lista: VencedorIndividual<M>[] = [];
+	for (const { registro, indiceRegistro } of vencedores) {
+		const ehGrupo = registro.membros.length > 1;
+		const nomeGrupo = ehGrupo && registro.nomeGrupo?.trim() ? registro.nomeGrupo.trim() : null;
+		registro.membros.forEach((membro, indiceMembro) => {
+			lista.push({
+				indiceRegistro,
+				indiceMembro,
+				membro,
+				nomeGrupo,
+				ehEmpate,
+				ehGrupo
+			});
+		});
+	}
+	return lista;
 }
 
 /** O selo do cartão: o prêmio mais recente e, no mesmo ano, o que vem antes na cerimônia. */

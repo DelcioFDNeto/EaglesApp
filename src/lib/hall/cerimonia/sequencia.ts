@@ -1,20 +1,27 @@
 /**
- * A ordem da cerimônia: a abertura, os troféus do ano e, para cada categoria, o título, os
- * indicados, o suspense e o vencedor, até o encerramento.
+ * A ordem da cerimônia: a abertura, opcionalmente a introdução narrativa e o anúncio geral
+ * das categorias, os troféus do ano e, para cada categoria, o título, os indicados, o suspense
+ * e o vencedor, até o encerramento.
  */
 export type Etapa =
 	| { tipo: 'abertura' }
+	| { tipo: 'introducao' }
+	| { tipo: 'categorias' }
 	| { tipo: 'trofeus' }
 	| { tipo: 'categoria' | 'indicados' | 'suspense' | 'vencedor'; indice: number }
 	| { tipo: 'encerramento' };
 
 export function montarSequencia(args: {
 	temTrofeus: boolean;
+	/** Exibe a etapa global de introdução narrativa (ex.: crawl Star Wars ou abertura cinema). */
+	temIntroducao?: boolean;
+	/** Exibe o painel com todas as categorias da edição antes das premiações. */
+	mostrarCategorias?: boolean;
 	/** `direto`: a categoria vai do título ao suspense, sem mostrar os indicados. */
 	categorias: { registros: number; direto?: boolean }[];
 	aPartirDe?: number;
 }): Etapa[] {
-	const { temTrofeus, categorias, aPartirDe } = args;
+	const { temTrofeus, temIntroducao = false, mostrarCategorias = false, categorias, aPartirDe } = args;
 	// Uma categoria que não existe começa do começo, com a abertura.
 	const valida =
 		aPartirDe !== undefined &&
@@ -24,6 +31,8 @@ export function montarSequencia(args: {
 	const seq: Etapa[] = [];
 	if (!valida) {
 		seq.push({ tipo: 'abertura' });
+		if (temIntroducao) seq.push({ tipo: 'introducao' });
+		if (mostrarCategorias && categorias.length > 0) seq.push({ tipo: 'categorias' });
 		if (temTrofeus) seq.push({ tipo: 'trofeus' });
 	}
 	for (let indice = valida ? aPartirDe : 0; indice < categorias.length; indice++) {
@@ -53,6 +62,13 @@ export function rotuloDoAvanco(seq: Etapa[], indice: number): string | null {
 	switch (etapa?.tipo) {
 		case 'abertura':
 			return 'Abrir a cortina';
+		case 'introducao':
+			if (proxima?.tipo === 'categorias') return 'Ver categorias';
+			if (proxima?.tipo === 'trofeus') return 'Troféus do ano';
+			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
+		case 'categorias':
+			if (proxima?.tipo === 'trofeus') return 'Troféus do ano';
+			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
 		case 'trofeus':
 			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
 		case 'categoria':

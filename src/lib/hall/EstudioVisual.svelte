@@ -10,16 +10,22 @@
 	import {
 		CENARIOS_TEMA,
 		CURVAS_ANIMACAO,
+		ESTILOS_INTRODUCAO,
 		ESTILOS_PARTICULAS,
+		FORMATOS_FOTO_CARD,
 		MODOS_3D,
 		PRESETS_VISUAIS,
 		QUALIDADES_GRAFICAS,
 		ROTULO_CENARIO_TEMA,
 		ROTULO_CURVA_ANIMACAO,
+		ROTULO_ESTILO_INTRODUCAO,
 		ROTULO_ESTILO_PARTICULAS,
+		ROTULO_FORMATO_FOTO_CARD,
 		type CenarioTema,
 		type CurvaAnimacao,
+		type EstiloIntroducao,
 		type EstiloParticulas,
+		type FormatoFotoCard,
 		type Modo3D,
 		type QualidadeGrafica
 	} from '$shared/hall/visual';
@@ -40,9 +46,10 @@
 		aoTestarExplosao?: () => void;
 	} = $props();
 
-	type Secao = 'temas' | 'cores' | 'luzes' | '3d' | 'particulas' | 'tempos';
+	type Secao = 'temas' | 'intro' | 'cores' | 'luzes' | '3d' | 'particulas' | 'tempos';
 	const SECOES: { id: Secao; rotulo: string }[] = [
 		{ id: 'temas', rotulo: 'Temas' },
+		{ id: 'intro', rotulo: 'Intro' },
 		{ id: 'cores', rotulo: 'Cores' },
 		{ id: 'luzes', rotulo: 'Luzes' },
 		{ id: '3d', rotulo: '3D' },
@@ -256,6 +263,125 @@
 									</button>
 								</div>
 							</div>
+						{/if}
+					</div>
+				{:else if secao === 'intro'}
+					<div class="bloco">
+						<p class="ajuda">
+							Configure uma introdução narrativa global antes das premiações (crawl 3D estilo Star
+							Wars, cinema clássico ou Holonet) e o anúncio de todas as categorias da edição.
+						</p>
+						<div class="grupo-sliders">
+							<label class="toggle-linha">
+								<input
+									type="checkbox"
+									checked={cfg.introducao.ativa}
+									onchange={(e) => {
+										const v = e.currentTarget.checked;
+										visualHall.atualizar((c) => (c.introducao.ativa = v));
+									}}
+								/>
+								<span>Exibir introdução narrativa antes das premiações</span>
+							</label>
+							<label class="toggle-linha">
+								<input
+									type="checkbox"
+									checked={cfg.introducao.mostrarCategorias}
+									onchange={(e) => {
+										const v = e.currentTarget.checked;
+										visualHall.atualizar((c) => (c.introducao.mostrarCategorias = v));
+									}}
+								/>
+								<span>Anunciar todas as categorias após a introdução</span>
+							</label>
+						</div>
+
+						<div class="campo-grupo">
+							<span class="rotulo-campo">Estilo da introdução</span>
+							<div class="lista-estilos">
+								{#each ESTILOS_INTRODUCAO as estilo (estilo)}
+									<button
+										type="button"
+										class="estilo-btn"
+										class:ativo={cfg.introducao.estilo === estilo}
+										onclick={() =>
+											visualHall.atualizar((c) => (c.introducao.estilo = estilo as EstiloIntroducao))}
+									>
+										{ROTULO_ESTILO_INTRODUCAO[estilo]}
+									</button>
+								{/each}
+							</div>
+						</div>
+
+						<div class="grupo-textos">
+							<label class="campo-texto">
+								<span>Frase inicial</span>
+								<input
+									type="text"
+									maxlength="140"
+									value={cfg.introducao.fraseAbertura}
+									oninput={(e) => {
+										const v = e.currentTarget.value;
+										visualHall.atualizar((c) => (c.introducao.fraseAbertura = v));
+									}}
+								/>
+							</label>
+							<label class="campo-texto">
+								<span>Subtítulo / Episódio</span>
+								<input
+									type="text"
+									maxlength="60"
+									value={cfg.introducao.subtitulo}
+									oninput={(e) => {
+										const v = e.currentTarget.value;
+										visualHall.atualizar((c) => (c.introducao.subtitulo = v));
+									}}
+								/>
+							</label>
+							<label class="campo-texto">
+								<span>Título da história</span>
+								<input
+									type="text"
+									maxlength="90"
+									value={cfg.introducao.tituloHistoria}
+									oninput={(e) => {
+										const v = e.currentTarget.value;
+										visualHall.atualizar((c) => (c.introducao.tituloHistoria = v));
+									}}
+								/>
+							</label>
+							<label class="campo-texto">
+								<span>Mini história da edição (use linhas em branco para parágrafos)</span>
+								<textarea
+									rows="6"
+									maxlength="1600"
+									value={cfg.introducao.historia}
+									oninput={(e) => {
+										const v = e.currentTarget.value;
+										visualHall.atualizar((c) => (c.introducao.historia = v));
+									}}
+								></textarea>
+							</label>
+						</div>
+
+						{#if cfg.introducao.estilo === 'crawl-star-wars'}
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Duração do letreiro subindo (Crawl)</span>
+									<strong>{cfg.introducao.duracaoCrawlSeg} s</strong>
+								</span>
+								<input
+									type="range"
+									min="12"
+									max="60"
+									step="1"
+									value={cfg.introducao.duracaoCrawlSeg}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.introducao.duracaoCrawlSeg = v));
+									}}
+								/>
+							</label>
 						{/if}
 					</div>
 				{:else if secao === 'cores'}
@@ -588,6 +714,30 @@
 									</button>
 								{/each}
 							</div>
+						</div>
+
+						<div class="campo-grupo">
+							<span class="rotulo-campo">Enquadramento das fotos nos cards</span>
+							<div class="pills">
+								{#each FORMATOS_FOTO_CARD as formato (formato)}
+									<button
+										type="button"
+										class="pill"
+										class:ativa={cfg.efeitos3d.formatoFotoCard === formato}
+										onclick={() =>
+											visualHall.atualizar(
+												(c) => (c.efeitos3d.formatoFotoCard = formato as FormatoFotoCard),
+												false
+											)}
+									>
+										{ROTULO_FORMATO_FOTO_CARD[formato]}
+									</button>
+								{/each}
+							</div>
+							<p class="ajuda">
+								Em “Foto inteira”, retratos detalhados e pôsteres aparecem completos no card sem
+								corte em círculo.
+							</p>
 						</div>
 
 						<div class="campo-grupo">
@@ -1185,8 +1335,8 @@
 
 	.estudio-abas {
 		display: flex;
-		gap: 4px;
-		padding: 8px 10px;
+		gap: 2px;
+		padding: 8px 8px;
 		overflow-x: auto;
 		scrollbar-width: none;
 		border-bottom: 1px solid rgba(255, 241, 184, 0.08);
@@ -1198,14 +1348,14 @@
 
 	.aba-btn {
 		flex: none;
-		height: 34px;
-		padding: 0 12px;
+		height: 32px;
+		padding: 0 7.5px;
 		border: 1px solid transparent;
 		border-radius: 999px;
 		background: transparent;
 		color: #cbb5b8;
 		font: inherit;
-		font-size: 13px;
+		font-size: 12px;
 		font-weight: 600;
 		cursor: pointer;
 		touch-action: manipulation;
@@ -1425,6 +1575,43 @@
 		display: flex;
 		flex-direction: column;
 		gap: 11px;
+	}
+
+	.grupo-textos {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+
+	.campo-texto {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		font-size: 12px;
+		font-weight: 600;
+		color: #e6d5d8;
+	}
+
+	.campo-texto input[type='text'],
+	.campo-texto textarea {
+		width: 100%;
+		box-sizing: border-box;
+		padding: 8px 10px;
+		border-radius: 10px;
+		border: 1px solid rgba(255, 241, 184, 0.2);
+		background: rgba(0, 0, 0, 0.36);
+		color: #f7f0f1;
+		font: inherit;
+		font-size: 12.5px;
+		line-height: 1.4;
+		resize: vertical;
+	}
+
+	.campo-texto input[type='text']:focus,
+	.campo-texto textarea:focus {
+		outline: none;
+		border-color: var(--hall-ouro, #f2c14e);
+		box-shadow: 0 0 0 2px rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.2);
 	}
 
 	.slider-campo {

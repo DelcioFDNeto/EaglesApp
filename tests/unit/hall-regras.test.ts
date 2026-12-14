@@ -6,6 +6,7 @@ import {
 	ehTituloDireto,
 	erroDoAno,
 	escolherSelo,
+	expandirVencedoresIndividuais,
 	juntarNomes,
 	nomeDoRegistro,
 	problemasDaEdicao,
@@ -47,10 +48,9 @@ describe('registros da premiação', () => {
 	it('rascunho pode ter categoria vazia', () => {
 		expect(problemasDaEdicao([cat()], 'salvar')).toEqual([]);
 	});
-	it('só um vencedor', () => {
-		expect(problemasDaEdicao([cat(reg(true, p('a')), reg(true, p('b')))], 'salvar')).toEqual([
-			'Melhor amigo: só um vencedor por categoria.'
-		]);
+	it('aceita múltiplos vencedores (empate) na mesma categoria', () => {
+		expect(problemasDaEdicao([cat(reg(true, p('a')), reg(true, p('b')))], 'salvar')).toEqual([]);
+		expect(problemasDaEdicao([cat(reg(true, p('a')), reg(true, p('b')))], 'publicar')).toEqual([]);
 	});
 	it('a mesma pessoa não aparece duas vezes na categoria', () => {
 		expect(
@@ -94,6 +94,44 @@ describe('registros da premiação', () => {
 		const membros = [{ nome: 'Ana' }, { nome: 'João' }];
 		expect(nomeDoRegistro({ nomeGrupo: 'Dupla dinâmica', membros })).toBe('Dupla dinâmica');
 		expect(nomeDoRegistro({ nomeGrupo: null, membros })).toBe('Ana e João');
+	});
+	it('expande vencedores em itens individuais para grupo e empate', () => {
+		const grupo = expandirVencedoresIndividuais([
+			{
+				nomeGrupo: 'Dupla dinâmica',
+				venceu: true,
+				membros: [{ nome: 'Letícia' }, { nome: 'Marina' }]
+			}
+		]);
+		expect(grupo).toEqual([
+			{
+				indiceRegistro: 0,
+				indiceMembro: 0,
+				membro: { nome: 'Letícia' },
+				nomeGrupo: 'Dupla dinâmica',
+				ehEmpate: false,
+				ehGrupo: true
+			},
+			{
+				indiceRegistro: 0,
+				indiceMembro: 1,
+				membro: { nome: 'Marina' },
+				nomeGrupo: 'Dupla dinâmica',
+				ehEmpate: false,
+				ehGrupo: true
+			}
+		]);
+
+		const empate = expandirVencedoresIndividuais([
+			{ nomeGrupo: null, venceu: true, membros: [{ nome: 'Ana' }] },
+			{ nomeGrupo: null, venceu: false, membros: [{ nome: 'Bruno' }] },
+			{ nomeGrupo: 'Trio', venceu: true, membros: [{ nome: 'Carla' }, { nome: 'Davi' }] }
+		]);
+		expect(empate.map((e) => [e.membro.nome, e.ehEmpate, e.ehGrupo, e.nomeGrupo])).toEqual([
+			['Ana', true, false, null],
+			['Carla', true, true, 'Trio'],
+			['Davi', true, true, 'Trio']
+		]);
 	});
 });
 

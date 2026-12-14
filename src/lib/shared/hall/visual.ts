@@ -50,6 +50,27 @@ export const ASSETS_TEMA_STAR_WARS = {
 export const MODOS_3D = ['completo', 'hibrido', 'classico'] as const;
 export type Modo3D = (typeof MODOS_3D)[number];
 
+export const FORMATOS_FOTO_CARD = ['inteira', 'preencher', 'circulo'] as const;
+export type FormatoFotoCard = (typeof FORMATOS_FOTO_CARD)[number];
+
+export const ROTULO_FORMATO_FOTO_CARD: Record<FormatoFotoCard, string> = {
+	inteira: 'Foto inteira',
+	preencher: 'Pôster cheio',
+	circulo: 'Círculo clássico'
+};
+
+export const ESTILOS_INTRODUCAO = ['crawl-star-wars', 'narrativa-cinema', 'holonet'] as const;
+export type EstiloIntroducao = (typeof ESTILOS_INTRODUCAO)[number];
+
+export const ROTULO_ESTILO_INTRODUCAO: Record<EstiloIntroducao, string> = {
+	'crawl-star-wars': 'Crawl 3D (Star Wars)',
+	'narrativa-cinema': 'Cinema clássico',
+	holonet: 'Holonet (Transmissão)'
+};
+
+export const HISTORIA_PADRAO_INTRO =
+	'Depois de um ano inteiro de batalhas, acampamentos, missões e histórias inesquecíveis, a Resistência dos Eagles se reúne mais uma vez.\n\nDas madrugadas de preparo aos momentos mais marcantes do último PG do ano, cada integrante deixou sua marca nessa galáxia.\n\nHoje as comportas se abrem para celebrar quem fez história nesta temporada. Que a Força esteja com todos os indicados — começa agora o Eagles Awards!';
+
 export const QUALIDADES_GRAFICAS = ['auto', 'ultra', 'equilibrado', 'leve'] as const;
 export type QualidadeGrafica = (typeof QUALIDADES_GRAFICAS)[number];
 
@@ -94,6 +115,7 @@ export const luzesHallSchema = z.object({
 export const efeitos3dHallSchema = z.object({
 	cenarioTema: z.enum(CENARIOS_TEMA).default('teatro'),
 	usarAssetsTematicos: z.boolean().default(true),
+	formatoFotoCard: z.enum(FORMATOS_FOTO_CARD).default('inteira'),
 	hiperespaco: z.number().min(0).max(2).default(1.25),
 	sabresCruzados: z.boolean().default(true),
 	holograma: z.number().min(0).max(1.5).default(0.95),
@@ -107,6 +129,21 @@ export const efeitos3dHallSchema = z.object({
 	cameraDinamica: z.number().min(0).max(1.5).default(0.85),
 	cortina3D: z.boolean().default(true),
 	audioReativo: z.boolean().default(true)
+});
+
+export const introducaoHallSchema = z.object({
+	ativa: z.boolean().default(false),
+	mostrarCategorias: z.boolean().default(false),
+	estilo: z.enum(ESTILOS_INTRODUCAO).default('narrativa-cinema'),
+	fraseAbertura: z
+		.string()
+		.trim()
+		.max(140)
+		.default('Há muito tempo, numa galáxia muito, muito distante…'),
+	subtitulo: z.string().trim().max(60).default('EPISÓDIO ESPECIAL'),
+	tituloHistoria: z.string().trim().max(90).default('A RESISTÊNCIA DOS EAGLES'),
+	historia: z.string().trim().max(1600).default(HISTORIA_PADRAO_INTRO),
+	duracaoCrawlSeg: z.number().min(12).max(60).default(28)
 });
 
 export const particulasHallSchema = z.object({
@@ -137,7 +174,8 @@ export const configVisualHallSchema = z.object({
 	luzes: luzesHallSchema.default({}),
 	efeitos3d: efeitos3dHallSchema.default({}),
 	particulas: particulasHallSchema.default({}),
-	tempos: temposHallSchema.default({})
+	tempos: temposHallSchema.default({}),
+	introducao: introducaoHallSchema.default({})
 });
 
 export type ConfigVisualHall = z.infer<typeof configVisualHallSchema>;
@@ -197,6 +235,7 @@ export const PRESETS_VISUAIS: readonly PresetVisualCatalogo[] = [
 			efeitos3d: {
 				cenarioTema: 'star-wars',
 				usarAssetsTematicos: true,
+				formatoFotoCard: 'inteira',
 				hiperespaco: 1.35,
 				sabresCruzados: true,
 				holograma: 1.0,
@@ -215,6 +254,16 @@ export const PRESETS_VISUAIS: readonly PresetVisualCatalogo[] = [
 				explosao: 1.65,
 				chuvaPenas: true,
 				ondaChoque: true
+			},
+			introducao: {
+				ativa: true,
+				mostrarCategorias: true,
+				estilo: 'crawl-star-wars',
+				fraseAbertura: 'Há muito tempo, numa galáxia muito, muito distante…',
+				subtitulo: 'EPISÓDIO ESPECIAL',
+				tituloHistoria: 'A RESISTÊNCIA DOS EAGLES',
+				historia: HISTORIA_PADRAO_INTRO,
+				duracaoCrawlSeg: 28
 			}
 		})
 	},
@@ -482,13 +531,17 @@ export function normalizarConfigVisual(entrada: unknown): ConfigVisualHall {
 		tempos: {
 			...CONFIG_VISUAL_PADRAO.tempos,
 			...(typeof obj.tempos === 'object' && obj.tempos ? obj.tempos : {})
+		},
+		introducao: {
+			...CONFIG_VISUAL_PADRAO.introducao,
+			...(typeof obj.introducao === 'object' && obj.introducao ? obj.introducao : {})
 		}
 	};
 	const parsed = configVisualHallSchema.safeParse(mesclado);
 	return parsed.success ? parsed.data : structuredClone(CONFIG_VISUAL_PADRAO);
 }
 
-/** Aplica um tema pronto mantendo (opcionalmente) tempos e qualidade gráfica atuais. */
+/** Aplica um tema pronto mantendo (opcionalmente) tempos, qualidade e textos customizados da introdução. */
 export function aplicarPresetVisual(
 	presetId: Exclude<PresetVisualId, 'personalizado'>,
 	atual?: ConfigVisualHall,
@@ -503,6 +556,14 @@ export function aplicarPresetVisual(
 		base.tempos = structuredClone(atual.tempos);
 		base.efeitos3d.qualidade = atual.efeitos3d.qualidade;
 		base.efeitos3d.modo = atual.efeitos3d.modo;
+		base.efeitos3d.formatoFotoCard = atual.efeitos3d.formatoFotoCard;
+		// Preserva a história personalizada caso a equipe já tenha escrito o próprio roteiro
+		if (atual.introducao.historia !== HISTORIA_PADRAO_INTRO) {
+			base.introducao.historia = atual.introducao.historia;
+			base.introducao.tituloHistoria = atual.introducao.tituloHistoria;
+			base.introducao.subtitulo = atual.introducao.subtitulo;
+			base.introducao.fraseAbertura = atual.introducao.fraseAbertura;
+		}
 	}
 	return base;
 }

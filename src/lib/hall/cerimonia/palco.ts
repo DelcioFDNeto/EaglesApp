@@ -54,3 +54,26 @@ export function arranjoDosIndicados(n: number): LugarDoIndicado[] {
 	const emCima = Math.ceil(n / 2);
 	return [...fileira(emCima, 316, 220, 128, 160, 0), ...fileira(n - emCima, 496, 220, 128, 160, 1)];
 }
+
+/**
+ * Posição e tamanho de cada card individual na revelação do(s) vencedor(es).
+ * Um vencedor ocupa o centro clássico (ampliado por escala no CSS); de 2 a 5 vencedores
+ * aparecem lado a lado em uma fileira generosa para preservar fotos detalhadas; 6 ou mais
+ * se distribuem em duas fileiras equilibradas sem sobreposição.
+ */
+export function arranjoDosVencedores(n: number): LugarDoIndicado[] {
+	if (n <= 0) return [];
+	if (n === 1) return [{ x: 640, y: 361, largura: 200, altura: 250, linha: 0 }];
+	if (n === 2) return fileira(2, 382, 304, 236, 288, 0);
+	if (n === 3) return fileira(3, 382, 266, 218, 272, 0);
+	if (n === 4) return fileira(4, 382, 240, 204, 256, 0);
+	if (n === 5) return fileira(5, 382, 208, 184, 232, 0);
+	const emCima = Math.ceil(n / 2);
+	const largura = Math.max(108, Math.min(164, Math.floor((1120 - (emCima - 1) * 20) / emCima)));
+	const altura = Math.min(166, Math.round(largura * 1.15));
+	const distancia = largura + 22;
+	return [
+		...fileira(emCima, 304, distancia, largura, altura, 0),
+		...fileira(n - emCima, 486, distancia, largura, altura, 1)
+	];
+}

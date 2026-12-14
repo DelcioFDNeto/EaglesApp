@@ -107,11 +107,13 @@ export function moverCategoria(
 	return copia;
 }
 
-/** Um vencedor por categoria: marcar um desmarca os outros. */
+/** Alterna se o registro é vencedor (permite um ou mais vencedores por categoria). */
 export function marcarVencedor(categoria: CategoriaLocal, chave: string): CategoriaLocal {
 	return {
 		...categoria,
-		registros: categoria.registros.map((r) => ({ ...r, venceu: r.chave === chave }))
+		registros: categoria.registros.map((r) =>
+			r.chave === chave ? { ...r, venceu: !r.venceu } : r
+		)
 	};
 }
 

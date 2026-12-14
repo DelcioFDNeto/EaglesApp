@@ -322,6 +322,8 @@
 		if (!e || fase !== 'pronta') return;
 		seq = montarSequencia({
 			temTrofeus: trofeus.length > 0,
+			temIntroducao: cfgVisual.introducao.ativa,
+			mostrarCategorias: cfgVisual.introducao.mostrarCategorias,
 			categorias: e.categorias.map((c) => ({
 				registros: c.registros.length,
 				direto: c.revelarDireto
@@ -545,6 +547,14 @@
 		const etapa = etapaAtual;
 		if (!e || !etapa) return '';
 		if (etapa.tipo === 'abertura') return `Eagles Awards ${e.ano}`;
+		if (etapa.tipo === 'introducao') {
+			return `Introdução: ${cfgVisual.introducao.tituloHistoria || `Eagles Awards ${e.ano}`}`;
+		}
+		if (etapa.tipo === 'categorias') {
+			return `Categorias desta noite: ${juntarNomes(
+				e.categorias.map((c, i) => c.nome.trim() || `Categoria ${i + 1}`)
+			)}`;
+		}
 		if (etapa.tipo === 'trofeus') {
 			return `Troféus de ${e.ano}: ${juntarNomes(trofeus.map((t) => t.nome))}`;
 		}
@@ -558,8 +568,10 @@
 			return `Indicados: ${juntarNomes(categoria.registros.map(nomeDoRegistro))}`;
 		}
 		if (etapa.tipo === 'suspense') return 'E o vencedor é…';
-		const vencedor = categoria.registros.find((r) => r.venceu);
-		return vencedor ? `Vencedor: ${nomeDoRegistro(vencedor)}` : 'Vencedor ainda não definido';
+		const vencedores = categoria.registros.filter((r) => r.venceu);
+		if (vencedores.length === 0) return 'Vencedor ainda não definido';
+		if (vencedores.length === 1) return `Vencedor: ${nomeDoRegistro(vencedores[0]!)}`;
+		return `Vencedores: ${juntarNomes(vencedores.map(nomeDoRegistro))}`;
 	});
 
 	// ---- Publicar no encerramento de um rascunho ------------------------------------------------------

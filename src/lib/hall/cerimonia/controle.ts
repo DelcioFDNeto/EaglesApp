@@ -11,6 +11,8 @@ export type Comando = 'avancar' | 'voltar' | 'tela_cheia' | 'sair';
 /** Quanto a etapa leva para entrar. Até lá, avançar não faz nada. */
 export const DURACAO_ETAPA_MS: Record<Etapa['tipo'], number> = {
 	abertura: 1200,
+	introducao: 2000,
+	categorias: 2000,
 	trofeus: 2200,
 	categoria: 1800,
 	indicados: 1400,
@@ -73,6 +75,10 @@ function duracaoBaseEtapa(tipo: Etapa['tipo'], tempos?: Partial<TemposHall>): nu
 	switch (tipo) {
 		case 'abertura':
 			return tempos.aberturaMs ?? DURACAO_ETAPA_MS.abertura;
+		case 'introducao':
+			return DURACAO_ETAPA_MS.introducao;
+		case 'categorias':
+			return DURACAO_ETAPA_MS.categorias;
 		case 'trofeus':
 			return tempos.trofeusMs ?? DURACAO_ETAPA_MS.trofeus;
 		case 'categoria':

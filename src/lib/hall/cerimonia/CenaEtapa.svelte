@@ -9,8 +9,12 @@
 	 */
 	import { browser } from '$app/environment';
 	import { AGUIA_AWARD_PADRAO, buscarAguiaAward } from '$shared/hall/aguias-awards';
-	import { nomeDoRegistro } from '$shared/hall/regras';
-	import type { EdicaoApi, RegistroApi, TrofeuApi } from '$shared/hall/tipos';
+	import {
+		expandirVencedoresIndividuais,
+		juntarNomes,
+		nomeDoRegistro
+	} from '$shared/hall/regras';
+	import type { EdicaoApi, MembroApi, TrofeuApi } from '$shared/hall/tipos';
 	import {
 		ASSETS_TEMA_STAR_WARS,
 		CONFIG_VISUAL_PADRAO,
@@ -23,7 +27,11 @@
 	import Retrato from '../Retrato.svelte';
 	import Trofeu from '../Trofeu.svelte';
 	import AguiaCategoria from './AguiaCategoria.svelte';
-	import { arranjoDosIndicados, type LugarDoIndicado } from './palco';
+	import {
+		arranjoDosIndicados,
+		arranjoDosVencedores,
+		type LugarDoIndicado
+	} from './palco';
 	import type { Etapa } from './sequencia';
 	import TextoOuro from './TextoOuro.svelte';
 
@@ -66,6 +74,26 @@
 	const usarGsap3D = $derived(!calmo && config.efeitos3d.modo !== 'classico');
 	const ehStarWars = $derived(config.efeitos3d.cenarioTema === 'star-wars');
 	const starWarsAssets = $derived(ehStarWars && config.efeitos3d.usarAssetsTematicos);
+	const formatoFoto = $derived(config.efeitos3d.formatoFotoCard);
+	const intro = $derived(config.introducao);
+	const paragrafosIntro = $derived(
+		intro.historia
+			.split(/\n+/)
+			.map((p) => p.trim())
+			.filter(Boolean)
+	);
+	const duracaoCrawlSeg = $derived(
+		Math.max(8, Math.round((intro.duracaoCrawlSeg / ritmo) * 10) / 10)
+	);
+	const gradeCategoriasCols = $derived.by(() => {
+		const n = edicao.categorias.length;
+		if (n <= 4) return Math.max(1, n);
+		if (n <= 6) return 3;
+		if (n <= 12) return 4;
+		return 5;
+	});
+	const gradeCategoriasCompacta = $derived(edicao.categorias.length > 8);
+	const gradeCategoriasDensa = $derived(edicao.categorias.length > 15);
 
 	$effect(() => {
 		const el = raizCena;
@@ -137,22 +165,54 @@
 							}
 						);
 					}
-				} else if (tipo === 'vencedor') {
-					const vencedorCard = el.querySelector<HTMLElement>('.card.vence');
-					if (vencedorCard) {
+				} else if (tipo === 'categorias') {
+					const itensCat = el.querySelectorAll<HTMLElement>('.item-cat-anuncio');
+					if (itensCat.length > 0) {
 						gsap.fromTo(
-							vencedorCard,
+							itensCat,
 							{
-								rotationY: -18 * prof,
+								autoAlpha: 0,
+								y: 26,
+								z: -80 * prof,
+								rotationX: 12 * prof,
+								scale: 0.9
+							},
+							{
+								autoAlpha: 1,
+								y: 0,
+								z: 0,
+								rotationX: 0,
+								scale: 1,
+								duration: 0.48 / ritmoAtual,
+								delay: 0.12 / ritmoAtual,
+								stagger: Math.min(0.08, 0.72 / Math.max(1, itensCat.length)) / ritmoAtual,
+								ease: curva,
+								clearProps: 'transform,opacity,visibility'
+							}
+						);
+					}
+				} else if (tipo === 'vencedor') {
+					// Aplica a inclinação 3D no `.miolo` interno para não competir com o `transform`
+					// da animação CSS `da-origem` (voo do lugar de indicado para o centro do palco).
+					const miolosVencedor = el.querySelectorAll<HTMLElement>('.card.vence .miolo');
+					if (miolosVencedor.length > 0) {
+						const meio = (miolosVencedor.length - 1) / 2;
+						gsap.fromTo(
+							miolosVencedor,
+							{
+								transformPerspective: 900,
+								rotationY: (i: number) =>
+									miolosVencedor.length === 1 ? -18 * prof : (i - meio) * 14 * prof,
 								rotationX: 10 * prof
 							},
 							{
 								rotationY: 0,
 								rotationX: 0,
 								duration: 0.95 / ritmoAtual,
-								delay: 0.28 / ritmoAtual,
+								delay: 0.3 / ritmoAtual,
+								stagger: miolosVencedor.length > 1 ? 0.1 / ritmoAtual : 0,
 								ease: curva,
-								clearProps: 'rotationX,rotationY'
+								clearProps: 'transform'
 							}
 						);
 					}
@@ -204,22 +264,43 @@
 	const lugares = $derived(arranjoDosIndicados(registros.length));
 	/**
 	 * Um registro só (o título direto), nenhum (no ensaio) ou a categoria revelada direto: o
-	 * palco não mostra indicados, e o vencedor surge no centro.
+	 * palco não mostra indicados, e o(s) vencedor(es) surgem no centro.
 	 */
 	const semIndicados = $derived(registros.length < 2 || !!categoria?.revelarDireto);
-	const vencedor = $derived(registros.findIndex((r) => r.venceu));
-	const registroVencedor = $derived(vencedor >= 0 ? registros[vencedor] : undefined);
-
-	/** O lugar do vencedor no centro do palco, no tamanho dos cards grandes. */
-	const CENTRO: LugarDoIndicado = { x: 640, y: 361, largura: 200, altura: 250, linha: 0 };
+	const indicesVencedores = $derived(registros.flatMap((r, i) => (r.venceu ? [i] : [])));
+	const registrosVencedores = $derived(registros.filter((r) => r.venceu));
+	const vencedoresIndividuais = $derived(expandirVencedoresIndividuais(registros));
+	const temVencedor = $derived(vencedoresIndividuais.length > 0);
+	const multiVencedores = $derived(vencedoresIndividuais.length > 1);
+	const ehEmpate = $derived(registrosVencedores.length > 1);
+	const lugaresVencedores = $derived(arranjoDosVencedores(vencedoresIndividuais.length));
+	const multiLinhasVencedores = $derived(lugaresVencedores.some((l) => l.linha === 1));
+	const tituloVencedores = $derived(juntarNomes(registrosVencedores.map(nomeDoRegistro)));
+	const aguiaVencedorPos = $derived.by(() => {
+		if (!multiVencedores || lugaresVencedores.length === 0) {
+			return { left: 716, top: 196 };
+		}
+		const bordaDireita = Math.max(...lugaresVencedores.map((l) => l.x + l.largura / 2));
+		const topo = Math.min(...lugaresVencedores.map((l) => l.y - l.altura / 2));
+		return {
+			left: Math.min(1042, Math.round(bordaDireita - 36)),
+			top: Math.max(176, Math.round(topo - 44))
+		};
+	});
 
 	const seg = (n: number) => `${n.toFixed(2)}s`;
 
-	function membrosDe(r: RegistroApi) {
-		return r.membros.map((m) => ({
+	function membrosParaRetrato(membros: MembroApi[]) {
+		return membros.map((m) => ({
 			nome: m.nome,
 			foto: m.fotoUrl ? (imagens.get(m.fotoUrl) ?? null) : null
 		}));
+	}
+
+	function fotosDosMembros(membros: MembroApi[]): string[] {
+		return membros
+			.map((m) => (m.fotoUrl ? (imagens.get(m.fotoUrl) ?? null) : null))
+			.filter((u): u is string => Boolean(u));
 	}
 
 	/** Nomes longos ficam menores, para caber no palco em até duas linhas. */
@@ -231,7 +312,10 @@
 
 	// ---- Os cards de cada etapa -----------------------------------------------------------
 	type Card = {
-		registro: RegistroApi;
+		chave: string;
+		membros: MembroApi[];
+		rotulo: string;
+		seloGrupo?: string | null;
 		lugar: LugarDoIndicado;
 		classe: string;
 		estilo: string;
@@ -241,7 +325,9 @@
 	const cards = $derived.by((): Card[] => {
 		if (etapa.tipo === 'indicados') {
 			return registros.map((registro, i) => ({
-				registro,
+				chave: `ind-${i}`,
+				membros: registro.membros,
+				rotulo: nomeDoRegistro(registro),
 				lugar: lugares[i]!,
 				classe: 'entra',
 				estilo: `animation-delay: ${seg(0.35 / ritmo + i * intervaloIndicadoSeg)}`,
@@ -251,7 +337,9 @@
 		if (etapa.tipo === 'suspense') {
 			if (semIndicados) return [];
 			return registros.map((registro, i) => ({
-				registro,
+				chave: `susp-${i}`,
+				membros: registro.membros,
+				rotulo: nomeDoRegistro(registro),
 				lugar: lugares[i]!,
 				classe: 'pulsa',
 				estilo: `animation-delay: ${seg(i * 0.15)}`,
@@ -259,35 +347,57 @@
 			}));
 		}
 		if (etapa.tipo === 'vencedor') {
-			if (semIndicados) {
-				// Título direto: o card aparece já no centro.
-				return registroVencedor
-					? [
-							{
-								registro: registroVencedor,
-								lugar: CENTRO,
-								classe: 'vence unico',
-								estilo: '',
-								flash: null
-							}
-						]
-					: [];
-			}
-			return registros.map((registro, i) => {
-				const origem = lugares[i]!;
-				if (i === vencedor) {
-					// Do lugar de indicado para o centro, crescendo.
-					const de = `translate(${origem.x - CENTRO.x}px, ${origem.y - CENTRO.y}px) scale(${origem.largura / CENTRO.largura})`;
-					return { registro, lugar: CENTRO, classe: 'vence', estilo: `--de: ${de}`, flash: null };
+			const saidas: Card[] = semIndicados
+				? []
+				: registros.flatMap((registro, i) =>
+						registro.venceu
+							? []
+							: [
+									{
+										chave: `sai-${i}`,
+										membros: registro.membros,
+										rotulo: nomeDoRegistro(registro),
+										lugar: lugares[i]!,
+										classe: temVencedor ? 'sai' : 'apaga',
+										estilo: '',
+										flash: null
+									}
+								]
+					);
+
+			const ganhadores: Card[] = vencedoresIndividuais.map((item, idx) => {
+				const destino = lugaresVencedores[idx]!;
+				const seloGrupo = ehEmpate && item.nomeGrupo ? item.nomeGrupo : null;
+				const base = multiVencedores ? 'vence multi-vencedor' : 'vence';
+				if (semIndicados) {
+					return {
+						chave: `venc-${item.indiceRegistro}-${item.indiceMembro}`,
+						membros: [item.membro],
+						rotulo: item.membro.nome,
+						seloGrupo,
+						lugar: destino,
+						classe: `${base} unico`,
+						estilo: multiVencedores ? `animation-delay: ${seg(0.28 + idx * 0.14)}` : '',
+						flash: null
+					};
 				}
+				const origem = lugares[item.indiceRegistro]!;
+				const de = `translate(${origem.x - destino.x}px, ${origem.y - destino.y}px) scale(${origem.largura / destino.largura})`;
 				return {
-					registro,
-					lugar: origem,
-					classe: registroVencedor ? 'sai' : 'apaga',
-					estilo: '',
+					chave: `venc-${item.indiceRegistro}-${item.indiceMembro}`,
+					membros: [item.membro],
+					rotulo: item.membro.nome,
+					seloGrupo,
+					lugar: destino,
+					classe: base,
+					estilo: multiVencedores
+						? `--de: ${de}; animation-delay: ${seg(0.28 + idx * 0.1)}`
+						: `--de: ${de}`,
 					flash: null
 				};
 			});
+
+			return [...saidas, ...ganhadores];
 		}
 		return [];
 	});
@@ -313,8 +423,8 @@
 		);
 		const pontos = ordem.map((i) => ({ x: lugares[i]!.x, y: lugares[i]!.y }));
 		const fim =
-			vencedor >= 0
-				? { x: lugares[vencedor]!.x, y: lugares[vencedor]!.y }
+			indicesVencedores.length === 1
+				? { x: lugares[indicesVencedores[0]!]!.x, y: lugares[indicesVencedores[0]!]!.y }
 				: { x: 640, y: (lugares[0]!.y + lugares[n - 1]!.y) / 2 };
 		return [...pontos, fim];
 	});
@@ -426,20 +536,57 @@
 {/snippet}
 
 {#snippet card(c: Card)}
+	{@const fotos = fotosDosMembros(c.membros)}
+	{@const usarFotoInteira = formatoFoto !== 'circulo' && fotos.length > 0}
 	<div
 		class="card {c.classe}"
-		class:pequeno={c.lugar.largura < 200}
+		class:pequeno={c.lugar.largura < 180}
+		class:com-foto-inteira={usarFotoInteira}
+		class:foto-preencher={usarFotoInteira && formatoFoto === 'preencher'}
 		style="left: {c.lugar.x - c.lugar.largura / 2}px; top: {c.lugar.y -
 			c.lugar.altura / 2}px; width: {c.lugar.largura}px; height: {c.lugar.altura}px; {c.estilo}"
 	>
 		<div class="miolo">
-			<!-- O lugar do rosto tem a altura de um rosto sozinho: o grupo, menor, fica no meio dele. -->
-			<span class="lugar-retrato">
-				<Retrato membros={membrosDe(c.registro)} tamanho={c.lugar.largura < 200 ? 66 : 112} />
-			</span>
-			<!-- O corte em duas linhas fica no texto, sem o respiro da plaquinha: senão o começo da
-			     terceira linha aparece no respiro de baixo. -->
-			<span class="nome-card"><span class="nome-texto">{nomeDoRegistro(c.registro)}</span></span>
+			{#if usarFotoInteira}
+				<div class="quadro-foto" aria-hidden="true">
+					{#if fotos.length === 1}
+						{#if formatoFoto === 'inteira'}
+							<img class="foto-fundo-blur" src={fotos[0]} alt="" draggable="false" />
+						{/if}
+						<img class="foto-inteira-img" src={fotos[0]} alt="" draggable="false" />
+					{:else}
+						<div class="mosaico-fotos" class:dois={fotos.length === 2}>
+							{#each fotos as src, idx (idx)}
+								<span class="celula-foto">
+									{#if formatoFoto === 'inteira'}
+										<img class="foto-fundo-blur" {src} alt="" draggable="false" />
+									{/if}
+									<img class="foto-inteira-img" {src} alt="" draggable="false" />
+								</span>
+							{/each}
+						</div>
+					{/if}
+				</div>
+				<span class="nome-card nome-card-barra">
+					{#if c.seloGrupo}
+						<span class="selo-grupo-card">{c.seloGrupo}</span>
+					{/if}
+					<span class="nome-texto">{c.rotulo}</span>
+				</span>
+			{:else}
+				<!-- O lugar do rosto tem a altura de um rosto sozinho: o grupo, menor, fica no meio dele. -->
+				<span class="lugar-retrato">
+					<Retrato membros={membrosParaRetrato(c.membros)} tamanho={c.lugar.largura < 180 ? 66 : 112} />
+				</span>
+				<!-- O corte em duas linhas fica no texto, sem o respiro da plaquinha: senão o começo da
+				     terceira linha aparece no respiro de baixo. -->
+				<span class="nome-card">
+					{#if c.seloGrupo}
+						<span class="selo-grupo-card">{c.seloGrupo}</span>
+					{/if}
+					<span class="nome-texto">{c.rotulo}</span>
+				</span>
+			{/if}
 			{#if c.flash !== null}
 				<span class="flash-card" style="animation-delay: {seg(c.flash)}" aria-hidden="true"></span>
 			{/if}
@@ -496,6 +643,145 @@
 			<p class="ano-abertura" aria-label={String(edicao.ano)}>
 				<TextoOuro texto={anoExibido || String(edicao.ano)} atraso={1.9} brilhar={!calmo} />
 			</p>
+		</div>
+	{:else if etapa.tipo === 'introducao'}
+		{#if intro.estilo === 'crawl-star-wars'}
+			<div class="intro-palco intro-crawl" style:--dur-crawl="{duracaoCrawlSeg}s">
+				{#if !calmo}
+					<p class="crawl-frase-inicial">{intro.fraseAbertura}</p>
+					<div class="crawl-logo-zoom" aria-hidden="true">
+						{#if starWarsAssets}
+							<img
+								class="crawl-logo-brasao"
+								src={ASSETS_TEMA_STAR_WARS.brasao}
+								alt=""
+								width="124"
+								height="124"
+							/>
+						{/if}
+						<span class="crawl-logo-titulo">Eagles Awards</span>
+						<span class="crawl-logo-ano">{edicao.ano}</span>
+					</div>
+				{/if}
+				<div class="crawl-janela">
+					<div class="crawl-trilho">
+						{#if intro.subtitulo}
+							<p class="crawl-episodio">{intro.subtitulo}</p>
+						{/if}
+						{#if intro.tituloHistoria}
+							<h2 class="crawl-titulo">{intro.tituloHistoria}</h2>
+						{/if}
+						{#each paragrafosIntro as texto, pIdx (pIdx)}
+							<p class="crawl-paragrafo">{texto}</p>
+						{/each}
+					</div>
+				</div>
+			</div>
+		{:else if intro.estilo === 'holonet'}
+			<div class="intro-palco intro-holonet">
+				<div class="holonet-moldura">
+					<span class="holonet-scan" aria-hidden="true"></span>
+					<div class="holonet-topo">
+						{#if starWarsAssets}
+							<img
+								class="holonet-brasao"
+								src={ASSETS_TEMA_STAR_WARS.brasao}
+								alt=""
+								width="56"
+								height="56"
+								aria-hidden="true"
+							/>
+						{/if}
+						<div>
+							<p class="holonet-codigo">
+								TRANSMISSÃO OFICIAL · {intro.subtitulo || `EAGLES ${edicao.ano}`}
+							</p>
+							<h2 class="holonet-titulo">{intro.tituloHistoria || `Eagles Awards ${edicao.ano}`}</h2>
+						</div>
+					</div>
+					{#if intro.fraseAbertura}
+						<p class="holonet-frase">{intro.fraseAbertura}</p>
+					{/if}
+					<div class="holonet-corpo">
+						{#each paragrafosIntro as texto, pIdx (pIdx)}
+							<p
+								class="holonet-paragrafo"
+								style="animation-delay: {seg(0.45 + pIdx * 0.45)}"
+							>
+								{texto}
+							</p>
+						{/each}
+					</div>
+				</div>
+			</div>
+		{:else}
+			<div class="intro-palco intro-cinema">
+				{#if intro.fraseAbertura}
+					<p class="cinema-eyebrow">{intro.fraseAbertura}</p>
+				{/if}
+				{#if intro.subtitulo}
+					<p class="cinema-sub">{intro.subtitulo}</p>
+				{/if}
+				<h2 class="cinema-titulo">
+					<TextoOuro
+						texto={intro.tituloHistoria || `Eagles Awards ${edicao.ano}`}
+						atraso={0.9}
+						brilhar={!calmo}
+						sombra
+					/>
+				</h2>
+				<span class="cinema-linha" aria-hidden="true"></span>
+				<div class="cinema-corpo">
+					{#each paragrafosIntro as texto, pIdx (pIdx)}
+						<p class="cinema-paragrafo" style="animation-delay: {seg(0.55 + pIdx * 0.45)}">
+							{texto}
+						</p>
+					{/each}
+				</div>
+			</div>
+		{/if}
+	{:else if etapa.tipo === 'categorias'}
+		<div
+			class="anuncio-categorias"
+			class:compacta={gradeCategoriasCompacta}
+			class:densa={gradeCategoriasDensa}
+		>
+			<div class="anuncio-cabeca">
+				<p class="anuncio-eyebrow">
+					{ehStarWars ? 'Missões desta noite · Galáxia Eagles' : `Eagles Awards ${edicao.ano}`}
+				</p>
+				<h2 class="anuncio-titulo">
+					<TextoOuro texto="Categorias da noite" atraso={0.8} brilhar={!calmo} sombra />
+				</h2>
+				<p class="anuncio-sub">
+					{edicao.categorias.length}
+					{edicao.categorias.length === 1 ? 'categoria em disputa' : 'categorias em disputa'}
+				</p>
+			</div>
+			<ol class="grade-cat-anuncio" style:--cols={gradeCategoriasCols}>
+				{#each edicao.categorias as cat, cIdx (cIdx)}
+					{@const aguiaCat = buscarAguiaAward(cat.aguia)}
+					{@const iconeSrc =
+						aguiaCat.miniatura ??
+						aguiaCat.src ??
+						(starWarsAssets ? ASSETS_TEMA_STAR_WARS.brasao : '/arte/p/aguia-logo-56.webp')}
+					<li
+						class="item-cat-anuncio"
+						style="animation-delay: {seg(0.25 + Math.min(cIdx, 18) * 0.08)}"
+					>
+						<span class="cat-num">{String(cIdx + 1).padStart(2, '0')}</span>
+						<img
+							class="cat-icone"
+							src={iconeSrc}
+							alt=""
+							width="42"
+							height="42"
+							aria-hidden="true"
+						/>
+						<span class="cat-nome">{cat.nome.trim() || `Categoria ${cIdx + 1}`}</span>
+					</li>
+				{/each}
+			</ol>
 		</div>
 	{:else if etapa.tipo === 'trofeus'}
 		<div class="trofeus">
@@ -569,7 +855,7 @@
 			<p class="numero-categoria">Categoria {indice + 1} de {edicao.categorias.length}</p>
 		</div>
 	{:else if etapa.tipo === 'indicados' || etapa.tipo === 'suspense' || etapa.tipo === 'vencedor'}
-		{#if etapa.tipo === 'vencedor' && registroVencedor}
+		{#if etapa.tipo === 'vencedor' && temVencedor}
 			<span class="raios" aria-hidden="true"></span>
 			<span class="onda-revelacao" aria-hidden="true"></span>
 			<span class="brilho-piso" aria-hidden="true"></span>
@@ -585,8 +871,8 @@
 					<path d="M8 0l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#fff1b8" />
 				</svg>
 			{/each}
-			<!-- A águia chega com a estrela e pousa no canto do card, por trás dele, olhando para
-			     quem venceu; fica abaixo do título da categoria. -->
+			<!-- A águia chega com a estrela e pousa no canto do card do vencedor (ou do último card
+			     em múltiplos vencedores), por trás dele, abaixo do título da categoria. -->
 			<img
 				class="aguia-vencedor"
 				class:jedi={starWarsAssets}
@@ -594,10 +880,11 @@
 				alt=""
 				width={starWarsAssets ? 512 : 600}
 				height={starWarsAssets ? 442 : 567}
+				style="left: {aguiaVencedorPos.left}px; top: {aguiaVencedorPos.top}px"
 			/>
 		{/if}
 
-		{#each cards as c (c.registro)}
+		{#each cards as c (c.chave)}
 			{@render card(c)}
 		{/each}
 
@@ -641,17 +928,22 @@
 						</span>
 					{/each}
 				</p>
+			{:else if etapa.tipo === 'vencedor' && ehEmpate}
+				<p class="selo-empate-palco">
+					Empate · {vencedoresIndividuais.length} vencedores
+				</p>
 			{/if}
 		</div>
 
 		{#if etapa.tipo === 'vencedor'}
-			{#if registroVencedor}
+			{#if temVencedor}
 				<span class="clarao" aria-hidden="true"></span>
 				<p
 					class="nome-vencedor"
-					style="font-size: {tamanhoDoTexto(nomeDoRegistro(registroVencedor), 64)}px"
+					class:multi-linhas={multiLinhasVencedores}
+					style="font-size: {tamanhoDoTexto(tituloVencedores, multiLinhasVencedores ? 46 : 64)}px"
 				>
-					<TextoOuro texto={nomeDoRegistro(registroVencedor)} atraso={2} brilhar={!calmo} sombra />
+					<TextoOuro texto={tituloVencedores} atraso={2} brilhar={!calmo} sombra />
 				</p>
 				{#if config.particulas.chuvaPenas}
 					{#each PENAS_VENCEDOR as p, i (i)}
@@ -1219,6 +1511,646 @@
 		font-size: 13px;
 	}
 
+	/* ---- Cards de foto inteira (sem corte em bolinha) ---- */
+	.card.com-foto-inteira .miolo {
+		padding: 0;
+		gap: 0;
+		justify-content: flex-end;
+		background: #0a0407;
+	}
+
+	.quadro-foto {
+		position: relative;
+		flex: 1;
+		width: 100%;
+		min-height: 0;
+		overflow: hidden;
+		background: #0a0407;
+	}
+
+	.foto-fundo-blur {
+		position: absolute;
+		inset: -14px;
+		width: calc(100% + 28px);
+		height: calc(100% + 28px);
+		object-fit: cover;
+		filter: blur(14px) brightness(0.42) saturate(1.15);
+		pointer-events: none;
+	}
+
+	.foto-inteira-img {
+		position: relative;
+		z-index: 1;
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	.card.foto-preencher .foto-inteira-img {
+		object-fit: cover;
+		object-position: center 18%;
+	}
+
+	.mosaico-fotos {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 2px;
+		width: 100%;
+		height: 100%;
+		background: #090306;
+	}
+
+	.celula-foto {
+		position: relative;
+		display: block;
+		overflow: hidden;
+		background: #0b0407;
+	}
+
+	.nome-card-barra {
+		position: relative;
+		z-index: 2;
+		width: 100%;
+		padding: 6px 10px 7px;
+		border-radius: 0;
+		border-top: 1.5px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.72);
+		background: linear-gradient(
+			180deg,
+			rgba(var(--hall-fundo-2-rgb, 38, 9, 18), 0.94),
+			rgba(var(--hall-fundo-1-rgb, 12, 4, 7), 0.98)
+		);
+		color: var(--hall-brilho, #fff4d4);
+		font-size: 16px;
+		text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+	}
+
+	.pequeno .nome-card-barra {
+		padding: 4px 6px;
+		font-size: 11.5px;
+	}
+
+	.selo-grupo-card {
+		display: block;
+		margin-bottom: 2px;
+		font-size: 10.5px;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: #4a2705;
+		opacity: 0.85;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.nome-card-barra .selo-grupo-card {
+		color: var(--hall-ouro, #ffd447);
+		opacity: 0.92;
+	}
+
+	.selo-empate-palco {
+		display: inline-flex;
+		align-items: center;
+		padding: 3px 14px;
+		border-radius: 999px;
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.6);
+		background: rgba(var(--hall-fundo-1-rgb, 18, 6, 10), 0.72);
+		font-family: var(--fonte-titulo);
+		font-size: 13px;
+		font-weight: 700;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--hall-brilho, #fff4d4);
+		box-shadow: 0 0 18px rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.28);
+		animation: surgir 0.55s ease-out 0.45s both;
+	}
+
+	.card.vence.com-foto-inteira {
+		transform: translateY(-10px) scale(1.24);
+	}
+
+	.card.vence.multi-vencedor,
+	.card.vence.multi-vencedor.com-foto-inteira {
+		transform: translateY(-4px) scale(1);
+	}
+
+	/* ---- Introdução global da cerimônia (Crawl 3D Star Wars, Cinema Clássico e Holonet) ---- */
+	.intro-palco {
+		position: absolute;
+		inset: 0;
+		z-index: 5;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		padding: 72px 76px 84px;
+		box-sizing: border-box;
+		overflow: hidden;
+	}
+
+	.intro-crawl {
+		padding: 0;
+	}
+
+	.crawl-frase-inicial {
+		position: absolute;
+		left: 110px;
+		right: 110px;
+		top: 50%;
+		transform: translateY(-50%);
+		text-align: center;
+		font-family: var(--fonte-titulo);
+		font-size: 38px;
+		font-weight: 600;
+		line-height: 1.3;
+		letter-spacing: 0.04em;
+		color: var(--hall-brilho, #fff4d4);
+		text-shadow:
+			0 0 26px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.65),
+			0 4px 20px rgba(0, 0, 0, 0.9);
+		opacity: 0;
+		animation: intro-frase 3.3s ease-in-out 0.15s both;
+	}
+
+	.crawl-logo-zoom {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		opacity: 0;
+		pointer-events: none;
+		animation: intro-logo-recuar 3.4s cubic-bezier(0.22, 0.65, 0.25, 1) 3.15s both;
+	}
+
+	.crawl-logo-brasao {
+		width: 124px;
+		height: 124px;
+		object-fit: contain;
+		filter: drop-shadow(0 0 24px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.8));
+	}
+
+	.crawl-logo-titulo {
+		font-family: var(--fonte-titulo);
+		font-size: 86px;
+		font-weight: 900;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--hall-ouro, #ffd447);
+		text-shadow:
+			0 0 32px rgba(var(--hall-ouro-rgb, 255, 212, 71), 0.55),
+			0 6px 26px rgba(0, 0, 0, 0.92);
+	}
+
+	.crawl-logo-ano {
+		font-family: var(--fonte-titulo);
+		font-size: 42px;
+		font-weight: 800;
+		letter-spacing: 0.22em;
+		color: var(--hall-brilho, #fff4d4);
+	}
+
+	.crawl-janela {
+		position: absolute;
+		inset: 58px 0 0 0;
+		display: flex;
+		justify-content: center;
+		perspective: 360px;
+		overflow: hidden;
+		-webkit-mask-image: linear-gradient(
+			to bottom,
+			transparent 0%,
+			rgba(0, 0, 0, 0.12) 14%,
+			#000 34%,
+			#000 90%,
+			transparent 100%
+		);
+		mask-image: linear-gradient(
+			to bottom,
+			transparent 0%,
+			rgba(0, 0, 0, 0.12) 14%,
+			#000 34%,
+			#000 90%,
+			transparent 100%
+		);
+	}
+
+	.crawl-trilho {
+		position: relative;
+		width: 820px;
+		transform-origin: 50% 100%;
+		color: var(--hall-ouro, #ffd447);
+		font-family: var(--fonte-titulo);
+		text-align: justify;
+		text-shadow: 0 3px 16px rgba(0, 0, 0, 0.92);
+		transform: rotateX(24deg) translateY(720px);
+		animation: subir-crawl var(--dur-crawl, 28s) linear 5.4s forwards;
+	}
+
+	.crawl-episodio {
+		text-align: center;
+		font-size: 32px;
+		font-weight: 700;
+		letter-spacing: 0.2em;
+		text-transform: uppercase;
+		margin-bottom: 10px;
+		color: var(--hall-brilho, #fff4d4);
+	}
+
+	.crawl-titulo {
+		text-align: center;
+		font-size: 58px;
+		font-weight: 900;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		line-height: 1.08;
+		margin: 0 0 34px;
+		color: var(--hall-ouro, #ffd447);
+	}
+
+	.crawl-paragrafo {
+		font-size: 32px;
+		font-weight: 700;
+		line-height: 1.55;
+		margin: 0 0 32px;
+	}
+
+	.cena.calmo .crawl-janela {
+		perspective: none;
+		-webkit-mask-image: none;
+		mask-image: none;
+		align-items: center;
+		padding: 40px 96px;
+	}
+
+	.cena.calmo .crawl-trilho {
+		transform: none;
+		animation: none;
+		width: 100%;
+		max-width: 880px;
+		text-align: center;
+	}
+
+	.cena.calmo .crawl-titulo {
+		font-size: 44px;
+		margin-bottom: 18px;
+	}
+
+	.cena.calmo .crawl-paragrafo {
+		font-size: 22px;
+		margin-bottom: 16px;
+	}
+
+	/* Estilo global Cinema Clássico */
+	.intro-cinema {
+		text-align: center;
+		gap: 10px;
+	}
+
+	.cinema-eyebrow {
+		font-family: var(--fonte-titulo);
+		font-size: 18px;
+		font-weight: 700;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+		color: var(--hall-brilho, #fff4d4);
+		opacity: 0.9;
+		animation: surgir 0.8s ease-out 0.15s both;
+	}
+
+	.cinema-sub {
+		font-family: var(--fonte-titulo);
+		font-size: 16px;
+		font-weight: 600;
+		letter-spacing: 0.24em;
+		text-transform: uppercase;
+		color: var(--hall-acento, #ff334b);
+		animation: surgir 0.8s ease-out 0.28s both;
+	}
+
+	.cinema-titulo {
+		font-family: var(--fonte-titulo);
+		font-size: 58px;
+		font-weight: 800;
+		line-height: 1.08;
+		margin-bottom: 4px;
+		animation: surgir 0.9s ease-out 0.4s both;
+	}
+
+	.cinema-linha {
+		width: 240px;
+		height: 2px;
+		margin: 6px 0 18px;
+		background: linear-gradient(
+			90deg,
+			transparent,
+			var(--hall-ouro, #ffd447),
+			var(--hall-acento, #ff334b),
+			transparent
+		);
+		animation: aparecer 0.8s ease-out 0.5s both;
+	}
+
+	.cinema-corpo {
+		max-width: 860px;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+
+	.cinema-paragrafo {
+		font-size: 24px;
+		line-height: 1.5;
+		color: #f6eeee;
+		text-shadow: 0 2px 16px rgba(0, 0, 0, 0.85);
+		animation: surgir 0.85s ease-out both;
+	}
+
+	/* Estilo Holonet (transmissão galáctica) */
+	.holonet-moldura {
+		position: relative;
+		width: 100%;
+		max-width: 900px;
+		padding: 32px 42px;
+		border-radius: 18px;
+		border: 1.5px solid rgba(var(--hall-ouro-rgb, 255, 212, 71), 0.45);
+		background: rgba(var(--hall-fundo-1-rgb, 9, 3, 6), 0.82);
+		box-shadow:
+			0 24px 60px rgba(0, 0, 0, 0.72),
+			0 0 36px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.22),
+			inset 0 1px 0 rgba(var(--hall-brilho-rgb, 255, 244, 212), 0.2);
+		overflow: hidden;
+		animation: surgir 0.7s var(--hall-ease, ease-out) both;
+	}
+
+	.holonet-scan {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		height: 3px;
+		background: linear-gradient(
+			90deg,
+			transparent,
+			var(--hall-acento, #ff334b),
+			var(--hall-ouro, #ffd447),
+			transparent
+		);
+		opacity: 0.85;
+	}
+
+	.holonet-topo {
+		display: flex;
+		align-items: center;
+		gap: 18px;
+		margin-bottom: 18px;
+		padding-bottom: 14px;
+		border-bottom: 1px solid rgba(var(--hall-ouro-rgb, 255, 212, 71), 0.2);
+	}
+
+	.holonet-brasao {
+		width: 56px;
+		height: 56px;
+		object-fit: contain;
+		flex: none;
+	}
+
+	.holonet-codigo {
+		font-family: var(--fonte-mono);
+		font-size: 13px;
+		font-weight: 700;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--hall-acento, #ff334b);
+		margin-bottom: 4px;
+	}
+
+	.holonet-titulo {
+		font-family: var(--fonte-titulo);
+		font-size: 36px;
+		font-weight: 800;
+		color: var(--hall-ouro, #ffd447);
+	}
+
+	.holonet-frase {
+		font-family: var(--fonte-titulo);
+		font-size: 19px;
+		font-style: italic;
+		color: var(--hall-brilho, #fff4d4);
+		margin-bottom: 16px;
+	}
+
+	.holonet-corpo {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+
+	.holonet-paragrafo {
+		font-size: 21px;
+		line-height: 1.5;
+		color: #f4eeee;
+		animation: surgir 0.75s ease-out both;
+	}
+
+	/* ---- Anúncio geral de todas as categorias ---- */
+	.anuncio-categorias {
+		position: absolute;
+		inset: 0;
+		z-index: 4;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 24px;
+		padding: 78px 96px 72px;
+		box-sizing: border-box;
+	}
+
+	.anuncio-cabeca {
+		text-align: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.anuncio-eyebrow {
+		font-family: var(--fonte-titulo);
+		font-size: 15px;
+		font-weight: 700;
+		letter-spacing: 0.2em;
+		text-transform: uppercase;
+		color: var(--hall-brilho, #fff4d4);
+		text-shadow: 0 0 14px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.75);
+	}
+
+	.anuncio-titulo {
+		font-family: var(--fonte-titulo);
+		font-size: 56px;
+		font-weight: 800;
+		line-height: 1.06;
+	}
+
+	.anuncio-sub {
+		font-size: 18px;
+		color: #e6d5d8;
+		opacity: 0.88;
+	}
+
+	.grade-cat-anuncio {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		width: 100%;
+		max-width: 1080px;
+		display: grid;
+		grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+		gap: 14px;
+	}
+
+	.item-cat-anuncio {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 14px 16px;
+		border-radius: 14px;
+		border: 1px solid rgba(var(--hall-ouro-rgb, 255, 212, 71), 0.34);
+		background: linear-gradient(
+			145deg,
+			rgba(var(--hall-fundo-2-rgb, 38, 9, 18), 0.86),
+			rgba(var(--hall-fundo-1-rgb, 12, 4, 7), 0.92)
+		);
+		box-shadow:
+			0 14px 30px rgba(0, 0, 0, 0.52),
+			inset 0 1px 0 rgba(var(--hall-brilho-rgb, 255, 244, 212), 0.16);
+		animation: surgir 0.65s var(--hall-ease, ease-out) both;
+	}
+
+	.cena.com-gsap .item-cat-anuncio {
+		animation: none;
+	}
+
+	.cat-num {
+		font-family: var(--fonte-mono);
+		font-size: 13px;
+		font-weight: 700;
+		color: var(--hall-acento, #ff334b);
+		flex: none;
+		opacity: 0.92;
+	}
+
+	.cat-icone {
+		width: 42px;
+		height: 42px;
+		object-fit: contain;
+		flex: none;
+		filter: drop-shadow(0 0 10px rgba(var(--hall-ouro-rgb, 255, 212, 71), 0.4));
+	}
+
+	.cat-nome {
+		font-family: var(--fonte-titulo);
+		font-size: 20px;
+		font-weight: 700;
+		line-height: 1.18;
+		color: var(--hall-brilho, #fff4d4);
+		overflow-wrap: anywhere;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+	}
+
+	.anuncio-categorias.compacta .anuncio-titulo {
+		font-size: 46px;
+	}
+
+	.anuncio-categorias.compacta .grade-cat-anuncio {
+		gap: 10px;
+	}
+
+	.anuncio-categorias.compacta .item-cat-anuncio {
+		padding: 10px 12px;
+		gap: 9px;
+	}
+
+	.anuncio-categorias.compacta .cat-icone {
+		width: 34px;
+		height: 34px;
+	}
+
+	.anuncio-categorias.compacta .cat-nome {
+		font-size: 16px;
+	}
+
+	.anuncio-categorias.densa .item-cat-anuncio {
+		padding: 8px 10px;
+		gap: 8px;
+	}
+
+	.anuncio-categorias.densa .cat-icone {
+		width: 26px;
+		height: 26px;
+	}
+
+	.anuncio-categorias.densa .cat-nome {
+		font-size: 14px;
+	}
+
+	@keyframes intro-frase {
+		0% {
+			opacity: 0;
+			transform: translateY(-46%);
+		}
+		18%,
+		78% {
+			opacity: 1;
+			transform: translateY(-50%);
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(-52%);
+		}
+	}
+
+	@keyframes intro-logo-recuar {
+		0% {
+			opacity: 0;
+			transform: scale(1.35);
+		}
+		15% {
+			opacity: 1;
+			transform: scale(1.12);
+		}
+		80% {
+			opacity: 0.9;
+			transform: scale(0.32);
+		}
+		100% {
+			opacity: 0;
+			transform: scale(0.12);
+		}
+	}
+
+	@keyframes subir-crawl {
+		0% {
+			transform: rotateX(24deg) translateY(720px);
+			opacity: 1;
+		}
+		92% {
+			opacity: 1;
+		}
+		100% {
+			transform: rotateX(24deg) translateY(-1450px);
+			opacity: 0;
+		}
+	}
+
 	.flash-card {
 		position: absolute;
 		inset: 0;
@@ -1249,6 +2181,11 @@
 	.vence.unico {
 		animation: revelar-unico calc(0.85s / var(--hall-velocidade, 1))
 			var(--hall-ease, cubic-bezier(0.22, 1.12, 0.36, 1)) 0.3s both;
+	}
+
+	.vence.multi-vencedor.unico {
+		animation: revelar-multi calc(0.85s / var(--hall-velocidade, 1))
+			var(--hall-ease, cubic-bezier(0.22, 1.12, 0.36, 1)) both;
 	}
 
 	.onda-revelacao {
@@ -1369,6 +2306,10 @@
 		z-index: 5;
 		text-align: center;
 		animation: surgir 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.1s both;
+	}
+
+	.nome-vencedor.multi-linhas {
+		top: 586px;
 	}
 
 	.sem-vencedor {
@@ -1657,6 +2598,17 @@
 		60% {
 			opacity: 1;
 			transform: translateY(-8px) scale(1.24);
+		}
+	}
+
+	@keyframes revelar-multi {
+		from {
+			opacity: 0;
+			transform: translateY(24px) scale(0.72);
+		}
+		65% {
+			opacity: 1;
+			transform: translateY(-6px) scale(1.04);
 		}
 	}
 

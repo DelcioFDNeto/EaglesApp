@@ -63,8 +63,13 @@
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { ARTE } from '$ui/arte';
 	import { buscarAguiaAward } from '$shared/hall/aguias-awards';
-	import { ehTituloDireto, juntarNomes, nomeDoRegistro } from '$shared/hall/regras';
-	import type { EdicaoApi, RegistroApi } from '$shared/hall/tipos';
+	import {
+		ehTituloDireto,
+		expandirVencedoresIndividuais,
+		juntarNomes,
+		nomeDoRegistro
+	} from '$shared/hall/regras';
+	import type { EdicaoApi, MembroApi, RegistroApi } from '$shared/hall/tipos';
 	import { ASSETS_TEMA_STAR_WARS } from '$shared/hall/visual';
 	import TextoOuro from './cerimonia/TextoOuro.svelte';
 	import AtmosferaHall3D from './AtmosferaHall3D.svelte';
@@ -92,6 +97,7 @@
 	});
 	const ehStarWars = $derived(visualHall.config.efeitos3d.cenarioTema === 'star-wars');
 	const starWarsAssets = $derived(ehStarWars && visualHall.config.efeitos3d.usarAssetsTematicos);
+	const formatoFoto = $derived(visualHall.config.efeitos3d.formatoFotoCard);
 
 	/** Os cards virados, por ano e categoria: outro ano começa com todos de frente. */
 	let virados = $state<Record<string, boolean>>({});
@@ -106,50 +112,120 @@
 		return r.membros.some((m) => m.pessoaId === id);
 	}
 
-	const cards = $derived(
-		edicao.categorias.map((c, i) => {
-			const vencedor = c.registros.find((r) => r.venceu) ?? null;
-			const direto = ehTituloDireto(c);
-			const nome = vencedor ? nomeDoRegistro(vencedor) : 'Vencedor ainda não definido';
-			const membrosGrupo =
-				direto && vencedor && vencedor.membros.length > 1 ? vencedor.membros : [];
-			const voceVenceu = temPessoa(vencedor, meuPessoaId);
-			const voceConcorreu = !voceVenceu && c.registros.some((r) => temPessoa(r, meuPessoaId));
-			const aguia = buscarAguiaAward(c.aguia);
-			// A pessoa no fim da lista não espera mais que um segundo e pouco.
-			const atraso = 0.16 + Math.min(i, 8) * 0.08;
-			return {
-				chave: `${edicao.ano}:${i}`,
-				categoria: c.nome,
-				aguiaSrc: aguia.src ? (aguia.miniatura ?? aguia.src) : null,
-				registros: c.registros,
-				vencedor,
-				membrosGrupo,
-				nome,
-				direto,
-				voceVenceu,
-				voceConcorreu,
-				sozinho: edicao.categorias.length % 2 === 1 && i === edicao.categorias.length - 1,
-				rotulo: direto
-					? `${c.nome}: ${nome}. Toque para ver detalhes.`
-					: `${c.nome}: ${nome}. Toque para ver os indicados.`,
-				descricao: direto
-					? membrosGrupo.length > 0
-						? `Integrantes: ${juntarNomes(membrosGrupo.map((m) => m.nome))}.`
-						: 'Nesta categoria só o vencedor foi registrado.'
-					: `Indicados: ${juntarNomes(c.registros.map(nomeDoRegistro))}.`,
-				atraso,
-				luz: -i * 1.1
-			};
-		})
-	);
+	type CardResultado = {
+		chave: string;
+		idDescricao: string;
+		categoria: string;
+		aguiaSrc: string | null;
+		registros: RegistroApi[];
+		membro: MembroApi | null;
+		foto: string | null;
+		membrosGrupo: MembroApi[];
+		nome: string;
+		nomeTituloDireto: string;
+		seloContexto: string | null;
+		direto: boolean;
+		todosVenceram: boolean;
+		voceVenceu: boolean;
+		voceConcorreu: boolean;
+		sozinho: boolean;
+		rotulo: string;
+		descricao: string;
+		atraso: number;
+		luz: number;
+	};
 
-	function membrosDe(r: RegistroApi) {
-		return r.membros.map((m) => ({
-			nome: m.nome,
-			foto: m.fotoUrl ? (imagens.get(m.fotoUrl) ?? null) : null
+	type CardResultadoBase = Omit<CardResultado, 'sozinho' | 'atraso' | 'luz'>;
+
+	const cards = $derived.by((): CardResultado[] => {
+		const base: CardResultadoBase[] = edicao.categorias.flatMap((c, i): CardResultadoBase[] => {
+			const individuais = expandirVencedoresIndividuais(c.registros);
+			const direto = ehTituloDireto(c);
+			const todosVenceram = c.registros.length >= 2 && c.registros.every((r) => r.venceu);
+			const aguia = buscarAguiaAward(c.aguia);
+			const aguiaSrc = aguia.src ? (aguia.miniatura ?? aguia.src) : null;
+
+			if (individuais.length === 0) {
+				const nome = 'Vencedor ainda não definido';
+				const chave = `${edicao.ano}:${i}:vazio`;
+				return [
+					{
+						chave,
+						idDescricao: chave.replaceAll(':', '-'),
+						categoria: c.nome,
+						aguiaSrc,
+						registros: c.registros,
+						membro: null,
+						foto: null,
+						membrosGrupo: [] as MembroApi[],
+						nome,
+						nomeTituloDireto: nome,
+						seloContexto: null,
+						direto,
+						todosVenceram,
+						voceVenceu: false,
+						voceConcorreu: c.registros.some((r) => temPessoa(r, meuPessoaId)),
+						rotulo: direto
+							? `${c.nome}: ${nome}. Toque para ver detalhes.`
+							: `${c.nome}: ${nome}. Toque para ver os indicados.`,
+						descricao: direto
+							? 'Nesta categoria só o vencedor foi registrado.'
+							: `Indicados: ${juntarNomes(c.registros.map(nomeDoRegistro))}.`
+					}
+				];
+			}
+
+			return individuais.map((item) => {
+				const regVencedor = c.registros[item.indiceRegistro]!;
+				const membrosGrupo = direto && regVencedor.membros.length > 1 ? regVencedor.membros : [];
+				const nome = item.membro.nome;
+				const nomeTituloDireto = nomeDoRegistro(regVencedor);
+				const seloContexto = item.nomeGrupo
+					? item.nomeGrupo
+					: item.ehEmpate
+						? 'Empate'
+						: null;
+				const nomeAcessivel = item.nomeGrupo ? `${nome} (${item.nomeGrupo})` : nome;
+				const voceVenceu = meuPessoaId !== null && item.membro.pessoaId === meuPessoaId;
+				const voceConcorreu = !voceVenceu && c.registros.some((r) => temPessoa(r, meuPessoaId));
+				const foto = item.membro.fotoUrl ? (imagens.get(item.membro.fotoUrl) ?? null) : null;
+				const chave = `${edicao.ano}:${i}:${item.indiceRegistro}:${item.indiceMembro}`;
+				return {
+					chave,
+					idDescricao: chave.replaceAll(':', '-'),
+					categoria: c.nome,
+					aguiaSrc,
+					registros: c.registros,
+					membro: item.membro,
+					foto,
+					membrosGrupo,
+					nome,
+					nomeTituloDireto,
+					seloContexto,
+					direto,
+					todosVenceram,
+					voceVenceu,
+					voceConcorreu,
+					rotulo: direto
+						? `${c.nome}: ${nomeAcessivel}. Toque para ver detalhes.`
+						: `${c.nome}: ${nomeAcessivel}. Toque para ver os indicados.`,
+					descricao: direto
+						? membrosGrupo.length > 0
+							? `Integrantes: ${juntarNomes(membrosGrupo.map((m) => m.nome))}.`
+							: 'Nesta categoria só o vencedor foi registrado.'
+						: `Indicados: ${juntarNomes(c.registros.map(nomeDoRegistro))}.`
+				};
+			});
+		});
+
+		return base.map((item, idx, lista) => ({
+			...item,
+			sozinho: lista.length % 2 === 1 && idx === lista.length - 1,
+			// A pessoa no fim da lista não espera mais que um segundo e pouco.
+			atraso: 0.16 + Math.min(idx, 8) * 0.08,
+			luz: -idx * 1.1
 		}));
-	}
+	});
 
 	function virar(chave: string) {
 		virados[chave] = !virados[chave];
@@ -257,11 +333,13 @@
 		<ul class="cards">
 			{#each cards as c (c.chave)}
 				{@const virado = !!virados[c.chave]}
+				{@const mostrarFotoInteira = formatoFoto !== 'circulo' && Boolean(c.foto)}
 				<li class="lugar" class:sozinho={c.sozinho} style="animation-delay: {seg(c.atraso)}">
 					<button
 						type="button"
 						class="card"
 						class:virado
+						class:com-foto-inteira={mostrarFotoInteira}
 						class:meu-destaque={c.voceVenceu || c.voceConcorreu}
 						use:inclinacao3d={{
 							maxGrausX: Math.round(visualHall.config.efeitos3d.inclinacaoMax * 0.78),
@@ -270,7 +348,7 @@
 						}}
 						aria-pressed={virado}
 						aria-label={c.rotulo}
-						aria-describedby="descricao-{uid}-{c.chave.replace(':', '-')}"
+						aria-describedby="descricao-{uid}-{c.idDescricao}"
 						onclick={() => virar(c.chave)}
 					>
 						<span class="inclinacao">
@@ -301,41 +379,60 @@
 											</span>
 										{/if}
 										<span class="categoria">{c.categoria}</span>
-										<span class="coroa" style="animation-delay: {seg(c.atraso + 0.2)}">
-											{#if c.voceVenceu && !calmo}
-												<span class="selo-vitoria-anel" aria-hidden="true"></span>
-												<span class="faisca-vitoria f1" aria-hidden="true"></span>
-												<span class="faisca-vitoria f2" aria-hidden="true"></span>
-												<span class="faisca-vitoria f3" aria-hidden="true"></span>
-											{/if}
-											<svg viewBox="0 0 104 92" width="104" height="92" aria-hidden="true">
-												<path
-													d={HASTES}
-													fill="none"
-													stroke="#c8902a"
-													stroke-width="3"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-												/>
-												<path d={FOLHAS} fill="url(#ouro-{uid})" />
-												<circle cx="52" cy="82" r="3.5" fill="#f2c14e" />
-											</svg>
-											{#if c.vencedor}
-												<span class="rosto">
-													<Retrato
-														membros={membrosDe(c.vencedor)}
-														tamanho={c.vencedor.membros.length > 1 ? 40 : 46}
+										{#if c.seloContexto}
+											<span class="selo-contexto">{c.seloContexto}</span>
+										{/if}
+										{#if mostrarFotoInteira && c.foto}
+											<span
+												class="moldura-foto-card"
+												class:preencher={formatoFoto === 'preencher'}
+												style="animation-delay: {seg(c.atraso + 0.2)}"
+												aria-hidden="true"
+											>
+												{#if formatoFoto === 'inteira'}
+													<img class="foto-card-blur" src={c.foto} alt="" draggable="false" />
+												{/if}
+												<img class="foto-card-inteira" src={c.foto} alt="" draggable="false" />
+											</span>
+										{:else}
+											<span class="coroa" style="animation-delay: {seg(c.atraso + 0.2)}">
+												{#if c.voceVenceu && !calmo}
+													<span class="selo-vitoria-anel" aria-hidden="true"></span>
+													<span class="faisca-vitoria f1" aria-hidden="true"></span>
+													<span class="faisca-vitoria f2" aria-hidden="true"></span>
+													<span class="faisca-vitoria f3" aria-hidden="true"></span>
+												{/if}
+												<svg viewBox="0 0 104 92" width="104" height="92" aria-hidden="true">
+													<path
+														d={HASTES}
+														fill="none"
+														stroke="#c8902a"
+														stroke-width="3"
+														stroke-linecap="round"
+														stroke-linejoin="round"
 													/>
-												</span>
-											{/if}
-										</span>
+													<path d={FOLHAS} fill="url(#ouro-{uid})" />
+													<circle cx="52" cy="82" r="3.5" fill="#f2c14e" />
+												</svg>
+												{#if c.membro}
+													<span class="rosto">
+														<Retrato
+															membros={[{ nome: c.membro.nome, foto: c.foto }]}
+															tamanho={46}
+														/>
+													</span>
+												{/if}
+											</span>
+										{/if}
 										<span class="vencedor">{c.nome}</span>
 										<span class="dica">
 											{@render iconeVirar()}{c.direto
 												? c.membrosGrupo.length > 0
 													? 'Integrantes'
 													: 'Detalhes'
-												: 'Indicados'}
+												: c.todosVenceram
+													? 'Vencedores'
+													: 'Indicados'}
 										</span>
 									</span>
 								</span>
@@ -346,7 +443,9 @@
 									{#if c.direto}
 										<span class="selo-direto">Título direto</span>
 										<span class="lista">
-											<span class="linha venceu">{@render estrela()}<span>{c.nome}</span></span>
+											<span class="linha venceu"
+												>{@render estrela()}<span>{c.nomeTituloDireto}</span></span
+											>
 										</span>
 										{#if c.membrosGrupo.length > 0}
 											<span class="rotulo">Integrantes</span>
@@ -365,7 +464,7 @@
 											<span class="so-vencedor">Nesta categoria só o vencedor foi registrado.</span>
 										{/if}
 									{:else}
-										<span class="rotulo">Indicados</span>
+										<span class="rotulo">{c.todosVenceram ? 'Vencedores (empate)' : 'Indicados'}</span>
 										<span class="lista">
 											{#each c.registros as r, j (j)}
 												<span
@@ -389,7 +488,7 @@
 						</span>
 					</button>
 					<!-- Para leitores de tela, que leem o nome do botão e não o que está dentro dele. -->
-					<span id="descricao-{uid}-{c.chave.replace(':', '-')}" hidden>{c.descricao}</span>
+					<span id="descricao-{uid}-{c.idDescricao}" hidden>{c.descricao}</span>
 				</li>
 			{/each}
 		</ul>
@@ -825,6 +924,24 @@
 		transition: transform 200ms var(--ease-saida);
 	}
 
+	.selo-contexto {
+		position: relative;
+		margin-top: -3px;
+		padding: 1.5px 8px;
+		border-radius: 999px;
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.36);
+		background: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.12);
+		color: var(--hall-brilho, #fff1b8);
+		font-size: 10.5px;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		line-height: 1.3;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
 	.coroa {
 		position: relative;
 		flex: none;
@@ -836,6 +953,48 @@
 		transition:
 			scale 220ms var(--ease-saida),
 			transform 200ms var(--ease-saida);
+	}
+
+	/* Moldura de foto inteira (sem corte em círculo) para retratos detalhados/pôsteres. */
+	.moldura-foto-card {
+		position: relative;
+		display: block;
+		width: 100%;
+		height: 232px;
+		border-radius: 11px;
+		overflow: hidden;
+		border: 1.5px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.5);
+		background: #0a0407;
+		box-shadow:
+			0 10px 24px rgba(0, 0, 0, 0.52),
+			inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+		transform: translateZ(calc(22px * var(--hall-profundidade, 1) * var(--tilt-ativo, 0)));
+		animation: brotar 0.56s var(--hall-ease, var(--ease-saida)) both;
+		transition: transform 200ms var(--ease-saida);
+	}
+
+	.foto-card-blur {
+		position: absolute;
+		inset: -12px;
+		width: calc(100% + 24px);
+		height: calc(100% + 24px);
+		object-fit: cover;
+		filter: blur(14px) brightness(0.42) saturate(1.15);
+		pointer-events: none;
+	}
+
+	.foto-card-inteira {
+		position: relative;
+		z-index: 1;
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	.moldura-foto-card.preencher .foto-card-inteira {
+		object-fit: cover;
+		object-position: center 18%;
 	}
 
 	/* Halo giratório sutil e faíscas para o card em que a pessoa logada venceu. */

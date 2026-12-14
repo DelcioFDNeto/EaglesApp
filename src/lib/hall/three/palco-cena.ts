@@ -637,9 +637,19 @@ export async function montarCenaPalco3D(
 		const ehSuspense = estado.etapa === 'suspense';
 		const ehVencedor = estado.etapa === 'vencedor';
 		const ehCategoria = estado.etapa === 'categoria';
+		const ehIntro = estado.etapa === 'introducao';
+		const ehCategoriasLista = estado.etapa === 'categorias';
 
 		// Alvos cinematográficos por etapa
-		const alvoFocus = ehSuspense ? 0.14 : ehVencedor ? 1.0 : ehCategoria ? 0.8 : 0.55;
+		const alvoFocus = ehSuspense
+			? 0.14
+			: ehIntro
+				? 0.22
+				: ehVencedor
+					? 1.0
+					: ehCategoria || ehCategoriasLista
+						? 0.8
+						: 0.55;
 		focusFundo += (alvoFocus - focusFundo) * Math.min(1, dt * 3.2);
 
 		const ehStarWars = cfg.efeitos3d.cenarioTema === 'star-wars';
@@ -673,11 +683,13 @@ export async function montarCenaPalco3D(
 		picoWarp = Math.max(0, picoWarp - dt * 1.15);
 		const warpAlvo = ehSuspense
 			? 1.45
-			: ehVencedor
-				? 0.95
-				: ehCategoria
-					? 0.55
-					: 0.28;
+			: ehIntro
+				? 0.16
+				: ehVencedor
+					? 0.95
+					: ehCategoria || ehCategoriasLista
+						? 0.5
+						: 0.28;
 		warpAtual += (warpAlvo + picoWarp - warpAtual) * Math.min(1, dt * 3.4);
 		hiperespaco.atualizar(
 			estado.calmo ? 0 : dt,
@@ -689,7 +701,7 @@ export async function montarCenaPalco3D(
 		);
 
 		const alvoSabres =
-			ehStarWars && cfg.efeitos3d.sabresCruzados && estado.aberta
+			ehStarWars && cfg.efeitos3d.sabresCruzados && estado.aberta && !ehIntro && !ehCategoriasLista
 				? ehVencedor
 					? 0.95
 					: ehCategoria
@@ -740,9 +752,12 @@ export async function montarCenaPalco3D(
 
 		// Intensidade das luzes físicas + pulso de áudio
 		const pulsoAudio = 1 + audioSuave * 0.55;
-		luzPalco.intensity = cfg.luzes.holofotes * (ehSuspense ? 6 : ehVencedor ? 20 : 14) * pulsoAudio;
-		luzRecorteE.intensity = cfg.luzes.holofotes * (ehVencedor ? 13 : 8.5) * pulsoAudio;
-		luzRecorteD.intensity = cfg.luzes.holofotes * (ehVencedor ? 13 : 8.5) * pulsoAudio;
+		luzPalco.intensity =
+			cfg.luzes.holofotes * (ehIntro ? 5.5 : ehSuspense ? 6 : ehVencedor ? 20 : 14) * pulsoAudio;
+		luzRecorteE.intensity =
+			cfg.luzes.holofotes * (ehIntro ? 4.5 : ehVencedor ? 13 : 8.5) * pulsoAudio;
+		luzRecorteD.intensity =
+			cfg.luzes.holofotes * (ehIntro ? 4.5 : ehVencedor ? 13 : 8.5) * pulsoAudio;
 
 		// Feixes volumétricos 3D (moving-head god-rays)
 		const limiteFeixes = Math.min(
@@ -761,7 +776,11 @@ export async function montarCenaPalco3D(
 			let rotZ: number;
 			let opBase = 0.21 * cfg.luzes.holofotes;
 
-			if (ehSuspense) {
+			if (ehIntro) {
+				// Clima espacial/cinema sereno: feixes suaves nas bordas para máxima leitura do letreiro
+				rotZ = sinal * 0.52 + Math.sin(tempo * 0.35 * velLuz + f.fase) * 0.1;
+				opBase *= 0.28;
+			} else if (ehSuspense) {
 				// Caçada dramática e acelerada de holofotes no suspense!
 				rotZ = Math.sin(tempo * (2.6 + i * 0.55) * velLuz + f.fase) * 0.62 + sinal * 0.14;
 				opBase *= 1.3;

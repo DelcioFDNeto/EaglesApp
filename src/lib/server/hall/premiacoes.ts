@@ -195,9 +195,13 @@ export async function listarEdicoes(banco: Database, teamId: string): Promise<Re
 		.orderBy(desc(awardEdition.year));
 	if (edicoes.length === 0) return [];
 
-	// Um vencedor por categoria (o banco garante): o left join dá uma linha por categoria.
-	const categorias = await banco
-		.select({ edicaoId: awardCategory.editionId, vencedor: awardEntry.id })
+	// Uma categoria pode ter vários vencedores (empate): agrupamos por categoria distinta.
+	const linhas = await banco
+		.select({
+			edicaoId: awardCategory.editionId,
+			categoriaId: awardCategory.id,
+			vencedor: awardEntry.id
+		})
 		.from(awardCategory)
 		.leftJoin(
 			awardEntry,
@@ -211,12 +215,21 @@ export async function listarEdicoes(banco: Database, teamId: string): Promise<Re
 		);
 
 	return edicoes.map((e) => {
-		const daEdicao = categorias.filter((c) => c.edicaoId === e.id);
+		const porCategoria = new Map<string, boolean>();
+		for (const l of linhas) {
+			if (l.edicaoId !== e.id) continue;
+			const tem = porCategoria.get(l.categoriaId) ?? false;
+			porCategoria.set(l.categoriaId, tem || l.vencedor !== null);
+		}
+		let semVencedor = 0;
+		for (const tem of porCategoria.values()) {
+			if (!tem) semVencedor += 1;
+		}
 		return {
 			ano: e.ano,
 			situacao: e.situacao as Situacao,
-			categorias: daEdicao.length,
-			semVencedor: daEdicao.filter((c) => c.vencedor === null).length
+			categorias: porCategoria.size,
+			semVencedor
 		};
 	});
 }

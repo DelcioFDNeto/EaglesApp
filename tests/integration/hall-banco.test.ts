@@ -104,7 +104,7 @@ describe('Hall da Fama no banco', () => {
 		expect(doPapel('visitante')).toEqual([]);
 	});
 
-	it('no máximo um vencedor por categoria', async () => {
+	it('permite múltiplos vencedores (empate) na mesma categoria após migração 0042', async () => {
 		const categoria = await novaCategoria(2020);
 		await novoRegistro(categoria, true, 0);
 		await novoRegistro(categoria, false, 1);
@@ -112,7 +112,7 @@ describe('Hall da Fama no banco', () => {
 			await codigoDoErro(
 				ctx.db.insert(awardEntry).values({ categoryId: categoria, isWinner: true, position: 2 })
 			)
-		).toBe('23505');
+		).toBeUndefined();
 	});
 
 	it('membro do registro é pessoa ou nome digitado, nunca os dois nem nenhum', async () => {

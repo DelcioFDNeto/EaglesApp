@@ -19,7 +19,11 @@ import {
 	concluirSuspense,
 	reacaoDaTecla
 } from '../../src/lib/hall/cerimonia/controle';
-import { ajustarPalco, arranjoDosIndicados } from '../../src/lib/hall/cerimonia/palco';
+import {
+	ajustarPalco,
+	arranjoDosIndicados,
+	arranjoDosVencedores
+} from '../../src/lib/hall/cerimonia/palco';
 import { prepararImagens } from '../../src/lib/hall/cerimonia/preparar';
 import {
 	avancarExplosoes,
@@ -113,6 +117,40 @@ describe('sequência', () => {
 			'Encerrar',
 			null
 		]);
+	});
+	it('inclui introdução narrativa e anúncio geral de categorias quando ativados', () => {
+		const seq = montarSequencia({
+			temTrofeus: true,
+			temIntroducao: true,
+			mostrarCategorias: true,
+			categorias: cats(2, 1)
+		});
+		expect(seq.map((e) => e.tipo)).toEqual([
+			'abertura',
+			'introducao',
+			'categorias',
+			'trofeus',
+			'categoria',
+			'indicados',
+			'suspense',
+			'vencedor',
+			'categoria',
+			'suspense',
+			'vencedor',
+			'encerramento'
+		]);
+		expect(rotuloDoAvanco(seq, 0)).toBe('Abrir a cortina');
+		expect(rotuloDoAvanco(seq, 1)).toBe('Ver categorias');
+		expect(rotuloDoAvanco(seq, 2)).toBe('Troféus do ano');
+		// Começando por uma categoria pula abertura, introdução, anúncio de categorias e troféus
+		const parcial = montarSequencia({
+			temTrofeus: true,
+			temIntroducao: true,
+			mostrarCategorias: true,
+			categorias: cats(2, 1),
+			aPartirDe: 1
+		});
+		expect(parcial.map((e) => e.tipo)).toEqual(['categoria', 'suspense', 'vencedor', 'encerramento']);
 	});
 });
 
@@ -234,6 +272,32 @@ describe('palco', () => {
 		for (let n = 1; n <= 6; n++) {
 			for (const p of arranjoDosIndicados(n)) {
 				expect(p.y - p.altura / 2).toBeGreaterThanOrEqual(236);
+			}
+		}
+	});
+	it('arranjoDosVencedores distribui de 1 a 10 vencedores individuais sem sobreposição no palco', () => {
+		expect(arranjoDosVencedores(0)).toEqual([]);
+		expect(arranjoDosVencedores(1)).toEqual([
+			{ x: 640, y: 361, largura: 200, altura: 250, linha: 0 }
+		]);
+		for (let n = 1; n <= 10; n++) {
+			const lugares = arranjoDosVencedores(n);
+			expect(lugares).toHaveLength(n);
+			for (const p of lugares) {
+				expect(p.x - p.largura / 2).toBeGreaterThanOrEqual(40);
+				expect(p.x + p.largura / 2).toBeLessThanOrEqual(1240);
+				expect(p.y - p.altura / 2).toBeGreaterThanOrEqual(216);
+				expect(p.y + p.altura / 2).toBeLessThanOrEqual(580);
+			}
+			// Garante que nenhum par de cards se sobrepõe.
+			for (let a = 0; a < lugares.length; a++) {
+				for (let b = a + 1; b < lugares.length; b++) {
+					const A = lugares[a]!;
+					const B = lugares[b]!;
+					const sepX = Math.abs(A.x - B.x) >= (A.largura + B.largura) / 2;
+					const sepY = Math.abs(A.y - B.y) >= (A.altura + B.altura) / 2;
+					expect(sepX || sepY, `n=${n} par (${a},${b})`).toBe(true);
+				}
 			}
 		}
 	});

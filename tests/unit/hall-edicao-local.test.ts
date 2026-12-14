@@ -100,12 +100,17 @@ describe('edição local do Eagles Awards', () => {
 		expect(paraEntrada(local, 0).categorias[1]!.registros[0]!.nomeGrupo).toBeNull();
 	});
 
-	it('marcar um vencedor desmarca o outro', () => {
+	it('marcarVencedor alterna o registro e permite múltiplos vencedores (empate)', () => {
 		const [categoria] = paraLocal(edicao);
 		const primeiro = categoria!.registros[0]!.chave;
-		const marcada = marcarVencedor(categoria!, primeiro);
-		expect(marcada.registros.map((r) => r.venceu)).toEqual([true, false]);
-		// A categoria de antes fica como estava.
+		const segundo = categoria!.registros[1]!.chave;
+		// Marca o primeiro mantendo o segundo já marcado (empate)
+		const empate = marcarVencedor(categoria!, primeiro);
+		expect(empate.registros.map((r) => r.venceu)).toEqual([true, true]);
+		// Desmarca o segundo
+		const soPrimeiro = marcarVencedor(empate, segundo);
+		expect(soPrimeiro.registros.map((r) => r.venceu)).toEqual([true, false]);
+		// A categoria original fica imutável.
 		expect(categoria!.registros.map((r) => r.venceu)).toEqual([false, true]);
 	});
 

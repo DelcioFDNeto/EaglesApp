@@ -576,14 +576,19 @@
 							</div>
 
 							{#if categoria.registros.length > 0}
+								{@const qtdVencedores = categoria.registros.filter((r) => r.venceu).length}
 								<p class="dica">
 									{categoria.registros.length > 1
-										? 'Marque o vencedor.'
+										? qtdVencedores > 1
+											? `Empate: ${qtdVencedores} vencedores marcados — cada vencedor terá seu próprio card.`
+											: 'Marque um ou mais vencedores (em caso de empate).'
 										: categoria.registros[0]?.venceu
-											? 'Um registro só: é um título direto.'
+											? categoria.registros[0].membros.length > 1
+												? 'Um registro em grupo: cada integrante terá seu próprio card.'
+												: 'Um registro só: é um título direto.'
 											: 'Um registro só: é um título direto. Marque-o como vencedor.'}
 								</p>
-								<div class="registros" role="radiogroup" aria-label="Vencedor de {nomeVisivel}">
+								<div class="registros" role="group" aria-label="Vencedores de {nomeVisivel}">
 									{#each categoria.registros as registro (registro.chave)}
 										{@const nome = nomeDoRegistro(registro)}
 										{@const grupoComNome =
@@ -591,7 +596,7 @@
 										<div class="registro" class:vencedor={registro.venceu}>
 											<label class="escolha">
 												<input
-													type="radio"
+													type="checkbox"
 													name="vencedor-{categoria.chave}"
 													value={registro.chave}
 													checked={registro.venceu}
