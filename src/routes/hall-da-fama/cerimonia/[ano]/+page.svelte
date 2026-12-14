@@ -338,6 +338,7 @@
 		};
 		cena = null;
 		aberta = false;
+		barraOculta = false;
 		indiceDaCena = -1;
 		publicadaAgora = false;
 		if (somAtivo) som.desbloquear();
@@ -458,6 +459,11 @@
 			mostrarControles();
 			return;
 		}
+		if ((e.key === 'h' || e.key === 'H') && !e.repeat) {
+			e.preventDefault();
+			alternarBarraOculta();
+			return;
+		}
 		const emControle = Boolean(alvo?.closest('button, a[href], [role="button"], [role="switch"]'));
 		// Não sequestra Space/Enter quando o usuário está operando um botão/link focado por teclado.
 		if (emControle && (e.key === ' ' || e.key === 'Enter')) return;
@@ -490,6 +496,7 @@
 		som.parar();
 		mesaAberta = false;
 		estudioAberto = false;
+		barraOculta = false;
 		const etapa = etapaAtual;
 		inicio = etapa && 'indice' in etapa ? String(etapa.indice) : '';
 		confirmarPublicar = false;
@@ -526,12 +533,27 @@
 
 	// ---- Botões na tela ---------------------------------------------------------------------------
 	let controlesVisiveis = $state(true);
+	let barraOculta = $state(false);
 	let timerControles: ReturnType<typeof setTimeout> | undefined;
 
 	function mostrarControles() {
 		controlesVisiveis = true;
 		clearTimeout(timerControles);
 		timerControles = setTimeout(() => (controlesVisiveis = false), CONTROLES_MS);
+	}
+
+	function alternarBarraOculta() {
+		barraOculta = !barraOculta;
+		if (barraOculta) {
+			mesaAberta = false;
+			controlesVisiveis = false;
+			clearTimeout(timerControles);
+			if (document.activeElement instanceof HTMLElement) {
+				document.activeElement.blur();
+			}
+		} else {
+			mostrarControles();
+		}
 	}
 
 	const progresso = $derived.by(() => {
@@ -667,7 +689,7 @@
 						/>
 					{/key}
 				{/if}
-				<div class="linha-progresso" aria-hidden="true">
+				<div class="linha-progresso" class:oculta={barraOculta} aria-hidden="true">
 					<span class="linha-progresso-fill" style:transform="scaleX({progressoFracao})"></span>
 				</div>
 				{#if mesaAberta}
@@ -726,10 +748,13 @@
 				{/if}
 				<div
 					class="controles"
+					class:oculta={barraOculta}
 					class:escondidos={!controlesVisiveis &&
 						!mesaAberta &&
 						!estudioAberto &&
 						etapaAtual.tipo !== 'encerramento'}
+					inert={barraOculta}
+					aria-hidden={barraOculta || undefined}
 				>
 					<span class="progresso">{progresso}</span>
 					<p class="publicada" role="status">
@@ -815,9 +840,32 @@
 						>
 							Tela cheia
 						</button>
+						<button
+							type="button"
+							class="secundario botao-ocultar"
+							aria-label="Ocultar barra"
+							title="Ocultar barra de controles (tecla H)"
+							onclick={alternarBarraOculta}
+						>
+							<Icone nome="olho_fechado" tamanho={17} />
+							<span>Ocultar</span>
+						</button>
 						<button type="button" class="secundario" onclick={sair}>Sair</button>
 					</div>
 				</div>
+				{#if barraOculta}
+					<button
+						type="button"
+						class="botao-mostrar-barra"
+						class:visivel={controlesVisiveis || etapaAtual.tipo === 'encerramento'}
+						aria-label="Mostrar barra"
+						title="Mostrar barra de controles (tecla H)"
+						onclick={alternarBarraOculta}
+					>
+						<Icone nome="olho" tamanho={16} />
+						<span>Mostrar barra</span>
+					</button>
+				{/if}
 			</Palco>
 			<p class="visualmente-oculto anuncio" aria-live="polite">{anuncio}</p>
 		</main>
@@ -967,8 +1015,8 @@
 					<Botao largura="cheia" desabilitado={fase !== 'pronta'} onclick={comecar}>Começar</Botao>
 					<p class="nota">
 						Na apresentação, a seta para a direita, o espaço e o Page Down avançam; a seta para a
-						esquerda e o Page Up voltam; F alterna a tela cheia, C abre o Estúdio 3D, Esc sai, 1–8
-						disparam reações e 0 para o áudio quando o som está ligado.
+						esquerda e o Page Up voltam; F alterna a tela cheia, H oculta ou mostra a barra, C abre o
+						Estúdio 3D, Esc sai, 1–8 disparam reações e 0 para o áudio quando o som está ligado.
 					</p>
 				{/if}
 			</div>
@@ -1414,6 +1462,11 @@
 		z-index: 11;
 		background: rgba(242, 193, 78, 0.14);
 		pointer-events: none;
+		transition: opacity 0.25s var(--ease-saida);
+	}
+
+	.linha-progresso.oculta {
+		opacity: 0;
 	}
 
 	.linha-progresso-fill {
@@ -1448,6 +1501,66 @@
 	.controles:focus-within {
 		opacity: 1;
 		pointer-events: auto;
+	}
+
+	.controles.oculta,
+	.controles.oculta:focus-within {
+		opacity: 0;
+		visibility: hidden;
+		pointer-events: none;
+	}
+
+	.botao-mostrar-barra {
+		position: absolute;
+		right: 18px;
+		bottom: 18px;
+		z-index: 12;
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		height: 38px;
+		padding: 0 14px;
+		border: 1px solid rgba(242, 193, 78, 0.35);
+		border-radius: 999px;
+		background: rgba(10, 3, 4, 0.72);
+		backdrop-filter: blur(8px);
+		color: #f4eeee;
+		font: inherit;
+		font-size: 13px;
+		font-weight: 600;
+		cursor: pointer;
+		opacity: 0;
+		pointer-events: none;
+		transition:
+			opacity 0.24s var(--ease-saida),
+			border-color 150ms var(--ease-saida),
+			background-color 150ms var(--ease-saida),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.botao-mostrar-barra.visivel,
+	.botao-mostrar-barra:hover,
+	.botao-mostrar-barra:focus-visible {
+		opacity: 0.88;
+		pointer-events: auto;
+	}
+
+	@media (hover: hover) {
+		.botao-mostrar-barra:hover {
+			opacity: 1;
+			border-color: #f2c14e;
+			background: rgba(242, 193, 78, 0.16);
+			color: #fff1b8;
+		}
+	}
+
+	.botao-mostrar-barra:active {
+		transform: scale(0.96);
+	}
+
+	.botao-mostrar-barra:focus-visible {
+		outline: 3px solid #f2c14e;
+		outline-offset: 3px;
 	}
 
 	.progresso,
@@ -1494,6 +1607,13 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
+	}
+
+	.botoes .botao-ocultar {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		padding: 0 16px;
 	}
 
 	.botoes .botao-icone[aria-pressed='true'] {

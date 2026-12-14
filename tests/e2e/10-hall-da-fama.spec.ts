@@ -660,6 +660,21 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		// Fechar o Estúdio 3D com Escape não deve encerrar a cerimônia.
 		await expect(page.getByRole('button', { name: 'Começar' })).toHaveCount(0);
 
+		// Ocultar barra de controles pelo botão e restaurar pelo atalho H e pelo botão discreto.
+		await page.getByRole('button', { name: 'Ocultar barra' }).click();
+		await expect(page.locator('.controles')).toHaveClass(/oculta/);
+		await expect(page.getByRole('button', { name: 'Mostrar barra' })).toBeAttached();
+		// Mover o mouse não devolve a barra cheia enquanto oculta; só mostra o botão discreto.
+		await page.mouse.move(640, 360);
+		await expect(page.locator('.controles')).toHaveClass(/oculta/);
+		await page.getByRole('button', { name: 'Mostrar barra' }).click();
+		await expect(page.locator('.controles')).not.toHaveClass(/oculta/);
+		// Atalho H alterna ocultar e mostrar novamente.
+		await page.keyboard.press('h');
+		await expect(page.locator('.controles')).toHaveClass(/oculta/);
+		await page.keyboard.press('h');
+		await expect(page.locator('.controles')).not.toHaveClass(/oculta/);
+
 		erros.verificar();
 	});
 
