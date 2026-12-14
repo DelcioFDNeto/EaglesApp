@@ -2,9 +2,12 @@
 	import { onMount } from 'svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import type { TrofeuApi } from '$shared/hall/tipos';
+	import AtmosferaHall3D from './AtmosferaHall3D.svelte';
+	import { inclinacao3d } from './efeitos';
 	import Nicho from './Nicho.svelte';
 	import QuadroArte from './QuadroArte.svelte';
 	import Trofeu from './Trofeu.svelte';
+	import { visualHall } from './visual.svelte';
 
 	let {
 		trofeus,
@@ -62,48 +65,58 @@
 </script>
 
 <div class="estante" class:calmo>
-	<div class="armario">
-		{#each prateleiras as prateleira, p (prateleira.ano)}
-			<div class="prateleira" style:--nicho-atraso="{atrasoDaPrateleira(p)}s">
-				<Nicho placa={String(prateleira.ano)} interativo={!calmo}>
-					<div class="faixa" use:observarRolagem>
-						<div class="trilho">
-							{#each prateleira.trofeus as t, i (t.id)}
-								<button
-									type="button"
-									class="item"
-									title={t.nome}
-									aria-label="{t.nome}, {t.ano}"
-									onclick={() => aoAbrir(t.id)}
-									style:--atraso="{atrasoDaSubida(p, i)}s"
-									style:--brilho-atraso="{atrasoDoBrilho(p, i)}s"
-								>
-									<span class="peca">
-										{#if t.arte}
-											<span class="lugar-quadro">
-												<QuadroArte
-													src={imagens.get(t.arte.url) ?? null}
-													formato={t.arte.formato}
-													tamanho="nicho"
-													alt={t.nome}
-												/>
+	<div class="armario-shell">
+		<div class="armario">
+			<AtmosferaHall3D config={visualHall.config} {calmo} />
+			<div class="armario-conteudo">
+				{#each prateleiras as prateleira, p (prateleira.ano)}
+					<div class="prateleira" style:--nicho-atraso="{atrasoDaPrateleira(p)}s">
+						<Nicho placa={String(prateleira.ano)} interativo={!calmo}>
+							<div class="faixa" use:observarRolagem>
+								<div class="trilho">
+									{#each prateleira.trofeus as t, i (t.id)}
+										<button
+											type="button"
+											class="item"
+											title={t.nome}
+											aria-label="{t.nome}, {t.ano}"
+											use:inclinacao3d={{
+												maxGrausX: Math.round(visualHall.config.efeitos3d.inclinacaoMax * 0.75),
+												maxGrausY: visualHall.config.efeitos3d.inclinacaoMax,
+												desativado: calmo
+											}}
+											onclick={() => aoAbrir(t.id)}
+											style:--atraso="{atrasoDaSubida(p, i)}s"
+											style:--brilho-atraso="{atrasoDoBrilho(p, i)}s"
+										>
+											<span class="peca">
+												{#if t.arte}
+													<span class="lugar-quadro">
+														<QuadroArte
+															src={imagens.get(t.arte.url) ?? null}
+															formato={t.arte.formato}
+															tamanho="nicho"
+															alt={t.nome}
+														/>
+													</span>
+												{/if}
+												<span class="lugar-trofeu" class:atras-do-quadro={t.arte !== null}>
+													<span class="sombra" aria-hidden="true"></span>
+													<Trofeu forma={t.forma} emblema={t.emblema} metal={t.metal} largura={67} />
+												</span>
 											</span>
-										{/if}
-										<span class="lugar-trofeu" class:atras-do-quadro={t.arte !== null}>
-											<span class="sombra" aria-hidden="true"></span>
-											<Trofeu forma={t.forma} emblema={t.emblema} metal={t.metal} largura={67} />
-										</span>
-									</span>
-									<span class="etiqueta" aria-hidden="true">{t.nome}</span>
-								</button>
-							{/each}
-						</div>
+											<span class="etiqueta" aria-hidden="true">{t.nome}</span>
+										</button>
+									{/each}
+								</div>
+							</div>
+						</Nicho>
 					</div>
-				</Nicho>
+				{/each}
 			</div>
-		{/each}
+		</div>
 	</div>
-	<p class="dica">Toque num troféu para abrir a visão detalhada.</p>
+	<p class="dica">Toque num troféu para explorar o modelo 3D em 360° e ver os detalhes.</p>
 </div>
 
 <style>
@@ -113,16 +126,39 @@
 		margin-inline: auto;
 	}
 
-	/* O armário: sempre escuro, nos dois temas, como a estante dos protótipos. */
-	.armario {
-		padding: 8px 8px 10px;
-		border-radius: 12px;
-		border-top: 2px solid #5c3a0c;
-		background: linear-gradient(180deg, #2a1116, #170809);
+	/* Moldura dupla (double-bezel) de galeria de museu em tempo real com o Estúdio Visual. */
+	.armario-shell {
+		padding: 5px;
+		border-radius: 18px;
+		background: linear-gradient(
+			145deg,
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.34),
+			rgba(var(--hall-fundo-1-rgb, 18, 5, 8), 0.92) 48%,
+			rgba(var(--hall-acento-rgb, 239, 90, 102), 0.22)
+		);
 		box-shadow:
-			0 24px 40px rgba(0, 0, 0, 0.65),
-			inset 0 1px 0 rgba(255, 241, 184, 0.06);
+			0 28px 54px rgba(0, 0, 0, 0.56),
+			0 0 calc(28px * var(--hall-bloom, 0.85)) rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.14);
+	}
+
+	.armario {
+		position: relative;
+		overflow: hidden;
+		padding: 8px 8px 10px;
+		border-radius: 13px;
+		border-top: 2px solid var(--hall-ouro-escuro, #5c3a0c);
+		background: linear-gradient(
+			180deg,
+			var(--hall-gabinete-topo, #2a1116),
+			var(--hall-fundo-1, #170809)
+		);
+		box-shadow: inset 0 1px 0 rgba(var(--hall-brilho-rgb, 255, 241, 184), 0.12);
 		color: #f4eeee;
+	}
+
+	.armario-conteudo {
+		position: relative;
+		z-index: 1;
 	}
 
 	/* Os troféus rolam para o lado dentro do nicho; as paredes ficam paradas, na frente. */
@@ -189,8 +225,10 @@
 	.peca {
 		display: flex;
 		align-items: flex-end;
+		transform: perspective(var(--hall-perspectiva, 900px)) rotateX(var(--tilt-rx, 0deg))
+			rotateY(var(--tilt-ry, 0deg));
 		transition:
-			transform 180ms var(--ease-saida),
+			transform var(--tilt-dur, 200ms) var(--hall-ease, var(--ease-saida)),
 			filter 180ms var(--ease-saida);
 	}
 
@@ -198,8 +236,8 @@
 		max-width: 108px;
 		padding: 2px 7px;
 		border-radius: 999px;
-		border: 1px solid rgba(242, 193, 78, 0.22);
-		background: rgba(14, 5, 7, 0.78);
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.26);
+		background: rgba(var(--hall-fundo-1-rgb, 14, 5, 7), 0.82);
 		color: #ead7c8;
 		font-size: 11px;
 		font-weight: 600;
@@ -215,14 +253,15 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		.item:hover .peca {
-			transform: translateY(-5px) scale(1.045);
-			filter: drop-shadow(0 8px 14px rgba(242, 193, 78, 0.34));
+			transform: perspective(var(--hall-perspectiva, 900px)) translateY(-6px) scale(1.06)
+				rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg));
+			filter: drop-shadow(0 10px 18px rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.42));
 		}
 
 		.item:hover .etiqueta {
-			color: #fff1b8;
-			border-color: rgba(242, 193, 78, 0.72);
-			background: rgba(28, 10, 14, 0.94);
+			color: var(--hall-brilho, #fff1b8);
+			border-color: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.78);
+			background: rgba(var(--hall-fundo-2-rgb, 28, 10, 14), 0.94);
 			box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 		}
 	}

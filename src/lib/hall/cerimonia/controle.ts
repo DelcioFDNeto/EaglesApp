@@ -3,6 +3,7 @@
  * bloqueio que impede um toque duplo de pular uma etapa enquanto ela ainda entra.
  */
 import { REACOES_PALCO, type ReacaoPalcoId } from '$shared/hall/aguias-awards';
+import type { TemposHall } from '$shared/hall/visual';
 import { indiceAnterior, type Etapa } from './sequencia';
 
 export type Comando = 'avancar' | 'voltar' | 'tela_cheia' | 'sair';
@@ -57,13 +58,35 @@ export function reacaoDaTecla(e: { key: string; repeat: boolean }): ReacaoPalcoI
 
 export type EstadoCerimonia = { indice: number; bloqueadoAte: number };
 
-/** Contexto opcional para ajustar o bloqueio ao número de cards ou à troca de cortina. */
+/** Contexto opcional para ajustar o bloqueio ao número de cards, troca de cortina e tempos customizados. */
 export type ContextoBloqueio = {
 	/** Quantidade de indicados ou troféus que entram em cascata na etapa. */
 	itens?: number;
 	/** Verdadeiro quando a cortina fecha antes de a próxima etapa entrar. */
 	trocaCortina?: boolean;
+	/** Tempos personalizados no Estúdio Visual (quando omitidos, valem os padrões da cerimônia). */
+	tempos?: Partial<TemposHall>;
 };
+
+function duracaoBaseEtapa(tipo: Etapa['tipo'], tempos?: Partial<TemposHall>): number {
+	if (!tempos) return DURACAO_ETAPA_MS[tipo];
+	switch (tipo) {
+		case 'abertura':
+			return tempos.aberturaMs ?? DURACAO_ETAPA_MS.abertura;
+		case 'trofeus':
+			return tempos.trofeusMs ?? DURACAO_ETAPA_MS.trofeus;
+		case 'categoria':
+			return tempos.categoriaMs ?? DURACAO_ETAPA_MS.categoria;
+		case 'indicados':
+			return tempos.indicadosMs ?? DURACAO_ETAPA_MS.indicados;
+		case 'suspense':
+			return tempos.suspenseMs ?? DURACAO_ETAPA_MS.suspense;
+		case 'vencedor':
+			return tempos.vencedorMs ?? DURACAO_ETAPA_MS.vencedor;
+		case 'encerramento':
+			return tempos.encerramentoMs ?? DURACAO_ETAPA_MS.encerramento;
+	}
+}
 
 /** Até quando a etapa que acaba de entrar ignora o avançar. */
 export function bloqueioDaEtapa(
@@ -72,19 +95,23 @@ export function bloqueioDaEtapa(
 	calmo: boolean,
 	contexto?: ContextoBloqueio
 ): number {
+	const tempos = contexto?.tempos;
+	const velocidade = Math.max(0.5, Math.min(2, tempos?.velocidadeGeral ?? 1));
 	if (!calmo) {
-		let duracao = DURACAO_ETAPA_MS[etapa.tipo];
+		let duracao = duracaoBaseEtapa(etapa.tipo, tempos);
+		const intervaloInd = tempos?.intervaloIndicadoMs ?? 450;
+		const extraCortina = tempos?.cortinaMs ? Math.round(tempos.cortinaMs * 0.78) : 1400;
 		if (etapa.tipo === 'indicados' && contexto?.itens && contexto.itens > 2) {
-			duracao += (contexto.itens - 2) * 450;
+			duracao += (contexto.itens - 2) * intervaloInd;
 		} else if (etapa.tipo === 'trofeus' && contexto?.itens && contexto.itens > 3) {
 			duracao += (contexto.itens - 3) * 250;
 		} else if (
 			(etapa.tipo === 'categoria' || etapa.tipo === 'encerramento') &&
 			contexto?.trocaCortina
 		) {
-			duracao += 1400;
+			duracao += extraCortina;
 		}
-		return agora + duracao;
+		return agora + Math.round(duracao / velocidade);
 	}
 	if (etapa.tipo === 'suspense') return agora + SUSPENSE_CALMO_MS;
 	// O vencedor é a revelação: fica na tela o mesmo tempo que com movimento.
@@ -123,9 +150,13 @@ export function concluirSuspense(
 	seq: Etapa[],
 	estado: EstadoCerimonia,
 	agora: number,
-	calmo: boolean
+	calmo: boolean,
+	tempos?: Partial<TemposHall>
 ): EstadoCerimonia {
 	const proxima = seq[estado.indice + 1];
 	if (seq[estado.indice]?.tipo !== 'suspense' || !proxima) return estado;
-	return { indice: estado.indice + 1, bloqueadoAte: bloqueioDaEtapa(proxima, agora, calmo) };
+	return {
+		indice: estado.indice + 1,
+		bloqueadoAte: bloqueioDaEtapa(proxima, agora, calmo, tempos ? { tempos } : undefined)
+	};
 }

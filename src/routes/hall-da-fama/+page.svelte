@@ -17,6 +17,8 @@
 	import { compartilharLink } from '$lib/hall/compartilhar';
 	import DetalheTrofeu from '$lib/hall/DetalheTrofeu.svelte';
 	import EstanteGeral from '$lib/hall/EstanteGeral.svelte';
+	import EstudioVisual from '$lib/hall/EstudioVisual.svelte';
+	import { visualHall } from '$lib/hall/visual.svelte';
 	import type { EdicaoApi, TrofeuApi } from '$shared/hall/tipos';
 
 	type Aba = 'trofeus' | 'premios';
@@ -39,6 +41,7 @@
 	);
 
 	let semAcesso = $state(false);
+	let estudioAberto = $state(false);
 
 	let trofeus = $state<TrofeuApi[]>([]);
 	// Da `url` da API (autenticada) para a URL local da imagem já baixada.
@@ -214,6 +217,7 @@
 
 	onMount(() => {
 		void carregarTrofeus();
+		void visualHall.sincronizarServidor();
 	});
 
 	$effect(() => {
@@ -241,11 +245,24 @@
 	<Botao href="/hall-da-fama/premiacoes">Criar premiação</Botao>
 {/snippet}
 
-<main class="conteudo">
+<main class="conteudo" style={visualHall.estiloCss}>
 	<div class="pilha">
-		<header class="cabecalho-tela">
-			<h1>Hall da Fama</h1>
-			<p class="sub">Os troféus da equipe e os destaques do Eagles Awards.</p>
+		<header class="cabecalho-tela cabecalho-hall">
+			<div>
+				<h1>Hall da Fama</h1>
+				<p class="sub">Os troféus da equipe e os destaques do Eagles Awards.</p>
+			</div>
+			{#if !semAcesso}
+				<button
+					type="button"
+					class="acao-discreta botao-estudio"
+					aria-expanded={estudioAberto}
+					onclick={() => (estudioAberto = !estudioAberto)}
+				>
+					<Icone nome="paleta" tamanho={16} />
+					<span>Estúdio 3D</span>
+				</button>
+			{/if}
 		</header>
 
 		{#if semAcesso}
@@ -367,6 +384,7 @@
 			{/if}
 		{/if}
 	</div>
+	<EstudioVisual bind:aberto={estudioAberto} {podeGerenciar} contexto="hall" />
 </main>
 
 <style>
@@ -376,6 +394,18 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--esp-3);
+	}
+
+	.cabecalho-hall {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--esp-3);
+	}
+
+	.botao-estudio {
+		border-color: color-mix(in srgb, var(--mod-hall) 42%, var(--cor-linha));
 	}
 
 	.barra-esquerda,

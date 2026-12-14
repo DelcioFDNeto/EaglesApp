@@ -14,6 +14,8 @@
 	import Nicho from './Nicho.svelte';
 	import QuadroArte from './QuadroArte.svelte';
 	import Trofeu from './Trofeu.svelte';
+	import Trofeu3D from './Trofeu3D.svelte';
+	import { visualHall } from './visual.svelte';
 
 	let {
 		trofeus,
@@ -48,6 +50,10 @@
 
 	/** Direção da troca para animar a peça sem relançar o holofote toda vez. */
 	let direcaoTroca = $state<'inicial' | 'proximo' | 'anterior'>('inicial');
+	const usarTrofeu3D = $derived(visualHall.config.efeitos3d.modo !== 'classico');
+	const dirNumero = $derived<-1 | 0 | 1>(
+		direcaoTroca === 'proximo' ? 1 : direcaoTroca === 'anterior' ? -1 : 0
+	);
 
 	function ir(direcao: Direcao) {
 		if (direcao === 'anterior' && posicao > 0) {
@@ -163,7 +169,11 @@
 		<div
 			class="vitrine"
 			use:deslize={ir}
-			use:inclinacao3d={{ maxGrausX: 8, maxGrausY: 14, desativado: calmo }}
+			use:inclinacao3d={{
+				maxGrausX: Math.round(visualHall.config.efeitos3d.inclinacaoMax * 0.7),
+				maxGrausY: visualHall.config.efeitos3d.inclinacaoMax,
+				desativado: calmo
+			}}
 		>
 			<Nicho alto placa={String(atual.ano)}>
 				{#if anteriorTrofeu}
@@ -222,48 +232,62 @@
 						<span class="halo" aria-hidden="true"></span>
 						<span class="luminaria" aria-hidden="true"></span>
 						<span class="holofote" aria-hidden="true"></span>
-						<svg class="pedestal" viewBox="0 0 150 56" width="150" height="56" aria-hidden="true">
-							<defs>
-								<linearGradient id="{uid}-pedestal" x1="0" y1="0" x2="1" y2="0">
-									<stop offset="0" stop-color="#160709" />
-									<stop offset=".45" stop-color="#5a2a33" />
-									<stop offset=".6" stop-color="#3b1a20" />
-									<stop offset="1" stop-color="#160709" />
-								</linearGradient>
-								<linearGradient id="{uid}-ouro" x1="0" y1="0" x2="1" y2="1">
-									<stop offset="0" stop-color="#fff1b8" />
-									<stop offset=".35" stop-color="#f2c14e" />
-									<stop offset=".72" stop-color="#c8902a" />
-									<stop offset="1" stop-color="#7a4f10" />
-								</linearGradient>
-							</defs>
-							<ellipse cx="75" cy="46" rx="74" ry="9" fill="#000000" opacity=".55" />
-							<path d="M19 12V40A56 10 0 0 0 131 40V12Z" fill="url(#{uid}-pedestal)" />
-							<ellipse
-								cx="75"
-								cy="12"
-								rx="56"
-								ry="10"
-								fill="#2a1116"
-								stroke="url(#{uid}-ouro)"
-								stroke-width="2"
-							/>
-							<ellipse cx="75" cy="13" rx="26" ry="4" fill="#000000" opacity=".5" />
-						</svg>
-						<div class="lugar-trofeu">
-							<div class="pouso">
-								<div class="inspecao-trofeu">
-									<div class="giro">
-										<Trofeu
-											forma={atual.forma}
-											emblema={atual.emblema}
-											metal={atual.metal}
-											largura={112}
-										/>
+						{#if usarTrofeu3D}
+							<div class="palco-trofeu-3d">
+								<Trofeu3D
+									forma={atual.forma}
+									emblema={atual.emblema}
+									metal={atual.metal}
+									config={visualHall.config}
+									{calmo}
+									direcaoEntrada={dirNumero}
+									larguraFallback={112}
+								/>
+							</div>
+						{:else}
+							<svg class="pedestal" viewBox="0 0 150 56" width="150" height="56" aria-hidden="true">
+								<defs>
+									<linearGradient id="{uid}-pedestal" x1="0" y1="0" x2="1" y2="0">
+										<stop offset="0" stop-color="#160709" />
+										<stop offset=".45" stop-color="#5a2a33" />
+										<stop offset=".6" stop-color="#3b1a20" />
+										<stop offset="1" stop-color="#160709" />
+									</linearGradient>
+									<linearGradient id="{uid}-ouro" x1="0" y1="0" x2="1" y2="1">
+										<stop offset="0" stop-color="#fff1b8" />
+										<stop offset=".35" stop-color="#f2c14e" />
+										<stop offset=".72" stop-color="#c8902a" />
+										<stop offset="1" stop-color="#7a4f10" />
+									</linearGradient>
+								</defs>
+								<ellipse cx="75" cy="46" rx="74" ry="9" fill="#000000" opacity=".55" />
+								<path d="M19 12V40A56 10 0 0 0 131 40V12Z" fill="url(#{uid}-pedestal)" />
+								<ellipse
+									cx="75"
+									cy="12"
+									rx="56"
+									ry="10"
+									fill="#2a1116"
+									stroke="url(#{uid}-ouro)"
+									stroke-width="2"
+								/>
+								<ellipse cx="75" cy="13" rx="26" ry="4" fill="#000000" opacity=".5" />
+							</svg>
+							<div class="lugar-trofeu">
+								<div class="pouso">
+									<div class="inspecao-trofeu">
+										<div class="giro">
+											<Trofeu
+												forma={atual.forma}
+												emblema={atual.emblema}
+												metal={atual.metal}
+												largura={112}
+											/>
+										</div>
 									</div>
 								</div>
 							</div>
-						</div>
+						{/if}
 						{#each ESTRELAS as e, i (i)}
 							<svg
 								class="estrela"
@@ -279,6 +303,12 @@
 					</div>
 				{/key}
 			</Nicho>
+			{#if usarTrofeu3D && visualHall.config.efeitos3d.orbitarTrofeu && !calmo}
+				<span class="dica-3d" aria-hidden="true">
+					<Icone nome="cubo3d" tamanho={13} />
+					<span>360°</span>
+				</span>
+			{/if}
 			<button
 				type="button"
 				class="seta anterior"
@@ -386,18 +416,63 @@
 		gap: var(--esp-3);
 	}
 
-	/* O armário em volta do nicho, sempre escuro, como na estante. */
+	/* O armário em volta do nicho, reagindo ao Estúdio Visual em tempo real. */
 	.vitrine {
 		position: relative;
 		container-type: inline-size;
 		padding: 8px 8px 10px;
-		border-radius: 12px;
-		border-top: 2px solid #5c3a0c;
-		background: linear-gradient(180deg, #2a1116, #170809);
+		border-radius: 16px;
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.28);
+		border-top: 2px solid var(--hall-ouro-escuro, #5c3a0c);
+		background: linear-gradient(
+			180deg,
+			var(--hall-gabinete-topo, #2a1116),
+			var(--hall-fundo-1, #170809)
+		);
 		box-shadow:
-			0 24px 40px rgba(0, 0, 0, 0.65),
-			inset 0 1px 0 rgba(255, 241, 184, 0.06);
+			0 26px 52px rgba(0, 0, 0, 0.65),
+			0 0 calc(26px * var(--hall-bloom, 0.85)) rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.14),
+			inset 0 1px 0 rgba(var(--hall-brilho-rgb, 255, 241, 184), 0.12);
 		touch-action: pan-y;
+	}
+
+	.dica-3d {
+		position: absolute;
+		top: 14px;
+		right: 16px;
+		z-index: 6;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 3px 9px;
+		border-radius: 999px;
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.38);
+		background: rgba(var(--hall-fundo-1-rgb, 18, 5, 8), 0.72);
+		backdrop-filter: blur(8px);
+		color: var(--hall-brilho, #fff1b8);
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.05em;
+		pointer-events: none;
+	}
+
+	.palco-trofeu-3d {
+		position: absolute;
+		left: calc(50% + var(--dx) - 118px);
+		top: 18px;
+		width: 236px;
+		height: 256px;
+		z-index: 3;
+		pointer-events: auto;
+	}
+
+	@container (max-width: 420px) {
+		.cena.com-arte .palco-trofeu-3d {
+			left: calc(50% + var(--dx) - 96px);
+			top: 30px;
+			width: 192px;
+			height: 238px;
+		}
 	}
 
 	/* A cena dentro do nicho: tudo medido a partir do centro, como no protótipo (350 px).
@@ -541,7 +616,11 @@
 		width: 220px;
 		height: 220px;
 		border-radius: 50%;
-		background: radial-gradient(circle, rgba(242, 193, 78, 0.32), rgba(242, 193, 78, 0) 65%);
+		background: radial-gradient(
+			circle,
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), calc(0.3 * var(--hall-bloom, 1))),
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0) 65%
+		);
 		animation: pulsar 2.4s ease-in-out 1s infinite;
 	}
 
@@ -552,8 +631,8 @@
 		height: 14px;
 		box-sizing: border-box;
 		border-radius: 4px;
-		background: #1a0a0d;
-		border: 1px solid #3b1e25;
+		background: var(--hall-fundo-1, #1a0a0d);
+		border: 1px solid var(--hall-ouro-escuro, #3b1e25);
 	}
 
 	.luminaria::after {
@@ -564,7 +643,7 @@
 		bottom: -2px;
 		height: 3px;
 		border-radius: 1.5px;
-		background: #fff1b8;
+		background: var(--hall-brilho, #fff1b8);
 	}
 
 	.holofote {
@@ -572,7 +651,11 @@
 		top: 32px;
 		width: 130px;
 		height: 196px;
-		background: linear-gradient(to bottom, rgba(255, 232, 170, 0.42), rgba(255, 232, 170, 0.06));
+		background: linear-gradient(
+			to bottom,
+			rgba(var(--hall-luz-rgb, 255, 232, 170), calc(0.36 * var(--hall-holofotes, 1))),
+			rgba(var(--hall-luz-rgb, 255, 232, 170), 0.04)
+		);
 		clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
 		animation: acender 0.9s linear 0.05s both;
 	}

@@ -30,6 +30,8 @@ export type SomCerimonia = {
 	vencedor: (efeito?: EfeitoSomCategoria, audioPadraoId?: string | null) => void;
 	reacao: (id: ReacaoPalcoId) => void;
 	tocarPersonalizado: (id: string, opcoes?: OpcoesReproducao) => Promise<boolean>;
+	/** Energia sonora instantânea normalizada (`0..1`) para luzes e anéis 3D reativos ao áudio. */
+	obterNivelAudio: () => number;
 	parar: (fadeMs?: number) => void;
 	destruir: () => void;
 };
@@ -46,6 +48,8 @@ type FonteAtiva = {
 export function criarSomCerimonia(): SomCerimonia {
 	let ctx: AudioContext | null = null;
 	let saida: AudioNode | null = null;
+	let analisador: AnalyserNode | null = null;
+	let dadosAudio: Uint8Array<ArrayBuffer> | null = null;
 	let bufferRuido: AudioBuffer | null = null;
 	let timers: ReturnType<typeof setTimeout>[] = [];
 
@@ -72,7 +76,12 @@ export function criarSomCerimonia(): SomCerimonia {
 			comp.ratio.setValueAtTime(6, ctx.currentTime);
 			comp.attack.setValueAtTime(0.005, ctx.currentTime);
 			comp.release.setValueAtTime(0.18, ctx.currentTime);
-			comp.connect(ctx.destination);
+			analisador = ctx.createAnalyser();
+			analisador.fftSize = 64;
+			analisador.smoothingTimeConstant = 0.78;
+			dadosAudio = new Uint8Array(new ArrayBuffer(analisador.frequencyBinCount));
+			comp.connect(analisador);
+			analisador.connect(ctx.destination);
 			saida = comp;
 		}
 		if (ctx.state === 'suspended') {
@@ -572,6 +581,14 @@ export function criarSomCerimonia(): SomCerimonia {
 		observadorTocando = cb;
 	}
 
+	function obterNivelAudio(): number {
+		if (!analisador || !dadosAudio || !ctx || ctx.state !== 'running') return 0;
+		analisador.getByteFrequencyData(dadosAudio);
+		let soma = 0;
+		for (let i = 0; i < dadosAudio.length; i++) soma += dadosAudio[i]!;
+		return Math.min(1, soma / (dadosAudio.length * 165));
+	}
+
 	function destruir() {
 		parar();
 		observadorTocando = null;
@@ -582,6 +599,8 @@ export function criarSomCerimonia(): SomCerimonia {
 			void ctx.close().catch(() => {});
 			ctx = null;
 			saida = null;
+			analisador = null;
+			dadosAudio = null;
 			bufferRuido = null;
 		}
 	}
@@ -596,6 +615,7 @@ export function criarSomCerimonia(): SomCerimonia {
 		vencedor,
 		reacao,
 		tocarPersonalizado,
+		obterNivelAudio,
 		parar,
 		destruir
 	};

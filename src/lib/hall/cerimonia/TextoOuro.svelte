@@ -49,11 +49,11 @@
 	.ouro {
 		background-image: linear-gradient(
 			100deg,
-			#c8902a 0%,
-			#f2c14e 28%,
-			#fff1b8 50%,
-			#f2c14e 72%,
-			#c8902a 100%
+			var(--hall-ouro-medio, #c8902a) 0%,
+			var(--hall-ouro, #f2c14e) 28%,
+			var(--hall-brilho, #fff1b8) 50%,
+			var(--hall-ouro, #f2c14e) 72%,
+			var(--hall-ouro-medio, #c8902a) 100%
 		);
 	}
 
@@ -80,7 +80,7 @@
 		-webkit-mask-image: linear-gradient(90deg, transparent 30%, #000 50%, transparent 70%);
 		mask-image: linear-gradient(90deg, transparent 30%, #000 50%, transparent 70%);
 		transform: translateX(-70%);
-		animation: janela 5s linear var(--atraso) infinite;
+		animation: janela calc(5s / var(--hall-velocidade, 1)) linear var(--atraso) infinite;
 	}
 
 	.reflexo {
@@ -88,9 +88,9 @@
 		top: 0;
 		left: 0;
 		width: 100%;
-		background-image: linear-gradient(#fffbe6, #fff1b8);
+		background-image: linear-gradient(#ffffff, var(--hall-brilho, #fff1b8));
 		transform: translateX(70%);
-		animation: reflexo 5s linear var(--atraso) infinite;
+		animation: reflexo calc(5s / var(--hall-velocidade, 1)) linear var(--atraso) infinite;
 	}
 
 	.reflexo::before {

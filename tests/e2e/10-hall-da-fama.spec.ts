@@ -604,6 +604,51 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await page.waitForTimeout(500);
 		expect((await guardados()).filter((c) => c.startsWith('/api/hall/premiacoes'))).toEqual([]);
 	});
+
+	test('estúdio 3D: personaliza tema, cores, luzes e tempos ao vivo no Hall e na Cerimônia', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/hall-da-fama?visao=detalhe', { waitUntil: 'networkidle' });
+
+		// Abre o Estúdio 3D no Hall da Fama, troca para Aurora Celestial e salva para a equipe.
+		await page.getByRole('button', { name: 'Estúdio 3D' }).click();
+		const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
+		await expect(estudio).toBeVisible();
+		await estudio.getByRole('button', { name: /Aurora Celestial/ }).click();
+		await estudio.getByRole('button', { name: 'Salvar p/ equipe' }).click();
+		await expect(page.getByText('Visual salvo como padrão da equipe')).toBeVisible();
+
+		// Confirma que a variável CSS da cor de acento mudou para o tema Aurora Celestial (#63d2ff).
+		const acento = await page
+			.locator('main.conteudo')
+			.evaluate((el) => getComputedStyle(el).getPropertyValue('--hall-acento').trim());
+		expect(acento).toBe('#63d2ff');
+
+		// Fecha com Escape e valida que o troféu 3D renderizou sem erros.
+		await page.keyboard.press('Escape');
+		await expect(estudio).toHaveCount(0);
+
+		// Abre a cerimônia e aciona o Estúdio 3D ao vivo pela tecla C.
+		const ano = new Date().getFullYear();
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Começar' }).click();
+		await page.keyboard.press('c');
+		await expect(estudio).toBeVisible();
+		await estudio.getByRole('button', { name: 'Tempos' }).click();
+		await expect(estudio.getByText(/Suspense/)).toBeVisible();
+		await estudio.getByRole('button', { name: 'Temas' }).click();
+		await estudio.getByRole('button', { name: /Gala Eagles/ }).click();
+		await estudio.getByRole('button', { name: 'Salvar p/ equipe' }).click();
+		await page.keyboard.press('Escape');
+		await expect(estudio).toHaveCount(0);
+		// Fechar o Estúdio 3D com Escape não deve encerrar a cerimônia.
+		await expect(page.getByRole('button', { name: 'Começar' })).toHaveCount(0);
+
+		erros.verificar();
+	});
 });
 
 /** Cria a premiação do ano e abre a folha de um registro novo na primeira categoria. */

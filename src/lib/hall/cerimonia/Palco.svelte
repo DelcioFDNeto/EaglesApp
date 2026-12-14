@@ -13,9 +13,16 @@
 	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
 	import type { PulsoPalco } from '$shared/hall/aguias-awards';
+	import {
+		CONFIG_VISUAL_PADRAO,
+		misturarHex,
+		type ConfigVisualHall
+	} from '$shared/hall/visual';
 	import { ajustarPalco } from './palco';
+	import Palco3D from './Palco3D.svelte';
 	import type { DisparoPalco } from './particulas';
 	import ParticulasPalco from './ParticulasPalco.svelte';
+	import type { Etapa } from './sequencia';
 
 	let {
 		aberta,
@@ -23,6 +30,9 @@
 		instantanea = false,
 		pulso = null,
 		disparo = null,
+		etapa = 'abertura',
+		config = CONFIG_VISUAL_PADRAO,
+		obterNivelAudio = undefined,
 		children
 	}: {
 		aberta: boolean;
@@ -31,10 +41,33 @@
 		instantanea?: boolean;
 		/** Pulso luminoso opcional disparado por reações ao vivo no palco. */
 		pulso?: { chave: number; tipo: PulsoPalco } | null;
-		/** Explosão física em Canvas sincronizada com revelações e reações ao vivo. */
+		/** Explosão física em Canvas/3D sincronizada com revelações e reações ao vivo. */
 		disparo?: DisparoPalco | null;
+		/** Etapa atual da cerimônia para coreografar holofotes e anéis 3D. */
+		etapa?: Etapa['tipo'];
+		/** Configuração visual 100% customizável do Estúdio 3D. */
+		config?: ConfigVisualHall;
+		/** Energia sonora instantânea (0..1) para luzes reativas ao áudio. */
+		obterNivelAudio?: () => number;
 		children: Snippet;
 	} = $props();
+
+	const corCortina = $derived(config.cores.cortina);
+	const corCortinaMuitoEscura = $derived(misturarHex(corCortina, '#000000', 0.62));
+	const corCortinaEscura = $derived(misturarHex(corCortina, '#000000', 0.34));
+	const corCortinaClara = $derived(misturarHex(corCortina, '#ffffff', 0.14));
+	const corCortinaBrilho = $derived(misturarHex(corCortina, '#ffffff', 0.28));
+	const corOuro = $derived(config.cores.destaque);
+	const corOuroBrilho = $derived(config.cores.brilho);
+	const corOuroMedio = $derived(misturarHex(corOuro, '#000000', 0.22));
+	const corOuroEscuro = $derived(misturarHex(corOuro, '#000000', 0.54));
+	const corLuz = $derived(config.luzes.corLuz);
+	const corFundo1 = $derived(config.cores.fundoPrimario);
+	const corFundo2 = $derived(config.cores.fundoSecundario);
+	const modo3DAtivo = $derived(config.efeitos3d.modo !== 'classico');
+	const duracaoCortinaSeg = $derived(
+		Math.max(0.45, config.tempos.cortinaMs / 1000 / Math.max(0.5, config.tempos.velocidadeGeral))
+	);
 
 	const uid = $props.id();
 	const id = (nome: string) => `${nome}-${uid}`;
@@ -88,21 +121,21 @@
 	<path
 		d="M0 42Q34 62 62 40"
 		fill="none"
-		stroke="#c8902a"
+		stroke={corOuroMedio}
 		stroke-width="8"
 		stroke-linecap="round"
 	/>
 	<path
 		d="M0 42Q34 62 62 40"
 		fill="none"
-		stroke="#fff1b8"
+		stroke={corOuroBrilho}
 		stroke-width="2"
 		stroke-dasharray="5 6"
 		stroke-linecap="round"
 	/>
 	<circle cx="64" cy="40" r="9" fill={url('ouro')} />
-	<path d="M57 48h14l8 64h-30z" fill={url('ouro')} stroke="#7a4f10" stroke-width="1.5" />
-	<path d="M54 98h20M58 60v46M64 60v48M70 60v46" stroke="#7a4f10" stroke-width="1.2" />
+	<path d="M57 48h14l8 64h-30z" fill={url('ouro')} stroke={corOuroEscuro} stroke-width="1.5" />
+	<path d="M54 98h20M58 60v46M64 60v48M70 60v46" stroke={corOuroEscuro} stroke-width="1.2" />
 {/snippet}
 
 <div class="tela" bind:clientWidth={largura} bind:clientHeight={altura}>
@@ -110,8 +143,12 @@
 		class="palco"
 		class:calmo
 		class:aberta
+		class:cortina-3d={config.efeitos3d.cortina3D && !calmo}
+		class:com-3d={modo3DAtivo}
 		data-animacao={animacao}
-		style="transform: translate({ajuste.x}px, {ajuste.y}px) scale({ajuste.escala})"
+		style="transform: translate({ajuste.x}px, {ajuste.y}px) scale({ajuste.escala}); --cortina-abrir: {(
+			duracaoCortinaSeg * 1.22
+		).toFixed(2)}s; --cortina-fechar: {duracaoCortinaSeg.toFixed(2)}s"
 	>
 		<svg class="definicoes" width="0" height="0" aria-hidden="true">
 			<defs>
@@ -124,13 +161,13 @@
 					y2="0"
 					spreadMethod="repeat"
 				>
-					<stop offset="0" stop-color="#3d050c" />
-					<stop offset=".18" stop-color="#6e0d16" />
-					<stop offset=".42" stop-color="#b51e2b" />
-					<stop offset=".5" stop-color="#cf3341" />
-					<stop offset=".62" stop-color="#9c1622" />
-					<stop offset=".85" stop-color="#5a0911" />
-					<stop offset="1" stop-color="#3d050c" />
+					<stop offset="0" stop-color={corCortinaMuitoEscura} />
+					<stop offset=".18" stop-color={corCortinaEscura} />
+					<stop offset=".42" stop-color={corCortinaClara} />
+					<stop offset=".5" stop-color={corCortinaBrilho} />
+					<stop offset=".62" stop-color={corCortina} />
+					<stop offset=".85" stop-color={corCortinaEscura} />
+					<stop offset="1" stop-color={corCortinaMuitoEscura} />
 				</linearGradient>
 				<linearGradient id={id('sombra')} x1="0" y1="0" x2="0" y2="1">
 					<stop offset="0" stop-color="#000000" stop-opacity=".6" />
@@ -161,27 +198,27 @@
 					<stop offset="1" stop-color="#000000" stop-opacity=".55" />
 				</linearGradient>
 				<radialGradient id={id('luz-e')} cx="1" cy="1" r=".9">
-					<stop offset="0" stop-color="#ffc878" stop-opacity=".26" />
-					<stop offset="1" stop-color="#ffc878" stop-opacity="0" />
+					<stop offset="0" stop-color={corLuz} stop-opacity=".28" />
+					<stop offset="1" stop-color={corLuz} stop-opacity="0" />
 				</radialGradient>
 				<radialGradient id={id('luz-d')} cx="0" cy="1" r=".9">
-					<stop offset="0" stop-color="#ffc878" stop-opacity=".26" />
-					<stop offset="1" stop-color="#ffc878" stop-opacity="0" />
+					<stop offset="0" stop-color={corLuz} stop-opacity=".28" />
+					<stop offset="1" stop-color={corLuz} stop-opacity="0" />
 				</radialGradient>
 				<linearGradient id={id('swag')} x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0" stop-color="#c4232f" />
-					<stop offset=".55" stop-color="#8c1420" />
-					<stop offset="1" stop-color="#4a0710" />
+					<stop offset="0" stop-color={corCortinaClara} />
+					<stop offset=".55" stop-color={corCortina} />
+					<stop offset="1" stop-color={corCortinaMuitoEscura} />
 				</linearGradient>
 				<linearGradient id={id('ouro')} x1="0" y1="0" x2="1" y2="1">
-					<stop offset="0" stop-color="#fff1b8" />
-					<stop offset=".35" stop-color="#f2c14e" />
-					<stop offset=".72" stop-color="#c8902a" />
-					<stop offset="1" stop-color="#7a4f10" />
+					<stop offset="0" stop-color={corOuroBrilho} />
+					<stop offset=".35" stop-color={corOuro} />
+					<stop offset=".72" stop-color={corOuroMedio} />
+					<stop offset="1" stop-color={corOuroEscuro} />
 				</linearGradient>
 				<linearGradient id={id('piso')} x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0" stop-color="#1a0a0c" />
-					<stop offset="1" stop-color="#3b1a20" />
+					<stop offset="0" stop-color={corFundo1} />
+					<stop offset="1" stop-color={corFundo2} />
 				</linearGradient>
 				<pattern id={id('veludo')} width="6" height="24" patternUnits="userSpaceOnUse">
 					<rect width="6" height="24" fill="none" />
@@ -224,13 +261,15 @@
 						<rect width="660" height="720" fill={url('sombra')} />
 						<rect width="660" height="720" fill={url(`luz-${lado}`)} />
 						<rect width="660" height="720" fill={url(`borda-${lado}`)} />
-						<rect y="676" width="660" height="9" fill="#f2c14e" />
-						<path d="M0 680.5H660" stroke="#7a4f10" stroke-width="5" stroke-dasharray="3 4" />
-						<path d="M0 698H660" stroke="#d9a43a" stroke-width="26" stroke-dasharray="2.5 3.5" />
+						<rect y="676" width="660" height="9" fill={corOuro} />
+						<path d="M0 680.5H660" stroke={corOuroEscuro} stroke-width="5" stroke-dasharray="3 4" />
+						<path d="M0 698H660" stroke={corOuroMedio} stroke-width="26" stroke-dasharray="2.5 3.5" />
 					</symbol>
 				{/each}
 			</defs>
 		</svg>
+
+		<Palco3D {aberta} {etapa} {config} {calmo} {disparo} {obterNivelAudio} />
 
 		<svg class="parede" viewBox="0 0 1280 720" width="1280" height="720" aria-hidden="true">
 			<rect width="1280" height="720" fill={url('dobras')} />
@@ -240,18 +279,18 @@
 		<svg class="piso" viewBox="0 0 1280 180" width="1280" height="180" aria-hidden="true">
 			<polygon points="190,0 1090,0 1280,180 0,180" fill={url('piso')} />
 			<path d={TABUAS} stroke="#000000" stroke-opacity=".45" stroke-width="1.5" fill="none" />
-			<rect x="0" y="172" width="1280" height="8" fill="#12060a" />
-			<rect x="0" y="171" width="1280" height="1.5" fill="#7a4f10" />
+			<rect x="0" y="172" width="1280" height="8" fill={corFundo1} />
+			<rect x="0" y="171" width="1280" height="1.5" fill={corOuroEscuro} />
 		</svg>
 
 		<span class="poca" aria-hidden="true"></span>
 
-		{#if aberta}
+		{#if aberta && config.luzes.feixesVolumetricos}
 			<span class="feixe esquerdo" class:varrer={animacao === 'abrir'} aria-hidden="true"></span>
 			<span class="feixe direito" class:varrer={animacao === 'abrir'} aria-hidden="true"></span>
 		{/if}
 
-		<ParticulasPalco {aberta} {calmo} {disparo} />
+		<ParticulasPalco {aberta} {calmo} {disparo} {config} />
 
 		{#if pulso && !calmo}
 			{#key pulso.chave}
@@ -286,17 +325,17 @@
 			<path
 				d={SWAG_FRANJA}
 				fill="none"
-				stroke="#d9a43a"
+				stroke={corOuroMedio}
 				stroke-width="22"
 				stroke-dasharray="2.5 3.5"
 			/>
-			<path d={SWAG_FRISO} fill="none" stroke="#f2c14e" stroke-width="4" />
+			<path d={SWAG_FRISO} fill="none" stroke={corOuro} stroke-width="4" />
 			<path d="M0 24H74L52 236L28 214L0 242Z" fill={url('dobras')} />
 			<path d="M0 24H74L52 236L28 214L0 242Z" fill={url('veludo')} />
 			<path
 				d="M0 251L28 223L53 245"
 				fill="none"
-				stroke="#d9a43a"
+				stroke={corOuroMedio}
 				stroke-width="18"
 				stroke-dasharray="2.5 3.5"
 			/>
@@ -305,26 +344,26 @@
 			<path
 				d="M1280 251L1252 223L1227 245"
 				fill="none"
-				stroke="#d9a43a"
+				stroke={corOuroMedio}
 				stroke-width="18"
 				stroke-dasharray="2.5 3.5"
 			/>
-			<rect y="36" width="1280" height="6" fill="#f2c14e" />
-			<rect y="41" width="1280" height="1.5" fill="#7a4f10" />
+			<rect y="36" width="1280" height="6" fill={corOuro} />
+			<rect y="41" width="1280" height="1.5" fill={corOuroEscuro} />
 			{#each [320, 960] as cx (cx)}
-				<circle {cx} cy="38" r="16" fill={url('ouro')} stroke="#7a4f10" stroke-width="1.5" />
-				<circle {cx} cy="38" r="7" fill="#c8902a" />
+				<circle {cx} cy="38" r="16" fill={url('ouro')} stroke={corOuroEscuro} stroke-width="1.5" />
+				<circle {cx} cy="38" r="7" fill={corOuroMedio} />
 			{/each}
 			<!-- O brasão dos Eagles bordado em ouro no meio do bandô. -->
 			<g class="brasao-bando">
-				<circle cx="640" cy="40" r="35" fill="#4a0710" stroke={url('ouro')} stroke-width="5" />
+				<circle cx="640" cy="40" r="35" fill={corCortinaMuitoEscura} stroke={url('ouro')} stroke-width="5" />
 				<circle cx="640" cy="40" r="35" fill={url('veludo')} opacity=".7" />
 				<circle
 					cx="640"
 					cy="40"
 					r="29"
 					fill="none"
-					stroke="#d9a43a"
+					stroke={corOuroMedio}
 					stroke-width="1.2"
 					stroke-dasharray="2 2.5"
 				/>
@@ -361,9 +400,24 @@
 		width: 1280px;
 		height: 720px;
 		overflow: hidden;
+		perspective: 1400px;
 		transform-origin: 0 0;
-		background: radial-gradient(ellipse 60% 70% at 50% 40%, #3a1219 0%, #1d0b0e 45%, #0a0304 100%);
+		background: radial-gradient(
+			ellipse 60% 70% at 50% 40%,
+			var(--hall-fundo-2, #3a1219) 0%,
+			var(--hall-fundo-1, #1d0b0e) 55%,
+			#050203 100%
+		);
 		color: #f4eeee;
+	}
+
+	.palco.com-3d .parede {
+		opacity: 0.14;
+		mix-blend-mode: soft-light;
+	}
+
+	.palco.com-3d .piso {
+		opacity: 0.68;
 	}
 
 	.definicoes {
@@ -374,29 +428,35 @@
 		position: absolute;
 		left: 0;
 		top: 0;
+		z-index: 2;
 		opacity: 0.28;
+		pointer-events: none;
 	}
 
 	.piso {
 		position: absolute;
 		left: 0;
 		top: 540px;
+		z-index: 2;
+		pointer-events: none;
 	}
 
 	.poca {
 		position: absolute;
 		left: 390px;
 		top: 548px;
+		z-index: 2;
 		width: 500px;
 		height: 130px;
 		border-radius: 50%;
 		background: radial-gradient(
 			ellipse at center,
-			rgba(255, 224, 170, 0.32),
-			rgba(255, 224, 170, 0) 70%
+			rgba(var(--hall-luz-rgb, 255, 224, 170), calc(0.28 * var(--hall-holofotes, 1))),
+			rgba(var(--hall-luz-rgb, 255, 224, 170), 0) 70%
 		);
 		opacity: 0;
 		transition: opacity 1s ease;
+		pointer-events: none;
 	}
 
 	.aberta .poca {
@@ -411,8 +471,13 @@
 		width: 300px;
 		height: 780px;
 		transform-origin: 50% 0;
-		background: linear-gradient(to bottom, rgba(255, 236, 190, 0.32), rgba(255, 236, 190, 0) 85%);
+		background: linear-gradient(
+			to bottom,
+			rgba(var(--hall-luz-rgb, 255, 236, 190), calc(0.26 * var(--hall-holofotes, 1))),
+			rgba(var(--hall-luz-rgb, 255, 236, 190), 0) 85%
+		);
 		clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%);
+		pointer-events: none;
 	}
 
 	.feixe.esquerdo {
@@ -480,16 +545,32 @@
 
 	[data-animacao='abrir'] .cortina {
 		will-change: transform;
-		animation: abrir 2.2s cubic-bezier(0.65, 0, 0.25, 1) both;
+		animation: abrir var(--cortina-abrir, 2.2s) cubic-bezier(0.65, 0, 0.25, 1) both;
+	}
+
+	.cortina-3d[data-animacao='abrir'] .cortina.esquerda {
+		animation-name: abrir-3d-e;
+	}
+
+	.cortina-3d[data-animacao='abrir'] .cortina.direita {
+		animation-name: abrir-3d-d;
 	}
 
 	[data-animacao='abrir'] .solto {
-		animation: sumir 0.6s ease-out 1.9s both;
+		animation: sumir 0.6s ease-out calc(var(--cortina-abrir, 2.2s) * 0.85) both;
 	}
 
 	[data-animacao='fechar'] .cortina {
 		will-change: transform;
-		animation: fechar 1.6s cubic-bezier(0.65, 0, 0.25, 1) both;
+		animation: fechar var(--cortina-fechar, 1.6s) cubic-bezier(0.65, 0, 0.25, 1) both;
+	}
+
+	.cortina-3d[data-animacao='fechar'] .cortina.esquerda {
+		animation-name: fechar-3d-e;
+	}
+
+	.cortina-3d[data-animacao='fechar'] .cortina.direita {
+		animation-name: fechar-3d-d;
 	}
 
 	[data-animacao='fechar'] .solto {
@@ -517,7 +598,7 @@
 	}
 
 	[data-animacao='abrir'] .amarra {
-		animation: aparecer 0.6s ease-out 1.9s both;
+		animation: aparecer 0.6s ease-out calc(var(--cortina-abrir, 2.2s) * 0.85) both;
 	}
 
 	[data-animacao='fechar'] .amarra {
@@ -536,12 +617,17 @@
 		left: 0;
 		top: 0;
 		z-index: 9;
-		width: 420px;
-		height: 420px;
+		width: 440px;
+		height: 440px;
 		border-radius: 50%;
-		background: radial-gradient(circle, rgba(255, 236, 190, 0.2), rgba(255, 236, 190, 0) 65%);
+		background: radial-gradient(
+			circle,
+			rgba(var(--hall-luz-rgb, 255, 236, 190), calc(0.22 * var(--hall-holofotes, 1))),
+			rgba(var(--hall-luz-rgb, 255, 236, 190), 0) 65%
+		);
 		transform: translate(430px, 150px);
-		animation: vagar 14s ease-in-out infinite;
+		animation: vagar calc(14s / var(--hall-vel-luzes, 1)) ease-in-out infinite;
+		pointer-events: none;
 	}
 
 	.luz {
@@ -551,8 +637,13 @@
 		width: 26px;
 		height: 8px;
 		border-radius: 50%;
-		background: radial-gradient(ellipse, #fff1b8, rgba(255, 214, 140, 0) 70%);
-		box-shadow: 0 -6px 18px 4px rgba(255, 200, 120, 0.3);
+		background: radial-gradient(
+			ellipse,
+			var(--hall-brilho, #fff1b8),
+			rgba(var(--hall-luz-rgb, 255, 214, 140), 0) 70%
+		);
+		box-shadow: 0 -6px calc(18px * var(--hall-bloom, 1)) 4px
+			rgba(var(--hall-luz-rgb, 255, 200, 120), 0.32);
 		animation: ligar 1.2s linear var(--atraso) both;
 	}
 
@@ -573,9 +664,63 @@
 		}
 	}
 
+	@keyframes abrir-3d-e {
+		0% {
+			transform: none;
+		}
+		18% {
+			transform: scaleX(1.015) rotateY(-4deg);
+		}
+		55% {
+			transform: scaleX(0.56) rotateY(18deg) skewY(-1.4deg);
+		}
+		100% {
+			transform: scaleX(0.22) rotateY(8deg);
+		}
+	}
+
+	@keyframes abrir-3d-d {
+		0% {
+			transform: none;
+		}
+		18% {
+			transform: scaleX(1.015) rotateY(4deg);
+		}
+		55% {
+			transform: scaleX(0.56) rotateY(-18deg) skewY(1.4deg);
+		}
+		100% {
+			transform: scaleX(0.22) rotateY(-8deg);
+		}
+	}
+
 	@keyframes fechar {
 		from {
 			transform: scaleX(0.22);
+		}
+	}
+
+	@keyframes fechar-3d-e {
+		0% {
+			transform: scaleX(0.22) rotateY(8deg);
+		}
+		50% {
+			transform: scaleX(0.66) rotateY(-14deg) skewY(1.1deg);
+		}
+		100% {
+			transform: none;
+		}
+	}
+
+	@keyframes fechar-3d-d {
+		0% {
+			transform: scaleX(0.22) rotateY(-8deg);
+		}
+		50% {
+			transform: scaleX(0.66) rotateY(14deg) skewY(-1.1deg);
+		}
+		100% {
+			transform: none;
 		}
 	}
 
@@ -658,7 +803,7 @@
 		inset: -24px;
 		z-index: 9;
 		pointer-events: none;
-		opacity: 0.042;
+		opacity: var(--hall-grao, 0.036);
 		mix-blend-mode: overlay;
 		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
 		background-size: 140px 140px;
@@ -677,17 +822,17 @@
 	.pulso-reacao.ouro {
 		background: radial-gradient(
 			ellipse 75% 60% at 50% 45%,
-			rgba(255, 241, 184, 0.34),
-			rgba(242, 193, 78, 0.08) 55%,
+			rgba(var(--hall-brilho-rgb, 255, 241, 184), 0.34),
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.08) 55%,
 			transparent 80%
 		);
 	}
 
 	.pulso-reacao.festa {
 		background:
-			radial-gradient(circle at 25% 35%, rgba(255, 241, 184, 0.4), transparent 45%),
-			radial-gradient(circle at 75% 35%, rgba(239, 90, 102, 0.34), transparent 45%),
-			radial-gradient(circle at 50% 60%, rgba(242, 193, 78, 0.3), transparent 55%);
+			radial-gradient(circle at 25% 35%, rgba(var(--hall-brilho-rgb, 255, 241, 184), 0.4), transparent 45%),
+			radial-gradient(circle at 75% 35%, rgba(var(--hall-acento-rgb, 239, 90, 102), 0.36), transparent 45%),
+			radial-gradient(circle at 50% 60%, rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.3), transparent 55%);
 	}
 
 	.pulso-reacao.drama {

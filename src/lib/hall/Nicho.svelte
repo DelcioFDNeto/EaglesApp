@@ -161,8 +161,8 @@
 		right: var(--parede);
 		top: var(--teto);
 		height: calc(var(--piso) - var(--teto));
-		background: linear-gradient(180deg, #341419, #1d0b0e);
-		box-shadow: inset 0 -1px 0 #0b0405;
+		background: linear-gradient(180deg, var(--hall-fundo-2, #341419), var(--hall-fundo-1, #1d0b0e));
+		box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.72);
 	}
 
 	.teto {
@@ -170,7 +170,7 @@
 		right: 0;
 		top: 0;
 		height: var(--teto);
-		background: #0b0405;
+		background: color-mix(in srgb, var(--hall-fundo-1, #0b0405) 84%, #000000);
 		clip-path: polygon(0 0, 100% 0, calc(100% - var(--parede)) 100%, var(--parede) 100%);
 	}
 
@@ -179,7 +179,11 @@
 		right: 0;
 		top: var(--piso);
 		height: calc(var(--altura) - var(--piso));
-		background: linear-gradient(180deg, #26100f, #4a2229);
+		background: linear-gradient(
+			180deg,
+			var(--hall-fundo-1, #26100f),
+			color-mix(in srgb, var(--hall-fundo-2, #4a2229) 82%, var(--hall-ouro, #f2c14e) 10%)
+		);
 		clip-path: polygon(var(--parede) 0, calc(100% - var(--parede)) 0, 100% 100%, 0 100%);
 	}
 
@@ -193,13 +197,21 @@
 
 	.parede-e {
 		left: 0;
-		background: linear-gradient(90deg, #0c0405, #220e12);
+		background: linear-gradient(
+			90deg,
+			color-mix(in srgb, var(--hall-fundo-1, #0c0405) 85%, #000000),
+			var(--hall-fundo-2, #220e12)
+		);
 		clip-path: polygon(0 0, 100% var(--teto), 100% var(--piso), 0 100%);
 	}
 
 	.parede-d {
 		right: 0;
-		background: linear-gradient(270deg, #0c0405, #220e12);
+		background: linear-gradient(
+			270deg,
+			color-mix(in srgb, var(--hall-fundo-1, #0c0405) 85%, #000000),
+			var(--hall-fundo-2, #220e12)
+		);
 		clip-path: polygon(0 var(--teto), 100% 0, 100% 100%, 0 var(--piso));
 	}
 
@@ -211,10 +223,10 @@
 		height: calc(var(--piso) - var(--teto));
 		background: radial-gradient(
 			ellipse 70% 90% at 50% 0%,
-			rgba(255, 206, 130, 0.3),
-			rgba(255, 206, 130, 0) 70%
+			rgba(var(--hall-luz-rgb, 255, 206, 130), calc(0.28 * var(--hall-holofotes, 1))),
+			rgba(var(--hall-luz-rgb, 255, 206, 130), 0) 70%
 		);
-		animation: clarear 0.55s var(--ease-saida) calc(0.18s + var(--atraso)) both;
+		animation: clarear 0.55s var(--hall-ease, var(--ease-saida)) calc(0.18s + var(--atraso)) both;
 	}
 
 	.lavagem {
@@ -222,9 +234,13 @@
 		right: 0;
 		top: 3px;
 		height: calc(var(--altura) - 4px);
-		background: linear-gradient(to bottom, rgba(255, 224, 160, 0.16), rgba(255, 224, 160, 0) 75%);
+		background: linear-gradient(
+			to bottom,
+			rgba(var(--hall-luz-rgb, 255, 224, 160), calc(0.16 * var(--hall-holofotes, 1))),
+			rgba(var(--hall-luz-rgb, 255, 224, 160), 0) 75%
+		);
 		clip-path: polygon(4% 0, 96% 0, 100% 100%, 0 100%);
-		animation: clarear 0.55s var(--ease-saida) calc(0.18s + var(--atraso)) both;
+		animation: clarear 0.55s var(--hall-ease, var(--ease-saida)) calc(0.18s + var(--atraso)) both;
 	}
 
 	.led {
@@ -233,8 +249,9 @@
 		top: 1px;
 		height: 3px;
 		border-radius: 2px;
-		background: #fff1b8;
-		box-shadow: 0 0 10px 3px rgba(255, 214, 140, 0.75);
+		background: var(--hall-brilho, #fff1b8);
+		box-shadow: 0 0 calc(10px * var(--hall-bloom, 1)) calc(3px * var(--hall-bloom, 1))
+			rgba(var(--hall-luz-rgb, 255, 214, 140), 0.72);
 		z-index: 4;
 		animation: ligar 0.85s linear calc(0.08s + var(--atraso)) both;
 	}
@@ -243,7 +260,7 @@
 		width: 3px;
 		height: 3px;
 		border-radius: 50%;
-		background: #fff1b8;
+		background: var(--hall-brilho, #fff1b8);
 		opacity: 0;
 		z-index: 2;
 		animation-name: poeira;
@@ -292,13 +309,13 @@
 		top: 0;
 		bottom: 0;
 		left: 0;
-		width: 196px;
-		margin-left: -98px;
+		width: 210px;
+		margin-left: -105px;
 		opacity: 0;
 		background: radial-gradient(
 			ellipse 58% 76% at 50% 18%,
-			rgba(255, 234, 172, 0.24),
-			rgba(242, 193, 78, 0.08) 54%,
+			rgba(var(--hall-luz-rgb, 255, 234, 172), calc(0.24 * var(--hall-reflexo, 1))),
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), calc(0.08 * var(--hall-reflexo, 1))) 54%,
 			transparent 80%
 		);
 		transition: opacity 200ms var(--ease-saida);
@@ -315,8 +332,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background: linear-gradient(180deg, #4a2229, #2a1116);
-		border-top: 1px solid #6b3a1c;
+		background: linear-gradient(180deg, var(--hall-fundo-2, #4a2229), var(--hall-fundo-1, #2a1116));
+		border-top: 1px solid var(--hall-ouro-escuro, #6b3a1c);
 		box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
 	}
 
@@ -326,14 +343,19 @@
 		display: flex;
 		align-items: center;
 		border-radius: 3px;
-		background: linear-gradient(135deg, #fff1b8, #f2c14e 40%, #c8902a);
-		box-shadow: inset 0 -1px 0 #7a4f10;
+		background: linear-gradient(
+			135deg,
+			var(--hall-brilho, #fff1b8),
+			var(--hall-ouro, #f2c14e) 40%,
+			var(--hall-ouro-medio, #c8902a)
+		);
+		box-shadow: inset 0 -1px 0 var(--hall-ouro-escuro, #7a4f10);
 		font-family: var(--fonte-titulo);
 		font-weight: 700;
 		font-size: 12px;
 		line-height: 1;
 		font-variant-numeric: tabular-nums;
-		color: #3a2405;
+		color: #241404;
 	}
 
 	@keyframes ligar {

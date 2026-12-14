@@ -7,9 +7,16 @@
 	 * Fica dentro do Palco, entre o piso e a cortina; a abertura e o encerramento ficam por cima
 	 * da cortina fechada (z-index 9).
 	 */
+	import { browser } from '$app/environment';
 	import { AGUIA_AWARD_PADRAO, buscarAguiaAward } from '$shared/hall/aguias-awards';
 	import { nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, RegistroApi, TrofeuApi } from '$shared/hall/tipos';
+	import {
+		CONFIG_VISUAL_PADRAO,
+		ROTULO_CURVA_ANIMACAO,
+		misturarHex,
+		type ConfigVisualHall
+	} from '$shared/hall/visual';
 	import { animarDecodificacao } from '../efeitos';
 	import QuadroArte from '../QuadroArte.svelte';
 	import Retrato from '../Retrato.svelte';
@@ -19,12 +26,24 @@
 	import type { Etapa } from './sequencia';
 	import TextoOuro from './TextoOuro.svelte';
 
+	type GsapLib = typeof import('gsap').default;
+	let gsapCache: GsapLib | null = null;
+	async function carregarGsap(): Promise<GsapLib | null> {
+		if (!browser) return null;
+		if (gsapCache) return gsapCache;
+		const mod = await import('gsap');
+		gsapCache = mod.default;
+		return gsapCache;
+	}
+	if (browser) void carregarGsap();
+
 	let {
 		etapa,
 		edicao,
 		trofeus,
 		imagens,
-		calmo
+		calmo,
+		config = CONFIG_VISUAL_PADRAO
 	}: {
 		etapa: Etapa;
 		edicao: EdicaoApi;
@@ -33,7 +52,124 @@
 		/** A URL de cada foto e arte (como a API manda) para a cópia já baixada. */
 		imagens: Map<string, string>;
 		calmo: boolean;
+		/** Configuração visual 100% customizável do Estúdio 3D. */
+		config?: ConfigVisualHall;
 	} = $props();
+
+	let raizCena = $state<HTMLDivElement | null>(null);
+	const ritmo = $derived(Math.max(0.5, Math.min(2, config.tempos.velocidadeGeral)));
+	const intervaloIndicadoSeg = $derived(config.tempos.intervaloIndicadoMs / 1000 / ritmo);
+	const duracaoSuspenseMs = $derived(Math.round((config.tempos.suspenseMs / ritmo) * 0.89));
+	const corOuroMedio = $derived(misturarHex(config.cores.destaque, '#000000', 0.22));
+	const corOuroEscuro = $derived(misturarHex(config.cores.destaque, '#000000', 0.54));
+	const usarGsap3D = $derived(!calmo && config.efeitos3d.modo !== 'classico');
+
+	$effect(() => {
+		const el = raizCena;
+		const tipo = etapa.tipo;
+		if (!el || !usarGsap3D) return;
+		const curva = (ROTULO_CURVA_ANIMACAO[config.tempos.curva] ?? ROTULO_CURVA_ANIMACAO.cinematica)
+			.gsap;
+		const prof = config.efeitos3d.profundidade;
+		const ritmoAtual = ritmo;
+		const intervaloAtual = intervaloIndicadoSeg;
+		let cancelado = false;
+		let ctx: { revert: () => void } | null = null;
+
+		const rodar = (gsap: GsapLib) => {
+			if (cancelado) return;
+			ctx = gsap.context(() => {
+				if (tipo === 'indicados') {
+					const cardsEl = el.querySelectorAll<HTMLElement>('.card.entra');
+					if (cardsEl.length > 0) {
+						const meio = (cardsEl.length - 1) / 2;
+						gsap.fromTo(
+							cardsEl,
+							{
+								autoAlpha: 0,
+								y: -76,
+								z: -160 * prof,
+								rotationX: -24 * prof,
+								rotationY: (i: number) => (i - meio) * 14 * prof,
+								scale: 0.78
+							},
+							{
+								autoAlpha: 1,
+								y: 0,
+								z: 0,
+								rotationX: 0,
+								rotationY: 0,
+								scale: 1,
+								duration: 0.82 / ritmoAtual,
+								delay: 0.28 / ritmoAtual,
+								stagger: intervaloAtual,
+								ease: curva,
+								clearProps: 'transform,opacity,visibility'
+							}
+						);
+					}
+				} else if (tipo === 'trofeus') {
+					const itens = el.querySelectorAll<HTMLElement>('.item-trofeu');
+					if (itens.length > 0) {
+						gsap.fromTo(
+							itens,
+							{
+								autoAlpha: 0,
+								y: 44,
+								z: -120 * prof,
+								rotationX: 16 * prof,
+								scale: 0.86
+							},
+							{
+								autoAlpha: 1,
+								y: 0,
+								z: 0,
+								rotationX: 0,
+								scale: 1,
+								duration: 0.78 / ritmoAtual,
+								delay: 0.95 / ritmoAtual,
+								stagger: 0.22 / ritmoAtual,
+								ease: curva,
+								clearProps: 'transform,opacity,visibility'
+							}
+						);
+					}
+				} else if (tipo === 'vencedor') {
+					const vencedorCard = el.querySelector<HTMLElement>('.card.vence');
+					if (vencedorCard) {
+						gsap.fromTo(
+							vencedorCard,
+							{
+								rotationY: -18 * prof,
+								rotationX: 10 * prof
+							},
+							{
+								rotationY: 0,
+								rotationX: 0,
+								duration: 0.95 / ritmoAtual,
+								delay: 0.28 / ritmoAtual,
+								ease: curva,
+								clearProps: 'rotationX,rotationY'
+							}
+						);
+					}
+				}
+			}, el);
+		};
+
+		if (gsapCache) {
+			rodar(gsapCache);
+		} else {
+			void carregarGsap().then((g) => {
+				if (g) rodar(g);
+			});
+		}
+
+		return () => {
+			cancelado = true;
+			ctx?.revert();
+		};
+	});
 
 	const uid = $props.id();
 	const ouro = `url(#ouro-${uid})`;
@@ -105,8 +241,8 @@
 				registro,
 				lugar: lugares[i]!,
 				classe: 'entra',
-				estilo: `animation-delay: ${seg(0.35 + i * 0.45)}`,
-				flash: 0.6 + i * 0.45
+				estilo: `animation-delay: ${seg(0.35 / ritmo + i * intervaloIndicadoSeg)}`,
+				flash: 0.6 / ritmo + i * intervaloIndicadoSeg
 			}));
 		}
 		if (etapa.tipo === 'suspense') {
@@ -183,15 +319,24 @@
 	const focoPequeno = $derived(!semIndicados && lugares[0]!.largura < 200);
 	const fimDoFoco = $derived(rotaDoFoco[rotaDoFoco.length - 1]!);
 
-	function procurar(no: HTMLElement, rota: { x: number; y: number }[]) {
-		const animacao = no.animate(
-			rota.map((p) => ({
-				transform: `translate(${p.x - FOCO.cx}px, ${p.y - FOCO.cy}px)`,
-				easing: 'ease-in-out'
-			})),
-			{ duration: 3400, fill: 'both' }
-		);
+	function procurar(
+		no: HTMLElement,
+		params: { rota: { x: number; y: number }[]; duracaoMs: number }
+	) {
+		const criar = (p: { rota: { x: number; y: number }[]; duracaoMs: number }) =>
+			no.animate(
+				p.rota.map((pt) => ({
+					transform: `translate(${pt.x - FOCO.cx}px, ${pt.y - FOCO.cy}px)`,
+					easing: 'ease-in-out'
+				})),
+				{ duration: Math.max(600, p.duracaoMs), fill: 'both' }
+			);
+		let animacao = criar(params);
 		return {
+			update(novo: { rota: { x: number; y: number }[]; duracaoMs: number }) {
+				animacao.cancel();
+				animacao = criar(novo);
+			},
 			destroy() {
 				animacao.cancel();
 			}
@@ -227,15 +372,17 @@
 	}));
 
 	// ---- Confete (duas camadas com profundidade) + estrelas do vencedor ---------------------------
-	const CONFETES = Array.from({ length: 34 }, (_, i) => ({
-		x: (i * 39 + 13) % 1280,
-		largura: i % 3 === 0 ? 11 : 7,
-		altura: i % 2 === 0 ? 15 : 10,
-		cor: ['#f2c14e', '#fff1b8', '#ef5a66', '#c8902a'][i % 4]!,
-		lado: i % 2 === 0 ? 'a' : 'b',
-		duracao: 2.9 + (i % 5) * 0.52,
-		atraso: 0.45 + (i % 7) * 0.3
-	}));
+	const CONFETES = $derived(
+		Array.from({ length: 34 }, (_, i) => ({
+			x: (i * 39 + 13) % 1280,
+			largura: i % 3 === 0 ? 11 : 7,
+			altura: i % 2 === 0 ? 15 : 10,
+			cor: [config.cores.destaque, config.cores.brilho, config.cores.acento, corOuroMedio][i % 4]!,
+			lado: i % 2 === 0 ? 'a' : 'b',
+			duracao: (2.9 + (i % 5) * 0.52) / ritmo,
+			atraso: 0.45 + (i % 7) * 0.3
+		}))
+	);
 
 	const ESTRELAS_VENCEDOR = [
 		{ x: 470, y: 245, tam: 22, atraso: 0.8 },
@@ -297,14 +444,14 @@
 	</div>
 {/snippet}
 
-<div class="cena" class:calmo>
+<div bind:this={raizCena} class="cena" class:calmo class:com-gsap={usarGsap3D}>
 	<svg class="definicoes" width="0" height="0" aria-hidden="true">
 		<defs>
 			<linearGradient id="ouro-{uid}" x1="0" y1="0" x2="1" y2="1">
-				<stop offset="0" stop-color="#fff1b8" />
-				<stop offset=".35" stop-color="#f2c14e" />
-				<stop offset=".72" stop-color="#c8902a" />
-				<stop offset="1" stop-color="#7a4f10" />
+				<stop offset="0" stop-color={config.cores.brilho} />
+				<stop offset=".35" stop-color={config.cores.destaque} />
+				<stop offset=".72" stop-color={corOuroMedio} />
+				<stop offset="1" stop-color={corOuroEscuro} />
 			</linearGradient>
 		</defs>
 	</svg>
@@ -313,16 +460,18 @@
 		{#if !calmo}
 			<!-- A águia mergulha de trás do bandô até embaixo à esquerda, antes do título surgir. -->
 			<img class="voo-abertura" src="/arte/aguia-mergulho.webp" alt="" width="560" height="586" />
-			{#each PENAS_ABERTURA as p, i (i)}
-				<img
-					class="pena-solta"
-					src={p.clara ? '/arte/pena-clara.webp' : '/arte/pena.webp'}
-					alt=""
-					width="84"
-					height={p.clara ? 368 : 371}
-					style="left: {p.x}px; top: {p.y}px; --giro: {p.giro}deg; animation-delay: {seg(p.atraso)}"
-				/>
-			{/each}
+			{#if config.particulas.chuvaPenas}
+				{#each PENAS_ABERTURA as p, i (i)}
+					<img
+						class="pena-solta"
+						src={p.clara ? '/arte/pena-clara.webp' : '/arte/pena.webp'}
+						alt=""
+						width="84"
+						height={p.clara ? 368 : 371}
+						style="left: {p.x}px; top: {p.y}px; --giro: {p.giro}deg; animation-delay: {seg(p.atraso)}"
+					/>
+				{/each}
+			{/if}
 		{/if}
 		<div class="abertura">
 			{@render louros('brota-abertura')}
@@ -430,7 +579,7 @@
 				class="foco"
 				class:pequeno={focoPequeno}
 				style="transform: translate({fimDoFoco.x - FOCO.cx}px, {fimDoFoco.y - FOCO.cy}px)"
-				use:procurar={rotaDoFoco}
+				use:procurar={{ rota: rotaDoFoco, duracaoMs: duracaoSuspenseMs }}
 				aria-hidden="true"
 			></span>
 		{/if}
@@ -477,27 +626,31 @@
 				>
 					<TextoOuro texto={nomeDoRegistro(registroVencedor)} atraso={2} brilhar={!calmo} sombra />
 				</p>
-				{#each PENAS_VENCEDOR as p, i (i)}
-					<img
-						class="pena-vencedor"
-						src={p.clara ? '/arte/pena-clara.webp' : '/arte/pena.webp'}
-						alt=""
-						width="84"
-						height={p.clara ? 368 : 371}
-						style="left: {p.x}px; width: {p.largura}px; --giro: {p.giro}deg; animation-duration: {seg(
-							p.duracao
-						)}; animation-delay: {seg(p.atraso)}"
-					/>
-				{/each}
-				{#each CONFETES as f, i (i)}
-					<span
-						class="confete {f.lado}"
-						style="left: {f.x}px; width: {f.largura}px; height: {f.altura}px; background: {f.cor}; animation-duration: {seg(
-							f.duracao
-						)}; animation-delay: {seg(f.atraso)}"
-						aria-hidden="true"
-					></span>
-				{/each}
+				{#if config.particulas.chuvaPenas}
+					{#each PENAS_VENCEDOR as p, i (i)}
+						<img
+							class="pena-vencedor"
+							src={p.clara ? '/arte/pena-clara.webp' : '/arte/pena.webp'}
+							alt=""
+							width="84"
+							height={p.clara ? 368 : 371}
+							style="left: {p.x}px; width: {p.largura}px; --giro: {p.giro}deg; animation-duration: {seg(
+								p.duracao / ritmo
+							)}; animation-delay: {seg(p.atraso)}"
+						/>
+					{/each}
+				{/if}
+				{#if config.particulas.explosao > 0.05}
+					{#each CONFETES as f, i (i)}
+						<span
+							class="confete {f.lado}"
+							style="left: {f.x}px; width: {f.largura}px; height: {f.altura}px; background: {f.cor}; animation-duration: {seg(
+								f.duracao
+							)}; animation-delay: {seg(f.atraso)}"
+							aria-hidden="true"
+						></span>
+					{/each}
+				{/if}
 			{:else}
 				<p class="sem-vencedor">Vencedor ainda não definido</p>
 			{/if}
@@ -873,14 +1026,28 @@
 		color: #fff1b8;
 	}
 
+	/* Quando GSAP 3D assume a entrada, evitamos competição com os keyframes CSS legados. */
+	.cena.com-gsap .card.entra,
+	.cena.com-gsap .item-trofeu {
+		animation: none;
+	}
+
 	.card {
 		position: absolute;
 		z-index: 3;
 		box-sizing: border-box;
 		padding: 6px;
-		border-radius: 14px;
-		background: linear-gradient(135deg, #fff1b8, #f2c14e 35%, #c8902a 70%, #7a4f10);
-		box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+		border-radius: 16px;
+		background: linear-gradient(
+			135deg,
+			var(--hall-brilho, #fff1b8),
+			var(--hall-ouro, #f2c14e) 35%,
+			var(--hall-ouro-medio, #c8902a) 70%,
+			var(--hall-ouro-escuro, #7a4f10)
+		);
+		box-shadow:
+			0 22px 46px rgba(0, 0, 0, 0.65),
+			0 0 calc(22px * var(--hall-bloom, 0.85)) rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.24);
 	}
 
 	.card.pequeno {
@@ -899,9 +1066,13 @@
 		width: 100%;
 		height: 100%;
 		padding: 22px 8px 14px;
-		border-radius: 9px;
+		border-radius: 11px;
 		overflow: hidden;
-		background: radial-gradient(circle at 50% 35%, #3a1219, #1d0d11 70%);
+		background: radial-gradient(
+			circle at 50% 35%,
+			var(--hall-fundo-2, #3a1219),
+			var(--hall-fundo-1, #1d0d11) 72%
+		);
 	}
 
 	.pequeno .miolo {
@@ -927,12 +1098,17 @@
 		box-sizing: border-box;
 		padding: 6px 12px;
 		border-radius: 6px;
-		background: linear-gradient(135deg, #fff1b8, #f2c14e 45%, #c8902a);
+		background: linear-gradient(
+			135deg,
+			var(--hall-brilho, #fff1b8),
+			var(--hall-ouro, #f2c14e) 45%,
+			var(--hall-ouro-medio, #c8902a)
+		);
 		font-family: var(--fonte-titulo);
 		font-weight: 700;
 		font-size: 18px;
 		line-height: 1.15;
-		color: #2a1405;
+		color: #241104;
 		text-align: center;
 	}
 
@@ -970,14 +1146,16 @@
 		z-index: 4;
 		transform: translateY(-8px) scale(1.18);
 		box-shadow:
-			0 24px 56px rgba(0, 0, 0, 0.7),
-			0 0 42px rgba(242, 193, 78, 0.48),
-			0 0 0 2px rgba(255, 241, 184, 0.55);
-		animation: da-origem 0.85s cubic-bezier(0.22, 1.12, 0.36, 1) 0.3s both;
+			0 26px 64px rgba(0, 0, 0, 0.74),
+			0 0 calc(54px * var(--hall-bloom, 1)) rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.56),
+			0 0 0 2px rgba(var(--hall-brilho-rgb, 255, 241, 184), 0.65);
+		animation: da-origem calc(0.85s / var(--hall-velocidade, 1))
+			var(--hall-ease, cubic-bezier(0.22, 1.12, 0.36, 1)) 0.3s both;
 	}
 
 	.vence.unico {
-		animation: revelar-unico 0.85s cubic-bezier(0.22, 1.12, 0.36, 1) 0.3s both;
+		animation: revelar-unico calc(0.85s / var(--hall-velocidade, 1))
+			var(--hall-ease, cubic-bezier(0.22, 1.12, 0.36, 1)) 0.3s both;
 	}
 
 	.onda-revelacao {
@@ -989,11 +1167,11 @@
 		height: 240px;
 		margin: -120px 0 0 -120px;
 		border-radius: 50%;
-		border: 3px solid rgba(255, 241, 184, 0.85);
-		box-shadow: 0 0 32px rgba(242, 193, 78, 0.55);
+		border: 3px solid rgba(var(--hall-brilho-rgb, 255, 241, 184), 0.85);
+		box-shadow: 0 0 36px rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.58);
 		opacity: 0;
 		pointer-events: none;
-		animation: expandir-onda 1.15s var(--ease-saida) 0.32s both;
+		animation: expandir-onda 1.15s var(--hall-ease, var(--ease-saida)) 0.32s both;
 	}
 
 	.estrela-vencedor {
@@ -1053,13 +1231,13 @@
 		border-radius: 50%;
 		background: repeating-conic-gradient(
 			from 0deg,
-			rgba(242, 193, 78, 0.3) 0deg 6deg,
-			rgba(242, 193, 78, 0) 6deg 18deg
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), calc(0.3 * var(--hall-bloom, 1))) 0deg 6deg,
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0) 6deg 18deg
 		);
 		-webkit-mask-image: radial-gradient(circle, #000 0, #000 28%, transparent 68%);
 		mask-image: radial-gradient(circle, #000 0, #000 28%, transparent 68%);
 		animation:
-			girar-raios 26s linear infinite,
+			girar-raios calc(26s / var(--hall-vel-luzes, 1)) linear infinite,
 			aparecer 1s ease-out 0.7s both;
 	}
 
@@ -1073,8 +1251,8 @@
 		border-radius: 50%;
 		background: radial-gradient(
 			ellipse at center,
-			rgba(255, 224, 170, 0.32),
-			rgba(255, 224, 170, 0) 70%
+			rgba(var(--hall-luz-rgb, 255, 224, 170), calc(0.32 * var(--hall-holofotes, 1))),
+			rgba(var(--hall-luz-rgb, 255, 224, 170), 0) 70%
 		);
 		opacity: 0.45;
 		animation: aparecer 1s ease-out 0.3s both;
@@ -1084,7 +1262,7 @@
 		position: absolute;
 		inset: 0;
 		z-index: 5;
-		background: #fff1b8;
+		background: var(--hall-brilho, #fff1b8);
 		opacity: 0;
 		pointer-events: none;
 		animation: flash 0.9s ease-out 0.3s both;

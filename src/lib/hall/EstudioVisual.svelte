@@ -1,0 +1,1521 @@
+<script lang="ts">
+	/**
+	 * Estúdio Visual ao Vivo do Hall da Fama e do Eagles Awards.
+	 *
+	 * Fica acoplado na lateral direita (desktop) ou metade inferior (celular) com vidro translúcido
+	 * para que cada alteração em cores, luzes, materiais PBR, efeitos 3D, partículas e tempos
+	 * apareça instantaneamente no palco ou na vitrine atrás do painel.
+	 */
+	import { toasts } from '$lib/toasts.svelte';
+	import {
+		CURVAS_ANIMACAO,
+		ESTILOS_PARTICULAS,
+		MODOS_3D,
+		PRESETS_VISUAIS,
+		QUALIDADES_GRAFICAS,
+		ROTULO_CURVA_ANIMACAO,
+		ROTULO_ESTILO_PARTICULAS,
+		type CurvaAnimacao,
+		type EstiloParticulas,
+		type Modo3D,
+		type QualidadeGrafica
+	} from '$shared/hall/visual';
+	import Icone from '$ui/Icone.svelte';
+	import { ErroHall } from './api';
+	import { visualHall } from './visual.svelte';
+
+	let {
+		aberto = $bindable(false),
+		podeGerenciar = false,
+		contexto = 'hall',
+		aoTestarExplosao = undefined
+	}: {
+		aberto: boolean;
+		podeGerenciar?: boolean;
+		/** `hall` destaca vitrine/cards; `cerimonia` destaca palco, cortina e tempos. */
+		contexto?: 'hall' | 'cerimonia';
+		aoTestarExplosao?: () => void;
+	} = $props();
+
+	type Secao = 'temas' | 'cores' | 'luzes' | '3d' | 'particulas' | 'tempos';
+	const SECOES: { id: Secao; rotulo: string }[] = [
+		{ id: 'temas', rotulo: 'Temas' },
+		{ id: 'cores', rotulo: 'Cores' },
+		{ id: 'luzes', rotulo: 'Luzes' },
+		{ id: '3d', rotulo: '3D' },
+		{ id: 'particulas', rotulo: 'Partículas' },
+		{ id: 'tempos', rotulo: 'Tempos' }
+	];
+
+	const ROTULO_MODO_3D: Record<Modo3D, string> = {
+		completo: '3D Completo',
+		hibrido: 'Híbrido',
+		classico: 'Clássico'
+	};
+
+	const ROTULO_QUALIDADE: Record<QualidadeGrafica, string> = {
+		auto: 'Automática',
+		ultra: 'Ultra',
+		equilibrado: 'Equilibrada',
+		leve: 'Leve'
+	};
+
+	let secao = $state<Secao>('temas');
+	let preservarTempos = $state(true);
+	let importadorAberto = $state(false);
+	let textoJson = $state('');
+	let erroImport = $state<string | null>(null);
+
+	const cfg = $derived(visualHall.config);
+	const perfil = $derived(visualHall.perfilGrafico);
+
+	function aoTeclar(e: KeyboardEvent) {
+		if (!aberto) return;
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			e.stopPropagation();
+			aberto = false;
+		}
+	}
+
+	async function salvarEquipe() {
+		try {
+			await visualHall.salvarParaEquipe();
+			toasts.sucesso('Visual salvo como padrão da equipe');
+		} catch (err) {
+			const msg =
+				err instanceof ErroHall ? err.message : 'Não foi possível salvar o visual para a equipe.';
+			toasts.erro(msg);
+		}
+	}
+
+	async function copiarJson() {
+		const json = visualHall.exportarJson();
+		try {
+			await navigator.clipboard.writeText(json);
+			toasts.sucesso('Configuração visual copiada em JSON');
+		} catch {
+			textoJson = json;
+			importadorAberto = true;
+		}
+	}
+
+	function aplicarImportacao() {
+		erroImport = null;
+		const r = visualHall.importarJson(textoJson);
+		if (!r.ok) {
+			erroImport = r.erro;
+			return;
+		}
+		importadorAberto = false;
+		textoJson = '';
+		toasts.sucesso('Configuração visual importada');
+	}
+
+	function fmtSeg(ms: number): string {
+		return `${(ms / 1000).toFixed(2).replace('.', ',')} s`;
+	}
+</script>
+
+<svelte:window onkeydown={aoTeclar} />
+
+{#if aberto}
+	<aside
+		class="estudio-visual tema-escuro"
+		class:em-cerimonia={contexto === 'cerimonia'}
+		aria-label="Estúdio Visual do Hall da Fama e Eagles Awards"
+	>
+		<div class="estudio-shell">
+			<header class="estudio-topo">
+				<div class="estudio-titulo-bloco">
+					<span class="estudio-eyebrow">Estúdio 3D em tempo real</span>
+					<h2>Personalizar visual</h2>
+				</div>
+				<button
+					type="button"
+					class="btn-fechar"
+					aria-label="Fechar estúdio visual"
+					onclick={() => (aberto = false)}
+				>
+					<Icone nome="fechar" tamanho={18} />
+				</button>
+			</header>
+
+			<nav class="estudio-abas" aria-label="Categorias do estúdio visual">
+				{#each SECOES as item (item.id)}
+					<button
+						type="button"
+						class="aba-btn"
+						class:ativa={secao === item.id}
+						aria-pressed={secao === item.id}
+						onclick={() => (secao = item.id)}
+					>
+						{item.rotulo}
+					</button>
+				{/each}
+			</nav>
+
+			<div class="estudio-corpo">
+				{#if secao === 'temas'}
+					<div class="bloco">
+						<p class="ajuda">
+							Escolha um clima cinematográfico pronto e depois ajuste cada cor, luz, efeito 3D ou
+							tempo do seu jeito.
+						</p>
+						<label class="toggle-linha">
+							<input type="checkbox" bind:checked={preservarTempos} />
+							<span>Manter meus tempos e qualidade ao trocar de tema</span>
+						</label>
+						<div class="grade-presets">
+							{#each PRESETS_VISUAIS as preset (preset.id)}
+								<button
+									type="button"
+									class="preset-card"
+									class:ativo={cfg.preset === preset.id}
+									onclick={() => visualHall.aplicarPreset(preset.id, preservarTempos)}
+								>
+									<span class="preset-amostras" aria-hidden="true">
+										{#each preset.amostras as cor, idx (idx)}
+											<span class="bolinha" style:background={cor}></span>
+										{/each}
+									</span>
+									<span class="preset-nome">{preset.nome}</span>
+									<span class="preset-desc">{preset.descricao}</span>
+								</button>
+							{/each}
+						</div>
+
+						<div class="linha-json">
+							<button type="button" class="btn-mini" onclick={copiarJson}>
+								<Icone nome="copiar" tamanho={14} />
+								Exportar JSON
+							</button>
+							<button
+								type="button"
+								class="btn-mini"
+								onclick={() => {
+									importadorAberto = !importadorAberto;
+									erroImport = null;
+									if (importadorAberto && !textoJson) textoJson = visualHall.exportarJson();
+								}}
+							>
+								Importar JSON
+							</button>
+						</div>
+
+						{#if importadorAberto}
+							<div class="caixa-json">
+								<textarea
+									rows="5"
+									bind:value={textoJson}
+									placeholder="Cole aqui o JSON exportado do Estúdio Visual"
+									aria-label="JSON de configuração visual"
+								></textarea>
+								{#if erroImport}
+									<p class="erro-mini">{erroImport}</p>
+								{/if}
+								<div class="linha-json">
+									<button type="button" class="btn-mini destaque" onclick={aplicarImportacao}>
+										Aplicar JSON
+									</button>
+									<button
+										type="button"
+										class="btn-mini"
+										onclick={() => (importadorAberto = false)}
+									>
+										Cancelar
+									</button>
+								</div>
+							</div>
+						{/if}
+					</div>
+				{:else if secao === 'cores'}
+					<div class="bloco">
+						<div class="grade-cores">
+							<label class="cor-item">
+								<span>Fundo profundo</span>
+								<span class="cor-input-wrap">
+									<input
+										type="color"
+										value={cfg.cores.fundoPrimario}
+										oninput={(e) => {
+											const v = e.currentTarget.value;
+											visualHall.atualizar((c) => (c.cores.fundoPrimario = v));
+										}}
+									/>
+									<code>{cfg.cores.fundoPrimario}</code>
+								</span>
+							</label>
+							<label class="cor-item">
+								<span>Fundo ambiente</span>
+								<span class="cor-input-wrap">
+									<input
+										type="color"
+										value={cfg.cores.fundoSecundario}
+										oninput={(e) => {
+											const v = e.currentTarget.value;
+											visualHall.atualizar((c) => (c.cores.fundoSecundario = v));
+										}}
+									/>
+									<code>{cfg.cores.fundoSecundario}</code>
+								</span>
+							</label>
+							<label class="cor-item">
+								<span>Cortina / Armário</span>
+								<span class="cor-input-wrap">
+									<input
+										type="color"
+										value={cfg.cores.cortina}
+										oninput={(e) => {
+											const v = e.currentTarget.value;
+											visualHall.atualizar((c) => (c.cores.cortina = v));
+										}}
+									/>
+									<code>{cfg.cores.cortina}</code>
+								</span>
+							</label>
+							<label class="cor-item">
+								<span>Ouro / Destaque</span>
+								<span class="cor-input-wrap">
+									<input
+										type="color"
+										value={cfg.cores.destaque}
+										oninput={(e) => {
+											const v = e.currentTarget.value;
+											visualHall.atualizar((c) => (c.cores.destaque = v));
+										}}
+									/>
+									<code>{cfg.cores.destaque}</code>
+								</span>
+							</label>
+							<label class="cor-item">
+								<span>Brilho especular</span>
+								<span class="cor-input-wrap">
+									<input
+										type="color"
+										value={cfg.cores.brilho}
+										oninput={(e) => {
+											const v = e.currentTarget.value;
+											visualHall.atualizar((c) => (c.cores.brilho = v));
+										}}
+									/>
+									<code>{cfg.cores.brilho}</code>
+								</span>
+							</label>
+							<label class="cor-item">
+								<span>Acento / Festa</span>
+								<span class="cor-input-wrap">
+									<input
+										type="color"
+										value={cfg.cores.acento}
+										oninput={(e) => {
+											const v = e.currentTarget.value;
+											visualHall.atualizar((c) => (c.cores.acento = v));
+										}}
+									/>
+									<code>{cfg.cores.acento}</code>
+								</span>
+							</label>
+						</div>
+
+						<div class="grupo-sliders">
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Metalicidade 3D (PBR)</span>
+									<strong>{Math.round(cfg.cores.metalicidade * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0"
+									max="1"
+									step="0.02"
+									value={cfg.cores.metalicidade}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.cores.metalicidade = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Acabamento (polido ↔ acetinado)</span>
+									<strong>{Math.round(cfg.cores.rugosidade * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0.05"
+									max="0.95"
+									step="0.02"
+									value={cfg.cores.rugosidade}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.cores.rugosidade = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Intensidade do reflexo holográfico</span>
+									<strong>{Math.round(cfg.cores.intensidadeReflexo * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0"
+									max="2"
+									step="0.05"
+									value={cfg.cores.intensidadeReflexo}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.cores.intensidadeReflexo = v));
+									}}
+								/>
+							</label>
+						</div>
+					</div>
+				{:else if secao === 'luzes'}
+					<div class="bloco">
+						<div class="grade-cores dois">
+							<label class="cor-item">
+								<span>Cor dos holofotes</span>
+								<span class="cor-input-wrap">
+									<input
+										type="color"
+										value={cfg.luzes.corLuz}
+										oninput={(e) => {
+											const v = e.currentTarget.value;
+											visualHall.atualizar((c) => (c.luzes.corLuz = v));
+										}}
+									/>
+									<code>{cfg.luzes.corLuz}</code>
+								</span>
+							</label>
+							<label class="cor-item">
+								<span>Luz de recorte 3D</span>
+								<span class="cor-input-wrap">
+									<input
+										type="color"
+										value={cfg.luzes.corRecorte}
+										oninput={(e) => {
+											const v = e.currentTarget.value;
+											visualHall.atualizar((c) => (c.luzes.corRecorte = v));
+										}}
+									/>
+									<code>{cfg.luzes.corRecorte}</code>
+								</span>
+							</label>
+						</div>
+
+						<div class="grupo-sliders">
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Luz ambiente</span>
+									<strong>{Math.round(cfg.luzes.ambiente * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0.1"
+									max="2"
+									step="0.05"
+									value={cfg.luzes.ambiente}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.luzes.ambiente = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Potência dos holofotes</span>
+									<strong>{Math.round(cfg.luzes.holofotes * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0"
+									max="2.5"
+									step="0.05"
+									value={cfg.luzes.holofotes}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.luzes.holofotes = v));
+									}}
+								/>
+							</label>
+							<label class="toggle-linha">
+								<input
+									type="checkbox"
+									checked={cfg.luzes.feixesVolumetricos}
+									onchange={(e) => {
+										const v = e.currentTarget.checked;
+										visualHall.atualizar((c) => (c.luzes.feixesVolumetricos = v));
+									}}
+								/>
+								<span>Feixes volumétricos 3D (God-Rays)</span>
+							</label>
+							{#if cfg.luzes.feixesVolumetricos}
+								<label class="slider-campo">
+									<span class="slider-topo">
+										<span>Quantidade de feixes</span>
+										<strong>{cfg.luzes.quantidadeFeixes}</strong>
+									</span>
+									<input
+										type="range"
+										min="0"
+										max="6"
+										step="1"
+										value={cfg.luzes.quantidadeFeixes}
+										oninput={(e) => {
+											const v = Number(e.currentTarget.value);
+											visualHall.atualizar((c) => (c.luzes.quantidadeFeixes = v));
+										}}
+									/>
+								</label>
+							{/if}
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Névoa atmosférica (shader)</span>
+									<strong>{Math.round(cfg.luzes.nevoaVolumetrica * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0"
+									max="1"
+									step="0.05"
+									value={cfg.luzes.nevoaVolumetrica}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.luzes.nevoaVolumetrica = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Halo / Bloom luminoso</span>
+									<strong>{Math.round(cfg.luzes.bloom * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0"
+									max="1.5"
+									step="0.05"
+									value={cfg.luzes.bloom}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.luzes.bloom = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Velocidade dos holofotes</span>
+									<strong>{cfg.luzes.velocidadeLuzes.toFixed(1)}×</strong>
+								</span>
+								<input
+									type="range"
+									min="0.2"
+									max="3"
+									step="0.1"
+									value={cfg.luzes.velocidadeLuzes}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.luzes.velocidadeLuzes = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Grão cinematográfico</span>
+									<strong>{Math.round(cfg.luzes.graoCinema * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0"
+									max="1"
+									step="0.05"
+									value={cfg.luzes.graoCinema}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.luzes.graoCinema = v));
+									}}
+								/>
+							</label>
+						</div>
+					</div>
+				{:else if secao === '3d'}
+					<div class="bloco">
+						<div class="campo-grupo">
+							<span class="rotulo-campo">Motor 3D</span>
+							<div class="pills">
+								{#each MODOS_3D as modo (modo)}
+									<button
+										type="button"
+										class="pill"
+										class:ativa={cfg.efeitos3d.modo === modo}
+										onclick={() => visualHall.atualizar((c) => (c.efeitos3d.modo = modo), false)}
+									>
+										{ROTULO_MODO_3D[modo]}
+									</button>
+								{/each}
+							</div>
+						</div>
+
+						<div class="campo-grupo">
+							<span class="rotulo-campo">
+								Qualidade gráfica <em class="tag-tier">Ativa: {perfil.tier}</em>
+							</span>
+							<div class="pills">
+								{#each QUALIDADES_GRAFICAS as q (q)}
+									<button
+										type="button"
+										class="pill"
+										class:ativa={cfg.efeitos3d.qualidade === q}
+										onclick={() => visualHall.atualizar((c) => (c.efeitos3d.qualidade = q), false)}
+									>
+										{ROTULO_QUALIDADE[q]}
+									</button>
+								{/each}
+							</div>
+							<p class="ajuda">
+								No modo Automática, o motor adapta resolução e partículas para manter 60 fps em
+								celulares, notebooks e TVs.
+							</p>
+						</div>
+
+						<div class="grupo-sliders">
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Profundidade espacial 3D</span>
+									<strong>{Math.round(cfg.efeitos3d.profundidade * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0"
+									max="2"
+									step="0.05"
+									value={cfg.efeitos3d.profundidade}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.efeitos3d.profundidade = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Inclinação interativa (tilt 3D)</span>
+									<strong>{cfg.efeitos3d.inclinacaoMax}°</strong>
+								</span>
+								<input
+									type="range"
+									min="0"
+									max="24"
+									step="1"
+									value={cfg.efeitos3d.inclinacaoMax}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.efeitos3d.inclinacaoMax = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Câmera dinâmica (respiração 3D)</span>
+									<strong>{Math.round(cfg.efeitos3d.cameraDinamica * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0"
+									max="1.5"
+									step="0.05"
+									value={cfg.efeitos3d.cameraDinamica}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.efeitos3d.cameraDinamica = v));
+									}}
+								/>
+							</label>
+							<label class="toggle-linha">
+								<input
+									type="checkbox"
+									checked={cfg.efeitos3d.rotacaoAutomatica}
+									onchange={(e) => {
+										const v = e.currentTarget.checked;
+										visualHall.atualizar((c) => (c.efeitos3d.rotacaoAutomatica = v));
+									}}
+								/>
+								<span>Giro automático do troféu 3D</span>
+							</label>
+							{#if cfg.efeitos3d.rotacaoAutomatica}
+								<label class="slider-campo">
+									<span class="slider-topo">
+										<span>Velocidade de giro do troféu</span>
+										<strong>{cfg.efeitos3d.velocidadeRotacao.toFixed(2)} rad/s</strong>
+									</span>
+									<input
+										type="range"
+										min="0"
+										max="2.5"
+										step="0.05"
+										value={cfg.efeitos3d.velocidadeRotacao}
+										oninput={(e) => {
+											const v = Number(e.currentTarget.value);
+											visualHall.atualizar((c) => (c.efeitos3d.velocidadeRotacao = v));
+										}}
+									/>
+								</label>
+							{/if}
+							<label class="toggle-linha">
+								<input
+									type="checkbox"
+									checked={cfg.efeitos3d.orbitarTrofeu}
+									onchange={(e) => {
+										const v = e.currentTarget.checked;
+										visualHall.atualizar((c) => (c.efeitos3d.orbitarTrofeu = v));
+									}}
+								/>
+								<span>Permitir girar troféu 360° arrastando</span>
+							</label>
+							<label class="toggle-linha">
+								<input
+									type="checkbox"
+									checked={cfg.efeitos3d.cortina3D}
+									onchange={(e) => {
+										const v = e.currentTarget.checked;
+										visualHall.atualizar((c) => (c.efeitos3d.cortina3D = v));
+									}}
+								/>
+								<span>Cortina 3D com física de veludo (shader)</span>
+							</label>
+							<label class="toggle-linha">
+								<input
+									type="checkbox"
+									checked={cfg.efeitos3d.audioReativo}
+									onchange={(e) => {
+										const v = e.currentTarget.checked;
+										visualHall.atualizar((c) => (c.efeitos3d.audioReativo = v));
+									}}
+								/>
+								<span>Luzes reativas ao som da cerimônia</span>
+							</label>
+						</div>
+					</div>
+				{:else if secao === 'particulas'}
+					<div class="bloco">
+						<div class="campo-grupo">
+							<span class="rotulo-campo">Estilo de partículas 3D</span>
+							<div class="lista-estilos">
+								{#each ESTILOS_PARTICULAS as estilo (estilo)}
+									<button
+										type="button"
+										class="estilo-btn"
+										class:ativo={cfg.particulas.estilo === estilo}
+										onclick={() =>
+											visualHall.atualizar((c) => (c.particulas.estilo = estilo as EstiloParticulas))}
+									>
+										{ROTULO_ESTILO_PARTICULAS[estilo]}
+									</button>
+								{/each}
+							</div>
+						</div>
+
+						<div class="grupo-sliders">
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Densidade ambiente</span>
+									<strong>{Math.round(cfg.particulas.densidade * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0"
+									max="2"
+									step="0.05"
+									value={cfg.particulas.densidade}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.particulas.densidade = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Intensidade das explosões</span>
+									<strong>{Math.round(cfg.particulas.explosao * 100)}%</strong>
+								</span>
+								<input
+									type="range"
+									min="0"
+									max="2"
+									step="0.05"
+									value={cfg.particulas.explosao}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.particulas.explosao = v));
+									}}
+								/>
+							</label>
+							<label class="toggle-linha">
+								<input
+									type="checkbox"
+									checked={cfg.particulas.chuvaPenas}
+									onchange={(e) => {
+										const v = e.currentTarget.checked;
+										visualHall.atualizar((c) => (c.particulas.chuvaPenas = v));
+									}}
+								/>
+								<span>Chuva de penas da águia nas revelações</span>
+							</label>
+							<label class="toggle-linha">
+								<input
+									type="checkbox"
+									checked={cfg.particulas.ondaChoque}
+									onchange={(e) => {
+										const v = e.currentTarget.checked;
+										visualHall.atualizar((c) => (c.particulas.ondaChoque = v));
+									}}
+								/>
+								<span>Anel de onda de choque 3D ao revelar vencedor</span>
+							</label>
+						</div>
+
+						{#if aoTestarExplosao}
+							<button type="button" class="btn-testar" onclick={aoTestarExplosao}>
+								Testar explosão de palco agora
+							</button>
+						{/if}
+					</div>
+				{:else if secao === 'tempos'}
+					<div class="bloco">
+						<div class="campo-grupo">
+							<span class="rotulo-campo">Curva de aceleração (Easing)</span>
+							<div class="pills">
+								{#each CURVAS_ANIMACAO as curva (curva)}
+									<button
+										type="button"
+										class="pill"
+										class:ativa={cfg.tempos.curva === curva}
+										onclick={() =>
+											visualHall.atualizar((c) => (c.tempos.curva = curva as CurvaAnimacao))}
+									>
+										{ROTULO_CURVA_ANIMACAO[curva].rotulo}
+									</button>
+								{/each}
+							</div>
+						</div>
+
+						<div class="grupo-sliders">
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Ritmo global das animações</span>
+									<strong>{cfg.tempos.velocidadeGeral.toFixed(2)}×</strong>
+								</span>
+								<input
+									type="range"
+									min="0.5"
+									max="2"
+									step="0.05"
+									value={cfg.tempos.velocidadeGeral}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.tempos.velocidadeGeral = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Cortina (abrir / fechar)</span>
+									<strong>{fmtSeg(cfg.tempos.cortinaMs)}</strong>
+								</span>
+								<input
+									type="range"
+									min="600"
+									max="4000"
+									step="100"
+									value={cfg.tempos.cortinaMs}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.tempos.cortinaMs = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Suspense (“E o vencedor é…”)</span>
+									<strong>{fmtSeg(cfg.tempos.suspenseMs)}</strong>
+								</span>
+								<input
+									type="range"
+									min="1200"
+									max="8000"
+									step="100"
+									value={cfg.tempos.suspenseMs}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.tempos.suspenseMs = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Intervalo entre indicados</span>
+									<strong>{cfg.tempos.intervaloIndicadoMs} ms</strong>
+								</span>
+								<input
+									type="range"
+									min="150"
+									max="1000"
+									step="25"
+									value={cfg.tempos.intervaloIndicadoMs}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.tempos.intervaloIndicadoMs = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Entrada da categoria</span>
+									<strong>{fmtSeg(cfg.tempos.categoriaMs)}</strong>
+								</span>
+								<input
+									type="range"
+									min="800"
+									max="4000"
+									step="100"
+									value={cfg.tempos.categoriaMs}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.tempos.categoriaMs = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Destaque do vencedor</span>
+									<strong>{fmtSeg(cfg.tempos.vencedorMs)}</strong>
+								</span>
+								<input
+									type="range"
+									min="800"
+									max="4500"
+									step="100"
+									value={cfg.tempos.vencedorMs}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.tempos.vencedorMs = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Abertura</span>
+									<strong>{fmtSeg(cfg.tempos.aberturaMs)}</strong>
+								</span>
+								<input
+									type="range"
+									min="600"
+									max="3500"
+									step="100"
+									value={cfg.tempos.aberturaMs}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.tempos.aberturaMs = v));
+									}}
+								/>
+							</label>
+							<label class="slider-campo">
+								<span class="slider-topo">
+									<span>Palco dos troféus</span>
+									<strong>{fmtSeg(cfg.tempos.trofeusMs)}</strong>
+								</span>
+								<input
+									type="range"
+									min="1000"
+									max="4500"
+									step="100"
+									value={cfg.tempos.trofeusMs}
+									oninput={(e) => {
+										const v = Number(e.currentTarget.value);
+										visualHall.atualizar((c) => (c.tempos.trofeusMs = v));
+									}}
+								/>
+							</label>
+						</div>
+					</div>
+				{/if}
+			</div>
+
+			<footer class="estudio-rodape">
+				<button
+					type="button"
+					class="btn-rodape secundario"
+					onclick={() => {
+						if (visualHall.temAjusteLocal) visualHall.restaurarPadraoEquipe();
+						else visualHall.restaurarFabrica();
+						toasts.sucesso('Visual restaurado');
+					}}
+				>
+					<Icone nome="restaurar" tamanho={15} />
+					<span>{visualHall.temAjusteLocal ? 'Restaurar equipe' : 'Padrão fábrica'}</span>
+				</button>
+				{#if podeGerenciar}
+					<button
+						type="button"
+						class="btn-rodape primario"
+						disabled={visualHall.salvandoEquipe}
+						onclick={salvarEquipe}
+					>
+						<span>{visualHall.salvandoEquipe ? 'Salvando…' : 'Salvar p/ equipe'}</span>
+					</button>
+				{/if}
+			</footer>
+		</div>
+	</aside>
+{/if}
+
+<style>
+	.estudio-visual {
+		position: fixed;
+		top: 16px;
+		right: 16px;
+		bottom: 16px;
+		z-index: 80;
+		width: min(416px, calc(100vw - 32px));
+		display: flex;
+		pointer-events: auto;
+		animation: entrar-estudio 320ms cubic-bezier(0.19, 1, 0.22, 1) both;
+	}
+
+	.estudio-visual.em-cerimonia {
+		bottom: 84px;
+	}
+
+	@media (max-width: 720px) {
+		.estudio-visual {
+			top: auto;
+			left: 8px;
+			right: 8px;
+			bottom: 8px;
+			width: auto;
+			height: min(58dvh, 470px);
+			animation-name: subir-estudio;
+		}
+	}
+
+	/* Double-bezel glass shell */
+	.estudio-shell {
+		flex: 1;
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+		padding: 6px;
+		border-radius: 24px;
+		border: 1px solid rgba(255, 241, 184, 0.18);
+		background: rgba(14, 7, 10, 0.93);
+		backdrop-filter: blur(22px) saturate(1.25);
+		box-shadow:
+			0 24px 64px rgba(0, 0, 0, 0.78),
+			inset 0 1px 0 rgba(255, 241, 184, 0.16);
+		color: #f4eeee;
+	}
+
+	.estudio-topo {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 10px 12px 10px 14px;
+		border-bottom: 1px solid rgba(255, 241, 184, 0.1);
+	}
+
+	.estudio-titulo-bloco {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.estudio-eyebrow {
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--hall-ouro, #f2c14e);
+	}
+
+	.estudio-topo h2 {
+		margin: 0;
+		font-family: var(--fonte-titulo);
+		font-size: 18px;
+		font-weight: 700;
+		line-height: 1.15;
+		color: #f4eeee;
+	}
+
+	.btn-fechar {
+		width: 40px;
+		height: 40px;
+		display: inline-grid;
+		place-items: center;
+		border: 1px solid rgba(255, 241, 184, 0.16);
+		border-radius: 50%;
+		background: rgba(255, 255, 255, 0.04);
+		color: #f4eeee;
+		cursor: pointer;
+		transition:
+			background-color 140ms var(--ease-saida),
+			border-color 140ms var(--ease-saida),
+			transform 110ms var(--ease-saida);
+	}
+
+	.btn-fechar:hover {
+		background: rgba(255, 241, 184, 0.14);
+		border-color: rgba(255, 241, 184, 0.42);
+	}
+
+	.btn-fechar:active {
+		transform: scale(0.93);
+	}
+
+	.estudio-abas {
+		display: flex;
+		gap: 4px;
+		padding: 8px 10px;
+		overflow-x: auto;
+		scrollbar-width: none;
+		border-bottom: 1px solid rgba(255, 241, 184, 0.08);
+	}
+
+	.estudio-abas::-webkit-scrollbar {
+		display: none;
+	}
+
+	.aba-btn {
+		flex: none;
+		height: 34px;
+		padding: 0 12px;
+		border: 1px solid transparent;
+		border-radius: 999px;
+		background: transparent;
+		color: #cbb5b8;
+		font: inherit;
+		font-size: 13px;
+		font-weight: 600;
+		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			background-color 150ms var(--ease-saida),
+			color 150ms var(--ease-saida),
+			border-color 150ms var(--ease-saida);
+	}
+
+	.aba-btn:hover {
+		color: #fff1b8;
+		background: rgba(255, 241, 184, 0.07);
+	}
+
+	.aba-btn.ativa {
+		color: #1c0c04;
+		background: linear-gradient(135deg, var(--hall-brilho, #fff1b8), var(--hall-ouro, #f2c14e));
+		border-color: rgba(255, 241, 184, 0.6);
+		font-weight: 700;
+	}
+
+	.estudio-corpo {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: 12px 14px;
+	}
+
+	.bloco {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+
+	.ajuda {
+		margin: 0;
+		font-size: 12.5px;
+		line-height: 1.45;
+		color: #cbb5b8;
+	}
+
+	.grade-presets {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+	}
+
+	.preset-card {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 4px;
+		padding: 10px;
+		border-radius: 14px;
+		border: 1px solid rgba(255, 241, 184, 0.14);
+		background: rgba(255, 255, 255, 0.035);
+		color: #f4eeee;
+		text-align: left;
+		font: inherit;
+		cursor: pointer;
+		transition:
+			transform 140ms var(--ease-saida),
+			border-color 150ms var(--ease-saida),
+			background-color 150ms var(--ease-saida);
+	}
+
+	.preset-card:hover {
+		border-color: rgba(242, 193, 78, 0.52);
+		background: rgba(242, 193, 78, 0.08);
+		transform: translateY(-1px);
+	}
+
+	.preset-card.ativo {
+		border-color: var(--hall-ouro, #f2c14e);
+		background: rgba(242, 193, 78, 0.15);
+		box-shadow: inset 0 0 0 1px rgba(255, 241, 184, 0.25);
+	}
+
+	.preset-amostras {
+		display: inline-flex;
+		gap: 4px;
+		margin-bottom: 2px;
+	}
+
+	.bolinha {
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		border: 1px solid rgba(255, 255, 255, 0.28);
+	}
+
+	.preset-nome {
+		font-family: var(--fonte-titulo);
+		font-size: 13.5px;
+		font-weight: 700;
+		color: #fff6da;
+	}
+
+	.preset-desc {
+		font-size: 11.5px;
+		line-height: 1.3;
+		color: #cbb5b8;
+	}
+
+	.grade-cores {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px;
+	}
+
+	.cor-item {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		padding: 8px 10px;
+		border-radius: 12px;
+		border: 1px solid rgba(255, 241, 184, 0.12);
+		background: rgba(255, 255, 255, 0.03);
+		font-size: 12px;
+		font-weight: 600;
+		color: #e6d5d8;
+	}
+
+	.cor-input-wrap {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.cor-input-wrap input[type='color'] {
+		width: 30px;
+		height: 26px;
+		padding: 0;
+		border: 1px solid rgba(255, 255, 255, 0.25);
+		border-radius: 7px;
+		background: transparent;
+		cursor: pointer;
+	}
+
+	.cor-input-wrap code {
+		font-family: var(--fonte-mono);
+		font-size: 11.5px;
+		color: #cbb5b8;
+		text-transform: uppercase;
+	}
+
+	.grupo-sliders {
+		display: flex;
+		flex-direction: column;
+		gap: 11px;
+	}
+
+	.slider-campo {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+	}
+
+	.slider-topo {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		font-size: 12.5px;
+		color: #e6d5d8;
+	}
+
+	.slider-topo strong {
+		font-family: var(--fonte-mono);
+		font-size: 12px;
+		color: var(--hall-brilho, #fff1b8);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.slider-campo input[type='range'] {
+		width: 100%;
+		accent-color: var(--hall-ouro, #f2c14e);
+		cursor: pointer;
+	}
+
+	.toggle-linha {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		padding: 8px 10px;
+		border-radius: 12px;
+		border: 1px solid rgba(255, 241, 184, 0.1);
+		background: rgba(255, 255, 255, 0.03);
+		font-size: 12.5px;
+		color: #f0e4e6;
+		cursor: pointer;
+	}
+
+	.toggle-linha input {
+		width: 18px;
+		height: 18px;
+		margin: 0;
+		flex: none;
+		accent-color: var(--hall-ouro, #f2c14e);
+	}
+
+	.campo-grupo {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+	}
+
+	.rotulo-campo {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		font-size: 12.5px;
+		font-weight: 700;
+		color: #e6d5d8;
+	}
+
+	.tag-tier {
+		font-style: normal;
+		font-size: 11px;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: rgba(242, 193, 78, 0.16);
+		color: var(--hall-brilho, #fff1b8);
+	}
+
+	.pills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.pill {
+		height: 34px;
+		padding: 0 11px;
+		border-radius: 999px;
+		border: 1px solid rgba(255, 241, 184, 0.18);
+		background: rgba(255, 255, 255, 0.035);
+		color: #e6d5d8;
+		font: inherit;
+		font-size: 12px;
+		font-weight: 600;
+		cursor: pointer;
+		transition:
+			background-color 140ms var(--ease-saida),
+			border-color 140ms var(--ease-saida);
+	}
+
+	.pill.ativa {
+		border-color: var(--hall-ouro, #f2c14e);
+		background: rgba(242, 193, 78, 0.22);
+		color: #fff7dc;
+	}
+
+	.lista-estilos {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.estilo-btn {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 38px;
+		padding: 6px 12px;
+		border-radius: 12px;
+		border: 1px solid rgba(255, 241, 184, 0.14);
+		background: rgba(255, 255, 255, 0.03);
+		color: #e6d5d8;
+		font: inherit;
+		font-size: 13px;
+		font-weight: 600;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.estilo-btn.ativo {
+		border-color: var(--hall-ouro, #f2c14e);
+		background: rgba(242, 193, 78, 0.18);
+		color: #fff7dc;
+	}
+
+	.btn-testar {
+		min-height: 42px;
+		padding: 0 14px;
+		border: 1px solid var(--hall-ouro, #f2c14e);
+		border-radius: 999px;
+		background: rgba(242, 193, 78, 0.18);
+		color: #fff6da;
+		font: inherit;
+		font-size: 13px;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.btn-testar:hover {
+		background: rgba(242, 193, 78, 0.28);
+	}
+
+	.linha-json {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.btn-mini {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 34px;
+		padding: 0 12px;
+		border-radius: 999px;
+		border: 1px solid rgba(255, 241, 184, 0.18);
+		background: rgba(255, 255, 255, 0.04);
+		color: #f4eeee;
+		font: inherit;
+		font-size: 12px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.btn-mini.destaque {
+		border-color: var(--hall-ouro, #f2c14e);
+		background: rgba(242, 193, 78, 0.2);
+		color: #fff6da;
+	}
+
+	.caixa-json {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.caixa-json textarea {
+		width: 100%;
+		box-sizing: border-box;
+		padding: 8px;
+		border-radius: 10px;
+		border: 1px solid rgba(255, 241, 184, 0.2);
+		background: rgba(0, 0, 0, 0.45);
+		color: #f4eeee;
+		font-family: var(--fonte-mono);
+		font-size: 11px;
+		resize: vertical;
+	}
+
+	.erro-mini {
+		margin: 0;
+		font-size: 12px;
+		color: #ff8e96;
+	}
+
+	.estudio-rodape {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 10px 12px;
+		border-top: 1px solid rgba(255, 241, 184, 0.1);
+	}
+
+	.btn-rodape {
+		flex: 1;
+		min-height: 40px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		padding: 0 12px;
+		border-radius: 999px;
+		font: inherit;
+		font-size: 13px;
+		font-weight: 700;
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+
+	.btn-rodape.secundario {
+		border: 1px solid rgba(255, 241, 184, 0.22);
+		background: rgba(255, 255, 255, 0.05);
+		color: #f4eeee;
+	}
+
+	.btn-rodape.primario {
+		border: 0;
+		background: linear-gradient(135deg, var(--hall-brilho, #fff1b8), var(--hall-ouro, #f2c14e));
+		color: #200e04;
+	}
+
+	.btn-rodape:disabled {
+		opacity: 0.55;
+		cursor: default;
+	}
+
+	@keyframes entrar-estudio {
+		from {
+			opacity: 0;
+			transform: translateX(22px) scale(0.98);
+		}
+	}
+
+	@keyframes subir-estudio {
+		from {
+			opacity: 0;
+			transform: translateY(28px);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.estudio-visual {
+			animation: none;
+		}
+	}
+</style>

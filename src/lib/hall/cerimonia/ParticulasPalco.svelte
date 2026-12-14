@@ -9,6 +9,7 @@
 	 * fechada sem explosões ativas.
 	 */
 	import { onMount, untrack } from 'svelte';
+	import { CONFIG_VISUAL_PADRAO, type ConfigVisualHall } from '$shared/hall/visual';
 	import {
 		ALTURA_PALCO,
 		LARGURA_PALCO,
@@ -23,11 +24,13 @@
 	let {
 		aberta,
 		calmo,
-		disparo = null
+		disparo = null,
+		config = CONFIG_VISUAL_PADRAO
 	}: {
 		aberta: boolean;
 		calmo: boolean;
 		disparo?: DisparoPalco | null;
+		config?: ConfigVisualHall;
 	} = $props();
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
@@ -51,13 +54,17 @@
 	function desenhar(ctx: CanvasRenderingContext2D, tempoSeg: number) {
 		ctx.clearRect(0, 0, LARGURA_PALCO, ALTURA_PALCO);
 
-		if (aberta) {
+		// No modo 3D completo, a poeira ambiente já é renderizada em 3D na GPU;
+		// no modo clássico ou híbrido, mantemos a poeira suave 2D aqui.
+		const desenharPoeira2D =
+			aberta && config.efeitos3d.modo === 'classico' && config.particulas.densidade > 0.05;
+		if (desenharPoeira2D) {
 			for (const p of poeira) {
 				const pulsar = 0.55 + 0.45 * Math.sin(tempoSeg * 1.6 + p.fase);
-				const alfa = p.opacidade * pulsar;
+				const alfa = p.opacidade * pulsar * Math.min(1.4, config.particulas.densidade);
 				// Rastro suave curto atrás de cada partícula dourada.
 				ctx.globalAlpha = alfa * 0.32;
-				ctx.strokeStyle = '#f2c14e';
+				ctx.strokeStyle = config.cores.destaque;
 				ctx.lineWidth = p.raio * 0.9;
 				ctx.beginPath();
 				ctx.moveTo(p.x, p.y);
@@ -65,7 +72,7 @@
 				ctx.stroke();
 
 				ctx.globalAlpha = alfa;
-				ctx.fillStyle = '#fff4c4';
+				ctx.fillStyle = config.cores.brilho;
 				ctx.beginPath();
 				ctx.arc(p.x, p.y, p.raio, 0, Math.PI * 2);
 				ctx.fill();
@@ -138,9 +145,13 @@
 		const d = disparo;
 		const c = calmo;
 		untrack(() => {
-			if (!d || c || d.chave === ultimaChave) return;
+			if (!d || c || d.chave === ultimaChave || config.particulas.explosao <= 0.05) return;
 			ultimaChave = d.chave;
-			const novas = criarExplosao(d.tipo, d.x, d.y);
+			const paleta = [config.cores.brilho, config.cores.destaque, config.cores.acento, config.luzes.corLuz];
+			const novas = criarExplosao(d.tipo, d.x, d.y).map((p, idx) => ({
+				...p,
+				cor: paleta[idx % paleta.length]!
+			}));
 			// Limite protetivo caso o apresentador dispare muitas reações em sequência.
 			explosoes = [...explosoes.slice(-140), ...novas];
 			garantirLoop();

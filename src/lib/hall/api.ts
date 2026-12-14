@@ -18,6 +18,7 @@ import type {
 	ResumoEdicaoApi,
 	TrofeuApi
 } from '$shared/hall/tipos';
+import type { ConfigVisualHall } from '$shared/hall/visual';
 import type { FotoLocal } from './edicao-local';
 
 const FALHA = 'Não foi possível concluir. Tente de novo.';
@@ -212,4 +213,18 @@ export async function anosPublicados(): Promise<number[]> {
 
 export function buscarResultado(ano: number): Promise<EdicaoApi> {
 	return ler(() => api.get(`/api/hall/resultados/${ano}`));
+}
+
+// ---- Estúdio Visual (Hall da Fama & Eagles Awards) ---------------------------------
+
+export function buscarVisualHall(): Promise<{
+	visual: ConfigVisualHall;
+	podeGerenciar: boolean;
+}> {
+	return ler(() => api.get('/api/hall/visual'));
+}
+
+export async function salvarVisualHall(visual: ConfigVisualHall): Promise<ConfigVisualHall> {
+	return (await ler<{ visual: ConfigVisualHall }>(() => api.put('/api/hall/visual', visual)))
+		.visual;
 }

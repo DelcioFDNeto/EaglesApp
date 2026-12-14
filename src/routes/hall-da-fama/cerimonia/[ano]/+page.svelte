@@ -45,7 +45,10 @@
 		type Etapa
 	} from '$lib/hall/cerimonia/sequencia';
 	import { paraEntrada, paraLocal } from '$lib/hall/edicao-local';
+	import EstudioVisual from '$lib/hall/EstudioVisual.svelte';
+	import { visualHall } from '$lib/hall/visual.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
+	import { PRESETS_VISUAIS } from '$shared/hall/visual';
 	import { juntarNomes, nomeDoRegistro, problemasDaEdicao } from '$shared/hall/regras';
 	import type { AudioAwardApi, EdicaoApi, TrofeuApi } from '$shared/hall/tipos';
 	import Aviso from '$ui/Aviso.svelte';
@@ -67,10 +70,20 @@
 
 	/** Quanto cada imagem pode levar para chegar; a que não chega vira as iniciais. */
 	const PRAZO_IMAGEM_MS = 15_000;
-	/** A cortina fecha em 1,6 s; a cena troca atrás dela logo depois. */
-	const TROCA_MS = 1800;
 	/** Os botões da tela somem depois deste tempo sem o mouse se mexer. */
 	const CONTROLES_MS = 3000;
+
+	const cfgVisual = $derived(visualHall.config);
+	/** A cortina fecha no tempo configurado; a cena troca atrás dela logo depois. */
+	const trocaMs = $derived(
+		Math.max(
+			450,
+			Math.round(
+				(cfgVisual.tempos.cortinaMs / Math.max(0.5, cfgVisual.tempos.velocidadeGeral)) * 1.05
+			)
+		)
+	);
+	let estudioAberto = $state(false);
 
 	const ano = $derived(/^\d{4}$/.test(page.params.ano ?? '') ? Number(page.params.ano) : null);
 
@@ -288,19 +301,20 @@
 		som.parar(160);
 	}
 
-	function contextoDaEtapa(etapa: Etapa, anterior?: Etapa): ContextoBloqueio | undefined {
+	function contextoDaEtapa(etapa: Etapa, anterior?: Etapa): ContextoBloqueio {
+		const tempos = cfgVisual.tempos;
 		if (etapa.tipo === 'indicados') {
-			return { itens: edicao?.categorias[etapa.indice]?.registros.length ?? 0 };
+			return { itens: edicao?.categorias[etapa.indice]?.registros.length ?? 0, tempos };
 		}
 		if (etapa.tipo === 'trofeus') {
-			return { itens: trofeus.length };
+			return { itens: trofeus.length, tempos };
 		}
 		if (etapa.tipo === 'categoria' || etapa.tipo === 'encerramento') {
 			const estavaAberta =
 				anterior !== undefined && anterior.tipo !== 'abertura' && anterior.tipo !== 'encerramento';
-			return { trocaCortina: estavaAberta };
+			return { trocaCortina: estavaAberta, tempos };
 		}
-		return undefined;
+		return { tempos };
 	}
 
 	function comecar() {
@@ -353,7 +367,7 @@
 					dispararExplosao('vencedor', 320, 640, 356);
 				}
 			} else if (etapa.tipo === 'categoria') {
-				dispararExplosao('categoria', aberta ? TROCA_MS + 1320 : 1320, 640, 245);
+				dispararExplosao('categoria', aberta ? trocaMs + 1320 : 1320, 640, 245);
 			}
 		}
 		if (!frente) {
@@ -395,7 +409,7 @@
 				cena = { indice: alvo, animar: true };
 				aberta = !fechada;
 				if (somAtivo && !fechada) som.cortina(slotCortina);
-			}, TROCA_MS);
+			}, trocaMs);
 			return () => clearTimeout(timer);
 		}
 		if (cena?.indice !== alvo) cena = { indice: alvo, animar: frente };
@@ -409,7 +423,7 @@
 		if (seq[atual.indice]?.tipo !== 'suspense') return;
 		const timer = setTimeout(
 			() => {
-				estado = concluirSuspense(seq, estado, performance.now(), calmo);
+				estado = concluirSuspense(seq, estado, performance.now(), calmo, cfgVisual.tempos);
 			},
 			Math.max(0, atual.bloqueadoAte - performance.now())
 		);
@@ -431,6 +445,17 @@
 			(alvo.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(alvo.tagName ?? ''))
 		);
 		if (emEditavel) return;
+		if (e.key === 'Escape' && estudioAberto) {
+			e.preventDefault();
+			estudioAberto = false;
+			return;
+		}
+		if ((e.key === 'c' || e.key === 'C') && !e.repeat) {
+			e.preventDefault();
+			estudioAberto = !estudioAberto;
+			mostrarControles();
+			return;
+		}
 		const emControle = Boolean(alvo?.closest('button, a[href], [role="button"], [role="switch"]'));
 		// Não sequestra Space/Enter quando o usuário está operando um botão/link focado por teclado.
 		if (emControle && (e.key === ' ' || e.key === 'Enter')) return;
@@ -462,6 +487,7 @@
 		clearTimeout(timerExplosao);
 		som.parar();
 		mesaAberta = false;
+		estudioAberto = false;
 		const etapa = etapaAtual;
 		inicio = etapa && 'indice' in etapa ? String(etapa.indice) : '';
 		confirmarPublicar = false;
@@ -483,6 +509,7 @@
 	}
 
 	onMount(() => {
+		void visualHall.sincronizarServidor();
 		const aoMudar = () => (emTelaCheia = !!document.fullscreenElement);
 		document.addEventListener('fullscreenchange', aoMudar);
 		som.aoMudarTocando((ativo) => (audioTocando = ativo));
@@ -602,11 +629,20 @@
 	<Botao variante="secundario" href="/hall-da-fama/premiacoes">Ver as premiações</Botao>
 {/snippet}
 
-<div class="cerimonia tema-escuro">
+<div class="cerimonia tema-escuro" style={visualHall.estiloCss}>
 	{#if fase === 'apresentando' && edicao && etapaAtual}
-		<main class="apresentacao" class:sem-cursor={!controlesVisiveis}>
+		<main class="apresentacao" class:sem-cursor={!controlesVisiveis && !estudioAberto}>
 			<h1 class="visualmente-oculto">Eagles Awards {edicao.ano}</h1>
-			<Palco {aberta} {calmo} instantanea={cortinaInstantanea} {pulso} disparo={explosao}>
+			<Palco
+				{aberta}
+				etapa={cena ? seq[cena.indice]?.tipo : 'abertura'}
+				config={cfgVisual}
+				{calmo}
+				instantanea={cortinaInstantanea}
+				{pulso}
+				disparo={explosao}
+				obterNivelAudio={som.obterNivelAudio}
+			>
 				{#if cena}
 					{#key cena.indice}
 						<CenaEtapa
@@ -614,6 +650,7 @@
 							{edicao}
 							{trofeus}
 							{imagens}
+							config={cfgVisual}
 							calmo={calmo || !cena.animar}
 						/>
 					{/key}
@@ -677,7 +714,10 @@
 				{/if}
 				<div
 					class="controles"
-					class:escondidos={!controlesVisiveis && !mesaAberta && etapaAtual.tipo !== 'encerramento'}
+					class:escondidos={!controlesVisiveis &&
+						!mesaAberta &&
+						!estudioAberto &&
+						etapaAtual.tipo !== 'encerramento'}
 				>
 					<span class="progresso">{progresso}</span>
 					<p class="publicada" role="status">
@@ -742,6 +782,18 @@
 							onclick={alternarSom}
 						>
 							<Icone nome={somAtivo ? 'som' : 'som_mudo'} tamanho={18} />
+						</button>
+						<button
+							type="button"
+							class="secundario"
+							aria-pressed={estudioAberto}
+							title="Abrir Estúdio Visual 3D (tecla C)"
+							onclick={() => {
+								estudioAberto = !estudioAberto;
+								mostrarControles();
+							}}
+						>
+							Estúdio 3D
 						</button>
 						<button
 							type="button"
@@ -867,11 +919,44 @@
 							</a>
 						</div>
 					</div>
+					<div class="bloco-visual-preparo">
+						<div class="topo-visual-preparo">
+							<span>
+								<strong>Visual 3D &amp; iluminação do palco</strong>
+								<small>Personalize cores, luzes volumétricas, partículas, 3D e tempos ao vivo.</small>
+							</span>
+							<button
+								type="button"
+								class="btn-estudio-preparo"
+								onclick={() => (estudioAberto = true)}
+							>
+								<Icone nome="paleta" tamanho={16} />
+								<span>Estúdio 3D</span>
+							</button>
+						</div>
+						<div class="faixa-presets-preparo" role="group" aria-label="Temas rápidos da cerimônia">
+							{#each PRESETS_VISUAIS as preset (preset.id)}
+								<button
+									type="button"
+									class="chip-preset-preparo"
+									class:ativo={cfgVisual.preset === preset.id}
+									onclick={() => visualHall.aplicarPreset(preset.id, true)}
+								>
+									<span class="amostras-mini" aria-hidden="true">
+										{#each preset.amostras as cor, idx (idx)}
+											<span style:background={cor}></span>
+										{/each}
+									</span>
+									<span>{preset.nome}</span>
+								</button>
+							{/each}
+						</div>
+					</div>
 					<Botao largura="cheia" desabilitado={fase !== 'pronta'} onclick={comecar}>Começar</Botao>
 					<p class="nota">
 						Na apresentação, a seta para a direita, o espaço e o Page Down avançam; a seta para a
-						esquerda e o Page Up voltam; F alterna a tela cheia, Esc sai, 1–8 disparam reações e 0
-						para o áudio quando o som está ligado.
+						esquerda e o Page Up voltam; F alterna a tela cheia, C abre o Estúdio 3D, Esc sai, 1–8
+						disparam reações e 0 para o áudio quando o som está ligado.
 					</p>
 				{/if}
 			</div>
@@ -897,6 +982,12 @@
 			{/if}
 		</Confirmacao>
 	{/if}
+	<EstudioVisual
+		bind:aberto={estudioAberto}
+		podeGerenciar={true}
+		contexto="cerimonia"
+		aoTestarExplosao={fase === 'apresentando' ? () => dispararExplosao('vencedor') : undefined}
+	/>
 </div>
 
 <style>
@@ -905,7 +996,7 @@
 		position: fixed;
 		inset: 0;
 		overflow-y: auto;
-		background: #0a0304;
+		background: var(--hall-fundo-1, #0a0304);
 		color: var(--cor-texto);
 		color-scheme: dark;
 	}
@@ -921,7 +1012,12 @@
 		display: flex;
 		justify-content: center;
 		padding: var(--esp-6) var(--esp-4);
-		background: radial-gradient(ellipse 80% 60% at 50% 0%, #3a1219 0%, #1d0b0e 55%, #0a0304 100%);
+		background: radial-gradient(
+			ellipse 80% 60% at 50% 0%,
+			var(--hall-fundo-2, #3a1219) 0%,
+			var(--hall-fundo-1, #1d0b0e) 58%,
+			#050203 100%
+		);
 	}
 
 	.coluna {
@@ -949,7 +1045,7 @@
 		font-weight: 700;
 		font-size: var(--texto-3xl);
 		line-height: 1.1;
-		color: #f2c14e;
+		color: var(--hall-ouro, #f2c14e);
 	}
 
 	.nota {
@@ -1026,6 +1122,95 @@
 	.opcao-som small {
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-2);
+	}
+
+	.bloco-visual-preparo {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+		padding: var(--esp-3) var(--esp-4);
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.24);
+		border-radius: var(--raio-lg);
+		background: var(--cor-superficie);
+	}
+
+	.topo-visual-preparo {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--esp-3);
+	}
+
+	.topo-visual-preparo span {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.topo-visual-preparo small {
+		font-size: var(--texto-sm);
+		color: var(--cor-texto-2);
+	}
+
+	.btn-estudio-preparo {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		min-height: 40px;
+		padding: 0 14px;
+		border-radius: 999px;
+		border: 1px solid var(--hall-ouro, #f2c14e);
+		background: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.16);
+		color: var(--hall-brilho, #fff1b8);
+		font: inherit;
+		font-size: var(--texto-sm);
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.btn-estudio-preparo:hover {
+		background: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.28);
+	}
+
+	.faixa-presets-preparo {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.chip-preset-preparo {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding: 0 10px;
+		border-radius: 999px;
+		border: 1px solid var(--cor-linha);
+		background: rgba(255, 255, 255, 0.03);
+		color: var(--cor-texto);
+		font: inherit;
+		font-size: 12px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.chip-preset-preparo.ativo {
+		border-color: var(--hall-ouro, #f2c14e);
+		background: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.2);
+		color: var(--hall-brilho, #fff1b8);
+	}
+
+	.amostras-mini {
+		display: inline-flex;
+		gap: 2px;
+	}
+
+	.amostras-mini span {
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		border: 1px solid rgba(255, 255, 255, 0.25);
 	}
 
 	.bloco-som-preparo {

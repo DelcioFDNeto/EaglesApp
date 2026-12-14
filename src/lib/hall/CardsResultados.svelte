@@ -66,8 +66,10 @@
 	import { ehTituloDireto, juntarNomes, nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, RegistroApi } from '$shared/hall/tipos';
 	import TextoOuro from './cerimonia/TextoOuro.svelte';
+	import AtmosferaHall3D from './AtmosferaHall3D.svelte';
 	import { inclinacao3d } from './efeitos';
 	import Retrato from './Retrato.svelte';
+	import { visualHall } from './visual.svelte';
 
 	let {
 		edicao,
@@ -175,13 +177,14 @@
 {/snippet}
 
 <section class="resultados" class:calmo aria-labelledby="titulo-{uid}">
+	<AtmosferaHall3D config={visualHall.config} {calmo} />
 	<svg width="0" height="0" class="defs" aria-hidden="true">
 		<defs>
 			<linearGradient id="ouro-{uid}" x1="0" y1="0" x2="1" y2="1">
-				<stop offset="0" stop-color="#fff1b8" />
-				<stop offset=".35" stop-color="#f2c14e" />
-				<stop offset=".72" stop-color="#c8902a" />
-				<stop offset="1" stop-color="#7a4f10" />
+				<stop offset="0" stop-color={visualHall.config.cores.brilho} />
+				<stop offset=".35" stop-color={visualHall.config.cores.destaque} />
+				<stop offset=".72" stop-color={visualHall.config.cores.destaque} stop-opacity=".8" />
+				<stop offset="1" stop-color="#5c3a0c" />
 			</linearGradient>
 		</defs>
 	</svg>
@@ -228,7 +231,11 @@
 						class="card"
 						class:virado
 						class:meu-destaque={c.voceVenceu || c.voceConcorreu}
-						use:inclinacao3d={{ maxGrausX: 8, maxGrausY: 10, desativado: calmo || virado }}
+						use:inclinacao3d={{
+							maxGrausX: Math.round(visualHall.config.efeitos3d.inclinacaoMax * 0.78),
+							maxGrausY: visualHall.config.efeitos3d.inclinacaoMax,
+							desativado: calmo || virado
+						}}
 						aria-pressed={virado}
 						aria-label={c.rotulo}
 						aria-describedby="descricao-{uid}-{c.chave.replace(':', '-')}"
@@ -239,8 +246,11 @@
 								<span class="face frente" aria-hidden={virado}>
 									<span class="luz" style="animation-delay: {seg(c.luz)}"></span>
 									<span class="miolo">
-										<span class="varredura" style="animation-delay: {seg(c.atraso + 0.45)}"></span>
-										<span class="brilho-cursor" aria-hidden="true"></span>
+										<span class="fundo-miolo" aria-hidden="true">
+											<span class="varredura" style="animation-delay: {seg(c.atraso + 0.45)}"></span>
+											<span class="foil-holo"></span>
+											<span class="brilho-cursor"></span>
+										</span>
 										{#if c.aguiaSrc}
 											<img
 												class="selo-aguia"
@@ -355,20 +365,34 @@
 </section>
 
 <style>
-	/* O palco: sempre escuro, nos dois temas, como a estante. */
+	/* O palco dos resultados: moldura de galeria 3D reagindo ao Estúdio Visual. */
 	.resultados {
+		position: relative;
+		overflow: hidden;
 		width: 100%;
 		max-width: 640px;
 		margin-inline: auto;
 		box-sizing: border-box;
-		padding: 14px 12px 16px;
-		border-radius: 12px;
-		border-top: 2px solid #5c3a0c;
-		background: linear-gradient(180deg, #1d0d11, #14080b);
+		padding: 16px 13px 18px;
+		border-radius: 18px;
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.28);
+		border-top: 2px solid var(--hall-ouro-escuro, #5c3a0c);
+		background: linear-gradient(
+			180deg,
+			var(--hall-fundo-2, #1d0d11),
+			var(--hall-fundo-1, #14080b)
+		);
 		box-shadow:
-			0 24px 40px rgba(0, 0, 0, 0.45),
-			inset 0 1px 0 rgba(255, 241, 184, 0.06);
+			0 26px 52px rgba(0, 0, 0, 0.54),
+			0 0 calc(28px * var(--hall-bloom, 0.85)) rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.14),
+			inset 0 1px 0 rgba(var(--hall-brilho-rgb, 255, 241, 184), 0.12);
 		color: #f4eeee;
+	}
+
+	.faixa,
+	.cards {
+		position: relative;
+		z-index: 1;
 	}
 
 	.defs {
@@ -491,15 +515,15 @@
 		color: #f4eeee;
 		font: inherit;
 		text-align: center;
-		perspective: 900px;
+		perspective: var(--hall-perspectiva, 960px);
 		cursor: pointer;
 		touch-action: manipulation;
-		transition: transform 180ms var(--ease-saida);
+		transition: transform 180ms var(--hall-ease, var(--ease-saida));
 	}
 
 	@media (hover: hover) and (pointer: fine) {
 		.card:hover {
-			transform: translateY(-4px);
+			transform: translateY(-5px);
 		}
 	}
 
@@ -509,7 +533,7 @@
 	}
 
 	.card:focus-visible {
-		outline: 3px solid #f2c14e;
+		outline: 3px solid var(--hall-ouro, #f2c14e);
 		outline-offset: 3px;
 	}
 
@@ -519,7 +543,7 @@
 		height: 100%;
 		transform-style: preserve-3d;
 		transform: rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg));
-		transition: transform var(--tilt-dur, 320ms) var(--ease-saida);
+		transition: transform var(--tilt-dur, 320ms) var(--hall-ease, var(--ease-saida));
 	}
 
 	/* As duas faces ocupam a mesma célula: o card tem a altura da face mais alta. */
@@ -527,7 +551,7 @@
 		display: grid;
 		height: 100%;
 		transform-style: preserve-3d;
-		transition: transform 0.62s var(--ease-saida);
+		transition: transform calc(0.62s / var(--hall-velocidade, 1)) var(--hall-ease, var(--ease-saida));
 	}
 
 	.virado .giro {
@@ -548,12 +572,14 @@
 	.frente {
 		display: flex;
 		padding: 1.5px;
+		transform-style: preserve-3d;
 		background: linear-gradient(
 			145deg,
-			rgba(242, 193, 78, 0.36),
-			#3b1e25 48%,
-			rgba(242, 193, 78, 0.18)
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.45),
+			rgba(var(--hall-fundo-2-rgb, 59, 30, 37), 0.9) 48%,
+			rgba(var(--hall-acento-rgb, 239, 90, 102), 0.28)
 		);
+		box-shadow: 0 14px 30px rgba(0, 0, 0, 0.42);
 	}
 
 	/* A luz dourada da borda fica pronta, mas só anima no hover/foco ou no card pessoal
@@ -567,14 +593,14 @@
 		margin: -100% 0 0 -100%;
 		background: conic-gradient(
 			from 0deg,
-			rgba(242, 193, 78, 0) 0deg,
-			rgba(242, 193, 78, 0) 230deg,
-			#7a4f10 275deg,
-			#f2c14e 318deg,
-			#fff1b8 342deg,
-			rgba(242, 193, 78, 0) 360deg
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0) 0deg,
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0) 220deg,
+			var(--hall-ouro-escuro, #7a4f10) 270deg,
+			var(--hall-ouro, #f2c14e) 316deg,
+			var(--hall-brilho, #fff1b8) 342deg,
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0) 360deg
 		);
-		animation: girar 4.5s linear infinite;
+		animation: girar calc(4.2s / var(--hall-vel-luzes, 1)) linear infinite;
 		animation-play-state: paused;
 	}
 
@@ -635,8 +661,21 @@
 		box-sizing: border-box;
 		padding: 12px 10px 10px;
 		border-radius: 16.5px;
+		transform-style: preserve-3d;
+		background: radial-gradient(
+			120% 78% at 50% 38%,
+			var(--hall-fundo-2, #3a161d) 0%,
+			var(--hall-fundo-1, #1d0d11) 66%,
+			color-mix(in srgb, var(--hall-fundo-1, #160a0d) 82%, #000000) 100%
+		);
+	}
+
+	.fundo-miolo {
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
 		overflow: hidden;
-		background: radial-gradient(120% 75% at 50% 40%, #3a161d 0%, #1d0d11 60%, #160a0d 100%);
+		pointer-events: none;
 	}
 
 	.varredura {
@@ -644,13 +683,31 @@
 		inset: 0;
 		background: linear-gradient(
 			105deg,
-			rgba(255, 241, 184, 0) 30%,
-			rgba(255, 241, 184, 0.2) 50%,
-			rgba(255, 241, 184, 0) 70%
+			rgba(var(--hall-brilho-rgb, 255, 241, 184), 0) 30%,
+			rgba(var(--hall-brilho-rgb, 255, 241, 184), calc(0.22 * var(--hall-reflexo, 1))) 50%,
+			rgba(var(--hall-brilho-rgb, 255, 241, 184), 0) 70%
 		);
 		transform: translateX(120%);
 		animation: varrer 1.2s ease-in-out both;
 		pointer-events: none;
+	}
+
+	/* Foil holográfico prismático que reage ao ângulo 3D do ponteiro sobre o card. */
+	.foil-holo {
+		position: absolute;
+		inset: -30%;
+		pointer-events: none;
+		opacity: calc(var(--tilt-ativo, 0) * 0.34 * var(--hall-reflexo, 1));
+		mix-blend-mode: color-dodge;
+		background: conic-gradient(
+			from 120deg at var(--brilho-x, 50%) var(--brilho-y, 40%),
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.65),
+			rgba(var(--hall-acento-rgb, 239, 90, 102), 0.55),
+			rgba(var(--hall-brilho-rgb, 255, 241, 184), 0.7),
+			rgba(var(--hall-recorte-rgb, 255, 158, 107), 0.5),
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.65)
+		);
+		transition: opacity 220ms var(--ease-saida);
 	}
 
 	/* Reflexo especular dourado acompanhando o ponteiro sobre o card (Cards com Holofote). */
@@ -658,11 +715,11 @@
 		position: absolute;
 		inset: 0;
 		pointer-events: none;
-		opacity: var(--tilt-ativo, 0);
+		opacity: calc(var(--tilt-ativo, 0) * var(--hall-reflexo, 1));
 		background: radial-gradient(
-			circle 132px at var(--brilho-x, 50%) var(--brilho-y, 40%),
-			rgba(255, 241, 184, 0.22),
-			rgba(242, 193, 78, 0.07) 48%,
+			circle 138px at var(--brilho-x, 50%) var(--brilho-y, 40%),
+			rgba(var(--hall-brilho-rgb, 255, 241, 184), 0.24),
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.09) 48%,
 			transparent 74%
 		);
 		transition: opacity 200ms var(--ease-saida);
@@ -676,8 +733,10 @@
 		font-size: 13px;
 		font-weight: 700;
 		line-height: 1.25;
-		color: #f2c14e;
+		color: var(--hall-ouro, #f2c14e);
 		overflow-wrap: anywhere;
+		transform: translateZ(calc(12px * var(--hall-profundidade, 1) * var(--tilt-ativo, 0)));
+		transition: transform 200ms var(--ease-saida);
 	}
 
 	.coroa {
@@ -686,8 +745,11 @@
 		width: 104px;
 		height: 92px;
 		scale: var(--tilt-escala, 1);
-		animation: brotar 0.56s var(--ease-saida) both;
-		transition: scale 220ms var(--ease-saida);
+		transform: translateZ(calc(26px * var(--hall-profundidade, 1) * var(--tilt-ativo, 0)));
+		animation: brotar 0.56s var(--hall-ease, var(--ease-saida)) both;
+		transition:
+			scale 220ms var(--ease-saida),
+			transform 200ms var(--ease-saida);
 	}
 
 	/* Halo giratório sutil e faíscas para o card em que a pessoa logada venceu. */
@@ -753,6 +815,8 @@
 		font-size: 16px;
 		line-height: 1.2;
 		overflow-wrap: anywhere;
+		transform: translateZ(calc(20px * var(--hall-profundidade, 1) * var(--tilt-ativo, 0)));
+		transition: transform 200ms var(--ease-saida);
 	}
 
 	.dica {
@@ -779,19 +843,19 @@
 		display: flex;
 		flex-direction: column;
 		padding: 12px 11px 10px;
-		border: 1.5px solid #c8902a;
+		border: 1.5px solid var(--hall-ouro-medio, #c8902a);
 		background:
 			repeating-linear-gradient(
 				45deg,
-				rgba(242, 193, 78, 0.06) 0 1.5px,
-				rgba(242, 193, 78, 0) 1.5px 12px
+				rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.06) 0 1.5px,
+				rgba(var(--hall-ouro-rgb, 242, 193, 78), 0) 1.5px 12px
 			),
 			repeating-linear-gradient(
 				-45deg,
-				rgba(242, 193, 78, 0.06) 0 1.5px,
-				rgba(242, 193, 78, 0) 1.5px 12px
+				rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.06) 0 1.5px,
+				rgba(var(--hall-ouro-rgb, 242, 193, 78), 0) 1.5px 12px
 			),
-			linear-gradient(180deg, #1d0d11, #14080b);
+			linear-gradient(180deg, var(--hall-fundo-2, #1d0d11), var(--hall-fundo-1, #14080b));
 		text-align: left;
 	}
 
@@ -803,7 +867,13 @@
 		bottom: -12%;
 		width: 76%;
 		aspect-ratio: 742 / 779;
-		background: linear-gradient(135deg, #fff1b8, #f2c14e 35%, #c8902a 72%, #7a4f10);
+		background: linear-gradient(
+			135deg,
+			var(--hall-brilho, #fff1b8),
+			var(--hall-ouro, #f2c14e) 35%,
+			var(--hall-ouro-medio, #c8902a) 72%,
+			var(--hall-ouro-escuro, #7a4f10)
+		);
 		-webkit-mask: url('/arte/aguia-marca-dagua.svg') center / contain no-repeat;
 		mask: url('/arte/aguia-marca-dagua.svg') center / contain no-repeat;
 		opacity: 0.18;
@@ -814,7 +884,7 @@
 		font-size: 13px;
 		font-weight: 700;
 		line-height: 1.25;
-		color: #f2c14e;
+		color: var(--hall-ouro, #f2c14e);
 		overflow-wrap: anywhere;
 	}
 
