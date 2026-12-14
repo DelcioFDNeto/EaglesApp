@@ -1,6 +1,6 @@
 # Roadmap das Próximas Ondas (Pós-Onda 4)
 
-> **Baseline atual:** 14/12/2026 (`e6928bd`) — **148** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **41** migrações SQL (`0000`–`0040`), **66** tabelas no schema e **126** suítes de testes automatizados (**61** de integração com PGlite + **65** de unidade, **1.256** testes), além de **15** arquivos de testes de ponta a ponta (Playwright, **57** testes). JS inicial do Início: **90,7 KB** comprimido (limite de 100 KB, RNF-03).
+> **Baseline atual:** 14/12/2026 (`8cda583`) — **148** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **41** migrações SQL (`0000`–`0040`), **66** tabelas no schema e **126** suítes de testes automatizados (**61** de integração com PGlite + **65** de unidade, **1.257** testes), além de **15** arquivos de testes de ponta a ponta (Playwright, **58** testes). JS inicial do Início: **90,7 KB** comprimido (limite de 100 KB, RNF-03).
 >
 > Baselines anteriores: Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
