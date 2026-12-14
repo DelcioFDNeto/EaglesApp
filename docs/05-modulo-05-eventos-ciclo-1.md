@@ -92,7 +92,7 @@ Desenho em `docs/superpowers/specs/2026-12-10-eventos-convite-categorias-momento
 
 - Integração: `api-escala-nome-livre`, `api-eventos-categorias`, `eventos-banco-0039`, `api-convite`, `api-anexos-imagem`, `api-momentos`, `midias-imagem` e `midias-galeria` (as quatro últimas com o serviço de mídias de verdade numa porta local, com sharp e ffmpeg: foto com GPS sai sem metadados e na rotação certa, vídeo sai sem localização, dados escondidos no fim do arquivo não passam).
 - Unidade: `categorias`, `whatsapp`, `convite-texto`, `compartilhar-convite`, `midias-*` (tipos, vídeo, link, regras, configuração e isolamento), `envio-midia`, `compose-midias`, `backup-midias` e `eventos-qol`.
-- Ponta a ponta: `13-categorias-do-pg`, `14-convite-do-evento`, `15-momentos-do-evento` e `16-eventos-qol-ia`.
+- Ponta a ponta: `14-convite-do-evento`, `15-momentos-do-evento`, `16-eventos-qol-ia` e `17-categorias-do-pg`.
 
 ---
 

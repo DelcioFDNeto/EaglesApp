@@ -8,7 +8,7 @@ import {
 	verificarSemOverflow
 } from './helpers';
 
-test.describe('E2E 13 — Categorias do PG', () => {
+test.describe('E2E 17 — Categorias do PG', () => {
 	test('preenche as categorias com pessoa do app e nome digitado e copia a lista', async ({
 		page,
 		context

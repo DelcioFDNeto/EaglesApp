@@ -5,7 +5,7 @@ import { entrarComo, monitorarErros, SENHA_DEV, verificarSemOverflow } from './h
  * Navegação nova (menu lateral recolhível, grade de módulos no celular) e
  * troca da própria senha.
  *
- * Usa a Letícia (membro) para a troca de senha. O E2E 13 também entra com ela,
+ * Usa a Letícia (membro) para a troca de senha. O E2E 17 também entra com ela,
  * então a senha padrão volta no fim, mesmo se o teste parar no meio.
  */
 test.describe('E2E 06 — Navegação por módulos e troca de senha', () => {
