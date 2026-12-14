@@ -8,13 +8,16 @@
 	 */
 	import { toasts } from '$lib/toasts.svelte';
 	import {
+		CENARIOS_TEMA,
 		CURVAS_ANIMACAO,
 		ESTILOS_PARTICULAS,
 		MODOS_3D,
 		PRESETS_VISUAIS,
 		QUALIDADES_GRAFICAS,
+		ROTULO_CENARIO_TEMA,
 		ROTULO_CURVA_ANIMACAO,
 		ROTULO_ESTILO_PARTICULAS,
+		type CenarioTema,
 		type CurvaAnimacao,
 		type EstiloParticulas,
 		type Modo3D,
@@ -171,9 +174,35 @@
 								<button
 									type="button"
 									class="preset-card"
+									class:destaque-tema={Boolean(preset.miniatura)}
 									class:ativo={cfg.preset === preset.id}
 									onclick={() => visualHall.aplicarPreset(preset.id, preservarTempos)}
 								>
+									{#if preset.miniatura}
+										<span class="preset-capa" aria-hidden="true">
+											<img
+												class="preset-capa-fundo"
+												src={preset.miniatura}
+												alt=""
+												width="360"
+												height="202"
+												decoding="async"
+											/>
+											{#if preset.emblema}
+												<img
+													class="preset-capa-emblema"
+													src={preset.emblema}
+													alt=""
+													width="52"
+													height="52"
+													decoding="async"
+												/>
+											{/if}
+											{#if preset.selo}
+												<span class="preset-selo">{preset.selo}</span>
+											{/if}
+										</span>
+									{/if}
 									<span class="preset-amostras" aria-hidden="true">
 										{#each preset.amostras as cor, idx (idx)}
 											<span class="bolinha" style:background={cor}></span>
@@ -543,6 +572,25 @@
 				{:else if secao === '3d'}
 					<div class="bloco">
 						<div class="campo-grupo">
+							<span class="rotulo-campo">Cenário temático</span>
+							<div class="pills">
+								{#each CENARIOS_TEMA as cenario (cenario)}
+									<button
+										type="button"
+										class="pill"
+										class:ativa={cfg.efeitos3d.cenarioTema === cenario}
+										onclick={() =>
+											visualHall.atualizar(
+												(c) => (c.efeitos3d.cenarioTema = cenario as CenarioTema)
+											)}
+									>
+										{ROTULO_CENARIO_TEMA[cenario]}
+									</button>
+								{/each}
+							</div>
+						</div>
+
+						<div class="campo-grupo">
 							<span class="rotulo-campo">Motor 3D</span>
 							<div class="pills">
 								{#each MODOS_3D as modo (modo)}
@@ -695,6 +743,64 @@
 								/>
 								<span>Luzes reativas ao som da cerimônia</span>
 							</label>
+							{#if cfg.efeitos3d.cenarioTema === 'star-wars'}
+								<label class="toggle-linha">
+									<input
+										type="checkbox"
+										checked={cfg.efeitos3d.usarAssetsTematicos}
+										onchange={(e) => {
+											const v = e.currentTarget.checked;
+											visualHall.atualizar((c) => (c.efeitos3d.usarAssetsTematicos = v));
+										}}
+									/>
+									<span>Usar assets Star Wars (galáxia, comportas, brasão e Águia Jedi)</span>
+								</label>
+								<label class="toggle-linha">
+									<input
+										type="checkbox"
+										checked={cfg.efeitos3d.sabresCruzados}
+										onchange={(e) => {
+											const v = e.currentTarget.checked;
+											visualHall.atualizar((c) => (c.efeitos3d.sabresCruzados = v));
+										}}
+									/>
+									<span>Sabres de luz cruzados no palco 3D</span>
+								</label>
+								<label class="slider-campo">
+									<span class="slider-topo">
+										<span>Velocidade de salto no Hiperespaço</span>
+										<strong>{Math.round(cfg.efeitos3d.hiperespaco * 100)}%</strong>
+									</span>
+									<input
+										type="range"
+										min="0"
+										max="2"
+										step="0.05"
+										value={cfg.efeitos3d.hiperespaco}
+										oninput={(e) => {
+											const v = Number(e.currentTarget.value);
+											visualHall.atualizar((c) => (c.efeitos3d.hiperespaco = v));
+										}}
+									/>
+								</label>
+								<label class="slider-campo">
+									<span class="slider-topo">
+										<span>Projeção holográfica & Holocron 3D</span>
+										<strong>{Math.round(cfg.efeitos3d.holograma * 100)}%</strong>
+									</span>
+									<input
+										type="range"
+										min="0"
+										max="1.5"
+										step="0.05"
+										value={cfg.efeitos3d.holograma}
+										oninput={(e) => {
+											const v = Number(e.currentTarget.value);
+											visualHall.atualizar((c) => (c.efeitos3d.holograma = v));
+										}}
+									/>
+								</label>
+							{/if}
 						</div>
 					</div>
 				{:else if secao === 'particulas'}
@@ -1177,6 +1283,73 @@
 		border-color: var(--hall-ouro, #f2c14e);
 		background: rgba(242, 193, 78, 0.15);
 		box-shadow: inset 0 0 0 1px rgba(255, 241, 184, 0.25);
+	}
+
+	.preset-card.destaque-tema {
+		grid-column: 1 / -1;
+		padding: 10px;
+		gap: 6px;
+		background: linear-gradient(
+			145deg,
+			rgba(56, 232, 255, 0.08),
+			rgba(255, 232, 31, 0.06) 55%,
+			rgba(255, 46, 76, 0.07)
+		);
+		border-color: rgba(56, 232, 255, 0.34);
+	}
+
+	.preset-card.destaque-tema.ativo {
+		border-color: #38e8ff;
+		box-shadow:
+			0 0 22px rgba(56, 232, 255, 0.22),
+			inset 0 0 0 1px rgba(255, 232, 31, 0.35);
+	}
+
+	.preset-capa {
+		position: relative;
+		width: 100%;
+		height: 82px;
+		border-radius: 10px;
+		overflow: hidden;
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		background: #03060f;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.preset-capa-fundo {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		opacity: 0.92;
+	}
+
+	.preset-capa-emblema {
+		position: relative;
+		z-index: 1;
+		width: 52px;
+		height: 52px;
+		object-fit: contain;
+		filter: drop-shadow(0 0 12px rgba(56, 232, 255, 0.55));
+	}
+
+	.preset-selo {
+		position: absolute;
+		top: 6px;
+		right: 6px;
+		z-index: 2;
+		padding: 2px 7px;
+		border-radius: 999px;
+		background: rgba(3, 6, 15, 0.82);
+		border: 1px solid rgba(56, 232, 255, 0.45);
+		color: #e8fbff;
+		font-size: 9.5px;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
 	}
 
 	.preset-amostras {

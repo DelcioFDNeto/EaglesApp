@@ -508,6 +508,41 @@ export async function montarCenaTrofeu3D(
 	haloPiso.position.y = -1.33;
 	cena.add(haloPiso);
 
+	// ---- Holoprojetor Jedi 3D (anéis holográficos sob e ao redor do troféu no cenário Star Wars) ----
+	const holoAtivoInicial =
+		inicial.config.efeitos3d.cenarioTema === 'star-wars' && inicial.config.efeitos3d.holograma > 0.02;
+	const holoGrupo = new THREE.Group();
+	holoGrupo.visible = holoAtivoInicial;
+	const holoAnelGeo1 = new THREE.RingGeometry(1.06, 1.12, 48);
+	const holoAnelGeo2 = new THREE.RingGeometry(1.36, 1.4, 36);
+	const holoMat = new THREE.MeshBasicMaterial({
+		color: new THREE.Color(inicial.config.cores.acento),
+		transparent: true,
+		opacity: holoAtivoInicial ? Math.min(0.65, 0.38 * inicial.config.efeitos3d.holograma) : 0,
+		blending: THREE.AdditiveBlending,
+		side: THREE.DoubleSide,
+		depthWrite: false
+	});
+	const holoAnel1 = new THREE.Mesh(holoAnelGeo1, holoMat);
+	holoAnel1.rotation.x = -Math.PI / 2;
+	holoAnel1.position.y = -1.31;
+	const holoAnel2 = new THREE.Mesh(holoAnelGeo2, holoMat);
+	holoAnel2.rotation.x = -Math.PI / 2;
+	holoAnel2.position.y = -1.29;
+	const holoCilindroGeo = new THREE.CylinderGeometry(1.08, 1.14, 2.75, 24, 1, true);
+	const holoCilindroMat = new THREE.MeshBasicMaterial({
+		color: new THREE.Color(inicial.config.cores.acento),
+		wireframe: true,
+		transparent: true,
+		opacity: holoAtivoInicial ? Math.min(0.18, 0.09 * inicial.config.efeitos3d.holograma) : 0,
+		blending: THREE.AdditiveBlending,
+		depthWrite: false
+	});
+	const holoCilindro = new THREE.Mesh(holoCilindroGeo, holoCilindroMat);
+	holoCilindro.position.y = 0.05;
+	holoGrupo.add(holoAnel1, holoAnel2, holoCilindro);
+	cena.add(holoGrupo);
+
 	// ---- Partículas 3D orbitando o troféu ----
 	const MAX_PARTICULAS = Math.round(70 * perfil.particulasMult);
 	const posicoes = new Float32Array(MAX_PARTICULAS * 3);
@@ -638,6 +673,12 @@ export async function montarCenaTrofeu3D(
 		if (destruido) return;
 		pivo.rotation.set(rotX, rotY, 0);
 		pivo.scale.setScalar(escalaEntrada);
+		if (!estado.calmo && holoGrupo.visible) {
+			holoAnel1.rotation.z = tempoTotal * 0.45;
+			holoAnel2.rotation.z = -tempoTotal * 0.32;
+			holoCilindro.rotation.y = tempoTotal * 0.18;
+		}
+
 		renderer.render(cena, camera);
 	}
 
@@ -702,6 +743,12 @@ export async function montarCenaTrofeu3D(
 			}
 			posAttr.needsUpdate = true;
 			partMat.uniforms.uTime.value = tempoTotal;
+		}
+
+		if (!estado.calmo && holoGrupo.visible) {
+			holoAnel1.rotation.z = tempoTotal * 0.45;
+			holoAnel2.rotation.z = -tempoTotal * 0.32;
+			holoCilindro.rotation.y = tempoTotal * 0.18;
 		}
 
 		renderer.render(cena, camera);
@@ -816,6 +863,13 @@ export async function montarCenaTrofeu3D(
 		haloMat.color.set(cfg.cores.destaque);
 		haloMat.opacity = 0.22 * cfg.luzes.bloom;
 
+		const ehSw = cfg.efeitos3d.cenarioTema === 'star-wars' && cfg.efeitos3d.holograma > 0.02;
+		holoGrupo.visible = ehSw;
+		holoMat.color.set(cfg.cores.acento);
+		holoMat.opacity = ehSw ? Math.min(0.65, 0.38 * cfg.efeitos3d.holograma) : 0;
+		holoCilindroMat.color.set(cfg.cores.acento);
+		holoCilindroMat.opacity = ehSw ? Math.min(0.18, 0.09 * cfg.efeitos3d.holograma) : 0;
+
 		partMat.uniforms.uColorA.value.set(cfg.cores.destaque);
 		partMat.uniforms.uColorB.value.set(cfg.cores.brilho);
 		partMat.uniforms.uColorC.value.set(cfg.cores.acento);
@@ -867,6 +921,11 @@ export async function montarCenaTrofeu3D(
 		feixeMat.dispose();
 		haloGeo.dispose();
 		haloMat.dispose();
+		holoAnelGeo1.dispose();
+		holoAnelGeo2.dispose();
+		holoCilindroGeo.dispose();
+		holoMat.dispose();
+		holoCilindroMat.dispose();
 		partGeo.dispose();
 		partMat.dispose();
 		envTex.dispose();

@@ -11,6 +11,7 @@ import {
 } from '$shared/hall/visual';
 import {
 	carregarThree,
+	criarCampoHiperespaco,
 	criarMaterialNebulosaFundo,
 	criarMaterialParticulasGPU,
 	criarRendererSeguro,
@@ -93,6 +94,16 @@ export async function montarAtmosferaHall3D(
 	const pontos = new THREE.Points(partGeo, partMat);
 	cena.add(pontos);
 
+	// Campo estelar de hiperespaço suave (ativo no tema Star Wars ou estilo Hiperespaço)
+	const hiperespaco = criarCampoHiperespaco(
+		THREE,
+		Math.round(64 * perfil.particulasMult),
+		configInicial.cores.acento,
+		configInicial.cores.destaque,
+		5.8
+	);
+	cena.add(hiperespaco.malha);
+
 	let cfg = configInicial;
 	let calmo = calmoInicial;
 	let visivel = true;
@@ -108,6 +119,8 @@ export async function montarAtmosferaHall3D(
 		fundoMat.uniforms.uAccent.value.set(cfg.cores.acento);
 		fundoMat.uniforms.uFog.value = cfg.luzes.nevoaVolumetrica;
 		fundoMat.uniforms.uBloom.value = cfg.luzes.bloom;
+		const ehSw = cfg.efeitos3d.cenarioTema === 'star-wars';
+		fundoMat.uniforms.uAlpha.value = ehSw && cfg.efeitos3d.usarAssetsTematicos ? 0.28 : 1.0;
 
 		partMat.uniforms.uColorA.value.set(cfg.cores.destaque);
 		partMat.uniforms.uColorB.value.set(cfg.cores.brilho);
@@ -130,6 +143,18 @@ export async function montarAtmosferaHall3D(
 
 		fundoMat.uniforms.uTime.value = tempo * cfg.luzes.velocidadeLuzes;
 		partMat.uniforms.uTime.value = tempo;
+
+		const hiperAtivo =
+			(cfg.efeitos3d.cenarioTema === 'star-wars' || cfg.particulas.estilo === 'hiperespaco') &&
+			cfg.efeitos3d.hiperespaco > 0.02;
+		hiperespaco.atualizar(
+			calmo ? 0 : dt,
+			0.22 * cfg.efeitos3d.hiperespaco,
+			cfg.luzes.velocidadeLuzes * cfg.tempos.velocidadeGeral,
+			cfg.cores.acento,
+			cfg.cores.destaque,
+			hiperAtivo ? Math.min(0.85, 0.52 * cfg.efeitos3d.hiperespaco) : 0
+		);
 
 		const qtd = partGeo.drawRange.count;
 		if (!calmo && qtd > 0) {
@@ -216,6 +241,7 @@ export async function montarAtmosferaHall3D(
 			fundoMat.dispose();
 			partGeo.dispose();
 			partMat.dispose();
+			hiperespaco.destruir();
 			renderer.dispose();
 		}
 	};

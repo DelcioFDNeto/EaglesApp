@@ -6,6 +6,7 @@
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { toasts } from '$lib/toasts.svelte';
 	import type { TrofeuApi } from '$shared/hall/tipos';
+	import { ASSETS_TEMA_STAR_WARS } from '$shared/hall/visual';
 	import { ErroHall, apagarTrofeu } from './api';
 	import { compartilharLink } from './compartilhar';
 	import { inclinacao3d } from './efeitos';
@@ -51,6 +52,10 @@
 	/** Direção da troca para animar a peça sem relançar o holofote toda vez. */
 	let direcaoTroca = $state<'inicial' | 'proximo' | 'anterior'>('inicial');
 	const usarTrofeu3D = $derived(visualHall.config.efeitos3d.modo !== 'classico');
+	const starWarsAssets = $derived(
+		visualHall.config.efeitos3d.cenarioTema === 'star-wars' &&
+			visualHall.config.efeitos3d.usarAssetsTematicos
+	);
 	const dirNumero = $derived<-1 | 0 | 1>(
 		direcaoTroca === 'proximo' ? 1 : direcaoTroca === 'anterior' ? -1 : 0
 	);
@@ -176,6 +181,24 @@
 			}}
 		>
 			<Nicho alto placa={String(atual.ano)}>
+				{#if starWarsAssets}
+					<img
+						class="fundo-tematico-detalhe"
+						src={ASSETS_TEMA_STAR_WARS.fundo}
+						alt=""
+						aria-hidden="true"
+						decoding="async"
+					/>
+					<img
+						class="selo-galatico-detalhe"
+						src={ASSETS_TEMA_STAR_WARS.brasao}
+						alt=""
+						width="36"
+						height="36"
+						aria-hidden="true"
+						decoding="async"
+					/>
+				{/if}
 				{#if anteriorTrofeu}
 					<button
 						type="button"
@@ -464,6 +487,30 @@
 		height: 256px;
 		z-index: 3;
 		pointer-events: auto;
+	}
+
+	.fundo-tematico-detalhe {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		opacity: 0.8;
+		pointer-events: none;
+		user-select: none;
+	}
+
+	.selo-galatico-detalhe {
+		position: absolute;
+		top: 14px;
+		left: 32px;
+		z-index: 6;
+		width: 36px;
+		height: 36px;
+		object-fit: contain;
+		pointer-events: none;
+		filter: drop-shadow(0 0 12px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.72));
 	}
 
 	@container (max-width: 420px) {

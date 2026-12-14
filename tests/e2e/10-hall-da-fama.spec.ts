@@ -640,6 +640,9 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await estudio.getByRole('button', { name: 'Tempos' }).click();
 		await expect(estudio.getByText(/Suspense/)).toBeVisible();
 		await estudio.getByRole('button', { name: 'Temas' }).click();
+		await estudio.getByRole('button', { name: /Star Wars/ }).click();
+		await expect(page.locator('.palco.star-wars')).toBeVisible();
+		await expect(page.locator('.comporta-img').first()).toBeVisible();
 		await estudio.getByRole('button', { name: /Gala Eagles/ }).click();
 		await estudio.getByRole('button', { name: 'Salvar p/ equipe' }).click();
 		await page.keyboard.press('Escape');

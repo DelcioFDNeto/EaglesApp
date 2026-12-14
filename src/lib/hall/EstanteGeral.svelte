@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import type { TrofeuApi } from '$shared/hall/tipos';
+	import { ASSETS_TEMA_STAR_WARS } from '$shared/hall/visual';
 	import AtmosferaHall3D from './AtmosferaHall3D.svelte';
 	import { inclinacao3d } from './efeitos';
 	import Nicho from './Nicho.svelte';
@@ -24,6 +25,10 @@
 	onMount(() => {
 		calmo = movimentoReduzido();
 	});
+	const starWarsAssets = $derived(
+		visualHall.config.efeitos3d.cenarioTema === 'star-wars' &&
+			visualHall.config.efeitos3d.usarAssetsTematicos
+	);
 
 	// Uma prateleira por ano, na ordem em que a API manda (o ano mais recente primeiro).
 	const prateleiras = $derived.by(() => {
@@ -66,7 +71,25 @@
 
 <div class="estante" class:calmo>
 	<div class="armario-shell">
-		<div class="armario">
+		<div class="armario" class:star-wars={starWarsAssets}>
+			{#if starWarsAssets}
+				<img
+					class="fundo-tematico-armario"
+					src={ASSETS_TEMA_STAR_WARS.fundo}
+					alt=""
+					aria-hidden="true"
+					decoding="async"
+				/>
+				<img
+					class="selo-galatico-armario"
+					src={ASSETS_TEMA_STAR_WARS.brasao}
+					alt=""
+					width="36"
+					height="36"
+					aria-hidden="true"
+					decoding="async"
+				/>
+			{/if}
 			<AtmosferaHall3D config={visualHall.config} {calmo} />
 			<div class="armario-conteudo">
 				{#each prateleiras as prateleira, p (prateleira.ano)}
@@ -159,6 +182,31 @@
 	.armario-conteudo {
 		position: relative;
 		z-index: 1;
+	}
+
+	.fundo-tematico-armario {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		opacity: 0.82;
+		pointer-events: none;
+		user-select: none;
+	}
+
+	.selo-galatico-armario {
+		position: absolute;
+		top: 10px;
+		right: 12px;
+		z-index: 3;
+		width: 34px;
+		height: 34px;
+		object-fit: contain;
+		opacity: 0.9;
+		pointer-events: none;
+		filter: drop-shadow(0 0 10px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.65));
 	}
 
 	/* Os troféus rolam para o lado dentro do nicho; as paredes ficam paradas, na frente. */

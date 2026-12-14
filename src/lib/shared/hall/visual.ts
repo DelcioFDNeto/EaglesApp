@@ -16,6 +16,7 @@ const COR_HEX = z
 
 export const PRESETS_VISUAIS_IDS = [
 	'gala-eagles',
+	'star-wars',
 	'oscar-noir',
 	'aurora-celestial',
 	'fogo-fenix',
@@ -26,6 +27,25 @@ export const PRESETS_VISUAIS_IDS = [
 
 export type PresetVisualId = (typeof PRESETS_VISUAIS_IDS)[number];
 
+export const CENARIOS_TEMA = ['teatro', 'star-wars'] as const;
+export type CenarioTema = (typeof CENARIOS_TEMA)[number];
+
+export const ROTULO_CENARIO_TEMA: Record<CenarioTema, string> = {
+	teatro: 'Teatro Clássico',
+	'star-wars': 'Star Wars · Galáxia'
+};
+
+/** Assets temáticos locais (otimizados em WebP e 100% offline/PWA) do template Star Wars. */
+export const ASSETS_TEMA_STAR_WARS = {
+	fundo: '/arte/temas/star-wars/fundo-galaxia.webp',
+	fundoMini: '/arte/temas/star-wars/fundo-galaxia-mini.webp',
+	portaEsquerda: '/arte/temas/star-wars/porta-esquerda.webp',
+	portaDireita: '/arte/temas/star-wars/porta-direita.webp',
+	brasao: '/arte/temas/star-wars/brasao-galatico.webp',
+	mascote: '/arte/awards/jedi.webp',
+	mascoteMini: '/arte/awards/p/jedi.webp'
+} as const;
+
 export const MODOS_3D = ['completo', 'hibrido', 'classico'] as const;
 export type Modo3D = (typeof MODOS_3D)[number];
 
@@ -34,6 +54,7 @@ export type QualidadeGrafica = (typeof QUALIDADES_GRAFICAS)[number];
 
 export const ESTILOS_PARTICULAS = [
 	'estrelas-ouro',
+	'hiperespaco',
 	'brasas',
 	'aurora-bokeh',
 	'penas-e-ouro',
@@ -70,6 +91,11 @@ export const luzesHallSchema = z.object({
 });
 
 export const efeitos3dHallSchema = z.object({
+	cenarioTema: z.enum(CENARIOS_TEMA).default('teatro'),
+	usarAssetsTematicos: z.boolean().default(true),
+	hiperespaco: z.number().min(0).max(2).default(1.25),
+	sabresCruzados: z.boolean().default(true),
+	holograma: z.number().min(0).max(1.5).default(0.95),
 	modo: z.enum(MODOS_3D).default('completo'),
 	qualidade: z.enum(QUALIDADES_GRAFICAS).default('auto'),
 	profundidade: z.number().min(0).max(2).default(1.15),
@@ -123,10 +149,74 @@ export type PresetVisualCatalogo = {
 	nome: string;
 	descricao: string;
 	amostras: [string, string, string];
+	/** Miniatura temática opcional exibida no card do Estúdio 3D. */
+	miniatura?: string;
+	/** Brasão/emblema temático opcional exibido no card do Estúdio 3D. */
+	emblema?: string;
+	/** Selo especial para templates completos com assets + shaders exclusivos. */
+	selo?: string;
 	config: ConfigVisualHall;
 };
 
 export const PRESETS_VISUAIS: readonly PresetVisualCatalogo[] = [
+	{
+		id: 'star-wars',
+		nome: 'Star Wars · Galáxia',
+		descricao:
+			'Hiperespaço 3D, comportas blindadas em beskar, sabres ciano × carmesim, holocron e Águia Jedi.',
+		amostras: ['#03060f', '#ffe81f', '#38e8ff'],
+		miniatura: ASSETS_TEMA_STAR_WARS.fundoMini,
+		emblema: ASSETS_TEMA_STAR_WARS.brasao,
+		selo: 'Template 3D + Assets',
+		config: configVisualHallSchema.parse({
+			preset: 'star-wars',
+			cores: {
+				fundoPrimario: '#03060f',
+				fundoSecundario: '#0b152a',
+				cortina: '#141e33',
+				destaque: '#ffe81f',
+				brilho: '#e8fbff',
+				acento: '#38e8ff',
+				metalicidade: 0.94,
+				rugosidade: 0.16,
+				intensidadeReflexo: 1.45
+			},
+			luzes: {
+				ambiente: 0.88,
+				holofotes: 1.65,
+				corLuz: '#38e8ff',
+				corRecorte: '#ff2e4c',
+				feixesVolumetricos: true,
+				quantidadeFeixes: 6,
+				nevoaVolumetrica: 0.62,
+				bloom: 1.25,
+				velocidadeLuzes: 1.25,
+				graoCinema: 0.24
+			},
+			efeitos3d: {
+				cenarioTema: 'star-wars',
+				usarAssetsTematicos: true,
+				hiperespaco: 1.35,
+				sabresCruzados: true,
+				holograma: 1.0,
+				profundidade: 1.35,
+				inclinacaoMax: 14,
+				rotacaoAutomatica: true,
+				velocidadeRotacao: 0.62,
+				orbitarTrofeu: true,
+				cameraDinamica: 1.0,
+				cortina3D: true,
+				audioReativo: true
+			},
+			particulas: {
+				estilo: 'hiperespaco',
+				densidade: 1.4,
+				explosao: 1.65,
+				chuvaPenas: true,
+				ondaChoque: true
+			}
+		})
+	},
 	{
 		id: 'gala-eagles',
 		nome: 'Gala Eagles',
@@ -333,6 +423,7 @@ export const PRESETS_VISUAIS: readonly PresetVisualCatalogo[] = [
 
 export const ROTULO_ESTILO_PARTICULAS: Record<EstiloParticulas, string> = {
 	'estrelas-ouro': 'Poeira e estrelas douradas',
+	hiperespaco: 'Salto hiperespacial & sabres',
 	brasas: 'Brasas e faíscas vivas',
 	'aurora-bokeh': 'Orbes bokeh celestiais',
 	'penas-e-ouro': 'Penas e brilho imperial',
@@ -402,7 +493,10 @@ export function aplicarPresetVisual(
 	atual?: ConfigVisualHall,
 	preservarTemposEQualidade = true
 ): ConfigVisualHall {
-	const encontrado = PRESETS_VISUAIS.find((p) => p.id === presetId) ?? PRESETS_VISUAIS[0]!;
+	const encontrado =
+		PRESETS_VISUAIS.find((p) => p.id === presetId) ??
+		PRESETS_VISUAIS.find((p) => p.id === 'gala-eagles') ??
+		PRESETS_VISUAIS[0]!;
 	const base = structuredClone(encontrado.config);
 	if (atual && preservarTemposEQualidade) {
 		base.tempos = structuredClone(atual.tempos);

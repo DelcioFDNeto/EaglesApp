@@ -1,9 +1,10 @@
 import { AGUIAS_AWARDS } from '$shared/hall/aguias-awards';
+import { ASSETS_TEMA_STAR_WARS } from '$shared/hall/visual';
 
 /**
- * As artes da águia que a cerimônia usa (incluindo todos os ícones cadastrados no catálogo
- * de categorias). O preparo baixa e decodifica todas junto das fotos, para nenhuma águia
- * aparecer pela metade no telão.
+ * As artes da águia e dos temas 3D que a cerimônia usa (incluindo todos os ícones cadastrados
+ * no catálogo de categorias e os assets temáticos). O preparo baixa e decodifica todas junto
+ * das fotos, para nenhuma arte aparecer pela metade no telão.
  */
 const ARTE_BASE = [
 	'/arte/aguia-mergulho.webp',
@@ -12,7 +13,11 @@ const ARTE_BASE = [
 	'/arte/brasao-corpo.webp',
 	'/arte/pena.webp',
 	'/arte/pena-clara.webp',
-	'/arte/aguia-marca-dagua.svg'
+	'/arte/aguia-marca-dagua.svg',
+	ASSETS_TEMA_STAR_WARS.fundo,
+	ASSETS_TEMA_STAR_WARS.portaEsquerda,
+	ASSETS_TEMA_STAR_WARS.portaDireita,
+	ASSETS_TEMA_STAR_WARS.brasao
 ] as const;
 
 export const ARTE_DA_CERIMONIA: readonly string[] = [

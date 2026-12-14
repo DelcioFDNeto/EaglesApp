@@ -65,6 +65,7 @@
 	import { buscarAguiaAward } from '$shared/hall/aguias-awards';
 	import { ehTituloDireto, juntarNomes, nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, RegistroApi } from '$shared/hall/tipos';
+	import { ASSETS_TEMA_STAR_WARS } from '$shared/hall/visual';
 	import TextoOuro from './cerimonia/TextoOuro.svelte';
 	import AtmosferaHall3D from './AtmosferaHall3D.svelte';
 	import { inclinacao3d } from './efeitos';
@@ -89,6 +90,8 @@
 	onMount(() => {
 		calmo = movimentoReduzido();
 	});
+	const ehStarWars = $derived(visualHall.config.efeitos3d.cenarioTema === 'star-wars');
+	const starWarsAssets = $derived(ehStarWars && visualHall.config.efeitos3d.usarAssetsTematicos);
 
 	/** Os cards virados, por ano e categoria: outro ano começa com todos de frente. */
 	let virados = $state<Record<string, boolean>>({});
@@ -176,7 +179,21 @@
 	</svg>
 {/snippet}
 
-<section class="resultados" class:calmo aria-labelledby="titulo-{uid}">
+<section
+	class="resultados"
+	class:calmo
+	class:star-wars={ehStarWars}
+	aria-labelledby="titulo-{uid}"
+>
+	{#if starWarsAssets}
+		<img
+			class="fundo-tematico-resultados"
+			src={ASSETS_TEMA_STAR_WARS.fundo}
+			alt=""
+			aria-hidden="true"
+			decoding="async"
+		/>
+	{/if}
 	<AtmosferaHall3D config={visualHall.config} {calmo} />
 	<svg width="0" height="0" class="defs" aria-hidden="true">
 		<defs>
@@ -194,7 +211,8 @@
 			<!-- A águia chega com a estrela e pousa na faixa; algumas penas caem, uma vez só. -->
 			<img
 				class="aguia-faixa"
-				src={ARTE.estrela.src}
+				class:jedi={starWarsAssets}
+				src={starWarsAssets ? ASSETS_TEMA_STAR_WARS.mascote : ARTE.estrela.src}
 				alt=""
 				width="64"
 				height="60"
@@ -213,6 +231,9 @@
 				/>
 			{/each}
 			<div>
+				{#if ehStarWars}
+					<p class="eyebrow-sw">Galáxia Eagles · Edição Especial</p>
+				{/if}
 				<h2 class="titulo" id="titulo-{uid}">
 					<TextoOuro texto="Eagles Awards {edicao.ano}" atraso={0.5} brilhar={!calmo} />
 				</h2>
@@ -220,6 +241,17 @@
 					Premiação do último PG do ano · <span class="contagem">{resumoEdicao}</span>
 				</p>
 			</div>
+			{#if starWarsAssets}
+				<img
+					class="brasao-sw-faixa"
+					src={ASSETS_TEMA_STAR_WARS.brasao}
+					alt=""
+					width="46"
+					height="46"
+					aria-hidden="true"
+					decoding="async"
+				/>
+			{/if}
 		</div>
 
 		<ul class="cards">
@@ -393,6 +425,47 @@
 	.cards {
 		position: relative;
 		z-index: 1;
+	}
+
+	.fundo-tematico-resultados {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		opacity: 0.74;
+		pointer-events: none;
+		user-select: none;
+	}
+
+	.eyebrow-sw {
+		margin: 0 0 2px;
+		font-size: 10.5px;
+		font-weight: 700;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--hall-acento, #38e8ff);
+		text-shadow: 0 0 10px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.55);
+	}
+
+	.brasao-sw-faixa {
+		margin-left: auto;
+		width: 46px;
+		height: 46px;
+		object-fit: contain;
+		flex: none;
+		filter: drop-shadow(0 0 12px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.6));
+	}
+
+	.resultados.star-wars .frente {
+		box-shadow:
+			0 12px 30px rgba(0, 0, 0, 0.58),
+			0 0 20px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.24);
+	}
+
+	.aguia-faixa.jedi {
+		filter: drop-shadow(0 0 12px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.65));
 	}
 
 	.defs {

@@ -19,10 +19,12 @@ import {
 import {
 	carregarThree,
 	criarAmbienteEstudio,
+	criarCampoHiperespaco,
 	criarMaterialFeixeVolumetrico,
 	criarMaterialNebulosaFundo,
 	criarMaterialOndaChoque,
 	criarMaterialParticulasGPU,
+	criarMaterialSabreLuz,
 	criarMonitorFps,
 	criarRendererSeguro,
 	indiceEstiloParticulas,
@@ -80,7 +82,7 @@ export async function montarCenaPalco3D(
 	const rendererSeguro = criarRendererSeguro(THREE, canvas, {
 		antialias: perfil.antialias,
 		dprMax: perfil.dprMax,
-		alpha: false
+		alpha: true
 	});
 	if (!rendererSeguro) return null;
 	const renderer: ThreeNS.WebGLRenderer = rendererSeguro;
@@ -256,8 +258,46 @@ export async function montarCenaPalco3D(
 	const anelExt = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.032, 14, 72), matOuroPbr);
 	const anelMed = new THREE.Mesh(new THREE.TorusGeometry(1.92, 0.022, 12, 64), matBrilhoPbr);
 	const anelInt = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.018, 10, 56), matOuroPbr);
-	astrolabio.add(anelExt, anelMed, anelInt);
+	// Núcleo geométrico Holocron Jedi (exibido no cenário Star Wars)
+	const holocronGeo = new THREE.EdgesGeometry(new THREE.OctahedronGeometry(1.15, 0));
+	const holocronMat = new THREE.LineBasicMaterial({
+		color: new THREE.Color(inicial.config.cores.acento),
+		transparent: true,
+		opacity: 0,
+		blending: THREE.AdditiveBlending,
+		depthWrite: false
+	});
+	const holocronCore = new THREE.LineSegments(holocronGeo, holocronMat);
+	astrolabio.add(anelExt, anelMed, anelInt, holocronCore);
 	cena.add(astrolabio);
+
+	// ---- 4b. Campo estelar 3D de Hiperespaço + Sabres de Luz Cruzados (cenário Star Wars) ----
+	const hiperespaco = criarCampoHiperespaco(
+		THREE,
+		Math.round(140 * perfil.particulasMult),
+		inicial.config.cores.acento,
+		inicial.config.cores.destaque,
+		8.2
+	);
+	cena.add(hiperespaco.malha);
+
+	const sabreGrupo = new THREE.Group();
+	sabreGrupo.position.set(0, -0.25, -2.55);
+	const laminaGeo = new THREE.PlaneGeometry(0.42, 6.4);
+	laminaGeo.translate(0, 3.2, 0);
+	const sabreMatE = criarMaterialSabreLuz(THREE, inicial.config.luzes.corLuz);
+	const sabreMatD = criarMaterialSabreLuz(THREE, inicial.config.luzes.corRecorte);
+	const sabreE = new THREE.Mesh(laminaGeo, sabreMatE);
+	sabreE.position.set(-2.35, -2.2, 0);
+	sabreE.rotation.z = -0.58;
+	const sabreD = new THREE.Mesh(laminaGeo, sabreMatD);
+	sabreD.position.set(2.35, -2.2, 0.04);
+	sabreD.rotation.z = 0.58;
+	sabreGrupo.add(sabreE, sabreD);
+	cena.add(sabreGrupo);
+	let warpAtual = 0.25;
+	let picoWarp = 0;
+	let opacidadeSabres = 0;
 
 	// ---- 5. Até 6 Feixes Volumétricos 3D (Moving-Head Searchlights) ----
 	const MAX_FEIXES = 6;
@@ -415,6 +455,9 @@ export async function montarCenaPalco3D(
 			);
 			ondaMat.uniforms.uIntensity.value = Math.min(1.4, 0.85 * cfg.luzes.bloom * Math.max(0.5, mult));
 		}
+		if (cfg.efeitos3d.cenarioTema === 'star-wars' || cfg.particulas.estilo === 'hiperespaco') {
+			picoWarp = tipo === 'vencedor' ? 1.75 : 1.05;
+		}
 		if (mult <= 0.05 || MAX_CONFETES === 0) return;
 
 		const paleta = paletaDaExplosao(tipo);
@@ -481,6 +524,12 @@ export async function montarCenaPalco3D(
 		fundoMat.uniforms.uAccent.value.set(cfg.cores.acento);
 		fundoMat.uniforms.uFog.value = cfg.luzes.nevoaVolumetrica;
 		fundoMat.uniforms.uBloom.value = cfg.luzes.bloom;
+		const ehStarWars = cfg.efeitos3d.cenarioTema === 'star-wars';
+		fundoMat.uniforms.uAlpha.value = ehStarWars && cfg.efeitos3d.usarAssetsTematicos ? 0.34 : 1.0;
+
+		holocronMat.color.set(cfg.cores.acento);
+		sabreMatE.uniforms.uColor.value.set(cfg.luzes.corLuz);
+		sabreMatD.uniforms.uColor.value.set(cfg.luzes.corRecorte);
 
 		pisoMat.uniforms.uBase.value.set(misturarHex(cfg.cores.fundoPrimario, '#090305', 0.65));
 		pisoMat.uniforms.uLight.value.set(cfg.luzes.corLuz);
@@ -551,10 +600,13 @@ export async function montarCenaPalco3D(
 		const alvoFocus = ehSuspense ? 0.14 : ehVencedor ? 1.0 : ehCategoria ? 0.8 : 0.55;
 		focusFundo += (alvoFocus - focusFundo) * Math.min(1, dt * 3.2);
 
+		const ehStarWars = cfg.efeitos3d.cenarioTema === 'star-wars';
 		const alvoAstrolabio = ehCategoria ? 0.85 : ehVencedor ? 0.95 : 0;
 		astrolabioOpacidade += (alvoAstrolabio - astrolabioOpacidade) * Math.min(1, dt * 3.0);
 		matOuroPbr.opacity = astrolabioOpacidade;
 		matBrilhoPbr.opacity = astrolabioOpacidade * 0.9;
+		holocronMat.opacity = ehStarWars ? astrolabioOpacidade * Math.min(1, cfg.efeitos3d.holograma * 0.85) : 0;
+		holocronCore.visible = holocronMat.opacity > 0.02;
 		astrolabio.visible = astrolabioOpacidade > 0.02;
 
 		if (astrolabio.visible) {
@@ -565,8 +617,59 @@ export async function montarCenaPalco3D(
 			anelMed.rotation.x = -0.55;
 			anelInt.rotation.z = -tempo * 0.62 * velAstro;
 			anelInt.rotation.y = Math.cos(tempo * 0.4) * 0.35;
+			if (holocronCore.visible) {
+				holocronCore.rotation.y = -tempo * 0.85 * velAstro;
+				holocronCore.rotation.x = tempo * 0.42 * velAstro;
+			}
 			const escAstro = (ehVencedor ? 1.22 : 0.92) + audioSuave * 0.12;
 			astrolabio.scale.setScalar(escAstro);
+		}
+
+		// Campo 3D de salto no Hiperespaço + Sabres de Luz Cruzados (Star Wars)
+		const hiperAtivo =
+			(ehStarWars || cfg.particulas.estilo === 'hiperespaco') && cfg.efeitos3d.hiperespaco > 0.02;
+		picoWarp = Math.max(0, picoWarp - dt * 1.15);
+		const warpAlvo = ehSuspense
+			? 1.45
+			: ehVencedor
+				? 0.95
+				: ehCategoria
+					? 0.55
+					: 0.28;
+		warpAtual += (warpAlvo + picoWarp - warpAtual) * Math.min(1, dt * 3.4);
+		hiperespaco.atualizar(
+			estado.calmo ? 0 : dt,
+			warpAtual * cfg.efeitos3d.hiperespaco,
+			cfg.luzes.velocidadeLuzes * ritmo,
+			cfg.cores.acento,
+			cfg.cores.destaque,
+			hiperAtivo ? Math.min(0.95, (estado.aberta ? 0.72 : 0.35) * Math.max(0.5, cfg.efeitos3d.hiperespaco)) : 0
+		);
+
+		const alvoSabres =
+			ehStarWars && cfg.efeitos3d.sabresCruzados && estado.aberta
+				? ehVencedor
+					? 0.95
+					: ehCategoria
+						? 0.68
+						: ehSuspense
+							? 0.5
+							: 0.22
+				: 0;
+		opacidadeSabres += (alvoSabres - opacidadeSabres) * Math.min(1, dt * 3.5);
+		sabreGrupo.visible = opacidadeSabres > 0.02;
+		if (sabreGrupo.visible) {
+			const osc = Math.sin(tempo * (ehSuspense ? 3.2 : 1.1)) * (ehSuspense ? 0.12 : 0.045);
+			const abertura = ehVencedor ? 0.62 : ehCategoria ? 0.54 : 0.72;
+			sabreE.rotation.z = -(abertura + osc);
+			sabreD.rotation.z = abertura + osc;
+			const pulsoSabre = 1 + audioSuave * 0.8 + picoWarp * 0.35;
+			sabreMatE.uniforms.uTime.value = tempo;
+			sabreMatD.uniforms.uTime.value = tempo + 1.7;
+			sabreMatE.uniforms.uOpacity.value = opacidadeSabres * Math.min(1.2, cfg.luzes.bloom);
+			sabreMatD.uniforms.uOpacity.value = opacidadeSabres * Math.min(1.2, cfg.luzes.bloom);
+			sabreMatE.uniforms.uPulse.value = pulsoSabre;
+			sabreMatD.uniforms.uPulse.value = pulsoSabre;
 		}
 
 		// Câmera com respiração suave de cinema (escala com cameraDinamica)
@@ -757,6 +860,12 @@ export async function montarCenaPalco3D(
 			anelExt.geometry.dispose();
 			anelMed.geometry.dispose();
 			anelInt.geometry.dispose();
+			holocronGeo.dispose();
+			holocronMat.dispose();
+			hiperespaco.destruir();
+			laminaGeo.dispose();
+			sabreMatE.dispose();
+			sabreMatD.dispose();
 			matOuroPbr.dispose();
 			matBrilhoPbr.dispose();
 			feixeGeo.dispose();

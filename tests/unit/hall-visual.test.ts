@@ -1,5 +1,9 @@
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import {
+	ASSETS_TEMA_STAR_WARS,
 	CONFIG_VISUAL_PADRAO,
 	PRESETS_VISUAIS,
 	aplicarPresetVisual,
@@ -97,5 +101,23 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 		const pos = concluirSuspense(seq, { indice: idxSuspense, bloqueadoAte: 0 }, 1000, false, tempos);
 		// Vencedor de 2400ms em 2x → 1200ms
 		expect(pos.bloqueadoAte).toBe(2200);
+	});
+
+	it('template Star Wars ativa cenário galáctico, hiperespaço e todos os assets WebP existem no disco', async () => {
+		const sw = aplicarPresetVisual('star-wars', CONFIG_VISUAL_PADRAO, false);
+		expect(sw.preset).toBe('star-wars');
+		expect(sw.efeitos3d.cenarioTema).toBe('star-wars');
+		expect(sw.efeitos3d.usarAssetsTematicos).toBe(true);
+		expect(sw.efeitos3d.sabresCruzados).toBe(true);
+		expect(sw.particulas.estilo).toBe('hiperespaco');
+		expect(sw.cores.destaque).toBe('#ffe81f');
+		expect(sw.cores.acento).toBe('#38e8ff');
+
+		for (const [chave, caminho] of Object.entries(ASSETS_TEMA_STAR_WARS)) {
+			const arq = join('static', caminho);
+			expect(statSync(arq).size, chave).toBeGreaterThan(500);
+			const meta = await sharp(arq).metadata();
+			expect(meta.format, chave).toBe('webp');
+		}
 	});
 });

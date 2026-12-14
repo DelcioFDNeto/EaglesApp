@@ -140,6 +140,13 @@ export const AGUIAS_AWARDS = [
 		src: '/arte/aguia-tres-estrelas.webp',
 		miniatura: '/arte/aguia-tres-estrelas.webp',
 		movimento: 'pulsar'
+	},
+	{
+		chave: 'jedi',
+		rotulo: 'Águia Jedi',
+		src: '/arte/awards/jedi.webp',
+		miniatura: '/arte/awards/p/jedi.webp',
+		movimento: 'brilhar'
 	}
 ] as const satisfies readonly AguiaAward[];
 

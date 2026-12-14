@@ -12,6 +12,7 @@
 	import { nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, RegistroApi, TrofeuApi } from '$shared/hall/tipos';
 	import {
+		ASSETS_TEMA_STAR_WARS,
 		CONFIG_VISUAL_PADRAO,
 		ROTULO_CURVA_ANIMACAO,
 		misturarHex,
@@ -63,6 +64,8 @@
 	const corOuroMedio = $derived(misturarHex(config.cores.destaque, '#000000', 0.22));
 	const corOuroEscuro = $derived(misturarHex(config.cores.destaque, '#000000', 0.54));
 	const usarGsap3D = $derived(!calmo && config.efeitos3d.modo !== 'classico');
+	const ehStarWars = $derived(config.efeitos3d.cenarioTema === 'star-wars');
+	const starWarsAssets = $derived(ehStarWars && config.efeitos3d.usarAssetsTematicos);
 
 	$effect(() => {
 		const el = raizCena;
@@ -444,7 +447,7 @@
 	</div>
 {/snippet}
 
-<div bind:this={raizCena} class="cena" class:calmo class:com-gsap={usarGsap3D}>
+<div bind:this={raizCena} class="cena" class:calmo class:com-gsap={usarGsap3D} class:star-wars={ehStarWars}>
 	<svg class="definicoes" width="0" height="0" aria-hidden="true">
 		<defs>
 			<linearGradient id="ouro-{uid}" x1="0" y1="0" x2="1" y2="1">
@@ -474,7 +477,19 @@
 			{/if}
 		{/if}
 		<div class="abertura">
-			{@render louros('brota-abertura')}
+			{#if starWarsAssets}
+				<img
+					class="brasao-galatico-abertura brota-abertura"
+					src={ASSETS_TEMA_STAR_WARS.brasao}
+					alt=""
+					width="112"
+					height="112"
+					aria-hidden="true"
+				/>
+				<p class="eyebrow-galaxia">Há muito tempo, numa galáxia distante…</p>
+			{:else}
+				{@render louros('brota-abertura')}
+			{/if}
 			<p class="titulo-abertura">
 				<TextoOuro texto="Eagles Awards" atraso={1.6} brilhar={!calmo} sombra />
 			</p>
@@ -563,10 +578,11 @@
 			     quem venceu; fica abaixo do título da categoria. -->
 			<img
 				class="aguia-vencedor"
-				src="/arte/aguia-com-estrela.webp"
+				class:jedi={starWarsAssets}
+				src={starWarsAssets ? ASSETS_TEMA_STAR_WARS.mascote : '/arte/aguia-com-estrela.webp'}
 				alt=""
-				width="600"
-				height="567"
+				width={starWarsAssets ? 512 : 600}
+				height={starWarsAssets ? 442 : 567}
 			/>
 		{/if}
 
@@ -729,6 +745,42 @@
 		font-size: 96px;
 		line-height: 1.05;
 		animation: surgir 0.9s ease-out 0.7s both;
+	}
+
+	.cena.star-wars .abertura {
+		top: 152px;
+	}
+
+	.brasao-galatico-abertura {
+		width: 112px;
+		height: 112px;
+		object-fit: contain;
+		margin-bottom: 6px;
+		filter: drop-shadow(0 0 22px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.68));
+	}
+
+	.eyebrow-galaxia {
+		margin: 0 0 6px;
+		font-family: var(--fonte-titulo);
+		font-size: 19px;
+		font-weight: 600;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--hall-acento, #38e8ff);
+		text-shadow: 0 0 18px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.65);
+		animation: surgir 0.9s ease-out 0.55s both;
+	}
+
+	.cena.star-wars .card .miolo {
+		box-shadow:
+			0 18px 46px rgba(0, 0, 0, 0.72),
+			0 0 28px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.28),
+			inset 0 0 0 1px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.35);
+	}
+
+	.cena.star-wars .aguia-vencedor.jedi {
+		filter: drop-shadow(0 0 22px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.72))
+			drop-shadow(0 16px 26px rgba(0, 0, 0, 0.75));
 	}
 
 	.ano-abertura {

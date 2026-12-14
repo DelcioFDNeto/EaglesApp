@@ -14,6 +14,7 @@
 	import { untrack } from 'svelte';
 	import type { PulsoPalco } from '$shared/hall/aguias-awards';
 	import {
+		ASSETS_TEMA_STAR_WARS,
 		CONFIG_VISUAL_PADRAO,
 		misturarHex,
 		type ConfigVisualHall
@@ -65,6 +66,8 @@
 	const corFundo1 = $derived(config.cores.fundoPrimario);
 	const corFundo2 = $derived(config.cores.fundoSecundario);
 	const modo3DAtivo = $derived(config.efeitos3d.modo !== 'classico');
+	const ehStarWars = $derived(config.efeitos3d.cenarioTema === 'star-wars');
+	const starWarsAssets = $derived(ehStarWars && config.efeitos3d.usarAssetsTematicos);
 	const duracaoCortinaSeg = $derived(
 		Math.max(0.45, config.tempos.cortinaMs / 1000 / Math.max(0.5, config.tempos.velocidadeGeral))
 	);
@@ -112,9 +115,19 @@
 </script>
 
 {#snippet pano(lado: 'e' | 'd')}
-	<svg viewBox="0 0 660 720" width="660" height="720">
-		<use href="#{id(`pano-${lado}`)}" />
-	</svg>
+	{#if starWarsAssets}
+		<img
+			class="comporta-img"
+			src={lado === 'e' ? ASSETS_TEMA_STAR_WARS.portaEsquerda : ASSETS_TEMA_STAR_WARS.portaDireita}
+			alt=""
+			width="660"
+			height="720"
+		/>
+	{:else}
+		<svg viewBox="0 0 660 720" width="660" height="720">
+			<use href="#{id(`pano-${lado}`)}" />
+		</svg>
+	{/if}
 {/snippet}
 
 {#snippet amarra()}
@@ -143,12 +156,16 @@
 		class="palco"
 		class:calmo
 		class:aberta
-		class:cortina-3d={config.efeitos3d.cortina3D && !calmo}
+		class:star-wars={ehStarWars}
+		class:star-wars-assets={starWarsAssets}
+		class:cortina-3d={config.efeitos3d.cortina3D && !calmo && !ehStarWars}
 		class:com-3d={modo3DAtivo}
 		data-animacao={animacao}
 		style="transform: translate({ajuste.x}px, {ajuste.y}px) scale({ajuste.escala}); --cortina-abrir: {(
 			duracaoCortinaSeg * 1.22
-		).toFixed(2)}s; --cortina-fechar: {duracaoCortinaSeg.toFixed(2)}s"
+		).toFixed(2)}s; --cortina-fechar: {duracaoCortinaSeg.toFixed(2)}s; --holo-opacidade: {(
+			ehStarWars ? Math.min(0.45, config.efeitos3d.holograma * 0.24) : 0
+		).toFixed(3)}"
 	>
 		<svg class="definicoes" width="0" height="0" aria-hidden="true">
 			<defs>
@@ -269,6 +286,17 @@
 			</defs>
 		</svg>
 
+		{#if starWarsAssets}
+			<img
+				class="fundo-tematico"
+				src={ASSETS_TEMA_STAR_WARS.fundo}
+				alt=""
+				width="1440"
+				height="810"
+				aria-hidden="true"
+			/>
+		{/if}
+
 		<Palco3D {aberta} {etapa} {config} {calmo} {disparo} {obterNivelAudio} />
 
 		<svg class="parede" viewBox="0 0 1280 720" width="1280" height="720" aria-hidden="true">
@@ -317,59 +345,91 @@
 		</svg>
 
 		<svg class="bando" viewBox="0 0 1280 260" width="1280" height="260" aria-hidden="true">
-			<rect width="1280" height="40" fill={url('dobras')} />
-			<rect width="1280" height="40" fill={url('veludo')} />
-			<rect width="1280" height="40" fill={url('sombra')} />
-			<path d={SWAG_CORPO} fill={url('swag')} />
-			<path d={SWAG_CORPO} fill={url('veludo')} opacity=".85" />
-			<path
-				d={SWAG_FRANJA}
-				fill="none"
-				stroke={corOuroMedio}
-				stroke-width="22"
-				stroke-dasharray="2.5 3.5"
-			/>
-			<path d={SWAG_FRISO} fill="none" stroke={corOuro} stroke-width="4" />
-			<path d="M0 24H74L52 236L28 214L0 242Z" fill={url('dobras')} />
-			<path d="M0 24H74L52 236L28 214L0 242Z" fill={url('veludo')} />
-			<path
-				d="M0 251L28 223L53 245"
-				fill="none"
-				stroke={corOuroMedio}
-				stroke-width="18"
-				stroke-dasharray="2.5 3.5"
-			/>
-			<path d="M1280 24H1206L1228 236L1252 214L1280 242Z" fill={url('dobras')} />
-			<path d="M1280 24H1206L1228 236L1252 214L1280 242Z" fill={url('veludo')} />
-			<path
-				d="M1280 251L1252 223L1227 245"
-				fill="none"
-				stroke={corOuroMedio}
-				stroke-width="18"
-				stroke-dasharray="2.5 3.5"
-			/>
-			<rect y="36" width="1280" height="6" fill={corOuro} />
-			<rect y="41" width="1280" height="1.5" fill={corOuroEscuro} />
-			{#each [320, 960] as cx (cx)}
-				<circle {cx} cy="38" r="16" fill={url('ouro')} stroke={corOuroEscuro} stroke-width="1.5" />
-				<circle {cx} cy="38" r="7" fill={corOuroMedio} />
-			{/each}
-			<!-- O brasão dos Eagles bordado em ouro no meio do bandô. -->
-			<g class="brasao-bando">
-				<circle cx="640" cy="40" r="35" fill={corCortinaMuitoEscura} stroke={url('ouro')} stroke-width="5" />
-				<circle cx="640" cy="40" r="35" fill={url('veludo')} opacity=".7" />
-				<circle
-					cx="640"
-					cy="40"
-					r="29"
+			{#if ehStarWars}
+				<!-- Viga blindada espacial de ponte de comando em beskar escuro com frisos luminosos -->
+				<path d="M0 0H1280V34L1228 60H860L810 44H470L420 60H52L0 34Z" fill="#080e1c" />
+				<path
+					d="M0 34L52 60H420L470 44H810L860 60H1228L1280 34"
+					fill="none"
+					stroke={config.cores.acento}
+					stroke-width="2.4"
+					stroke-opacity="0.85"
+				/>
+				<path
+					d="M44 46H412M868 46H1236"
+					fill="none"
+					stroke={corOuro}
+					stroke-width="1.5"
+					stroke-opacity="0.7"
+				/>
+				<path d="M0 0H1280V8H0Z" fill="#131e33" />
+				{#each [220, 420, 860, 1060] as cx (cx)}
+					<rect x={cx - 24} y="16" width="48" height="4" rx="2" fill={config.cores.acento} opacity="0.75" />
+				{/each}
+			{:else}
+				<rect width="1280" height="40" fill={url('dobras')} />
+				<rect width="1280" height="40" fill={url('veludo')} />
+				<rect width="1280" height="40" fill={url('sombra')} />
+				<path d={SWAG_CORPO} fill={url('swag')} />
+				<path d={SWAG_CORPO} fill={url('veludo')} opacity=".85" />
+				<path
+					d={SWAG_FRANJA}
 					fill="none"
 					stroke={corOuroMedio}
-					stroke-width="1.2"
-					stroke-dasharray="2 2.5"
+					stroke-width="22"
+					stroke-dasharray="2.5 3.5"
 				/>
-				<rect x="619" y="18" width="42" height="44" fill={url('ouro')} mask={url('aguia')} />
+				<path d={SWAG_FRISO} fill="none" stroke={corOuro} stroke-width="4" />
+				<path d="M0 24H74L52 236L28 214L0 242Z" fill={url('dobras')} />
+				<path d="M0 24H74L52 236L28 214L0 242Z" fill={url('veludo')} />
+				<path
+					d="M0 251L28 223L53 245"
+					fill="none"
+					stroke={corOuroMedio}
+					stroke-width="18"
+					stroke-dasharray="2.5 3.5"
+				/>
+				<path d="M1280 24H1206L1228 236L1252 214L1280 242Z" fill={url('dobras')} />
+				<path d="M1280 24H1206L1228 236L1252 214L1280 242Z" fill={url('veludo')} />
+				<path
+					d="M1280 251L1252 223L1227 245"
+					fill="none"
+					stroke={corOuroMedio}
+					stroke-width="18"
+					stroke-dasharray="2.5 3.5"
+				/>
+				<rect y="36" width="1280" height="6" fill={corOuro} />
+				<rect y="41" width="1280" height="1.5" fill={corOuroEscuro} />
+				{#each [320, 960] as cx (cx)}
+					<circle {cx} cy="38" r="16" fill={url('ouro')} stroke={corOuroEscuro} stroke-width="1.5" />
+					<circle {cx} cy="38" r="7" fill={corOuroMedio} />
+				{/each}
+			{/if}
+			<!-- O brasão dos Eagles bordado em ouro no meio do bandô. -->
+			<g class="brasao-bando">
+				{#if starWarsAssets}
+					<circle cx="640" cy="40" r="37" fill="#040915" stroke={config.cores.acento} stroke-width="2.5" />
+					<image href={ASSETS_TEMA_STAR_WARS.brasao} x="603" y="3" width="74" height="74" />
+				{:else}
+					<circle cx="640" cy="40" r="35" fill={corCortinaMuitoEscura} stroke={url('ouro')} stroke-width="5" />
+					<circle cx="640" cy="40" r="35" fill={url('veludo')} opacity=".7" />
+					<circle
+						cx="640"
+						cy="40"
+						r="29"
+						fill="none"
+						stroke={corOuroMedio}
+						stroke-width="1.2"
+						stroke-dasharray="2 2.5"
+					/>
+					<rect x="619" y="18" width="42" height="44" fill={url('ouro')} mask={url('aguia')} />
+				{/if}
 			</g>
 		</svg>
+
+		{#if ehStarWars && !calmo}
+			<span class="scanlines-holo" aria-hidden="true"></span>
+		{/if}
 
 		{#if !aberta}
 			<span class="holofote" aria-hidden="true"></span>
@@ -418,6 +478,92 @@
 
 	.palco.com-3d .piso {
 		opacity: 0.68;
+	}
+
+	.palco.star-wars .parede {
+		opacity: 0;
+	}
+
+	.palco.star-wars .piso {
+		opacity: 0.32;
+	}
+
+	.fundo-tematico {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		width: 1280px;
+		height: 720px;
+		object-fit: cover;
+		pointer-events: none;
+		user-select: none;
+	}
+
+	.comporta-img {
+		display: block;
+		width: 660px;
+		height: 720px;
+		object-fit: cover;
+		user-select: none;
+		filter: brightness(0.76) contrast(1.08);
+	}
+
+	.scanlines-holo {
+		position: absolute;
+		inset: 0;
+		z-index: 7;
+		pointer-events: none;
+		opacity: var(--holo-opacidade, 0.18);
+		background: repeating-linear-gradient(
+			to bottom,
+			rgba(var(--hall-acento-rgb, 56, 232, 255), 0.12) 0px,
+			rgba(var(--hall-acento-rgb, 56, 232, 255), 0.12) 1px,
+			transparent 1px,
+			transparent 4px
+		);
+		mix-blend-mode: screen;
+	}
+
+	@keyframes comportar-abrir-e {
+		0% {
+			transform: translateX(0);
+		}
+		12% {
+			transform: translateX(-18px);
+		}
+		100% {
+			transform: translateX(-576px);
+		}
+	}
+
+	@keyframes comportar-abrir-d {
+		0% {
+			transform: translateX(0);
+		}
+		12% {
+			transform: translateX(18px);
+		}
+		100% {
+			transform: translateX(576px);
+		}
+	}
+
+	@keyframes comportar-fechar-e {
+		from {
+			transform: translateX(-576px);
+		}
+		to {
+			transform: translateX(0);
+		}
+	}
+
+	@keyframes comportar-fechar-d {
+		from {
+			transform: translateX(576px);
+		}
+		to {
+			transform: translateX(0);
+		}
 	}
 
 	.definicoes {
@@ -575,6 +721,40 @@
 
 	[data-animacao='fechar'] .solto {
 		animation: aparecer 0.3s ease-out both;
+	}
+
+	/* Comportas blindadas Star Wars (após as regras clássicas para precedência garantida). */
+	.palco.star-wars .esquerda .preso,
+	.palco.star-wars .direita .preso {
+		clip-path: none;
+	}
+
+	.palco.star-wars .amarra {
+		display: none;
+	}
+
+	.palco.star-wars.aberta .cortina.esquerda {
+		transform: translateX(-576px);
+	}
+
+	.palco.star-wars.aberta .cortina.direita {
+		transform: translateX(576px);
+	}
+
+	.palco.star-wars[data-animacao='abrir'] .cortina.esquerda {
+		animation-name: comportar-abrir-e;
+	}
+
+	.palco.star-wars[data-animacao='abrir'] .cortina.direita {
+		animation-name: comportar-abrir-d;
+	}
+
+	.palco.star-wars[data-animacao='fechar'] .cortina.esquerda {
+		animation-name: comportar-fechar-e;
+	}
+
+	.palco.star-wars[data-animacao='fechar'] .cortina.direita {
+		animation-name: comportar-fechar-d;
 	}
 
 	.amarra {
