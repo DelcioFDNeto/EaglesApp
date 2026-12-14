@@ -22,7 +22,10 @@ test.describe('E2E 05 — Agenda em lista, mês e semana e público-alvo', () =>
 		await page.getByRole('radio', { name: 'Pessoas específicas' }).check();
 		await page.getByLabel('Buscar pessoa').fill('Pedro');
 		await page.getByRole('checkbox', { name: /Pedro Henrique Vasconcelos/i }).check();
-		await expect(page.locator('p[aria-live="polite"]')).toContainText('pessoa escolhida');
+		// O formulário tem outros avisos ao vivo (ex.: o do CEP); este é o do público.
+		await expect(
+			page.locator('p[aria-live="polite"]').filter({ hasText: 'pessoa escolhida' })
+		).toContainText('1 pessoa escolhida');
 
 		await page.getByRole('button', { name: /Criar evento/i }).click();
 		await page.waitForURL(/\/eventos\/[0-9a-f-]+/i, { timeout: 15_000 });
