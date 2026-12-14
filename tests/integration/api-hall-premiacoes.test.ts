@@ -5,7 +5,14 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { auditLog, person, personProfile, personRole } from '../../src/lib/server/db/schema';
+import {
+	auditLog,
+	fileAsset,
+	person,
+	personProfile,
+	personRole,
+	team
+} from '../../src/lib/server/db/schema';
 import { anoAtual } from '../../src/lib/shared/hall/regras';
 import * as edicoesRoute from '../../src/routes/api/hall/premiacoes/+server';
 import * as edicaoRoute from '../../src/routes/api/hall/premiacoes/[ano]/+server';
@@ -66,6 +73,23 @@ const pessoasParaIndicar = (token = conselheira()) =>
 const pessoa = (id: string) => ({ pessoaId: id });
 const registro = (venceu: boolean, ...membros: unknown[]) => ({ nomeGrupo: null, venceu, membros });
 const categoria = (nome: string, ...registros: unknown[]) => ({ nome, registros });
+
+/** Um arquivo direto no banco, como se já tivesse sido enviado (o envio da foto se testa à parte). */
+async function arquivo(scope: 'award_foto' | 'trofeu_foto', teamId = c.ctx.teamId) {
+	const [a] = await c.ctx.db
+		.insert(fileAsset)
+		.values({
+			teamId,
+			scope,
+			filename: 'foto.jpg',
+			mimeType: 'image/jpeg',
+			sizeBytes: 4,
+			dataBase64: 'AAAA',
+			uploadedByPersonId: c.pessoas.conselheira
+		})
+		.returning({ id: fileAsset.id });
+	return a!.id;
+}
 
 async function auditadas(acao: string, ano: number) {
 	const linhas = await c.ctx.db
@@ -303,12 +327,12 @@ describe('API de gestão do Eagles Awards', () => {
 			{
 				nomeGrupo: null,
 				venceu: true,
-				membros: [{ pessoaId: c.pessoas.membro, nome: 'João Vitor', fotoUrl: null }]
+				membros: [{ pessoaId: c.pessoas.membro, nome: 'João Vitor', fotoId: null, fotoUrl: null }]
 			},
 			{
 				nomeGrupo: null,
 				venceu: false,
-				membros: [{ pessoaId: null, nome: 'Pedro Antigo', fotoUrl: null }]
+				membros: [{ pessoaId: null, nome: 'Pedro Antigo', fotoId: null, fotoUrl: null }]
 			},
 			{
 				nomeGrupo: 'Dupla dinâmica',
@@ -317,9 +341,15 @@ describe('API de gestão do Eagles Awards', () => {
 					{
 						pessoaId: c.pessoas.lider,
 						nome: 'Líder Ana',
+						fotoId: null,
 						fotoUrl: 'https://fotos.eagles.test/ana.jpg'
 					},
-					{ pessoaId: c.pessoas.conselheira, nome: 'Conselheira Marina', fotoUrl: null }
+					{
+						pessoaId: c.pessoas.conselheira,
+						nome: 'Conselheira Marina',
+						fotoId: null,
+						fotoUrl: null
+					}
 				]
 			}
 		]);
@@ -561,5 +591,74 @@ describe('API de gestão do Eagles Awards', () => {
 		});
 		expect(salvarMaster.status).toBe(400);
 		expect(salvarMaster.corpo.erro).toBe('Pessoa não encontrada.');
+	});
+
+	it('nome digitado guarda a foto; a mesma foto serve a dois nomes', async () => {
+		const ano = anoAtual() - 18;
+		await criar(ano);
+		const f1 = await arquivo('award_foto');
+		expect(
+			await salvar(ano, {
+				revisao: 0,
+				categorias: [
+					categoria(
+						'Mais animado',
+						registro(true, { nome: 'Fulano Antigo', fotoId: f1 }),
+						registro(false, { nome: 'Ciclano' }, pessoa(c.pessoas.conselheira))
+					),
+					categoria('Melhor amigo', registro(true, { nome: 'fulano antigo', fotoId: f1 }))
+				]
+			})
+		).toEqual({ status: 200, corpo: { revisao: 1 } });
+
+		const { corpo } = await abrir(ano);
+		const membros = (i: number) =>
+			corpo.categorias[i].registros.map((r: { membros: unknown[] }) => r.membros);
+		expect(membros(0)).toEqual([
+			[{ pessoaId: null, nome: 'Fulano Antigo', fotoId: f1, fotoUrl: `/api/arquivos/${f1}` }],
+			[
+				{ pessoaId: null, nome: 'Ciclano', fotoId: null, fotoUrl: null },
+				{ pessoaId: c.pessoas.conselheira, nome: 'Conselheira Marina', fotoId: null, fotoUrl: null }
+			]
+		]);
+		expect(membros(1)).toEqual([
+			[{ pessoaId: null, nome: 'fulano antigo', fotoId: f1, fotoUrl: `/api/arquivos/${f1}` }]
+		]);
+	});
+
+	it('foto que não existe ou de outro escopo é recusada e nada muda', async () => {
+		const ano = anoAtual() - 19;
+		await criar(ano);
+		const [outra] = await c.ctx.db
+			.insert(team)
+			.values({ slug: 'outra-equipe-fotos', name: 'Outra equipe' })
+			.returning({ id: team.id });
+		const deTrofeu = await arquivo('trofeu_foto');
+		const deOutraEquipe = await arquivo('award_foto', outra!.id);
+		for (const fotoId of [deTrofeu, deOutraEquipe, crypto.randomUUID()]) {
+			expect(
+				await salvar(ano, {
+					revisao: 0,
+					categorias: [categoria('Mais animado', registro(true, { nome: 'Beltrana', fotoId }))]
+				})
+			).toEqual({ status: 400, corpo: { erro: 'Foto não encontrada.' } });
+		}
+		const aberta = (await abrir(ano)).corpo;
+		expect(aberta.revisao).toBe(0);
+		expect(aberta.categorias).toEqual([]);
+	});
+
+	it('foto junto de pessoa do app é recusada', async () => {
+		const ano = anoAtual() - 20;
+		await criar(ano);
+		const f1 = await arquivo('award_foto');
+		const r = await salvar(ano, {
+			revisao: 0,
+			categorias: [
+				categoria('Mais animado', registro(true, { pessoaId: c.pessoas.membro, fotoId: f1 }))
+			]
+		});
+		expect(r.status).toBe(400);
+		expect((await abrir(ano)).corpo.revisao).toBe(0);
 	});
 });

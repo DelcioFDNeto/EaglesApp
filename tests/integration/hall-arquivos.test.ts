@@ -92,4 +92,30 @@ describe('arquivos do Hall da Fama', () => {
 		expect(resFoto.status).toBe(409);
 		expect(resFoto.corpo.erro).toContain('vinculada a um troféu');
 	});
+
+	it('foto de nome digitado não sai pela rota genérica (403) e continua no banco', async () => {
+		// Nem quem enviou a apaga por aqui: ela se troca ou remove na folha do registro.
+		const [foto] = await c.ctx.db
+			.insert(fileAsset)
+			.values({
+				teamId: c.ctx.teamId,
+				scope: 'award_foto',
+				filename: 'foto.jpg',
+				mimeType: 'image/jpeg',
+				sizeBytes: 4,
+				dataBase64: 'AAAA',
+				uploadedByPersonId: c.pessoas.conselheira
+			})
+			.returning({ id: fileAsset.id });
+
+		expect(await apagar(c.tokens.conselheira, foto!.id)).toEqual({
+			status: 403,
+			corpo: { erro: 'A foto de quem não tem cadastro se troca ou remove na folha do registro.' }
+		});
+		const [ainda] = await c.ctx.db
+			.select({ id: fileAsset.id })
+			.from(fileAsset)
+			.where(eq(fileAsset.id, foto!.id));
+		expect(ainda?.id).toBe(foto!.id);
+	});
 });

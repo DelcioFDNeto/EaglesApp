@@ -63,9 +63,11 @@ export type TrofeuEntrada = z.infer<typeof trofeuEntrada>;
 
 export const membroEntrada = z.union([
 	z.object({ pessoaId: z.string().uuid('Pessoa inválida.') }).strict(),
+	// Quem não tem cadastro pode ter uma foto enviada à mão (`award_foto`).
 	z
 		.object({
-			nome: z.string().trim().min(1, 'Digite o nome.').max(60, 'Use no máximo 60 caracteres.')
+			nome: z.string().trim().min(1, 'Digite o nome.').max(60, 'Use no máximo 60 caracteres.'),
+			fotoId: z.string().uuid('Foto inválida.').optional()
 		})
 		.strict()
 ]);

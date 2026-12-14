@@ -4,7 +4,7 @@
  * é o prêmio mais recente da pessoa, inclusive em grupo.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { person, personProfile } from '../../src/lib/server/db/schema';
+import { fileAsset, person, personProfile } from '../../src/lib/server/db/schema';
 import { anoAtual } from '../../src/lib/shared/hall/regras';
 import * as edicoesRoute from '../../src/routes/api/hall/premiacoes/+server';
 import * as edicaoRoute from '../../src/routes/api/hall/premiacoes/[ano]/+server';
@@ -13,6 +13,7 @@ import * as rascunhoRoute from '../../src/routes/api/hall/premiacoes/[ano]/rascu
 import * as resultadosRoute from '../../src/routes/api/hall/resultados/+server';
 import * as resultadoRoute from '../../src/routes/api/hall/resultados/[ano]/+server';
 import * as meRoute from '../../src/routes/api/pessoas/me/+server';
+import * as arquivoRoute from '../../src/routes/api/arquivos/[id]/+server';
 import { montarCenarioHall, type CenarioHall } from './helpers/hall';
 
 let c: CenarioHall;
@@ -128,12 +129,14 @@ describe('resultados do Eagles Awards', () => {
 					{
 						nomeGrupo: null,
 						venceu: true,
-						membros: [{ pessoaId: c.pessoas.lider, nome: 'Líder Ana', fotoUrl: null }]
+						membros: [{ pessoaId: c.pessoas.lider, nome: 'Líder Ana', fotoId: null, fotoUrl: null }]
 					},
 					{
 						nomeGrupo: null,
 						venceu: false,
-						membros: [{ pessoaId: c.pessoas.membro, nome: 'Membro João', fotoUrl: null }]
+						membros: [
+							{ pessoaId: c.pessoas.membro, nome: 'Membro João', fotoId: null, fotoUrl: null }
+						]
 					}
 				]
 			},
@@ -147,8 +150,8 @@ describe('resultados do Eagles Awards', () => {
 						nomeGrupo: 'Dupla dinâmica',
 						venceu: true,
 						membros: [
-							{ pessoaId: c.pessoas.membro, nome: 'Membro João', fotoUrl: null },
-							{ pessoaId: null, nome: 'Pedro Antigo', fotoUrl: null }
+							{ pessoaId: c.pessoas.membro, nome: 'Membro João', fotoId: null, fotoUrl: null },
+							{ pessoaId: null, nome: 'Pedro Antigo', fotoId: null, fotoUrl: null }
 						]
 					}
 				]
@@ -181,6 +184,7 @@ describe('resultados do Eagles Awards', () => {
 		expect(await vencedor(c.tokens.membro)).toEqual({
 			pessoaId: menor!.id,
 			nome: 'Lucas Menor',
+			fotoId: null,
 			fotoUrl: null
 		});
 		expect((await vencedor(c.tokens.lider)).fotoUrl).toBe(foto);
@@ -222,5 +226,36 @@ describe('resultados do Eagles Awards', () => {
 		).toBe(200);
 		expect(await premio(c.tokens.membro)).toEqual({ categoria: 'Mais animado', ano: a - 1 });
 		expect(await premio(c.tokens.conselheira)).toBeNull();
+	});
+
+	it('o membro vê a foto do nome digitado na premiação publicada e abre o arquivo; o visitante não', async () => {
+		const ano = anoAtual() - 9;
+		const [foto] = await c.ctx.db
+			.insert(fileAsset)
+			.values({
+				teamId: c.ctx.teamId,
+				scope: 'award_foto',
+				filename: 'foto.jpg',
+				mimeType: 'image/jpeg',
+				sizeBytes: 4,
+				dataBase64: 'AAAA',
+				uploadedByPersonId: c.pessoas.conselheira
+			})
+			.returning({ id: fileAsset.id });
+		const f1 = foto!.id;
+		await premiacao(
+			ano,
+			[categoria('Revelação', registro(true, { nome: 'Beltrano', fotoId: f1 }))],
+			true
+		);
+
+		const { corpo } = await resultado(ano, c.tokens.membro);
+		expect(corpo.categorias[0].registros[0].membros).toEqual([
+			{ pessoaId: null, nome: 'Beltrano', fotoId: f1, fotoUrl: `/api/arquivos/${f1}` }
+		]);
+		const abrirFoto = (token: string) =>
+			c.chamar(arquivoRoute, 'GET', `/api/arquivos/${f1}`, token, undefined, { id: f1 });
+		expect((await abrirFoto(c.tokens.membro)).status).toBe(200);
+		expect((await abrirFoto(c.tokens.visitante)).status).toBe(403);
 	});
 });

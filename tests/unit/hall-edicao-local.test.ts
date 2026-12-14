@@ -27,12 +27,12 @@ const edicao: EdicaoApi = {
 				{
 					nomeGrupo: null,
 					venceu: false,
-					membros: [{ pessoaId: PESSOA, nome: 'João Vitor', fotoUrl: null }]
+					membros: [{ pessoaId: PESSOA, nome: 'João Vitor', fotoUrl: null, fotoId: null }]
 				},
 				{
 					nomeGrupo: null,
 					venceu: true,
-					membros: [{ pessoaId: null, nome: 'Pedro Antigo', fotoUrl: null }]
+					membros: [{ pessoaId: null, nome: 'Pedro Antigo', fotoUrl: null, fotoId: null }]
 				}
 			]
 		},
@@ -46,8 +46,8 @@ const edicao: EdicaoApi = {
 					nomeGrupo: 'Dupla dinâmica',
 					venceu: true,
 					membros: [
-						{ pessoaId: OUTRA, nome: 'Letícia', fotoUrl: '/api/arquivos/x' },
-						{ pessoaId: null, nome: 'Marina', fotoUrl: null }
+						{ pessoaId: OUTRA, nome: 'Letícia', fotoUrl: '/api/arquivos/x', fotoId: null },
+						{ pessoaId: null, nome: 'Marina', fotoUrl: null, fotoId: null }
 					]
 				}
 			]

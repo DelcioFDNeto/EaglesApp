@@ -22,7 +22,16 @@ export type TrofeuApi = {
 	fotos: { arquivoId: string; url: string }[];
 };
 
-export type MembroApi = { pessoaId: string | null; nome: string; fotoUrl: string | null };
+/**
+ * `fotoId` só vem em nome digitado com foto enviada à mão; a pessoa do app traz a foto do
+ * perfil em `fotoUrl` (quando quem pede pode vê-la) e `fotoId` nulo.
+ */
+export type MembroApi = {
+	pessoaId: string | null;
+	nome: string;
+	fotoUrl: string | null;
+	fotoId: string | null;
+};
 export type RegistroApi = { nomeGrupo: string | null; venceu: boolean; membros: MembroApi[] };
 /** `revelarDireto`: na cerimônia, vai direto ao vencedor sem mostrar os indicados. */
 export type CategoriaApi = {
