@@ -1,6 +1,6 @@
 # Roadmap das Próximas Ondas (Pós-Onda 4)
 
-> **Baseline atual:** 10/12/2026 (`1994ab6`) — **147** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **40** migrações SQL (`0000`–`0039`), **66** tabelas no schema e **125** suítes de testes automatizados (**60** de integração com PGlite + **65** de unidade, **1.236** testes), além de **15** arquivos de testes de ponta a ponta (Playwright, **54** testes). JS inicial do Início: **90,6 KB** comprimido (limite de 100 KB, RNF-03).
+> **Baseline atual:** 14/12/2026 (`30b3dc5`) — **148** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **41** migrações SQL (`0000`–`0040`), **66** tabelas no schema e **126** suítes de testes automatizados (**61** de integração com PGlite + **65** de unidade, **1.255** testes), além de **15** arquivos de testes de ponta a ponta (Playwright, **55** testes). JS inicial do Início: **90,6 KB** comprimido (limite de 100 KB, RNF-03).
 >
 > Baselines anteriores: Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
@@ -80,6 +80,13 @@ Este documento consolida o que já foi entregue e validado até a **Onda 4** e o
 - **Mesa de reações na cerimônia:** as teclas 1 a 8 tocam, ao vivo, Aplausos, Fanfarra, Ba-dum-tss, Womp-womp, Tambores, Plot twist, Hype! e Emocionante; segurar a tecla não repete. O palco ganhou poeira dourada contínua e explosões com gravidade, e o som é opcional.
 - **Estante e cards:** a vitrine detalhada, a galeria e o compartilhamento de troféus foram reforçados; os cards do Eagles Awards ganharam destaque para os prêmios da própria pessoa, e o Hall ganhou atalhos.
 - **Proteções:** o Master não aparece na lista de pessoas para indicar e não pode ser salvo como indicado; a arte ou foto ligada a um troféu não pode ser apagada direto (409); a limpeza periódica apaga arquivos órfãos do Hall e comprovantes antigos sem vínculo, e mantém os ligados e os recentes. Os formulários de troféu e premiação ganharam ajustes de acessibilidade, proteção do rascunho e reordenação.
+- **Foto para nome digitado (`0040_awards_foto_nome_digitado.sql`):** desenho em `docs/superpowers/specs/2026-12-14-awards-foto-nome-digitado-design.md`.
+  - **Na folha do registro (D1):** cada nome digitado, no modo "Nome digitado" e dentro de um "Grupo", tem "Adicionar foto"; com foto, aparecem a miniatura redonda, "Trocar foto" e "Remover foto". "Salvar registro" espera o envio terminar.
+  - **Onde aparece (D2):** no lugar das iniciais, na cerimônia e nos cards de resultado, cortada no centro do círculo.
+  - **Envio limpo (D3):** a foto vai pelo serviço de mídias (`POST /api/hall/fotos`, destino `retrato`, `DEPLOY.md` §2.8): até 8 MB, só imagem, sem localização nem metadados, com o lado maior até 800 px; acima de 7 MB, o aparelho reduz antes de enviar. Sem o serviço configurado, a folha avisa "Fotos e vídeos ainda não estão configurados no servidor.".
+  - **A mesma pessoa em outra categoria (D4):** na mesma premiação, digitar um nome que já tem foto traz a foto junto, sem diferença de maiúsculas e espaços; vale a primeira foto na ordem da cerimônia. Uma foto escolhida ou removida à mão não é trocada enquanto o nome continua o mesmo.
+  - **Quem vê (D5):** quem vê o Hall vê a foto, sem regra extra para menores.
+  - **Quem mexe (D6):** só quem gerencia o Hall envia, troca ou remove. A rota genérica de arquivos não envia nem apaga essa foto; a foto enviada e não salva sai na limpeza periódica depois de 24 h, e a mesma foto em dois nomes fica enquanto algum deles a usa. No banco, `award_entry_member.photo_file_id` (arquivo do escopo `award_foto`) só vale para nome digitado.
 
 ### Chat com IA no Assistente (sem migração)
 

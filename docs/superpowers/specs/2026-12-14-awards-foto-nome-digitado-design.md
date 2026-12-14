@@ -1,7 +1,7 @@
 # Eagles Awards: foto para quem não tem cadastro — design
 
 **Data:** 14/12/2026
-**Situação:** aprovado em 14/12/2026
+**Situação:** implementado em 14/12/2026 (aprovado em 14/12/2026)
 
 ## 1. Por quê
 
