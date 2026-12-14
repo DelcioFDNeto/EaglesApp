@@ -5,7 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import {
@@ -128,6 +128,42 @@ describe('Hall da Fama no banco', () => {
 		expect(
 			await codigoDoErro(ctx.db.insert(awardEntryMember).values({ entryId: registro, position: 0 }))
 		).toBe('23514');
+	});
+
+	it('foto só em nome digitado; apagar o arquivo tira a foto do membro', async () => {
+		const registro = await novoRegistro(await novaCategoria(2019), false, 0);
+		const pessoa = await novaPessoa('Ciclano Indicado');
+		const [foto] = await ctx.db
+			.insert(fileAsset)
+			.values({
+				teamId: ctx.teamId,
+				scope: 'award_foto',
+				filename: 'foto.jpg',
+				mimeType: 'image/jpeg',
+				sizeBytes: 4,
+				dataBase64: 'AAAA',
+				uploadedByPersonId: pessoa
+			})
+			.returning({ id: fileAsset.id });
+
+		const [comFoto] = await ctx.db
+			.insert(awardEntryMember)
+			.values({ entryId: registro, typedName: 'Fulano Antigo', photoFileId: foto!.id, position: 0 })
+			.returning({ id: awardEntryMember.id });
+		expect(
+			await codigoDoErro(
+				ctx.db
+					.insert(awardEntryMember)
+					.values({ entryId: registro, personId: pessoa, photoFileId: foto!.id, position: 1 })
+			)
+		).toBe('23514');
+
+		await ctx.db.delete(fileAsset).where(eq(fileAsset.id, foto!.id));
+		const [depois] = await ctx.db
+			.select({ foto: awardEntryMember.photoFileId })
+			.from(awardEntryMember)
+			.where(eq(awardEntryMember.id, comFoto!.id));
+		expect(depois).toEqual({ foto: null });
 	});
 
 	it('uma premiação por ano na equipe', async () => {
