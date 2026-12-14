@@ -7,13 +7,23 @@
 	import Segmentos from '$ui/Segmentos.svelte';
 	import { LIMITE_MEMBROS } from '$shared/hall/regras';
 	import type { PessoaParaIndicarApi } from '$shared/hall/tipos';
-	import { paraBusca, type MembroLocal, type RegistroLocal } from './edicao-local';
+	import FotoDoNome from './FotoDoNome.svelte';
+	import {
+		chaveDoNome,
+		fotoAoDigitar,
+		paraBusca,
+		type EstadoFotoDoNome,
+		type FotoLocal,
+		type MembroLocal,
+		type RegistroLocal
+	} from './edicao-local';
 
 	let {
 		aberta = $bindable(false),
 		registro,
 		pessoas,
 		jaNaCategoria = [],
+		fotosDosNomes,
 		aoSalvar
 	}: {
 		aberta: boolean;
@@ -22,6 +32,8 @@
 		pessoas: PessoaParaIndicarApi[];
 		/** Pessoas que já estão em outro registro da mesma categoria. */
 		jaNaCategoria?: string[];
+		/** A foto de cada nome digitado da premiação (por `chaveDoNome`), para trazer junto. */
+		fotosDosNomes: ReadonlyMap<string, FotoLocal>;
 		aoSalvar: (dados: { nomeGrupo: string; membros: MembroLocal[] }) => void;
 	} = $props();
 
@@ -44,6 +56,13 @@
 	let nomeAvulso = $state('');
 	let nomeGrupo = $state('');
 	let erro = $state<string | null>(null);
+
+	// A foto do nome digitado (modo "Nome digitado") e os envios em andamento.
+	const SEM_FOTO: EstadoFotoDoNome = { foto: null, origem: null, chave: '' };
+	let estadoFoto = $state<EstadoFotoDoNome>(SEM_FOTO);
+	let enviandoNome = $state(false);
+	let enviandoGrupo = $state<boolean[]>([]);
+	const enviandoFoto = $derived(enviandoNome || enviandoGrupo.some(Boolean));
 
 	let abridor: HTMLElement | null = null;
 
@@ -72,6 +91,8 @@
 		nomeDigitado = '';
 		membros = [];
 		nomeGrupo = '';
+		estadoFoto = SEM_FOTO;
+		enviandoGrupo = [];
 		if (!r) {
 			modo = 'pessoa';
 			return;
@@ -89,7 +110,31 @@
 		} else {
 			modo = 'nome';
 			nomeDigitado = m?.nome ?? '';
+			// A foto que o registro já tem fica, mesmo que o nome mude.
+			const foto = m?.foto ?? null;
+			estadoFoto = { foto, origem: foto ? 'enviada' : null, chave: chaveDoNome(nomeDigitado) };
 		}
+	}
+
+	/** A cada letra: traz a foto do mesmo nome em outro registro, sem desfazer a escolha à mão. */
+	function digitarNome(e: Event) {
+		estadoFoto = fotoAoDigitar(
+			estadoFoto,
+			(e.currentTarget as HTMLInputElement).value,
+			fotosDosNomes
+		);
+	}
+
+	function mudarFotoDoNome(foto: FotoLocal | null) {
+		estadoFoto = {
+			foto,
+			origem: foto ? 'enviada' : 'removida',
+			chave: chaveDoNome(nomeDigitado)
+		};
+	}
+
+	function mudarFotoDoMembro(m: MembroLocal, foto: FotoLocal | null) {
+		if (!('pessoaId' in m)) m.foto = foto;
 	}
 
 	/** A pessoa escolhida vira o primeiro membro quando o registro passa a ser um grupo. */
@@ -144,7 +189,8 @@
 			return false;
 		}
 		if (grupoCheio) return false;
-		membros = [...membros, { nome }];
+		// O mesmo nome já com foto em outro registro da premiação traz a foto junto.
+		membros = [...membros, { nome, foto: fotosDosNomes.get(chaveDoNome(nome)) ?? null }];
 		nomeAvulso = '';
 		erro = null;
 		return true;
@@ -165,6 +211,7 @@
 	// ---- Salvar -------------------------------------------------------------------------
 	function salvar(e: SubmitEvent) {
 		e.preventDefault();
+		if (enviandoFoto) return;
 		let dados: { nomeGrupo: string; membros: MembroLocal[] } | null = null;
 		if (modo === 'pessoa') {
 			if (!escolhida) erro = 'Escolha a pessoa.';
@@ -173,7 +220,7 @@
 		} else if (modo === 'nome') {
 			const nome = nomeDigitado.trim();
 			if (!nome) erro = 'Digite o nome.';
-			else dados = { nomeGrupo: '', membros: [{ nome }] };
+			else dados = { nomeGrupo: '', membros: [{ nome, foto: estadoFoto.foto }] };
 		} else {
 			// Um nome digitado e não adicionado entra junto: é o que a pessoa quis.
 			if (nomeAvulso.trim() && !grupoCheio) adicionarNomeAvulso();
@@ -206,6 +253,14 @@
 				maxlength={60}
 				autocomplete="off"
 				ajuda="Para quem não tem cadastro no app, como alguém que já saiu."
+				oninput={digitarNome}
+			/>
+			<FotoDoNome
+				nome={nomeDigitado.trim()}
+				foto={estadoFoto.foto}
+				bind:enviando={enviandoNome}
+				aoMudar={mudarFotoDoNome}
+				aoErro={(mensagem) => (erro = mensagem)}
 			/>
 		{:else}
 			{#if modo === 'pessoa' && escolhida}
@@ -234,6 +289,7 @@
 								type="button"
 								class="tirar"
 								aria-label="Tirar {m.nome}"
+								disabled={enviandoFoto}
 								onclick={() => tirarMembro(i)}
 							>
 								<Icone nome="fechar" tamanho={14} />
@@ -241,6 +297,26 @@
 						</li>
 					{/each}
 				</ul>
+				{#if membros.some((m) => !('pessoaId' in m))}
+					<ul class="fotos" aria-label="Fotos de quem não tem cadastro">
+						{#each membros as m, i ('pessoaId' in m ? m.pessoaId : `nome-${i}-${m.nome}`)}
+							{#if !('pessoaId' in m)}
+								<li>
+									<FotoDoNome
+										comNome
+										nome={m.nome}
+										foto={m.foto ?? null}
+										bind:enviando={
+											() => enviandoGrupo[i] ?? false, (valor) => (enviandoGrupo[i] = valor)
+										}
+										aoMudar={(foto) => mudarFotoDoMembro(m, foto)}
+										aoErro={(mensagem) => (erro = mensagem)}
+									/>
+								</li>
+							{/if}
+						{/each}
+					</ul>
+				{/if}
 			{/if}
 
 			<div class="busca">
@@ -311,7 +387,7 @@
 			<p class="erro" role="alert">{erro}</p>
 		{/if}
 
-		<Botao tipo="submit" largura="cheia">Salvar registro</Botao>
+		<Botao tipo="submit" largura="cheia" desabilitado={enviandoFoto}>Salvar registro</Botao>
 	</form>
 </Gaveta>
 
@@ -444,6 +520,15 @@
 	.tirar:focus-visible {
 		outline: 2px solid var(--cor-foco);
 		outline-offset: 1px;
+	}
+
+	.fotos {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
 	}
 
 	.nome-avulso {

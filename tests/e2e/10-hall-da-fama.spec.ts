@@ -199,6 +199,64 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		erros.verificar();
 	});
 
+	test('premiação: foto para nome digitado, reaproveitada em outra categoria', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear() - 2;
+		await page.goto('/hall-da-fama/premiacoes', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Criar premiação' }).click();
+		const criar = page.getByRole('dialog', { name: 'Criar premiação' });
+		await criar.getByLabel('Ano').fill(String(ano));
+		await criar.getByRole('button', { name: 'Criar' }).click();
+		await expect(
+			page.getByRole('heading', { level: 1, name: `Eagles Awards ${ano}` })
+		).toBeVisible();
+
+		await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+		await page.getByLabel('Nome da categoria').nth(0).fill('Revelação');
+		await page.getByRole('button', { name: 'Adicionar registro' }).nth(0).click();
+		let folha = page.getByRole('dialog', { name: 'Novo registro' });
+		await folha.getByRole('radio', { name: 'Nome digitado' }).click();
+		await folha.getByLabel('Nome', { exact: true }).fill('Fulano Antigo');
+		const png = await sharp({
+			create: { width: 300, height: 300, channels: 3, background: '#335577' }
+		})
+			.png()
+			.toBuffer();
+		const [escolha] = await Promise.all([
+			page.waitForEvent('filechooser'),
+			folha.getByRole('button', { name: 'Adicionar foto' }).click()
+		]);
+		await escolha.setFiles({ name: 'fulano.png', mimeType: 'image/png', buffer: png });
+		await expect(folha.getByRole('button', { name: 'Trocar foto' })).toBeVisible();
+		await expect(folha.getByRole('button', { name: 'Remover foto' })).toBeVisible();
+		await folha.getByRole('button', { name: 'Salvar registro' }).click();
+
+		await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+		await page.getByLabel('Nome da categoria').nth(1).fill('Melhor dupla');
+		await page.getByRole('button', { name: 'Adicionar registro' }).nth(1).click();
+		folha = page.getByRole('dialog', { name: 'Novo registro' });
+		await folha.getByRole('radio', { name: 'Grupo' }).click();
+		await folha.getByLabel('Buscar pessoa').fill('letícia');
+		await folha.getByRole('button', { name: 'Letícia Ferreira dos Santos' }).click();
+		await folha.getByLabel('Nome de quem não tem cadastro').fill('fulano antigo');
+		await folha.getByRole('button', { name: 'Adicionar nome digitado' }).click();
+		// O mesmo nome, com outras maiúsculas, já traz a foto da outra categoria.
+		await expect(folha.getByRole('button', { name: 'Trocar foto de fulano antigo' })).toBeVisible();
+		await folha.getByRole('button', { name: 'Salvar registro' }).click();
+
+		await page.getByRole('button', { name: 'Salvar alterações' }).click();
+		// Gravado, o botão sai: não há mais o que salvar.
+		await expect(page.getByRole('button', { name: 'Salvar alterações' })).toHaveCount(0);
+		await page.reload({ waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: /^Editar .*fulano antigo/ }).click();
+		folha = page.getByRole('dialog', { name: 'Editar registro' });
+		await expect(folha.getByRole('button', { name: 'Trocar foto de fulano antigo' })).toBeVisible();
+		await verificarSemOverflow(page, 'premiacao-foto-390');
+		erros.verificar();
+	});
+
 	test('membro: o cadastro da premiação não abre', async ({ page }) => {
 		// Sem monitorarErros: o 403 esperado aparece no console do navegador.
 		await entrarComo(page, 'joao@eagles.local');

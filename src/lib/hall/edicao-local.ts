@@ -14,7 +14,11 @@ import {
 import type { EdicaoEntrada } from '$shared/hall/esquemas';
 import type { EdicaoApi } from '$shared/hall/tipos';
 
-export type MembroLocal = { pessoaId: string; nome: string } | { nome: string };
+/** A foto enviada à mão para quem não tem cadastro: o arquivo e o endereço para mostrar. */
+export type FotoLocal = { arquivoId: string; url: string };
+
+export type MembroLocal =
+	{ pessoaId: string; nome: string } | { nome: string; foto?: FotoLocal | null };
 
 export type RegistroLocal = {
 	chave: string;
@@ -55,7 +59,12 @@ export function paraLocal(edicao: EdicaoApi): CategoriaLocal[] {
 			nomeGrupo: registro.nomeGrupo ?? '',
 			venceu: registro.venceu,
 			membros: registro.membros.map((m): MembroLocal =>
-				m.pessoaId ? { pessoaId: m.pessoaId, nome: m.nome } : { nome: m.nome }
+				m.pessoaId
+					? { pessoaId: m.pessoaId, nome: m.nome }
+					: {
+							nome: m.nome,
+							foto: m.fotoId && m.fotoUrl ? { arquivoId: m.fotoId, url: m.fotoUrl } : null
+						}
 			)
 		}))
 	}));
@@ -72,9 +81,13 @@ export function paraEntrada(categorias: CategoriaLocal[], revisao: number): Edic
 			registros: categoria.registros.map((registro) => ({
 				nomeGrupo: registro.nomeGrupo.trim() || null,
 				venceu: registro.venceu,
-				// Da pessoa do app vai só o id: o nome é o do cadastro dela.
+				// Da pessoa do app vai só o id: o nome e a foto são os do cadastro dela.
 				membros: registro.membros.map((m) =>
-					'pessoaId' in m ? { pessoaId: m.pessoaId } : { nome: m.nome }
+					'pessoaId' in m
+						? { pessoaId: m.pessoaId }
+						: m.foto
+							? { nome: m.nome, fotoId: m.foto.arquivoId }
+							: { nome: m.nome }
 				)
 			}))
 		}))
@@ -105,4 +118,51 @@ export function marcarVencedor(categoria: CategoriaLocal, chave: string): Catego
 /** O texto para comparar na busca: sem acento, em minúsculas e sem espaço nas pontas. */
 export function paraBusca(texto: string): string {
 	return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR').trim();
+}
+
+/** O que reconhece o mesmo nome digitado: sem espaços sobrando e sem diferença de maiúsculas. */
+export function chaveDoNome(nome: string): string {
+	return nome.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+}
+
+/**
+ * A foto de cada nome digitado da premiação, pela chave do nome, para trazer a mesma foto
+ * quando o nome aparece em outra categoria. Vale a primeira na ordem categoria → registro →
+ * membro; pessoas do app ficam de fora (a foto delas é a do cadastro).
+ */
+export function fotosPorNome(categorias: CategoriaLocal[]): Map<string, FotoLocal> {
+	const fotos = new Map<string, FotoLocal>();
+	for (const categoria of categorias) {
+		for (const registro of categoria.registros) {
+			for (const m of registro.membros) {
+				if ('pessoaId' in m || !m.foto) continue;
+				const chave = chaveDoNome(m.nome);
+				if (chave && !fotos.has(chave)) fotos.set(chave, m.foto);
+			}
+		}
+	}
+	return fotos;
+}
+
+/**
+ * A foto do nome enquanto ele é digitado. `enviada`: escolhida à mão, fica mesmo que o nome
+ * mude; `reuso`: veio de outro registro com o mesmo nome; `removida`: tirada à mão, não
+ * volta enquanto o nome continuar o mesmo (`chave`).
+ */
+export type EstadoFotoDoNome = {
+	foto: FotoLocal | null;
+	origem: 'enviada' | 'reuso' | 'removida' | null;
+	chave: string;
+};
+
+export function fotoAoDigitar(
+	estado: EstadoFotoDoNome,
+	nome: string,
+	fotos: ReadonlyMap<string, FotoLocal>
+): EstadoFotoDoNome {
+	const chave = chaveDoNome(nome);
+	if (estado.origem === 'enviada') return { ...estado, chave };
+	if (estado.origem === 'removida' && estado.chave === chave) return { ...estado, chave };
+	const foto = fotos.get(chave) ?? null;
+	return { foto, origem: foto ? 'reuso' : null, chave };
 }

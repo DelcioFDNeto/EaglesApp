@@ -25,6 +25,7 @@
 		voltarParaRascunho
 	} from '$lib/hall/api';
 	import {
+		fotosPorNome,
 		marcarVencedor,
 		moverCategoria,
 		novaChave,
@@ -261,6 +262,9 @@
 			.filter((r) => r.chave !== alvoFolha?.registro)
 			.flatMap((r) => r.membros.flatMap((m) => ('pessoaId' in m ? [m.pessoaId] : [])))
 	);
+
+	/** A foto de cada nome digitado: o mesmo nome em outra categoria já vem com ela. */
+	const fotosDosNomes = $derived(fotosPorNome(categorias));
 
 	function abrirFolha(categoria: string, registro: string | null) {
 		alvoFolha = { categoria, registro };
@@ -885,6 +889,7 @@
 	registro={registroDaFolha}
 	{pessoas}
 	{jaNaCategoria}
+	{fotosDosNomes}
 	aoSalvar={salvarRegistro}
 />
 
