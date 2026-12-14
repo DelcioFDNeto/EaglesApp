@@ -20,7 +20,8 @@ import { audit } from '$server/audit/log';
 import {
 	cabecalhoContentDisposition,
 	ehEscopoAudioHall,
-	ehEscopoDoHall
+	ehEscopoDoHall,
+	ehEscopoFotoAward
 } from '$server/arquivos/validacao';
 import { podeVerFotoDePerfil } from '$server/arquivos/fotos';
 import { escopoDoHall } from '$server/hall/acesso';
@@ -92,8 +93,9 @@ export const GET = async ({ request, params, locals }) => {
 			nascimento: row.donoNascimento,
 			grupoId: row.donoGrupoId
 		});
-	} else if (ehEscopoDoHall(row.scope)) {
-		// A arte e as fotos dos troféus: quem vê o Hall da Fama.
+	} else if (ehEscopoDoHall(row.scope) || ehEscopoFotoAward(row.scope)) {
+		// A arte e as fotos dos troféus, e a foto de quem não tem cadastro no Eagles Awards:
+		// quem vê o Hall da Fama (sem regra de idade).
 		autorizado = can(actor, 'hall.view', escopoDoHall(actor, 'hall.view'));
 	} else if (ehEscopoAudioHall(row.scope)) {
 		// Áudios da cerimônia do Eagles Awards: quem gerencia o Hall (apresentadores).
@@ -212,6 +214,14 @@ export const DELETE = async ({ request, params, locals }) => {
 	if (row.scope === 'evento_convite') {
 		return json(
 			{ erro: 'A arte do convite se troca ou remove na página do evento.' },
+			{ status: 403 }
+		);
+	}
+
+	// A foto de quem não tem cadastro só se troca ou remove na folha do registro do Eagles Awards.
+	if (ehEscopoFotoAward(row.scope)) {
+		return json(
+			{ erro: 'A foto de quem não tem cadastro se troca ou remove na folha do registro.' },
 			{ status: 403 }
 		);
 	}

@@ -18,6 +18,7 @@ import type {
 	ResumoEdicaoApi,
 	TrofeuApi
 } from '$shared/hall/tipos';
+import type { FotoLocal } from './edicao-local';
 
 const FALHA = 'Não foi possível concluir. Tente de novo.';
 
@@ -106,6 +107,19 @@ export async function enviarImagem(
 		api.upload('/api/arquivos', dados)
 	);
 	return { id: r.arquivo.id, url: r.arquivo.url };
+}
+
+/**
+ * A foto de quem não tem cadastro no Eagles Awards: o servidor a limpa no serviço de mídias
+ * (até 800 px, sem metadados) e ela fica guardada até a premiação ser salva com ela.
+ */
+export async function enviarFotoDoNome(arquivo: File): Promise<FotoLocal> {
+	const dados = new FormData();
+	dados.append('file', arquivo);
+	const r = await ler<{ arquivo: { id: string; url: string } }>(() =>
+		api.upload('/api/hall/fotos', dados)
+	);
+	return { arquivoId: r.arquivo.id, url: r.arquivo.url };
 }
 
 export async function enviarArquivoAudio(arquivo: File): Promise<{ id: string; url: string }> {

@@ -583,7 +583,8 @@
 	<fieldset class="publico" aria-describedby="publico-ajuda">
 		<legend>Público-alvo</legend>
 		<p id="publico-ajuda" class="ajuda">
-			Quem pode ver o evento e confirmar presença. Quem fica de fora não recebe lembretes.
+			Quem pode ver o evento e confirmar presença. Quem está na escala também vê o evento, mas não
+			confirma presença. Quem fica de fora não recebe lembretes.
 		</p>
 
 		<div class="opcoes-escopo">
@@ -1163,6 +1164,9 @@
 
 	.local-extras {
 		display: grid;
+		/* Sem isto a coluna cresce até a largura mínima do campo de CEP com o
+		   botão e passa da tela no celular. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--esp-3);
 		padding: var(--esp-3);
 		border: 1px solid var(--cor-linha);

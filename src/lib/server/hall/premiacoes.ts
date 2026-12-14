@@ -12,6 +12,7 @@ import {
 	awardEdition,
 	awardEntry,
 	awardEntryMember,
+	fileAsset,
 	groupMember,
 	person,
 	personProfile
@@ -116,6 +117,7 @@ export async function carregarEdicao(
 						registroId: awardEntryMember.entryId,
 						pessoaId: awardEntryMember.personId,
 						nomeDigitado: awardEntryMember.typedName,
+						fotoDoNome: awardEntryMember.photoFileId,
 						nomeDaPessoa: person.fullName,
 						nascimento: person.birthDate,
 						foto: personProfile.photoUrl,
@@ -135,21 +137,25 @@ export async function carregarEdicao(
 
 	const membrosDe = new Map<string, RegistroApi['membros']>();
 	for (const m of membros) {
-		const fotoUrl =
-			m.pessoaId &&
-			m.foto &&
-			podeVerFotoDePerfil(actor, {
-				personId: m.pessoaId,
-				nascimento: m.nascimento,
-				grupoId: m.grupoId
-			})
+		// Nome digitado: a foto enviada à mão, para quem vê a premiação (sem regra de idade).
+		const fotoId = m.pessoaId ? null : m.fotoDoNome;
+		const fotoUrl = fotoId
+			? `/api/arquivos/${fotoId}`
+			: m.pessoaId &&
+				  m.foto &&
+				  podeVerFotoDePerfil(actor, {
+						personId: m.pessoaId,
+						nascimento: m.nascimento,
+						grupoId: m.grupoId
+				  })
 				? m.foto
 				: null;
 		const lista = membrosDe.get(m.registroId) ?? [];
 		lista.push({
 			pessoaId: m.pessoaId,
 			nome: m.pessoaId ? (m.nomeDaPessoa ?? '') : (m.nomeDigitado ?? ''),
-			fotoUrl
+			fotoUrl,
+			fotoId
 		});
 		membrosDe.set(m.registroId, lista);
 	}
@@ -332,6 +338,44 @@ export async function salvarConteudo(
 			if (achadas.length !== pessoas.length) return falha(400, 'Pessoa não encontrada.');
 		}
 
+		// A foto de nome digitado precisa ser desta equipe e do escopo dela: uma imagem de
+		// troféu ou de outra equipe não vira foto de ninguém.
+		const fotos = [
+			...new Set(
+				entrada.categorias.flatMap((c) =>
+					c.registros.flatMap((r) =>
+						r.membros.flatMap((m) => ('fotoId' in m && m.fotoId ? [m.fotoId] : []))
+					)
+				)
+			)
+		];
+		if (fotos.length > 0) {
+			const achadas = await tx
+				.select({ id: fileAsset.id })
+				.from(fileAsset)
+				.where(
+					and(
+						eq(fileAsset.teamId, actor.teamId),
+						eq(fileAsset.scope, 'award_foto'),
+						inArray(fileAsset.id, fotos)
+					)
+				);
+			// A que falta, em geral, foi apagada pela limpeza (enviada e não salva em 24 h): o erro
+			// diz de quem é e em qual categoria, para a pessoa achar o registro e enviar de novo.
+			const existem = new Set(achadas.map((a) => a.id));
+			for (const c of entrada.categorias) {
+				for (const r of c.registros) {
+					const sem = r.membros.find((m) => 'fotoId' in m && m.fotoId && !existem.has(m.fotoId));
+					if (sem && 'nome' in sem) {
+						return falha(
+							400,
+							`A foto de ${sem.nome} na categoria ${c.nome} não foi encontrada. Abra o registro e envie a foto de novo.`
+						);
+					}
+				}
+			}
+		}
+
 		const audiosCustom = [
 			...new Set(
 				entrada.categorias
@@ -399,6 +443,7 @@ export async function salvarConteudo(
 						entryId: registroId,
 						personId: 'pessoaId' in m ? m.pessoaId : null,
 						typedName: 'pessoaId' in m ? null : m.nome,
+						photoFileId: 'pessoaId' in m ? null : (m.fotoId ?? null),
 						position: posMembro
 					});
 				});

@@ -5,7 +5,7 @@ import { configMidias, type ConfigMidias } from './config';
 export const MENSAGEM_NAO_CONFIGURADO = 'Fotos e vídeos ainda não estão configurados no servidor.';
 
 /** Resposta quando o serviço não atende (fora do ar, erro interno, resposta inesperada). */
-export function mensagemForaDoAr(oQue: 'a arte' | 'a imagem' | 'o arquivo'): string {
+export function mensagemForaDoAr(oQue: 'a arte' | 'a imagem' | 'o arquivo' | 'a foto'): string {
 	return `Não foi possível preparar ${oQue} agora. Tente de novo em alguns minutos.`;
 }
 
@@ -101,7 +101,7 @@ export function clienteMidias(cfg: ConfigMidias | null = configMidias()) {
 		/** Imagem sem metadados: PNG continua PNG; o resto vira JPEG. */
 		async limparImagem(
 			bytes: Uint8Array,
-			destino: 'arte' | 'anexo'
+			destino: 'arte' | 'anexo' | 'retrato'
 		): Promise<{ bytes: Uint8Array; mime: 'image/jpeg' | 'image/png' }> {
 			const caminho = `/limpar-imagem?destino=${destino}`;
 			const res = await chamar(caminho, {

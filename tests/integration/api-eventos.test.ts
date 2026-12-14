@@ -4,9 +4,11 @@
  */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
+	escala as escalaTable,
 	event as eventTable,
 	eventType,
 	featureFlag,
@@ -14,6 +16,7 @@ import {
 	groupMember,
 	person as personTable,
 	personRole as personRoleTable,
+	responsabilidade as responsabilidadeTable,
 	team as teamTable,
 	userAccount as userAccountTable
 } from '../../src/lib/server/db/schema';
@@ -560,5 +563,84 @@ describe('M05 e M06 — Handlers reais de Eventos, RSVP, Presença e Check-in', 
 			locals: {}
 		} as any);
 		expect(detalheBetaDepois.status).toBe(200);
+	});
+
+	it('quem está na escala abre o evento fora do público, mas não confirma presença', async () => {
+		// O PG Gama recebe o encontro só para ele; o João (PG Alpha) cuida de uma categoria.
+		const [gGama] = await ctx.db
+			.insert(groupTable)
+			.values({ teamId: ctx.teamId, name: 'PG Gama', slug: 'pg-gama' })
+			.returning({ id: groupTable.id });
+		const criado = await eventosRoute.POST({
+			request: req('POST', '/api/eventos', tokenLider, {
+				eventTypeId: tipoEventoId,
+				title: 'PG do Gama',
+				startsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+				groupId: gGama!.id,
+				audience: { scope: 'groups', groupIds: [gGama!.id] }
+			}),
+			locals: {}
+		} as any);
+		expect(criado.status).toBe(201);
+		const eventoGamaId = (await criado.json()).evento.id;
+		const [louvor] = await ctx.db
+			.insert(responsabilidadeTable)
+			.values({ teamId: ctx.teamId, nome: 'Louvor do Gama' })
+			.returning({ id: responsabilidadeTable.id });
+		const [item] = await ctx.db
+			.insert(escalaTable)
+			.values({ eventId: eventoGamaId, responsabilidadeId: louvor!.id, personId: membroId })
+			.returning({ id: escalaTable.id });
+
+		const detalhe = (token: string) =>
+			eventoDetalheRoute.GET({
+				request: req('GET', `/api/eventos/${eventoGamaId}`, token),
+				params: { id: eventoGamaId },
+				locals: {}
+			} as any);
+		const naLista = async (token: string) =>
+			(
+				await (
+					await eventosRoute.GET({
+						request: req('GET', '/api/eventos', token),
+						url: new URL('https://app.eagles.test/api/eventos'),
+						locals: {}
+					} as any)
+				).json()
+			).eventos.some((e: any) => e.id === eventoGamaId);
+
+		const doJoao = await detalhe(tokenMembro);
+		expect(doJoao.status).toBe(200);
+		expect((await doJoao.json()).permissoesEvento.podeResponderPresenca).toBe(false);
+		expect(await naLista(tokenMembro)).toBe(true);
+
+		const rsvp = await inscricoesRoute.POST({
+			request: req('POST', `/api/eventos/${eventoGamaId}/inscricoes`, tokenMembro, {
+				option: 'confirmado'
+			}),
+			params: { id: eventoGamaId },
+			locals: {}
+		} as any);
+		expect(rsvp.status).toBe(403);
+		expect((await rsvp.json()).erro).toBe('Este evento é só para o público escolhido.');
+
+		// No encontro do próprio PG, o João é do público e continua respondendo.
+		const doProprioPg = await eventoDetalheRoute.GET({
+			request: req('GET', `/api/eventos/${eventoId}`, tokenMembro),
+			params: { id: eventoId },
+			locals: {}
+		} as any);
+		expect(doProprioPg.status).toBe(200);
+		expect((await doProprioPg.json()).permissoesEvento.podeResponderPresenca).toBe(true);
+
+		// Quem administra o evento continua podendo responder.
+		expect((await (await detalhe(tokenLider)).json()).permissoesEvento.podeResponderPresenca).toBe(
+			true
+		);
+
+		// Trocado com outra pessoa, o item não abre mais o evento.
+		await ctx.db.update(escalaTable).set({ status: 'trocada' }).where(eq(escalaTable.id, item!.id));
+		expect((await detalhe(tokenMembro)).status).toBe(403);
+		expect(await naLista(tokenMembro)).toBe(false);
 	});
 });

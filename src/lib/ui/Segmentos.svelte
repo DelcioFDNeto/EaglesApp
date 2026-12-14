@@ -13,6 +13,7 @@
 		valor = $bindable<T>(),
 		rotuloGrupo,
 		papel = 'group',
+		desabilitado = false,
 		aoTrocar = undefined,
 		idBase
 	}: {
@@ -20,6 +21,8 @@
 		valor: T;
 		rotuloGrupo: string;
 		papel?: 'group' | 'radiogroup';
+		/** Trava a escolha por um momento (ex.: enquanto uma foto é enviada). */
+		desabilitado?: boolean;
 		aoTrocar?: (v: T) => void;
 		/** Base para gerar ids estáveis de `aria-controls`/`tabpanel` (modo `group`). */
 		idBase?: string;
@@ -112,6 +115,7 @@
 				aria-controls={idPainelSegmento(o.valor)}
 				data-segmento={String(o.valor)}
 				tabindex={ativo || (!temAtivo && idx === 0) ? 0 : -1}
+				disabled={desabilitado}
 				onclick={() => escolher(o.valor)}
 				onkeydown={(e) => teclar(e, idx)}
 			>
@@ -127,6 +131,7 @@
 				id={idSegmento(o.valor)}
 				aria-controls={idPainelSegmento(o.valor)}
 				data-segmento={String(o.valor)}
+				disabled={desabilitado}
 				onclick={() => escolher(o.valor)}
 			>
 				{o.rotulo}
@@ -197,12 +202,17 @@
 		inset: -3px 0;
 	}
 
-	.seg:active {
+	.seg:active:not(:disabled) {
 		transform: scale(0.96);
 	}
 
+	.seg:disabled {
+		cursor: not-allowed;
+		opacity: 0.55;
+	}
+
 	@media (hover: hover) and (pointer: fine) {
-		.seg:hover:not(.ativo) {
+		.seg:hover:not(.ativo):not(:disabled) {
 			color: var(--cor-texto);
 		}
 	}

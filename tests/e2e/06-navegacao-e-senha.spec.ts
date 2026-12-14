@@ -1,12 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { entrarComo, monitorarErros, SENHA_DEV, verificarSemOverflow } from './helpers';
 
 /**
  * Navegação nova (menu lateral recolhível, grade de módulos no celular) e
  * troca da própria senha.
  *
- * Usa a Letícia (membro) para a troca de senha: nenhum outro teste entra com
- * ela, então trocar a senha dela não afeta os demais.
+ * Usa a Letícia (membro) para a troca de senha. O E2E 17 também entra com ela,
+ * então a senha padrão volta no fim, mesmo se o teste parar no meio.
  */
 test.describe('E2E 06 — Navegação por módulos e troca de senha', () => {
 	test('menu lateral recolhe pelo botão e volta pela tecla "[", sem perder os rótulos acessíveis', async ({
@@ -74,7 +74,9 @@ test.describe('E2E 06 — Navegação por módulos e troca de senha', () => {
 	test('troca a própria senha conferindo a atual e entra com a nova', async ({ page }) => {
 		const erros = monitorarErros(page, { permitir401Console: true });
 		const NOVA_SENHA = 'Uma frase nova e comprida';
-		let alterou = false;
+		// Vira true no clique que troca a senha: a troca pode chegar ao servidor mesmo
+		// que a tela falhe depois (ex.: a página recarregar antes de "Senha alterada").
+		let podeTerTrocado = false;
 
 		try {
 			await entrarComo(page, 'leticia@eagles.local');
@@ -106,9 +108,9 @@ test.describe('E2E 06 — Navegação por módulos e troca de senha', () => {
 			erros.consoleErrors.splice(0, erros.consoleErrors.length, ...semO400);
 
 			await page.getByLabel('Senha atual').fill(SENHA_DEV);
+			podeTerTrocado = true;
 			await page.getByRole('button', { name: /Salvar nova senha/i }).click();
 			await expect(page.getByRole('heading', { name: 'Senha alterada' })).toBeVisible();
-			alterou = true;
 			await verificarSemOverflow(page, 'senha-alterada');
 
 			await page.getByRole('button', { name: /^Sair$/i }).click();
@@ -118,16 +120,34 @@ test.describe('E2E 06 — Navegação por módulos e troca de senha', () => {
 
 			erros.verificar();
 		} finally {
-			// Idempotência: restaura a senha padrão de desenvolvimento ao final.
-			if (alterou) {
-				const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
-				if (token) {
-					await page.request.post('/api/conta/senha', {
-						headers: { Authorization: `Bearer ${token}` },
-						data: { senhaAtual: NOVA_SENHA, novaSenha: SENHA_DEV, desconectarOutros: false }
-					});
-				}
-			}
+			if (podeTerTrocado) await restaurarSenhaPadrao(page, 'leticia@eagles.local', NOVA_SENHA);
 		}
 	});
 });
+
+/**
+ * Volta a senha padrão pela API, sem depender da tela: vale mesmo se a página
+ * recarregou ou saiu da conta no meio do teste. Entra com a senha nova; se ela
+ * não vale (401), a troca não chegou ao servidor e não há o que restaurar. As
+ * conferências são `expect.soft` para não esconder o erro que parou o teste.
+ */
+async function restaurarSenhaPadrao(
+	page: Page,
+	identificador: string,
+	senhaNova: string
+): Promise<void> {
+	const login = await page.request.post('/api/auth/login', {
+		data: { identificador, senha: senhaNova }
+	});
+	if (login.status() === 401) return;
+	expect.soft(login.status(), 'Entrar com a senha nova para restaurar a padrão').toBe(200);
+	if (!login.ok()) return;
+	if (process.env.E2E_CONTAR_LOGINS === '1') console.log(`[e2e] login real: ${identificador}`);
+
+	const { token } = await login.json();
+	const restaurada = await page.request.post('/api/conta/senha', {
+		headers: { Authorization: `Bearer ${token}` },
+		data: { senhaAtual: senhaNova, novaSenha: SENHA_DEV, desconectarOutros: false }
+	});
+	expect.soft(restaurada.status(), 'Voltar à senha padrão').toBe(200);
+}

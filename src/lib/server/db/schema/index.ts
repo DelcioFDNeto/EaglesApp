@@ -1894,7 +1894,7 @@ export const fileAsset = pgTable(
 		teamId: uuid('team_id')
 			.notNull()
 			.references(() => team.id, { onDelete: 'cascade' }),
-		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' | 'consentimento' | 'trofeu_arte' | 'trofeu_foto' | 'award_audio' | 'evento_convite' */
+		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' | 'consentimento' | 'trofeu_arte' | 'trofeu_foto' | 'award_audio' | 'evento_convite' | 'award_foto' */
 		scope: text('scope').notNull(),
 		ownerPersonId: uuid('owner_person_id').references(() => person.id, { onDelete: 'set null' }),
 		filename: text('filename').notNull(),
@@ -2368,11 +2368,14 @@ export const awardEntryMember = pgTable(
 			.references(() => awardEntry.id, { onDelete: 'cascade' }),
 		personId: uuid('person_id').references(() => person.id),
 		typedName: text('typed_name'),
+		/** Foto enviada à mão, só para nome digitado (`file_asset` de escopo `award_foto`). */
+		photoFileId: uuid('photo_file_id').references(() => fileAsset.id, { onDelete: 'set null' }),
 		position: integer('position').notNull()
 	},
 	(t) => [
 		index('award_entry_member_entry_idx').on(t.entryId, t.position),
-		index('award_entry_member_person_idx').on(t.personId)
+		index('award_entry_member_person_idx').on(t.personId),
+		index('award_entry_member_photo_idx').on(t.photoFileId)
 	]
 );
 
@@ -2446,5 +2449,6 @@ export const awardAudioRelations = relations(awardAudio, ({ one }) => ({
 
 export const awardEntryMemberRelations = relations(awardEntryMember, ({ one }) => ({
 	entry: one(awardEntry, { fields: [awardEntryMember.entryId], references: [awardEntry.id] }),
-	person: one(person, { fields: [awardEntryMember.personId], references: [person.id] })
+	person: one(person, { fields: [awardEntryMember.personId], references: [person.id] }),
+	photo: one(fileAsset, { fields: [awardEntryMember.photoFileId], references: [fileAsset.id] })
 }));

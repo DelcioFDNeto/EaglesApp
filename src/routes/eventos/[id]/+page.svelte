@@ -109,7 +109,8 @@
 		podeGerenciarEvento: false,
 		podeRegistrarPresenca: false,
 		podeVerRelatorio: false,
-		podeGerenciarEscala: false
+		podeGerenciarEscala: false,
+		podeResponderPresenca: false
 	});
 
 	let carregando = $state(true);
@@ -1147,7 +1148,10 @@
 				{/if}
 			</header>
 
-			{#if evento.rsvpEnabled && evento.status !== 'cancelled'}
+			{#if evento.rsvpEnabled && evento.status !== 'cancelled' && !permissoesEvento.podeResponderPresenca}
+				<!-- Quem abre o evento pela escala, fora do público, vê o evento mas não confirma. -->
+				<p class="nota-publico">A confirmação de presença é só para o público do evento.</p>
+			{:else if evento.rsvpEnabled && evento.status !== 'cancelled'}
 				<section class="bloco-rsvp">
 					{#if minhaInscricao && !editandoRsvp}
 						<div class="rsvp-confirmado" class:pop={recemConfirmada}>
@@ -1241,7 +1245,7 @@
 				</section>
 			{/if}
 
-			{#if checkinQrAtivo && evento.status !== 'cancelled'}
+			{#if checkinQrAtivo && evento.status !== 'cancelled' && (permissoesEvento.podeRegistrarPresenca || permissoesEvento.podeResponderPresenca)}
 				<section class="secao" aria-labelledby="titulo-checkin-qr">
 					<div class="cabecalho-checkin">
 						<h2 id="titulo-checkin-qr">Check-in por QR Code</h2>
@@ -1298,77 +1302,80 @@
 						</div>
 					{/if}
 
-					<div class="bloco-checkin">
-						{#if meuCheckin}
-							<Aviso
-								tom="sucesso"
-								titulo={meuCheckin.metodo === 'qr_code'
-									? 'Presença registrada por QR Code'
-									: 'Presença registrada'}
-							>
-								{#if meuCheckin.status === 'late'}
-									Presença registrada com atraso neste encontro.
-								{:else if meuCheckin.registradoEm}
-									Confirmado em {formatarData(meuCheckin.registradoEm)}.
-								{:else}
-									Sua presença neste encontro já está confirmada.
-								{/if}
-							</Aviso>
-						{:else}
-							{#if suportaCameraQr}
-								{#if escaneandoCamera}
-									<div class="camera-previa">
-										<video
-											bind:this={videoEl}
-											playsinline
-											muted
-											aria-label="Prévia da câmera para leitura do QR Code"
-										></video>
-										<Botao variante="texto" largura="cheia" onclick={pararCamera}>
-											Fechar câmera
-										</Botao>
-									</div>
-								{:else}
-									<Botao variante="secundario" largura="cheia" onclick={iniciarCamera}>
-										Escanear com a câmera
-									</Botao>
-								{/if}
-							{:else}
-								<p class="sub">
-									Aponte a câmera do celular para o QR Code do encontro ou informe o código abaixo.
-								</p>
-							{/if}
-
-							<form
-								class="form-checkin"
-								onsubmit={(e) => {
-									e.preventDefault();
-									confirmarCheckin();
-								}}
-							>
-								<div class="campo-extra">
-									<label for="codigo-checkin">Ou digite/cole o código do encontro</label>
-									<input
-										id="codigo-checkin"
-										type="text"
-										bind:value={codigoCheckin}
-										placeholder="eagles-checkin-..."
-										autocomplete="off"
-										autocapitalize="off"
-										spellcheck="false"
-									/>
-								</div>
-								<Botao
-									tipo="submit"
-									largura="cheia"
-									carregando={enviandoCheckin}
-									desabilitado={!codigoCheckin.trim()}
+					{#if permissoesEvento.podeResponderPresenca}
+						<div class="bloco-checkin">
+							{#if meuCheckin}
+								<Aviso
+									tom="sucesso"
+									titulo={meuCheckin.metodo === 'qr_code'
+										? 'Presença registrada por QR Code'
+										: 'Presença registrada'}
 								>
-									Confirmar check-in
-								</Botao>
-							</form>
-						{/if}
-					</div>
+									{#if meuCheckin.status === 'late'}
+										Presença registrada com atraso neste encontro.
+									{:else if meuCheckin.registradoEm}
+										Confirmado em {formatarData(meuCheckin.registradoEm)}.
+									{:else}
+										Sua presença neste encontro já está confirmada.
+									{/if}
+								</Aviso>
+							{:else}
+								{#if suportaCameraQr}
+									{#if escaneandoCamera}
+										<div class="camera-previa">
+											<video
+												bind:this={videoEl}
+												playsinline
+												muted
+												aria-label="Prévia da câmera para leitura do QR Code"
+											></video>
+											<Botao variante="texto" largura="cheia" onclick={pararCamera}>
+												Fechar câmera
+											</Botao>
+										</div>
+									{:else}
+										<Botao variante="secundario" largura="cheia" onclick={iniciarCamera}>
+											Escanear com a câmera
+										</Botao>
+									{/if}
+								{:else}
+									<p class="sub">
+										Aponte a câmera do celular para o QR Code do encontro ou informe o código
+										abaixo.
+									</p>
+								{/if}
+
+								<form
+									class="form-checkin"
+									onsubmit={(e) => {
+										e.preventDefault();
+										confirmarCheckin();
+									}}
+								>
+									<div class="campo-extra">
+										<label for="codigo-checkin">Ou digite/cole o código do encontro</label>
+										<input
+											id="codigo-checkin"
+											type="text"
+											bind:value={codigoCheckin}
+											placeholder="eagles-checkin-..."
+											autocomplete="off"
+											autocapitalize="off"
+											spellcheck="false"
+										/>
+									</div>
+									<Botao
+										tipo="submit"
+										largura="cheia"
+										carregando={enviandoCheckin}
+										desabilitado={!codigoCheckin.trim()}
+									>
+										Confirmar check-in
+									</Botao>
+								</form>
+							{/if}
+						</div>
+					{/if}
 				</section>
 			{/if}
 
@@ -2037,6 +2044,15 @@
 		border-radius: var(--raio);
 		font-size: 16px;
 		font-family: inherit;
+	}
+
+	.nota-publico {
+		margin: 0;
+		padding: var(--esp-3) var(--esp-4);
+		border: 1px dashed var(--cor-linha);
+		border-radius: var(--raio-lg);
+		color: var(--cor-texto-2);
+		font-size: var(--texto-sm);
 	}
 
 	.bloco-rsvp {

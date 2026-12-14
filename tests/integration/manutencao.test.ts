@@ -7,6 +7,10 @@ import { eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import {
 	auditLog,
+	awardCategory,
+	awardEdition,
+	awardEntry,
+	awardEntryMember,
 	cadastroPendente,
 	cadastroRecebido,
 	draftSession,
@@ -238,6 +242,56 @@ describe('manutenção periódica', () => {
 		expect(arteOrfaAntiga!.id).toBeTruthy();
 		expect(fotoOrfaAntiga!.id).toBeTruthy();
 		expect(compOrfaoAntigo!.id).toBeTruthy();
+	});
+
+	it('apaga foto de nome digitado sem uso e mantém a usada e a recente', async () => {
+		const foto = (filename: string, createdAt: Date) => ({
+			teamId: ctx.teamId,
+			scope: 'award_foto',
+			ownerPersonId: null,
+			filename,
+			mimeType: 'image/jpeg',
+			sizeBytes: 10,
+			dataBase64: 'AAAA',
+			uploadedByPersonId: personId,
+			createdAt
+		});
+		const [usada] = await ctx.db
+			.insert(fileAsset)
+			.values([
+				foto('nome-foto-usada', atras(10)),
+				foto('nome-foto-orfa', atras(10)),
+				foto('nome-foto-recente', new Date())
+			])
+			.returning({ id: fileAsset.id });
+
+		const [edicao] = await ctx.db
+			.insert(awardEdition)
+			.values({ teamId: ctx.teamId, year: 2018 })
+			.returning({ id: awardEdition.id });
+		const [categoria] = await ctx.db
+			.insert(awardCategory)
+			.values({ editionId: edicao!.id, name: 'Mais animado', position: 0 })
+			.returning({ id: awardCategory.id });
+		const [registro] = await ctx.db
+			.insert(awardEntry)
+			.values({ categoryId: categoria!.id, isWinner: true, position: 0 })
+			.returning({ id: awardEntry.id });
+		await ctx.db.insert(awardEntryMember).values({
+			entryId: registro!.id,
+			typedName: 'Fulano Antigo',
+			photoFileId: usada!.id,
+			position: 0
+		});
+
+		await limparBanco(ctx.db);
+
+		const nomes = (await ctx.db.select({ nome: fileAsset.filename }).from(fileAsset)).map(
+			(r) => r.nome
+		);
+		expect(nomes).toContain('nome-foto-usada');
+		expect(nomes).toContain('nome-foto-recente');
+		expect(nomes).not.toContain('nome-foto-orfa');
 	});
 
 	it('tira o nome de quem foi excluído antes de os registros perderem o nome', async () => {

@@ -288,6 +288,13 @@
       "when": 1798900000000,
       "tag": "0040_eventos_local_url",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1799000000000,
+      "tag": "0041_awards_foto_nome_digitado",
+      "breakpoints": true
     }
   ]
 }

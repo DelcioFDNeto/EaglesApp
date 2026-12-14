@@ -29,8 +29,10 @@ import {
 import {
 	PUBLICO_PADRAO,
 	carregarPublico,
+	grupoAtualDaPessoa,
 	normalizarPublico,
 	podeVerEvento,
+	podeResponderPresenca,
 	publicoSchema,
 	resumoPublico,
 	salvarPublico,
@@ -147,6 +149,13 @@ export const GET = async ({ request, params, locals }) => {
 
 	const podeVerSensivel = can(actor, 'person.view_sensitive', { groupId: evento.groupId });
 	const podeGerenciar = can(actor, 'event.manage', { groupId: evento.groupId });
+	// Quem abre o evento só pela escala vê, mas não confirma presença nem faz check-in.
+	const responde = podeResponderPresenca(
+		actor,
+		evento,
+		publico,
+		await grupoAtualDaPessoa(banco, actor.personId)
+	);
 	const resumoDoPublico = resumoPublico(publico, podeGerenciar);
 
 	const idsComNome = [evento.responsiblePersonId, evento.cancelledByPersonId].filter(
@@ -268,7 +277,8 @@ export const GET = async ({ request, params, locals }) => {
 			podeGerenciarEvento: podeGerenciar,
 			podeRegistrarPresenca: can(actor, 'attendance.record', { groupId: evento.groupId }),
 			podeVerRelatorio: can(actor, 'attendance.report', { groupId: evento.groupId }),
-			podeGerenciarEscala: can(actor, 'responsibility.manage', { groupId: evento.groupId })
+			podeGerenciarEscala: can(actor, 'responsibility.manage', { groupId: evento.groupId }),
+			podeResponderPresenca: responde
 		},
 		inscricoes: inscricoes.map((i) => ({
 			id: i.id,

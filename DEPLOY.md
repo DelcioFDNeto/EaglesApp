@@ -87,19 +87,19 @@ tráfego entra só pelo domínio, em HTTPS.
 
 Cole o conteúdo de [`deploy/.env.example`](deploy/.env.example) e preencha:
 
-| Variável                                                   | Valor                                                                                                       |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                                                                      |
-| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)                                              |
-| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                                                                      |
-| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK)                                        |
-| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                                                                      |
-| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha")                                              |
-| `WHATSAPP_CONSELHEIRO`                                     | só dígitos, ex. `5591999999999` (vazio = sem link)                                                          |
-| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                             |
-| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                            |
-| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude (Onda 4)                                         |
-| `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite e as fotos e vídeos dos eventos (§2.8) |
+| Variável                                                   | Valor                                                                                                                                                           |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                                                                                                                          |
+| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)                                                                                                  |
+| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                                                                                                                          |
+| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK)                                                                                            |
+| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                                                                                                                          |
+| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha")                                                                                                  |
+| `WHATSAPP_CONSELHEIRO`                                     | só dígitos, ex. `5591999999999` (vazio = sem link)                                                                                                              |
+| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                                                                                 |
+| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                                                                                |
+| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude (Onda 4)                                                                                             |
+| `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite, a foto do Eagles Awards para quem não tem cadastro e as fotos e vídeos dos eventos (§2.8) |
 
 Sem `JWT_SECRET`, `POSTGRES_PASSWORD`, `FRONTEND_URL`, `PUBLIC_API_URL` ou
 `BACKUP_SENHA`, o compose se recusa a subir e diz qual falta.
@@ -211,8 +211,9 @@ Quem já tem acesso não recebe convite: se esqueceu a senha, usa
 
 ### 2.8 Serviço de mídias (fotos e vídeos dos eventos)
 
-A arte do convite, as imagens dos anexos e as fotos e vídeos dos **Momentos**
-de cada evento passam por um container próprio, o `midias` (código em
+A arte do convite, as imagens dos anexos, a foto de quem não tem cadastro no
+Eagles Awards e as fotos e vídeos dos **Momentos** de cada evento passam por
+um container próprio, o `midias` (código em
 `src/midias/`, imagem em `deploy/midias/Dockerfile`). É o único serviço que
 abre arquivo enviado: tira localização e os demais metadados, converte foto
 para JPEG/WebP e vídeo para MP4 (H.264, lado menor até 720 px) e guarda o

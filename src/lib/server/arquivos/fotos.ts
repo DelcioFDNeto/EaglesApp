@@ -2,6 +2,7 @@ import { and, eq, ilike, lt, notExists, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../db';
 import {
 	awardAudio,
+	awardEntryMember,
 	fileAsset,
 	financeTransaction,
 	personProfile,
@@ -60,11 +61,12 @@ export async function apagarFotosSemUso(banco: Database, quais: SQL): Promise<nu
 }
 
 /**
- * Apaga arquivos enviados e abandonados antes de salvar (Hall da Fama e comprovantes)
- * criados antes de `antesDe` (normalmente 24h de folga para formulários abertos).
+ * Apaga arquivos enviados e abandonados antes de salvar (Hall da Fama, a foto de quem não
+ * tem cadastro no Eagles Awards e comprovantes) criados antes de `antesDe` (normalmente
+ * 24h de folga para formulários abertos).
  */
 export async function apagarArquivosOrfaos(banco: Database, antesDe: Date): Promise<number> {
-	const [artes, fotosHall, audiosHall, comprovantes] = await Promise.all([
+	const [artes, fotosHall, audiosHall, fotosDeNome, comprovantes] = await Promise.all([
 		banco
 			.delete(fileAsset)
 			.where(
@@ -107,6 +109,22 @@ export async function apagarArquivosOrfaos(banco: Database, antesDe: Date): Prom
 				)
 			)
 			.returning({ id: fileAsset.id }),
+		// A mesma foto pode servir a vários nomes: só sai quando nenhum membro a usa.
+		banco
+			.delete(fileAsset)
+			.where(
+				and(
+					eq(fileAsset.scope, 'award_foto'),
+					lt(fileAsset.createdAt, antesDe),
+					notExists(
+						banco
+							.select({ id: awardEntryMember.id })
+							.from(awardEntryMember)
+							.where(eq(awardEntryMember.photoFileId, fileAsset.id))
+					)
+				)
+			)
+			.returning({ id: fileAsset.id }),
 		banco
 			.delete(fileAsset)
 			.where(
@@ -129,5 +147,7 @@ export async function apagarArquivosOrfaos(banco: Database, antesDe: Date): Prom
 			.returning({ id: fileAsset.id })
 	]);
 
-	return artes.length + fotosHall.length + audiosHall.length + comprovantes.length;
+	return (
+		artes.length + fotosHall.length + audiosHall.length + fotosDeNome.length + comprovantes.length
+	);
 }

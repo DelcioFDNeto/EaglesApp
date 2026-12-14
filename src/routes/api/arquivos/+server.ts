@@ -51,6 +51,15 @@ export const POST = async ({ request, locals }) => {
 		return json({ erro: 'A arte do convite se envia na página do evento.' }, { status: 400 });
 	}
 
+	// A foto de quem não tem cadastro no Eagles Awards só entra por /api/hall/fotos, limpa
+	// pelo serviço de mídias.
+	if (entrada.scope === 'award_foto') {
+		return json(
+			{ erro: 'A foto de quem não tem cadastro se envia na folha do registro.' },
+			{ status: 400 }
+		);
+	}
+
 	const scope = entrada.scope;
 	let dataNascimento: string | null = null;
 	let consentimentosFoto: ReadonlySet<string> = new Set();
