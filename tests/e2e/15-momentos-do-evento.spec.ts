@@ -57,8 +57,8 @@ test.afterAll(async () => {
 /** A imagem chegou de verdade (link assinado, CSP e serviço de mídias funcionando). */
 async function esperarImagemCarregada(imagem: Locator): Promise<void> {
 	// As miniaturas têm loading="lazy": o Chromium só as busca a até 1250 px da tela,
-	// e a grade dos Momentos fica perto desse limite (a altura da página varia com o
-	// texto do convite). Quem usa rola até lá; o teste também.
+	// e a grade dos Momentos fica perto desse limite (em 14/12/2026, medida a 1251 px).
+	// Quem usa rola até lá; o teste também.
 	await imagem.scrollIntoViewIfNeeded();
 	await expect
 		.poll(() => imagem.evaluate((i: HTMLImageElement) => (i.complete ? i.naturalWidth : 0)), {
