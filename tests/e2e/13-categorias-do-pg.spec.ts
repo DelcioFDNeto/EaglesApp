@@ -4,6 +4,7 @@ import {
 	daquiADias,
 	entrarComo,
 	monitorarErros,
+	valorLocal,
 	verificarSemOverflow
 } from './helpers';
 
@@ -81,6 +82,47 @@ test.describe('E2E 13 — Categorias do PG', () => {
 		await page.getByRole('tab', { name: /Tipos/ }).click();
 		await expect(page.getByLabel('Categoria fixa de').first()).toBeVisible();
 
+		erros.verificar();
+	});
+
+	test('quem está na escala abre o evento fora do público, sem confirmar presença', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/eventos/novo', { waitUntil: 'networkidle' });
+		await page.locator('input[placeholder*="PG de quinta-feira"]').fill('PG só do Subgrupo A');
+		await page
+			.locator('input[type="datetime-local"]')
+			.first()
+			.fill(valorLocal(daquiADias(4, 19, 30)));
+		await page.getByRole('radio', { name: 'Subgrupos específicos' }).check();
+		await page.getByRole('checkbox', { name: 'Subgrupo A' }).check();
+		await page.getByRole('button', { name: /Criar evento/i }).click();
+		await page.waitForURL(/\/eventos\/[0-9a-f-]+$/i, { timeout: 15_000 });
+		await page.waitForLoadState('networkidle');
+		const urlEvento = page.url();
+
+		// A Letícia é do Subgrupo B: fora do público, mas cuida do convite.
+		const convite = page
+			.getByRole('region', { name: 'Categorias do encontro' })
+			.locator('li.categoria')
+			.filter({ hasText: 'Convite' });
+		await convite.getByRole('button', { name: 'Pessoa do app' }).click();
+		await convite.getByLabel('Buscar pessoa').fill('letícia');
+		await convite.getByRole('button', { name: 'Letícia Ferreira dos Santos' }).click();
+		await expect(convite.getByText('Letícia Ferreira dos Santos')).toBeVisible();
+
+		await entrarComo(page, 'leticia@eagles.local');
+		await page.goto(urlEvento, { waitUntil: 'networkidle' });
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'PG só do Subgrupo A' })
+		).toBeVisible();
+		await expect(
+			page.getByText('A confirmação de presença é só para o público do evento.')
+		).toBeVisible();
+		await expect(page.getByRole('button', { name: /Confirmar participação/ })).toHaveCount(0);
+		await verificarSemOverflow(page, 'evento-pela-escala');
 		erros.verificar();
 	});
 });

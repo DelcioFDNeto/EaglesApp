@@ -276,7 +276,8 @@
 	<fieldset class="publico" aria-describedby="publico-ajuda">
 		<legend>Público-alvo</legend>
 		<p id="publico-ajuda" class="ajuda">
-			Quem pode ver o evento e confirmar presença. Quem fica de fora não recebe lembretes.
+			Quem pode ver o evento e confirmar presença. Quem está na escala também vê o evento, mas não
+			confirma presença. Quem fica de fora não recebe lembretes.
 		</p>
 
 		<div class="opcoes-escopo">

@@ -1,7 +1,14 @@
-import { and, eq, inArray, isNull, or, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database } from '$server/db';
-import { event as eventTable, eventAudience, group, groupMember, person } from '$server/db/schema';
+import {
+	escala,
+	event as eventTable,
+	eventAudience,
+	group,
+	groupMember,
+	person
+} from '$server/db/schema';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import type { ErroRegra } from './regras';
@@ -21,6 +28,11 @@ import type { ErroRegra } from './regras';
  * A liderança que administra o evento continua vendo para poder cuidar dele,
  * mesmo fora do público. Quem não é do público não recebe lembrete, não vê o
  * evento na lista e não consegue responder presença.
+ *
+ * Exceção: quem está na escala do evento (os itens de "Minhas escalas", fora os
+ * trocados) abre o evento e o vê na lista, mesmo fora do público e de outro
+ * grupo, para saber o horário e o local do que vai servir. Confirmar presença e
+ * fazer o próprio check-in continuam só para o público (`podeResponderPresenca`).
  */
 
 export const ESCOPOS_PUBLICO = ['all', 'groups', 'people'] as const;
@@ -237,6 +249,17 @@ export async function filtroVisibilidadeEventos(
 
 	condicoes.push(eq(eventTable.responsiblePersonId, actor.personId));
 
+	// Quem está na escala vê o evento, mesmo fora do público (os itens de "Minhas escalas").
+	condicoes.push(
+		inArray(
+			eventTable.id,
+			banco
+				.select({ eventId: escala.eventId })
+				.from(escala)
+				.where(and(eq(escala.personId, actor.personId), ne(escala.status, 'trocada')))
+		)
+	);
+
 	if (gruposDoEscopo.length > 0) {
 		condicoes.push(inArray(eventTable.groupId, gruposDoEscopo));
 		condicoes.push(
@@ -253,20 +276,49 @@ export async function filtroVisibilidadeEventos(
 	return or(...condicoes);
 }
 
+type EventoVisivel = {
+	id: string;
+	groupId: string | null;
+	responsiblePersonId: string | null;
+	audienceScope: string;
+};
+
 /**
  * Autorização do detalhe, RSVP, check-in e anexos.
  *
- * `publico` pode vir pronto de quem já carregou; sem ele, a função busca.
+ * `publico` pode vir pronto de quem já carregou; sem ele, a função busca. Quem está
+ * na escala do evento também abre (ver o topo do arquivo).
  */
 export async function podeVerEvento(
 	banco: Database,
 	actor: Actor,
-	evento: {
-		id: string;
-		groupId: string | null;
-		responsiblePersonId: string | null;
-		audienceScope: string;
-	},
+	evento: EventoVisivel,
+	publico?: PublicoSalvo
+): Promise<boolean> {
+	if (await podeVerPeloPublico(banco, actor, evento, publico)) return true;
+	return estaNaEscalaDoEvento(banco, actor.personId, evento.id);
+}
+
+/** A pessoa tem um item da escala do evento que não foi trocado? */
+export async function estaNaEscalaDoEvento(
+	banco: Database,
+	personId: string,
+	eventId: string
+): Promise<boolean> {
+	const [item] = await banco
+		.select({ id: escala.id })
+		.from(escala)
+		.where(
+			and(eq(escala.eventId, eventId), eq(escala.personId, personId), ne(escala.status, 'trocada'))
+		)
+		.limit(1);
+	return Boolean(item);
+}
+
+async function podeVerPeloPublico(
+	banco: Database,
+	actor: Actor,
+	evento: EventoVisivel,
 	publico?: PublicoSalvo
 ): Promise<boolean> {
 	if (can(actor, 'event.view') || can(actor, 'event.manage')) return true;
@@ -323,6 +375,25 @@ export function resumoPublico(
 				: 'Só para pessoas convidadas',
 		detalhe: incluirPessoas ? null : 'A lista de convidados fica com quem organiza o evento.'
 	};
+}
+
+/**
+ * Confirmar presença e fazer o próprio check-in: o público do evento ou quem o administra.
+ * Quem só abre o evento pela escala não responde. É a mesma regra que as rotas de inscrição
+ * e de check-in aplicam (lá escrita com `can(`, que a guarda de rotas exige em cada uma);
+ * o detalhe usa esta para a tela esconder o que a pessoa não pode usar.
+ */
+export function podeResponderPresenca(
+	actor: Actor,
+	evento: { groupId: string | null },
+	publico: Pick<PublicoSalvo, 'scope' | 'groupIds' | 'personIds'>,
+	meuGrupoId: string | null
+): boolean {
+	const gerenciaEvento =
+		can(actor, 'event.manage') ||
+		can(actor, 'event.manage', { groupId: evento.groupId }) ||
+		groupsWhere(actor, 'event.manage').some((id) => publico.groupIds.includes(id));
+	return gerenciaEvento || estaNoPublico(publico, actor.personId, meuGrupoId);
 }
 
 /** A pessoa está no público? Usado por lembretes e check-in. */
