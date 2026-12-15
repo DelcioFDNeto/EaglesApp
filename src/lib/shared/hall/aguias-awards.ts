@@ -220,8 +220,11 @@ export function normalizarEfeitoSom(valor: string | null | undefined): EfeitoSom
 }
 
 export const LIMITE_AUDIOS_AWARD = 30;
+/** Limite por arquivo de áudio do Eagles Awards (12 MB — comporta trilhas sonoras completas). */
+export const MAX_BYTES_AUDIO_AWARD = 12 * 1024 * 1024;
 
 export const TIPOS_AUDIO_AWARD = [
+	{ chave: 'trilha', rotulo: 'Trilha sonora' },
 	{ chave: 'aplausos', rotulo: 'Aplausos' },
 	{ chave: 'suspense', rotulo: 'Suspense' },
 	{ chave: 'tambores', rotulo: 'Tambores' },
@@ -238,6 +241,7 @@ export const CHAVES_TIPO_AUDIO_AWARD = TIPOS_AUDIO_AWARD.map((t) => t.chave) as 
 ];
 
 export const SLOTS_AUDIO_AWARD = [
+	{ chave: 'trilha', rotulo: 'Trilha sonora de fundo (em loop)' },
 	{ chave: 'suspense', rotulo: 'Suspense (“E o vencedor é…”)' },
 	{ chave: 'cortina', rotulo: 'Abertura da cortina' },
 	{ chave: 'vencedor', rotulo: 'Vencedor (padrão geral)' }
@@ -271,6 +275,7 @@ export function pulsoDoTipoAudio(tipo: TipoAudioAward): PulsoPalco | undefined {
 			return 'festa';
 		case 'suspense':
 		case 'tambores':
+		case 'trilha':
 		default:
 			return undefined;
 	}

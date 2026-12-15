@@ -302,6 +302,13 @@
       "when": 1799100000000,
       "tag": "0042_awards_multiplos_vencedores",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1799200000000,
+      "tag": "0043_awards_trilha_sonora",
+      "breakpoints": true
     }
   ]
 }

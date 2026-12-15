@@ -8,12 +8,35 @@ import {
  * Motor de áudio da cerimônia e da mesa de reações, sintetizado via Web Audio API com
  * suporte completo a áudios personalizados da equipe (MP3, WAV, OGG, M4A, WebM) pré-carregados
  * em memória para tocar sem latência e 100% offline durante o evento.
+ *
+ * A trilha sonora de fundo roda em canal separado com loop contínuo, pausa/retomada no ponto
+ * exato, volume independente e ducking automático (abaixa suavemente sempre que qualquer efeito
+ * sonoro ou reação toca e volta ao volume normal ao terminar).
  */
+
+export const VOLUME_TRILHA_PADRAO = 0.4;
+/** Fração do volume da trilha enquanto um efeito sonoro está tocando (~-13 dB). */
+export const FATOR_DUCKING_TRILHA = 0.22;
+export const DUCK_ATAQUE_MS = 140;
+export const DUCK_ESPERA_MS = 280;
+export const DUCK_RETORNO_MS = 650;
 
 export type OpcoesReproducao = {
 	duracaoMaxMs?: number;
 	fadeOutMs?: number;
 	interromper?: boolean;
+};
+
+export type OpcoesTrilha = {
+	fadeInMs?: number;
+	reiniciar?: boolean;
+};
+
+export type EstadoTrilha = {
+	id: string | null;
+	estado: 'parada' | 'tocando' | 'pausada';
+	volume: number;
+	atenuada: boolean;
 };
 
 export type SomCerimonia = {
@@ -23,8 +46,22 @@ export type SomCerimonia = {
 	carregarPersonalizados: (buffers: Map<string, ArrayBuffer>) => void;
 	/** Registra/atualiza um único áudio em memória (usado na prévia do cadastro). */
 	registrarPersonalizado: (id: string, dados: ArrayBuffer) => void;
-	/** Observa quando há áudio personalizado tocando (para exibir botão de parar). */
+	/** Observa quando há áudio personalizado de efeito tocando (para exibir botão de parar). */
 	aoMudarTocando: (cb: ((ativo: boolean) => void) | null) => void;
+	/** Observa mudanças no estado da trilha sonora (tocando, pausada, volume, ducking). */
+	aoMudarTrilha: (cb: ((estado: EstadoTrilha) => void) | null) => void;
+	/** Inicia (ou retoma) uma trilha sonora de fundo em loop contínuo. */
+	iniciarTrilha: (id: string, opcoes?: OpcoesTrilha) => Promise<boolean>;
+	/** Pausa a trilha sonora preservando a posição atual para retomar de onde parou. */
+	pausarTrilha: (fadeMs?: number) => void;
+	/** Retoma a trilha pausada a partir da posição salva. */
+	retomarTrilha: (fadeMs?: number) => Promise<boolean>;
+	/** Encerra a trilha sonora e zera a posição. */
+	pararTrilha: (fadeMs?: number) => void;
+	/** Ajusta o volume base da trilha (`0..1`), preservando o ducking automático. */
+	definirVolumeTrilha: (volume: number) => void;
+	/** Fotografia atual do estado da trilha sonora. */
+	estadoTrilha: () => EstadoTrilha;
 	cortina: (audioCustomId?: string | null) => void;
 	suspense: (duracaoMs: number, audioCustomId?: string | null) => void;
 	vencedor: (efeito?: EfeitoSomCategoria, audioPadraoId?: string | null) => void;
@@ -32,7 +69,10 @@ export type SomCerimonia = {
 	tocarPersonalizado: (id: string, opcoes?: OpcoesReproducao) => Promise<boolean>;
 	/** Energia sonora instantânea normalizada (`0..1`) para luzes e anéis 3D reativos ao áudio. */
 	obterNivelAudio: () => number;
+	/** Para apenas os efeitos sonoros ativos (não interrompe a trilha sonora de fundo). */
 	parar: (fadeMs?: number) => void;
+	/** Para efeitos sonoros e trilha sonora de fundo. */
+	pararTudo: (fadeMs?: number) => void;
 	destruir: () => void;
 };
 
@@ -40,10 +80,19 @@ type AudioWindow = Window & {
 	webkitAudioContext?: typeof AudioContext;
 };
 
+type AudioParamComHold = AudioParam & {
+	cancelAndHoldAtTime?: (cancelTime: number) => AudioParam;
+};
+
 type FonteAtiva = {
 	source: AudioBufferSourceNode;
 	gain: GainNode;
 };
+
+function limitarVolume(valor: number): number {
+	if (!Number.isFinite(valor)) return VOLUME_TRILHA_PADRAO;
+	return Math.min(1, Math.max(0, valor));
+}
 
 export function criarSomCerimonia(): SomCerimonia {
 	let ctx: AudioContext | null = null;
@@ -53,15 +102,62 @@ export function criarSomCerimonia(): SomCerimonia {
 	let bufferRuido: AudioBuffer | null = null;
 	let timers: ReturnType<typeof setTimeout>[] = [];
 
+	// Canal exclusivo da trilha sonora: [source -> fadeGain] -> trilhaVolumeGain -> trilhaDuckGain -> comp
+	let trilhaVolumeGain: GainNode | null = null;
+	let trilhaDuckGain: GainNode | null = null;
+	let trilhaFonteAtual: FonteAtiva | null = null;
+	let trilhaBufferAtual: AudioBuffer | null = null;
+	let trilhaIdAtual: string | null = null;
+	let trilhaEstadoAtual: EstadoTrilha['estado'] = 'parada';
+	let trilhaVolume = VOLUME_TRILHA_PADRAO;
+	let trilhaInicioCtx = 0;
+	let trilhaOffsetSeg = 0;
+	let trilhaGeracao = 0;
+
+	// Controle de ducking automático: reduz a trilha enquanto efeitos (personalizados ou sintetizados) tocam
+	let sinteseAtiva = false;
+	let sinteseAtivaAteMs = 0;
+	let timerSintese: ReturnType<typeof setTimeout> | undefined;
+	let timerRetornoDuck: ReturnType<typeof setTimeout> | undefined;
+	let trilhaAtenuada = false;
+
 	const brutos = new Map<string, ArrayBuffer>();
 	const decodificados = new Map<string, AudioBuffer>();
 	const decodificando = new Map<string, Promise<AudioBuffer | null>>();
 	const fontesAtivas = new Set<FonteAtiva>();
 	let observadorTocando: ((ativo: boolean) => void) | null = null;
+	let observadorTrilha: ((estado: EstadoTrilha) => void) | null = null;
 	let geracao = 0;
+
+	function estadoTrilha(): EstadoTrilha {
+		return {
+			id: trilhaIdAtual,
+			estado: trilhaEstadoAtual,
+			volume: trilhaVolume,
+			atenuada: trilhaAtenuada
+		};
+	}
 
 	function notificarTocando() {
 		observadorTocando?.(fontesAtivas.size > 0);
+	}
+
+	function notificarTrilha() {
+		observadorTrilha?.(estadoTrilha());
+	}
+
+	function aplicarRampa(param: AudioParam, alvo: number, duracaoMs: number) {
+		if (!ctx) return;
+		const agora = ctx.currentTime;
+		const durSeg = Math.max(0.01, duracaoMs / 1000);
+		const p = param as AudioParamComHold;
+		if (typeof p.cancelAndHoldAtTime === 'function') {
+			p.cancelAndHoldAtTime(agora);
+		} else {
+			param.cancelScheduledValues(agora);
+			param.setValueAtTime(param.value, agora);
+		}
+		param.linearRampToValueAtTime(alvo, agora + durSeg);
 	}
 
 	function contexto(): { c: AudioContext; out: AudioNode } | null {
@@ -83,6 +179,13 @@ export function criarSomCerimonia(): SomCerimonia {
 			comp.connect(analisador);
 			analisador.connect(ctx.destination);
 			saida = comp;
+
+			trilhaVolumeGain = ctx.createGain();
+			trilhaVolumeGain.gain.setValueAtTime(trilhaVolume, ctx.currentTime);
+			trilhaDuckGain = ctx.createGain();
+			trilhaDuckGain.gain.setValueAtTime(trilhaAtenuada ? FATOR_DUCKING_TRILHA : 1, ctx.currentTime);
+			trilhaVolumeGain.connect(trilhaDuckGain);
+			trilhaDuckGain.connect(comp);
 		}
 		if (ctx.state === 'suspended') {
 			void ctx.resume().catch(() => {});
@@ -92,6 +195,65 @@ export function criarSomCerimonia(): SomCerimonia {
 
 	function desbloquear() {
 		contexto();
+	}
+
+	function temEfeitoAtivo(): boolean {
+		return fontesAtivas.size > 0 || sinteseAtiva;
+	}
+
+	function atualizarDucking() {
+		if (temEfeitoAtivo()) {
+			if (timerRetornoDuck) {
+				clearTimeout(timerRetornoDuck);
+				timerRetornoDuck = undefined;
+			}
+			if (!trilhaAtenuada) {
+				trilhaAtenuada = true;
+				if (trilhaDuckGain) {
+					aplicarRampa(trilhaDuckGain.gain, FATOR_DUCKING_TRILHA, DUCK_ATAQUE_MS);
+				}
+				notificarTrilha();
+			}
+			return;
+		}
+
+		if (trilhaAtenuada && !timerRetornoDuck) {
+			timerRetornoDuck = setTimeout(() => {
+				timerRetornoDuck = undefined;
+				if (temEfeitoAtivo()) return;
+				trilhaAtenuada = false;
+				if (trilhaDuckGain) {
+					aplicarRampa(trilhaDuckGain.gain, 1, DUCK_RETORNO_MS);
+				}
+				notificarTrilha();
+			}, DUCK_ESPERA_MS);
+		}
+	}
+
+	function limparSinteseAtiva() {
+		if (timerSintese) {
+			clearTimeout(timerSintese);
+			timerSintese = undefined;
+		}
+		sinteseAtiva = false;
+		sinteseAtivaAteMs = 0;
+	}
+
+	function registrarEfeitoSintetizado(duracaoMs: number) {
+		const espera = Math.max(100, Math.round(duracaoMs));
+		const fim = Date.now() + espera;
+		sinteseAtiva = true;
+		if (fim > sinteseAtivaAteMs) {
+			sinteseAtivaAteMs = fim;
+			if (timerSintese) clearTimeout(timerSintese);
+			timerSintese = setTimeout(() => {
+				timerSintese = undefined;
+				sinteseAtiva = false;
+				sinteseAtivaAteMs = 0;
+				atualizarDucking();
+			}, espera);
+		}
+		atualizarDucking();
 	}
 
 	function ruido(c: AudioContext): AudioBuffer {
@@ -130,12 +292,32 @@ export function criarSomCerimonia(): SomCerimonia {
 			}
 		}
 		notificarTocando();
+		atualizarDucking();
 	}
 
 	function parar(fadeMs = 0) {
 		geracao++;
 		pararTimers();
+		limparSinteseAtiva();
 		pararFontes(fadeMs);
+	}
+
+	function encerrarFonteTrilha(fadeMs = 0) {
+		const atual = trilhaFonteAtual;
+		trilhaFonteAtual = null;
+		if (!atual) return;
+		const agora = ctx?.currentTime ?? 0;
+		const fadeSeg = Math.max(0, fadeMs / 1000);
+		try {
+			if (fadeSeg > 0 && ctx) {
+				aplicarRampa(atual.gain.gain, 0, fadeMs);
+				atual.source.stop(agora + fadeSeg + 0.03);
+			} else {
+				atual.source.stop();
+			}
+		} catch {
+			// Fonte da trilha já encerrada.
+		}
 	}
 
 	function agendar(fn: () => void, ms: number) {
@@ -150,12 +332,21 @@ export function criarSomCerimonia(): SomCerimonia {
 		for (const [id, dados] of buffers) {
 			brutos.set(id, dados);
 		}
+		if (trilhaIdAtual && !brutos.has(trilhaIdAtual)) {
+			pararTrilha(0);
+			trilhaIdAtual = null;
+			trilhaBufferAtual = null;
+			notificarTrilha();
+		}
 	}
 
 	function registrarPersonalizado(id: string, dados: ArrayBuffer) {
 		brutos.set(id, dados);
 		decodificados.delete(id);
 		decodificando.delete(id);
+		if (trilhaIdAtual === id) {
+			trilhaBufferAtual = null;
+		}
 	}
 
 	async function obterAudioBuffer(id: string): Promise<AudioBuffer | null> {
@@ -182,6 +373,112 @@ export function criarSomCerimonia(): SomCerimonia {
 		return promessa;
 	}
 
+	async function iniciarTrilha(id: string, opcoes: OpcoesTrilha = {}): Promise<boolean> {
+		const a = contexto();
+		if (!a || !trilhaVolumeGain) return false;
+
+		const reiniciar = opcoes.reiniciar === true;
+		if (trilhaEstadoAtual === 'tocando' && trilhaIdAtual === id && !reiniciar) {
+			return true;
+		}
+
+		const mesmoAudioPausado = trilhaEstadoAtual === 'pausada' && trilhaIdAtual === id && !reiniciar;
+		const offsetInicial = mesmoAudioPausado ? trilhaOffsetSeg : 0;
+
+		if (trilhaFonteAtual) {
+			encerrarFonteTrilha(260);
+		}
+
+		const minhaGeracao = ++trilhaGeracao;
+		const buffer = await obterAudioBuffer(id);
+		if (!buffer || minhaGeracao !== trilhaGeracao || !ctx || !trilhaVolumeGain) {
+			return false;
+		}
+
+		const { c } = a;
+		const source = c.createBufferSource();
+		source.buffer = buffer;
+		source.loop = true;
+
+		const fadeGain = c.createGain();
+		const agora = c.currentTime + 0.01;
+		const fadeInSeg = Math.max(0.02, (opcoes.fadeInMs ?? 900) / 1000);
+		fadeGain.gain.setValueAtTime(0, agora);
+		fadeGain.gain.linearRampToValueAtTime(1, agora + fadeInSeg);
+
+		source.connect(fadeGain);
+		fadeGain.connect(trilhaVolumeGain);
+
+		const entrada: FonteAtiva = { source, gain: fadeGain };
+		trilhaFonteAtual = entrada;
+		trilhaBufferAtual = buffer;
+		trilhaIdAtual = id;
+		trilhaEstadoAtual = 'tocando';
+		const dur = buffer.duration;
+		const offsetSeguro = dur > 0 ? ((offsetInicial % dur) + dur) % dur : 0;
+		trilhaOffsetSeg = offsetSeguro;
+		trilhaInicioCtx = agora;
+
+		source.onended = () => {
+			if (trilhaFonteAtual === entrada) {
+				trilhaFonteAtual = null;
+				if (trilhaEstadoAtual === 'tocando') {
+					trilhaEstadoAtual = 'parada';
+					trilhaOffsetSeg = 0;
+					notificarTrilha();
+				}
+			}
+		};
+
+		source.start(agora, offsetSeguro);
+		notificarTrilha();
+		return true;
+	}
+
+	function pausarTrilha(fadeMs = 300) {
+		trilhaGeracao++;
+		if (trilhaEstadoAtual !== 'tocando') return;
+		if (ctx && trilhaBufferAtual && trilhaBufferAtual.duration > 0) {
+			const decorrido = Math.max(0, ctx.currentTime - trilhaInicioCtx);
+			const dur = trilhaBufferAtual.duration;
+			trilhaOffsetSeg = (((trilhaOffsetSeg + decorrido) % dur) + dur) % dur;
+		}
+		encerrarFonteTrilha(fadeMs);
+		trilhaEstadoAtual = 'pausada';
+		notificarTrilha();
+	}
+
+	async function retomarTrilha(fadeMs = 450): Promise<boolean> {
+		if (!trilhaIdAtual) return false;
+		if (trilhaEstadoAtual === 'tocando') return true;
+		return iniciarTrilha(trilhaIdAtual, { fadeInMs: fadeMs, reiniciar: false });
+	}
+
+	function pararTrilha(fadeMs = 320) {
+		trilhaGeracao++;
+		encerrarFonteTrilha(fadeMs);
+		trilhaOffsetSeg = 0;
+		if (trilhaEstadoAtual !== 'parada') {
+			trilhaEstadoAtual = 'parada';
+			notificarTrilha();
+		}
+	}
+
+	function definirVolumeTrilha(volume: number) {
+		const novo = limitarVolume(volume);
+		if (Math.abs(novo - trilhaVolume) < 0.0005) return;
+		trilhaVolume = novo;
+		if (trilhaVolumeGain) {
+			aplicarRampa(trilhaVolumeGain.gain, trilhaVolume, 60);
+		}
+		notificarTrilha();
+	}
+
+	function pararTudo(fadeMs = 0) {
+		parar(fadeMs);
+		pararTrilha(fadeMs);
+	}
+
 	async function tocarPersonalizado(id: string, opcoes: OpcoesReproducao = {}): Promise<boolean> {
 		const a = contexto();
 		if (!a) return false;
@@ -189,6 +486,7 @@ export function criarSomCerimonia(): SomCerimonia {
 		if (interromper) {
 			geracao++;
 			pararTimers();
+			limparSinteseAtiva();
 			pararFontes(120);
 		}
 		const minhaGeracao = geracao;
@@ -209,10 +507,12 @@ export function criarSomCerimonia(): SomCerimonia {
 		const entrada: FonteAtiva = { source, gain };
 		fontesAtivas.add(entrada);
 		notificarTocando();
+		atualizarDucking();
 
 		source.onended = () => {
 			fontesAtivas.delete(entrada);
 			notificarTocando();
+			atualizarDucking();
 		};
 
 		const durMaxSeg = opcoes.duracaoMaxMs ? opcoes.duracaoMaxMs / 1000 : null;
@@ -291,6 +591,7 @@ export function criarSomCerimonia(): SomCerimonia {
 	function tocarFanfarra() {
 		const a = contexto();
 		if (!a) return;
+		registrarEfeitoSintetizado(1700);
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
 		const notas = [293.66, 369.99, 440, 587.33, 659.25];
@@ -311,6 +612,7 @@ export function criarSomCerimonia(): SomCerimonia {
 	function tocarAplausos() {
 		const a = contexto();
 		if (!a) return;
+		registrarEfeitoSintetizado(1750);
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
 		for (let i = 0; i < 28; i++) {
@@ -326,6 +628,7 @@ export function criarSomCerimonia(): SomCerimonia {
 	function tocarEpico() {
 		const a = contexto();
 		if (!a) return;
+		registrarEfeitoSintetizado(2150);
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
 		tambor(c, out, t0, 140, 0.24);
@@ -341,6 +644,7 @@ export function criarSomCerimonia(): SomCerimonia {
 	function tocarRisadas() {
 		const a = contexto();
 		if (!a) return;
+		registrarEfeitoSintetizado(1100);
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
 		tambor(c, out, t0, 185, 0.2);
@@ -352,6 +656,7 @@ export function criarSomCerimonia(): SomCerimonia {
 	function tocarDramatico() {
 		const a = contexto();
 		if (!a) return;
+		registrarEfeitoSintetizado(1700);
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
 		const passos: [number, number, number, number][] = [
@@ -384,6 +689,7 @@ export function criarSomCerimonia(): SomCerimonia {
 	function tocarMisterio() {
 		const a = contexto();
 		if (!a) return;
+		registrarEfeitoSintetizado(1650);
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
 		const golpes: [number, number, number][] = [
@@ -401,6 +707,7 @@ export function criarSomCerimonia(): SomCerimonia {
 	function tocarHype() {
 		const a = contexto();
 		if (!a) return;
+		registrarEfeitoSintetizado(1050);
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
 		const toques: [number, number][] = [
@@ -434,6 +741,7 @@ export function criarSomCerimonia(): SomCerimonia {
 	function tocarEmocao() {
 		const a = contexto();
 		if (!a) return;
+		registrarEfeitoSintetizado(2050);
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
 		const arpejo = [261.63, 329.63, 392, 493.88, 523.25, 659.25, 783.99];
@@ -447,6 +755,7 @@ export function criarSomCerimonia(): SomCerimonia {
 		parar(120);
 		const a = contexto();
 		if (!a) return;
+		registrarEfeitoSintetizado(duracaoMs + 220);
 		const totalBatidas = Math.max(8, Math.floor(duracaoMs / 85));
 		for (let i = 0; i < totalBatidas; i++) {
 			agendar(
@@ -469,6 +778,7 @@ export function criarSomCerimonia(): SomCerimonia {
 	function tocarCortinaSintetizada() {
 		const a = contexto();
 		if (!a) return;
+		registrarEfeitoSintetizado(880);
 		const { c, out } = a;
 		const t0 = c.currentTime + 0.02;
 		nota(c, out, 196, t0, 0.8, 0.09, 'triangle');
@@ -478,6 +788,7 @@ export function criarSomCerimonia(): SomCerimonia {
 	function tocarSuspenseSintetizado(duracaoMs: number) {
 		const a = contexto();
 		if (!a) return;
+		registrarEfeitoSintetizado(duracaoMs);
 		const pulsos = duracaoMs >= 2000 ? 9 : 3;
 		const intervalo = Math.max(180, Math.floor((duracaoMs - 260) / pulsos));
 		for (let i = 0; i < pulsos; i++) {
@@ -581,6 +892,10 @@ export function criarSomCerimonia(): SomCerimonia {
 		observadorTocando = cb;
 	}
 
+	function aoMudarTrilha(cb: ((estado: EstadoTrilha) => void) | null) {
+		observadorTrilha = cb;
+	}
+
 	function obterNivelAudio(): number {
 		if (!analisador || !dadosAudio || !ctx || ctx.state !== 'running') return 0;
 		analisador.getByteFrequencyData(dadosAudio);
@@ -590,8 +905,16 @@ export function criarSomCerimonia(): SomCerimonia {
 	}
 
 	function destruir() {
-		parar();
+		pararTudo(0);
+		if (timerRetornoDuck) {
+			clearTimeout(timerRetornoDuck);
+			timerRetornoDuck = undefined;
+		}
+		trilhaAtenuada = false;
+		trilhaIdAtual = null;
+		trilhaBufferAtual = null;
 		observadorTocando = null;
+		observadorTrilha = null;
 		brutos.clear();
 		decodificados.clear();
 		decodificando.clear();
@@ -599,6 +922,8 @@ export function criarSomCerimonia(): SomCerimonia {
 			void ctx.close().catch(() => {});
 			ctx = null;
 			saida = null;
+			trilhaVolumeGain = null;
+			trilhaDuckGain = null;
 			analisador = null;
 			dadosAudio = null;
 			bufferRuido = null;
@@ -610,6 +935,13 @@ export function criarSomCerimonia(): SomCerimonia {
 		carregarPersonalizados,
 		registrarPersonalizado,
 		aoMudarTocando,
+		aoMudarTrilha,
+		iniciarTrilha,
+		pausarTrilha,
+		retomarTrilha,
+		pararTrilha,
+		definirVolumeTrilha,
+		estadoTrilha,
 		cortina,
 		suspense,
 		vencedor,
@@ -617,6 +949,7 @@ export function criarSomCerimonia(): SomCerimonia {
 		tocarPersonalizado,
 		obterNivelAudio,
 		parar,
+		pararTudo,
 		destruir
 	};
 }

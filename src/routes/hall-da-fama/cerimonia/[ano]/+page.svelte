@@ -9,7 +9,10 @@
 	import { buscarArrayBuffer, buscarFotoUrl } from '$lib/api';
 	import {
 		ErroHall,
+		apagarArquivo,
 		buscarEdicao,
+		criarAudio,
+		enviarArquivoAudio,
 		listarAudios,
 		listarTrofeus,
 		publicarEdicao
@@ -29,8 +32,14 @@
 	import { prepararArte } from '$lib/hall/cerimonia/arte';
 	import type { DisparoPalco, TipoExplosaoPalco } from '$lib/hall/cerimonia/particulas';
 	import { prepararImagens } from '$lib/hall/cerimonia/preparar';
-	import { criarSomCerimonia } from '$lib/hall/cerimonia/som';
 	import {
+		VOLUME_TRILHA_PADRAO,
+		criarSomCerimonia,
+		type EstadoTrilha
+	} from '$lib/hall/cerimonia/som';
+	import {
+		LIMITE_AUDIOS_AWARD,
+		MAX_BYTES_AUDIO_AWARD,
 		REACOES_PALCO,
 		idDoAudioCustom,
 		pulsoDoTipoAudio,
@@ -70,6 +79,11 @@
 
 	/** Quanto cada imagem pode levar para chegar; a que não chega vira as iniciais. */
 	const PRAZO_IMAGEM_MS = 15_000;
+	/** Trilhas sonoras podem ir até 12 MB e levar um pouco mais para baixar no preparo. */
+	const PRAZO_AUDIO_MS = 45_000;
+	const ACCEPT_AUDIO =
+		'audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/x-m4a,audio/webm,.mp3,.wav,.ogg,.m4a,.webm';
+	const MAX_MB_AUDIO = Math.round(MAX_BYTES_AUDIO_AWARD / (1024 * 1024));
 	/** Os botões da tela somem depois deste tempo sem o mouse se mexer. */
 	const CONTROLES_MS = 3000;
 
@@ -103,6 +117,25 @@
 	const slotCortina = $derived(audios.find((a) => a.padraoDe === 'cortina')?.id ?? null);
 	const slotSuspense = $derived(audios.find((a) => a.padraoDe === 'suspense')?.id ?? null);
 	const slotVencedor = $derived(audios.find((a) => a.padraoDe === 'vencedor')?.id ?? null);
+	const audiosTrilha = $derived(
+		audios.filter((a) => a.tipo === 'trilha' || a.padraoDe === 'trilha')
+	);
+	const audiosEfeitos = $derived(
+		audios.filter((a) => a.tipo !== 'trilha' && a.padraoDe !== 'trilha')
+	);
+	let trilhaSelecionadaId = $state('');
+	let volumeTrilhaPct = $state(Math.round(VOLUME_TRILHA_PADRAO * 100));
+	let estadoTrilha = $state<EstadoTrilha>({
+		id: null,
+		estado: 'parada',
+		volume: VOLUME_TRILHA_PADRAO,
+		atenuada: false
+	});
+	let trilhaPausadaManual = $state(false);
+	let enviandoTrilha = $state(false);
+	let erroTrilha = $state<string | null>(null);
+	let inputTrilhaEl = $state<HTMLInputElement | null>(null);
+	const trilhaAtualItem = $derived(audios.find((a) => a.id === trilhaSelecionadaId) ?? null);
 
 	// ---- Carregar e preparar -----------------------------------------------------------------
 	let pedido = 0;
@@ -125,6 +158,8 @@
 			edicao = e;
 			trofeus = lista.trofeus.filter((t) => t.ano === alvo);
 			audios = listaAudios;
+			trilhaSelecionadaId = listaAudios.find((a) => a.padraoDe === 'trilha')?.id ?? '';
+			erroTrilha = null;
 			inicio = '';
 			await preparar(e, trofeus, listaAudios, meu);
 		} catch (err) {
@@ -197,7 +232,7 @@
 	function carregarAudioBuffer(url: string): Promise<ArrayBuffer | null> {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const prazo = new Promise<null>((resolver) => {
-			timer = setTimeout(() => resolver(null), PRAZO_IMAGEM_MS);
+			timer = setTimeout(() => resolver(null), PRAZO_AUDIO_MS);
 		});
 		return Promise.race([buscarArrayBuffer(url), prazo]).finally(() => clearTimeout(timer));
 	}
@@ -265,12 +300,136 @@
 		explosao = { chave: ++explosaoSeq, tipo, x, y };
 	}
 
+	function limparNomeTrilha(nomeArquivo: string): string {
+		const limpo = nomeArquivo
+			.replace(/\.[^.]+$/, '')
+			.replace(/[_-]+/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim()
+			.slice(0, 60);
+		return limpo || 'Trilha sonora';
+	}
+
+	function aoMudarVolumeTrilha(pct: number) {
+		volumeTrilhaPct = Math.min(100, Math.max(0, Math.round(pct)));
+		som.definirVolumeTrilha(volumeTrilhaPct / 100);
+	}
+
+	function aoEscolherTrilha(id: string) {
+		trilhaSelecionadaId = id;
+		erroTrilha = null;
+		if (!id) {
+			som.pararTrilha(220);
+			return;
+		}
+		if (fase === 'pronta') {
+			somAtivo = true;
+			if (estadoTrilha.estado === 'tocando') {
+				som.desbloquear();
+				som.definirVolumeTrilha(volumeTrilhaPct / 100);
+				void som.iniciarTrilha(id, { fadeInMs: 400, reiniciar: true });
+			}
+		} else if (fase === 'apresentando') {
+			if (!somAtivo) somAtivo = true;
+			trilhaPausadaManual = false;
+			som.desbloquear();
+			som.definirVolumeTrilha(volumeTrilhaPct / 100);
+			void som.iniciarTrilha(id, { fadeInMs: 600, reiniciar: true });
+		}
+	}
+
+	function alternarTrilha() {
+		if (!trilhaSelecionadaId) {
+			const padrao = audiosTrilha[0]?.id ?? '';
+			if (!padrao) return;
+			trilhaSelecionadaId = padrao;
+		}
+		if (estadoTrilha.estado === 'tocando') {
+			trilhaPausadaManual = true;
+			som.pausarTrilha(280);
+			return;
+		}
+		if (!somAtivo) somAtivo = true;
+		trilhaPausadaManual = false;
+		som.desbloquear();
+		som.definirVolumeTrilha(volumeTrilhaPct / 100);
+		if (estadoTrilha.estado === 'pausada' && estadoTrilha.id === trilhaSelecionadaId) {
+			void som.retomarTrilha(450);
+		} else {
+			void som.iniciarTrilha(trilhaSelecionadaId, { fadeInMs: 550 });
+		}
+	}
+
+	function testarEfeitoSobreTrilha() {
+		if (!somAtivo) somAtivo = true;
+		som.desbloquear();
+		som.vencedor('fanfarra', slotVencedor);
+	}
+
+	async function aoEnviarTrilhaArquivo(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const file = input.files?.[0] ?? null;
+		input.value = '';
+		if (!file || enviandoTrilha) return;
+		erroTrilha = null;
+
+		if (audios.length >= LIMITE_AUDIOS_AWARD) {
+			erroTrilha = `A biblioteca já atingiu o limite de ${LIMITE_AUDIOS_AWARD} áudios. Remova um em “Gerenciar áudios”.`;
+			return;
+		}
+		if (file.size === 0) {
+			erroTrilha = 'O arquivo escolhido está vazio.';
+			return;
+		}
+		if (file.size > MAX_BYTES_AUDIO_AWARD) {
+			erroTrilha = `Arquivo grande demais (máximo ${MAX_MB_AUDIO} MB).`;
+			return;
+		}
+
+		enviandoTrilha = true;
+		let arquivoEnviadoId: string | null = null;
+		try {
+			const [buf, enviado] = await Promise.all([file.arrayBuffer(), enviarArquivoAudio(file)]);
+			arquivoEnviadoId = enviado.id;
+			const novo = await criarAudio({
+				arquivoId: enviado.id,
+				nome: limparNomeTrilha(file.name),
+				tipo: 'trilha',
+				padraoDe: 'trilha'
+			});
+			arquivoEnviadoId = null;
+			som.registrarPersonalizado(novo.id, buf);
+			audios = [
+				...audios.map((a) => (a.padraoDe === 'trilha' ? { ...a, padraoDe: null } : a)),
+				novo
+			];
+			trilhaSelecionadaId = novo.id;
+			somAtivo = true;
+		} catch (err) {
+			if (arquivoEnviadoId) {
+				await apagarArquivo(arquivoEnviadoId).catch(() => {});
+			}
+			erroTrilha =
+				err instanceof ErroHall ? err.message : 'Não foi possível enviar a trilha sonora.';
+		} finally {
+			enviandoTrilha = false;
+		}
+	}
+
 	function alternarSom() {
 		somAtivo = !somAtivo;
 		if (somAtivo) {
 			som.desbloquear();
+			som.definirVolumeTrilha(volumeTrilhaPct / 100);
+			if (fase === 'apresentando' && trilhaSelecionadaId && !trilhaPausadaManual) {
+				if (estadoTrilha.estado === 'pausada' && estadoTrilha.id === trilhaSelecionadaId) {
+					void som.retomarTrilha(500);
+				} else {
+					void som.iniciarTrilha(trilhaSelecionadaId, { fadeInMs: 600 });
+				}
+			}
 		} else {
-			som.parar(120);
+			som.pararTudo(160);
 			mesaAberta = false;
 		}
 	}
@@ -341,7 +500,15 @@
 		barraOculta = false;
 		indiceDaCena = -1;
 		publicadaAgora = false;
-		if (somAtivo) som.desbloquear();
+		trilhaPausadaManual = false;
+		som.pararTudo(0);
+		if (somAtivo) {
+			som.desbloquear();
+			som.definirVolumeTrilha(volumeTrilhaPct / 100);
+			if (trilhaSelecionadaId) {
+				void som.iniciarTrilha(trilhaSelecionadaId, { fadeInMs: 1200, reiniciar: true });
+			}
+		}
 		fase = 'apresentando';
 		pedirTelaCheia();
 		mostrarControles();
@@ -464,6 +631,12 @@
 			alternarBarraOculta();
 			return;
 		}
+		if ((e.key === 'm' || e.key === 'M') && !e.repeat && trilhaSelecionadaId) {
+			e.preventDefault();
+			alternarTrilha();
+			mostrarControles();
+			return;
+		}
 		const emControle = Boolean(alvo?.closest('button, a[href], [role="button"], [role="switch"]'));
 		// Não sequestra Space/Enter quando o usuário está operando um botão/link focado por teclado.
 		if (emControle && (e.key === ' ' || e.key === 'Enter')) return;
@@ -493,7 +666,8 @@
 	 */
 	function sair() {
 		clearTimeout(timerExplosao);
-		som.parar();
+		som.pararTudo(200);
+		trilhaPausadaManual = false;
 		mesaAberta = false;
 		estudioAberto = false;
 		barraOculta = false;
@@ -522,6 +696,8 @@
 		const aoMudar = () => (emTelaCheia = !!document.fullscreenElement);
 		document.addEventListener('fullscreenchange', aoMudar);
 		som.aoMudarTocando((ativo) => (audioTocando = ativo));
+		som.aoMudarTrilha((e) => (estadoTrilha = e));
+		som.definirVolumeTrilha(volumeTrilhaPct / 100);
 		return () => {
 			document.removeEventListener('fullscreenchange', aoMudar);
 			clearTimeout(timerControles);
@@ -694,7 +870,79 @@
 				</div>
 				{#if mesaAberta}
 					<div class="mesa-reacoes" role="toolbar" aria-label="Mesa de reações sonoras">
-						{#if audios.length > 0}
+						{#if audios.length > 0 || trilhaSelecionadaId}
+							<div class="grupo-reacoes grupo-trilha-mesa">
+								<div class="topo-grupo-reacoes">
+									<span class="rotulo-grupo-reacoes rotulo-com-icone">
+										<Icone nome="musica" tamanho={13} />
+										<span>Trilha sonora</span>
+									</span>
+									<span
+										class="status-trilha-mesa"
+										class:tocando={estadoTrilha.estado === 'tocando'}
+										class:atenuada={estadoTrilha.estado === 'tocando' && estadoTrilha.atenuada}
+									>
+										{#if estadoTrilha.estado === 'tocando' && estadoTrilha.atenuada}
+											Volume reduzido pelo efeito
+										{:else if estadoTrilha.estado === 'tocando'}
+											Tocando em loop
+										{:else if estadoTrilha.estado === 'pausada'}
+											Pausada
+										{:else}
+											Parada
+										{/if}
+									</span>
+								</div>
+								<div class="controles-trilha-mesa">
+									<button
+										type="button"
+										class="botao-reacao botao-trilha-mesa"
+										class:ativa={estadoTrilha.estado === 'tocando'}
+										disabled={!trilhaSelecionadaId}
+										onclick={alternarTrilha}
+									>
+										<span class="tecla-reacao" aria-hidden="true">M</span>
+										<span>{estadoTrilha.estado === 'tocando' ? 'Pausar' : 'Tocar'}</span>
+									</button>
+									<select
+										class="select-trilha-mesa"
+										aria-label="Trilha sonora da cerimônia"
+										value={trilhaSelecionadaId}
+										onchange={(e) => aoEscolherTrilha(e.currentTarget.value)}
+									>
+										<option value="">Sem trilha</option>
+										{#if audiosTrilha.length > 0}
+											<optgroup label="Trilhas sonoras">
+												{#each audiosTrilha as item (item.id)}
+													<option value={item.id}>{item.nome}</option>
+												{/each}
+											</optgroup>
+										{/if}
+										{#if audiosEfeitos.length > 0}
+											<optgroup label="Outros áudios">
+												{#each audiosEfeitos as item (item.id)}
+													<option value={item.id}>{item.nome}</option>
+												{/each}
+											</optgroup>
+										{/if}
+									</select>
+									<label class="controle-volume-mesa">
+										<span>Vol.</span>
+										<input
+											type="range"
+											min="5"
+											max="100"
+											step="5"
+											aria-label="Volume da trilha sonora"
+											value={volumeTrilhaPct}
+											oninput={(e) => aoMudarVolumeTrilha(Number(e.currentTarget.value))}
+										/>
+										<span class="pct-volume">{volumeTrilhaPct}%</span>
+									</label>
+								</div>
+							</div>
+						{/if}
+						{#if audiosEfeitos.length > 0}
 							<div class="grupo-reacoes">
 								<div class="topo-grupo-reacoes">
 									<span class="rotulo-grupo-reacoes">Seus áudios</span>
@@ -706,7 +954,7 @@
 									{/if}
 								</div>
 								<div class="lista-reacoes">
-									{#each audios as item (item.id)}
+									{#each audiosEfeitos as item (item.id)}
 										<button
 											type="button"
 											class="botao-reacao botao-reacao-custom"
@@ -728,7 +976,7 @@
 							</div>
 						{/if}
 						<div class="grupo-reacoes">
-							{#if audios.length > 0}
+							{#if audiosEfeitos.length > 0 || trilhaSelecionadaId}
 								<span class="rotulo-grupo-reacoes">Reações rápidas (1–8)</span>
 							{/if}
 							<div class="lista-reacoes">
@@ -810,6 +1058,25 @@
 						>
 							Reações
 						</button>
+						{#if trilhaSelecionadaId}
+							<button
+								type="button"
+								class="secundario botao-icone"
+								class:trilha-atenuada={estadoTrilha.estado === 'tocando' && estadoTrilha.atenuada}
+								aria-pressed={estadoTrilha.estado === 'tocando'}
+								aria-label={estadoTrilha.estado === 'tocando'
+									? 'Pausar trilha sonora'
+									: 'Tocar trilha sonora'}
+								title={estadoTrilha.estado === 'tocando'
+									? estadoTrilha.atenuada
+										? 'Trilha tocando · volume reduzido pelo efeito (tecla M)'
+										: 'Pausar trilha sonora (tecla M)'
+									: 'Tocar trilha sonora (tecla M)'}
+								onclick={alternarTrilha}
+							>
+								<Icone nome="musica" tamanho={18} />
+							</button>
+						{/if}
 						<button
 							type="button"
 							class="secundario botao-icone"
@@ -955,15 +1222,130 @@
 					</div>
 					<div class="bloco-som-preparo">
 						<label class="opcao-som">
-							<input type="checkbox" bind:checked={somAtivo} />
+							<input
+								type="checkbox"
+								bind:checked={somAtivo}
+								onchange={() => {
+									if (!somAtivo) som.pararTudo(160);
+								}}
+							/>
 							<span>
 								<strong>Ativar som e mesa de reações</strong>
 								<small>
-									Toca os efeitos da cerimônia, seus áudios personalizados e libera as teclas 1 a 8
-									para reações ao vivo.
+									Toca a trilha sonora, os efeitos da cerimônia, seus áudios personalizados e libera
+									as teclas 1 a 8 para reações ao vivo.
 								</small>
 							</span>
 						</label>
+						<div class="painel-trilha-preparo">
+							<div class="topo-trilha-preparo">
+								<span class="titulo-trilha-preparo">
+									<Icone nome="musica" tamanho={16} />
+									<strong>Trilha sonora de fundo</strong>
+								</span>
+								<input
+									bind:this={inputTrilhaEl}
+									type="file"
+									class="visualmente-oculto"
+									accept={ACCEPT_AUDIO}
+									aria-label="Enviar arquivo de trilha sonora"
+									onchange={aoEnviarTrilhaArquivo}
+								/>
+								<button
+									type="button"
+									class="btn-inserir-trilha"
+									disabled={enviandoTrilha || fase !== 'pronta'}
+									onclick={() => inputTrilhaEl?.click()}
+								>
+									<Icone nome="plus" tamanho={14} />
+									<span>{enviandoTrilha ? 'Enviando…' : 'Inserir trilha'}</span>
+								</button>
+							</div>
+							<p class="nota">
+								Toca em loop durante a cerimônia e abaixa o volume automaticamente ao tocar os
+								efeitos sonoros. Aceita MP3, WAV, OGG, M4A ou WebM (até {MAX_MB_AUDIO} MB).
+							</p>
+							<div class="campo-select">
+								<label for="trilha-cerimonia">Música da cerimônia</label>
+								<select
+									id="trilha-cerimonia"
+									value={trilhaSelecionadaId}
+									disabled={fase !== 'pronta'}
+									onchange={(e) => aoEscolherTrilha(e.currentTarget.value)}
+								>
+									<option value="">Sem trilha sonora</option>
+									{#if audiosTrilha.length > 0}
+										<optgroup label="Trilhas sonoras">
+											{#each audiosTrilha as item (item.id)}
+												<option value={item.id}>
+													{item.nome}{item.padraoDe === 'trilha' ? ' (padrão)' : ''}
+												</option>
+											{/each}
+										</optgroup>
+									{/if}
+									{#if audiosEfeitos.length > 0}
+										<optgroup label="Outros áudios da biblioteca">
+											{#each audiosEfeitos as item (item.id)}
+												<option value={item.id}>{item.nome}</option>
+											{/each}
+										</optgroup>
+									{/if}
+								</select>
+							</div>
+							{#if trilhaSelecionadaId}
+								<div class="linha-volume-trilha">
+									<label for="volume-trilha-preparo">Volume da trilha</label>
+									<input
+										id="volume-trilha-preparo"
+										type="range"
+										min="5"
+										max="100"
+										step="5"
+										value={volumeTrilhaPct}
+										oninput={(e) => aoMudarVolumeTrilha(Number(e.currentTarget.value))}
+									/>
+									<span class="pct-volume">{volumeTrilhaPct}%</span>
+								</div>
+								<div class="acoes-previa-trilha">
+									<button
+										type="button"
+										class="btn-previa-trilha"
+										class:ativo={estadoTrilha.estado === 'tocando'}
+										onclick={alternarTrilha}
+									>
+										<Icone
+											nome={estadoTrilha.estado === 'tocando' ? 'som_mudo' : 'musica'}
+											tamanho={15}
+										/>
+										<span>
+											{estadoTrilha.estado === 'tocando' ? 'Parar prévia' : 'Ouvir trilha'}
+										</span>
+									</button>
+									{#if estadoTrilha.estado === 'tocando'}
+										<button
+											type="button"
+											class="btn-previa-trilha"
+											onclick={testarEfeitoSobreTrilha}
+										>
+											<Icone nome="som" tamanho={15} />
+											<span>Testar efeito</span>
+										</button>
+										{#if estadoTrilha.atenuada}
+											<span class="badge-ducking">Volume reduzido</span>
+										{/if}
+									{/if}
+								</div>
+								{#if !somAtivo && trilhaAtualItem}
+									<p class="nota">
+										Marque “Ativar som e mesa de reações” acima para iniciar “{trilhaAtualItem.nome}”
+										ao começar.
+									</p>
+								{/if}
+							{/if}
+							{#if erroTrilha}
+								<p class="erro-trilha" role="alert">{erroTrilha}</p>
+							{/if}
+						</div>
 						<div class="rodape-som-preparo">
 							<span class="nota">
 								{#if audios.length === 0}
@@ -1016,7 +1398,8 @@
 					<p class="nota">
 						Na apresentação, a seta para a direita, o espaço e o Page Down avançam; a seta para a
 						esquerda e o Page Up voltam; F alterna a tela cheia, H oculta ou mostra a barra, C abre o
-						Estúdio 3D, Esc sai, 1–8 disparam reações e 0 para o áudio quando o som está ligado.
+						Estúdio 3D, M pausa ou retoma a trilha sonora, Esc sai, 1–8 disparam reações e 0 para o
+						efeito atual quando o som está ligado.
 					</p>
 				{/if}
 			</div>
@@ -1279,6 +1662,149 @@
 		gap: var(--esp-2);
 	}
 
+	.painel-trilha-preparo {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+		padding: var(--esp-3) var(--esp-4);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio-lg);
+		background: var(--cor-superficie);
+	}
+
+	.topo-trilha-preparo {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--esp-2);
+	}
+
+	.titulo-trilha-preparo {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		color: #f2c14e;
+	}
+
+	.titulo-trilha-preparo strong {
+		color: var(--cor-texto);
+	}
+
+	.btn-inserir-trilha {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 36px;
+		padding: 0 12px;
+		border-radius: 999px;
+		border: 1px solid rgba(242, 193, 78, 0.55);
+		background: rgba(242, 193, 78, 0.14);
+		color: #fff1b8;
+		font: inherit;
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.btn-inserir-trilha:hover:not(:disabled) {
+		background: rgba(242, 193, 78, 0.24);
+		border-color: #f2c14e;
+	}
+
+	.btn-inserir-trilha:disabled {
+		opacity: 0.5;
+		cursor: wait;
+	}
+
+	.btn-inserir-trilha:focus-visible,
+	.btn-previa-trilha:focus-visible {
+		outline: 2px solid #f2c14e;
+		outline-offset: 2px;
+	}
+
+	.linha-volume-trilha {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-3);
+	}
+
+	.linha-volume-trilha label {
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-texto-2);
+		white-space: nowrap;
+	}
+
+	.linha-volume-trilha input[type='range'],
+	.controle-volume-mesa input[type='range'] {
+		flex: 1;
+		min-width: 90px;
+		accent-color: #f2c14e;
+		cursor: pointer;
+	}
+
+	.pct-volume {
+		min-width: 38px;
+		text-align: right;
+		font-size: var(--texto-sm);
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		color: #f2c14e;
+	}
+
+	.acoes-previa-trilha {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--esp-2);
+	}
+
+	.btn-previa-trilha {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 36px;
+		padding: 0 12px;
+		border-radius: 999px;
+		border: 1px solid var(--cor-linha);
+		background: rgba(255, 255, 255, 0.04);
+		color: var(--cor-texto);
+		font: inherit;
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.btn-previa-trilha:hover {
+		border-color: rgba(242, 193, 78, 0.6);
+		background: rgba(242, 193, 78, 0.12);
+	}
+
+	.btn-previa-trilha.ativo {
+		border-color: #f2c14e;
+		background: rgba(242, 193, 78, 0.18);
+		color: #fff1b8;
+	}
+
+	.badge-ducking {
+		display: inline-flex;
+		align-items: center;
+		padding: 3px 10px;
+		border-radius: 999px;
+		background: rgba(242, 193, 78, 0.16);
+		border: 1px solid rgba(242, 193, 78, 0.42);
+		color: #fff1b8;
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	.erro-trilha {
+		margin: 0;
+		font-size: var(--texto-sm);
+		color: var(--cor-erro, #ff8a8a);
+	}
+
 	.rodape-som-preparo {
 		display: flex;
 		flex-wrap: wrap;
@@ -1343,6 +1869,78 @@
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: rgba(242, 193, 78, 0.82);
+	}
+
+	.rotulo-com-icone {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.grupo-trilha-mesa {
+		padding-bottom: 10px;
+		border-bottom: 1px solid rgba(242, 193, 78, 0.18);
+	}
+
+	.status-trilha-mesa {
+		font-size: 11px;
+		font-weight: 700;
+		padding: 2px 9px;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.08);
+		color: #cbb5b8;
+	}
+
+	.status-trilha-mesa.tocando {
+		background: rgba(242, 193, 78, 0.18);
+		color: #fff1b8;
+	}
+
+	.status-trilha-mesa.atenuada {
+		background: rgba(239, 90, 102, 0.22);
+		color: #ffd9d9;
+	}
+
+	.controles-trilha-mesa {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.botao-trilha-mesa.ativa {
+		border-color: #f2c14e;
+		background: rgba(242, 193, 78, 0.22);
+		color: #fff1b8;
+	}
+
+	.select-trilha-mesa {
+		flex: 1 1 170px;
+		min-width: 140px;
+		height: 44px;
+		padding: 0 34px 0 14px;
+		border: 1px solid rgba(242, 193, 78, 0.35);
+		border-radius: 999px;
+		background-color: rgba(58, 18, 25, 0.72);
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23cbb5b8' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+		color: #f4eeee;
+		font: inherit;
+		font-size: 13px;
+		font-weight: 600;
+	}
+
+	.controle-volume-mesa {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		height: 44px;
+		padding: 0 12px;
+		border: 1px solid rgba(242, 193, 78, 0.25);
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.04);
+		font-size: 12px;
+		font-weight: 600;
+		color: #cbb5b8;
 	}
 
 	.lista-reacoes {
@@ -1582,13 +2180,13 @@
 
 	.botoes {
 		display: flex;
-		gap: 10px;
+		gap: 8px;
 		padding: 6px;
 	}
 
 	.botoes button {
 		height: 44px;
-		padding: 0 20px;
+		padding: 0 16px;
 		border-radius: 999px;
 		font: inherit;
 		font-weight: 600;
@@ -1613,13 +2211,17 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 7px;
-		padding: 0 16px;
+		padding: 0 14px;
 	}
 
 	.botoes .botao-icone[aria-pressed='true'] {
 		border-color: #f2c14e;
 		color: #fff1b8;
 		background: rgba(242, 193, 78, 0.16);
+	}
+
+	.botoes .botao-icone.trilha-atenuada {
+		opacity: 0.72;
 	}
 
 	@media (hover: hover) {

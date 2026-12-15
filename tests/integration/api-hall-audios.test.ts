@@ -345,4 +345,48 @@ describe('API de áudios personalizados do Eagles Awards', () => {
 		expect(arqOrfao).toBeUndefined();
 		expect(arqUsado?.id).toBe(usado.id);
 	});
+
+	it('aceita trilha sonora acima de 3 MB (até 12 MB) e transfere slot padrão trilha', async () => {
+		const trilha4mb = Buffer.alloc(3 * 1024 * 1024 + 4096);
+		MP3_VALIDO.copy(trilha4mb, 0);
+
+		const arqA = await enviarAudio(c.tokens.lider, trilha4mb, 'trilha-gala.mp3');
+		expect(arqA.status).toBe(201);
+
+		const criadaA = await c.chamar(audiosRoute, 'POST', '/api/hall/audios', c.tokens.lider, {
+			arquivoId: arqA.id,
+			nome: 'Tema Gala Eagles',
+			tipo: 'trilha',
+			padraoDe: 'trilha'
+		});
+		expect(criadaA.status).toBe(201);
+		expect(criadaA.corpo.audio).toMatchObject({
+			nome: 'Tema Gala Eagles',
+			tipo: 'trilha',
+			padraoDe: 'trilha'
+		});
+
+		const arqB = await enviarAudio(c.tokens.conselheira, MP3_VALIDO, 'trilha-star-wars.mp3');
+		expect(arqB.status).toBe(201);
+		const criadaB = await c.chamar(audiosRoute, 'POST', '/api/hall/audios', c.tokens.conselheira, {
+			arquivoId: arqB.id,
+			nome: 'Tema Galáxia',
+			tipo: 'trilha',
+			padraoDe: 'trilha'
+		});
+		expect(criadaB.status).toBe(201);
+
+		const lista = await c.chamar(audiosRoute, 'GET', '/api/hall/audios', c.tokens.lider);
+		const porId = new Map<string, { padraoDe: string | null; tipo: string }>(
+			lista.corpo.audios.map((a: { id: string; padraoDe: string | null; tipo: string }) => [
+				a.id,
+				a
+			])
+		);
+		expect(porId.get(criadaA.corpo.audio.id)).toMatchObject({ tipo: 'trilha', padraoDe: null });
+		expect(porId.get(criadaB.corpo.audio.id)).toMatchObject({
+			tipo: 'trilha',
+			padraoDe: 'trilha'
+		});
+	});
 });

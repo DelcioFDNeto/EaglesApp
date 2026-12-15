@@ -1,9 +1,10 @@
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	AGUIAS_AWARDS,
+	MAX_BYTES_AUDIO_AWARD,
 	chaveAudioCustom,
 	ehEfeitoSomCustom,
 	idDoAudioCustom,
@@ -11,7 +12,13 @@ import {
 	normalizarEfeitoSom,
 	pulsoDoTipoAudio
 } from '../../src/lib/shared/hall/aguias-awards';
-import { validarArquivo } from '../../src/lib/server/arquivos/validacao';
+import { MAX_BYTES, validarArquivo } from '../../src/lib/server/arquivos/validacao';
+import {
+	DUCK_ESPERA_MS,
+	FATOR_DUCKING_TRILHA,
+	VOLUME_TRILHA_PADRAO,
+	criarSomCerimonia
+} from '../../src/lib/hall/cerimonia/som';
 import {
 	aplicarComando,
 	bloqueioDaEtapa,
@@ -472,6 +479,318 @@ describe('áudios personalizados do Eagles Awards', () => {
 			ok: false,
 			erro: 'O Hall da Fama aceita apenas imagens JPEG, PNG ou WebP.'
 		});
+
+		// award_audio aceita trilhas de até 12 MB; outros escopos continuam em 3 MB
+		const trilha4mb = new Uint8Array(MAX_BYTES + 1024);
+		trilha4mb.set(mp3Id3, 0);
+		expect(
+			validarArquivo({
+				bytes: trilha4mb,
+				filename: 'trilha.mp3',
+				scope: 'award_audio',
+				mimeType: 'audio/mpeg'
+			})
+		).toMatchObject({ ok: true, mimeType: 'audio/mpeg' });
+
+		const trilhaGigante = new Uint8Array(MAX_BYTES_AUDIO_AWARD + 1);
+		trilhaGigante.set(mp3Id3, 0);
+		expect(
+			validarArquivo({
+				bytes: trilhaGigante,
+				filename: 'gigante.mp3',
+				scope: 'award_audio',
+				mimeType: 'audio/mpeg'
+			})
+		).toEqual({ ok: false, erro: 'O arquivo excede o limite máximo de 12 MB.' });
+
+		const foto4mb = new Uint8Array(MAX_BYTES + 1024);
+		foto4mb.set(jpeg, 0);
+		expect(
+			validarArquivo({
+				bytes: foto4mb,
+				filename: 'grande.jpg',
+				scope: 'trofeu_foto',
+				mimeType: 'image/jpeg'
+			})
+		).toEqual({ ok: false, erro: 'O arquivo excede o limite máximo de 3 MB.' });
+		expect(pulsoDoTipoAudio('trilha')).toBeUndefined();
+	});
+});
+
+describe('trilha sonora da cerimônia e ducking automático', () => {
+	type RampEvento = { tipo: 'set' | 'linear' | 'exp' | 'cancel'; valor?: number; tempo: number };
+
+	function criarParamFalso(inicial = 1) {
+		const eventos: RampEvento[] = [];
+		const param = {
+			value: inicial,
+			eventos,
+			setValueAtTime(valor: number, tempo: number) {
+				param.value = valor;
+				eventos.push({ tipo: 'set', valor, tempo });
+				return param;
+			},
+			linearRampToValueAtTime(valor: number, tempo: number) {
+				param.value = valor;
+				eventos.push({ tipo: 'linear', valor, tempo });
+				return param;
+			},
+			exponentialRampToValueAtTime(valor: number, tempo: number) {
+				param.value = valor;
+				eventos.push({ tipo: 'exp', valor, tempo });
+				return param;
+			},
+			cancelScheduledValues(tempo: number) {
+				eventos.push({ tipo: 'cancel', tempo });
+				return param;
+			},
+			cancelAndHoldAtTime(tempo: number) {
+				eventos.push({ tipo: 'cancel', tempo });
+				return param;
+			}
+		};
+		return param;
+	}
+
+	function instalarAudioFalso() {
+		const ganhos: { gain: ReturnType<typeof criarParamFalso> }[] = [];
+		const fontes: {
+			buffer: { duration: number } | null;
+			loop: boolean;
+			onended: (() => void) | null;
+			inicios: { quando: number; offset?: number }[];
+			parou: boolean;
+			connect: () => void;
+			start: (quando?: number, offset?: number) => void;
+			stop: () => void;
+		}[] = [];
+
+		class FakeAudioContext {
+			currentTime = 0;
+			state = 'running';
+			sampleRate = 44100;
+			destination = {};
+			resume = vi.fn().mockResolvedValue(undefined);
+			close = vi.fn().mockResolvedValue(undefined);
+
+			createDynamicsCompressor() {
+				return {
+					threshold: criarParamFalso(-14),
+					knee: criarParamFalso(18),
+					ratio: criarParamFalso(6),
+					attack: criarParamFalso(0.005),
+					release: criarParamFalso(0.18),
+					connect: vi.fn()
+				};
+			}
+			createAnalyser() {
+				return {
+					fftSize: 64,
+					frequencyBinCount: 32,
+					smoothingTimeConstant: 0.78,
+					connect: vi.fn(),
+					getByteFrequencyData: vi.fn()
+				};
+			}
+			createGain() {
+				const no = { gain: criarParamFalso(1), connect: vi.fn() };
+				ganhos.push(no);
+				return no;
+			}
+			createOscillator() {
+				return {
+					type: 'sine',
+					frequency: criarParamFalso(440),
+					connect: vi.fn(),
+					start: vi.fn(),
+					stop: vi.fn()
+				};
+			}
+			createBiquadFilter() {
+				return {
+					type: 'bandpass',
+					frequency: criarParamFalso(1000),
+					Q: criarParamFalso(1),
+					connect: vi.fn()
+				};
+			}
+			createBuffer(_ch: number, len: number, sr: number) {
+				const dados = new Float32Array(len);
+				return { duration: len / sr, sampleRate: sr, getChannelData: () => dados };
+			}
+			createBufferSource() {
+				const fonte = {
+					buffer: null as { duration: number } | null,
+					loop: false,
+					onended: null as (() => void) | null,
+					inicios: [] as { quando: number; offset?: number }[],
+					parou: false,
+					connect: vi.fn(),
+					start(quando = 0, offset?: number) {
+						fonte.inicios.push({ quando, offset });
+					},
+					stop() {
+						fonte.parou = true;
+					}
+				};
+				fontes.push(fonte);
+				return fonte;
+			}
+			async decodeAudioData(buf: ArrayBuffer) {
+				// Duração proporcional ao tamanho (mínimo 60 s para trilha / 3 s para efeito).
+				const dur = buf.byteLength >= 32 ? 120 : 3;
+				return { duration: dur, sampleRate: 44100 };
+			}
+		}
+
+		let ultimoCtx: FakeAudioContext | null = null;
+		vi.stubGlobal('window', {
+			AudioContext: class extends FakeAudioContext {
+				constructor() {
+					super();
+					ultimoCtx = this;
+				}
+			}
+		});
+
+		return {
+			ganhos,
+			fontes,
+			ctx: () => ultimoCtx!
+		};
+	}
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	it('abaixa o volume da trilha ao tocar efeito sintetizado e restaura ao terminar', async () => {
+		vi.useFakeTimers();
+		const audio = instalarAudioFalso();
+		const som = criarSomCerimonia();
+		som.registrarPersonalizado('trilha-1', new ArrayBuffer(64));
+
+		const ok = await som.iniciarTrilha('trilha-1');
+		expect(ok).toBe(true);
+		expect(som.estadoTrilha()).toEqual({
+			id: 'trilha-1',
+			estado: 'tocando',
+			volume: VOLUME_TRILHA_PADRAO,
+			atenuada: false
+		});
+		// ganho[0] = trilhaVolumeGain, ganho[1] = trilhaDuckGain
+		const ganhoVolume = audio.ganhos[0]!;
+		const ganhoDuck = audio.ganhos[1]!;
+		expect(ganhoVolume.gain.value).toBeCloseTo(VOLUME_TRILHA_PADRAO, 4);
+		expect(ganhoDuck.gain.value).toBe(1);
+		expect(audio.fontes[0]?.loop).toBe(true);
+
+		// Efeito sonoro (fanfarra) reduz imediatamente o canal de ducking sem alterar o volume base
+		som.vencedor('fanfarra');
+		expect(som.estadoTrilha().atenuada).toBe(true);
+		expect(ganhoDuck.gain.value).toBeCloseTo(FATOR_DUCKING_TRILHA, 4);
+		expect(ganhoVolume.gain.value).toBeCloseTo(VOLUME_TRILHA_PADRAO, 4);
+
+		// Ajustar o volume da trilha enquanto ducked não cancela a atenuação
+		som.definirVolumeTrilha(0.7);
+		expect(ganhoVolume.gain.value).toBeCloseTo(0.7, 4);
+		expect(ganhoDuck.gain.value).toBeCloseTo(FATOR_DUCKING_TRILHA, 4);
+
+		// Ainda tocando o efeito (1 s): permanece reduzido
+		vi.advanceTimersByTime(1000);
+		expect(som.estadoTrilha().atenuada).toBe(true);
+
+		// Fim da fanfarra (1700 ms) + espera de retorno (DUCK_ESPERA_MS): volta a 1
+		vi.advanceTimersByTime(700 + DUCK_ESPERA_MS + 20);
+		expect(som.estadoTrilha().atenuada).toBe(false);
+		expect(ganhoDuck.gain.value).toBe(1);
+		expect(som.estadoTrilha().estado).toBe('tocando');
+
+		// Categoria silenciosa ('nenhum') não atenua a trilha
+		som.vencedor('nenhum');
+		expect(som.estadoTrilha().atenuada).toBe(false);
+		expect(ganhoDuck.gain.value).toBe(1);
+
+		som.destruir();
+	});
+
+	it('abaixa o volume da trilha ao tocar efeito personalizado e preserva a trilha em parar()', async () => {
+		vi.useFakeTimers();
+		const audio = instalarAudioFalso();
+		const som = criarSomCerimonia();
+		som.registrarPersonalizado('trilha-1', new ArrayBuffer(64));
+		som.registrarPersonalizado('efeito-1', new ArrayBuffer(8));
+
+		await som.iniciarTrilha('trilha-1');
+		const ganhoDuck = audio.ganhos[1]!;
+		expect(ganhoDuck.gain.value).toBe(1);
+
+		// Tocar áudio personalizado de reação reduz a trilha sem interrompê-la
+		const tocou = await som.tocarPersonalizado('efeito-1');
+		expect(tocou).toBe(true);
+		expect(som.estadoTrilha().estado).toBe('tocando');
+		expect(som.estadoTrilha().atenuada).toBe(true);
+		expect(ganhoDuck.gain.value).toBeCloseTo(FATOR_DUCKING_TRILHA, 4);
+
+		// Parar efeito (tecla 0) mantém a trilha tocando e restaura o volume após a espera
+		som.parar(120);
+		expect(som.estadoTrilha().estado).toBe('tocando');
+		vi.advanceTimersByTime(DUCK_ESPERA_MS + 20);
+		expect(som.estadoTrilha().atenuada).toBe(false);
+		expect(ganhoDuck.gain.value).toBe(1);
+
+		// Tocar novamente e concluir naturalmente via onended também restaura
+		await som.tocarPersonalizado('efeito-1');
+		expect(som.estadoTrilha().atenuada).toBe(true);
+		const fonteEfeito = audio.fontes.at(-1)!;
+		fonteEfeito.onended?.();
+		vi.advanceTimersByTime(DUCK_ESPERA_MS + 20);
+		expect(som.estadoTrilha().atenuada).toBe(false);
+		expect(ganhoDuck.gain.value).toBe(1);
+
+		// Pausar e retomar continua do ponto exato em que parou
+		audio.ctx().currentTime = 15;
+		som.pausarTrilha(100);
+		expect(som.estadoTrilha().estado).toBe('pausada');
+		await som.retomarTrilha(200);
+		expect(som.estadoTrilha().estado).toBe('tocando');
+		expect(audio.fontes.at(-1)?.inicios[0]?.offset).toBeGreaterThan(14);
+
+		// pararTudo encerra também a trilha
+		som.pararTudo(0);
+		expect(som.estadoTrilha().estado).toBe('parada');
+		som.destruir();
+	});
+
+	it('mantém a trilha atenuada sem oscilar na transição direta de suspense para vencedor', async () => {
+		vi.useFakeTimers();
+		const audio = instalarAudioFalso();
+		const som = criarSomCerimonia();
+		som.registrarPersonalizado('trilha-1', new ArrayBuffer(64));
+
+		await som.iniciarTrilha('trilha-1');
+		const ganhoDuck = audio.ganhos[1]!;
+
+		som.suspense(1500);
+		expect(som.estadoTrilha().atenuada).toBe(true);
+		expect(ganhoDuck.gain.value).toBeCloseTo(FATOR_DUCKING_TRILHA, 4);
+
+		// Suspense termina e vencedor entra imediatamente: não sobe para 1 entre os dois
+		vi.advanceTimersByTime(1400);
+		const eventosAntes = ganhoDuck.gain.eventos.length;
+		som.vencedor('epico');
+		expect(som.estadoTrilha().atenuada).toBe(true);
+		const subiuParaUm = ganhoDuck.gain.eventos
+			.slice(eventosAntes)
+			.some((e) => e.tipo === 'linear' && e.valor === 1);
+		expect(subiuParaUm).toBe(false);
+
+		// Só depois que o vencedor termina é que volta ao volume normal
+		vi.advanceTimersByTime(2200 + DUCK_ESPERA_MS + 20);
+		expect(som.estadoTrilha().atenuada).toBe(false);
+		expect(ganhoDuck.gain.value).toBe(1);
+		som.destruir();
 	});
 });
 

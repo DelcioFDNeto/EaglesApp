@@ -84,6 +84,8 @@
 	let edicao = $state<EdicaoApi | null>(null);
 	let pessoas = $state<PessoaParaIndicarApi[]>([]);
 	let audios = $state<AudioAwardApi[]>([]);
+	const audiosEfeito = $derived(audios.filter((a) => a.tipo !== 'trilha'));
+	const audiosTrilha = $derived(audios.filter((a) => a.tipo === 'trilha'));
 	let categorias = $state<CategoriaLocal[]>([]);
 
 	type Revelacao = 'indicados' | 'direto';
@@ -754,9 +756,18 @@
 												categoria.efeitoSom = e.currentTarget.value as EfeitoSomCategoria;
 											}}
 										>
-											{#if audios.length > 0}
+											{#if audiosEfeito.length > 0}
 												<optgroup label="Áudios personalizados">
-													{#each audios as a (a.id)}
+													{#each audiosEfeito as a (a.id)}
+														<option value={chaveAudioCustom(a.id)}>
+															{a.nome} ({rotuloTipoAudio(a.tipo)})
+														</option>
+													{/each}
+												</optgroup>
+											{/if}
+											{#if audiosTrilha.length > 0}
+												<optgroup label="Trilhas sonoras">
+													{#each audiosTrilha as a (a.id)}
 														<option value={chaveAudioCustom(a.id)}>
 															{a.nome} ({rotuloTipoAudio(a.tipo)})
 														</option>

@@ -11,6 +11,16 @@
  */
 
 export const MAX_BYTES = 3 * 1024 * 1024; // 3 MB (3.145.728 bytes)
+export const MAX_BYTES_AUDIO_AWARD = 12 * 1024 * 1024; // 12 MB (12.582.912 bytes)
+
+export function limiteBytesDoEscopo(scope?: unknown): number {
+	return scope === 'award_audio' ? MAX_BYTES_AUDIO_AWARD : MAX_BYTES;
+}
+
+function mensagemLimiteBytes(limite: number): string {
+	const mb = Math.round(limite / (1024 * 1024));
+	return `O arquivo excede o limite máximo de ${mb} MB.`;
+}
 
 export const ESCOPOS_VALIDOS = [
 	'perfil_foto',
@@ -372,8 +382,9 @@ export function validarArquivo(params: {
 		return { ok: false, erro: 'O arquivo enviado está vazio.' };
 	}
 
-	if (bytes.length > MAX_BYTES) {
-		return { ok: false, erro: 'O arquivo excede o limite máximo de 3 MB.' };
+	const limite = limiteBytesDoEscopo(scope);
+	if (bytes.length > limite) {
+		return { ok: false, erro: mensagemLimiteBytes(limite) };
 	}
 
 	const mimeReal = detectarMimePorMagicBytes(bytes);
@@ -423,13 +434,15 @@ export function validarArquivo(params: {
 
 export type DecodificacaoBase64 = { ok: true; bytes: Uint8Array } | { ok: false; erro: string };
 
-const MAX_BASE64_CHARS = Math.ceil((MAX_BYTES + 1) * (4 / 3)) + 16;
+function maxBase64Chars(maxBytes: number): number {
+	return Math.ceil((maxBytes + 1) * (4 / 3)) + 16;
+}
 
 /**
  * Decodifica string base64 (com ou sem prefixo data URI), rejeitando payloads
- * vazios, malformados ou maiores que 3 MB antes de alocar grandes buffers.
+ * vazios, malformados ou acima do limite antes de alocar grandes buffers.
  */
-export function decodificarBase64(bruto: string): DecodificacaoBase64 {
+export function decodificarBase64(bruto: string, maxBytes = MAX_BYTES): DecodificacaoBase64 {
 	const semPrefixo = bruto.trim().replace(/^data:[a-z0-9/+.-]+;base64,/i, '');
 	const limpo = semPrefixo.replace(/\s+/g, '');
 
@@ -437,8 +450,8 @@ export function decodificarBase64(bruto: string): DecodificacaoBase64 {
 		return { ok: false, erro: 'O arquivo enviado está vazio.' };
 	}
 
-	if (limpo.length > MAX_BASE64_CHARS) {
-		return { ok: false, erro: 'O arquivo excede o limite máximo de 3 MB.' };
+	if (limpo.length > maxBase64Chars(maxBytes)) {
+		return { ok: false, erro: mensagemLimiteBytes(maxBytes) };
 	}
 
 	if (limpo.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(limpo)) {
@@ -450,8 +463,8 @@ export function decodificarBase64(bruto: string): DecodificacaoBase64 {
 		return { ok: false, erro: 'O arquivo enviado está vazio.' };
 	}
 
-	if (buf.length > MAX_BYTES) {
-		return { ok: false, erro: 'O arquivo excede o limite máximo de 3 MB.' };
+	if (buf.length > maxBytes) {
+		return { ok: false, erro: mensagemLimiteBytes(maxBytes) };
 	}
 
 	return { ok: true, bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) };
@@ -491,14 +504,17 @@ export async function lerEntradaUpload(request: Request): Promise<EntradaUploadB
 			return { ok: false, erro: 'Nenhum arquivo foi enviado.' };
 		}
 
+		const scopeRaw = formData.get('scope');
+		const scope = typeof scopeRaw === 'string' ? scopeRaw.trim() : undefined;
+		const limite = limiteBytesDoEscopo(scope);
+
 		if (entradaArquivo.size === 0) {
 			return { ok: false, erro: 'O arquivo enviado está vazio.' };
 		}
-		if (entradaArquivo.size > MAX_BYTES) {
-			return { ok: false, erro: 'O arquivo excede o limite máximo de 3 MB.' };
+		if (entradaArquivo.size > limite) {
+			return { ok: false, erro: mensagemLimiteBytes(limite) };
 		}
 
-		const scopeRaw = formData.get('scope');
 		const tituloRaw = formData.get('titulo');
 		const bytes = new Uint8Array(await entradaArquivo.arrayBuffer());
 
@@ -507,7 +523,7 @@ export async function lerEntradaUpload(request: Request): Promise<EntradaUploadB
 			bytes,
 			filename: entradaArquivo.name || 'arquivo',
 			mimeType: entradaArquivo.type || null,
-			scope: typeof scopeRaw === 'string' ? scopeRaw.trim() : undefined,
+			scope,
 			titulo: typeof tituloRaw === 'string' ? tituloRaw.trim() : undefined
 		};
 	}
@@ -528,7 +544,7 @@ export async function lerEntradaUpload(request: Request): Promise<EntradaUploadB
 		return { ok: false, erro: 'Campo dataBase64 é obrigatório.' };
 	}
 
-	const decodificado = decodificarBase64(obj.dataBase64);
+	const decodificado = decodificarBase64(obj.dataBase64, limiteBytesDoEscopo(obj.scope));
 	if (!decodificado.ok) {
 		return decodificado;
 	}

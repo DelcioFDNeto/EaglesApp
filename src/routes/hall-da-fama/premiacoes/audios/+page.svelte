@@ -14,6 +14,7 @@
 	import { toasts } from '$lib/toasts.svelte';
 	import {
 		LIMITE_AUDIOS_AWARD,
+		MAX_BYTES_AUDIO_AWARD,
 		SLOTS_AUDIO_AWARD,
 		TIPOS_AUDIO_AWARD,
 		rotuloSlotAudio,
@@ -32,7 +33,8 @@
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 
-	const MAX_BYTES = 3 * 1024 * 1024;
+	const MAX_BYTES = MAX_BYTES_AUDIO_AWARD;
+	const MAX_MB = Math.round(MAX_BYTES / (1024 * 1024));
 	const ACCEPT_AUDIO =
 		'audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/x-m4a,audio/webm,.mp3,.wav,.ogg,.m4a,.webm';
 	const CHAVE_PREVIA_UPLOAD = '__previa_upload';
@@ -131,6 +133,8 @@
 
 	function rotuloSlotCurto(slot: SlotAudioAward): string {
 		switch (slot) {
+			case 'trilha':
+				return 'Trilha sonora';
 			case 'suspense':
 				return 'Suspense';
 			case 'cortina':
@@ -145,6 +149,9 @@
 			.toLowerCase()
 			.normalize('NFD')
 			.replace(/\p{Diacritic}/gu, '');
+		if (/trilha|music|fundo|bgm|tema|theme|soundtrack|ambient|orquestr|instrum|star wars/.test(n)) {
+			return 'trilha';
+		}
 		if (/aplaus|palma|plateia|torcid|clap|cheer/.test(n)) return 'aplausos';
 		if (/suspen|tensa|mist|clock|relog/.test(n)) return 'suspense';
 		if (/tambor|rufar|drum|bater/.test(n)) return 'tambores';
@@ -173,6 +180,7 @@
 
 	// ---- Adicionar áudio ----------------------------------------------------------------------
 	let gavetaEnvio = $state(false);
+	let modoTrilhaEnvio = $state(false);
 	let arquivoEscolhido = $state<File | null>(null);
 	let nomeNovo = $state('');
 	let nomeSugeridoAnterior = '';
@@ -193,13 +201,14 @@
 		}
 	});
 
-	function abrirEnvio() {
+	function abrirEnvio(modo: 'efeito' | 'trilha' = 'efeito') {
 		somPrevia.parar(120);
+		modoTrilhaEnvio = modo === 'trilha';
 		arquivoEscolhido = null;
 		nomeNovo = '';
 		nomeSugeridoAnterior = '';
-		tipoNovo = 'reacao';
-		slotNovo = '';
+		tipoNovo = modo === 'trilha' ? 'trilha' : 'reacao';
+		slotNovo = modo === 'trilha' ? 'trilha' : '';
 		erroArquivo = undefined;
 		erroNomeNovo = undefined;
 		erroEnvio = null;
@@ -223,7 +232,7 @@
 			return;
 		}
 		if (file.size > MAX_BYTES) {
-			erroArquivo = 'Arquivo grande demais (máximo 3 MB).';
+			erroArquivo = `Arquivo grande demais (máximo ${MAX_MB} MB).`;
 			return;
 		}
 		const limpo = limparNomeArquivo(file.name);
@@ -232,7 +241,13 @@
 			nomeSugeridoAnterior = limpo;
 			erroNomeNovo = undefined;
 		}
-		tipoNovo = sugerirTipoPeloNome(limpo);
+		if (!modoTrilhaEnvio) {
+			const sugerido = sugerirTipoPeloNome(limpo);
+			tipoNovo = sugerido;
+			if (sugerido === 'trilha' && !slotNovo && !ocupantePorSlot.has('trilha')) {
+				slotNovo = 'trilha';
+			}
+		}
 	}
 
 	async function ouvirPreviaUpload() {
@@ -276,7 +291,7 @@
 			return;
 		}
 		if (file.size > MAX_BYTES) {
-			erroArquivo = 'Arquivo grande demais (máximo 3 MB).';
+			erroArquivo = `Arquivo grande demais (máximo ${MAX_MB} MB).`;
 			return;
 		}
 
@@ -429,10 +444,20 @@
 </svelte:head>
 
 {#snippet botaoAdicionar()}
-	<Botao onclick={abrirEnvio} desabilitado={audios.length >= LIMITE_AUDIOS_AWARD}>
-		<Icone nome="plus" tamanho={16} />
-		Adicionar áudio
-	</Botao>
+	<div class="acoes-adicionar">
+		<Botao onclick={() => abrirEnvio('efeito')} desabilitado={audios.length >= LIMITE_AUDIOS_AWARD}>
+			<Icone nome="plus" tamanho={16} />
+			Adicionar áudio
+		</Botao>
+		<Botao
+			variante="secundario"
+			onclick={() => abrirEnvio('trilha')}
+			desabilitado={audios.length >= LIMITE_AUDIOS_AWARD}
+		>
+			<Icone nome="musica" tamanho={16} />
+			Inserir trilha sonora
+		</Botao>
+	</div>
 {/snippet}
 
 <main class="conteudo">
@@ -450,8 +475,8 @@
 				{/if}
 			</div>
 			<p class="sub">
-				Suba aplausos, suspense, tambores ou vinhetas da equipe para tocar nas categorias, nos
-				momentos padrão da cerimônia e na mesa de reações ao vivo.
+				Suba trilha sonora de fundo, aplausos, suspense, tambores ou vinhetas da equipe para tocar
+				nas categorias, nos momentos padrão da cerimônia e na mesa de reações ao vivo.
 			</p>
 			{#if estado === 'pronto' && audios.length > 0}
 				<div class="acoes">{@render botaoAdicionar()}</div>
@@ -471,7 +496,7 @@
 			<Vazio
 				icone="som"
 				titulo="Nenhum áudio personalizado ainda"
-				descricao="Envie arquivos MP3, WAV, OGG, M4A ou WebM (até 3 MB cada). Eles ficam prontos offline assim que a cerimônia abre."
+				descricao="Envie trilhas sonoras e efeitos em MP3, WAV, OGG, M4A ou WebM (até {MAX_MB} MB cada). Eles ficam prontos offline assim que a cerimônia abre."
 				acao={botaoAdicionar}
 			/>
 		{:else}
@@ -483,6 +508,8 @@
 						<span class="slot-valor">
 							{#if item}
 								{item.nome}
+							{:else if slot.chave === 'trilha'}
+								Sem trilha de fundo
 							{:else}
 								Efeito pronto da cerimônia
 							{/if}
@@ -505,7 +532,10 @@
 							aria-label={tocando ? `Parar ${item.nome}` : `Ouvir ${item.nome}`}
 							onclick={() => alternarPrevia(item)}
 						>
-							<Icone nome={tocando ? 'som_mudo' : 'som'} tamanho={18} />
+							<Icone
+								nome={tocando ? 'som_mudo' : item.tipo === 'trilha' ? 'musica' : 'som'}
+								tamanho={18}
+							/>
 						</button>
 
 						<div class="info-audio">
@@ -544,7 +574,10 @@
 	</div>
 </main>
 
-<Gaveta bind:aberta={gavetaEnvio} titulo="Adicionar áudio">
+<Gaveta
+	bind:aberta={gavetaEnvio}
+	titulo={modoTrilhaEnvio ? 'Inserir trilha sonora' : 'Adicionar áudio'}
+>
 	<form class="form-audio" novalidate onsubmit={enviarNovoAudio}>
 		<div class="campo-bloco">
 			<span class="rotulo-campo">Arquivo de áudio</span>
@@ -561,8 +594,10 @@
 						<strong>{arquivoEscolhido.name}</strong>
 						<small>{formatarTamanho(arquivoEscolhido.size)} · toque para trocar</small>
 					{:else}
-						<strong>Escolher arquivo de áudio</strong>
-						<small>MP3, WAV, OGG, M4A ou WebM · até 3 MB</small>
+						<strong>
+							{modoTrilhaEnvio ? 'Escolher música da trilha sonora' : 'Escolher arquivo de áudio'}
+						</strong>
+						<small>MP3, WAV, OGG, M4A ou WebM · até {MAX_MB} MB</small>
 					{/if}
 				</span>
 			</label>
@@ -586,7 +621,9 @@
 			maxlength={60}
 			autocomplete="off"
 			erro={erroNomeNovo}
-			placeholder="Ex.: Aplausos da plateia, Tambores de suspense"
+			placeholder={modoTrilhaEnvio
+				? 'Ex.: Tema Gala Eagles, Trilha Star Wars'
+				: 'Ex.: Aplausos da plateia, Tambores de suspense'}
 			oninput={() => (erroNomeNovo = undefined)}
 		/>
 
@@ -612,6 +649,11 @@
 			{#if substituiraNoEnvio}
 				<p class="dica-campo">
 					Vai substituir “{substituiraNoEnvio.nome}” como padrão desse momento.
+				</p>
+			{:else if slotNovo === 'trilha'}
+				<p class="dica-campo">
+					Toca em loop durante a cerimônia e diminui o volume automaticamente quando entram os
+					efeitos sonoros.
 				</p>
 			{:else}
 				<p class="dica-campo">
@@ -663,6 +705,11 @@
 				<p class="dica-campo">
 					Vai substituir “{substituiraNaEdicao.nome}” como padrão desse momento.
 				</p>
+			{:else if slotEdit === 'trilha'}
+				<p class="dica-campo">
+					Toca em loop durante a cerimônia e diminui o volume automaticamente quando entram os
+					efeitos sonoros.
+				</p>
 			{/if}
 		</div>
 
@@ -704,6 +751,12 @@
 		color: var(--cor-texto-3);
 	}
 
+	.acoes-adicionar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--esp-2);
+	}
+
 	.resumo-slots {
 		display: grid;
 		grid-template-columns: 1fr;
@@ -712,7 +765,13 @@
 
 	@media (min-width: 640px) {
 		.resumo-slots {
-			grid-template-columns: repeat(3, 1fr);
+			grid-template-columns: repeat(2, 1fr);
+		}
+	}
+
+	@media (min-width: 900px) {
+		.resumo-slots {
+			grid-template-columns: repeat(4, 1fr);
 		}
 	}
 

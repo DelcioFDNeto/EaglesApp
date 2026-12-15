@@ -1883,7 +1883,7 @@ export const whatsappDeliveryLogRelations = relations(whatsappDeliveryLog, ({ on
 // ---------------------------------------------------------------------------
 
 /**
- * Armazenamento seguro de uploads validados (até 3 MB, magic bytes conferidos).
+ * Armazenamento seguro de uploads validados (até 3 MB; até 12 MB em `award_audio`, magic bytes conferidos).
  * Mantido no Postgres para sobreviver automaticamente ao backup criptografado
  * e passar sempre por verificação RBAC/LGPD no download (`/api/arquivos/[id]`).
  */
@@ -2423,9 +2423,9 @@ export const awardAudio = pgTable(
 			.notNull()
 			.references(() => fileAsset.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
-		/** 'aplausos' | 'suspense' | 'tambores' | 'fanfarra' | 'comedia' | 'drama' | 'reacao' */
+		/** 'aplausos' | 'suspense' | 'tambores' | 'fanfarra' | 'comedia' | 'drama' | 'reacao' | 'trilha' */
 		kind: text('kind').notNull().default('reacao'),
-		/** Quando preenchido, substitui o som padrão da cerimônia ('cortina' | 'suspense' | 'vencedor'). */
+		/** Quando preenchido, substitui o som padrão da cerimônia ('cortina' | 'suspense' | 'vencedor' | 'trilha'). */
 		slot: text('slot'),
 		createdByPersonId: uuid('created_by_person_id').references(() => person.id, {
 			onDelete: 'set null'
