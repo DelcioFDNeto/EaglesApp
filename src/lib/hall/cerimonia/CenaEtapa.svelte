@@ -30,6 +30,7 @@
 	import {
 		arranjoDosIndicados,
 		arranjoDosVencedores,
+		colunasDaGrade,
 		type LugarDoIndicado
 	} from './palco';
 	import type { Etapa } from './sequencia';
@@ -85,13 +86,7 @@
 	const duracaoCrawlSeg = $derived(
 		Math.max(8, Math.round((intro.duracaoCrawlSeg / ritmo) * 10) / 10)
 	);
-	const gradeCategoriasCols = $derived.by(() => {
-		const n = edicao.categorias.length;
-		if (n <= 4) return Math.max(1, n);
-		if (n <= 6) return 3;
-		if (n <= 12) return 4;
-		return 5;
-	});
+	const gradeCategoriasCols = $derived(colunasDaGrade(edicao.categorias.length));
 	const gradeCategoriasCompacta = $derived(edicao.categorias.length > 8);
 	const gradeCategoriasDensa = $derived(edicao.categorias.length > 15);
 
