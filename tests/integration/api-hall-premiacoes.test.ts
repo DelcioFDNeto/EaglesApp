@@ -741,9 +741,9 @@ describe('API de gestão do Eagles Awards', () => {
 		).toBe(200);
 		const pub = await publicar(ano, 2);
 		expect(pub.status).toBe(200);
-		expect(pub.corpo.categorias[0].registros.filter((r: { venceu: boolean }) => r.venceu)).toHaveLength(
-			2
-		);
+		expect(
+			pub.corpo.categorias[0].registros.filter((r: { venceu: boolean }) => r.venceu)
+		).toHaveLength(2);
 	});
 
 	it('cada categoria guarda o título temático; sem o campo fica vazio; a cópia do ano anterior não leva', async () => {

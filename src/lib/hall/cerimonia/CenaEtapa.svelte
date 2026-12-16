@@ -9,11 +9,7 @@
 	 */
 	import { browser } from '$app/environment';
 	import { AGUIA_AWARD_PADRAO, buscarAguiaAward } from '$shared/hall/aguias-awards';
-	import {
-		expandirVencedoresIndividuais,
-		juntarNomes,
-		nomeDoRegistro
-	} from '$shared/hall/regras';
+	import { expandirVencedoresIndividuais, juntarNomes, nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, MembroApi, TrofeuApi } from '$shared/hall/tipos';
 	import {
 		ASSETS_TEMA_STAR_WARS,
@@ -576,7 +572,10 @@
 			{:else}
 				<!-- O lugar do rosto tem a altura de um rosto sozinho: o grupo, menor, fica no meio dele. -->
 				<span class="lugar-retrato">
-					<Retrato membros={membrosParaRetrato(c.membros)} tamanho={c.lugar.largura < 180 ? 66 : 112} />
+					<Retrato
+						membros={membrosParaRetrato(c.membros)}
+						tamanho={c.lugar.largura < 180 ? 66 : 112}
+					/>
 				</span>
 				<!-- O corte em duas linhas fica no texto, sem o respiro da plaquinha: senão o começo da
 				     terceira linha aparece no respiro de baixo. -->
@@ -594,7 +593,13 @@
 	</div>
 {/snippet}
 
-<div bind:this={raizCena} class="cena" class:calmo class:com-gsap={usarGsap3D} class:star-wars={ehStarWars}>
+<div
+	bind:this={raizCena}
+	class="cena"
+	class:calmo
+	class:com-gsap={usarGsap3D}
+	class:star-wars={ehStarWars}
+>
 	<svg class="definicoes" width="0" height="0" aria-hidden="true">
 		<defs>
 			<linearGradient id="ouro-{uid}" x1="0" y1="0" x2="1" y2="1">
@@ -618,7 +623,9 @@
 						alt=""
 						width="84"
 						height={p.clara ? 368 : 371}
-						style="left: {p.x}px; top: {p.y}px; --giro: {p.giro}deg; animation-delay: {seg(p.atraso)}"
+						style="left: {p.x}px; top: {p.y}px; --giro: {p.giro}deg; animation-delay: {seg(
+							p.atraso
+						)}"
 					/>
 				{/each}
 			{/if}
@@ -696,7 +703,9 @@
 							<p class="holonet-codigo">
 								TRANSMISSÃO OFICIAL · {intro.subtitulo || `EAGLES ${edicao.ano}`}
 							</p>
-							<h2 class="holonet-titulo">{intro.tituloHistoria || `Eagles Awards ${edicao.ano}`}</h2>
+							<h2 class="holonet-titulo">
+								{intro.tituloHistoria || `Eagles Awards ${edicao.ano}`}
+							</h2>
 						</div>
 					</div>
 					{#if intro.fraseAbertura}
@@ -704,10 +713,7 @@
 					{/if}
 					<div class="holonet-corpo">
 						{#each paragrafosIntro as texto, pIdx (pIdx)}
-							<p
-								class="holonet-paragrafo"
-								style="animation-delay: {seg(0.45 + pIdx * 0.45)}"
-							>
+							<p class="holonet-paragrafo" style="animation-delay: {seg(0.45 + pIdx * 0.45)}">
 								{texto}
 							</p>
 						{/each}

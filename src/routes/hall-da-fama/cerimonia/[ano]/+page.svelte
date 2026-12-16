@@ -1035,10 +1035,7 @@
 				<div
 					class="controles"
 					class:oculta={barraOculta}
-					class:escondidos={!controlesVisiveis &&
-						!mesaAberta &&
-						!estudioAberto &&
-						!ultimaEtapa}
+					class:escondidos={!controlesVisiveis && !mesaAberta && !estudioAberto && !ultimaEtapa}
 					inert={barraOculta}
 					aria-hidden={barraOculta || undefined}
 				>
@@ -1403,7 +1400,9 @@
 						<div class="topo-visual-preparo">
 							<span>
 								<strong>Visual 3D &amp; iluminação do palco</strong>
-								<small>Personalize cores, luzes volumétricas, partículas, 3D e tempos ao vivo.</small>
+								<small
+									>Personalize cores, luzes volumétricas, partículas, 3D e tempos ao vivo.</small
+								>
 							</span>
 							<button
 								type="button"
@@ -1435,9 +1434,9 @@
 					<Botao largura="cheia" desabilitado={fase !== 'pronta'} onclick={comecar}>Começar</Botao>
 					<p class="nota">
 						Na apresentação, a seta para a direita, o espaço e o Page Down avançam; a seta para a
-						esquerda e o Page Up voltam; F alterna a tela cheia, H oculta ou mostra a barra, C abre o
-						Estúdio 3D, M pausa ou retoma a trilha sonora, Esc sai, 1–8 disparam reações e 0 para o
-						efeito atual quando o som está ligado.
+						esquerda e o Page Up voltam; F alterna a tela cheia, H oculta ou mostra a barra, C abre
+						o Estúdio 3D, M pausa ou retoma a trilha sonora, Esc sai, 1–8 disparam reações e 0 para
+						o efeito atual quando o som está ligado.
 					</p>
 				{/if}
 			</div>

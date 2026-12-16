@@ -163,8 +163,11 @@
 		data-animacao={animacao}
 		style="transform: translate({ajuste.x}px, {ajuste.y}px) scale({ajuste.escala}); --cortina-abrir: {(
 			duracaoCortinaSeg * 1.22
-		).toFixed(2)}s; --cortina-fechar: {duracaoCortinaSeg.toFixed(2)}s; --holo-opacidade: {(
-			ehStarWars ? Math.min(0.45, config.efeitos3d.holograma * 0.24) : 0
+		).toFixed(2)}s; --cortina-fechar: {duracaoCortinaSeg.toFixed(
+			2
+		)}s; --holo-opacidade: {(ehStarWars
+			? Math.min(0.45, config.efeitos3d.holograma * 0.24)
+			: 0
 		).toFixed(3)}"
 	>
 		<svg class="definicoes" width="0" height="0" aria-hidden="true">
@@ -280,7 +283,12 @@
 						<rect width="660" height="720" fill={url(`borda-${lado}`)} />
 						<rect y="676" width="660" height="9" fill={corOuro} />
 						<path d="M0 680.5H660" stroke={corOuroEscuro} stroke-width="5" stroke-dasharray="3 4" />
-						<path d="M0 698H660" stroke={corOuroMedio} stroke-width="26" stroke-dasharray="2.5 3.5" />
+						<path
+							d="M0 698H660"
+							stroke={corOuroMedio}
+							stroke-width="26"
+							stroke-dasharray="2.5 3.5"
+						/>
 					</symbol>
 				{/each}
 			</defs>
@@ -370,7 +378,15 @@
 				/>
 				<path d="M0 0H1280V8H0Z" fill="#1e0a11" />
 				{#each [220, 420, 860, 1060] as cx (cx)}
-					<rect x={cx - 24} y="16" width="48" height="4" rx="2" fill={config.cores.acento} opacity="0.85" />
+					<rect
+						x={cx - 24}
+						y="16"
+						width="48"
+						height="4"
+						rx="2"
+						fill={config.cores.acento}
+						opacity="0.85"
+					/>
 				{/each}
 			{:else}
 				<rect width="1280" height="40" fill={url('dobras')} />
@@ -407,24 +423,31 @@
 				<rect y="36" width="1280" height="6" fill={corOuro} />
 				<rect y="41" width="1280" height="1.5" fill={corOuroEscuro} />
 				{#each [320, 960] as cx (cx)}
-					<circle {cx} cy="38" r="16" fill={url('ouro')} stroke={corOuroEscuro} stroke-width="1.5" />
+					<circle
+						{cx}
+						cy="38"
+						r="16"
+						fill={url('ouro')}
+						stroke={corOuroEscuro}
+						stroke-width="1.5"
+					/>
 					<circle {cx} cy="38" r="7" fill={corOuroMedio} />
 				{/each}
 			{/if}
 			<!-- O brasão oficial dos Eagles (medalhão 3D da Resistência dos Eagles no tema Star Wars). -->
 			<g class="brasao-bando">
 				{#if starWarsAssets}
+					<circle cx="640" cy="40" r="37" fill="#0a0407" stroke={corOuro} stroke-width="2" />
+					<image href={ASSETS_TEMA_STAR_WARS.brasao} x="602" y="2" width="76" height="76" />
+				{:else}
 					<circle
 						cx="640"
 						cy="40"
-						r="37"
-						fill="#0a0407"
-						stroke={corOuro}
-						stroke-width="2"
+						r="35"
+						fill={corCortinaMuitoEscura}
+						stroke={url('ouro')}
+						stroke-width="5"
 					/>
-					<image href={ASSETS_TEMA_STAR_WARS.brasao} x="602" y="2" width="76" height="76" />
-				{:else}
-					<circle cx="640" cy="40" r="35" fill={corCortinaMuitoEscura} stroke={url('ouro')} stroke-width="5" />
 					<circle cx="640" cy="40" r="35" fill={url('veludo')} opacity=".7" />
 					<circle
 						cx="640"
@@ -1023,9 +1046,21 @@
 
 	.pulso-reacao.festa {
 		background:
-			radial-gradient(circle at 25% 35%, rgba(var(--hall-brilho-rgb, 255, 241, 184), 0.4), transparent 45%),
-			radial-gradient(circle at 75% 35%, rgba(var(--hall-acento-rgb, 239, 90, 102), 0.36), transparent 45%),
-			radial-gradient(circle at 50% 60%, rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.3), transparent 55%);
+			radial-gradient(
+				circle at 25% 35%,
+				rgba(var(--hall-brilho-rgb, 255, 241, 184), 0.4),
+				transparent 45%
+			),
+			radial-gradient(
+				circle at 75% 35%,
+				rgba(var(--hall-acento-rgb, 239, 90, 102), 0.36),
+				transparent 45%
+			),
+			radial-gradient(
+				circle at 50% 60%,
+				rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.3),
+				transparent 55%
+			);
 	}
 
 	.pulso-reacao.drama {

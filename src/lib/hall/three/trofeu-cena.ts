@@ -510,7 +510,8 @@ export async function montarCenaTrofeu3D(
 
 	// ---- Holoprojetor Jedi 3D (anéis holográficos sob e ao redor do troféu no cenário Star Wars) ----
 	const holoAtivoInicial =
-		inicial.config.efeitos3d.cenarioTema === 'star-wars' && inicial.config.efeitos3d.holograma > 0.02;
+		inicial.config.efeitos3d.cenarioTema === 'star-wars' &&
+		inicial.config.efeitos3d.holograma > 0.02;
 	const holoGrupo = new THREE.Group();
 	holoGrupo.visible = holoAtivoInicial;
 	const holoAnelGeo1 = new THREE.RingGeometry(1.06, 1.12, 48);
@@ -707,7 +708,9 @@ export async function montarCenaTrofeu3D(
 
 		// Suavização da entrada
 		escalaEntrada += (alvoEscalaEntrada - escalaEntrada) * Math.min(1, dt * 7.5);
-		const flutuacao = estado.calmo ? 0 : Math.sin(tempoTotal * 1.65) * 0.045 * cfg.efeitos3d.profundidade;
+		const flutuacao = estado.calmo
+			? 0
+			: Math.sin(tempoTotal * 1.65) * 0.045 * cfg.efeitos3d.profundidade;
 		pivo.position.y = flutuacao;
 		pivo.rotation.set(rotX, rotY, 0);
 		pivo.scale.setScalar(escalaEntrada);
@@ -728,7 +731,10 @@ export async function montarCenaTrofeu3D(
 
 		// Partículas 3D subindo em espiral suave
 		const densidade = Math.max(0, Math.min(2, cfg.particulas.densidade));
-		const qtdVisivel = Math.min(MAX_PARTICULAS, Math.round(MAX_PARTICULAS * Math.min(1, densidade)));
+		const qtdVisivel = Math.min(
+			MAX_PARTICULAS,
+			Math.round(MAX_PARTICULAS * Math.min(1, densidade))
+		);
 		partGeo.setDrawRange(0, estado.calmo ? 0 : qtdVisivel);
 		if (!estado.calmo && qtdVisivel > 0) {
 			const posAttr = partGeo.getAttribute('position') as ThreeNS.BufferAttribute;

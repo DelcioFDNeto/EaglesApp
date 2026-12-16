@@ -125,7 +125,12 @@
 												{/if}
 												<span class="lugar-trofeu" class:atras-do-quadro={t.arte !== null}>
 													<span class="sombra" aria-hidden="true"></span>
-													<Trofeu forma={t.forma} emblema={t.emblema} metal={t.metal} largura={67} />
+													<Trofeu
+														forma={t.forma}
+														emblema={t.emblema}
+														metal={t.metal}
+														largura={67}
+													/>
 												</span>
 											</span>
 											<span class="etiqueta" aria-hidden="true">{t.nome}</span>

@@ -131,7 +131,11 @@ async function botoesSobreORodape(page: Page): Promise<string[]> {
 			.map((b) => ({ texto: b.textContent?.trim() ?? '', c: b.getBoundingClientRect() }))
 			.filter(
 				({ c }) =>
-					c.width > 0 && c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top
+					c.width > 0 &&
+					c.left < r.right &&
+					c.right > r.left &&
+					c.top < r.bottom &&
+					c.bottom > r.top
 			)
 			.map(({ texto }) => texto);
 	});
@@ -149,10 +153,13 @@ async function ligarAnuncioDasCategorias(page: Page) {
 }
 
 /** Um rodapé perto do limite de 80 caracteres, para medir com a barra de controles à vista. */
-const RODAPE_LONGO = 'Edição de testes: uma noite para celebrar a caminhada de cada pessoa da equipe';
+const RODAPE_LONGO =
+	'Edição de testes: uma noite para celebrar a caminhada de cada pessoa da equipe';
 
 test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', () => {
-	test('estúdio: a aba Encerramento guarda os textos da noite e cabe no celular', async ({ page }) => {
+	test('estúdio: a aba Encerramento guarda os textos da noite e cabe no celular', async ({
+		page
+	}) => {
 		const erros = monitorarErros(page);
 		await page.setViewportSize({ width: 390, height: 844 });
 		await entrarComo(page, 'ana@eagles.local');
@@ -440,7 +447,10 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		await expect(rodape).toHaveCount(0);
 
 		const nomes = Array.from({ length: 30 }, (_, k) => `Categoria de teste ${k + 1}`);
-		await avancarAte(page, `Categorias desta noite: ${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`);
+		await avancarAte(
+			page,
+			`Categorias desta noite: ${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`
+		);
 		await expect(rodape).toBeVisible();
 		await expect(rodape).toHaveText(RODAPE_LONGO);
 		await acimaDoRodape(page, '.item-cat-anuncio');

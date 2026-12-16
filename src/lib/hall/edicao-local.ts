@@ -115,9 +115,7 @@ export function moverCategoria(
 export function marcarVencedor(categoria: CategoriaLocal, chave: string): CategoriaLocal {
 	return {
 		...categoria,
-		registros: categoria.registros.map((r) =>
-			r.chave === chave ? { ...r, venceu: !r.venceu } : r
-		)
+		registros: categoria.registros.map((r) => (r.chave === chave ? { ...r, venceu: !r.venceu } : r))
 	};
 }
 

@@ -15,14 +15,14 @@ Depois: "leia a main pois muitas características já existem lá e iremos acres
 
 ## 2. Decisões (respostas de 16/12/2026)
 
-| #   | Decisão |
-| --- | ------- |
-| D1  | Cada categoria ganha um **título temático opcional**, digitado no cadastro da premiação. Preenchido, aparece em **qualquer tema**. Vazio, a categoria fica como hoje. |
-| D2  | O título aparece **na cerimônia e nos cards de resultados** ("Também nos resultados"). O **selo** no cartão do membro continua só com o nome da categoria. |
-| D3  | **Encerramento**, com a cortina fechada: a águia volta mergulhando e pousa com os louros, fogos dourados, a despedida da noite em dourado e, depois, os **créditos subindo** com cada categoria e quem venceu ("Assim mesmo"). |
-| D4  | Com **movimento reduzido**, tudo aparece parado: a águia já pousada, sem fogos, e os créditos como lista parada. |
+| #   | Decisão                                                                                                                                                                                                                                                        |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Cada categoria ganha um **título temático opcional**, digitado no cadastro da premiação. Preenchido, aparece em **qualquer tema**. Vazio, a categoria fica como hoje.                                                                                          |
+| D2  | O título aparece **na cerimônia e nos cards de resultados** ("Também nos resultados"). O **selo** no cartão do membro continua só com o nome da categoria.                                                                                                     |
+| D3  | **Encerramento**, com a cortina fechada: a águia volta mergulhando e pousa com os louros, fogos dourados, a despedida da noite em dourado e, depois, os **créditos subindo** com cada categoria e quem venceu ("Assim mesmo").                                 |
+| D4  | Com **movimento reduzido**, tudo aparece parado: a águia já pousada, sem fogos, e os créditos como lista parada.                                                                                                                                               |
 | D5  | Os **textos da noite** ficam no estúdio visual, numa aba nova **"Encerramento"** ao lado de "Intro", e valem para a equipe toda, como os textos da introdução. São quatro: despedida, mensagem, rodapé e créditos ligados ou desligados ("No estúdio visual"). |
-| D6  | O trabalho parte da main atual ("Partir da main agora"). **Já feito:** o branch avançou até `05880a5`. |
+| D6  | O trabalho parte da main atual ("Partir da main agora"). **Já feito:** o branch avançou até `05880a5`.                                                                                                                                                         |
 
 Também foram oferecidos e **não** escolhidos: a música, a transição com raios de luz entre as telas e os vários vencedores. A main já tem música e vários vencedores.
 
@@ -76,15 +76,15 @@ Também foram oferecidos e **não** escolhidos: a música, a transição com rai
 
 ### 5.2 Onde o título aparece
 
-| Lugar | Com título temático |
-| ----- | ------------------- |
-| Cerimônia, tela da categoria | O título temático é o texto grande em dourado, no lugar onde o nome fica hoje. O nome da categoria vem menor logo abaixo, antes de "Categoria N de M". |
-| Cerimônia, indicados, suspense e vencedor | Cabeçalho com o título temático em dourado e, embaixo, o nome da categoria menor, como no protótipo. O cabeçalho pode ficar mais compacto, mas não encosta nos cards. |
-| Cerimônia, "Categorias da noite" | Linha pequena com o título temático acima do nome, nas grades normal e compacta. Na grade densa (muitas categorias), só o nome (minha escolha). |
-| Créditos | Acima do nome de cada categoria. |
-| Cards de resultados | Linha pequena acima do nome da categoria, na frente e no verso. O nome acessível do card continua começando pelo nome da categoria (minha escolha), e os testes de hoje continuam valendo. |
-| Anúncio para leitor de tela, na tela da categoria | "Categoria: {título temático} — {nome}". |
-| Selo, lista "Começar por" | Sem mudança: só o nome. |
+| Lugar                                             | Com título temático                                                                                                                                                                        |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Cerimônia, tela da categoria                      | O título temático é o texto grande em dourado, no lugar onde o nome fica hoje. O nome da categoria vem menor logo abaixo, antes de "Categoria N de M".                                     |
+| Cerimônia, indicados, suspense e vencedor         | Cabeçalho com o título temático em dourado e, embaixo, o nome da categoria menor, como no protótipo. O cabeçalho pode ficar mais compacto, mas não encosta nos cards.                      |
+| Cerimônia, "Categorias da noite"                  | Linha pequena com o título temático acima do nome, nas grades normal e compacta. Na grade densa (muitas categorias), só o nome (minha escolha).                                            |
+| Créditos                                          | Acima do nome de cada categoria.                                                                                                                                                           |
+| Cards de resultados                               | Linha pequena acima do nome da categoria, na frente e no verso. O nome acessível do card continua começando pelo nome da categoria (minha escolha), e os testes de hoje continuam valendo. |
+| Anúncio para leitor de tela, na tela da categoria | "Categoria: {título temático} — {nome}".                                                                                                                                                   |
+| Selo, lista "Começar por"                         | Sem mudança: só o nome.                                                                                                                                                                    |
 
 ### 5.3 Encerramento
 
@@ -122,12 +122,12 @@ Indo para a frente, sem movimento reduzido:
 
 - **Grupo novo `encerramento`** na configuração visual da equipe:
 
-  | Campo | Limite | Padrão |
-  | ----- | ------ | ------ |
-  | `despedida` | 60 caracteres | "Fim da premiação". Vazia, a tela usa o padrão. |
-  | `mensagem` | 200 caracteres | vazia. As quebras de linha são respeitadas. |
-  | `rodape` | 80 caracteres | vazio, ou seja, sem rodapé. |
-  | `creditos` | — | ligado |
+  | Campo       | Limite         | Padrão                                          |
+  | ----------- | -------------- | ----------------------------------------------- |
+  | `despedida` | 60 caracteres  | "Fim da premiação". Vazia, a tela usa o padrão. |
+  | `mensagem`  | 200 caracteres | vazia. As quebras de linha são respeitadas.     |
+  | `rodape`    | 80 caracteres  | vazio, ou seja, sem rodapé.                     |
+  | `creditos`  | —              | ligado                                          |
 
 - **A aba "Encerramento"** fica depois de "Intro", com os campos Despedida, Mensagem, Rodapé das telas e "Rolar os créditos no fim". Funciona como as outras abas: o ajuste pessoal vale na hora, e quem gerencia usa "Salvar p/ equipe". A fileira de abas tem de continuar cabendo, ou rolando, numa tela de 390 px.
 - **`normalizarConfigVisual` passa a mesclar o grupo novo.** Hoje cada grupo é mesclado à mão; sem essa mudança, os textos salvos se perderiam na leitura, tanto os da equipe quanto os do ajuste pessoal.

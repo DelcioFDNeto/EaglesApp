@@ -596,11 +596,7 @@ export function hexParaRgb(hex: string): [number, number, number] {
 	const r = parseInt(limpo.slice(0, 2), 16);
 	const g = parseInt(limpo.slice(2, 4), 16);
 	const b = parseInt(limpo.slice(4, 6), 16);
-	return [
-		Number.isFinite(r) ? r : 242,
-		Number.isFinite(g) ? g : 193,
-		Number.isFinite(b) ? b : 78
-	];
+	return [Number.isFinite(r) ? r : 242, Number.isFinite(g) ? g : 193, Number.isFinite(b) ? b : 78];
 }
 
 export function rgbParaHex(r: number, g: number, b: number): string {

@@ -122,7 +122,9 @@ export async function montarCenaPalco3D(
 		transparent: true,
 		depthWrite: false,
 		uniforms: {
-			uBase: { value: new THREE.Color(misturarHex(inicial.config.cores.fundoPrimario, '#090305', 0.65)) },
+			uBase: {
+				value: new THREE.Color(misturarHex(inicial.config.cores.fundoPrimario, '#090305', 0.65))
+			},
 			uLight: { value: new THREE.Color(inicial.config.luzes.corLuz) },
 			uGlow: { value: 0.28 * inicial.config.luzes.holofotes }
 		},
@@ -481,7 +483,8 @@ export async function montarCenaPalco3D(
 		const { cores, luzes } = estado.config;
 		if (tipo === 'drama') return [cores.destaque, cores.cortina, luzes.corRecorte, cores.brilho];
 		if (tipo === 'comedia') return [cores.brilho, cores.destaque, cores.acento, '#ffcf56'];
-		if (tipo === 'ouro' || tipo === 'categoria') return [cores.brilho, cores.destaque, luzes.corLuz];
+		if (tipo === 'ouro' || tipo === 'categoria')
+			return [cores.brilho, cores.destaque, luzes.corLuz];
 		return [cores.brilho, cores.destaque, cores.acento, luzes.corLuz, '#ffffff'];
 	}
 
@@ -489,12 +492,16 @@ export async function montarCenaPalco3D(
 		if (destruido || estado.calmo) return;
 		const cfg = estado.config;
 		const mult = Math.max(0, Math.min(2, cfg.particulas.explosao));
-		if (cfg.particulas.ondaChoque && (tipo === 'vencedor' || tipo === 'festa' || tipo === 'categoria')) {
+		if (
+			cfg.particulas.ondaChoque &&
+			(tipo === 'vencedor' || tipo === 'festa' || tipo === 'categoria')
+		) {
 			progressoOnda = 0;
-			ondaMat.uniforms.uColor.value.set(
-				tipo === 'festa' ? cfg.cores.acento : cfg.cores.brilho
+			ondaMat.uniforms.uColor.value.set(tipo === 'festa' ? cfg.cores.acento : cfg.cores.brilho);
+			ondaMat.uniforms.uIntensity.value = Math.min(
+				1.4,
+				0.85 * cfg.luzes.bloom * Math.max(0.5, mult)
 			);
-			ondaMat.uniforms.uIntensity.value = Math.min(1.4, 0.85 * cfg.luzes.bloom * Math.max(0.5, mult));
 		}
 		if (cfg.efeitos3d.cenarioTema === 'star-wars' || cfg.particulas.estilo === 'hiperespaco') {
 			picoWarp = tipo === 'vencedor' ? 1.75 : 1.05;
@@ -504,7 +511,9 @@ export async function montarCenaPalco3D(
 		const paleta = paletaDaExplosao(tipo);
 		const quantidade = Math.min(
 			MAX_CONFETES,
-			Math.round((tipo === 'vencedor' ? 110 : tipo === 'festa' ? 85 : 46) * mult * perfil.particulasMult)
+			Math.round(
+				(tipo === 'vencedor' ? 110 : tipo === 'festa' ? 85 : 46) * mult * perfil.particulasMult
+			)
 		);
 
 		for (let i = 0; i < quantidade; i++) {
@@ -657,7 +666,9 @@ export async function montarCenaPalco3D(
 		astrolabioOpacidade += (alvoAstrolabio - astrolabioOpacidade) * Math.min(1, dt * 3.0);
 		matOuroPbr.opacity = astrolabioOpacidade;
 		matBrilhoPbr.opacity = astrolabioOpacidade * 0.9;
-		holocronMat.opacity = ehStarWars ? astrolabioOpacidade * Math.min(1, cfg.efeitos3d.holograma * 0.85) : 0;
+		holocronMat.opacity = ehStarWars
+			? astrolabioOpacidade * Math.min(1, cfg.efeitos3d.holograma * 0.85)
+			: 0;
 		holocronCore.visible = holocronMat.opacity > 0.02;
 		astrolabio.visible = astrolabioOpacidade > 0.02;
 
@@ -697,7 +708,9 @@ export async function montarCenaPalco3D(
 			cfg.luzes.velocidadeLuzes * ritmo,
 			cfg.cores.acento,
 			cfg.cores.destaque,
-			hiperAtivo ? Math.min(0.95, (estado.aberta ? 0.72 : 0.35) * Math.max(0.5, cfg.efeitos3d.hiperespaco)) : 0
+			hiperAtivo
+				? Math.min(0.95, (estado.aberta ? 0.72 : 0.35) * Math.max(0.5, cfg.efeitos3d.hiperespaco))
+				: 0
 		);
 
 		const alvoSabres =
@@ -741,13 +754,18 @@ export async function montarCenaPalco3D(
 			(estado.aberta ? 0.42 : 0.12) * cfg.luzes.holofotes * (1 + audioSuave * 0.45);
 
 		const mostrarEmblemaPiso =
-			ehStarWars && cfg.efeitos3d.usarAssetsTematicos && estado.aberta && texturaResistencia !== null;
+			ehStarWars &&
+			cfg.efeitos3d.usarAssetsTematicos &&
+			estado.aberta &&
+			texturaResistencia !== null;
 		emblemaPisoMesh.visible = mostrarEmblemaPiso;
 		if (mostrarEmblemaPiso) {
 			const pulsoEmblema = 0.85 + 0.15 * Math.sin(tempo * 1.8) + audioSuave * 0.35;
 			emblemaPisoMat.opacity =
-				Math.min(0.42, (ehVencedor ? 0.34 : ehCategoria ? 0.28 : 0.18) * Math.max(0.4, cfg.efeitos3d.holograma)) *
-				pulsoEmblema;
+				Math.min(
+					0.42,
+					(ehVencedor ? 0.34 : ehCategoria ? 0.28 : 0.18) * Math.max(0.4, cfg.efeitos3d.holograma)
+				) * pulsoEmblema;
 		}
 
 		// Intensidade das luzes físicas + pulso de áudio
@@ -800,7 +818,8 @@ export async function montarCenaPalco3D(
 			f.pivo.rotation.z = rotZ;
 			f.mat.uniforms.uTime.value = tempo * velLuz;
 			f.mat.uniforms.uOpacity.value = Math.min(0.65, opBase);
-			f.mat.uniforms.uPulse.value = 0.92 + 0.08 * Math.sin(tempo * 2.1 + f.fase) + audioSuave * 0.35;
+			f.mat.uniforms.uPulse.value =
+				0.92 + 0.08 * Math.sin(tempo * 2.1 + f.fase) + audioSuave * 0.35;
 		}
 
 		// Onda de choque 3D
@@ -817,7 +836,10 @@ export async function montarCenaPalco3D(
 		// Partículas GPU contínuas no ar
 		const qtdAmb = estado.calmo
 			? 0
-			: Math.min(MAX_AMBIENTE, Math.round(MAX_AMBIENTE * Math.min(1, cfg.particulas.densidade * 0.78)));
+			: Math.min(
+					MAX_AMBIENTE,
+					Math.round(MAX_AMBIENTE * Math.min(1, cfg.particulas.densidade * 0.78))
+				);
 		ambGeo.setDrawRange(0, qtdAmb);
 		if (qtdAmb > 0) {
 			const posAttr = ambGeo.getAttribute('position') as ThreeNS.BufferAttribute;
@@ -862,7 +884,10 @@ export async function montarCenaPalco3D(
 			c.ry += c.vry * dt;
 			c.rz += c.vrz * dt;
 
-			const fade = c.vida > c.vidaMax * 0.72 ? Math.max(0, 1 - (c.vida - c.vidaMax * 0.72) / (c.vidaMax * 0.28)) : 1;
+			const fade =
+				c.vida > c.vidaMax * 0.72
+					? Math.max(0, 1 - (c.vida - c.vidaMax * 0.72) / (c.vidaMax * 0.28))
+					: 1;
 			dummy.position.set(c.x, c.y, c.z);
 			dummy.rotation.set(c.rx, c.ry, c.rz);
 			dummy.scale.set(c.escalaX * fade, c.escalaY * fade, 1);

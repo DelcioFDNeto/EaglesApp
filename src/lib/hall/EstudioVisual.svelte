@@ -48,14 +48,7 @@
 	} = $props();
 
 	type Secao =
-		| 'temas'
-		| 'intro'
-		| 'encerramento'
-		| 'cores'
-		| 'luzes'
-		| '3d'
-		| 'particulas'
-		| 'tempos';
+		'temas' | 'intro' | 'encerramento' | 'cores' | 'luzes' | '3d' | 'particulas' | 'tempos';
 	const SECOES: { id: Secao; rotulo: string }[] = [
 		{ id: 'temas', rotulo: 'Temas' },
 		{ id: 'intro', rotulo: 'Intro' },
@@ -264,11 +257,7 @@
 									<button type="button" class="btn-mini destaque" onclick={aplicarImportacao}>
 										Aplicar JSON
 									</button>
-									<button
-										type="button"
-										class="btn-mini"
-										onclick={() => (importadorAberto = false)}
-									>
+									<button type="button" class="btn-mini" onclick={() => (importadorAberto = false)}>
 										Cancelar
 									</button>
 								</div>
@@ -315,7 +304,9 @@
 										class="estilo-btn"
 										class:ativo={cfg.introducao.estilo === estilo}
 										onclick={() =>
-											visualHall.atualizar((c) => (c.introducao.estilo = estilo as EstiloIntroducao))}
+											visualHall.atualizar(
+												(c) => (c.introducao.estilo = estilo as EstiloIntroducao)
+											)}
 									>
 										{ROTULO_ESTILO_INTRODUCAO[estilo]}
 									</button>
@@ -1039,7 +1030,9 @@
 										class="estilo-btn"
 										class:ativo={cfg.particulas.estilo === estilo}
 										onclick={() =>
-											visualHall.atualizar((c) => (c.particulas.estilo = estilo as EstiloParticulas))}
+											visualHall.atualizar(
+												(c) => (c.particulas.estilo = estilo as EstiloParticulas)
+											)}
 									>
 										{ROTULO_ESTILO_PARTICULAS[estilo]}
 									</button>

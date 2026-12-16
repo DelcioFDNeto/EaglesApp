@@ -31,8 +31,14 @@ export function suportaWebGL(): boolean {
 	try {
 		const c = document.createElement('canvas');
 		const gl =
-			c.getContext('webgl2', { powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false }) ??
-			c.getContext('webgl', { powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false });
+			c.getContext('webgl2', {
+				powerPreference: 'high-performance',
+				failIfMajorPerformanceCaveat: false
+			}) ??
+			c.getContext('webgl', {
+				powerPreference: 'high-performance',
+				failIfMajorPerformanceCaveat: false
+			});
 		if (!gl) {
 			webglCache = false;
 			return false;
