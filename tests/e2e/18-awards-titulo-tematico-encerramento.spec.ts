@@ -90,6 +90,18 @@ async function cabeNoPalco(page: Page, seletor: string) {
 	}
 }
 
+/** Cada elemento do seletor termina acima do rodapé das telas (caixas medidas na tela). */
+async function acimaDoRodape(page: Page, seletor: string) {
+	const rodape = await page.locator('.rodape-palco').boundingBox();
+	const itens = page.locator(seletor);
+	const total = await itens.count();
+	expect(total).toBeGreaterThan(0);
+	for (let i = 0; i < total; i++) {
+		const caixa = await itens.nth(i).boundingBox();
+		expect(caixa!.y + caixa!.height, `${seletor} ${i}`).toBeLessThanOrEqual(rodape!.y + 0.5);
+	}
+}
+
 /** Liga, no ajuste pessoal do estúdio, o anúncio de todas as categorias após a introdução. */
 async function ligarAnuncioDasCategorias(page: Page) {
 	await page.goto('/hall-da-fama?visao=detalhe', { waitUntil: 'networkidle' });
@@ -327,6 +339,54 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		await page.keyboard.press('ArrowLeft');
 		await expect(page.locator('p.anuncio')).toHaveText('Fim da premiação');
 		await expect(page.locator('img.voo-encerramento')).toHaveCount(0);
+		erros.verificar();
+	});
+
+	test('rodapé: aparece nas telas das categorias sem encostar na grade nem nos cards, e some na abertura, no encerramento e nos créditos', async ({
+		page
+	}) => {
+		test.setTimeout(120_000);
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear() - 11;
+		await criarPremiacaoPelaApi(page, ano, categoriasDeTeste(30));
+
+		// O painel de categorias entra na sequência no "Começar": o estúdio abre no preparo.
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Estúdio 3D' }).click();
+		const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
+		await estudio.getByRole('button', { name: 'Intro', exact: true }).click();
+		await estudio.getByLabel('Anunciar todas as categorias após a introdução').check();
+		await estudio.getByRole('button', { name: 'Encerramento', exact: true }).click();
+		await estudio.getByLabel('Rodapé das telas').fill('Edição de testes');
+		await page.keyboard.press('Escape');
+		await expect(estudio).toBeHidden();
+
+		await page.getByRole('button', { name: 'Começar' }).click();
+		const rodape = page.locator('.rodape-palco');
+		await expect(page.locator('p.anuncio')).toHaveText(`Eagles Awards ${ano}`);
+		await expect(rodape).toHaveCount(0);
+
+		const nomes = Array.from({ length: 30 }, (_, k) => `Categoria de teste ${k + 1}`);
+		await avancarAte(page, `Categorias desta noite: ${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`);
+		await expect(rodape).toBeVisible();
+		await expect(rodape).toHaveText('Edição de testes');
+		await acimaDoRodape(page, '.item-cat-anuncio');
+
+		await avancarAte(page, 'Vencedores: Fulano 1 e Beltrana 1');
+		await expect(rodape).toBeVisible();
+		await acimaDoRodape(page, '.card.vence');
+
+		await page.keyboard.press('Escape');
+		await page.getByLabel('Começar por').selectOption({ label: 'Categoria de teste 30' });
+		await page.getByRole('button', { name: 'Começar' }).click();
+		await avancarAte(page, 'Fim da premiação');
+		await expect(rodape).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Ver créditos' })).toBeVisible();
+		await avancarAte(page, 'Créditos da noite');
+		await expect(rodape).toHaveCount(0);
 		erros.verificar();
 	});
 });

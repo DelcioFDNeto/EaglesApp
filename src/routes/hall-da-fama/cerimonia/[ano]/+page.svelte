@@ -57,6 +57,7 @@
 	import {
 		anuncioDaCategoria,
 		anuncioDoEncerramento,
+		mostraRodape,
 		nomeDaCategoria
 	} from '$lib/hall/cerimonia/textos';
 	import { paraEntrada, paraLocal } from '$lib/hall/edicao-local';
@@ -281,6 +282,9 @@
 	const rotuloAvancar = $derived(rotuloDoAvanco(seq, estado.indice));
 	// Na última etapa (o encerramento ou os créditos), a barra fica à vista para publicar.
 	const ultimaEtapa = $derived(estado.indice === seq.length - 1);
+	// O rodapé da equipe, só nas telas das categorias (o da cena que está no palco).
+	const rodape = $derived(cfgVisual.encerramento.rodape.trim());
+	const tipoDaCena = $derived(cena ? seq[cena.indice]?.tipo : undefined);
 	const progressoFracao = $derived(
 		seq.length > 1 ? Math.min(1, Math.max(0, estado.indice / (seq.length - 1))) : 1
 	);
@@ -896,6 +900,9 @@
 						/>
 					{/key}
 				{/if}
+				{#if rodape && tipoDaCena && mostraRodape(tipoDaCena)}
+					<p class="rodape-palco">{rodape}</p>
+				{/if}
 				<div class="linha-progresso" class:oculta={barraOculta} aria-hidden="true">
 					<span class="linha-progresso-fill" style:transform="scaleX({progressoFracao})"></span>
 				</div>
@@ -1465,6 +1472,30 @@
 </div>
 
 <style>
+	/* O rodapé das telas: a 16 px do pé do palco (topo perto de y 684), abaixo da grade de
+	   categorias (até y 648), dos troféus (624) e dos cards (576); acima da cena. */
+	.rodape-palco {
+		position: absolute;
+		left: 140px;
+		right: 140px;
+		bottom: 16px;
+		z-index: 10;
+		margin: 0;
+		font-size: 15px;
+		font-weight: 600;
+		line-height: 1.3;
+		letter-spacing: 0.04em;
+		text-align: center;
+		color: #f6e7c8;
+		text-shadow:
+			0 0 12px rgba(242, 193, 78, 0.55),
+			0 2px 8px rgba(0, 0, 0, 0.9);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		pointer-events: none;
+	}
+
 	/* Sempre escura, nos dois temas: é um palco. */
 	.cerimonia {
 		position: fixed;
