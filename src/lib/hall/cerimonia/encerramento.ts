@@ -26,10 +26,23 @@ export function creditosDaEdicao(categorias: CategoriaApi[]): CreditoCategoria[]
 /** Velocidade dos créditos, em pixels do palco por segundo, com a velocidade geral 1. */
 export const VELOCIDADE_CREDITOS_PX_S = 48;
 
+/** A velocidade geral do estúdio dentro dos limites dos créditos: de 0,5 a 2. */
+function velocidadeDosCreditos(velocidadeGeral: number): number {
+	return Math.max(0.5, Math.min(2, velocidadeGeral));
+}
+
 /** Quanto os créditos levam para percorrer a distância, na velocidade geral do estúdio (0,5 a 2). */
 export function duracaoDaRolagemMs(distanciaPx: number, velocidadeGeral: number): number {
-	const velocidade = Math.max(0.5, Math.min(2, velocidadeGeral));
+	const velocidade = velocidadeDosCreditos(velocidadeGeral);
 	return Math.round((Math.max(0, distanciaPx) / (VELOCIDADE_CREDITOS_PX_S * velocidade)) * 1000);
+}
+
+/**
+ * O ritmo do rolo quando a velocidade geral muda com os créditos andando: a duração foi medida
+ * na velocidade inicial, e o rolo segue de onde está, mais rápido ou mais devagar.
+ */
+export function taxaDaRolagem(velocidadeInicial: number, velocidadeAtual: number): number {
+	return velocidadeDosCreditos(velocidadeAtual) / velocidadeDosCreditos(velocidadeInicial);
 }
 
 /** Uma explosão dos fogos do encerramento: quando sai e onde, em pixels do palco de 1280×720. */

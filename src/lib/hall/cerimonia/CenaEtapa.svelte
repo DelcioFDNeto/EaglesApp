@@ -2293,6 +2293,11 @@
 		font-size: 11px;
 	}
 
+	/* Com seis fileiras (até 30 categorias), o cabeçalho subiria até a franja do bandô (y 145). */
+	.anuncio-categorias.densa {
+		padding-top: 150px;
+	}
+
 	.anuncio-categorias.densa .item-cat-anuncio {
 		padding: 8px 10px;
 		gap: 8px;

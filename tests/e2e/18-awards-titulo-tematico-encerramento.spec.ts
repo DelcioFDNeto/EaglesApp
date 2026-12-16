@@ -102,6 +102,41 @@ async function acimaDoRodape(page: Page, seletor: string) {
 	}
 }
 
+/** O ponto mais baixo da franja do bandô, em pixels do palco de 1280×720. */
+const FRANJA_DO_BANDO_PX = 145;
+
+/** O elemento começa abaixo da franja do bandô (caixa medida na tela, em pixels do palco). */
+async function abaixoDoBando(page: Page, seletor: string) {
+	const palco = await page.locator('.palco').boundingBox();
+	const caixa = await page.locator(seletor).boundingBox();
+	const topo = ((caixa!.y - palco!.y) * 720) / palco!.height;
+	expect(topo, seletor).toBeGreaterThanOrEqual(FRANJA_DO_BANDO_PX);
+}
+
+/**
+ * Com a barra de controles à vista, os botões dela que ficam sobre o texto do rodapé (se o
+ * rodapé aparece). Com a barra escondida, nenhum.
+ */
+async function botoesSobreORodape(page: Page): Promise<string[]> {
+	return page.evaluate(() => {
+		const barra = document.querySelector('.controles');
+		const rodape = document.querySelector('.rodape-palco');
+		if (!barra || !rodape || Number(getComputedStyle(barra).opacity) < 0.5) return [];
+		const estilo = getComputedStyle(rodape);
+		if (estilo.visibility === 'hidden' || Number(estilo.opacity) < 0.05) return [];
+		const faixa = document.createRange();
+		faixa.selectNodeContents(rodape);
+		const r = faixa.getBoundingClientRect();
+		return [...barra.querySelectorAll('button')]
+			.map((b) => ({ texto: b.textContent?.trim() ?? '', c: b.getBoundingClientRect() }))
+			.filter(
+				({ c }) =>
+					c.width > 0 && c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top
+			)
+			.map(({ texto }) => texto);
+	});
+}
+
 /** Liga, no ajuste pessoal do estúdio, o anúncio de todas as categorias após a introdução. */
 async function ligarAnuncioDasCategorias(page: Page) {
 	await page.goto('/hall-da-fama?visao=detalhe', { waitUntil: 'networkidle' });
@@ -112,6 +147,9 @@ async function ligarAnuncioDasCategorias(page: Page) {
 	await page.keyboard.press('Escape');
 	await expect(estudio).toHaveCount(0);
 }
+
+/** Um rodapé perto do limite de 80 caracteres, para medir com a barra de controles à vista. */
+const RODAPE_LONGO = 'Edição de testes: uma noite para celebrar a caminhada de cada pessoa da equipe';
 
 test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', () => {
 	test('estúdio: a aba Encerramento guarda os textos da noite e cabe no celular', async ({ page }) => {
@@ -216,7 +254,7 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		erros.verificar();
 	});
 
-	test('título temático: o painel com 15 categorias cabe no palco, e com 30 não mostra o título', async ({
+	test('título temático: o painel com 15 categorias cabe no palco abaixo do bandô, e com 30 não mostra o título', async ({
 		page
 	}) => {
 		const erros = monitorarErros(page);
@@ -239,6 +277,7 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 			await avancarAte(page, `Categorias desta noite: ${juntos}`);
 			await expect(page.locator('.item-cat-anuncio')).toHaveCount(n);
 			await cabeNoPalco(page, '.item-cat-anuncio');
+			await abaixoDoBando(page, '.anuncio-cabeca');
 			await expect(page.locator('.cat-tema')).toHaveCount(temas);
 		}
 		erros.verificar();
@@ -335,6 +374,37 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		expect(await rolo.evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none');
 		await expect(page.locator('.particulas-palco')).toHaveClass(/acima-da-cortina/);
 
+		// Mudar o ritmo no estúdio com o rolo andando: ele acelera de onde está, sem pular.
+		await page.keyboard.press('c');
+		const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
+		await estudio.getByRole('button', { name: 'Tempos', exact: true }).click();
+		await expect(estudio.getByLabel('Ritmo global das animações')).toBeVisible();
+		await page.waitForTimeout(2000);
+		const troca = await page.evaluate(async () => {
+			const el = document.querySelector('.creditos-rolo') as HTMLElement;
+			const ritmo = [...document.querySelectorAll('input[type="range"]')].find((i) =>
+				i.closest('label')?.textContent?.includes('Ritmo global das animações')
+			) as HTMLInputElement;
+			const y = () => new DOMMatrix(getComputedStyle(el).transform).m42;
+			const quadro = () => new Promise((ok) => requestAnimationFrame(() => ok(null)));
+			await quadro();
+			const antes = y();
+			ritmo.value = '2';
+			ritmo.dispatchEvent(new Event('input', { bubbles: true }));
+			await quadro();
+			await quadro();
+			await quadro();
+			const depois = y();
+			const t0 = performance.now();
+			await new Promise((ok) => setTimeout(ok, 1000));
+			const pxPorSegundo = ((depois - y()) * 1000) / (performance.now() - t0);
+			return { antes, depois, pxPorSegundo };
+		});
+		expect(Math.abs(troca.depois - troca.antes)).toBeLessThan(30);
+		expect(troca.pxPorSegundo).toBeGreaterThan(70);
+		await page.keyboard.press('Escape');
+		await expect(estudio).toBeHidden();
+
 		// Voltar dos créditos mostra o encerramento pronto, sem repetir o mergulho.
 		await page.keyboard.press('ArrowLeft');
 		await expect(page.locator('p.anuncio')).toHaveText('Fim da premiação');
@@ -342,7 +412,7 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		erros.verificar();
 	});
 
-	test('rodapé: aparece nas telas das categorias sem encostar na grade nem nos cards, e some na abertura, no encerramento e nos créditos', async ({
+	test('rodapé: aparece nas telas das categorias sem encostar na grade, nos cards nem na barra, e some na abertura, no encerramento e nos créditos', async ({
 		page
 	}) => {
 		test.setTimeout(120_000);
@@ -360,7 +430,7 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		await estudio.getByRole('button', { name: 'Intro', exact: true }).click();
 		await estudio.getByLabel('Anunciar todas as categorias após a introdução').check();
 		await estudio.getByRole('button', { name: 'Encerramento', exact: true }).click();
-		await estudio.getByLabel('Rodapé das telas').fill('Edição de testes');
+		await estudio.getByLabel('Rodapé das telas').fill(RODAPE_LONGO);
 		await page.keyboard.press('Escape');
 		await expect(estudio).toBeHidden();
 
@@ -372,8 +442,21 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		const nomes = Array.from({ length: 30 }, (_, k) => `Categoria de teste ${k + 1}`);
 		await avancarAte(page, `Categorias desta noite: ${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`);
 		await expect(rodape).toBeVisible();
-		await expect(rodape).toHaveText('Edição de testes');
+		await expect(rodape).toHaveText(RODAPE_LONGO);
 		await acimaDoRodape(page, '.item-cat-anuncio');
+
+		// Com a barra à vista (pelo mouse ou pelo foco num botão dela), nenhum botão fica por
+		// cima do rodapé; com a barra escondida, ele volta.
+		await page.mouse.move(640, 360);
+		await page.mouse.move(660, 380);
+		await expect.poll(() => botoesSobreORodape(page), { timeout: 1500 }).toEqual([]);
+		const voltar = page.locator('.controles').getByRole('button', { name: 'Voltar' });
+		await voltar.focus();
+		await page.waitForTimeout(3500);
+		await expect(page.locator('.controles')).toHaveClass(/escondidos/);
+		await expect.poll(() => botoesSobreORodape(page), { timeout: 1500 }).toEqual([]);
+		await voltar.blur();
+		await expect(rodape).toBeVisible();
 
 		await avancarAte(page, 'Vencedores: Fulano 1 e Beltrana 1');
 		await expect(rodape).toBeVisible();

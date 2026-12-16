@@ -42,7 +42,8 @@ import {
 import {
 	creditosDaEdicao,
 	duracaoDaRolagemMs,
-	fogosDoEncerramento
+	fogosDoEncerramento,
+	taxaDaRolagem
 } from '../../src/lib/hall/cerimonia/encerramento';
 import type { CategoriaApi, RegistroApi } from '../../src/lib/shared/hall/tipos';
 import { prepararImagens } from '../../src/lib/hall/cerimonia/preparar';
@@ -377,6 +378,20 @@ describe('créditos e fogos', () => {
 				[-50, 1]
 			].map(([d, v]) => duracaoDaRolagemMs(d!, v!))
 		).toEqual([10000, 5000, 5000, 20000, 0, 0]);
+	});
+
+	it('mudar a velocidade no meio dos créditos acelera ou freia o rolo, nos mesmos limites de 0,5 a 2', () => {
+		expect(
+			[
+				[1, 1],
+				[1, 2],
+				[2, 1],
+				[1, 0.5],
+				[1, 4],
+				[0.25, 1],
+				[4, 0.25]
+			].map(([inicial, atual]) => taxaDaRolagem(inicial!, atual!))
+		).toEqual([1, 2, 0.5, 0.5, 2, 2, 0.25]);
 	});
 
 	it('quatro fogos dourados espalhados na metade de cima, a cada 0,7 s', () => {

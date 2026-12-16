@@ -1494,6 +1494,17 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		pointer-events: none;
+		transition:
+			opacity 0.28s var(--ease-saida),
+			visibility 0.28s;
+	}
+
+	/* Com a barra de controles à vista (pelo mouse ou pelo foco num botão dela), o rodapé sai de
+	   baixo dos botões; volta quando ela se esconde. */
+	.apresentacao:has(.controles:not(.escondidos):not(.oculta)) .rodape-palco,
+	.apresentacao:has(.controles:not(.oculta):focus-within) .rodape-palco {
+		opacity: 0;
+		visibility: hidden;
 	}
 
 	/* Sempre escura, nos dois temas: é um palco. */

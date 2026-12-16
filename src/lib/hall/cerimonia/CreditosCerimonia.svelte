@@ -5,9 +5,9 @@
 	 * introdução do crawl, sobem inclinados como ele. Com movimento reduzido, viram uma lista
 	 * parada em colunas, com o fecho embaixo.
 	 */
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { juntarNomes } from '$shared/hall/regras';
-	import { duracaoDaRolagemMs, type CreditoCategoria } from './encerramento';
+	import { duracaoDaRolagemMs, taxaDaRolagem, type CreditoCategoria } from './encerramento';
 	import { colunasDaGrade } from './palco';
 
 	let {
@@ -31,16 +31,25 @@
 
 	let rolo = $state<HTMLElement | null>(null);
 	let fecho = $state<HTMLElement | null>(null);
-	let rolagem = $state<{ fim: number; duracaoMs: number } | null>(null);
+	let rolagem = $state<{ fim: number; duracaoMs: number; velocidade: number } | null>(null);
 
 	const colunas = $derived(colunasDaGrade(creditos.length));
 
 	// Mede depois de montar (o fecho fica dentro do rolo, que é a sua referência): a rolagem
 	// termina com o centro do fecho no meio do palco, e a duração sai da distância percorrida.
+	// A velocidade entra só na medida: trocar a duração com o rolo andando o faria pular.
 	$effect(() => {
 		if (calmo || !rolo || !fecho) return;
 		const fim = Math.round(MEIO_DO_PALCO_PX - (fecho.offsetTop + fecho.offsetHeight / 2));
-		rolagem = { fim, duracaoMs: duracaoDaRolagemMs(INICIO_PX - fim, velocidadeGeral) };
+		const velocidade = untrack(() => velocidadeGeral);
+		rolagem = { fim, duracaoMs: duracaoDaRolagemMs(INICIO_PX - fim, velocidade), velocidade };
+	});
+
+	// A velocidade geral mudou com o rolo andando: ele segue de onde está, no ritmo novo.
+	$effect(() => {
+		const taxa = rolagem ? taxaDaRolagem(rolagem.velocidade, velocidadeGeral) : 1;
+		if (calmo || !rolo || !rolagem) return;
+		for (const animacao of rolo.getAnimations()) animacao.updatePlaybackRate(taxa);
 	});
 </script>
 

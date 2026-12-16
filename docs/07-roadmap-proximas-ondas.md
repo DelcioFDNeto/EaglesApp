@@ -93,7 +93,7 @@ Este documento consolida o que já foi entregue e validado até a **Onda 4** e o
   - **Encerramento (D3):** com a cortina fechada, a águia volta mergulhando e pousa com os louros (no tema galáctico, com o brasão), quatro fogos dourados passam na frente da cortina e a despedida da noite aparece em dourado, com a mensagem da equipe embaixo.
   - **Créditos (D3):** "Ver créditos" leva da despedida aos créditos, que sobem com cada categoria, o título temático e quem venceu (sem vencedor, "—") e param com o fecho no meio do palco; no estilo de introdução do crawl, sobem inclinados. "Publicar resultados" fica na última etapa.
   - **Movimento reduzido (D4):** a águia já pousada, sem fogos, e os créditos como lista parada em colunas.
-  - **Textos da noite (D5):** a aba "Encerramento" do estúdio visual, ao lado de "Intro", guarda a despedida (padrão "Fim da premiação"), a mensagem (até 200 caracteres), o rodapé (até 80, no painel de categorias, nos troféus e nas telas de cada categoria) e os créditos ligados ou desligados. Valem para a equipe quando salvos.
+  - **Textos da noite (D5):** a aba "Encerramento" do estúdio visual, ao lado de "Intro", guarda a despedida (padrão "Fim da premiação"), a mensagem (até 200 caracteres), o rodapé (até 80, no painel de categorias, nos troféus e nas telas de cada categoria; sai de baixo da barra de controles enquanto ela está à vista) e os créditos ligados ou desligados. Valem para a equipe quando salvos.
 
 ### Chat com IA no Assistente (sem migração)
 
