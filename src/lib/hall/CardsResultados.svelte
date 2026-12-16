@@ -116,6 +116,8 @@
 		chave: string;
 		idDescricao: string;
 		categoria: string;
+		/** Título temático da categoria ('' sem título): não entra no nome acessível do card. */
+		tituloTematico: string;
 		aguiaSrc: string | null;
 		registros: RegistroApi[];
 		membro: MembroApi | null;
@@ -153,6 +155,7 @@
 						chave,
 						idDescricao: chave.replaceAll(':', '-'),
 						categoria: c.nome,
+						tituloTematico: c.tituloTematico.trim(),
 						aguiaSrc,
 						registros: c.registros,
 						membro: null,
@@ -194,6 +197,7 @@
 					chave,
 					idDescricao: chave.replaceAll(':', '-'),
 					categoria: c.nome,
+					tituloTematico: c.tituloTematico.trim(),
 					aguiaSrc,
 					registros: c.registros,
 					membro: item.membro,
@@ -378,6 +382,9 @@
 												{c.voceVenceu ? 'Você venceu' : 'Você concorreu'}
 											</span>
 										{/if}
+										{#if c.tituloTematico}
+											<span class="categoria-tema">{c.tituloTematico}</span>
+										{/if}
 										<span class="categoria">{c.categoria}</span>
 										{#if c.seloContexto}
 											<span class="selo-contexto">{c.seloContexto}</span>
@@ -439,6 +446,9 @@
 
 								<span class="face verso" aria-hidden={!virado}>
 									<span class="brasao-verso"></span>
+									{#if c.tituloTematico}
+										<span class="categoria-tema-verso">{c.tituloTematico}</span>
+									{/if}
 									<span class="categoria-verso">{c.categoria}</span>
 									{#if c.direto}
 										<span class="selo-direto">Título direto</span>
@@ -1123,6 +1133,24 @@
 		mask: url('/arte/aguia-marca-dagua.svg') center / contain no-repeat;
 		opacity: 0.18;
 		pointer-events: none;
+	}
+
+	/* O título temático, pequeno, acima do nome da categoria (frente e verso). */
+	.categoria-tema,
+	.categoria-tema-verso {
+		position: relative;
+		font-size: 11px;
+		font-weight: 600;
+		font-style: italic;
+		line-height: 1.25;
+		color: var(--hall-brilho, #fff1b8);
+		overflow-wrap: anywhere;
+	}
+
+	.categoria-tema {
+		margin-bottom: -6px;
+		transform: translateZ(calc(12px * var(--hall-profundidade, 1) * var(--tilt-ativo, 0)));
+		transition: transform 200ms var(--ease-saida);
 	}
 
 	.categoria-verso {

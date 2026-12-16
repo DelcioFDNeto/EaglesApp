@@ -34,6 +34,7 @@
 		type LugarDoIndicado
 	} from './palco';
 	import type { Etapa } from './sequencia';
+	import { nomeDaCategoria } from './textos';
 	import TextoOuro from './TextoOuro.svelte';
 
 	type GsapLib = typeof import('gsap').default;
@@ -250,9 +251,9 @@
 
 	const indice = $derived('indice' in etapa ? etapa.indice : -1);
 	const categoria = $derived(indice >= 0 ? edicao.categorias[indice] : undefined);
-	const nomeCategoria = $derived(
-		categoria ? categoria.nome.trim() || `Categoria ${indice + 1}` : ''
-	);
+	const nomeCategoria = $derived(categoria ? nomeDaCategoria(categoria, indice) : '');
+	/** Título temático (como de filme ou episódio): vazio, a categoria aparece como antes. */
+	const temaCategoria = $derived(categoria?.tituloTematico.trim() ?? '');
 	const aguiaCategoria = $derived(categoria?.aguia ?? AGUIA_AWARD_PADRAO);
 	const arteAguiaCategoria = $derived(buscarAguiaAward(aguiaCategoria));
 	const registros = $derived(categoria?.registros ?? []);
@@ -773,7 +774,12 @@
 							height="42"
 							aria-hidden="true"
 						/>
-						<span class="cat-nome">{cat.nome.trim() || `Categoria ${cIdx + 1}`}</span>
+						<span class="cat-textos">
+							{#if !gradeCategoriasDensa && cat.tituloTematico.trim()}
+								<span class="cat-tema">{cat.tituloTematico.trim()}</span>
+							{/if}
+							<span class="cat-nome">{nomeDaCategoria(cat, cIdx)}</span>
+						</span>
 					</li>
 				{/each}
 			</ol>
@@ -837,8 +843,11 @@
 					{/if}
 				</span>
 			</div>
-			<h2 class="titulo-categoria" style="font-size: {tamanhoDoTexto(nomeCategoria, 76)}px">
-				<TextoOuro texto={nomeCategoria} atraso={2.3} brilhar={!calmo} sombra />
+			<h2
+				class="titulo-categoria"
+				style="font-size: {tamanhoDoTexto(temaCategoria || nomeCategoria, 76)}px"
+			>
+				<TextoOuro texto={temaCategoria || nomeCategoria} atraso={2.3} brilhar={!calmo} sombra />
 			</h2>
 			<span class="ornamento-categoria" aria-hidden="true">
 				<span class="traco"></span>
@@ -847,6 +856,9 @@
 				</svg>
 				<span class="traco"></span>
 			</span>
+			{#if temaCategoria}
+				<p class="nome-sob-titulo">{nomeCategoria}</p>
+			{/if}
 			<p class="numero-categoria">Categoria {indice + 1} de {edicao.categorias.length}</p>
 		</div>
 	{:else if etapa.tipo === 'indicados' || etapa.tipo === 'suspense' || etapa.tipo === 'vencedor'}
@@ -905,12 +917,24 @@
 						aria-hidden="true"
 					/>
 				{/if}
+				<!-- Com título temático, as duas linhas ocupam a altura da linha de hoje (46 px): o
+				     card de um vencedor só, ampliado, começa perto de y 196. -->
 				<h2
 					class="titulo-pequeno"
+					class:com-tema={!!temaCategoria}
 					class:surge={etapa.tipo === 'indicados' || (etapa.tipo === 'suspense' && semIndicados)}
-					style="font-size: {tamanhoDoTexto(nomeCategoria, 38)}px"
+					style="font-size: {temaCategoria
+						? tamanhoDoTexto(temaCategoria, 28)
+						: tamanhoDoTexto(nomeCategoria, 38)}px"
 				>
-					<TextoOuro texto={nomeCategoria} atraso={1} brilhar={!calmo} />
+					{#if temaCategoria}
+						<span class="titulo-tematico-pequeno">
+							<TextoOuro texto={temaCategoria} atraso={1} brilhar={!calmo} />
+						</span>
+						<span class="nome-sob-tema">{nomeCategoria}</span>
+					{:else}
+						<TextoOuro texto={nomeCategoria} atraso={1} brilhar={!calmo} />
+					{/if}
 				</h2>
 			</div>
 			{#if etapa.tipo === 'indicados'}
@@ -1331,6 +1355,18 @@
 		background: linear-gradient(90deg, transparent, #f2c14e, transparent);
 	}
 
+	.nome-sob-titulo {
+		max-width: 100%;
+		font-family: var(--fonte-titulo);
+		font-size: 30px;
+		font-weight: 700;
+		line-height: 1.15;
+		color: #f6e7c8;
+		text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+		overflow-wrap: anywhere;
+		animation: surgir 0.6s var(--ease-saida) 1.95s both;
+	}
+
 	.numero-categoria {
 		font-size: 18px;
 		font-weight: 700;
@@ -1374,6 +1410,34 @@
 
 	.titulo-pequeno.surge {
 		animation: surgir 0.5s ease-out both;
+	}
+
+	.titulo-pequeno.com-tema {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		max-width: 1040px;
+	}
+
+	.titulo-tematico-pequeno {
+		display: block;
+		max-width: 100%;
+		line-height: 1.05;
+		white-space: nowrap;
+	}
+
+	.nome-sob-tema {
+		display: block;
+		max-width: 100%;
+		font-size: 13px;
+		font-weight: 700;
+		line-height: 1.2;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: #e6d1d4;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.subtitulo {
@@ -2081,6 +2145,32 @@
 
 	.anuncio-categorias.compacta .cat-nome {
 		font-size: 16px;
+	}
+
+	.cat-textos {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	/* Fora da grade densa: o título temático pequeno, acima do nome. */
+	.cat-tema {
+		font-size: 12px;
+		font-weight: 700;
+		line-height: 1.2;
+		color: var(--hall-ouro, #f2c14e);
+		overflow-wrap: anywhere;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+	}
+
+	.anuncio-categorias.compacta .cat-tema {
+		font-size: 11px;
 	}
 
 	.anuncio-categorias.densa .item-cat-anuncio {

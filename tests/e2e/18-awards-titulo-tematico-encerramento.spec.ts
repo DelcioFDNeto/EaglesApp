@@ -10,6 +10,97 @@ async function abrirAbaEncerramento(page: Page) {
 	return estudio;
 }
 
+type RegistroTeste = { nomeGrupo: null; venceu: boolean; membros: { nome: string }[] };
+type CategoriaTeste = { nome: string; tituloTematico?: string; registros: RegistroTeste[] };
+
+/** Cria a premiação do ano pela API e grava as categorias (rascunho). */
+async function criarPremiacaoPelaApi(page: Page, ano: number, categorias: CategoriaTeste[]) {
+	const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
+	const headers = { Authorization: `Bearer ${token}` };
+	const criada = await page.request.post('/api/hall/premiacoes', {
+		headers,
+		data: { ano, copiarAnterior: false }
+	});
+	expect(criada.status()).toBe(201);
+	const salva = await page.request.put(`/api/hall/premiacoes/${ano}`, {
+		headers,
+		data: { revisao: 0, categorias }
+	});
+	expect(salva.status()).toBe(200);
+}
+
+const digitado = (nome: string, venceu: boolean): RegistroTeste => ({
+	nomeGrupo: null,
+	venceu,
+	membros: [{ nome }]
+});
+
+/** Categorias com títulos temáticos longos (58 caracteres) e dois vencedores digitados em cada. */
+function categoriasDeTeste(n: number): CategoriaTeste[] {
+	return Array.from({ length: n }, (_, k) => {
+		const i = k + 1;
+		const ii = String(i).padStart(2, '0');
+		return {
+			nome: `Categoria de teste ${i}`,
+			tituloTematico: `Capítulo ${ii}: A Longa Jornada Pelas Terras Geladas do Norte`,
+			registros: [digitado(`Fulano ${i}`, true), digitado(`Beltrana ${i}`, true)]
+		};
+	});
+}
+
+/** Avança com a seta até o anúncio para leitor de tela ter o texto. */
+async function avancarAte(page: Page, texto: string, tentativas = 14) {
+	const anuncio = page.locator('p.anuncio');
+	for (let i = 0; i < tentativas; i++) {
+		if (((await anuncio.textContent())?.trim() ?? '') === texto) return;
+		await page.keyboard.press('ArrowRight');
+		await page.waitForTimeout(700);
+	}
+	await expect(anuncio).toHaveText(texto);
+}
+
+/** O cabeçalho da categoria termina acima de cada card (caixas medidas na tela). */
+async function cabecaAcimaDe(page: Page, seletorDoCard: string) {
+	const cabeca = await page.locator('.cena .cabeca').boundingBox();
+	const cards = page.locator(seletorDoCard);
+	const total = await cards.count();
+	expect(total).toBeGreaterThan(0);
+	for (let i = 0; i < total; i++) {
+		const card = await cards.nth(i).boundingBox();
+		expect(cabeca!.y + cabeca!.height, `${seletorDoCard} ${i}`).toBeLessThanOrEqual(card!.y + 0.5);
+	}
+}
+
+/** Cada elemento do seletor cabe inteiro no palco. */
+async function cabeNoPalco(page: Page, seletor: string) {
+	const palco = await page.locator('.palco').boundingBox();
+	const itens = page.locator(seletor);
+	const total = await itens.count();
+	expect(total).toBeGreaterThan(0);
+	for (let i = 0; i < total; i++) {
+		const caixa = await itens.nth(i).boundingBox();
+		expect(caixa!.x, `${seletor} ${i}`).toBeGreaterThanOrEqual(palco!.x - 0.5);
+		expect(caixa!.y, `${seletor} ${i}`).toBeGreaterThanOrEqual(palco!.y - 0.5);
+		expect(caixa!.x + caixa!.width, `${seletor} ${i}`).toBeLessThanOrEqual(
+			palco!.x + palco!.width + 0.5
+		);
+		expect(caixa!.y + caixa!.height, `${seletor} ${i}`).toBeLessThanOrEqual(
+			palco!.y + palco!.height + 0.5
+		);
+	}
+}
+
+/** Liga, no ajuste pessoal do estúdio, o anúncio de todas as categorias após a introdução. */
+async function ligarAnuncioDasCategorias(page: Page) {
+	await page.goto('/hall-da-fama?visao=detalhe', { waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Estúdio 3D' }).click();
+	const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
+	await estudio.getByRole('button', { name: 'Intro', exact: true }).click();
+	await estudio.getByLabel('Anunciar todas as categorias após a introdução').check();
+	await page.keyboard.press('Escape');
+	await expect(estudio).toHaveCount(0);
+}
+
 test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', () => {
 	test('estúdio: a aba Encerramento guarda os textos da noite e cabe no celular', async ({ page }) => {
 		const erros = monitorarErros(page);
@@ -40,6 +131,104 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		await expect(
 			depois.getByLabel('Rolar os créditos no fim, com cada categoria e quem venceu')
 		).not.toBeChecked();
+		erros.verificar();
+	});
+
+	test('título temático: do cadastro à cerimônia e aos cards de resultados', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear() - 6;
+
+		await page.goto('/hall-da-fama/premiacoes', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Criar premiação' }).click();
+		const criar = page.getByRole('dialog', { name: 'Criar premiação' });
+		await criar.getByLabel('Ano').fill(String(ano));
+		await criar.getByRole('button', { name: 'Criar' }).click();
+		await expect(
+			page.getByRole('heading', { level: 1, name: `Eagles Awards ${ano}` })
+		).toBeVisible();
+		await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+		await page.getByLabel('Nome da categoria').fill('Liderança');
+		await page.getByLabel('Título temático (opcional)').fill('A Grande Estreia');
+		for (const nome of ['Fulano de Tal', 'Ciclano Souza']) {
+			await page.getByRole('button', { name: 'Adicionar registro' }).click();
+			const folha = page.getByRole('dialog', { name: 'Novo registro' });
+			await folha.getByRole('radio', { name: 'Nome digitado' }).click();
+			await folha.getByLabel('Nome', { exact: true }).fill(nome);
+			await folha.getByRole('button', { name: 'Salvar registro' }).click();
+		}
+		await page
+			.getByRole('group', { name: 'Vencedores de Liderança' })
+			.getByRole('checkbox', { name: 'Fulano de Tal' })
+			.check();
+		await page.getByRole('button', { name: 'Salvar alterações' }).click();
+		await expect(page.getByRole('link', { name: 'Abrir cerimônia' })).toBeVisible();
+		await page.reload({ waitUntil: 'networkidle' });
+		await expect(page.getByLabel('Título temático (opcional)')).toHaveValue('A Grande Estreia');
+
+		await ligarAnuncioDasCategorias(page);
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Começar' }).click();
+		await avancarAte(page, 'Categorias desta noite: Liderança');
+		await expect(page.locator('.item-cat-anuncio')).toContainText('A Grande Estreia');
+		await avancarAte(page, 'Categoria: A Grande Estreia — Liderança');
+		await expect(page.locator('.titulo-categoria')).toContainText('A Grande Estreia');
+		await expect(page.locator('.nome-sob-titulo')).toHaveText('Liderança');
+		await avancarAte(page, 'Indicados: Fulano de Tal e Ciclano Souza');
+		await expect(page.locator('.cena .cabeca')).toContainText('A Grande Estreia');
+		await cabecaAcimaDe(page, '.card');
+		await avancarAte(page, 'Vencedor: Fulano de Tal');
+		await cabecaAcimaDe(page, '.card.vence');
+
+		const publicar = page.getByRole('button', { name: 'Publicar resultados' });
+		for (let i = 0; i < 8 && !(await publicar.isVisible()); i++) {
+			await page.keyboard.press('ArrowRight');
+			await page.waitForTimeout(700);
+		}
+		await publicar.click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Publicar' }).click();
+		await expect(page.getByText('Resultados publicados')).toBeVisible();
+
+		// A cerimônia pediu tela cheia ao começar, e a janela em tela cheia não muda de tamanho.
+		await page.evaluate(async () => {
+			if (document.fullscreenElement) await document.exitFullscreen();
+		});
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(`/hall-da-fama?aba=premios&ano=${ano}`, { waitUntil: 'networkidle' });
+		const card = page.getByRole('button', { name: /^Liderança: Fulano de Tal/ });
+		await expect(card).toBeVisible();
+		await expect(card).toContainText('A Grande Estreia');
+		await verificarSemOverflow(page, 'cards-tema-390');
+		erros.verificar();
+	});
+
+	test('título temático: o painel com 15 categorias cabe no palco, e com 30 não mostra o título', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const base = new Date().getFullYear();
+		await criarPremiacaoPelaApi(page, base - 7, categoriasDeTeste(15));
+		await criarPremiacaoPelaApi(page, base - 8, categoriasDeTeste(30));
+		await ligarAnuncioDasCategorias(page);
+
+		for (const [ano, n, temas] of [
+			[base - 7, 15, 15],
+			[base - 8, 30, 0]
+		] as const) {
+			await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+			await page.getByRole('button', { name: 'Começar' }).click();
+			const nomes = Array.from({ length: n }, (_, k) => `Categoria de teste ${k + 1}`);
+			const juntos = `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`;
+			await avancarAte(page, `Categorias desta noite: ${juntos}`);
+			await expect(page.locator('.item-cat-anuncio')).toHaveCount(n);
+			await cabeNoPalco(page, '.item-cat-anuncio');
+			await expect(page.locator('.cat-tema')).toHaveCount(temas);
+		}
 		erros.verificar();
 	});
 });

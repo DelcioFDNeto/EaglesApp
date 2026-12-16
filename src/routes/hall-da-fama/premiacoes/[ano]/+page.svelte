@@ -546,6 +546,14 @@
 										erro={errosCategoria[categoria.chave]}
 										oninput={() => limparErro(categoria.chave)}
 									/>
+									<Campo
+										id="categoria-{categoria.chave}-tema"
+										rotulo="Título temático (opcional)"
+										bind:valor={categoria.tituloTematico}
+										maxlength={60}
+										autocomplete="off"
+										ajuda="Aparece acima do nome na cerimônia e nos resultados, como título de filme ou episódio."
+									/>
 								</div>
 							</div>
 							<div class="ordem">
@@ -1008,6 +1016,9 @@
 	.nome-categoria {
 		flex: 1;
 		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
 	}
 
 	.ordem {

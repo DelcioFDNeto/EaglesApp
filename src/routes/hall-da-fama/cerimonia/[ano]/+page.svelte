@@ -53,6 +53,7 @@
 		rotuloDoAvanco,
 		type Etapa
 	} from '$lib/hall/cerimonia/sequencia';
+	import { anuncioDaCategoria, nomeDaCategoria } from '$lib/hall/cerimonia/textos';
 	import { paraEntrada, paraLocal } from '$lib/hall/edicao-local';
 	import EstudioVisual from '$lib/hall/EstudioVisual.svelte';
 	import { visualHall } from '$lib/hall/visual.svelte';
@@ -749,9 +750,7 @@
 			return `Introdução: ${cfgVisual.introducao.tituloHistoria || `Eagles Awards ${e.ano}`}`;
 		}
 		if (etapa.tipo === 'categorias') {
-			return `Categorias desta noite: ${juntarNomes(
-				e.categorias.map((c, i) => c.nome.trim() || `Categoria ${i + 1}`)
-			)}`;
+			return `Categorias desta noite: ${juntarNomes(e.categorias.map(nomeDaCategoria))}`;
 		}
 		if (etapa.tipo === 'trofeus') {
 			return `Troféus de ${e.ano}: ${juntarNomes(trofeus.map((t) => t.nome))}`;
@@ -760,9 +759,7 @@
 		if (etapa.tipo === 'creditos') return 'Créditos da noite';
 		const categoria = e.categorias[etapa.indice];
 		if (!categoria) return '';
-		if (etapa.tipo === 'categoria') {
-			return `Categoria: ${categoria.nome.trim() || `Categoria ${etapa.indice + 1}`}`;
-		}
+		if (etapa.tipo === 'categoria') return anuncioDaCategoria(categoria, etapa.indice);
 		if (etapa.tipo === 'indicados') {
 			return `Indicados: ${juntarNomes(categoria.registros.map(nomeDoRegistro))}`;
 		}
