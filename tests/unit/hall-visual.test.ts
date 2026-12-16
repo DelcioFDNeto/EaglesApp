@@ -137,4 +137,51 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 			expect(meta.format, chave).toBe('webp');
 		}
 	});
+
+	it('textos da noite: padrões, limites e configuração antiga sem o grupo', () => {
+		expect(CONFIG_VISUAL_PADRAO.encerramento).toEqual({
+			despedida: 'Fim da premiação',
+			mensagem: '',
+			rodape: '',
+			creditos: true
+		});
+		expect(normalizarConfigVisual({ tempos: { suspenseMs: 5200 } }).encerramento).toEqual(
+			CONFIG_VISUAL_PADRAO.encerramento
+		);
+		const parcial = normalizarConfigVisual({
+			encerramento: { despedida: '  Até a próxima temporada ', creditos: false }
+		});
+		expect(parcial.encerramento).toEqual({
+			despedida: 'Até a próxima temporada',
+			mensagem: '',
+			rodape: '',
+			creditos: false
+		});
+		for (const [campo, tamanho] of [
+			['despedida', 61],
+			['mensagem', 201],
+			['rodape', 81]
+		] as const) {
+			expect(
+				configVisualHallSchema.safeParse({ encerramento: { [campo]: 'x'.repeat(tamanho) } }).success,
+				campo
+			).toBe(false);
+		}
+	});
+
+	it('trocar de tema mantém os textos da noite, mesmo sem preservar os tempos', () => {
+		const atual = normalizarConfigVisual({
+			encerramento: {
+				despedida: 'Até a próxima temporada',
+				mensagem: 'Obrigado por esta noite',
+				rodape: 'Edição de testes',
+				creditos: false
+			}
+		});
+		for (const preservar of [true, false]) {
+			expect(aplicarPresetVisual('star-wars', atual, preservar).encerramento, String(preservar)).toEqual(
+				atual.encerramento
+			);
+		}
+	});
 });
