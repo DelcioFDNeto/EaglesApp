@@ -41,6 +41,7 @@
 		LIMITE_AUDIOS_AWARD,
 		MAX_BYTES_AUDIO_AWARD,
 		REACOES_PALCO,
+		buscarAguiaAward,
 		idDoAudioCustom,
 		pulsoDoTipoAudio,
 		rotuloTipoAudio,
@@ -57,11 +58,15 @@
 	import {
 		anuncioDaCategoria,
 		anuncioDoEncerramento,
+		despedidaDaNoite,
 		mostraRodape,
 		nomeDaCategoria
 	} from '$lib/hall/cerimonia/textos';
 	import { paraEntrada, paraLocal } from '$lib/hall/edicao-local';
-	import EstudioVisual from '$lib/hall/EstudioVisual.svelte';
+	import EstudioVisual, {
+		type DestinoRoteiroCerimonia,
+		type SecaoEstudio
+	} from '$lib/hall/EstudioVisual.svelte';
 	import { visualHall } from '$lib/hall/visual.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { PRESETS_VISUAIS } from '$shared/hall/visual';
@@ -105,6 +110,7 @@
 		)
 	);
 	let estudioAberto = $state(false);
+	let abaEstudio = $state<SecaoEstudio>('temas');
 
 	const ano = $derived(/^\d{4}$/.test(page.params.ano ?? '') ? Number(page.params.ano) : null);
 
@@ -272,7 +278,9 @@
 	let estado = $state.raw<EstadoCerimonia>({ indice: 0, bloqueadoAte: 0 });
 	let calmo = $state(false);
 	/** A etapa que o palco mostra. Ao entrar numa categoria, ela troca só depois de a cortina fechar. */
-	let cena = $state<{ indice: number; animar: boolean } | null>(null);
+	let cena = $state<{ indice: number; animar: boolean; versao: number } | null>(null);
+	let cenaSeq = 0;
+	let saltoDireto = false;
 	let aberta = $state(false);
 	let cortinaInstantanea = $state(false);
 	/** A etapa para onde o palco foi (ou está indo): diz se o apresentador avançou ou voltou. */
@@ -288,6 +296,130 @@
 	const progressoFracao = $derived(
 		seq.length > 1 ? Math.min(1, Math.max(0, estado.indice / (seq.length - 1))) : 1
 	);
+	const destinosRoteiro = $derived.by((): DestinoRoteiroCerimonia[] => {
+		const e = edicao;
+		if (!e || fase !== 'apresentando') return [];
+		const itens: DestinoRoteiroCerimonia[] = [
+			{
+				id: 'abertura',
+				grupo: 'abertura',
+				rotulo: 'Abertura',
+				subtitulo: `Eagles Awards ${e.ano}`,
+				ativa: etapaAtual?.tipo === 'abertura'
+			}
+		];
+		if (cfgVisual.introducao.ativa) {
+			itens.push({
+				id: 'introducao',
+				grupo: 'abertura',
+				rotulo: 'Introdução',
+				subtitulo: cfgVisual.introducao.tituloHistoria.trim() || 'Narrativa inicial',
+				ativa: etapaAtual?.tipo === 'introducao'
+			});
+		}
+		if (cfgVisual.introducao.mostrarCategorias && e.categorias.length > 0) {
+			itens.push({
+				id: 'categorias',
+				grupo: 'abertura',
+				rotulo: 'Categorias da noite',
+				subtitulo: `${e.categorias.length} ${e.categorias.length === 1 ? 'categoria' : 'categorias'}`,
+				ativa: etapaAtual?.tipo === 'categorias'
+			});
+		}
+		if (trofeus.length > 0) {
+			itens.push({
+				id: 'trofeus',
+				grupo: 'abertura',
+				rotulo: `Troféus de ${e.ano}`,
+				subtitulo: `${trofeus.length} ${trofeus.length === 1 ? 'troféu' : 'troféus'}`,
+				ativa: etapaAtual?.tipo === 'trofeus'
+			});
+		}
+		e.categorias.forEach((cat, idx) => {
+			const aguia = buscarAguiaAward(cat.aguia);
+			itens.push({
+				id: `categoria:${idx}`,
+				grupo: 'categorias',
+				numero: String(idx + 1).padStart(2, '0'),
+				rotulo: nomeDaCategoria(cat, idx),
+				subtitulo: cat.tituloTematico.trim() || undefined,
+				iconeSrc: aguia.miniatura ?? aguia.src ?? null,
+				ativa: Boolean(etapaAtual && 'indice' in etapaAtual && etapaAtual.indice === idx)
+			});
+		});
+		itens.push({
+			id: 'encerramento',
+			grupo: 'encerramento',
+			rotulo: 'Encerramento',
+			subtitulo: despedidaDaNoite(cfgVisual.encerramento),
+			ativa: etapaAtual?.tipo === 'encerramento'
+		});
+		if (cfgVisual.encerramento.creditos && e.categorias.length > 0) {
+			itens.push({
+				id: 'creditos',
+				grupo: 'encerramento',
+				rotulo: 'Créditos',
+				subtitulo: 'Lista final da noite',
+				ativa: etapaAtual?.tipo === 'creditos'
+			});
+		}
+		return itens;
+	});
+
+	function encontrarIndiceNaSeq(lista: Etapa[], id: string): number {
+		if (id.startsWith('categoria:')) {
+			const idxCat = Number(id.slice('categoria:'.length));
+			return lista.findIndex((et) => et.tipo === 'categoria' && et.indice === idxCat);
+		}
+		return lista.findIndex((et) => et.tipo === id);
+	}
+
+	function saltarParaDestino(id: string) {
+		const e = edicao;
+		if (!e || fase !== 'apresentando') return;
+		let lista = seq;
+		let alvo = encontrarIndiceNaSeq(lista, id);
+		if (alvo < 0) {
+			// Se a apresentação começou de uma categoria do meio ou uma etapa foi ligada ao vivo,
+			// monta a sequência completa para permitir ir a qualquer parte da cerimônia.
+			lista = montarSequencia({
+				temTrofeus: trofeus.length > 0,
+				temIntroducao: cfgVisual.introducao.ativa,
+				mostrarCategorias: cfgVisual.introducao.mostrarCategorias,
+				temCreditos: cfgVisual.encerramento.creditos,
+				categorias: e.categorias.map((c) => ({
+					registros: c.registros.length,
+					direto: c.revelarDireto
+				}))
+			});
+			alvo = encontrarIndiceNaSeq(lista, id);
+			if (alvo < 0) return;
+			seq = lista;
+		} else if (alvo === estado.indice) {
+			return;
+		}
+		const destino = lista[alvo]!;
+		saltoDireto = true;
+		estado = {
+			indice: alvo,
+			bloqueadoAte: bloqueioDaEtapa(
+				destino,
+				performance.now(),
+				calmo,
+				contextoDaEtapa(destino, etapaAtual)
+			)
+		};
+	}
+
+	function abrirRoteiro() {
+		if (estudioAberto && abaEstudio === 'roteiro') {
+			estudioAberto = false;
+			return;
+		}
+		abaEstudio = 'roteiro';
+		estudioAberto = true;
+		mostrarControles();
+	}
 
 	// ---- Som opcional e mesa de reações ao vivo -------------------------------------------------
 	let somAtivo = $state(false);
@@ -547,14 +679,16 @@
 
 	$effect(() => {
 		if (fase !== 'apresentando') return;
-		const alvo = estado.indice;
-		return untrack(() => irParaCena(alvo));
+		const atual = estado;
+		return untrack(() => irParaCena(atual.indice));
 	});
 
 	function irParaCena(alvo: number): (() => void) | undefined {
 		const etapa = seq[alvo];
 		if (!etapa) return;
-		const frente = alvo > indiceDaCena;
+		const foiSalto = saltoDireto;
+		saltoDireto = false;
+		const frente = foiSalto || alvo > indiceDaCena;
 		const eraFechada = !aberta;
 		indiceDaCena = alvo;
 		const fechada =
@@ -563,6 +697,7 @@
 		pararFogos();
 		// Voltar mostra a etapa pronta, sem animar a cortina nem a cena.
 		cortinaInstantanea = !frente;
+		if (foiSalto) som.parar(120);
 		if (frente && !calmo) {
 			if (etapa.tipo === 'vencedor') {
 				const catAtual = edicao?.categorias[etapa.indice];
@@ -579,7 +714,17 @@
 		if (!frente) {
 			som.parar(120);
 		} else if (somAtivo) {
-			if (etapa.tipo === 'suspense') {
+			if (etapa.tipo === 'indicados') {
+				const qtd = edicao?.categorias[etapa.indice]?.registros.length ?? 0;
+				if (qtd > 0 && !calmo) {
+					const ritmo = Math.max(0.5, Math.min(2, cfgVisual.tempos.velocidadeGeral));
+					const atrasoInicialMs = Math.round(
+						(cfgVisual.efeitos3d.modo === 'classico' ? 350 : 320) / ritmo
+					);
+					const intervaloMs = Math.round(cfgVisual.tempos.intervaloIndicadoMs / ritmo);
+					som.cartasIndicados(qtd, atrasoInicialMs, intervaloMs);
+				}
+			} else if (etapa.tipo === 'suspense') {
 				som.suspense(Math.max(400, estado.bloqueadoAte - performance.now()), slotSuspense);
 			} else if (etapa.tipo === 'vencedor') {
 				const cat = edicao?.categorias[etapa.indice];
@@ -612,13 +757,15 @@
 			// cortina reabre.
 			aberta = false;
 			const timer = setTimeout(() => {
-				cena = { indice: alvo, animar: true };
+				cena = { indice: alvo, animar: true, versao: ++cenaSeq };
 				aberta = !fechada;
 				if (somAtivo && !fechada) som.cortina(slotCortina);
 			}, trocaMs);
 			return () => clearTimeout(timer);
 		}
-		if (cena?.indice !== alvo) cena = { indice: alvo, animar: frente };
+		if (cena?.indice !== alvo || foiSalto) {
+			cena = { indice: alvo, animar: frente, versao: ++cenaSeq };
+		}
 		aberta = !fechada;
 	}
 
@@ -660,6 +807,11 @@
 			e.preventDefault();
 			estudioAberto = !estudioAberto;
 			mostrarControles();
+			return;
+		}
+		if ((e.key === 'g' || e.key === 'G') && !e.repeat) {
+			e.preventDefault();
+			abrirRoteiro();
 			return;
 		}
 		if ((e.key === 'h' || e.key === 'H') && !e.repeat) {
@@ -889,7 +1041,7 @@
 				obterNivelAudio={som.obterNivelAudio}
 			>
 				{#if cena}
-					{#key cena.indice}
+					{#key cena.versao}
 						<CenaEtapa
 							etapa={seq[cena.indice]!}
 							{edicao}
@@ -1039,7 +1191,17 @@
 					inert={barraOculta}
 					aria-hidden={barraOculta || undefined}
 				>
-					<span class="progresso">{progresso}</span>
+					<button
+						type="button"
+						class="progresso botao-roteiro"
+						aria-expanded={estudioAberto && abaEstudio === 'roteiro'}
+						aria-label="Roteiro da cerimônia: {progresso}"
+						title="Abrir roteiro para ir direto a abertura, categoria ou encerramento (tecla G)"
+						onclick={abrirRoteiro}
+					>
+						<Icone nome="bussola" tamanho={16} />
+						<span>{progresso}</span>
+					</button>
 					<p class="publicada" role="status">
 						{#if publicadaAgora}
 							<Icone nome="check" tamanho={18} />
@@ -1434,9 +1596,9 @@
 					<Botao largura="cheia" desabilitado={fase !== 'pronta'} onclick={comecar}>Começar</Botao>
 					<p class="nota">
 						Na apresentação, a seta para a direita, o espaço e o Page Down avançam; a seta para a
-						esquerda e o Page Up voltam; F alterna a tela cheia, H oculta ou mostra a barra, C abre
-						o Estúdio 3D, M pausa ou retoma a trilha sonora, Esc sai, 1–8 disparam reações e 0 para
-						o efeito atual quando o som está ligado.
+						esquerda e o Page Up voltam; F alterna a tela cheia, H oculta ou mostra a barra, G abre
+						o roteiro de cenas, C abre o Estúdio 3D, M pausa ou retoma a trilha sonora, Esc sai,
+						1–8 disparam reações e 0 para o efeito atual quando o som está ligado.
 					</p>
 				{/if}
 			</div>
@@ -1464,9 +1626,12 @@
 	{/if}
 	<EstudioVisual
 		bind:aberto={estudioAberto}
+		bind:secao={abaEstudio}
 		podeGerenciar={true}
 		contexto="cerimonia"
 		aoTestarExplosao={fase === 'apresentando' ? () => dispararExplosao('vencedor') : undefined}
+		{destinosRoteiro}
+		aoIrParaDestino={saltarParaDestino}
 	/>
 </div>
 
@@ -2242,12 +2407,48 @@
 	}
 
 	.progresso {
-		display: flex;
+		display: inline-flex;
 		align-items: center;
+		gap: 8px;
 		height: 44px;
 		padding: 0 18px;
 		color: #cbb5b8;
+		font: inherit;
+		font-weight: 600;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.botao-roteiro {
+		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			border-color 150ms var(--ease-saida),
+			background-color 150ms var(--ease-saida),
+			color 150ms var(--ease-saida),
+			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	@media (hover: hover) {
+		.botao-roteiro:hover {
+			border-color: #f2c14e;
+			background: rgba(242, 193, 78, 0.14);
+			color: #fff1b8;
+		}
+	}
+
+	.botao-roteiro[aria-expanded='true'] {
+		border-color: #f2c14e;
+		background: rgba(242, 193, 78, 0.18);
+		color: #fff1b8;
+	}
+
+	.botao-roteiro:active {
+		transform: scale(0.97);
+	}
+
+	.botao-roteiro:focus-visible {
+		outline: 3px solid #f2c14e;
+		outline-offset: 3px;
 	}
 
 	.botoes {

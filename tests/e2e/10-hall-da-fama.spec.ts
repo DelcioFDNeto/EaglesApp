@@ -627,6 +627,7 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await page.getByRole('button', { name: 'Estúdio 3D' }).click();
 		const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
 		await expect(estudio).toBeVisible();
+		await expect(estudio.getByRole('button', { name: 'Roteiro', exact: true })).toHaveCount(0);
 		await estudio.getByRole('button', { name: /Aurora Celestial/ }).click();
 		await estudio.getByRole('button', { name: 'Salvar p/ equipe' }).click();
 		await expect(page.getByText('Visual salvo como padrão da equipe')).toBeVisible();
@@ -674,6 +675,30 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await expect(page.locator('.controles')).toHaveClass(/oculta/);
 		await page.keyboard.press('h');
 		await expect(page.locator('.controles')).not.toHaveClass(/oculta/);
+
+		// Aba Roteiro no painel (atalho G ou clique no indicador de progresso): transita entre abertura, categorias e encerramento sem vazar vencedores.
+		const anuncio = page.locator('p.anuncio');
+		await page.keyboard.press('g');
+		await expect(estudio).toBeVisible();
+		await expect(estudio.getByRole('button', { name: 'Roteiro', exact: true })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+		await expect(estudio).not.toContainText('João Vitor Cavalcanti');
+		await expect(estudio).not.toContainText('Carla Nova');
+		await estudio.getByRole('button', { name: /Revelação/ }).click();
+		await expect(estudio).toHaveCount(0);
+		await expect(anuncio).toHaveText('Categoria: Revelação');
+
+		await page.keyboard.press('g');
+		await expect(estudio).toBeVisible();
+		await estudio.locator('.roteiro-lista').getByRole('button', { name: /^Encerramento/ }).click();
+		await expect(anuncio).toHaveText('Fim da premiação');
+
+		await page.keyboard.press('g');
+		await expect(estudio).toBeVisible();
+		await estudio.locator('.roteiro-lista').getByRole('button', { name: /^Abertura/ }).click();
+		await expect(anuncio).toHaveText(`Eagles Awards ${ano}`);
 
 		erros.verificar();
 	});

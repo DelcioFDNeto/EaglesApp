@@ -8,6 +8,7 @@
 	 * da cortina fechada (z-index 9).
 	 */
 	import { browser } from '$app/environment';
+	import { fade } from 'svelte/transition';
 	import { AGUIA_AWARD_PADRAO, buscarAguiaAward } from '$shared/hall/aguias-awards';
 	import { expandirVencedoresIndividuais, juntarNomes, nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, MembroApi, TrofeuApi } from '$shared/hall/tipos';
@@ -164,26 +165,31 @@
 				} else if (tipo === 'categorias') {
 					const itensCat = el.querySelectorAll<HTMLElement>('.item-cat-anuncio');
 					if (itensCat.length > 0) {
+						const cols = Math.max(1, gradeCategoriasCols);
 						gsap.fromTo(
 							itensCat,
 							{
 								autoAlpha: 0,
-								y: 26,
-								z: -80 * prof,
-								rotationX: 12 * prof,
-								scale: 0.9
+								y: 20,
+								z: -36 * prof,
+								scale: 0.96,
+								filter: 'blur(4px)'
 							},
 							{
 								autoAlpha: 1,
 								y: 0,
 								z: 0,
-								rotationX: 0,
 								scale: 1,
-								duration: 0.48 / ritmoAtual,
-								delay: 0.12 / ritmoAtual,
-								stagger: Math.min(0.08, 0.72 / Math.max(1, itensCat.length)) / ritmoAtual,
-								ease: curva,
-								clearProps: 'transform,opacity,visibility'
+								filter: 'blur(0px)',
+								duration: 0.92 / ritmoAtual,
+								delay: 0.78 / ritmoAtual,
+								stagger: {
+									each: Math.min(0.085, 1.05 / Math.max(1, itensCat.length)) / ritmoAtual,
+									grid: [Math.ceil(itensCat.length / cols), cols],
+									from: 'start'
+								},
+								ease: 'power3.out',
+								clearProps: 'transform,opacity,visibility,filter'
 							}
 						);
 					}
@@ -653,7 +659,11 @@
 		</div>
 	{:else if etapa.tipo === 'introducao'}
 		{#if intro.estilo === 'crawl-star-wars'}
-			<div class="intro-palco intro-crawl" style:--dur-crawl="{duracaoCrawlSeg}s">
+			<div
+				class="intro-palco intro-crawl"
+				style:--dur-crawl="{duracaoCrawlSeg}s"
+				out:fade={{ duration: calmo ? 0 : 480 }}
+			>
 				{#if !calmo}
 					<p class="crawl-frase-inicial">{intro.fraseAbertura}</p>
 					<div class="crawl-logo-zoom" aria-hidden="true">
@@ -685,7 +695,7 @@
 				</div>
 			</div>
 		{:else if intro.estilo === 'holonet'}
-			<div class="intro-palco intro-holonet">
+			<div class="intro-palco intro-holonet" out:fade={{ duration: calmo ? 0 : 480 }}>
 				<div class="holonet-moldura">
 					<span class="holonet-scan" aria-hidden="true"></span>
 					<div class="holonet-topo">
@@ -721,7 +731,7 @@
 				</div>
 			</div>
 		{:else}
-			<div class="intro-palco intro-cinema">
+			<div class="intro-palco intro-cinema" out:fade={{ duration: calmo ? 0 : 480 }}>
 				{#if intro.fraseAbertura}
 					<p class="cinema-eyebrow">{intro.fraseAbertura}</p>
 				{/if}
@@ -751,14 +761,16 @@
 			class="anuncio-categorias"
 			class:compacta={gradeCategoriasCompacta}
 			class:densa={gradeCategoriasDensa}
+			in:fade={{ duration: calmo ? 0 : 520, delay: calmo ? 0 : 120 }}
 		>
 			<div class="anuncio-cabeca">
 				<p class="anuncio-eyebrow">
 					{ehStarWars ? 'Missões desta noite · Galáxia Eagles' : `Eagles Awards ${edicao.ano}`}
 				</p>
 				<h2 class="anuncio-titulo">
-					<TextoOuro texto="Categorias da noite" atraso={0.8} brilhar={!calmo} sombra />
+					<TextoOuro texto="Categorias da noite" atraso={1.65} brilhar={!calmo} sombra />
 				</h2>
+				<span class="anuncio-divisor" aria-hidden="true"></span>
 				<p class="anuncio-sub">
 					{edicao.categorias.length}
 					{edicao.categorias.length === 1 ? 'categoria em disputa' : 'categorias em disputa'}
@@ -773,7 +785,7 @@
 						(starWarsAssets ? ASSETS_TEMA_STAR_WARS.brasao : '/arte/p/aguia-logo-56.webp')}
 					<li
 						class="item-cat-anuncio"
-						style="animation-delay: {seg(0.25 + Math.min(cIdx, 18) * 0.08)}"
+						style="animation-delay: {seg(0.75 + Math.min(cIdx, 20) * 0.075)}"
 					>
 						<span class="cat-num">{String(cIdx + 1).padStart(2, '0')}</span>
 						<img
@@ -2171,6 +2183,7 @@
 		text-transform: uppercase;
 		color: var(--hall-brilho, #fff4d4);
 		text-shadow: 0 0 14px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.75);
+		animation: surgir-suave 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
 	}
 
 	.anuncio-titulo {
@@ -2178,12 +2191,30 @@
 		font-size: 56px;
 		font-weight: 800;
 		line-height: 1.06;
+		animation: surgir-suave 1s cubic-bezier(0.22, 1, 0.36, 1) 0.42s both;
+	}
+
+	.anuncio-divisor {
+		display: block;
+		width: 220px;
+		height: 1.5px;
+		margin: 4px 0 2px;
+		background: linear-gradient(
+			90deg,
+			transparent,
+			rgba(var(--hall-ouro-rgb, 255, 212, 71), 0.82),
+			rgba(var(--hall-acento-rgb, 255, 51, 75), 0.7),
+			transparent
+		);
+		transform-origin: center;
+		animation: abrir-divisor 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.58s both;
 	}
 
 	.anuncio-sub {
 		font-size: 18px;
 		color: #e6d5d8;
 		opacity: 0.88;
+		animation: surgir-suave 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.66s both;
 	}
 
 	.grade-cat-anuncio {
@@ -2213,7 +2244,7 @@
 		box-shadow:
 			0 14px 30px rgba(0, 0, 0, 0.52),
 			inset 0 1px 0 rgba(var(--hall-brilho-rgb, 255, 244, 212), 0.16);
-		animation: surgir 0.65s var(--hall-ease, ease-out) both;
+		animation: surgir-suave 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 
 	.cena.com-gsap .item-cat-anuncio {
@@ -2316,6 +2347,30 @@
 
 	.anuncio-categorias.densa .cat-nome {
 		font-size: 14px;
+	}
+
+	@keyframes surgir-suave {
+		from {
+			opacity: 0;
+			transform: translateY(18px) scale(0.975);
+			filter: blur(4px);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+			filter: blur(0);
+		}
+	}
+
+	@keyframes abrir-divisor {
+		from {
+			opacity: 0;
+			transform: scaleX(0);
+		}
+		to {
+			opacity: 1;
+			transform: scaleX(1);
+		}
 	}
 
 	@keyframes intro-frase {

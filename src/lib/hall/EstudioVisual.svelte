@@ -1,3 +1,26 @@
+<script lang="ts" module>
+	export type SecaoEstudio =
+		| 'roteiro'
+		| 'temas'
+		| 'intro'
+		| 'encerramento'
+		| 'cores'
+		| 'luzes'
+		| '3d'
+		| 'particulas'
+		| 'tempos';
+
+	export type DestinoRoteiroCerimonia = {
+		id: string;
+		grupo: 'abertura' | 'categorias' | 'encerramento';
+		rotulo: string;
+		subtitulo?: string;
+		numero?: string;
+		iconeSrc?: string | null;
+		ativa: boolean;
+	};
+</script>
+
 <script lang="ts">
 	/**
 	 * Estúdio Visual ao Vivo do Hall da Fama e do Eagles Awards.
@@ -36,20 +59,25 @@
 
 	let {
 		aberto = $bindable(false),
+		secao = $bindable<SecaoEstudio>('temas'),
 		podeGerenciar = false,
 		contexto = 'hall',
-		aoTestarExplosao = undefined
+		aoTestarExplosao = undefined,
+		destinosRoteiro = [],
+		aoIrParaDestino = undefined
 	}: {
 		aberto: boolean;
+		secao?: SecaoEstudio;
 		podeGerenciar?: boolean;
 		/** `hall` destaca vitrine/cards; `cerimonia` destaca palco, cortina e tempos. */
 		contexto?: 'hall' | 'cerimonia';
 		aoTestarExplosao?: () => void;
+		/** Etapas navegáveis ao vivo durante a apresentação da cerimônia (aba Roteiro). */
+		destinosRoteiro?: DestinoRoteiroCerimonia[];
+		aoIrParaDestino?: (id: string) => void;
 	} = $props();
 
-	type Secao =
-		'temas' | 'intro' | 'encerramento' | 'cores' | 'luzes' | '3d' | 'particulas' | 'tempos';
-	const SECOES: { id: Secao; rotulo: string }[] = [
+	const SECOES_VISUAIS: { id: SecaoEstudio; rotulo: string }[] = [
 		{ id: 'temas', rotulo: 'Temas' },
 		{ id: 'intro', rotulo: 'Intro' },
 		{ id: 'encerramento', rotulo: 'Encerramento' },
@@ -59,6 +87,22 @@
 		{ id: 'particulas', rotulo: 'Partículas' },
 		{ id: 'tempos', rotulo: 'Tempos' }
 	];
+
+	const temRoteiro = $derived(contexto === 'cerimonia' && destinosRoteiro.length > 0);
+	const SECOES = $derived(
+		temRoteiro
+			? [{ id: 'roteiro' as SecaoEstudio, rotulo: 'Roteiro' }, ...SECOES_VISUAIS]
+			: SECOES_VISUAIS
+	);
+	const destinosAbertura = $derived(destinosRoteiro.filter((d) => d.grupo === 'abertura'));
+	const destinosCategorias = $derived(destinosRoteiro.filter((d) => d.grupo === 'categorias'));
+	const destinosEncerramento = $derived(destinosRoteiro.filter((d) => d.grupo === 'encerramento'));
+
+	$effect(() => {
+		if (secao === 'roteiro' && !temRoteiro) {
+			secao = 'temas';
+		}
+	});
 
 	const ROTULO_MODO_3D: Record<Modo3D, string> = {
 		completo: '3D Completo',
@@ -73,11 +117,16 @@
 		leve: 'Leve'
 	};
 
-	let secao = $state<Secao>('temas');
 	let preservarTempos = $state(true);
+	let fecharAoNavegar = $state(true);
 	let importadorAberto = $state(false);
 	let textoJson = $state('');
 	let erroImport = $state<string | null>(null);
+
+	function irParaDestino(id: string) {
+		aoIrParaDestino?.(id);
+		if (fecharAoNavegar) aberto = false;
+	}
 
 	const cfg = $derived(visualHall.config);
 	const perfil = $derived(visualHall.perfilGrafico);
@@ -169,7 +218,117 @@
 			</nav>
 
 			<div class="estudio-corpo">
-				{#if secao === 'temas'}
+				{#if secao === 'roteiro' && temRoteiro}
+					<div class="bloco">
+						<p class="ajuda">
+							Transite direto para a abertura, qualquer categoria ou o encerramento sem exibir os
+							vencedores na tela.
+						</p>
+						<label class="toggle-linha">
+							<input type="checkbox" bind:checked={fecharAoNavegar} />
+							<span>Fechar painel ao trocar de cena</span>
+						</label>
+
+						{#if destinosAbertura.length > 0}
+							<div class="roteiro-grupo">
+								<span class="rotulo-campo">Abertura e introdução</span>
+								<div class="roteiro-lista">
+									{#each destinosAbertura as item (item.id)}
+										<button
+											type="button"
+											class="roteiro-item"
+											class:ativo={item.ativa}
+											aria-current={item.ativa ? 'step' : undefined}
+											onclick={() => irParaDestino(item.id)}
+										>
+											<span class="roteiro-textos">
+												<span class="roteiro-rotulo">{item.rotulo}</span>
+												{#if item.subtitulo}
+													<span class="roteiro-sub">{item.subtitulo}</span>
+												{/if}
+											</span>
+											{#if item.ativa}
+												<span class="roteiro-badge">No ar</span>
+											{/if}
+										</button>
+									{/each}
+								</div>
+							</div>
+						{/if}
+
+						{#if destinosCategorias.length > 0}
+							<div class="roteiro-grupo">
+								<span class="rotulo-campo">
+									<span>Categorias</span>
+									<em class="tag-tier">{destinosCategorias.length}</em>
+								</span>
+								<div class="roteiro-lista">
+									{#each destinosCategorias as item (item.id)}
+										<button
+											type="button"
+											class="roteiro-item"
+											class:ativo={item.ativa}
+											aria-current={item.ativa ? 'step' : undefined}
+											onclick={() => irParaDestino(item.id)}
+										>
+											{#if item.numero}
+												<span class="roteiro-num">{item.numero}</span>
+											{/if}
+											{#if item.iconeSrc}
+												<img
+													class="roteiro-icone"
+													src={item.iconeSrc}
+													alt=""
+													width="26"
+													height="26"
+													loading="lazy"
+													decoding="async"
+													aria-hidden="true"
+												/>
+											{/if}
+											<span class="roteiro-textos">
+												{#if item.subtitulo}
+													<span class="roteiro-tema">{item.subtitulo}</span>
+												{/if}
+												<span class="roteiro-rotulo">{item.rotulo}</span>
+											</span>
+											{#if item.ativa}
+												<span class="roteiro-badge">No ar</span>
+											{/if}
+										</button>
+									{/each}
+								</div>
+							</div>
+						{/if}
+
+						{#if destinosEncerramento.length > 0}
+							<div class="roteiro-grupo">
+								<span class="rotulo-campo">Encerramento</span>
+								<div class="roteiro-lista">
+									{#each destinosEncerramento as item (item.id)}
+										<button
+											type="button"
+											class="roteiro-item"
+											class:ativo={item.ativa}
+											aria-current={item.ativa ? 'step' : undefined}
+											onclick={() => irParaDestino(item.id)}
+										>
+											<span class="roteiro-textos">
+												<span class="roteiro-rotulo">{item.rotulo}</span>
+												{#if item.subtitulo}
+													<span class="roteiro-sub">{item.subtitulo}</span>
+												{/if}
+											</span>
+											{#if item.ativa}
+												<span class="roteiro-badge">No ar</span>
+											{/if}
+										</button>
+									{/each}
+								</div>
+							</div>
+						{/if}
+					</div>
+				{:else if secao === 'temas'}
 					<div class="bloco">
 						<p class="ajuda">
 							Escolha um clima cinematográfico pronto e depois ajuste cada cor, luz, efeito 3D ou
@@ -1403,21 +1562,16 @@
 
 	.estudio-abas {
 		display: flex;
-		gap: 2px;
-		padding: 8px 8px;
-		overflow-x: auto;
-		scrollbar-width: none;
+		flex-wrap: wrap;
+		gap: 4px;
+		padding: 8px 10px;
 		border-bottom: 1px solid rgba(255, 241, 184, 0.08);
-	}
-
-	.estudio-abas::-webkit-scrollbar {
-		display: none;
 	}
 
 	.aba-btn {
 		flex: none;
-		height: 32px;
-		padding: 0 7.5px;
+		height: 30px;
+		padding: 0 9px;
 		border: 1px solid transparent;
 		border-radius: 999px;
 		background: transparent;
@@ -1464,6 +1618,115 @@
 		font-size: 12.5px;
 		line-height: 1.45;
 		color: #cbb5b8;
+	}
+
+	.roteiro-grupo {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+	}
+
+	.roteiro-lista {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.roteiro-item {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		width: 100%;
+		min-height: 44px;
+		padding: 8px 11px;
+		border-radius: 12px;
+		border: 1px solid rgba(255, 241, 184, 0.14);
+		background: rgba(255, 255, 255, 0.035);
+		color: #f4eeee;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			transform 130ms var(--ease-saida),
+			border-color 150ms var(--ease-saida),
+			background-color 150ms var(--ease-saida);
+	}
+
+	.roteiro-item:hover {
+		border-color: rgba(242, 193, 78, 0.55);
+		background: rgba(242, 193, 78, 0.1);
+		transform: translateX(2px);
+	}
+
+	.roteiro-item.ativo {
+		border-color: var(--hall-ouro, #f2c14e);
+		background: rgba(242, 193, 78, 0.18);
+		box-shadow: inset 0 0 0 1px rgba(255, 241, 184, 0.25);
+	}
+
+	.roteiro-num {
+		font-family: var(--fonte-mono);
+		font-size: 11.5px;
+		font-weight: 700;
+		color: var(--hall-acento, #ff334b);
+		flex: none;
+		min-width: 20px;
+	}
+
+	.roteiro-icone {
+		width: 26px;
+		height: 26px;
+		object-fit: contain;
+		flex: none;
+		filter: drop-shadow(0 0 6px rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.35));
+	}
+
+	.roteiro-textos {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+
+	.roteiro-tema {
+		font-size: 10.5px;
+		font-weight: 700;
+		color: var(--hall-ouro, #f2c14e);
+		line-height: 1.2;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.roteiro-rotulo {
+		font-size: 13px;
+		font-weight: 700;
+		color: #fff6e6;
+		line-height: 1.25;
+		overflow-wrap: anywhere;
+	}
+
+	.roteiro-sub {
+		font-size: 11.5px;
+		color: #cbb5b8;
+		line-height: 1.25;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.roteiro-badge {
+		flex: none;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: linear-gradient(135deg, var(--hall-brilho, #fff1b8), var(--hall-ouro, #f2c14e));
+		color: #1f0d04;
+		font-size: 10.5px;
+		font-weight: 800;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
 	}
 
 	.grade-presets {

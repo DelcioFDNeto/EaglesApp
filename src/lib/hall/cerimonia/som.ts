@@ -63,6 +63,10 @@ export type SomCerimonia = {
 	/** Fotografia atual do estado da trilha sonora. */
 	estadoTrilha: () => EstadoTrilha;
 	cortina: (audioCustomId?: string | null) => void;
+	/** Som tátil de carta deslizando/assentando (usado ao revelar cada indicado). */
+	carta: (indice?: number) => void;
+	/** Agenda o som de carta sincronizado para cada indicado que entra no palco. */
+	cartasIndicados: (quantidade: number, atrasoInicialMs?: number, intervaloMs?: number) => void;
 	suspense: (duracaoMs: number, audioCustomId?: string | null) => void;
 	vencedor: (efeito?: EfeitoSomCategoria, audioPadraoId?: string | null) => void;
 	reacao: (id: ReacaoPalcoId) => void;
@@ -788,6 +792,56 @@ export function criarSomCerimonia(): SomCerimonia {
 		nota(c, out, 293.66, t0 + 0.09, 0.75, 0.07, 'sine');
 	}
 
+	function carta(indice = 0) {
+		const a = contexto();
+		if (!a) return;
+		const { c, out } = a;
+		const t0 = c.currentTime + 0.01;
+		const idx = Math.max(0, Math.min(8, Math.floor(indice)));
+
+		// 1. Arrasto aerodinâmico da carta cortando o ar (varredura bandpass)
+		const fonteSwoosh = c.createBufferSource();
+		fonteSwoosh.buffer = ruido(c);
+		const filtroSwoosh = c.createBiquadFilter();
+		filtroSwoosh.type = 'bandpass';
+		filtroSwoosh.frequency.setValueAtTime(920 + idx * 55, t0);
+		filtroSwoosh.frequency.exponentialRampToValueAtTime(2950 + idx * 110, t0 + 0.055);
+		filtroSwoosh.Q.setValueAtTime(1.5, t0);
+		const ganhoSwoosh = c.createGain();
+		ganhoSwoosh.gain.setValueAtTime(0.0001, t0);
+		ganhoSwoosh.gain.exponentialRampToValueAtTime(0.24, t0 + 0.016);
+		ganhoSwoosh.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.075);
+		fonteSwoosh.connect(filtroSwoosh);
+		filtroSwoosh.connect(ganhoSwoosh);
+		ganhoSwoosh.connect(out);
+		fonteSwoosh.start(t0);
+		fonteSwoosh.stop(t0 + 0.09);
+
+		// 2. Estalo seco da carta pousando + leve corpo grave
+		golpeRuido(c, out, t0 + 0.032, 0.034, 0.16, 3600 + idx * 90, 'bandpass', 2.4);
+		nota(c, out, 210 + idx * 12, t0 + 0.028, 0.048, 0.065, 'triangle', 98);
+
+		// 3. Brilho sutil ascendente acompanhando a ordem dos indicados
+		const escala = [587.33, 659.25, 739.99, 880, 987.77, 1174.66];
+		nota(c, out, escala[idx % escala.length]!, t0 + 0.036, 0.15, 0.028, 'sine');
+	}
+
+	function cartasIndicados(quantidade: number, atrasoInicialMs = 340, intervaloMs = 450) {
+		if (!Number.isFinite(quantidade) || quantidade <= 0) return;
+		const total = Math.min(12, Math.floor(quantidade));
+		const atrasoBase = Math.max(0, Math.round(atrasoInicialMs));
+		const passo = Math.max(60, Math.round(intervaloMs));
+		parar(80);
+		const a = contexto();
+		if (!a) return;
+		registrarEfeitoSintetizado(atrasoBase + (total - 1) * passo + 260);
+		for (let i = 0; i < total; i++) {
+			agendar(() => {
+				carta(i);
+			}, atrasoBase + i * passo);
+		}
+	}
+
 	function tocarSuspenseSintetizado(duracaoMs: number) {
 		const a = contexto();
 		if (!a) return;
@@ -946,6 +1000,8 @@ export function criarSomCerimonia(): SomCerimonia {
 		definirVolumeTrilha,
 		estadoTrilha,
 		cortina,
+		carta,
+		cartasIndicados,
 		suspense,
 		vencedor,
 		reacao,

@@ -963,6 +963,42 @@ describe('trilha sonora da cerimônia e ducking automático', () => {
 		expect(ganhoDuck.gain.value).toBe(1);
 		som.destruir();
 	});
+
+	it('cartasIndicados dispara um som de carta por indicado no ritmo e cancela em parar()', async () => {
+		vi.useFakeTimers();
+		const audio = instalarAudioFalso();
+		const som = criarSomCerimonia();
+		som.registrarPersonalizado('trilha-1', new ArrayBuffer(64));
+		await som.iniciarTrilha('trilha-1');
+
+		const fontesAntes = audio.fontes.length;
+		// 3 cards: entram em 300 ms, 700 ms e 1100 ms (cada carta usa 2 fontes de ruído: swoosh + estalo)
+		som.cartasIndicados(3, 300, 400);
+		expect(som.estadoTrilha().atenuada).toBe(true);
+		expect(audio.fontes.length).toBe(fontesAntes);
+
+		vi.advanceTimersByTime(310);
+		expect(audio.fontes.length).toBe(fontesAntes + 2);
+
+		vi.advanceTimersByTime(400);
+		expect(audio.fontes.length).toBe(fontesAntes + 4);
+
+		// Cancelar antes da 3ª carta impede o disparo restante e restaura o ducking da trilha
+		som.parar(80);
+		vi.advanceTimersByTime(600 + DUCK_ESPERA_MS);
+		expect(audio.fontes.length).toBe(fontesAntes + 4);
+		expect(som.estadoTrilha().atenuada).toBe(false);
+
+		// Disparo completo sem interrupção toca todas as cartas e devolve o volume da trilha ao fim
+		const base2 = audio.fontes.length;
+		som.cartasIndicados(2, 200, 300);
+		vi.advanceTimersByTime(210 + 300);
+		expect(audio.fontes.length).toBe(base2 + 4);
+		vi.advanceTimersByTime(400 + DUCK_ESPERA_MS);
+		expect(som.estadoTrilha().atenuada).toBe(false);
+
+		som.destruir();
+	});
 });
 
 describe('efeitos visuais do Hall da Fama e palco em Canvas', () => {
