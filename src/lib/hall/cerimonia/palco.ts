@@ -77,3 +77,11 @@ export function arranjoDosVencedores(n: number): LugarDoIndicado[] {
 		...fileira(n - emCima, 486, distancia, largura, altura, 1)
 	];
 }
+
+/** Colunas da grade de categorias (painel "Categorias da noite" e créditos parados): de 1 a 5. */
+export function colunasDaGrade(n: number): number {
+	if (n <= 4) return Math.max(1, n);
+	if (n <= 6) return 3;
+	if (n <= 12) return 4;
+	return 5;
+}

@@ -1,7 +1,7 @@
 /**
  * A ordem da cerimônia: a abertura, opcionalmente a introdução narrativa e o anúncio geral
  * das categorias, os troféus do ano e, para cada categoria, o título, os indicados, o suspense
- * e o vencedor, até o encerramento.
+ * e o vencedor, até o encerramento e, se estiverem ligados, os créditos.
  */
 export type Etapa =
 	| { tipo: 'abertura' }
@@ -9,7 +9,8 @@ export type Etapa =
 	| { tipo: 'categorias' }
 	| { tipo: 'trofeus' }
 	| { tipo: 'categoria' | 'indicados' | 'suspense' | 'vencedor'; indice: number }
-	| { tipo: 'encerramento' };
+	| { tipo: 'encerramento' }
+	| { tipo: 'creditos' };
 
 export function montarSequencia(args: {
 	temTrofeus: boolean;
@@ -20,8 +21,17 @@ export function montarSequencia(args: {
 	/** `direto`: a categoria vai do título ao suspense, sem mostrar os indicados. */
 	categorias: { registros: number; direto?: boolean }[];
 	aPartirDe?: number;
+	/** Créditos com cada categoria e quem venceu, depois do encerramento (só se houver categorias). */
+	temCreditos?: boolean;
 }): Etapa[] {
-	const { temTrofeus, temIntroducao = false, mostrarCategorias = false, categorias, aPartirDe } = args;
+	const {
+		temTrofeus,
+		temIntroducao = false,
+		mostrarCategorias = false,
+		categorias,
+		aPartirDe,
+		temCreditos = false
+	} = args;
 	// Uma categoria que não existe começa do começo, com a abertura.
 	const valida =
 		aPartirDe !== undefined &&
@@ -45,6 +55,7 @@ export function montarSequencia(args: {
 		seq.push({ tipo: 'vencedor', indice });
 	}
 	seq.push({ tipo: 'encerramento' });
+	if (temCreditos && categorias.length > 0) seq.push({ tipo: 'creditos' });
 	return seq;
 }
 
@@ -55,7 +66,7 @@ export function indiceAnterior(seq: Etapa[], indice: number): number {
 	return Math.max(0, anterior);
 }
 
-/** O texto do botão de avançar: o que vem a seguir. No encerramento não há botão. */
+/** O texto do botão de avançar: o que vem a seguir. Na última etapa não há botão. */
 export function rotuloDoAvanco(seq: Etapa[], indice: number): string | null {
 	const etapa = seq[indice];
 	const proxima = seq[indice + 1];
@@ -79,6 +90,8 @@ export function rotuloDoAvanco(seq: Etapa[], indice: number): string | null {
 			return 'Revelando…';
 		case 'vencedor':
 			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Próxima categoria';
+		case 'encerramento':
+			return proxima?.tipo === 'creditos' ? 'Ver créditos' : null;
 		default:
 			return null;
 	}

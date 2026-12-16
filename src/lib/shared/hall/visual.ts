@@ -146,6 +146,17 @@ export const introducaoHallSchema = z.object({
 	duracaoCrawlSeg: z.number().min(12).max(60).default(28)
 });
 
+/** Despedida do encerramento quando a equipe não escreveu outra (ou apagou o campo). */
+export const DESPEDIDA_PADRAO = 'Fim da premiação';
+
+/** Textos da noite: o fim da cerimônia e o rodapé das telas. Valem para a equipe toda. */
+export const encerramentoHallSchema = z.object({
+	despedida: z.string().trim().max(60).default(DESPEDIDA_PADRAO),
+	mensagem: z.string().trim().max(200).default(''),
+	rodape: z.string().trim().max(80).default(''),
+	creditos: z.boolean().default(true)
+});
+
 export const particulasHallSchema = z.object({
 	estilo: z.enum(ESTILOS_PARTICULAS).default('estrelas-ouro'),
 	densidade: z.number().min(0).max(2).default(1.0),
@@ -175,7 +186,8 @@ export const configVisualHallSchema = z.object({
 	efeitos3d: efeitos3dHallSchema.default({}),
 	particulas: particulasHallSchema.default({}),
 	tempos: temposHallSchema.default({}),
-	introducao: introducaoHallSchema.default({})
+	introducao: introducaoHallSchema.default({}),
+	encerramento: encerramentoHallSchema.default({})
 });
 
 export type ConfigVisualHall = z.infer<typeof configVisualHallSchema>;
@@ -535,13 +547,20 @@ export function normalizarConfigVisual(entrada: unknown): ConfigVisualHall {
 		introducao: {
 			...CONFIG_VISUAL_PADRAO.introducao,
 			...(typeof obj.introducao === 'object' && obj.introducao ? obj.introducao : {})
+		},
+		encerramento: {
+			...CONFIG_VISUAL_PADRAO.encerramento,
+			...(typeof obj.encerramento === 'object' && obj.encerramento ? obj.encerramento : {})
 		}
 	};
 	const parsed = configVisualHallSchema.safeParse(mesclado);
 	return parsed.success ? parsed.data : structuredClone(CONFIG_VISUAL_PADRAO);
 }
 
-/** Aplica um tema pronto mantendo (opcionalmente) tempos, qualidade e textos customizados da introdução. */
+/**
+ * Aplica um tema pronto mantendo (opcionalmente) tempos, qualidade e textos customizados da introdução.
+ * Os textos da noite (encerramento e rodapé) são da equipe, não do tema: ficam sempre.
+ */
 export function aplicarPresetVisual(
 	presetId: Exclude<PresetVisualId, 'personalizado'>,
 	atual?: ConfigVisualHall,
@@ -565,6 +584,7 @@ export function aplicarPresetVisual(
 			base.introducao.fraseAbertura = atual.introducao.fraseAbertura;
 		}
 	}
+	if (atual) base.encerramento = structuredClone(atual.encerramento);
 	return base;
 }
 

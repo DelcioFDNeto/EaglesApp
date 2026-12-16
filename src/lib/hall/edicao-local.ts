@@ -30,6 +30,8 @@ export type RegistroLocal = {
 export type CategoriaLocal = {
 	chave: string;
 	nome: string;
+	/** Título opcional acima do nome, como de filme ou episódio ('' sem título). */
+	tituloTematico: string;
 	/** Na cerimônia: direto ao vencedor, sem mostrar os indicados. */
 	revelarDireto: boolean;
 	/** Ícone da águia que identifica a categoria no telão e nos cards. */
@@ -51,6 +53,7 @@ export function paraLocal(edicao: EdicaoApi): CategoriaLocal[] {
 	return edicao.categorias.map((categoria) => ({
 		chave: novaChave(),
 		nome: categoria.nome,
+		tituloTematico: categoria.tituloTematico,
 		revelarDireto: categoria.revelarDireto,
 		aguia: buscarAguiaAward(categoria.aguia).chave as ChaveAguiaAward,
 		efeitoSom: normalizarEfeitoSom(categoria.efeitoSom),
@@ -75,6 +78,7 @@ export function paraEntrada(categorias: CategoriaLocal[], revisao: number): Edic
 		revisao,
 		categorias: categorias.map((categoria) => ({
 			nome: categoria.nome,
+			tituloTematico: categoria.tituloTematico ?? '',
 			revelarDireto: categoria.revelarDireto,
 			aguia: categoria.aguia ?? AGUIA_AWARD_PADRAO,
 			efeitoSom: categoria.efeitoSom ?? EFEITO_SOM_PADRAO,

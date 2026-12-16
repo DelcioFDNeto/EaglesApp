@@ -10,6 +10,7 @@
 	import {
 		CENARIOS_TEMA,
 		CURVAS_ANIMACAO,
+		DESPEDIDA_PADRAO,
 		ESTILOS_INTRODUCAO,
 		ESTILOS_PARTICULAS,
 		FORMATOS_FOTO_CARD,
@@ -46,10 +47,19 @@
 		aoTestarExplosao?: () => void;
 	} = $props();
 
-	type Secao = 'temas' | 'intro' | 'cores' | 'luzes' | '3d' | 'particulas' | 'tempos';
+	type Secao =
+		| 'temas'
+		| 'intro'
+		| 'encerramento'
+		| 'cores'
+		| 'luzes'
+		| '3d'
+		| 'particulas'
+		| 'tempos';
 	const SECOES: { id: Secao; rotulo: string }[] = [
 		{ id: 'temas', rotulo: 'Temas' },
 		{ id: 'intro', rotulo: 'Intro' },
+		{ id: 'encerramento', rotulo: 'Encerramento' },
 		{ id: 'cores', rotulo: 'Cores' },
 		{ id: 'luzes', rotulo: 'Luzes' },
 		{ id: '3d', rotulo: '3D' },
@@ -383,6 +393,71 @@
 								/>
 							</label>
 						{/if}
+					</div>
+				{:else if secao === 'encerramento'}
+					<!-- Os textos da noite não são do tema: editar não troca o tema para "personalizado". -->
+					<div class="bloco">
+						<p class="ajuda">
+							O fim da cerimônia e o rodapé das telas. Valem para a equipe quando salvos.
+						</p>
+						<div class="grupo-textos">
+							<label class="campo-texto">
+								<span>Despedida</span>
+								<input
+									type="text"
+									maxlength="60"
+									placeholder={DESPEDIDA_PADRAO}
+									value={cfg.encerramento.despedida}
+									oninput={(e) => {
+										const v = e.currentTarget.value;
+										visualHall.atualizar((c) => (c.encerramento.despedida = v), false);
+									}}
+								/>
+							</label>
+							<label class="campo-texto">
+								<span>Mensagem</span>
+								<textarea
+									rows="4"
+									maxlength="200"
+									value={cfg.encerramento.mensagem}
+									oninput={(e) => {
+										const v = e.currentTarget.value;
+										visualHall.atualizar((c) => (c.encerramento.mensagem = v), false);
+									}}
+								></textarea>
+							</label>
+							<div class="campo-com-ajuda">
+								<label class="campo-texto">
+									<span>Rodapé das telas</span>
+									<input
+										type="text"
+										maxlength="80"
+										aria-describedby="estudio-ajuda-rodape"
+										value={cfg.encerramento.rodape}
+										oninput={(e) => {
+											const v = e.currentTarget.value;
+											visualHall.atualizar((c) => (c.encerramento.rodape = v), false);
+										}}
+									/>
+								</label>
+								<p class="ajuda" id="estudio-ajuda-rodape">
+									Aparece embaixo, nas telas das categorias. Em branco, sem rodapé.
+								</p>
+							</div>
+						</div>
+						<div class="grupo-sliders">
+							<label class="toggle-linha">
+								<input
+									type="checkbox"
+									checked={cfg.encerramento.creditos}
+									onchange={(e) => {
+										const v = e.currentTarget.checked;
+										visualHall.atualizar((c) => (c.encerramento.creditos = v), false);
+									}}
+								/>
+								<span>Rolar os créditos no fim, com cada categoria e quem venceu</span>
+							</label>
+						</div>
 					</div>
 				{:else if secao === 'cores'}
 					<div class="bloco">
@@ -1581,6 +1656,12 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
+	}
+
+	.campo-com-ajuda {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
 	}
 
 	.campo-texto {

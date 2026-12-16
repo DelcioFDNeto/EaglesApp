@@ -24,13 +24,28 @@ import {
 	bloqueioDaEtapa,
 	comandoDaTecla,
 	concluirSuspense,
-	reacaoDaTecla
+	reacaoDaTecla,
+	TOQUE_CALMO_MS
 } from '../../src/lib/hall/cerimonia/controle';
 import {
 	ajustarPalco,
 	arranjoDosIndicados,
-	arranjoDosVencedores
+	arranjoDosVencedores,
+	colunasDaGrade
 } from '../../src/lib/hall/cerimonia/palco';
+import {
+	anuncioDaCategoria,
+	anuncioDoEncerramento,
+	despedidaDaNoite,
+	mostraRodape
+} from '../../src/lib/hall/cerimonia/textos';
+import {
+	creditosDaEdicao,
+	duracaoDaRolagemMs,
+	fogosDoEncerramento,
+	taxaDaRolagem
+} from '../../src/lib/hall/cerimonia/encerramento';
+import type { CategoriaApi, RegistroApi } from '../../src/lib/shared/hall/tipos';
 import { prepararImagens } from '../../src/lib/hall/cerimonia/preparar';
 import {
 	avancarExplosoes,
@@ -159,6 +174,31 @@ describe('sequência', () => {
 		});
 		expect(parcial.map((e) => e.tipo)).toEqual(['categoria', 'suspense', 'vencedor', 'encerramento']);
 	});
+
+	it('com os créditos ligados, eles vêm depois do encerramento, que passa a dizer "Ver créditos"', () => {
+		const seq = montarSequencia({ temTrofeus: false, temCreditos: true, categorias: cats(2) });
+		expect(seq.slice(-2)).toEqual([{ tipo: 'encerramento' }, { tipo: 'creditos' }]);
+		expect(rotuloDoAvanco(seq, seq.length - 2)).toBe('Ver créditos');
+		expect(rotuloDoAvanco(seq, seq.length - 1)).toBeNull();
+		const parcial = montarSequencia({
+			temTrofeus: false,
+			temCreditos: true,
+			categorias: cats(2, 2),
+			aPartirDe: 1
+		});
+		expect(parcial.at(-1)).toEqual({ tipo: 'creditos' });
+	});
+
+	it('sem categorias ou com os créditos desligados, o encerramento é a última etapa', () => {
+		for (const args of [
+			{ temCreditos: true, categorias: [] },
+			{ temCreditos: false, categorias: cats(2) }
+		]) {
+			const seq = montarSequencia({ temTrofeus: false, ...args });
+			expect(seq.at(-1)).toEqual({ tipo: 'encerramento' });
+			expect(rotuloDoAvanco(seq, seq.length - 1)).toBeNull();
+		}
+	});
 });
 
 describe('controle', () => {
@@ -248,9 +288,129 @@ describe('controle', () => {
 			bloqueioDaEtapa({ tipo: 'categoria', indice: 1 }, 1000, true, { trocaCortina: true })
 		).toBe(1600);
 	});
+
+	it('os créditos seguram o próximo toque por 2 s, e pelo toque calmo com movimento reduzido', () => {
+		expect(bloqueioDaEtapa({ tipo: 'creditos' }, 1000, false)).toBe(3000);
+		expect(bloqueioDaEtapa({ tipo: 'creditos' }, 1000, true)).toBe(1000 + TOQUE_CALMO_MS);
+	});
+});
+
+describe('textos da cerimônia', () => {
+	it('a categoria se anuncia com o título temático antes do nome; título só de espaços não conta', () => {
+		expect(anuncioDaCategoria({ nome: 'Liderança', tituloTematico: 'A Grande Estreia' }, 0)).toBe(
+			'Categoria: A Grande Estreia — Liderança'
+		);
+		expect(anuncioDaCategoria({ nome: 'Liderança', tituloTematico: '   ' }, 0)).toBe(
+			'Categoria: Liderança'
+		);
+		expect(anuncioDaCategoria({ nome: '  ', tituloTematico: '' }, 2)).toBe('Categoria: Categoria 3');
+	});
+
+	it('a despedida em branco volta ao padrão, e o anúncio do encerramento junta a mensagem', () => {
+		expect(despedidaDaNoite({ despedida: '   ' })).toBe('Fim da premiação');
+		expect(
+			anuncioDoEncerramento({
+				despedida: 'Até a próxima temporada',
+				mensagem: 'Obrigado por esta noite'
+			})
+		).toBe('Até a próxima temporada — Obrigado por esta noite');
+		expect(anuncioDoEncerramento({ despedida: '', mensagem: '  ' })).toBe('Fim da premiação');
+	});
+
+	it('o rodapé aparece só nas telas com a cortina aberta entre a abertura e o encerramento', () => {
+		expect(
+			(['categorias', 'trofeus', 'categoria', 'indicados', 'suspense', 'vencedor'] as const).every(
+				mostraRodape
+			)
+		).toBe(true);
+		expect((['abertura', 'introducao', 'encerramento', 'creditos'] as const).some(mostraRodape)).toBe(
+			false
+		);
+	});
+});
+
+describe('créditos e fogos', () => {
+	it('cada categoria entra com o título temático, o nome e quem venceu; sem vencedor, um travessão', () => {
+		const membro = (nome: string) => ({ pessoaId: null, nome, fotoUrl: null, fotoId: null });
+		const reg = (venceu: boolean, nomeGrupo: string | null, ...nomes: string[]): RegistroApi => ({
+			nomeGrupo,
+			venceu,
+			membros: nomes.map(membro)
+		});
+		const cat = (nome: string, tituloTematico: string, ...registros: RegistroApi[]): CategoriaApi => ({
+			nome,
+			tituloTematico,
+			revelarDireto: false,
+			aguia: 'padrao',
+			efeitoSom: 'fanfarra',
+			registros
+		});
+		const categorias = [
+			cat(
+				'Liderança',
+				' A Grande Estreia ',
+				reg(true, null, 'Fulano de Tal'),
+				reg(false, null, 'Ciclano Souza')
+			),
+			cat(
+				'Melhor dupla',
+				'',
+				reg(true, 'Dupla dinâmica', 'Beltrano', 'Beltrana'),
+				reg(true, null, 'Ciclano Souza')
+			),
+			cat('', '', reg(false, null, 'Fulano de Tal'))
+		];
+		expect(creditosDaEdicao(categorias)).toEqual([
+			{ tituloTematico: 'A Grande Estreia', nome: 'Liderança', vencedores: ['Fulano de Tal'] },
+			{ tituloTematico: '', nome: 'Melhor dupla', vencedores: ['Dupla dinâmica', 'Ciclano Souza'] },
+			{ tituloTematico: '', nome: 'Categoria 3', vencedores: ['—'] }
+		]);
+	});
+
+	it('os créditos sobem a 48 px/s vezes a velocidade geral, de 0,5 a 2', () => {
+		expect(
+			[
+				[480, 1],
+				[480, 2],
+				[480, 4],
+				[480, 0.25],
+				[0, 1],
+				[-50, 1]
+			].map(([d, v]) => duracaoDaRolagemMs(d!, v!))
+		).toEqual([10000, 5000, 5000, 20000, 0, 0]);
+	});
+
+	it('mudar a velocidade no meio dos créditos acelera ou freia o rolo, nos mesmos limites de 0,5 a 2', () => {
+		expect(
+			[
+				[1, 1],
+				[1, 2],
+				[2, 1],
+				[1, 0.5],
+				[1, 4],
+				[0.25, 1],
+				[4, 0.25]
+			].map(([inicial, atual]) => taxaDaRolagem(inicial!, atual!))
+		).toEqual([1, 2, 0.5, 0.5, 2, 2, 0.25]);
+	});
+
+	it('quatro fogos dourados espalhados na metade de cima, a cada 0,7 s', () => {
+		const fogos = fogosDoEncerramento();
+		expect(fogos.map((f) => f.atrasoMs)).toEqual([0, 700, 1400, 2100]);
+		for (const f of fogos) {
+			expect(f.y).toBeLessThan(360);
+			expect(f.x).toBeGreaterThanOrEqual(160);
+			expect(f.x).toBeLessThanOrEqual(1120);
+		}
+		expect(new Set(fogos.map((f) => f.x)).size).toBe(4);
+	});
 });
 
 describe('palco', () => {
+	it('a grade do painel e dos créditos parados vai de 1 a 5 colunas', () => {
+		expect([0, 1, 4, 5, 6, 7, 12, 13, 30].map(colunasDaGrade)).toEqual([1, 1, 4, 3, 3, 4, 4, 5, 5]);
+	});
+
 	it('o palco cabe em qualquer tela, com faixas nas outras proporções', () => {
 		expect(ajustarPalco(1280, 720)).toEqual({ escala: 1, x: 0, y: 0 });
 		expect(ajustarPalco(1920, 1080)).toEqual({ escala: 1.5, x: 0, y: 0 });

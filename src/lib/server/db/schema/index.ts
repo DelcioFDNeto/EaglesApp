@@ -2323,6 +2323,8 @@ export const awardCategory = pgTable(
 			.notNull()
 			.references(() => awardEdition.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
+		// Título temático opcional (como nome de filme ou episódio); '' quando não há.
+		themedTitle: text('themed_title').notNull().default(''),
 		position: integer('position').notNull(),
 		// Na cerimônia: true vai direto ao vencedor, sem mostrar os indicados.
 		revealDirect: boolean('reveal_direct').notNull().default(false),

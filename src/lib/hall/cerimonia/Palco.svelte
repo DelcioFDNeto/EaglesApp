@@ -318,7 +318,13 @@
 			<span class="feixe direito" class:varrer={animacao === 'abrir'} aria-hidden="true"></span>
 		{/if}
 
-		<ParticulasPalco {aberta} {calmo} {disparo} {config} />
+		<ParticulasPalco
+			{aberta}
+			{calmo}
+			{disparo}
+			{config}
+			acimaDaCortina={etapa === 'encerramento' || etapa === 'creditos'}
+		/>
 
 		{#if pulso && !calmo}
 			{#key pulso.chave}

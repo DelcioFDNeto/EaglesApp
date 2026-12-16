@@ -740,7 +740,11 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await page.getByRole('dialog').getByRole('button', { name: 'Publicar' }).click();
 		await expect(page.getByText('Resultados publicados')).toBeVisible();
 
-		// No Hall da Fama (Resultados): cada vencedor empatado tem seu próprio card.
+		// No Hall da Fama (Resultados): cada vencedor empatado tem seu próprio card. A cerimônia
+		// pediu tela cheia ao começar, e a janela em tela cheia não muda de tamanho.
+		await page.evaluate(async () => {
+			if (document.fullscreenElement) await document.exitFullscreen();
+		});
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto(`/hall-da-fama?aba=premios&ano=${ano}`, { waitUntil: 'networkidle' });
 		const cardLuke = page.getByRole('button', { name: /^Destaque Jedi: Luke Skywalker/ });

@@ -59,4 +59,21 @@ describe('API do Estúdio Visual (/api/hall/visual)', () => {
 		});
 		expect(invalido.status).toBe(400);
 	});
+
+	it('os textos da noite salvos pela liderança voltam na leitura; texto longo demais dá 400', async () => {
+		const cfg = structuredClone(CONFIG_VISUAL_PADRAO);
+		cfg.encerramento = {
+			despedida: 'Até a próxima temporada',
+			mensagem: 'Obrigado por esta noite',
+			rodape: 'Edição de testes',
+			creditos: false
+		};
+		expect((await salvar(c.tokens.conselheira, cfg)).status).toBe(200);
+		expect((await ler(c.tokens.membro)).corpo.visual.encerramento).toEqual(cfg.encerramento);
+		const longo = await salvar(c.tokens.conselheira, {
+			...cfg,
+			encerramento: { despedida: 'x'.repeat(61) }
+		});
+		expect(longo.status).toBe(400);
+	});
 });

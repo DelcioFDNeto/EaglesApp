@@ -53,6 +53,13 @@
 		rotuloDoAvanco,
 		type Etapa
 	} from '$lib/hall/cerimonia/sequencia';
+	import { fogosDoEncerramento } from '$lib/hall/cerimonia/encerramento';
+	import {
+		anuncioDaCategoria,
+		anuncioDoEncerramento,
+		mostraRodape,
+		nomeDaCategoria
+	} from '$lib/hall/cerimonia/textos';
 	import { paraEntrada, paraLocal } from '$lib/hall/edicao-local';
 	import EstudioVisual from '$lib/hall/EstudioVisual.svelte';
 	import { visualHall } from '$lib/hall/visual.svelte';
@@ -273,6 +280,11 @@
 
 	const etapaAtual = $derived(seq[estado.indice]);
 	const rotuloAvancar = $derived(rotuloDoAvanco(seq, estado.indice));
+	// Na última etapa (o encerramento ou os créditos), a barra fica à vista para publicar.
+	const ultimaEtapa = $derived(estado.indice === seq.length - 1);
+	// O rodapé da equipe, só nas telas das categorias (o da cena que está no palco).
+	const rodape = $derived(cfgVisual.encerramento.rodape.trim());
+	const tipoDaCena = $derived(cena ? seq[cena.indice]?.tipo : undefined);
 	const progressoFracao = $derived(
 		seq.length > 1 ? Math.min(1, Math.max(0, estado.indice / (seq.length - 1))) : 1
 	);
@@ -298,6 +310,24 @@
 			return;
 		}
 		explosao = { chave: ++explosaoSeq, tipo, x, y };
+	}
+
+	// Os fogos dourados do encerramento: quatro explosões, a primeira depois do atraso.
+	let timersFogos: ReturnType<typeof setTimeout>[] = [];
+
+	function pararFogos() {
+		for (const timer of timersFogos) clearTimeout(timer);
+		timersFogos = [];
+	}
+
+	function dispararFogos(atrasoInicialMs: number) {
+		if (calmo) return;
+		pararFogos();
+		timersFogos = fogosDoEncerramento().map((fogo) =>
+			setTimeout(() => {
+				explosao = { chave: ++explosaoSeq, tipo: 'ouro', x: fogo.x, y: fogo.y };
+			}, atrasoInicialMs + fogo.atrasoMs)
+		);
 	}
 
 	function limparNomeTrilha(nomeArquivo: string): string {
@@ -483,6 +513,7 @@
 			temTrofeus: trofeus.length > 0,
 			temIntroducao: cfgVisual.introducao.ativa,
 			mostrarCategorias: cfgVisual.introducao.mostrarCategorias,
+			temCreditos: cfgVisual.encerramento.creditos,
 			categorias: e.categorias.map((c) => ({
 				registros: c.registros.length,
 				direto: c.revelarDireto
@@ -526,8 +557,10 @@
 		const frente = alvo > indiceDaCena;
 		const eraFechada = !aberta;
 		indiceDaCena = alvo;
-		const fechada = etapa.tipo === 'abertura' || etapa.tipo === 'encerramento';
+		const fechada =
+			etapa.tipo === 'abertura' || etapa.tipo === 'encerramento' || etapa.tipo === 'creditos';
 		clearTimeout(timerExplosao);
+		pararFogos();
 		// Voltar mostra a etapa pronta, sem animar a cortina nem a cena.
 		cortinaInstantanea = !frente;
 		if (frente && !calmo) {
@@ -538,6 +571,9 @@
 				}
 			} else if (etapa.tipo === 'categoria') {
 				dispararExplosao('categoria', aberta ? trocaMs + 1320 : 1320, 640, 245);
+			} else if (etapa.tipo === 'encerramento') {
+				// Com a cortina aberta, a cena entra depois que ela fecha.
+				dispararFogos((aberta ? trocaMs : 0) + 1500);
 			}
 		}
 		if (!frente) {
@@ -666,6 +702,7 @@
 	 */
 	function sair() {
 		clearTimeout(timerExplosao);
+		pararFogos();
 		som.pararTudo(200);
 		trilhaPausadaManual = false;
 		mesaAberta = false;
@@ -702,6 +739,7 @@
 			document.removeEventListener('fullscreenchange', aoMudar);
 			clearTimeout(timerControles);
 			clearTimeout(timerExplosao);
+			pararFogos();
 			som.destruir();
 			if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
 		};
@@ -749,19 +787,16 @@
 			return `Introdução: ${cfgVisual.introducao.tituloHistoria || `Eagles Awards ${e.ano}`}`;
 		}
 		if (etapa.tipo === 'categorias') {
-			return `Categorias desta noite: ${juntarNomes(
-				e.categorias.map((c, i) => c.nome.trim() || `Categoria ${i + 1}`)
-			)}`;
+			return `Categorias desta noite: ${juntarNomes(e.categorias.map(nomeDaCategoria))}`;
 		}
 		if (etapa.tipo === 'trofeus') {
 			return `Troféus de ${e.ano}: ${juntarNomes(trofeus.map((t) => t.nome))}`;
 		}
-		if (etapa.tipo === 'encerramento') return 'Fim da premiação';
+		if (etapa.tipo === 'encerramento') return anuncioDoEncerramento(cfgVisual.encerramento);
+		if (etapa.tipo === 'creditos') return 'Créditos da noite';
 		const categoria = e.categorias[etapa.indice];
 		if (!categoria) return '';
-		if (etapa.tipo === 'categoria') {
-			return `Categoria: ${categoria.nome.trim() || `Categoria ${etapa.indice + 1}`}`;
-		}
+		if (etapa.tipo === 'categoria') return anuncioDaCategoria(categoria, etapa.indice);
 		if (etapa.tipo === 'indicados') {
 			return `Indicados: ${juntarNomes(categoria.registros.map(nomeDoRegistro))}`;
 		}
@@ -864,6 +899,9 @@
 							calmo={calmo || !cena.animar}
 						/>
 					{/key}
+				{/if}
+				{#if rodape && tipoDaCena && mostraRodape(tipoDaCena)}
+					<p class="rodape-palco">{rodape}</p>
 				{/if}
 				<div class="linha-progresso" class:oculta={barraOculta} aria-hidden="true">
 					<span class="linha-progresso-fill" style:transform="scaleX({progressoFracao})"></span>
@@ -1000,7 +1038,7 @@
 					class:escondidos={!controlesVisiveis &&
 						!mesaAberta &&
 						!estudioAberto &&
-						etapaAtual.tipo !== 'encerramento'}
+						!ultimaEtapa}
 					inert={barraOculta}
 					aria-hidden={barraOculta || undefined}
 				>
@@ -1124,7 +1162,7 @@
 					<button
 						type="button"
 						class="botao-mostrar-barra"
-						class:visivel={controlesVisiveis || etapaAtual.tipo === 'encerramento'}
+						class:visivel={controlesVisiveis || ultimaEtapa}
 						aria-label="Mostrar barra"
 						title="Mostrar barra de controles (tecla H)"
 						onclick={alternarBarraOculta}
@@ -1434,6 +1472,41 @@
 </div>
 
 <style>
+	/* O rodapé das telas: a 16 px do pé do palco (topo perto de y 684), abaixo da grade de
+	   categorias (até y 648), dos troféus (624) e dos cards (576); acima da cena. */
+	.rodape-palco {
+		position: absolute;
+		left: 140px;
+		right: 140px;
+		bottom: 16px;
+		z-index: 10;
+		margin: 0;
+		font-size: 15px;
+		font-weight: 600;
+		line-height: 1.3;
+		letter-spacing: 0.04em;
+		text-align: center;
+		color: #f6e7c8;
+		text-shadow:
+			0 0 12px rgba(242, 193, 78, 0.55),
+			0 2px 8px rgba(0, 0, 0, 0.9);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		pointer-events: none;
+		transition:
+			opacity 0.28s var(--ease-saida),
+			visibility 0.28s;
+	}
+
+	/* Com a barra de controles à vista (pelo mouse ou pelo foco num botão dela), o rodapé sai de
+	   baixo dos botões; volta quando ela se esconde. */
+	.apresentacao:has(.controles:not(.escondidos):not(.oculta)) .rodape-palco,
+	.apresentacao:has(.controles:not(.oculta):focus-within) .rodape-palco {
+		opacity: 0;
+		visibility: hidden;
+	}
+
 	/* Sempre escura, nos dois temas: é um palco. */
 	.cerimonia {
 		position: fixed;
