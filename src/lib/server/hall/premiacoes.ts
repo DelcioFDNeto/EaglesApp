@@ -84,6 +84,7 @@ export async function carregarEdicao(
 		.select({
 			id: awardCategory.id,
 			nome: awardCategory.name,
+			tituloTematico: awardCategory.themedTitle,
 			revelarDireto: awardCategory.revealDirect,
 			aguia: awardCategory.eagleIcon,
 			efeitoSom: awardCategory.soundEffect
@@ -178,6 +179,7 @@ export async function carregarEdicao(
 		revisao: edicao.revisao,
 		categorias: categorias.map((c): CategoriaApi => ({
 			nome: c.nome,
+			tituloTematico: c.tituloTematico,
 			revelarDireto: c.revelarDireto,
 			aguia: buscarAguiaAward(c.aguia).chave as ChaveAguiaAward,
 			efeitoSom: normalizarEfeitoSom(c.efeitoSom),
@@ -437,6 +439,7 @@ export async function salvarConteudo(
 				id: categoriaId,
 				editionId: edicao.id,
 				name: c.nome,
+				themedTitle: c.tituloTematico,
 				revealDirect: c.revelarDireto,
 				eagleIcon: c.aguia,
 				soundEffect: c.efeitoSom,

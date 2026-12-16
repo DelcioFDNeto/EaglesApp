@@ -188,6 +188,7 @@ describe('API de gestão do Eagles Awards', () => {
 		expect(corpo.categorias).toEqual([
 			{
 				nome: 'Mais animado',
+				tituloTematico: '',
 				revelarDireto: false,
 				aguia: 'padrao',
 				efeitoSom: 'fanfarra',
@@ -195,6 +196,7 @@ describe('API de gestão do Eagles Awards', () => {
 			},
 			{
 				nome: 'Melhor amigo',
+				tituloTematico: '',
 				revelarDireto: false,
 				aguia: 'padrao',
 				efeitoSom: 'fanfarra',
@@ -238,6 +240,7 @@ describe('API de gestão do Eagles Awards', () => {
 		expect(aberta.categorias).toEqual([
 			{
 				nome: 'Melhor amigo',
+				tituloTematico: '',
 				revelarDireto: false,
 				aguia: 'padrao',
 				efeitoSom: 'fanfarra',
@@ -741,5 +744,27 @@ describe('API de gestão do Eagles Awards', () => {
 		expect(pub.corpo.categorias[0].registros.filter((r: { venceu: boolean }) => r.venceu)).toHaveLength(
 			2
 		);
+	});
+
+	it('cada categoria guarda o título temático; sem o campo fica vazio; a cópia do ano anterior não leva', async () => {
+		const ano = anoAtual() - 24;
+		expect((await criar(ano)).status).toBe(201);
+		const conteudo = {
+			revisao: 0,
+			categorias: [
+				{
+					...categoria('Liderança', registro(true, pessoa(c.pessoas.membro))),
+					tituloTematico: '  A Grande Estreia '
+				},
+				// Sem o campo (como manda um app antigo): fica sem título temático.
+				categoria('Melhor amigo', registro(true, pessoa(c.pessoas.membro)))
+			]
+		};
+		expect((await salvar(ano, conteudo)).status).toBe(200);
+		const titulos = async (a: number) =>
+			(await abrir(a)).corpo.categorias.map((x: { tituloTematico: string }) => x.tituloTematico);
+		expect(await titulos(ano)).toEqual(['A Grande Estreia', '']);
+		expect((await criar(ano + 1, true)).status).toBe(201);
+		expect(await titulos(ano + 1)).toEqual(['', '']);
 	});
 });

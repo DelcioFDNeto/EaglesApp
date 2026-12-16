@@ -30,6 +30,7 @@ const edicao: EdicaoApi = {
 	categorias: [
 		{
 			nome: 'Mais animado',
+			tituloTematico: 'A Grande Estreia',
 			revelarDireto: true,
 			aguia: 'estrela',
 			efeitoSom: 'hype',
@@ -48,6 +49,7 @@ const edicao: EdicaoApi = {
 		},
 		{
 			nome: 'Melhor dupla',
+			tituloTematico: '',
 			revelarDireto: false,
 			aguia: 'padrao',
 			efeitoSom: 'fanfarra',
@@ -94,6 +96,15 @@ describe('edição local do Eagles Awards', () => {
 		expect(saida.map((c) => c.efeitoSom)).toEqual(['hype', 'fanfarra']);
 	});
 
+	it('o título temático vai e volta intacto', () => {
+		const local = paraLocal(edicao);
+		expect(local.map((c) => c.tituloTematico)).toEqual(['A Grande Estreia', '']);
+		expect(paraEntrada(local, 0).categorias.map((c) => c.tituloTematico)).toEqual([
+			'A Grande Estreia',
+			''
+		]);
+	});
+
 	it('nome de grupo em branco vira null', () => {
 		const local = paraLocal(edicao);
 		local[1]!.registros[0]!.nomeGrupo = '   ';
@@ -118,6 +129,7 @@ describe('edição local do Eagles Awards', () => {
 		const [a, b, c] = ['A', 'B', 'C'].map((nome): CategoriaLocal => ({
 			chave: nome,
 			nome,
+			tituloTematico: '',
 			revelarDireto: false,
 			aguia: 'padrao',
 			efeitoSom: 'fanfarra',
@@ -147,6 +159,7 @@ describe('edição local do Eagles Awards', () => {
 			categorias: [
 				{
 					nome: 'Revelação',
+					tituloTematico: '',
 					revelarDireto: false,
 					aguia: 'padrao',
 					efeitoSom: 'fanfarra',
@@ -195,6 +208,7 @@ describe('edição local do Eagles Awards', () => {
 		const categoria = (chave: string, ...membros: MembroLocal[]): CategoriaLocal => ({
 			chave,
 			nome: chave,
+			tituloTematico: '',
 			revelarDireto: false,
 			aguia: 'padrao',
 			efeitoSom: 'fanfarra',

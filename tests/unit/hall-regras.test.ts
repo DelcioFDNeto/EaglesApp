@@ -13,7 +13,11 @@ import {
 	type MembroRegra,
 	type RegistroRegra
 } from '../../src/lib/shared/hall/regras';
-import { registroEntrada, trofeuEntrada } from '../../src/lib/shared/hall/esquemas';
+import {
+	categoriaEntrada,
+	registroEntrada,
+	trofeuEntrada
+} from '../../src/lib/shared/hall/esquemas';
 
 describe('coleção', () => {
 	it('o formato do quadro acompanha a arte', () => {
@@ -185,5 +189,17 @@ describe('esquemas', () => {
 		expect(mensagens(r([{ nome: '   ' }]))).toContain('Digite o nome.');
 		expect(r([{}]).success).toBe(false);
 		expect(r(Array.from({ length: 5 }, () => ({ nome: 'X' }))).success).toBe(false);
+	});
+	it('categoria: título temático opcional, sem espaços nas pontas e com até 60 caracteres', () => {
+		const cat = (extra: object) =>
+			categoriaEntrada.safeParse({ nome: 'Liderança', registros: [], ...extra });
+		expect(cat({}).data?.tituloTematico).toBe('');
+		expect(cat({ tituloTematico: '  A Grande Estreia  ' }).data?.tituloTematico).toBe(
+			'A Grande Estreia'
+		);
+		expect(cat({ tituloTematico: '   ' }).data?.tituloTematico).toBe('');
+		expect(mensagens(cat({ tituloTematico: 'x'.repeat(61) }))).toContain(
+			'Use no máximo 60 caracteres.'
+		);
 	});
 });

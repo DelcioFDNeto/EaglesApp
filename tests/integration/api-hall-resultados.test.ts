@@ -122,6 +122,7 @@ describe('resultados do Eagles Awards', () => {
 		expect(r.corpo.categorias).toEqual([
 			{
 				nome: 'Mais animado',
+				tituloTematico: '',
 				revelarDireto: false,
 				aguia: 'padrao',
 				efeitoSom: 'fanfarra',
@@ -142,6 +143,7 @@ describe('resultados do Eagles Awards', () => {
 			},
 			{
 				nome: 'Melhor amigo',
+				tituloTematico: '',
 				revelarDireto: false,
 				aguia: 'padrao',
 				efeitoSom: 'fanfarra',

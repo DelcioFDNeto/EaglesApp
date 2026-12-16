@@ -197,6 +197,7 @@
 		categorias.push({
 			chave,
 			nome: '',
+			tituloTematico: '',
 			revelarDireto: false,
 			aguia: AGUIA_AWARD_PADRAO,
 			efeitoSom: EFEITO_SOM_PADRAO,

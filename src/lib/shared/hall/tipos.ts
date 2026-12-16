@@ -33,9 +33,13 @@ export type MembroApi = {
 	fotoId: string | null;
 };
 export type RegistroApi = { nomeGrupo: string | null; venceu: boolean; membros: MembroApi[] };
-/** `revelarDireto`: na cerimônia, vai direto ao vencedor sem mostrar os indicados. */
+/**
+ * `tituloTematico`: título opcional mostrado acima do nome, como de filme ou episódio ('' sem título).
+ * `revelarDireto`: na cerimônia, vai direto ao vencedor sem mostrar os indicados.
+ */
 export type CategoriaApi = {
 	nome: string;
+	tituloTematico: string;
 	revelarDireto: boolean;
 	aguia: ChaveAguiaAward;
 	efeitoSom: EfeitoSomCategoria;

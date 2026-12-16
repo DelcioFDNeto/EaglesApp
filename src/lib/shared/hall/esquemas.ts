@@ -90,6 +90,8 @@ const efeitoSomEntrada = z
 
 export const categoriaEntrada = z.object({
 	nome: z.string().trim().min(1, 'Dê um nome à categoria.').max(60, 'Use no máximo 60 caracteres.'),
+	// Sem o campo (app antigo), a categoria fica sem título temático.
+	tituloTematico: z.string().trim().max(60, 'Use no máximo 60 caracteres.').default(''),
 	// Sem o campo (app antigo), a categoria mostra os indicados.
 	revelarDireto: z.boolean().default(false),
 	aguia: z.enum(CHAVES_AGUIA_AWARD).default(AGUIA_AWARD_PADRAO),
