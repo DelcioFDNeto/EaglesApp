@@ -757,6 +757,7 @@
 			return `Troféus de ${e.ano}: ${juntarNomes(trofeus.map((t) => t.nome))}`;
 		}
 		if (etapa.tipo === 'encerramento') return 'Fim da premiação';
+		if (etapa.tipo === 'creditos') return 'Créditos da noite';
 		const categoria = e.categorias[etapa.indice];
 		if (!categoria) return '';
 		if (etapa.tipo === 'categoria') {

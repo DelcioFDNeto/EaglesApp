@@ -18,7 +18,8 @@ export const DURACAO_ETAPA_MS: Record<Etapa['tipo'], number> = {
 	indicados: 1400,
 	suspense: 3800,
 	vencedor: 1600,
-	encerramento: 1600
+	encerramento: 1600,
+	creditos: 2000
 };
 
 /** Com movimento reduzido, o suspense ainda dura um instante, sem o foco de luz. */
@@ -91,6 +92,8 @@ function duracaoBaseEtapa(tipo: Etapa['tipo'], tempos?: Partial<TemposHall>): nu
 			return tempos.vencedorMs ?? DURACAO_ETAPA_MS.vencedor;
 		case 'encerramento':
 			return tempos.encerramentoMs ?? DURACAO_ETAPA_MS.encerramento;
+		case 'creditos':
+			return DURACAO_ETAPA_MS.creditos;
 	}
 }
 

@@ -24,7 +24,8 @@ import {
 	bloqueioDaEtapa,
 	comandoDaTecla,
 	concluirSuspense,
-	reacaoDaTecla
+	reacaoDaTecla,
+	TOQUE_CALMO_MS
 } from '../../src/lib/hall/cerimonia/controle';
 import {
 	ajustarPalco,
@@ -159,6 +160,31 @@ describe('sequência', () => {
 		});
 		expect(parcial.map((e) => e.tipo)).toEqual(['categoria', 'suspense', 'vencedor', 'encerramento']);
 	});
+
+	it('com os créditos ligados, eles vêm depois do encerramento, que passa a dizer "Ver créditos"', () => {
+		const seq = montarSequencia({ temTrofeus: false, temCreditos: true, categorias: cats(2) });
+		expect(seq.slice(-2)).toEqual([{ tipo: 'encerramento' }, { tipo: 'creditos' }]);
+		expect(rotuloDoAvanco(seq, seq.length - 2)).toBe('Ver créditos');
+		expect(rotuloDoAvanco(seq, seq.length - 1)).toBeNull();
+		const parcial = montarSequencia({
+			temTrofeus: false,
+			temCreditos: true,
+			categorias: cats(2, 2),
+			aPartirDe: 1
+		});
+		expect(parcial.at(-1)).toEqual({ tipo: 'creditos' });
+	});
+
+	it('sem categorias ou com os créditos desligados, o encerramento é a última etapa', () => {
+		for (const args of [
+			{ temCreditos: true, categorias: [] },
+			{ temCreditos: false, categorias: cats(2) }
+		]) {
+			const seq = montarSequencia({ temTrofeus: false, ...args });
+			expect(seq.at(-1)).toEqual({ tipo: 'encerramento' });
+			expect(rotuloDoAvanco(seq, seq.length - 1)).toBeNull();
+		}
+	});
 });
 
 describe('controle', () => {
@@ -247,6 +273,11 @@ describe('controle', () => {
 		expect(
 			bloqueioDaEtapa({ tipo: 'categoria', indice: 1 }, 1000, true, { trocaCortina: true })
 		).toBe(1600);
+	});
+
+	it('os créditos seguram o próximo toque por 2 s, e pelo toque calmo com movimento reduzido', () => {
+		expect(bloqueioDaEtapa({ tipo: 'creditos' }, 1000, false)).toBe(3000);
+		expect(bloqueioDaEtapa({ tipo: 'creditos' }, 1000, true)).toBe(1000 + TOQUE_CALMO_MS);
 	});
 });
 
