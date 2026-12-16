@@ -25,12 +25,15 @@
 		aberta,
 		calmo,
 		disparo = null,
-		config = CONFIG_VISUAL_PADRAO
+		config = CONFIG_VISUAL_PADRAO,
+		acimaDaCortina = false
 	}: {
 		aberta: boolean;
 		calmo: boolean;
 		disparo?: DisparoPalco | null;
 		config?: ConfigVisualHall;
+		/** No encerramento e nos créditos, a cortina está fechada: os fogos passam na frente dela. */
+		acimaDaCortina?: boolean;
 	} = $props();
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
@@ -198,6 +201,7 @@
 	<canvas
 		bind:this={canvas}
 		class="particulas-palco"
+		class:acima-da-cortina={acimaDaCortina}
 		width={LARGURA_PALCO}
 		height={ALTURA_PALCO}
 		aria-hidden="true"
@@ -212,5 +216,10 @@
 		width: 1280px;
 		height: 720px;
 		pointer-events: none;
+	}
+
+	/* Na frente da cortina (6) e ainda atrás do bandô (8). */
+	.particulas-palco.acima-da-cortina {
+		z-index: 7;
 	}
 </style>

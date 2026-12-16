@@ -53,7 +53,12 @@
 		rotuloDoAvanco,
 		type Etapa
 	} from '$lib/hall/cerimonia/sequencia';
-	import { anuncioDaCategoria, nomeDaCategoria } from '$lib/hall/cerimonia/textos';
+	import { fogosDoEncerramento } from '$lib/hall/cerimonia/encerramento';
+	import {
+		anuncioDaCategoria,
+		anuncioDoEncerramento,
+		nomeDaCategoria
+	} from '$lib/hall/cerimonia/textos';
 	import { paraEntrada, paraLocal } from '$lib/hall/edicao-local';
 	import EstudioVisual from '$lib/hall/EstudioVisual.svelte';
 	import { visualHall } from '$lib/hall/visual.svelte';
@@ -301,6 +306,24 @@
 		explosao = { chave: ++explosaoSeq, tipo, x, y };
 	}
 
+	// Os fogos dourados do encerramento: quatro explosões, a primeira depois do atraso.
+	let timersFogos: ReturnType<typeof setTimeout>[] = [];
+
+	function pararFogos() {
+		for (const timer of timersFogos) clearTimeout(timer);
+		timersFogos = [];
+	}
+
+	function dispararFogos(atrasoInicialMs: number) {
+		if (calmo) return;
+		pararFogos();
+		timersFogos = fogosDoEncerramento().map((fogo) =>
+			setTimeout(() => {
+				explosao = { chave: ++explosaoSeq, tipo: 'ouro', x: fogo.x, y: fogo.y };
+			}, atrasoInicialMs + fogo.atrasoMs)
+		);
+	}
+
 	function limparNomeTrilha(nomeArquivo: string): string {
 		const limpo = nomeArquivo
 			.replace(/\.[^.]+$/, '')
@@ -529,6 +552,7 @@
 		indiceDaCena = alvo;
 		const fechada = etapa.tipo === 'abertura' || etapa.tipo === 'encerramento';
 		clearTimeout(timerExplosao);
+		pararFogos();
 		// Voltar mostra a etapa pronta, sem animar a cortina nem a cena.
 		cortinaInstantanea = !frente;
 		if (frente && !calmo) {
@@ -539,6 +563,9 @@
 				}
 			} else if (etapa.tipo === 'categoria') {
 				dispararExplosao('categoria', aberta ? trocaMs + 1320 : 1320, 640, 245);
+			} else if (etapa.tipo === 'encerramento') {
+				// Com a cortina aberta, a cena entra depois que ela fecha.
+				dispararFogos((aberta ? trocaMs : 0) + 1500);
 			}
 		}
 		if (!frente) {
@@ -667,6 +694,7 @@
 	 */
 	function sair() {
 		clearTimeout(timerExplosao);
+		pararFogos();
 		som.pararTudo(200);
 		trilhaPausadaManual = false;
 		mesaAberta = false;
@@ -703,6 +731,7 @@
 			document.removeEventListener('fullscreenchange', aoMudar);
 			clearTimeout(timerControles);
 			clearTimeout(timerExplosao);
+			pararFogos();
 			som.destruir();
 			if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
 		};
@@ -755,7 +784,7 @@
 		if (etapa.tipo === 'trofeus') {
 			return `Troféus de ${e.ano}: ${juntarNomes(trofeus.map((t) => t.nome))}`;
 		}
-		if (etapa.tipo === 'encerramento') return 'Fim da premiação';
+		if (etapa.tipo === 'encerramento') return anuncioDoEncerramento(cfgVisual.encerramento);
 		if (etapa.tipo === 'creditos') return 'Créditos da noite';
 		const categoria = e.categorias[etapa.indice];
 		if (!categoria) return '';

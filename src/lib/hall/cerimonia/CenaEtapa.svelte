@@ -34,7 +34,7 @@
 		type LugarDoIndicado
 	} from './palco';
 	import type { Etapa } from './sequencia';
-	import { nomeDaCategoria } from './textos';
+	import { despedidaDaNoite, nomeDaCategoria } from './textos';
 	import TextoOuro from './TextoOuro.svelte';
 
 	type GsapLib = typeof import('gsap').default;
@@ -90,6 +90,8 @@
 	const gradeCategoriasCols = $derived(colunasDaGrade(edicao.categorias.length));
 	const gradeCategoriasCompacta = $derived(edicao.categorias.length > 8);
 	const gradeCategoriasDensa = $derived(edicao.categorias.length > 15);
+	const despedida = $derived(despedidaDaNoite(config.encerramento));
+	const mensagemEncerramento = $derived(config.encerramento.mensagem.trim());
 
 	$effect(() => {
 		const el = raizCena;
@@ -995,29 +997,43 @@
 		{/if}
 	{:else if etapa.tipo === 'encerramento'}
 		{#if !calmo}
-			<!-- A águia vai embora: sobe para a esquerda, para onde olha, e some atrás do bandô. -->
+			<!-- A águia volta: mergulha de trás do bandô até o pouso, acima da despedida. -->
 			<img
-				class="aguia-partida"
-				src="/arte/aguia-com-estrela.webp"
+				class="voo-encerramento"
+				src="/arte/aguia-mergulho.webp"
 				alt=""
-				width="600"
-				height="567"
+				width="560"
+				height="586"
 			/>
 		{/if}
 		<div class="encerramento">
-			{#if starWarsAssets}
+			<div class="pouso">
+				{#if starWarsAssets}
+					<img
+						class="brasao-galatico-encerramento brota-encerramento"
+						src={ASSETS_TEMA_STAR_WARS.brasao}
+						alt=""
+						width="108"
+						height="108"
+						aria-hidden="true"
+					/>
+				{:else}
+					{@render louros('brota-encerramento')}
+				{/if}
 				<img
-					class="brasao-galatico-encerramento"
-					src={ASSETS_TEMA_STAR_WARS.brasao}
+					class="aguia-pousada"
+					src="/arte/aguia-asas-abertas.webp"
 					alt=""
-					width="108"
-					height="108"
-					aria-hidden="true"
+					width="760"
+					height="475"
 				/>
-			{/if}
-			<p class="fim">
-				<TextoOuro texto="Fim da premiação" atraso={1.2} brilhar={!calmo} sombra />
+			</div>
+			<p class="fim" style="font-size: {tamanhoDoTexto(despedida, 76)}px">
+				<TextoOuro texto={despedida} atraso={1.9} brilhar={!calmo} sombra />
 			</p>
+			{#if mensagemEncerramento}
+				<p class="mensagem-encerramento">{mensagemEncerramento}</p>
+			{/if}
 			<p class="assinatura">Eagles Awards {edicao.ano}</p>
 		</div>
 	{/if}
@@ -1092,11 +1108,14 @@
 			drop-shadow(0 0 36px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.45));
 	}
 
+	/* No tema galáctico, atrás da águia pousada, no lugar dos louros. */
 	.brasao-galatico-encerramento {
-		width: 108px;
-		height: 108px;
+		position: absolute;
+		left: calc(50% - 80px);
+		top: -4px;
+		width: 160px;
+		height: 160px;
 		object-fit: contain;
-		margin-bottom: 10px;
 		filter: drop-shadow(0 0 18px rgba(255, 46, 76, 0.72))
 			drop-shadow(0 0 30px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.45));
 	}
@@ -1141,29 +1160,72 @@
 		animation: surgir 0.9s ease-out 1s both;
 	}
 
+	/* Abaixo do bandô (145 px) e acima da barra de controles (a partir de 648 px). */
 	.encerramento {
 		position: absolute;
 		left: 0;
 		right: 0;
-		top: 250px;
+		top: 168px;
 		z-index: 9;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 12px;
+		gap: 10px;
 		text-align: center;
 	}
 
+	/* O ponto do pouso: a águia (300 px) com os louros, ou o brasão, atrás. */
+	.pouso {
+		position: relative;
+		width: 300px;
+		height: 188px;
+	}
+
+	.aguia-pousada {
+		position: relative;
+		z-index: 1;
+		display: block;
+		width: 300px;
+		height: auto;
+		max-width: none;
+		filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.6));
+		animation: pousar-encerramento 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) 1.2s both;
+	}
+
+	.pouso .louros {
+		position: absolute;
+		left: calc(50% - 130px);
+		bottom: -26px;
+		width: 260px;
+		height: auto;
+	}
+
+	.brota-encerramento {
+		animation: brotar 1.1s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.4s both;
+	}
+
 	.fim {
-		font-size: 76px;
-		animation: surgir 0.9s ease-out 0.2s both;
+		max-width: 1100px;
+		line-height: 1.05;
+		animation: surgir 0.9s ease-out 1.6s both;
+	}
+
+	.mensagem-encerramento {
+		max-width: 900px;
+		margin: 0;
+		font-size: 24px;
+		line-height: 1.35;
+		white-space: pre-line;
+		color: #f6e7c8;
+		text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+		animation: surgir 0.9s ease-out 2s both;
 	}
 
 	.assinatura {
 		font-size: 28px;
 		font-weight: 600;
 		color: #f4eeee;
-		animation: surgir 0.9s ease-out 0.5s both;
+		animation: surgir 0.9s ease-out 2.3s both;
 	}
 
 	/* ---- Troféus do ano, no palco atrás da cortina ---- */
@@ -2430,7 +2492,7 @@
 	.pena-solta,
 	.aguia-vencedor,
 	.pena-vencedor,
-	.aguia-partida {
+	.voo-encerramento {
 		position: absolute;
 		height: auto;
 		max-width: none;
@@ -2472,13 +2534,14 @@
 		animation-iteration-count: infinite;
 	}
 
-	.aguia-partida {
+	/* Como na abertura, por cima da cortina fechada e atrás do bandô; termina no pouso. */
+	.voo-encerramento {
 		left: 0;
 		top: 0;
 		z-index: 8;
-		width: 220px;
+		width: 380px;
 		opacity: 0;
-		animation: partir 2.4s cubic-bezier(0.4, 0, 0.6, 1) 0.9s both;
+		animation: mergulho-encerramento 1.3s cubic-bezier(0.45, 0.05, 0.55, 1) 0.1s both;
 	}
 
 	@keyframes mergulho {
@@ -2544,18 +2607,33 @@
 		}
 	}
 
-	@keyframes partir {
+	/* O centro da imagem (380 × 398) termina no centro do pouso: x 640, y 262. */
+	@keyframes mergulho-encerramento {
 		0% {
 			opacity: 0;
-			transform: translate(1120px, 470px) rotate(4deg) scale(0.7);
+			transform: translate(1180px, -360px) rotate(12deg) scale(0.55);
 		}
 		15%,
-		85% {
+		75% {
 			opacity: 1;
 		}
 		100% {
 			opacity: 0;
-			transform: translate(-300px, -260px) rotate(12deg) scale(1.05);
+			transform: translate(450px, 63px) rotate(-4deg) scale(0.8);
+		}
+	}
+
+	@keyframes pousar-encerramento {
+		0% {
+			opacity: 0;
+			transform: translateY(-36px) scale(0.86);
+		}
+		60% {
+			opacity: 1;
+			transform: translateY(6px) scale(1.02);
+		}
+		100% {
+			transform: none;
 		}
 	}
 

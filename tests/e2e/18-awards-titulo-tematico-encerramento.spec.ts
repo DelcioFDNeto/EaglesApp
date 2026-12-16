@@ -231,4 +231,55 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		}
 		erros.verificar();
 	});
+
+	test('encerramento: a despedida e a mensagem da equipe; com movimento, a águia volta e os fogos passam na frente da cortina', async ({
+		page
+	}) => {
+		test.setTimeout(90_000);
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear() - 9;
+		await criarPremiacaoPelaApi(page, ano, [
+			{
+				nome: 'Liderança',
+				registros: [digitado('Fulano de Tal', true), digitado('Ciclano Souza', false)]
+			}
+		]);
+
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		await page.getByLabel('Começar por').selectOption({ label: 'Liderança' });
+		await page.getByRole('button', { name: 'Começar' }).click();
+
+		await page.keyboard.press('c');
+		const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
+		await estudio.getByRole('button', { name: 'Encerramento', exact: true }).click();
+		await estudio.getByLabel('Despedida').fill('Até a próxima temporada');
+		await estudio.getByLabel('Mensagem').fill('Obrigado por esta noite');
+		await page.keyboard.press('Escape');
+		await expect(estudio).toBeHidden();
+
+		const despedida = 'Até a próxima temporada — Obrigado por esta noite';
+		await avancarAte(page, despedida);
+		await expect(page.locator('.fim')).toContainText('Até a próxima temporada');
+		await expect(page.locator('.mensagem-encerramento')).toContainText('Obrigado por esta noite');
+
+		// Com movimento: a águia mergulha de volta, pousa, e os fogos sobem acima da cortina.
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		await page.keyboard.press('Escape');
+		await page.getByLabel('Começar por').selectOption({ label: 'Liderança' });
+		await page.getByRole('button', { name: 'Começar' }).click();
+		await avancarAte(page, despedida, 25);
+		await expect
+			.poll(() =>
+				page
+					.locator('img.voo-encerramento')
+					.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
+			)
+			.toBe(true);
+		await expect(page.locator('img.aguia-pousada')).toBeVisible();
+		await expect(page.locator('.particulas-palco')).toHaveClass(/acima-da-cortina/);
+		erros.verificar();
+	});
 });
