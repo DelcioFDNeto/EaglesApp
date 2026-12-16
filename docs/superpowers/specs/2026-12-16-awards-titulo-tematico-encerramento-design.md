@@ -1,7 +1,7 @@
 # Eagles Awards: título temático das categorias e encerramento animado — design
 
 **Data:** 16/12/2026
-**Situação:** aguardando aprovação
+**Situação:** aprovado em 16/12/2026
 
 ## 1. Por quê
 
