@@ -34,6 +34,8 @@
 		type LugarDoIndicado
 	} from './palco';
 	import type { Etapa } from './sequencia';
+	import CreditosCerimonia from './CreditosCerimonia.svelte';
+	import { creditosDaEdicao } from './encerramento';
 	import { despedidaDaNoite, nomeDaCategoria } from './textos';
 	import TextoOuro from './TextoOuro.svelte';
 
@@ -1036,6 +1038,27 @@
 			{/if}
 			<p class="assinatura">Eagles Awards {edicao.ano}</p>
 		</div>
+	{:else if etapa.tipo === 'creditos'}
+		<CreditosCerimonia
+			creditos={creditosDaEdicao(edicao.categorias)}
+			perspectiva={config.introducao.estilo === 'crawl-star-wars'}
+			{calmo}
+			velocidadeGeral={config.tempos.velocidadeGeral}
+		>
+			{#if starWarsAssets}
+				<img
+					class="brasao-galatico-creditos"
+					src={ASSETS_TEMA_STAR_WARS.brasao}
+					alt=""
+					width="108"
+					height="108"
+					aria-hidden="true"
+				/>
+			{:else}
+				{@render louros('louros-creditos')}
+			{/if}
+			<p class="assinatura-creditos">Eagles Awards {edicao.ano}</p>
+		</CreditosCerimonia>
 	{/if}
 </div>
 
@@ -1226,6 +1249,41 @@
 		font-weight: 600;
 		color: #f4eeee;
 		animation: surgir 0.9s ease-out 2.3s both;
+	}
+
+	/* O fecho dos créditos: grande no fim da rolagem, pequeno ao pé da lista parada. */
+	.louros-creditos {
+		width: 150px;
+		height: auto;
+	}
+
+	.brasao-galatico-creditos {
+		width: 120px;
+		height: 120px;
+		object-fit: contain;
+		filter: drop-shadow(0 0 18px rgba(255, 46, 76, 0.72))
+			drop-shadow(0 0 30px rgba(var(--hall-acento-rgb, 56, 232, 255), 0.45));
+	}
+
+	.assinatura-creditos {
+		font-family: var(--fonte-titulo);
+		font-size: 40px;
+		font-weight: 800;
+		color: var(--hall-brilho, #fff4d4);
+		text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+	}
+
+	.cena.calmo .louros-creditos {
+		width: 54px;
+	}
+
+	.cena.calmo .brasao-galatico-creditos {
+		width: 48px;
+		height: 48px;
+	}
+
+	.cena.calmo .assinatura-creditos {
+		font-size: 22px;
 	}
 
 	/* ---- Troféus do ano, no palco atrás da cortina ---- */

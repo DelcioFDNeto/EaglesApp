@@ -279,6 +279,8 @@
 
 	const etapaAtual = $derived(seq[estado.indice]);
 	const rotuloAvancar = $derived(rotuloDoAvanco(seq, estado.indice));
+	// Na última etapa (o encerramento ou os créditos), a barra fica à vista para publicar.
+	const ultimaEtapa = $derived(estado.indice === seq.length - 1);
 	const progressoFracao = $derived(
 		seq.length > 1 ? Math.min(1, Math.max(0, estado.indice / (seq.length - 1))) : 1
 	);
@@ -507,6 +509,7 @@
 			temTrofeus: trofeus.length > 0,
 			temIntroducao: cfgVisual.introducao.ativa,
 			mostrarCategorias: cfgVisual.introducao.mostrarCategorias,
+			temCreditos: cfgVisual.encerramento.creditos,
 			categorias: e.categorias.map((c) => ({
 				registros: c.registros.length,
 				direto: c.revelarDireto
@@ -550,7 +553,8 @@
 		const frente = alvo > indiceDaCena;
 		const eraFechada = !aberta;
 		indiceDaCena = alvo;
-		const fechada = etapa.tipo === 'abertura' || etapa.tipo === 'encerramento';
+		const fechada =
+			etapa.tipo === 'abertura' || etapa.tipo === 'encerramento' || etapa.tipo === 'creditos';
 		clearTimeout(timerExplosao);
 		pararFogos();
 		// Voltar mostra a etapa pronta, sem animar a cortina nem a cena.
@@ -1027,7 +1031,7 @@
 					class:escondidos={!controlesVisiveis &&
 						!mesaAberta &&
 						!estudioAberto &&
-						etapaAtual.tipo !== 'encerramento'}
+						!ultimaEtapa}
 					inert={barraOculta}
 					aria-hidden={barraOculta || undefined}
 				>
@@ -1151,7 +1155,7 @@
 					<button
 						type="button"
 						class="botao-mostrar-barra"
-						class:visivel={controlesVisiveis || etapaAtual.tipo === 'encerramento'}
+						class:visivel={controlesVisiveis || ultimaEtapa}
 						aria-label="Mostrar barra"
 						title="Mostrar barra de controles (tecla H)"
 						onclick={alternarBarraOculta}

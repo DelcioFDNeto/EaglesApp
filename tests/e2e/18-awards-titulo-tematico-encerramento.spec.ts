@@ -282,4 +282,51 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		await expect(page.locator('.particulas-palco')).toHaveClass(/acima-da-cortina/);
 		erros.verificar();
 	});
+
+	test('créditos: parados e dentro do palco com 30 categorias e publicar neles; com movimento, sobem; voltar não repete o mergulho', async ({
+		page
+	}) => {
+		test.setTimeout(120_000);
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear() - 10;
+		await criarPremiacaoPelaApi(page, ano, categoriasDeTeste(30));
+
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		await page.getByLabel('Começar por').selectOption({ label: 'Categoria de teste 30' });
+		await page.getByRole('button', { name: 'Começar' }).click();
+		await avancarAte(page, 'Fim da premiação');
+		await expect(page.getByRole('button', { name: 'Publicar resultados' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Ver créditos' })).toBeVisible();
+
+		await avancarAte(page, 'Créditos da noite');
+		const creditos = page.locator('.credito');
+		await expect(creditos).toHaveCount(30);
+		await expect(creditos.first()).toContainText('Capítulo 01');
+		await expect(creditos.first()).toContainText('Categoria de teste 1');
+		await expect(creditos.first()).toContainText('Fulano 1 e Beltrana 1');
+		await expect(page.locator('.creditos')).toHaveClass(/parado/);
+		await cabeNoPalco(page, '.credito');
+		await cabeNoPalco(page, '.creditos-fecho');
+		await expect(page.getByRole('button', { name: 'Publicar resultados' })).toBeVisible();
+
+		// Com movimento: os créditos sobem, com as partículas na frente da cortina.
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		await page.keyboard.press('Escape');
+		await page.getByLabel('Começar por').selectOption({ label: 'Categoria de teste 30' });
+		await page.getByRole('button', { name: 'Começar' }).click();
+		await avancarAte(page, 'Créditos da noite', 25);
+		const rolo = page.locator('.creditos-rolo.rolando');
+		await expect(rolo).toHaveCount(1);
+		expect(await rolo.evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none');
+		await expect(page.locator('.particulas-palco')).toHaveClass(/acima-da-cortina/);
+
+		// Voltar dos créditos mostra o encerramento pronto, sem repetir o mergulho.
+		await page.keyboard.press('ArrowLeft');
+		await expect(page.locator('p.anuncio')).toHaveText('Fim da premiação');
+		await expect(page.locator('img.voo-encerramento')).toHaveCount(0);
+		erros.verificar();
+	});
 });
