@@ -150,7 +150,12 @@
 		untrack(() => {
 			if (!d || c || d.chave === ultimaChave || config.particulas.explosao <= 0.05) return;
 			ultimaChave = d.chave;
-			const paleta = [config.cores.brilho, config.cores.destaque, config.cores.acento, config.luzes.corLuz];
+			const paleta = [
+				config.cores.brilho,
+				config.cores.destaque,
+				config.cores.acento,
+				config.luzes.corLuz
+			];
 			const novas = criarExplosao(d.tipo, d.x, d.y).map((p, idx) => ({
 				...p,
 				cor: paleta[idx % paleta.length]!

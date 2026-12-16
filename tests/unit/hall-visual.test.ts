@@ -68,15 +68,15 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 	});
 
 	it('adapta o perfil gráfico à capacidade do dispositivo no modo automático', () => {
-		expect(
-			resolverPerfilGrafico('auto', { nucleos: 2, memoriaGb: 2, mobile: true }).tier
-		).toBe('leve');
-		expect(
-			resolverPerfilGrafico('auto', { nucleos: 4, memoriaGb: 4, mobile: true }).tier
-		).toBe('equilibrado');
-		expect(
-			resolverPerfilGrafico('auto', { nucleos: 8, memoriaGb: 16, mobile: false }).tier
-		).toBe('ultra');
+		expect(resolverPerfilGrafico('auto', { nucleos: 2, memoriaGb: 2, mobile: true }).tier).toBe(
+			'leve'
+		);
+		expect(resolverPerfilGrafico('auto', { nucleos: 4, memoriaGb: 4, mobile: true }).tier).toBe(
+			'equilibrado'
+		);
+		expect(resolverPerfilGrafico('auto', { nucleos: 8, memoriaGb: 16, mobile: false }).tier).toBe(
+			'ultra'
+		);
 		expect(resolverPerfilGrafico('auto', { nucleos: 12, economiaDados: true }).tier).toBe('leve');
 		expect(resolverPerfilGrafico('ultra', { nucleos: 2, mobile: true }).tier).toBe('ultra');
 	});
@@ -98,7 +98,13 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 
 		const seq = montarSequencia({ temTrofeus: false, categorias: [{ registros: 2 }] });
 		const idxSuspense = seq.findIndex((e) => e.tipo === 'suspense');
-		const pos = concluirSuspense(seq, { indice: idxSuspense, bloqueadoAte: 0 }, 1000, false, tempos);
+		const pos = concluirSuspense(
+			seq,
+			{ indice: idxSuspense, bloqueadoAte: 0 },
+			1000,
+			false,
+			tempos
+		);
 		// Vencedor de 2400ms em 2x → 1200ms
 		expect(pos.bloqueadoAte).toBe(2200);
 	});
@@ -163,7 +169,8 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 			['rodape', 81]
 		] as const) {
 			expect(
-				configVisualHallSchema.safeParse({ encerramento: { [campo]: 'x'.repeat(tamanho) } }).success,
+				configVisualHallSchema.safeParse({ encerramento: { [campo]: 'x'.repeat(tamanho) } })
+					.success,
 				campo
 			).toBe(false);
 		}
@@ -179,9 +186,10 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 			}
 		});
 		for (const preservar of [true, false]) {
-			expect(aplicarPresetVisual('star-wars', atual, preservar).encerramento, String(preservar)).toEqual(
-				atual.encerramento
-			);
+			expect(
+				aplicarPresetVisual('star-wars', atual, preservar).encerramento,
+				String(preservar)
+			).toEqual(atual.encerramento);
 		}
 	});
 });

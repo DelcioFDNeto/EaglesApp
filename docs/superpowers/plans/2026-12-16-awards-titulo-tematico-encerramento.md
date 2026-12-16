@@ -68,6 +68,7 @@
 ### Task 1: Título temático nos dados (banco, API e rascunho local)
 
 **Files:**
+
 - Create: `src/lib/server/db/migrations/0044_awards_titulo_tematico.sql`
 - Modify: `src/lib/server/db/migrations/meta/_journal.json` (entrada `idx` 44, `tag` `0044_awards_titulo_tematico`, `when` 1799300000000, no formato da 0043)
 - Modify: `src/lib/server/db/schema/index.ts` (`awardCategory.themedTitle`)
@@ -78,6 +79,7 @@
 - Test: `tests/unit/hall-regras.test.ts`, `tests/unit/hall-edicao-local.test.ts`, `tests/integration/api-hall-premiacoes.test.ts`, e as fixtures `EdicaoApi` tipadas que o `npm run check` apontar
 
 **Interfaces:**
+
 - Produces:
   - `CategoriaApi.tituloTematico: string` (`''` sem título);
   - `CategoriaLocal.tituloTematico: string`;
@@ -97,9 +99,13 @@ it('categoria: título temático opcional, sem espaços nas pontas e com até 60
 	const cat = (extra: object) =>
 		categoriaEntrada.safeParse({ nome: 'Liderança', registros: [], ...extra });
 	expect(cat({}).data?.tituloTematico).toBe('');
-	expect(cat({ tituloTematico: '  A Grande Estreia  ' }).data?.tituloTematico).toBe('A Grande Estreia');
+	expect(cat({ tituloTematico: '  A Grande Estreia  ' }).data?.tituloTematico).toBe(
+		'A Grande Estreia'
+	);
 	expect(cat({ tituloTematico: '   ' }).data?.tituloTematico).toBe('');
-	expect(mensagens(cat({ tituloTematico: 'x'.repeat(61) }))).toContain('Use no máximo 60 caracteres.');
+	expect(mensagens(cat({ tituloTematico: 'x'.repeat(61) }))).toContain(
+		'Use no máximo 60 caracteres.'
+	);
 });
 ```
 
@@ -109,7 +115,10 @@ Em `tests/unit/hall-edicao-local.test.ts`: na fixture `edicao`, a categoria 0 ga
 it('o título temático vai e volta intacto', () => {
 	const local = paraLocal(edicao);
 	expect(local.map((c) => c.tituloTematico)).toEqual(['A Grande Estreia', '']);
-	expect(paraEntrada(local, 0).categorias.map((c) => c.tituloTematico)).toEqual(['A Grande Estreia', '']);
+	expect(paraEntrada(local, 0).categorias.map((c) => c.tituloTematico)).toEqual([
+		'A Grande Estreia',
+		''
+	]);
 });
 ```
 
@@ -122,7 +131,10 @@ it('cada categoria guarda o título temático; sem o campo fica vazio; a cópia 
 	const conteudo = {
 		revisao: 0,
 		categorias: [
-			{ ...categoria('Liderança', registro(true, pessoa(c.pessoas.membro))), tituloTematico: '  A Grande Estreia ' },
+			{
+				...categoria('Liderança', registro(true, pessoa(c.pessoas.membro))),
+				tituloTematico: '  A Grande Estreia '
+			},
 			categoria('Melhor amigo', registro(true, pessoa(c.pessoas.membro)))
 		]
 	};
@@ -154,6 +166,7 @@ Expected: os 3 testes novos falham, com `tituloTematico` `undefined`. Os outros 
 - [ ] **Step 4: Rodar e ver passar**
 
 Run:
+
 - `npx vitest run tests/unit/hall-regras.test.ts tests/unit/hall-edicao-local.test.ts tests/integration/api-hall-premiacoes.test.ts tests/integration/api-hall-resultados.test.ts tests/integration/migracoes-batem-com-schema.test.ts`
 - `npm run check`
 
@@ -171,12 +184,14 @@ git commit -m "feat(hall): título temático opcional em cada categoria do Eagle
 ### Task 2: Textos da noite na configuração visual e na aba "Encerramento"
 
 **Files:**
+
 - Modify: `src/lib/shared/hall/visual.ts`
 - Modify: `src/lib/hall/EstudioVisual.svelte`
 - Test: `tests/unit/hall-visual.test.ts`, `tests/integration/api-hall-visual.test.ts`
 - Create: `tests/e2e/18-awards-titulo-tematico-encerramento.spec.ts`, com `test.describe('E2E 18 — Título temático e encerramento do Eagles Awards')`
 
 **Interfaces:**
+
 - Produces:
   - `DESPEDIDA_PADRAO = 'Fim da premiação'`;
   - `encerramentoHallSchema`;
@@ -188,20 +203,47 @@ Em `tests/unit/hall-visual.test.ts`:
 
 ```ts
 it('textos da noite: padrões, limites e configuração antiga sem o grupo', () => {
-	expect(CONFIG_VISUAL_PADRAO.encerramento).toEqual({ despedida: 'Fim da premiação', mensagem: '', rodape: '', creditos: true });
-	expect(normalizarConfigVisual({ tempos: { suspenseMs: 5200 } }).encerramento).toEqual(CONFIG_VISUAL_PADRAO.encerramento);
-	const parcial = normalizarConfigVisual({ encerramento: { despedida: '  Até a próxima temporada ', creditos: false } });
-	expect(parcial.encerramento).toEqual({ despedida: 'Até a próxima temporada', mensagem: '', rodape: '', creditos: false });
-	for (const [campo, tamanho] of [['despedida', 61], ['mensagem', 201], ['rodape', 81]] as const) {
-		expect(configVisualHallSchema.safeParse({ encerramento: { [campo]: 'x'.repeat(tamanho) } }).success).toBe(false);
+	expect(CONFIG_VISUAL_PADRAO.encerramento).toEqual({
+		despedida: 'Fim da premiação',
+		mensagem: '',
+		rodape: '',
+		creditos: true
+	});
+	expect(normalizarConfigVisual({ tempos: { suspenseMs: 5200 } }).encerramento).toEqual(
+		CONFIG_VISUAL_PADRAO.encerramento
+	);
+	const parcial = normalizarConfigVisual({
+		encerramento: { despedida: '  Até a próxima temporada ', creditos: false }
+	});
+	expect(parcial.encerramento).toEqual({
+		despedida: 'Até a próxima temporada',
+		mensagem: '',
+		rodape: '',
+		creditos: false
+	});
+	for (const [campo, tamanho] of [
+		['despedida', 61],
+		['mensagem', 201],
+		['rodape', 81]
+	] as const) {
+		expect(
+			configVisualHallSchema.safeParse({ encerramento: { [campo]: 'x'.repeat(tamanho) } }).success
+		).toBe(false);
 	}
 });
 it('trocar de tema mantém os textos da noite, mesmo sem preservar os tempos', () => {
 	const atual = normalizarConfigVisual({
-		encerramento: { despedida: 'Até a próxima temporada', mensagem: 'Obrigado por esta noite', rodape: 'Edição de testes', creditos: false }
+		encerramento: {
+			despedida: 'Até a próxima temporada',
+			mensagem: 'Obrigado por esta noite',
+			rodape: 'Edição de testes',
+			creditos: false
+		}
 	});
 	for (const preservar of [true, false]) {
-		expect(aplicarPresetVisual('star-wars', atual, preservar).encerramento).toEqual(atual.encerramento);
+		expect(aplicarPresetVisual('star-wars', atual, preservar).encerramento).toEqual(
+			atual.encerramento
+		);
 	}
 });
 ```
@@ -211,17 +253,27 @@ Em `tests/integration/api-hall-visual.test.ts`, no fim do `describe`:
 ```ts
 it('os textos da noite salvos pela liderança voltam na leitura; texto longo demais dá 400', async () => {
 	const cfg = structuredClone(CONFIG_VISUAL_PADRAO);
-	cfg.encerramento = { despedida: 'Até a próxima temporada', mensagem: 'Obrigado por esta noite', rodape: 'Edição de testes', creditos: false };
+	cfg.encerramento = {
+		despedida: 'Até a próxima temporada',
+		mensagem: 'Obrigado por esta noite',
+		rodape: 'Edição de testes',
+		creditos: false
+	};
 	expect((await salvar(c.tokens.conselheira, cfg)).status).toBe(200);
 	expect((await ler(c.tokens.membro)).corpo.visual.encerramento).toEqual(cfg.encerramento);
-	expect((await salvar(c.tokens.conselheira, { ...cfg, encerramento: { despedida: 'x'.repeat(61) } })).status).toBe(400);
+	expect(
+		(await salvar(c.tokens.conselheira, { ...cfg, encerramento: { despedida: 'x'.repeat(61) } }))
+			.status
+	).toBe(400);
 });
 ```
 
 No E2E 18, o teste A e o helper `abrirAbaEncerramento(page)`. O helper clica no botão `Estúdio 3D` e depois no botão `Encerramento` dentro de `getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards')`.
 
 ```ts
-test('estúdio: a aba Encerramento guarda os textos da noite e cabe no celular', async ({ page }) => {
+test('estúdio: a aba Encerramento guarda os textos da noite e cabe no celular', async ({
+	page
+}) => {
 	const erros = monitorarErros(page);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await entrarComo(page, 'ana@eagles.local');
@@ -234,10 +286,18 @@ test('estúdio: a aba Encerramento guarda os textos da noite e cabe no celular',
 	await verificarSemOverflow(page, 'estudio-encerramento-390');
 	await page.reload({ waitUntil: 'networkidle' });
 	const depois = await abrirAbaEncerramento(page);
-	await expect(depois.getByLabel('Despedida', { exact: true })).toHaveValue('Até a próxima temporada');
-	await expect(depois.getByLabel('Mensagem', { exact: true })).toHaveValue('Obrigado por esta noite');
-	await expect(depois.getByLabel('Rodapé das telas', { exact: true })).toHaveValue('Edição de testes');
-	await expect(depois.getByLabel('Rolar os créditos no fim, com cada categoria e quem venceu')).not.toBeChecked();
+	await expect(depois.getByLabel('Despedida', { exact: true })).toHaveValue(
+		'Até a próxima temporada'
+	);
+	await expect(depois.getByLabel('Mensagem', { exact: true })).toHaveValue(
+		'Obrigado por esta noite'
+	);
+	await expect(depois.getByLabel('Rodapé das telas', { exact: true })).toHaveValue(
+		'Edição de testes'
+	);
+	await expect(
+		depois.getByLabel('Rolar os créditos no fim, com cada categoria e quem venceu')
+	).not.toBeChecked();
 	erros.verificar();
 });
 ```
@@ -245,10 +305,12 @@ test('estúdio: a aba Encerramento guarda os textos da noite e cabe no celular',
 - [ ] **Step 2: Rodar e ver falhar**
 
 Run:
+
 - `npx vitest run tests/unit/hall-visual.test.ts tests/integration/api-hall-visual.test.ts`
 - o E2E com `tests/e2e/18-awards-titulo-tematico-encerramento.spec.ts -g "aba Encerramento"`
 
 Expected:
+
 - unitários: falham porque `encerramento` é `undefined`;
 - integração: falha a igualdade, e o texto longo volta 200 em vez de 400;
 - E2E: falha porque não acha o botão `Encerramento`.
@@ -285,12 +347,14 @@ git commit -m "feat(hall): textos da noite na aba Encerramento do estúdio visua
 ### Task 3: Sequência com créditos
 
 **Files:**
+
 - Modify: `src/lib/hall/cerimonia/sequencia.ts`
 - Modify: `src/lib/hall/cerimonia/controle.ts`
 - Modify: `src/routes/hall-da-fama/cerimonia/[ano]/+page.svelte`: só o anúncio `if (etapa.tipo === 'creditos') return 'Créditos da noite';`, que o tipo exige
 - Test: `tests/unit/hall-cerimonia.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `Etapa` inclui `{ tipo: 'creditos' }`;
   - `montarSequencia({ …, temCreditos?: boolean })`, com padrão `false`: com créditos ligados e pelo menos uma categoria, `{ tipo: 'creditos' }` entra depois de `{ tipo: 'encerramento' }`;
@@ -305,11 +369,19 @@ it('com os créditos ligados, eles vêm depois do encerramento, que passa a dize
 	expect(seq.slice(-2)).toEqual([{ tipo: 'encerramento' }, { tipo: 'creditos' }]);
 	expect(rotuloDoAvanco(seq, seq.length - 2)).toBe('Ver créditos');
 	expect(rotuloDoAvanco(seq, seq.length - 1)).toBeNull();
-	const parcial = montarSequencia({ temTrofeus: false, temCreditos: true, categorias: cats(2, 2), aPartirDe: 1 });
+	const parcial = montarSequencia({
+		temTrofeus: false,
+		temCreditos: true,
+		categorias: cats(2, 2),
+		aPartirDe: 1
+	});
 	expect(parcial.at(-1)).toEqual({ tipo: 'creditos' });
 });
 it('sem categorias ou com os créditos desligados, o encerramento é a última etapa', () => {
-	for (const args of [{ temCreditos: true, categorias: [] }, { temCreditos: false, categorias: cats(2) }]) {
+	for (const args of [
+		{ temCreditos: true, categorias: [] },
+		{ temCreditos: false, categorias: cats(2) }
+	]) {
 		const seq = montarSequencia({ temTrofeus: false, ...args });
 		expect(seq.at(-1)).toEqual({ tipo: 'encerramento' });
 		expect(rotuloDoAvanco(seq, seq.length - 1)).toBeNull();
@@ -350,6 +422,7 @@ git commit -m "feat(hall): etapa de créditos depois do encerramento na sequênc
 ### Task 4: Peças puras dos textos, dos créditos e dos fogos
 
 **Files:**
+
 - Create: `src/lib/hall/cerimonia/textos.ts`
 - Create: `src/lib/hall/cerimonia/encerramento.ts`
 - Modify: `src/lib/hall/cerimonia/palco.ts` (`colunasDaGrade`)
@@ -357,6 +430,7 @@ git commit -m "feat(hall): etapa de créditos depois do encerramento na sequênc
 - Test: `tests/unit/hall-cerimonia.test.ts`
 
 **Interfaces:**
+
 - Consumes: `CategoriaApi.tituloTematico` (Task 1), `DESPEDIDA_PADRAO` (Task 2), `Etapa['tipo']` com `'creditos'` (Task 3), `nomeDoRegistro` de `$shared/hall/regras`.
 - Produces, em `textos.ts`:
   - `nomeDaCategoria(c: { nome: string }, indice: number): string`: o nome sem espaços ou `Categoria {indice+1}`;
@@ -379,32 +453,72 @@ git commit -m "feat(hall): etapa de créditos depois do encerramento na sequênc
 ```ts
 describe('textos da cerimônia', () => {
 	it('a categoria se anuncia com o título temático antes do nome; título só de espaços não conta', () => {
-		expect(anuncioDaCategoria({ nome: 'Liderança', tituloTematico: 'A Grande Estreia' }, 0)).toBe('Categoria: A Grande Estreia — Liderança');
-		expect(anuncioDaCategoria({ nome: 'Liderança', tituloTematico: '   ' }, 0)).toBe('Categoria: Liderança');
-		expect(anuncioDaCategoria({ nome: '  ', tituloTematico: '' }, 2)).toBe('Categoria: Categoria 3');
+		expect(anuncioDaCategoria({ nome: 'Liderança', tituloTematico: 'A Grande Estreia' }, 0)).toBe(
+			'Categoria: A Grande Estreia — Liderança'
+		);
+		expect(anuncioDaCategoria({ nome: 'Liderança', tituloTematico: '   ' }, 0)).toBe(
+			'Categoria: Liderança'
+		);
+		expect(anuncioDaCategoria({ nome: '  ', tituloTematico: '' }, 2)).toBe(
+			'Categoria: Categoria 3'
+		);
 	});
 	it('a despedida em branco volta ao padrão, e o anúncio do encerramento junta a mensagem', () => {
 		expect(despedidaDaNoite({ despedida: '   ' })).toBe('Fim da premiação');
-		expect(anuncioDoEncerramento({ despedida: 'Até a próxima temporada', mensagem: 'Obrigado por esta noite' })).toBe('Até a próxima temporada — Obrigado por esta noite');
+		expect(
+			anuncioDoEncerramento({
+				despedida: 'Até a próxima temporada',
+				mensagem: 'Obrigado por esta noite'
+			})
+		).toBe('Até a próxima temporada — Obrigado por esta noite');
 		expect(anuncioDoEncerramento({ despedida: '', mensagem: '  ' })).toBe('Fim da premiação');
 	});
 	it('o rodapé aparece só nas telas com a cortina aberta entre a abertura e o encerramento', () => {
-		expect((['categorias', 'trofeus', 'categoria', 'indicados', 'suspense', 'vencedor'] as const).every(mostraRodape)).toBe(true);
-		expect((['abertura', 'introducao', 'encerramento', 'creditos'] as const).some(mostraRodape)).toBe(false);
+		expect(
+			(['categorias', 'trofeus', 'categoria', 'indicados', 'suspense', 'vencedor'] as const).every(
+				mostraRodape
+			)
+		).toBe(true);
+		expect(
+			(['abertura', 'introducao', 'encerramento', 'creditos'] as const).some(mostraRodape)
+		).toBe(false);
 	});
 });
 
 describe('créditos e fogos', () => {
 	it('cada categoria entra com o título temático, o nome e quem venceu; sem vencedor, um travessão', () => {
 		const membro = (nome: string) => ({ pessoaId: null, nome, fotoUrl: null, fotoId: null });
-		const reg = (venceu: boolean, nomeGrupo: string | null, ...nomes: string[]) =>
-			({ nomeGrupo, venceu, membros: nomes.map(membro) });
-		const cat = (nome: string, tituloTematico: string, ...registros: RegistroApi[]): CategoriaApi =>
-			({ nome, tituloTematico, revelarDireto: false, aguia: 'padrao', efeitoSom: 'fanfarra', registros });
+		const reg = (venceu: boolean, nomeGrupo: string | null, ...nomes: string[]) => ({
+			nomeGrupo,
+			venceu,
+			membros: nomes.map(membro)
+		});
+		const cat = (
+			nome: string,
+			tituloTematico: string,
+			...registros: RegistroApi[]
+		): CategoriaApi => ({
+			nome,
+			tituloTematico,
+			revelarDireto: false,
+			aguia: 'padrao',
+			efeitoSom: 'fanfarra',
+			registros
+		});
 		// 'padrao' e 'fanfarra' são AGUIA_AWARD_PADRAO e EFEITO_SOM_PADRAO (aguias-awards.ts).
 		const categorias = [
-			cat('Liderança', ' A Grande Estreia ', reg(true, null, 'Fulano de Tal'), reg(false, null, 'Ciclano Souza')),
-			cat('Melhor dupla', '', reg(true, 'Dupla dinâmica', 'Beltrano', 'Beltrana'), reg(true, null, 'Ciclano Souza')),
+			cat(
+				'Liderança',
+				' A Grande Estreia ',
+				reg(true, null, 'Fulano de Tal'),
+				reg(false, null, 'Ciclano Souza')
+			),
+			cat(
+				'Melhor dupla',
+				'',
+				reg(true, 'Dupla dinâmica', 'Beltrano', 'Beltrana'),
+				reg(true, null, 'Ciclano Souza')
+			),
 			cat('', '', reg(false, null, 'Fulano de Tal'))
 		];
 		expect(creditosDaEdicao(categorias)).toEqual([
@@ -414,8 +528,16 @@ describe('créditos e fogos', () => {
 		]);
 	});
 	it('os créditos sobem a 48 px/s vezes a velocidade geral, de 0,5 a 2', () => {
-		expect([[480, 1], [480, 2], [480, 4], [480, 0.25], [0, 1], [-50, 1]].map(([d, v]) => duracaoDaRolagemMs(d!, v!)))
-			.toEqual([10000, 5000, 5000, 20000, 0, 0]);
+		expect(
+			[
+				[480, 1],
+				[480, 2],
+				[480, 4],
+				[480, 0.25],
+				[0, 1],
+				[-50, 1]
+			].map(([d, v]) => duracaoDaRolagemMs(d!, v!))
+		).toEqual([10000, 5000, 5000, 20000, 0, 0]);
 	});
 	it('quatro fogos dourados espalhados na metade de cima, a cada 0,7 s', () => {
 		const fogos = fogosDoEncerramento();
@@ -467,6 +589,7 @@ git commit -m "feat(hall): regras dos textos, dos créditos e dos fogos do encer
 ### Task 5: Título temático no cadastro, na cerimônia e nos cards
 
 **Files:**
+
 - Modify: `src/routes/hall-da-fama/premiacoes/[ano]/+page.svelte`: um `Campo` logo abaixo de "Nome da categoria", com `id="categoria-{categoria.chave}-tema"`, `bind:valor={categoria.tituloTematico}`, `maxlength={60}` e o rótulo e a ajuda das Global Constraints.
 - Modify: `src/lib/hall/cerimonia/CenaEtapa.svelte`:
   - **Tela da categoria:** o `h2.titulo-categoria` mostra o título temático quando existe, com o tamanho de `tamanhoDoTexto(texto, 76)`. Logo depois do ornamento vem `p.nome-sob-titulo`, com o nome, em 30 px, creme, entrando antes de "Categoria N de M".
@@ -478,11 +601,13 @@ git commit -m "feat(hall): regras dos textos, dos créditos e dos fogos do encer
 - Test: E2E 18, testes B e B2. No spec, o helper `criarPremiacaoPelaApi(page, ano, categorias)`: o token vem de `localStorage.getItem('eagles_token')`; faz `POST /api/hall/premiacoes` `{ ano, copiarAnterior: false }` → 201 e `PUT /api/hall/premiacoes/{ano}` `{ revisao: 0, categorias }` → 200. Também o helper `cabecaAcimaDe(page, seletorDoCard)`: o fundo da caixa de `.cabeca` ≤ o topo da caixa do card + 0,5.
 
 **Interfaces:**
+
 - Consumes: Tasks 1 (campo e tipos), 2 (aba Intro do estúdio, que já existe), 4 (`nomeDaCategoria`, `anuncioDaCategoria`).
 
 - [ ] **Step 1: Escrever os testes E2E** (movimento reduzido, 1280×720, `ana@eagles.local`)
 
 **Teste B**, `título temático: do cadastro à cerimônia e aos cards de resultados`, com `ano = getFullYear() - 6`:
+
 1. **Cadastro pela tela**, como no E2E 10:
    - criar a premiação; categoria `Liderança` com o título temático `A Grande Estreia`;
    - registros digitados `Fulano de Tal` e `Ciclano Souza`, com `Fulano de Tal` marcado no grupo `Vencedores de Liderança`;
@@ -498,6 +623,7 @@ git commit -m "feat(hall): regras dos textos, dos créditos e dos fogos do encer
 5. **Resultados em 390×844**, em `/hall-da-fama?aba=premios&ano={ano}` (como no E2E 10): o botão `/^Liderança: Fulano de Tal/` contém `A Grande Estreia`; `verificarSemOverflow(page, 'cards-tema-390')`.
 
 **Teste B2**, `título temático: o painel com 15 categorias cabe no palco, e com 30 não mostra o título`:
+
 1. Duas edições pela API:
    - `getFullYear() - 7`: 15 categorias;
    - `getFullYear() - 8`: 30 categorias.
@@ -532,6 +658,7 @@ Expected: B falha porque o campo `Título temático (opcional)` não existe. B2 
 - [ ] **Step 5: Rodar e ver passar**
 
 Run:
+
 - o E2E do Step 2;
 - `npm run check`;
 - `npx vitest run tests/unit/hall-cerimonia.test.ts`.
@@ -550,6 +677,7 @@ git commit -m "feat(hall): título temático no cadastro, na cerimônia e nos ca
 ### Task 6: Encerramento animado
 
 **Files:**
+
 - Modify: `src/lib/hall/cerimonia/CenaEtapa.svelte`. O bloco `encerramento` passa a ter:
   - `img.voo-encerramento`, com `/arte/aguia-mergulho.webp` (560×586), mergulhando até o ponto do pouso. Só sem movimento reduzido.
   - `.encerramento` com:
@@ -570,6 +698,7 @@ git commit -m "feat(hall): título temático no cadastro, na cerimônia e nos ca
 - Test: E2E 18, teste C.
 
 **Interfaces:**
+
 - Consumes: Task 2 (`config.encerramento`) e Task 4 (`despedidaDaNoite`, `anuncioDoEncerramento`, `fogosDoEncerramento`).
 
 - [ ] **Step 1: Escrever o teste E2E C**
@@ -623,6 +752,7 @@ git commit -m "feat(hall): encerramento com a águia que volta e pousa, fogos do
 ### Task 7: Créditos
 
 **Files:**
+
 - Create: `src/lib/hall/cerimonia/CreditosCerimonia.svelte`, com as props `{ creditos: CreditoCategoria[]; perspectiva: boolean; calmo: boolean; velocidadeGeral: number; children: Snippet }`. O `children` é o fecho.
   - **Estrutura:**
     - raiz `.creditos` (cobre o palco, z-index 9, `class:parado={calmo}`, `class:perspectiva`);
@@ -652,6 +782,7 @@ git commit -m "feat(hall): encerramento com a águia que volta e pousa, fogos do
 - Test: E2E 18, teste D, e o E2E 10 inteiro.
 
 **Interfaces:**
+
 - Consumes: Task 3 (`temCreditos`, `'creditos'`), Task 4 (`creditosDaEdicao`, `duracaoDaRolagemMs`, `colunasDaGrade`) e Task 6 (partículas acima da cortina nos créditos).
 
 - [ ] **Step 1: Escrever o teste E2E D**
@@ -692,6 +823,7 @@ Expected: falha porque `Ver créditos` não aparece; os créditos ainda não est
 - [ ] **Step 5: Rodar e ver passar**
 
 Run:
+
 - o E2E do Step 2;
 - o E2E de `tests/e2e/10-hall-da-fama.spec.ts` inteiro;
 - `npm run check`.
@@ -710,6 +842,7 @@ git commit -m "feat(hall): créditos com cada categoria e quem venceu no fim da 
 ### Task 8: Rodapé das telas
 
 **Files:**
+
 - Modify: `src/routes/hall-da-fama/cerimonia/[ano]/+page.svelte`:
   - dentro do `<Palco>`, depois do bloco da cena: `{#if rodape && tipoDaCena && mostraRodape(tipoDaCena)}<p class="rodape-palco">{rodape}</p>{/if}`;
   - `rodape = cfgVisual.encerramento.rodape.trim()` e `tipoDaCena = cena ? seq[cena.indice]?.tipo : undefined`;
@@ -718,6 +851,7 @@ git commit -m "feat(hall): créditos com cada categoria e quem venceu no fim da 
 - Test: E2E 18, teste E.
 
 **Interfaces:**
+
 - Consumes: Task 2 (`encerramento.rodape`) e Task 4 (`mostraRodape`).
 
 - [ ] **Step 1: Escrever o teste E2E E**
@@ -761,6 +895,7 @@ git commit -m "feat(hall): rodapé da equipe nas telas das categorias"
 ### Task 9: Verificação final, documentos e baseline
 
 **Files:**
+
 - Modify: `docs/superpowers/specs/2026-12-16-awards-titulo-tematico-encerramento-design.md`: a situação passa a ser `implementado em 16/12/2026 (aprovado em 16/12/2026)`.
 - Modify: `docs/07-roadmap-proximas-ondas.md`, seção Hall da Fama:
   - **título da seção:** passa a ir até `0044_awards_titulo_tematico.sql`;
@@ -775,6 +910,7 @@ git commit -m "feat(hall): rodapé da equipe nas telas das categorias"
 - [ ] **Step 1: Verificar tudo**
 
 Run, um por vez, guardando a saída em arquivos do scratchpad:
+
 - `npm run check`;
 - `npm test`;
 - o E2E inteiro, sem filtro;
@@ -783,6 +919,7 @@ Run, um por vez, guardando a saída em arquivos do scratchpad:
 - `node deploy/peso-inicial.mjs`.
 
 Expected:
+
 - check com 0 erros;
 - todos os testes passam;
 - 18 arquivos E2E passam;

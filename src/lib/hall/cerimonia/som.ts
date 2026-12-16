@@ -183,7 +183,10 @@ export function criarSomCerimonia(): SomCerimonia {
 			trilhaVolumeGain = ctx.createGain();
 			trilhaVolumeGain.gain.setValueAtTime(trilhaVolume, ctx.currentTime);
 			trilhaDuckGain = ctx.createGain();
-			trilhaDuckGain.gain.setValueAtTime(trilhaAtenuada ? FATOR_DUCKING_TRILHA : 1, ctx.currentTime);
+			trilhaDuckGain.gain.setValueAtTime(
+				trilhaAtenuada ? FATOR_DUCKING_TRILHA : 1,
+				ctx.currentTime
+			);
 			trilhaVolumeGain.connect(trilhaDuckGain);
 			trilhaDuckGain.connect(comp);
 		}

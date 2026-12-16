@@ -172,7 +172,12 @@ describe('sequência', () => {
 			categorias: cats(2, 1),
 			aPartirDe: 1
 		});
-		expect(parcial.map((e) => e.tipo)).toEqual(['categoria', 'suspense', 'vencedor', 'encerramento']);
+		expect(parcial.map((e) => e.tipo)).toEqual([
+			'categoria',
+			'suspense',
+			'vencedor',
+			'encerramento'
+		]);
 	});
 
 	it('com os créditos ligados, eles vêm depois do encerramento, que passa a dizer "Ver créditos"', () => {
@@ -303,7 +308,9 @@ describe('textos da cerimônia', () => {
 		expect(anuncioDaCategoria({ nome: 'Liderança', tituloTematico: '   ' }, 0)).toBe(
 			'Categoria: Liderança'
 		);
-		expect(anuncioDaCategoria({ nome: '  ', tituloTematico: '' }, 2)).toBe('Categoria: Categoria 3');
+		expect(anuncioDaCategoria({ nome: '  ', tituloTematico: '' }, 2)).toBe(
+			'Categoria: Categoria 3'
+		);
 	});
 
 	it('a despedida em branco volta ao padrão, e o anúncio do encerramento junta a mensagem', () => {
@@ -323,9 +330,9 @@ describe('textos da cerimônia', () => {
 				mostraRodape
 			)
 		).toBe(true);
-		expect((['abertura', 'introducao', 'encerramento', 'creditos'] as const).some(mostraRodape)).toBe(
-			false
-		);
+		expect(
+			(['abertura', 'introducao', 'encerramento', 'creditos'] as const).some(mostraRodape)
+		).toBe(false);
 	});
 });
 
@@ -337,7 +344,11 @@ describe('créditos e fogos', () => {
 			venceu,
 			membros: nomes.map(membro)
 		});
-		const cat = (nome: string, tituloTematico: string, ...registros: RegistroApi[]): CategoriaApi => ({
+		const cat = (
+			nome: string,
+			tituloTematico: string,
+			...registros: RegistroApi[]
+		): CategoriaApi => ({
 			nome,
 			tituloTematico,
 			revelarDireto: false,

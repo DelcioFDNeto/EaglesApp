@@ -183,11 +183,7 @@
 				const membrosGrupo = direto && regVencedor.membros.length > 1 ? regVencedor.membros : [];
 				const nome = item.membro.nome;
 				const nomeTituloDireto = nomeDoRegistro(regVencedor);
-				const seloContexto = item.nomeGrupo
-					? item.nomeGrupo
-					: item.ehEmpate
-						? 'Empate'
-						: null;
+				const seloContexto = item.nomeGrupo ? item.nomeGrupo : item.ehEmpate ? 'Empate' : null;
 				const nomeAcessivel = item.nomeGrupo ? `${nome} (${item.nomeGrupo})` : nome;
 				const voceVenceu = meuPessoaId !== null && item.membro.pessoaId === meuPessoaId;
 				const voceConcorreu = !voceVenceu && c.registros.some((r) => temPessoa(r, meuPessoaId));
@@ -259,12 +255,7 @@
 	</svg>
 {/snippet}
 
-<section
-	class="resultados"
-	class:calmo
-	class:star-wars={ehStarWars}
-	aria-labelledby="titulo-{uid}"
->
+<section class="resultados" class:calmo class:star-wars={ehStarWars} aria-labelledby="titulo-{uid}">
 	{#if starWarsAssets}
 		<img
 			class="fundo-tematico-resultados"
@@ -361,7 +352,8 @@
 									<span class="luz" style="animation-delay: {seg(c.luz)}"></span>
 									<span class="miolo">
 										<span class="fundo-miolo" aria-hidden="true">
-											<span class="varredura" style="animation-delay: {seg(c.atraso + 0.45)}"></span>
+											<span class="varredura" style="animation-delay: {seg(c.atraso + 0.45)}"
+											></span>
 											<span class="foil-holo"></span>
 											<span class="brilho-cursor"></span>
 										</span>
@@ -474,7 +466,9 @@
 											<span class="so-vencedor">Nesta categoria só o vencedor foi registrado.</span>
 										{/if}
 									{:else}
-										<span class="rotulo">{c.todosVenceram ? 'Vencedores (empate)' : 'Indicados'}</span>
+										<span class="rotulo"
+											>{c.todosVenceram ? 'Vencedores (empate)' : 'Indicados'}</span
+										>
 										<span class="lista">
 											{#each c.registros as r, j (j)}
 												<span
@@ -518,11 +512,7 @@
 		border-radius: 18px;
 		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.28);
 		border-top: 2px solid var(--hall-ouro-escuro, #5c3a0c);
-		background: linear-gradient(
-			180deg,
-			var(--hall-fundo-2, #1d0d11),
-			var(--hall-fundo-1, #14080b)
-		);
+		background: linear-gradient(180deg, var(--hall-fundo-2, #1d0d11), var(--hall-fundo-1, #14080b));
 		box-shadow:
 			0 26px 52px rgba(0, 0, 0, 0.54),
 			0 0 calc(28px * var(--hall-bloom, 0.85)) rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.14),
@@ -746,7 +736,8 @@
 		display: grid;
 		height: 100%;
 		transform-style: preserve-3d;
-		transition: transform calc(0.62s / var(--hall-velocidade, 1)) var(--hall-ease, var(--ease-saida));
+		transition: transform calc(0.62s / var(--hall-velocidade, 1))
+			var(--hall-ease, var(--ease-saida));
 	}
 
 	.virado .giro {

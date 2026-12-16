@@ -134,11 +134,7 @@
 	role="presentation"
 >
 	{#if usar3D}
-		<canvas
-			bind:this={canvasEl}
-			class="trofeu-canvas"
-			class:visivel={pronto3D}
-			aria-hidden="true"
+		<canvas bind:this={canvasEl} class="trofeu-canvas" class:visivel={pronto3D} aria-hidden="true"
 		></canvas>
 	{/if}
 	{#if !pronto3D || !usar3D}
