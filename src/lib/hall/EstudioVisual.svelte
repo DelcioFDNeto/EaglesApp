@@ -297,7 +297,7 @@
 							<div class="roteiro-grupo">
 								<span class="rotulo-campo">
 									<span>Categorias</span>
-									<em class="tag-tier">{destinosCategorias.length}</em>
+									<em class="tag-tier">{destinosCategorias.filter((d) => d.numero).length}</em>
 								</span>
 								<div class="roteiro-lista">
 									{#each destinosCategorias as item (item.id)}
@@ -487,7 +487,7 @@
 										visualHall.atualizar((c) => (c.introducao.mostrarCategorias = v));
 									}}
 								/>
-								<span>Anunciar todas as categorias após a introdução</span>
+								<span>Anunciar todas as categorias (1 por 1) após a introdução e troféus</span>
 							</label>
 						</div>
 

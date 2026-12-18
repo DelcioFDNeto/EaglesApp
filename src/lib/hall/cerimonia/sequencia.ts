@@ -1,7 +1,7 @@
 /**
- * A ordem da cerimônia: a abertura, opcionalmente a introdução narrativa e o anúncio geral
- * das categorias, os troféus do ano e, para cada categoria, o título, os indicados, o suspense
- * e o vencedor, até o encerramento e, se estiverem ligados, os créditos.
+ * A ordem da cerimônia: a abertura, opcionalmente a introdução narrativa, os troféus/prêmios do ano,
+ * opcionalmente a apresentação geral das categorias da noite e, para cada categoria, o título, os
+ * indicados, o suspense e o vencedor, até o encerramento e, se estiverem ligados, os créditos.
  */
 export type Etapa =
 	| { tipo: 'abertura' }
@@ -49,7 +49,6 @@ export function montarSequencia(args: {
 	if (!valida) {
 		seq.push({ tipo: 'abertura' });
 		if (temIntroducao) seq.push({ tipo: 'introducao' });
-		if (mostrarCategorias && categorias.length > 0) seq.push({ tipo: 'categorias' });
 		if (temTrofeus) {
 			if (trofeusUmPorUm && qtdTrofeus > 0) {
 				for (let indiceTrofeu = 0; indiceTrofeu < qtdTrofeus; indiceTrofeu++) {
@@ -59,6 +58,7 @@ export function montarSequencia(args: {
 				seq.push({ tipo: 'trofeus' });
 			}
 		}
+		if (mostrarCategorias && categorias.length > 0) seq.push({ tipo: 'categorias' });
 	}
 	for (let indice = valida ? aPartirDe : 0; indice < categorias.length; indice++) {
 		seq.push({ tipo: 'categoria', indice });
@@ -89,16 +89,17 @@ export function rotuloDoAvanco(seq: Etapa[], indice: number): string | null {
 		case 'abertura':
 			return 'Abrir a cortina';
 		case 'introducao':
+			if (proxima?.tipo === 'trofeus' || proxima?.tipo === 'trofeu') return 'Troféus do ano';
 			if (proxima?.tipo === 'categorias') return 'Ver categorias';
-			if (proxima?.tipo === 'trofeus' || proxima?.tipo === 'trofeu') return 'Troféus do ano';
-			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
-		case 'categorias':
-			if (proxima?.tipo === 'trofeus' || proxima?.tipo === 'trofeu') return 'Troféus do ano';
 			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
 		case 'trofeus':
+			if (proxima?.tipo === 'categorias') return 'Ver categorias';
 			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
 		case 'trofeu':
 			if (proxima?.tipo === 'trofeu') return 'Próximo troféu';
+			if (proxima?.tipo === 'categorias') return 'Ver categorias';
+			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
+		case 'categorias':
 			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
 		case 'categoria':
 			return proxima?.tipo === 'suspense' ? 'Revelar vencedor' : 'Mostrar indicados';

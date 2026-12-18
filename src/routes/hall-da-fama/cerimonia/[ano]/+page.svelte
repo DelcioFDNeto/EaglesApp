@@ -349,15 +349,6 @@
 				ativa: etapaAtual?.tipo === 'introducao'
 			});
 		}
-		if (cfgVisual.introducao.mostrarCategorias && e.categorias.length > 0) {
-			itens.push({
-				id: 'categorias',
-				grupo: 'abertura',
-				rotulo: 'Categorias da noite',
-				subtitulo: `${e.categorias.length} ${e.categorias.length === 1 ? 'categoria' : 'categorias'}`,
-				ativa: etapaAtual?.tipo === 'categorias'
-			});
-		}
 		if (trofeus.length > 0) {
 			if (trofeusUmPorUm) {
 				trofeus.forEach((trofeu, idx) => {
@@ -379,6 +370,15 @@
 					ativa: etapaAtual?.tipo === 'trofeus'
 				});
 			}
+		}
+		if (cfgVisual.introducao.mostrarCategorias && e.categorias.length > 0) {
+			itens.push({
+				id: 'categorias',
+				grupo: 'categorias',
+				rotulo: 'Categorias da noite',
+				subtitulo: `Apresentação geral · ${e.categorias.length} ${e.categorias.length === 1 ? 'categoria' : 'categorias'}`,
+				ativa: etapaAtual?.tipo === 'categorias'
+			});
 		}
 		e.categorias.forEach((cat, idx) => {
 			const aguia = buscarAguiaAward(cat.aguia);
@@ -877,6 +877,22 @@
 		return () => clearTimeout(timer);
 	});
 
+	function concluirIntroducao() {
+		if (fase !== 'apresentando' || etapaAtual?.tipo !== 'introducao') return;
+		const prox = estado.indice + 1;
+		const destino = seq[prox];
+		if (!destino) return;
+		estado = {
+			indice: prox,
+			bloqueadoAte: bloqueioDaEtapa(
+				destino,
+				performance.now(),
+				calmo,
+				contextoDaEtapa(destino, etapaAtual)
+			)
+		};
+	}
+
 	function executar(comando: Comando) {
 		if (comando === 'tela_cheia') alternarTelaCheia();
 		else if (comando === 'sair') sair();
@@ -1150,6 +1166,7 @@
 							{imagens}
 							config={cfgVisual}
 							calmo={calmo || !cena.animar}
+							aoConcluirIntro={concluirIntroducao}
 						/>
 					{/key}
 				{/if}

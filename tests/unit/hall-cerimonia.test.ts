@@ -141,7 +141,7 @@ describe('sequência', () => {
 			null
 		]);
 	});
-	it('inclui introdução narrativa e anúncio geral de categorias quando ativados', () => {
+	it('inclui introdução narrativa, troféus e anúncio geral de categorias nesta ordem quando ativados', () => {
 		const seq = montarSequencia({
 			temTrofeus: true,
 			temIntroducao: true,
@@ -151,8 +151,8 @@ describe('sequência', () => {
 		expect(seq.map((e) => e.tipo)).toEqual([
 			'abertura',
 			'introducao',
-			'categorias',
 			'trofeus',
+			'categorias',
 			'categoria',
 			'indicados',
 			'suspense',
@@ -163,9 +163,24 @@ describe('sequência', () => {
 			'encerramento'
 		]);
 		expect(rotuloDoAvanco(seq, 0)).toBe('Abrir a cortina');
-		expect(rotuloDoAvanco(seq, 1)).toBe('Ver categorias');
-		expect(rotuloDoAvanco(seq, 2)).toBe('Troféus do ano');
-		// Começando por uma categoria pula abertura, introdução, anúncio de categorias e troféus
+		expect(rotuloDoAvanco(seq, 1)).toBe('Troféus do ano');
+		expect(rotuloDoAvanco(seq, 2)).toBe('Ver categorias');
+		expect(rotuloDoAvanco(seq, 3)).toBe('Primeira categoria');
+		// Sem troféus, a introdução leva direto para as categorias da noite
+		const semTrofeus = montarSequencia({
+			temTrofeus: false,
+			temIntroducao: true,
+			mostrarCategorias: true,
+			categorias: cats(2)
+		});
+		expect(semTrofeus.slice(0, 4).map((e) => e.tipo)).toEqual([
+			'abertura',
+			'introducao',
+			'categorias',
+			'categoria'
+		]);
+		expect(rotuloDoAvanco(semTrofeus, 1)).toBe('Ver categorias');
+		// Começando por uma categoria pula abertura, introdução, troféus e anúncio de categorias
 		const parcial = montarSequencia({
 			temTrofeus: true,
 			temIntroducao: true,
@@ -206,7 +221,7 @@ describe('sequência', () => {
 		}
 	});
 
-	it('troféus um por um em 3D cria uma etapa para cada troféu com rótulos próprios', () => {
+	it('troféus um por um em 3D cria uma etapa para cada troféu antes das categorias da noite', () => {
 		const seq = montarSequencia({
 			temTrofeus: true,
 			qtdTrofeus: 3,
@@ -218,15 +233,16 @@ describe('sequência', () => {
 		expect(seq.slice(0, 7)).toEqual([
 			{ tipo: 'abertura' },
 			{ tipo: 'introducao' },
-			{ tipo: 'categorias' },
 			{ tipo: 'trofeu', indiceTrofeu: 0 },
 			{ tipo: 'trofeu', indiceTrofeu: 1 },
 			{ tipo: 'trofeu', indiceTrofeu: 2 },
+			{ tipo: 'categorias' },
 			{ tipo: 'categoria', indice: 0 }
 		]);
-		expect(rotuloDoAvanco(seq, 2)).toBe('Troféus do ano');
+		expect(rotuloDoAvanco(seq, 1)).toBe('Troféus do ano');
+		expect(rotuloDoAvanco(seq, 2)).toBe('Próximo troféu');
 		expect(rotuloDoAvanco(seq, 3)).toBe('Próximo troféu');
-		expect(rotuloDoAvanco(seq, 4)).toBe('Próximo troféu');
+		expect(rotuloDoAvanco(seq, 4)).toBe('Ver categorias');
 		expect(rotuloDoAvanco(seq, 5)).toBe('Primeira categoria');
 
 		const semCats = montarSequencia({

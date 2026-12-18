@@ -8,6 +8,7 @@
 	 * da cortina fechada (z-index 9).
 	 */
 	import { browser } from '$app/environment';
+	import { cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
 	import { AGUIA_AWARD_PADRAO, buscarAguiaAward } from '$shared/hall/aguias-awards';
 	import { ROTULO_METAL } from '$shared/hall/colecao';
@@ -55,7 +56,8 @@
 		trofeus,
 		imagens,
 		calmo,
-		config = CONFIG_VISUAL_PADRAO
+		config = CONFIG_VISUAL_PADRAO,
+		aoConcluirIntro = undefined
 	}: {
 		etapa: Etapa;
 		edicao: EdicaoApi;
@@ -66,6 +68,8 @@
 		calmo: boolean;
 		/** Configuração visual 100% customizável do Estúdio 3D. */
 		config?: ConfigVisualHall;
+		/** Chamado quando a introdução em crawl termina naturalmente para iniciar a próxima etapa. */
+		aoConcluirIntro?: () => void;
 	} = $props();
 
 	let raizCena = $state<HTMLDivElement | null>(null);
@@ -91,6 +95,15 @@
 	const gradeCategoriasCols = $derived(colunasDaGrade(edicao.categorias.length));
 	const gradeCategoriasCompacta = $derived(edicao.categorias.length > 8);
 	const gradeCategoriasDensa = $derived(edicao.categorias.length > 15);
+	/** Ritmo pausado 1 por 1 para o anúncio geral das categorias da noite (em segundos, antes do fator de velocidade). */
+	const passoCategoriaSeg = $derived.by(() => {
+		const n = edicao.categorias.length;
+		if (n <= 6) return 0.72;
+		if (n <= 12) return 0.58;
+		if (n <= 18) return 0.46;
+		return 0.36;
+	});
+	const atrasoInicioCategoriasSeg = 1.3;
 	const despedida = $derived(despedidaDaNoite(config.encerramento));
 	const mensagemEncerramento = $derived(config.encerramento.mensagem.trim());
 
@@ -240,31 +253,29 @@
 				} else if (tipo === 'categorias') {
 					const itensCat = el.querySelectorAll<HTMLElement>('.item-cat-anuncio');
 					if (itensCat.length > 0) {
-						const cols = Math.max(1, gradeCategoriasCols);
+						const passoAtual = passoCategoriaSeg / ritmoAtual;
 						gsap.fromTo(
 							itensCat,
 							{
 								autoAlpha: 0,
-								y: 20,
-								z: -36 * prof,
-								scale: 0.96,
-								filter: 'blur(4px)'
+								y: 26,
+								z: -48 * prof,
+								rotationX: 10 * prof,
+								scale: 0.93,
+								filter: 'blur(5px)'
 							},
 							{
 								autoAlpha: 1,
 								y: 0,
 								z: 0,
+								rotationX: 0,
 								scale: 1,
 								filter: 'blur(0px)',
 								duration: 0.92 / ritmoAtual,
-								delay: 0.78 / ritmoAtual,
-								stagger: {
-									each: Math.min(0.085, 1.05 / Math.max(1, itensCat.length)) / ritmoAtual,
-									grid: [Math.ceil(itensCat.length / cols), cols],
-									from: 'start'
-								},
+								delay: atrasoInicioCategoriasSeg / ritmoAtual,
+								stagger: passoAtual,
 								ease: 'power3.out',
-								clearProps: 'transform,opacity,visibility,filter'
+								clearProps: 'transform,filter'
 							}
 						);
 					}
@@ -802,7 +813,8 @@
 			<div
 				class="intro-palco intro-crawl"
 				style:--dur-crawl="{duracaoCrawlSeg}s"
-				out:fade={{ duration: calmo ? 0 : 480 }}
+				in:fade|global={{ duration: calmo ? 0 : 620, easing: cubicOut }}
+				out:fade|global={{ duration: calmo ? 0 : 560, easing: cubicOut }}
 			>
 				{#if !calmo}
 					<p class="crawl-frase-inicial">{intro.fraseAbertura}</p>
@@ -821,7 +833,14 @@
 					</div>
 				{/if}
 				<div class="crawl-janela">
-					<div class="crawl-trilho">
+					<div
+						class="crawl-trilho"
+						onanimationend={(e) => {
+							if (!calmo && e.target === e.currentTarget && e.animationName.includes('subir-crawl')) {
+								aoConcluirIntro?.();
+							}
+						}}
+					>
 						{#if intro.subtitulo}
 							<p class="crawl-episodio">{intro.subtitulo}</p>
 						{/if}
@@ -835,7 +854,11 @@
 				</div>
 			</div>
 		{:else if intro.estilo === 'holonet'}
-			<div class="intro-palco intro-holonet" out:fade={{ duration: calmo ? 0 : 480 }}>
+			<div
+				class="intro-palco intro-holonet"
+				in:fade|global={{ duration: calmo ? 0 : 620, easing: cubicOut }}
+				out:fade|global={{ duration: calmo ? 0 : 560, easing: cubicOut }}
+			>
 				<div class="holonet-moldura">
 					<span class="holonet-scan" aria-hidden="true"></span>
 					<div class="holonet-topo">
@@ -871,7 +894,11 @@
 				</div>
 			</div>
 		{:else}
-			<div class="intro-palco intro-cinema" out:fade={{ duration: calmo ? 0 : 480 }}>
+			<div
+				class="intro-palco intro-cinema"
+				in:fade|global={{ duration: calmo ? 0 : 620, easing: cubicOut }}
+				out:fade|global={{ duration: calmo ? 0 : 560, easing: cubicOut }}
+			>
 				{#if intro.fraseAbertura}
 					<p class="cinema-eyebrow">{intro.fraseAbertura}</p>
 				{/if}
@@ -901,7 +928,8 @@
 			class="anuncio-categorias"
 			class:compacta={gradeCategoriasCompacta}
 			class:densa={gradeCategoriasDensa}
-			in:fade={{ duration: calmo ? 0 : 520, delay: calmo ? 0 : 120 }}
+			in:fade|global={{ duration: calmo ? 0 : 760, delay: calmo ? 0 : 200, easing: cubicOut }}
+			out:fade|global={{ duration: calmo ? 0 : 520, easing: cubicOut }}
 		>
 			<div class="anuncio-cabeca">
 				<p class="anuncio-eyebrow">
@@ -923,9 +951,12 @@
 						aguiaCat.miniatura ??
 						aguiaCat.src ??
 						(starWarsAssets ? ASSETS_TEMA_STAR_WARS.brasao : '/arte/p/aguia-logo-56.webp')}
+					{@const atrasoCatSeg = (atrasoInicioCategoriasSeg + cIdx * passoCategoriaSeg) / ritmo}
 					<li
 						class="item-cat-anuncio"
-						style="animation-delay: {seg(0.75 + Math.min(cIdx, 20) * 0.075)}"
+						style="animation-delay: {seg(atrasoCatSeg)}; --atraso-brilho-cat: {seg(
+							atrasoCatSeg + 0.14
+						)}"
 					>
 						<span class="cat-num">{String(cIdx + 1).padStart(2, '0')}</span>
 						<img
@@ -947,7 +978,11 @@
 			</ol>
 		</div>
 	{:else if etapa.tipo === 'trofeus'}
-		<div class="trofeus">
+		<div
+			class="trofeus"
+			in:fade|global={{ duration: calmo ? 0 : 620, delay: calmo ? 0 : 140, easing: cubicOut }}
+			out:fade|global={{ duration: calmo ? 0 : 520, easing: cubicOut }}
+		>
 			<p class="titulo-trofeus">
 				<TextoOuro texto="Troféus de {edicao.ano}" atraso={2} brilhar={!calmo} sombra />
 			</p>
@@ -978,7 +1013,12 @@
 			</ul>
 		</div>
 	{:else if etapa.tipo === 'trofeu' && trofeuAtual}
-		<div class="trofeu-individual" data-trofeu-id={trofeuAtual.id}>
+		<div
+			class="trofeu-individual"
+			data-trofeu-id={trofeuAtual.id}
+			in:fade|global={{ duration: calmo ? 0 : 560, delay: calmo ? 0 : 120, easing: cubicOut }}
+			out:fade|global={{ duration: calmo ? 0 : 480, easing: cubicOut }}
+		>
 			<header class="cabeca-trofeu-ind">
 				<div class="meta-trofeu-ind">
 					<span class="chip-trofeu-ind contador">
@@ -2808,9 +2848,14 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 24px;
-		padding: 78px 96px 72px;
+		gap: 22px;
+		padding: 132px 88px 66px;
 		box-sizing: border-box;
+		perspective: 1200px;
+	}
+
+	.cena.star-wars .anuncio-categorias {
+		padding-top: 94px;
 	}
 
 	.anuncio-cabeca {
@@ -2876,6 +2921,7 @@
 
 	.item-cat-anuncio {
 		position: relative;
+		overflow: hidden;
 		display: flex;
 		align-items: center;
 		gap: 12px;
@@ -2890,11 +2936,34 @@
 		box-shadow:
 			0 14px 30px rgba(0, 0, 0, 0.52),
 			inset 0 1px 0 rgba(var(--hall-brilho-rgb, 255, 244, 212), 0.16);
-		animation: surgir-suave 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+		animation: surgir-suave 0.92s cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 
-	.cena.com-gsap .item-cat-anuncio {
+	.item-cat-anuncio::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(
+			108deg,
+			transparent 24%,
+			rgba(var(--hall-brilho-rgb, 255, 244, 212), 0.24) 48%,
+			rgba(var(--hall-ouro-rgb, 255, 212, 71), 0.14) 56%,
+			transparent 76%
+		);
+		transform: translateX(-130%);
+		pointer-events: none;
+		animation: brilho-cat-varrer 1.05s cubic-bezier(0.22, 1, 0.36, 1)
+			var(--atraso-brilho-cat, 1.4s) both;
+	}
+
+	.cena.calmo .item-cat-anuncio::after {
+		display: none;
+	}
+
+	.cena.com-gsap:not(.calmo) .item-cat-anuncio {
 		animation: none;
+		opacity: 0;
+		visibility: hidden;
 	}
 
 	.cat-num {
@@ -2998,13 +3067,27 @@
 	@keyframes surgir-suave {
 		from {
 			opacity: 0;
-			transform: translateY(18px) scale(0.975);
-			filter: blur(4px);
+			transform: translateY(22px) scale(0.95);
+			filter: blur(5px);
 		}
 		to {
 			opacity: 1;
 			transform: none;
 			filter: blur(0);
+		}
+	}
+
+	@keyframes brilho-cat-varrer {
+		0% {
+			transform: translateX(-130%);
+			opacity: 0;
+		}
+		25% {
+			opacity: 1;
+		}
+		100% {
+			transform: translateX(135%);
+			opacity: 0;
 		}
 	}
 

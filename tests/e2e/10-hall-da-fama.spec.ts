@@ -894,6 +894,77 @@ test.describe('E2E 10 — Hall da Fama', () => {
 
 		erros.verificar();
 	});
+
+	test('cerimônia: categorias da noite entram 1 por 1 lentamente após introdução e troféus do ano', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear();
+
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		// Ativa Star Wars (que liga introdução narrativa + anúncio geral das categorias).
+		await page.getByRole('button', { name: /Star Wars/ }).click();
+		await page.getByRole('button', { name: 'Começar' }).click();
+
+		const anuncio = page.locator('p.anuncio');
+		await expect(anuncio).toHaveText(`Eagles Awards ${ano}`);
+
+		// 1) Abertura -> Introdução narrativa
+		await page.waitForTimeout(1300);
+		await page.keyboard.press('ArrowRight');
+		await expect(anuncio).toContainText('Introdução:');
+		await expect(page.getByRole('button', { name: 'Troféus do ano' })).toBeVisible();
+
+		// 2) Introdução -> Troféus do ano (prêmios do ano)
+		await page.waitForTimeout(2100);
+		await page.keyboard.press('ArrowRight');
+		await expect(anuncio).toContainText(`Troféus de ${ano}:`);
+		await expect(page.getByRole('button', { name: 'Ver categorias' })).toBeVisible();
+
+		// 3) Troféus do ano -> Categorias da noite (transição natural + entrada 1 por 1 pausada)
+		await page.waitForTimeout(2300);
+		await page.keyboard.press('ArrowRight');
+		await expect(anuncio).toContainText('Categorias desta noite:');
+		await expect(page.locator('.anuncio-categorias')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Primeira categoria' })).toBeVisible();
+
+		// Confirma que os atrasos de entrada das categorias são estritamente crescentes e pausados (>= 0,5s cada).
+		const atrasos = await page.locator('.item-cat-anuncio').evaluateAll((els) =>
+			els.map((el) => parseFloat((el as HTMLElement).style.animationDelay || '0'))
+		);
+		expect(atrasos.length).toBeGreaterThanOrEqual(3);
+		for (let i = 1; i < atrasos.length; i++) {
+			expect(atrasos[i]! - atrasos[i - 1]!).toBeGreaterThanOrEqual(0.5);
+		}
+
+		// No começo da entrada (~1,5s), o 1º item já começou a aparecer enquanto o último ainda aguarda.
+		await page.waitForTimeout(1600);
+		const [opPrimeiro, opUltimo] = await page.locator('.item-cat-anuncio').evaluateAll((els) => [
+			parseFloat(getComputedStyle(els[0]!).opacity),
+			parseFloat(getComputedStyle(els[els.length - 1]!).opacity)
+		]);
+		expect(opPrimeiro).toBeGreaterThan(0.15);
+		expect(opUltimo).toBeLessThan(0.15);
+
+		// Após o tempo total da cascata lenta, todas as categorias ficam totalmente visíveis.
+		await expect
+			.poll(() =>
+				page
+					.locator('.item-cat-anuncio')
+					.last()
+					.evaluate((el) => parseFloat(getComputedStyle(el).opacity))
+			)
+			.toBeGreaterThan(0.95);
+
+		// Restaura o tema padrão para manter o ambiente limpo.
+		await page.keyboard.press('c');
+		const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
+		await estudio.getByRole('button', { name: 'Temas', exact: true }).click();
+		await estudio.getByRole('button', { name: /Gala Eagles/ }).click();
+		erros.verificar();
+	});
 });
 
 /** Cria a premiação do ano e abre a folha de um registro novo na primeira categoria. */
