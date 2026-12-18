@@ -58,6 +58,7 @@
 	import {
 		anuncioDaCategoria,
 		anuncioDoEncerramento,
+		anuncioDoTrofeu,
 		despedidaDaNoite,
 		mostraRodape,
 		nomeDaCategoria
@@ -69,7 +70,13 @@
 	} from '$lib/hall/EstudioVisual.svelte';
 	import { visualHall } from '$lib/hall/visual.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
-	import { PRESETS_VISUAIS } from '$shared/hall/visual';
+	import { ROTULO_METAL } from '$shared/hall/colecao';
+	import {
+		MODOS_TROFEUS_CERIMONIA,
+		PRESETS_VISUAIS,
+		ROTULO_MODO_TROFEUS_CERIMONIA,
+		type ModoTrofeusCerimonia
+	} from '$shared/hall/visual';
 	import { juntarNomes, nomeDoRegistro, problemasDaEdicao } from '$shared/hall/regras';
 	import type { AudioAwardApi, EdicaoApi, TrofeuApi } from '$shared/hall/tipos';
 	import Aviso from '$ui/Aviso.svelte';
@@ -202,7 +209,10 @@
 			...e.categorias.flatMap((c) =>
 				c.registros.flatMap((r) => r.membros.flatMap((m) => (m.fotoUrl ? [m.fotoUrl] : [])))
 			),
-			...doAno.flatMap((t) => (t.arte ? [t.arte.url] : []))
+			...doAno.flatMap((t) => [
+				...(t.arte ? [t.arte.url] : []),
+				...t.fotos.map((f) => f.url)
+			])
 		];
 		feitas = 0;
 		total = new Set(urls).size;
@@ -281,6 +291,8 @@
 	let cena = $state<{ indice: number; animar: boolean; versao: number } | null>(null);
 	let cenaSeq = 0;
 	let saltoDireto = false;
+	let ignorarProximaCena = false;
+	let ultimoModoTrofeus: ModoTrofeusCerimonia | null = null;
 	let aberta = $state(false);
 	let cortinaInstantanea = $state(false);
 	/** A etapa para onde o palco foi (ou está indo): diz se o apresentador avançou ou voltou. */
@@ -296,6 +308,26 @@
 	const progressoFracao = $derived(
 		seq.length > 1 ? Math.min(1, Math.max(0, estado.indice / (seq.length - 1))) : 1
 	);
+	const trofeusUmPorUm = $derived(cfgVisual.efeitos3d.exibicaoTrofeus === 'individual-3d');
+
+	function montarSequenciaAtual(aPartirDe?: number): Etapa[] {
+		const e = edicao;
+		if (!e) return [];
+		return montarSequencia({
+			temTrofeus: trofeus.length > 0,
+			qtdTrofeus: trofeus.length,
+			trofeusUmPorUm: cfgVisual.efeitos3d.exibicaoTrofeus === 'individual-3d',
+			temIntroducao: cfgVisual.introducao.ativa,
+			mostrarCategorias: cfgVisual.introducao.mostrarCategorias,
+			temCreditos: cfgVisual.encerramento.creditos,
+			categorias: e.categorias.map((c) => ({
+				registros: c.registros.length,
+				direto: c.revelarDireto
+			})),
+			aPartirDe
+		});
+	}
+
 	const destinosRoteiro = $derived.by((): DestinoRoteiroCerimonia[] => {
 		const e = edicao;
 		if (!e || fase !== 'apresentando') return [];
@@ -327,13 +359,26 @@
 			});
 		}
 		if (trofeus.length > 0) {
-			itens.push({
-				id: 'trofeus',
-				grupo: 'abertura',
-				rotulo: `Troféus de ${e.ano}`,
-				subtitulo: `${trofeus.length} ${trofeus.length === 1 ? 'troféu' : 'troféus'}`,
-				ativa: etapaAtual?.tipo === 'trofeus'
-			});
+			if (trofeusUmPorUm) {
+				trofeus.forEach((trofeu, idx) => {
+					itens.push({
+						id: `trofeu:${idx}`,
+						grupo: 'trofeus',
+						numero: String(idx + 1).padStart(2, '0'),
+						rotulo: trofeu.nome,
+						subtitulo: trofeu.evento?.titulo.trim() || ROTULO_METAL[trofeu.metal],
+						ativa: etapaAtual?.tipo === 'trofeu' && etapaAtual.indiceTrofeu === idx
+					});
+				});
+			} else {
+				itens.push({
+					id: 'trofeus',
+					grupo: 'abertura',
+					rotulo: `Troféus de ${e.ano}`,
+					subtitulo: `${trofeus.length} ${trofeus.length === 1 ? 'troféu' : 'troféus'}`,
+					ativa: etapaAtual?.tipo === 'trofeus'
+				});
+			}
 		}
 		e.categorias.forEach((cat, idx) => {
 			const aguia = buscarAguiaAward(cat.aguia);
@@ -371,6 +416,10 @@
 			const idxCat = Number(id.slice('categoria:'.length));
 			return lista.findIndex((et) => et.tipo === 'categoria' && et.indice === idxCat);
 		}
+		if (id.startsWith('trofeu:')) {
+			const idxTrof = Number(id.slice('trofeu:'.length));
+			return lista.findIndex((et) => et.tipo === 'trofeu' && et.indiceTrofeu === idxTrof);
+		}
 		return lista.findIndex((et) => et.tipo === id);
 	}
 
@@ -382,16 +431,7 @@
 		if (alvo < 0) {
 			// Se a apresentação começou de uma categoria do meio ou uma etapa foi ligada ao vivo,
 			// monta a sequência completa para permitir ir a qualquer parte da cerimônia.
-			lista = montarSequencia({
-				temTrofeus: trofeus.length > 0,
-				temIntroducao: cfgVisual.introducao.ativa,
-				mostrarCategorias: cfgVisual.introducao.mostrarCategorias,
-				temCreditos: cfgVisual.encerramento.creditos,
-				categorias: e.categorias.map((c) => ({
-					registros: c.registros.length,
-					direto: c.revelarDireto
-				}))
-			});
+			lista = montarSequenciaAtual();
 			alvo = encontrarIndiceNaSeq(lista, id);
 			if (alvo < 0) return;
 			seq = lista;
@@ -641,17 +681,8 @@
 	function comecar() {
 		const e = edicao;
 		if (!e || fase !== 'pronta') return;
-		seq = montarSequencia({
-			temTrofeus: trofeus.length > 0,
-			temIntroducao: cfgVisual.introducao.ativa,
-			mostrarCategorias: cfgVisual.introducao.mostrarCategorias,
-			temCreditos: cfgVisual.encerramento.creditos,
-			categorias: e.categorias.map((c) => ({
-				registros: c.registros.length,
-				direto: c.revelarDireto
-			})),
-			aPartirDe: inicio === '' ? undefined : Number(inicio)
-		});
+		seq = montarSequenciaAtual(inicio === '' ? undefined : Number(inicio));
+		ultimoModoTrofeus = cfgVisual.efeitos3d.exibicaoTrofeus;
 		calmo = movimentoReduzido();
 		const agora = performance.now();
 		estado = {
@@ -677,6 +708,63 @@
 		mostrarControles();
 	}
 
+	// Permite alternar entre vitrine de troféus e exibição 3D um por um ao vivo durante a cerimônia.
+	$effect(() => {
+		const modo = cfgVisual.efeitos3d.exibicaoTrofeus;
+		if (fase !== 'apresentando' || !edicao || trofeus.length === 0) {
+			ultimoModoTrofeus = modo;
+			return;
+		}
+		if (ultimoModoTrofeus === null || ultimoModoTrofeus === modo) {
+			ultimoModoTrofeus = modo;
+			return;
+		}
+		ultimoModoTrofeus = modo;
+		untrack(() => {
+			const atual = seq[estado.indice];
+			if (!atual) return;
+			const primeiro = seq[0];
+			const aPartirDe = primeiro?.tipo === 'categoria' ? primeiro.indice : undefined;
+			const novaSeq = montarSequenciaAtual(aPartirDe);
+			let novoIndice = -1;
+			if (atual.tipo === 'trofeus' && modo === 'individual-3d') {
+				novoIndice = novaSeq.findIndex((et) => et.tipo === 'trofeu' && et.indiceTrofeu === 0);
+			} else if (atual.tipo === 'trofeu' && modo === 'vitrine') {
+				novoIndice = novaSeq.findIndex((et) => et.tipo === 'trofeus');
+			} else {
+				novoIndice = novaSeq.findIndex(
+					(et) =>
+						et.tipo === atual.tipo &&
+						('indice' in et && 'indice' in atual ? et.indice === atual.indice : true) &&
+						('indiceTrofeu' in et && 'indiceTrofeu' in atual
+							? et.indiceTrofeu === atual.indiceTrofeu
+							: true)
+				);
+			}
+			if (novoIndice < 0) return;
+			const destino = novaSeq[novoIndice]!;
+			const mudouTipoCena = destino.tipo !== atual.tipo;
+			seq = novaSeq;
+			if (mudouTipoCena) {
+				saltoDireto = true;
+				estado = {
+					indice: novoIndice,
+					bloqueadoAte: bloqueioDaEtapa(
+						destino,
+						performance.now(),
+						calmo,
+						contextoDaEtapa(destino, atual)
+					)
+				};
+			} else {
+				indiceDaCena = novoIndice;
+				if (cena) cena = { ...cena, indice: novoIndice };
+				ignorarProximaCena = true;
+				estado = { indice: novoIndice, bloqueadoAte: estado.bloqueadoAte };
+			}
+		});
+	});
+
 	$effect(() => {
 		if (fase !== 'apresentando') return;
 		const atual = estado;
@@ -684,6 +772,10 @@
 	});
 
 	function irParaCena(alvo: number): (() => void) | undefined {
+		if (ignorarProximaCena) {
+			ignorarProximaCena = false;
+			return;
+		}
 		const etapa = seq[alvo];
 		if (!etapa) return;
 		const foiSalto = saltoDireto;
@@ -704,6 +796,8 @@
 				if (catAtual?.registros.some((r) => r.venceu)) {
 					dispararExplosao('vencedor', 320, 640, 356);
 				}
+			} else if (etapa.tipo === 'trofeu') {
+				dispararExplosao('ouro', eraFechada ? 460 : 180, 420, 340);
 			} else if (etapa.tipo === 'categoria') {
 				dispararExplosao('categoria', aberta ? trocaMs + 1320 : 1320, 640, 245);
 			} else if (etapa.tipo === 'encerramento') {
@@ -924,6 +1018,9 @@
 
 	const progresso = $derived.by(() => {
 		if (!edicao || !etapaAtual) return '';
+		if (etapaAtual.tipo === 'trofeu') {
+			return `Troféu ${etapaAtual.indiceTrofeu + 1} de ${trofeus.length}`;
+		}
 		return 'indice' in etapaAtual
 			? `Categoria ${etapaAtual.indice + 1} de ${edicao.categorias.length}`
 			: `Eagles Awards ${edicao.ano}`;
@@ -943,6 +1040,10 @@
 		}
 		if (etapa.tipo === 'trofeus') {
 			return `Troféus de ${e.ano}: ${juntarNomes(trofeus.map((t) => t.nome))}`;
+		}
+		if (etapa.tipo === 'trofeu') {
+			const trofeu = trofeus[etapa.indiceTrofeu];
+			return trofeu ? anuncioDoTrofeu(trofeu, etapa.indiceTrofeu, trofeus.length) : '';
 		}
 		if (etapa.tipo === 'encerramento') return anuncioDoEncerramento(cfgVisual.encerramento);
 		if (etapa.tipo === 'creditos') return 'Créditos da noite';
@@ -1592,6 +1693,38 @@
 								</button>
 							{/each}
 						</div>
+						{#if trofeus.length > 0}
+							<div class="linha-trofeus-preparo">
+								<span class="rotulo-trofeus-preparo">
+									<strong>Troféus de {edicao.ano}</strong>
+									<small>
+										Exiba todos juntos na vitrine ou um por um em 3D com foto e descrição.
+									</small>
+								</span>
+								<div
+									class="faixa-modo-trofeus"
+									role="group"
+									aria-label="Como exibir os troféus na cerimônia"
+								>
+									{#each MODOS_TROFEUS_CERIMONIA as modoTrofeu (modoTrofeu)}
+										<button
+											type="button"
+											class="chip-preset-preparo"
+											class:ativo={cfgVisual.efeitos3d.exibicaoTrofeus === modoTrofeu}
+											aria-pressed={cfgVisual.efeitos3d.exibicaoTrofeus === modoTrofeu}
+											onclick={() =>
+												visualHall.atualizar(
+													(c) =>
+														(c.efeitos3d.exibicaoTrofeus = modoTrofeu as ModoTrofeusCerimonia),
+													false
+												)}
+										>
+											{ROTULO_MODO_TROFEUS_CERIMONIA[modoTrofeu]}
+										</button>
+									{/each}
+								</div>
+							</div>
+						{/if}
 					</div>
 					<Botao largura="cheia" desabilitado={fase !== 'pronta'} onclick={comecar}>Começar</Botao>
 					<p class="nota">
@@ -1891,6 +2024,36 @@
 		height: 9px;
 		border-radius: 50%;
 		border: 1px solid rgba(255, 255, 255, 0.25);
+	}
+
+	.linha-trofeus-preparo {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+		padding-top: var(--esp-3);
+		border-top: 1px solid rgba(255, 255, 255, 0.08);
+	}
+
+	.rotulo-trofeus-preparo {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.rotulo-trofeus-preparo strong {
+		font-size: var(--texto-sm);
+		color: var(--cor-texto);
+	}
+
+	.rotulo-trofeus-preparo small {
+		font-size: var(--texto-xs, 12px);
+		color: var(--cor-texto-2);
+	}
+
+	.faixa-modo-trofeus {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
 	}
 
 	.bloco-som-preparo {

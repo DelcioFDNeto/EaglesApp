@@ -8,12 +8,17 @@ export type Etapa =
 	| { tipo: 'introducao' }
 	| { tipo: 'categorias' }
 	| { tipo: 'trofeus' }
+	| { tipo: 'trofeu'; indiceTrofeu: number }
 	| { tipo: 'categoria' | 'indicados' | 'suspense' | 'vencedor'; indice: number }
 	| { tipo: 'encerramento' }
 	| { tipo: 'creditos' };
 
 export function montarSequencia(args: {
 	temTrofeus: boolean;
+	/** Quantidade de troféus do ano (usada quando `trofeusUmPorUm` está ativo). */
+	qtdTrofeus?: number;
+	/** Exibe cada troféu/conquista em uma etapa individual 3D com foto e descrição. */
+	trofeusUmPorUm?: boolean;
 	/** Exibe a etapa global de introdução narrativa (ex.: crawl Star Wars ou abertura cinema). */
 	temIntroducao?: boolean;
 	/** Exibe o painel com todas as categorias da edição antes das premiações. */
@@ -26,6 +31,8 @@ export function montarSequencia(args: {
 }): Etapa[] {
 	const {
 		temTrofeus,
+		qtdTrofeus = temTrofeus ? 1 : 0,
+		trofeusUmPorUm = false,
 		temIntroducao = false,
 		mostrarCategorias = false,
 		categorias,
@@ -43,7 +50,15 @@ export function montarSequencia(args: {
 		seq.push({ tipo: 'abertura' });
 		if (temIntroducao) seq.push({ tipo: 'introducao' });
 		if (mostrarCategorias && categorias.length > 0) seq.push({ tipo: 'categorias' });
-		if (temTrofeus) seq.push({ tipo: 'trofeus' });
+		if (temTrofeus) {
+			if (trofeusUmPorUm && qtdTrofeus > 0) {
+				for (let indiceTrofeu = 0; indiceTrofeu < qtdTrofeus; indiceTrofeu++) {
+					seq.push({ tipo: 'trofeu', indiceTrofeu });
+				}
+			} else {
+				seq.push({ tipo: 'trofeus' });
+			}
+		}
 	}
 	for (let indice = valida ? aPartirDe : 0; indice < categorias.length; indice++) {
 		seq.push({ tipo: 'categoria', indice });
@@ -75,12 +90,15 @@ export function rotuloDoAvanco(seq: Etapa[], indice: number): string | null {
 			return 'Abrir a cortina';
 		case 'introducao':
 			if (proxima?.tipo === 'categorias') return 'Ver categorias';
-			if (proxima?.tipo === 'trofeus') return 'Troféus do ano';
+			if (proxima?.tipo === 'trofeus' || proxima?.tipo === 'trofeu') return 'Troféus do ano';
 			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
 		case 'categorias':
-			if (proxima?.tipo === 'trofeus') return 'Troféus do ano';
+			if (proxima?.tipo === 'trofeus' || proxima?.tipo === 'trofeu') return 'Troféus do ano';
 			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
 		case 'trofeus':
+			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
+		case 'trofeu':
+			if (proxima?.tipo === 'trofeu') return 'Próximo troféu';
 			return proxima?.tipo === 'encerramento' ? 'Encerrar' : 'Primeira categoria';
 		case 'categoria':
 			return proxima?.tipo === 'suspense' ? 'Revelar vencedor' : 'Mostrar indicados';

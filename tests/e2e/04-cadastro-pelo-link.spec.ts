@@ -282,6 +282,15 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		// 6. Em Meu Perfil, a pessoa vê a entrada do Outside e consegue atualizar para outro ano
 		await pc.goto('/perfil', { waitUntil: 'networkidle' });
 		await expect(pc.getByText(/Outside 2025 · Legado E2E/i)).toBeVisible();
+		// A foto retrato (600×800) no Cartão Eagles precisa ficar redonda (1:1), sem esticar nem vazar do anel.
+		const fotoCartao = pc.locator('article.cartao img.foto-perfil');
+		await expect(fotoCartao).toBeVisible();
+		const caixaFoto = await fotoCartao.boundingBox();
+		const caixaAnel = await pc.locator('article.cartao .anel').boundingBox();
+		expect(caixaFoto).not.toBeNull();
+		expect(caixaAnel).not.toBeNull();
+		expect(Math.abs(caixaFoto!.width - caixaFoto!.height)).toBeLessThanOrEqual(1);
+		expect(caixaFoto!.height).toBeLessThanOrEqual(caixaAnel!.height);
 		await pc.getByRole('button', { name: /Editar perfil/i }).click();
 		await pc.locator('#perfil-entrada-modo').selectOption('ano');
 		await pc.locator('#perfil-entrada-ano').selectOption('2022');

@@ -10,6 +10,7 @@
 	import { browser } from '$app/environment';
 	import { fade } from 'svelte/transition';
 	import { AGUIA_AWARD_PADRAO, buscarAguiaAward } from '$shared/hall/aguias-awards';
+	import { ROTULO_METAL } from '$shared/hall/colecao';
 	import { expandirVencedoresIndividuais, juntarNomes, nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, MembroApi, TrofeuApi } from '$shared/hall/tipos';
 	import {
@@ -23,6 +24,7 @@
 	import QuadroArte from '../QuadroArte.svelte';
 	import Retrato from '../Retrato.svelte';
 	import Trofeu from '../Trofeu.svelte';
+	import Trofeu3D from '../Trofeu3D.svelte';
 	import AguiaCategoria from './AguiaCategoria.svelte';
 	import {
 		arranjoDosIndicados,
@@ -162,6 +164,79 @@
 							}
 						);
 					}
+				} else if (tipo === 'trofeu') {
+					const cabeca = el.querySelector<HTMLElement>('.cabeca-trofeu-ind');
+					const palco3d = el.querySelector<HTMLElement>('.palco-trofeu-3d-cena');
+					const quadroFoto = el.querySelector<HTMLElement>('.quadro-foto-trofeu');
+					const descricao = el.querySelector<HTMLElement>('.descricao-trofeu-ind');
+					if (cabeca) {
+						gsap.fromTo(
+							cabeca,
+							{ autoAlpha: 0, y: -22, scale: 0.96 },
+							{
+								autoAlpha: 1,
+								y: 0,
+								scale: 1,
+								duration: 0.72 / ritmoAtual,
+								delay: 0.14 / ritmoAtual,
+								ease: 'power3.out',
+								clearProps: 'transform,opacity,visibility'
+							}
+						);
+					}
+					if (palco3d) {
+						gsap.fromTo(
+							palco3d,
+							{ autoAlpha: 0, x: -34 * prof, scale: 0.86 },
+							{
+								autoAlpha: 1,
+								x: 0,
+								scale: 1,
+								duration: 0.86 / ritmoAtual,
+								delay: 0.24 / ritmoAtual,
+								ease: curva,
+								clearProps: 'transform,opacity,visibility'
+							}
+						);
+					}
+					if (quadroFoto) {
+						gsap.fromTo(
+							quadroFoto,
+							{
+								autoAlpha: 0,
+								x: 42 * prof,
+								z: -90 * prof,
+								rotationY: -12 * prof,
+								scale: 0.9
+							},
+							{
+								autoAlpha: 1,
+								x: 0,
+								z: 0,
+								rotationY: 0,
+								scale: 1,
+								duration: 0.9 / ritmoAtual,
+								delay: 0.36 / ritmoAtual,
+								ease: curva,
+								clearProps: 'transform,opacity,visibility'
+							}
+						);
+					}
+					if (descricao) {
+						gsap.fromTo(
+							descricao,
+							{ autoAlpha: 0, y: 26, scale: 0.97 },
+							{
+								autoAlpha: 1,
+								y: 0,
+								scale: 1,
+								duration: 0.78 / ritmoAtual,
+								delay: 0.48 / ritmoAtual,
+								ease: 'power3.out',
+								clearProps: 'transform,opacity,visibility'
+							}
+						);
+					}
 				} else if (tipo === 'categorias') {
 					const itensCat = el.querySelectorAll<HTMLElement>('.item-cat-anuncio');
 					if (itensCat.length > 0) {
@@ -256,6 +331,71 @@
 	});
 
 	const indice = $derived('indice' in etapa ? etapa.indice : -1);
+	const trofeuAtual = $derived(
+		etapa.tipo === 'trofeu' ? trofeus[etapa.indiceTrofeu] : undefined
+	);
+	type MidiaTrofeu = {
+		chave: string;
+		tipo: 'foto' | 'arte';
+		src: string;
+		rotulo: string;
+		alt: string;
+	};
+	const midiasTrofeu = $derived.by((): MidiaTrofeu[] => {
+		const t = trofeuAtual;
+		if (!t) return [];
+		const itens: MidiaTrofeu[] = [];
+		t.fotos.forEach((f, idx) => {
+			const src = imagens.get(f.url) ?? f.url;
+			if (!src) return;
+			itens.push({
+				chave: `foto-${f.arquivoId}`,
+				tipo: 'foto',
+				src,
+				rotulo: t.fotos.length > 1 ? `Foto ${idx + 1} de ${t.fotos.length}` : 'Foto da conquista',
+				alt:
+					t.fotos.length > 1
+						? `Foto ${idx + 1} da conquista ${t.nome}`
+						: `Foto da conquista ${t.nome}`
+			});
+		});
+		if (t.arte) {
+			const srcArte = imagens.get(t.arte.url) ?? t.arte.url;
+			if (srcArte) {
+				itens.push({
+					chave: `arte-${t.arte.arquivoId}`,
+					tipo: 'arte',
+					src: srcArte,
+					rotulo: 'Arte do evento',
+					alt: `Arte do evento de ${t.nome}`
+				});
+			}
+		}
+		return itens;
+	});
+	let indiceMidiaTrofeu = $state(0);
+	$effect(() => {
+		void trofeuAtual?.id;
+		indiceMidiaTrofeu = 0;
+	});
+	const midiaTrofeuAtiva = $derived(
+		midiasTrofeu[Math.min(indiceMidiaTrofeu, Math.max(0, midiasTrofeu.length - 1))] ?? null
+	);
+	const descricaoTrofeuAtual = $derived.by(() => {
+		const t = trofeuAtual;
+		if (!t) return '';
+		const texto = t.texto?.trim() ?? '';
+		if (texto) return texto;
+		if (t.evento?.titulo.trim()) {
+			return `Conquista da equipe em ${t.evento.titulo.trim()} (${t.ano}).`;
+		}
+		return `Troféu de ${ROTULO_METAL[t.metal].toLowerCase()} conquistado pela equipe em ${t.ano}.`;
+	});
+	function navegarMidiaTrofeu(delta: -1 | 1, e: MouseEvent) {
+		e.stopPropagation();
+		if (midiasTrofeu.length <= 1) return;
+		indiceMidiaTrofeu = (indiceMidiaTrofeu + delta + midiasTrofeu.length) % midiasTrofeu.length;
+	}
 	const categoria = $derived(indice >= 0 ? edicao.categorias[indice] : undefined);
 	const nomeCategoria = $derived(categoria ? nomeDaCategoria(categoria, indice) : '');
 	/** Título temático (como de filme ou episódio): vazio, a categoria aparece como antes. */
@@ -837,6 +977,123 @@
 				{/each}
 			</ul>
 		</div>
+	{:else if etapa.tipo === 'trofeu' && trofeuAtual}
+		<div class="trofeu-individual" data-trofeu-id={trofeuAtual.id}>
+			<header class="cabeca-trofeu-ind">
+				<div class="meta-trofeu-ind">
+					<span class="chip-trofeu-ind contador">
+						Troféus de {edicao.ano} · {String(etapa.indiceTrofeu + 1).padStart(2, '0')} / {String(
+							trofeus.length
+						).padStart(2, '0')}
+					</span>
+					<span class="chip-trofeu-ind metal-{trofeuAtual.metal}">
+						<span class="ponto-metal" aria-hidden="true"></span>
+						<span>{ROTULO_METAL[trofeuAtual.metal]}</span>
+					</span>
+					{#if trofeuAtual.evento?.titulo.trim()}
+						<span class="chip-trofeu-ind evento">{trofeuAtual.evento.titulo.trim()}</span>
+					{/if}
+				</div>
+				<h2
+					class="titulo-trofeu-ind"
+					style="font-size: {tamanhoDoTexto(trofeuAtual.nome, 44)}px"
+				>
+					<TextoOuro texto={trofeuAtual.nome} atraso={1.1} brilhar={!calmo} sombra />
+				</h2>
+			</header>
+
+			<div
+				class="vitrine-trofeu-ind"
+				class:com-midia={midiaTrofeuAtiva !== null}
+				class:sem-midia={midiaTrofeuAtiva === null}
+			>
+				<div class="palco-trofeu-3d-cena">
+					<span class="aura-trofeu-3d" aria-hidden="true"></span>
+					<span class="base-trofeu-3d" aria-hidden="true"></span>
+					<div class="caixa-trofeu-3d">
+						<Trofeu3D
+							forma={trofeuAtual.forma}
+							emblema={trofeuAtual.emblema}
+							metal={trofeuAtual.metal}
+							{config}
+							{calmo}
+							direcaoEntrada={1}
+							larguraFallback={168}
+						/>
+					</div>
+					{#if config.efeitos3d.modo !== 'classico' && config.efeitos3d.orbitarTrofeu && !calmo}
+						<span class="dica-orbita-trofeu" aria-hidden="true">3D interativo · arraste 360°</span>
+					{/if}
+				</div>
+
+				{#if midiaTrofeuAtiva}
+					<figure class="quadro-foto-trofeu" class:eh-arte={midiaTrofeuAtiva.tipo === 'arte'}>
+						<div class="moldura-foto-trofeu" class:com-abas={midiasTrofeu.length > 1}>
+							<img
+								class="foto-trofeu-fundo"
+								src={midiaTrofeuAtiva.src}
+								alt=""
+								aria-hidden="true"
+								decoding="async"
+							/>
+							{#key midiaTrofeuAtiva.chave}
+								<img
+									class="foto-trofeu-img"
+									src={midiaTrofeuAtiva.src}
+									alt={midiaTrofeuAtiva.alt}
+									decoding="async"
+									in:fade={{ duration: calmo ? 0 : 240 }}
+								/>
+							{/key}
+							<span class="selo-midia-trofeu">{midiaTrofeuAtiva.rotulo}</span>
+							{#if midiasTrofeu.length > 1}
+								<button
+									type="button"
+									class="nav-midia-trofeu prev"
+									aria-label="Mídia anterior da conquista"
+									onclick={(e) => navegarMidiaTrofeu(-1, e)}
+								>
+									‹
+								</button>
+								<button
+									type="button"
+									class="nav-midia-trofeu next"
+									aria-label="Próxima mídia da conquista"
+									onclick={(e) => navegarMidiaTrofeu(1, e)}
+								>
+									›
+								</button>
+								<div class="abas-midia-trofeu" role="tablist" aria-label="Fotos e arte da conquista">
+									{#each midiasTrofeu as item, mIdx (item.chave)}
+										<button
+											type="button"
+											role="tab"
+											class="aba-midia-trofeu"
+											class:ativa={mIdx === indiceMidiaTrofeu}
+											aria-selected={mIdx === indiceMidiaTrofeu}
+											onclick={(e) => {
+												e.stopPropagation();
+												indiceMidiaTrofeu = mIdx;
+											}}
+										>
+											{item.tipo === 'arte' ? 'Arte' : `Foto ${mIdx + 1}`}
+										</button>
+									{/each}
+								</div>
+							{/if}
+						</div>
+					</figure>
+				{/if}
+			</div>
+
+			<div
+				class="descricao-trofeu-ind"
+				class:texto-longo={descricaoTrofeuAtual.length > 170}
+				class:sem-texto-custom={!trofeuAtual.texto?.trim()}
+			>
+				<p>{descricaoTrofeuAtual}</p>
+			</div>
+		</div>
 	{:else if etapa.tipo === 'categoria'}
 		<div class="categoria">
 			<!-- A águia da categoria chega com feixe de ignição e halo dourado ao abrir a cortina. -->
@@ -1378,6 +1635,395 @@
 		color: #f2c14e;
 		text-align: center;
 		overflow-wrap: anywhere;
+	}
+
+	/* ---- Troféu / conquista individual em 3D com foto e descrição abaixo ---- */
+	.trofeu-individual {
+		position: absolute;
+		left: 72px;
+		right: 72px;
+		top: 142px;
+		bottom: 52px;
+		z-index: 4;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		perspective: 1200px;
+	}
+
+	.cena.star-wars .trofeu-individual {
+		top: 108px;
+		bottom: 52px;
+	}
+
+	.cabeca-trofeu-ind {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 7px;
+		text-align: center;
+		max-width: 1040px;
+	}
+
+	.meta-trofeu-ind {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+	}
+
+	.chip-trofeu-ind {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 12px;
+		border-radius: 999px;
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.36);
+		background: rgba(14, 5, 9, 0.72);
+		backdrop-filter: blur(8px);
+		font-family: var(--fonte-titulo);
+		font-size: 13px;
+		font-weight: 700;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--hall-brilho, #fff1b8);
+		text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+	}
+
+	.chip-trofeu-ind.evento {
+		border-color: rgba(255, 255, 255, 0.22);
+		color: #f3e8d8;
+		letter-spacing: 0.06em;
+	}
+
+	.cena.star-wars .chip-trofeu-ind.contador {
+		border-color: rgba(var(--hall-acento-rgb, 255, 51, 75), 0.55);
+		box-shadow: 0 0 14px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.25);
+	}
+
+	.ponto-metal {
+		width: 8px;
+		height: 8px;
+		border-radius: 999px;
+		background: var(--hall-ouro, #f2c14e);
+		box-shadow: 0 0 8px rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.8);
+	}
+
+	.chip-trofeu-ind.metal-prata .ponto-metal {
+		background: #dbe6f5;
+		box-shadow: 0 0 8px rgba(219, 230, 245, 0.8);
+	}
+
+	.chip-trofeu-ind.metal-bronze .ponto-metal {
+		background: #dd945d;
+		box-shadow: 0 0 8px rgba(221, 148, 93, 0.8);
+	}
+
+	.titulo-trofeu-ind {
+		margin: 0;
+		line-height: 1.08;
+		max-width: 1000px;
+	}
+
+	.vitrine-trofeu-ind {
+		flex: 1;
+		min-height: 0;
+		width: 100%;
+		max-width: 1060px;
+	}
+
+	.vitrine-trofeu-ind.com-midia {
+		display: grid;
+		grid-template-columns: 390px minmax(0, 1fr);
+		align-items: center;
+		gap: 28px;
+	}
+
+	.vitrine-trofeu-ind.sem-midia {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.palco-trofeu-3d-cena {
+		position: relative;
+		width: 100%;
+		max-width: 460px;
+		height: 100%;
+		max-height: 334px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.aura-trofeu-3d {
+		position: absolute;
+		inset: 8% 10%;
+		border-radius: 50%;
+		background: radial-gradient(
+			circle,
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.28) 0%,
+			rgba(var(--hall-acento-rgb, 239, 90, 102), 0.1) 46%,
+			transparent 72%
+		);
+		filter: blur(18px);
+		pointer-events: none;
+	}
+
+	.base-trofeu-3d {
+		position: absolute;
+		left: 16%;
+		right: 16%;
+		bottom: 16px;
+		height: 28px;
+		border-radius: 50%;
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.34);
+		background: radial-gradient(
+			ellipse at center,
+			rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.3) 0%,
+			rgba(0, 0, 0, 0) 74%
+		);
+		box-shadow: 0 0 26px rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.24);
+		pointer-events: none;
+	}
+
+	.cena.star-wars .base-trofeu-3d {
+		border-color: rgba(var(--hall-acento-rgb, 255, 51, 75), 0.55);
+		box-shadow:
+			0 0 28px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.35),
+			inset 0 0 18px rgba(var(--hall-ouro-rgb, 255, 212, 71), 0.25);
+	}
+
+	.caixa-trofeu-3d {
+		position: relative;
+		z-index: 2;
+		width: 100%;
+		height: 100%;
+	}
+
+	.dica-orbita-trofeu {
+		position: absolute;
+		bottom: 2px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 3;
+		padding: 3px 10px;
+		border-radius: 999px;
+		background: rgba(10, 4, 7, 0.64);
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.24);
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: 0.05em;
+		color: rgba(255, 241, 184, 0.78);
+		white-space: nowrap;
+		pointer-events: none;
+	}
+
+	.quadro-foto-trofeu {
+		margin: 0;
+		width: 100%;
+		height: 100%;
+		max-height: 318px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		transform-style: preserve-3d;
+	}
+
+	.moldura-foto-trofeu {
+		position: relative;
+		width: 100%;
+		height: 100%;
+		box-sizing: border-box;
+		border-radius: 18px;
+		overflow: hidden;
+		border: 2px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.55);
+		background: linear-gradient(155deg, rgba(20, 8, 13, 0.88), rgba(8, 3, 6, 0.94));
+		box-shadow:
+			0 22px 54px rgba(0, 0, 0, 0.72),
+			0 0 32px rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.2),
+			inset 0 0 0 1px rgba(255, 244, 214, 0.16);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.moldura-foto-trofeu.com-abas {
+		padding: 12px 14px 48px;
+	}
+
+	.cena.star-wars .moldura-foto-trofeu {
+		border-color: rgba(var(--hall-ouro-rgb, 255, 212, 71), 0.62);
+		box-shadow:
+			0 22px 54px rgba(0, 0, 0, 0.78),
+			0 0 32px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.3),
+			inset 0 0 0 1px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.35);
+	}
+
+	.foto-trofeu-fundo {
+		position: absolute;
+		inset: -14px;
+		width: calc(100% + 28px);
+		height: calc(100% + 28px);
+		object-fit: cover;
+		filter: blur(22px) brightness(0.42) saturate(1.15);
+		transform: scale(1.06);
+		pointer-events: none;
+	}
+
+	.foto-trofeu-img {
+		position: relative;
+		z-index: 1;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		display: block;
+		filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.6));
+	}
+
+	.selo-midia-trofeu {
+		position: absolute;
+		top: 12px;
+		left: 12px;
+		z-index: 3;
+		padding: 4px 11px;
+		border-radius: 999px;
+		background: rgba(10, 4, 7, 0.76);
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.42);
+		backdrop-filter: blur(8px);
+		font-family: var(--fonte-titulo);
+		font-size: 12px;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--hall-brilho, #fff1b8);
+		pointer-events: none;
+	}
+
+	.nav-midia-trofeu {
+		position: absolute;
+		top: 50%;
+		transform: translateY(-50%);
+		z-index: 4;
+		width: 38px;
+		height: 38px;
+		border-radius: 999px;
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.5);
+		background: rgba(12, 5, 8, 0.74);
+		color: var(--hall-brilho, #fff1b8);
+		font-size: 24px;
+		line-height: 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		cursor: pointer;
+		transition:
+			background 160ms ease,
+			transform 160ms ease;
+	}
+
+	.nav-midia-trofeu:hover {
+		background: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.28);
+	}
+
+	.nav-midia-trofeu.prev {
+		left: 12px;
+	}
+
+	.nav-midia-trofeu.next {
+		right: 12px;
+	}
+
+	.abas-midia-trofeu {
+		position: absolute;
+		bottom: 10px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 4;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 6px;
+		border-radius: 999px;
+		background: rgba(10, 4, 7, 0.78);
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.32);
+		backdrop-filter: blur(8px);
+	}
+
+	.aba-midia-trofeu {
+		border: 0;
+		border-radius: 999px;
+		padding: 4px 10px;
+		background: transparent;
+		color: rgba(255, 241, 184, 0.76);
+		font-family: var(--fonte-titulo);
+		font-size: 12px;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		cursor: pointer;
+		transition:
+			background 150ms ease,
+			color 150ms ease;
+	}
+
+	.aba-midia-trofeu.ativa {
+		background: var(--hall-ouro, #f2c14e);
+		color: #19090d;
+	}
+
+	.descricao-trofeu-ind {
+		flex: none;
+		position: relative;
+		width: 100%;
+		max-width: 980px;
+		box-sizing: border-box;
+		padding: 13px 26px;
+		border-radius: 14px;
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.38);
+		background: linear-gradient(180deg, rgba(18, 7, 11, 0.84) 0%, rgba(9, 3, 6, 0.92) 100%);
+		backdrop-filter: blur(10px);
+		box-shadow:
+			0 14px 36px rgba(0, 0, 0, 0.62),
+			inset 0 1px 0 rgba(255, 244, 214, 0.22);
+		text-align: center;
+	}
+
+	.cena.star-wars .descricao-trofeu-ind {
+		border-color: rgba(var(--hall-acento-rgb, 255, 51, 75), 0.44);
+		background: linear-gradient(180deg, rgba(10, 10, 18, 0.86) 0%, rgba(5, 6, 12, 0.94) 100%);
+		box-shadow:
+			0 14px 36px rgba(0, 0, 0, 0.7),
+			0 0 24px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.16),
+			inset 0 1px 0 rgba(var(--hall-ouro-rgb, 255, 212, 71), 0.34);
+	}
+
+	.descricao-trofeu-ind p {
+		margin: 0;
+		font-size: 18px;
+		font-weight: 500;
+		line-height: 1.4;
+		color: #f8eedc;
+		text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 4;
+		line-clamp: 4;
+		overflow: hidden;
+		white-space: pre-line;
+	}
+
+	.descricao-trofeu-ind.texto-longo p {
+		font-size: 16px;
+		line-height: 1.35;
+	}
+
+	.descricao-trofeu-ind.sem-texto-custom p {
+		color: rgba(248, 238, 220, 0.82);
+		font-style: italic;
 	}
 
 	/* ---- Categoria ---- */

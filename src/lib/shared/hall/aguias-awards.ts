@@ -114,6 +114,34 @@ export const AGUIAS_AWARDS = [
 		movimento: 'tremer'
 	},
 	{
+		chave: 'atenta',
+		rotulo: 'Águia atenta',
+		src: '/arte/awards/atenta.webp',
+		miniatura: '/arte/awards/p/atenta.webp',
+		movimento: 'brilhar'
+	},
+	{
+		chave: 'lanches',
+		rotulo: 'Águia dos lanches',
+		src: '/arte/awards/lanches.webp',
+		miniatura: '/arte/awards/p/lanches.webp',
+		movimento: 'pular'
+	},
+	{
+		chave: 'turista',
+		rotulo: 'Águia turista',
+		src: '/arte/awards/turista.webp',
+		miniatura: '/arte/awards/p/turista.webp',
+		movimento: 'balancar'
+	},
+	{
+		chave: 'zen',
+		rotulo: 'Águia zen',
+		src: '/arte/awards/zen.webp',
+		miniatura: '/arte/awards/p/zen.webp',
+		movimento: 'flutuar'
+	},
+	{
 		chave: 'estrela',
 		rotulo: 'Águia com estrelas',
 		src: '/arte/aguia-com-estrela.webp',

@@ -12,7 +12,7 @@
 
 	export type DestinoRoteiroCerimonia = {
 		id: string;
-		grupo: 'abertura' | 'categorias' | 'encerramento';
+		grupo: 'abertura' | 'trofeus' | 'categorias' | 'encerramento';
 		rotulo: string;
 		subtitulo?: string;
 		numero?: string;
@@ -38,6 +38,7 @@
 		ESTILOS_PARTICULAS,
 		FORMATOS_FOTO_CARD,
 		MODOS_3D,
+		MODOS_TROFEUS_CERIMONIA,
 		PRESETS_VISUAIS,
 		QUALIDADES_GRAFICAS,
 		ROTULO_CENARIO_TEMA,
@@ -45,12 +46,14 @@
 		ROTULO_ESTILO_INTRODUCAO,
 		ROTULO_ESTILO_PARTICULAS,
 		ROTULO_FORMATO_FOTO_CARD,
+		ROTULO_MODO_TROFEUS_CERIMONIA,
 		type CenarioTema,
 		type CurvaAnimacao,
 		type EstiloIntroducao,
 		type EstiloParticulas,
 		type FormatoFotoCard,
 		type Modo3D,
+		type ModoTrofeusCerimonia,
 		type QualidadeGrafica
 	} from '$shared/hall/visual';
 	import Icone from '$ui/Icone.svelte';
@@ -95,6 +98,7 @@
 			: SECOES_VISUAIS
 	);
 	const destinosAbertura = $derived(destinosRoteiro.filter((d) => d.grupo === 'abertura'));
+	const destinosTrofeus = $derived(destinosRoteiro.filter((d) => d.grupo === 'trofeus'));
 	const destinosCategorias = $derived(destinosRoteiro.filter((d) => d.grupo === 'categorias'));
 	const destinosEncerramento = $derived(destinosRoteiro.filter((d) => d.grupo === 'encerramento'));
 
@@ -241,6 +245,39 @@
 											aria-current={item.ativa ? 'step' : undefined}
 											onclick={() => irParaDestino(item.id)}
 										>
+											<span class="roteiro-textos">
+												<span class="roteiro-rotulo">{item.rotulo}</span>
+												{#if item.subtitulo}
+													<span class="roteiro-sub">{item.subtitulo}</span>
+												{/if}
+											</span>
+											{#if item.ativa}
+												<span class="roteiro-badge">No ar</span>
+											{/if}
+										</button>
+									{/each}
+								</div>
+							</div>
+						{/if}
+
+						{#if destinosTrofeus.length > 0}
+							<div class="roteiro-grupo">
+								<span class="rotulo-campo">
+									<span>Troféus e conquistas</span>
+									<em class="tag-tier">{destinosTrofeus.length}</em>
+								</span>
+								<div class="roteiro-lista">
+									{#each destinosTrofeus as item (item.id)}
+										<button
+											type="button"
+											class="roteiro-item"
+											class:ativo={item.ativa}
+											aria-current={item.ativa ? 'step' : undefined}
+											onclick={() => irParaDestino(item.id)}
+										>
+											{#if item.numero}
+												<span class="roteiro-num">{item.numero}</span>
+											{/if}
 											<span class="roteiro-textos">
 												<span class="roteiro-rotulo">{item.rotulo}</span>
 												{#if item.subtitulo}
@@ -962,6 +999,31 @@
 							<p class="ajuda">
 								Em “Foto inteira”, retratos detalhados e pôsteres aparecem completos no card sem
 								corte em círculo.
+							</p>
+						</div>
+
+						<div class="campo-grupo">
+							<span class="rotulo-campo">Troféus e conquistas na cerimônia</span>
+							<div class="pills" role="group" aria-label="Exibição dos troféus na cerimônia">
+								{#each MODOS_TROFEUS_CERIMONIA as modoTrofeu (modoTrofeu)}
+									<button
+										type="button"
+										class="pill"
+										class:ativa={cfg.efeitos3d.exibicaoTrofeus === modoTrofeu}
+										aria-pressed={cfg.efeitos3d.exibicaoTrofeus === modoTrofeu}
+										onclick={() =>
+											visualHall.atualizar(
+												(c) => (c.efeitos3d.exibicaoTrofeus = modoTrofeu as ModoTrofeusCerimonia),
+												false
+											)}
+									>
+										{ROTULO_MODO_TROFEUS_CERIMONIA[modoTrofeu]}
+									</button>
+								{/each}
+							</div>
+							<p class="ajuda">
+								Em “Um por um em 3D”, cada conquista da equipe entra em destaque individual com
+								troféu 3D giratório, foto e descrição abaixo.
 							</p>
 						</div>
 

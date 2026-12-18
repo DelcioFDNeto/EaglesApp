@@ -29,6 +29,12 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 		expect(norm.cores.fundoPrimario).toBe(CONFIG_VISUAL_PADRAO.cores.fundoPrimario);
 		expect(norm.tempos.suspenseMs).toBe(5200);
 		expect(norm.efeitos3d.modo).toBe('completo');
+		expect(norm.efeitos3d.exibicaoTrofeus).toBe('vitrine');
+
+		const individual = normalizarConfigVisual({
+			efeitos3d: { exibicaoTrofeus: 'individual-3d' }
+		});
+		expect(individual.efeitos3d.exibicaoTrofeus).toBe('individual-3d');
 
 		// Entrada inválida cai com segurança no padrão
 		const invalida = normalizarConfigVisual({ cores: { destaque: 'nao-e-cor' } });
@@ -42,7 +48,7 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 		}
 		const custom = normalizarConfigVisual({
 			tempos: { suspenseMs: 6000, velocidadeGeral: 1.5 },
-			efeitos3d: { qualidade: 'equilibrado' }
+			efeitos3d: { qualidade: 'equilibrado', exibicaoTrofeus: 'individual-3d' }
 		});
 		const aurora = aplicarPresetVisual('aurora-celestial', custom, true);
 		expect(aurora.preset).toBe('aurora-celestial');
@@ -50,6 +56,7 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 		expect(aurora.tempos.suspenseMs).toBe(6000);
 		expect(aurora.tempos.velocidadeGeral).toBe(1.5);
 		expect(aurora.efeitos3d.qualidade).toBe('equilibrado');
+		expect(aurora.efeitos3d.exibicaoTrofeus).toBe('individual-3d');
 	});
 
 	it('calcula cores e gera todas as variáveis CSS reativas do Hall e da Cerimônia', () => {

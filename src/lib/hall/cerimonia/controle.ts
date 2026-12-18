@@ -14,6 +14,7 @@ export const DURACAO_ETAPA_MS: Record<Etapa['tipo'], number> = {
 	introducao: 2000,
 	categorias: 2000,
 	trofeus: 2200,
+	trofeu: 1800,
 	categoria: 1800,
 	indicados: 1400,
 	suspense: 3800,
@@ -82,6 +83,10 @@ function duracaoBaseEtapa(tipo: Etapa['tipo'], tempos?: Partial<TemposHall>): nu
 			return DURACAO_ETAPA_MS.categorias;
 		case 'trofeus':
 			return tempos.trofeusMs ?? DURACAO_ETAPA_MS.trofeus;
+		case 'trofeu':
+			return tempos.trofeusMs !== undefined
+				? Math.round(tempos.trofeusMs * 0.82)
+				: DURACAO_ETAPA_MS.trofeu;
 		case 'categoria':
 			return tempos.categoriaMs ?? DURACAO_ETAPA_MS.categoria;
 		case 'indicados':

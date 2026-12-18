@@ -59,6 +59,14 @@ export const ROTULO_FORMATO_FOTO_CARD: Record<FormatoFotoCard, string> = {
 	circulo: 'Círculo clássico'
 };
 
+export const MODOS_TROFEUS_CERIMONIA = ['vitrine', 'individual-3d'] as const;
+export type ModoTrofeusCerimonia = (typeof MODOS_TROFEUS_CERIMONIA)[number];
+
+export const ROTULO_MODO_TROFEUS_CERIMONIA: Record<ModoTrofeusCerimonia, string> = {
+	vitrine: 'Todos juntos',
+	'individual-3d': 'Um por um em 3D'
+};
+
 export const ESTILOS_INTRODUCAO = ['crawl-star-wars', 'narrativa-cinema', 'holonet'] as const;
 export type EstiloIntroducao = (typeof ESTILOS_INTRODUCAO)[number];
 
@@ -116,6 +124,7 @@ export const efeitos3dHallSchema = z.object({
 	cenarioTema: z.enum(CENARIOS_TEMA).default('teatro'),
 	usarAssetsTematicos: z.boolean().default(true),
 	formatoFotoCard: z.enum(FORMATOS_FOTO_CARD).default('inteira'),
+	exibicaoTrofeus: z.enum(MODOS_TROFEUS_CERIMONIA).default('vitrine'),
 	hiperespaco: z.number().min(0).max(2).default(1.25),
 	sabresCruzados: z.boolean().default(true),
 	holograma: z.number().min(0).max(1.5).default(0.95),
@@ -576,6 +585,7 @@ export function aplicarPresetVisual(
 		base.efeitos3d.qualidade = atual.efeitos3d.qualidade;
 		base.efeitos3d.modo = atual.efeitos3d.modo;
 		base.efeitos3d.formatoFotoCard = atual.efeitos3d.formatoFotoCard;
+		base.efeitos3d.exibicaoTrofeus = atual.efeitos3d.exibicaoTrofeus;
 		// Preserva a história personalizada caso a equipe já tenha escrito o próprio roteiro
 		if (atual.introducao.historia !== HISTORIA_PADRAO_INTRO) {
 			base.introducao.historia = atual.introducao.historia;

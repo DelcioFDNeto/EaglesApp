@@ -935,13 +935,15 @@
 		background: var(--cor-superficie-2);
 		border: 1px solid var(--cor-linha);
 		object-fit: cover;
-		display: flex;
-		align-items: center;
-		justify-content: center;
+		object-position: center 25%;
+		display: block;
 	}
 
 	.foto-perfil.placeholder {
 		color: var(--cor-marca);
+		display: flex;
+		align-items: center;
+		justify-content: center;
 	}
 
 	.chip {

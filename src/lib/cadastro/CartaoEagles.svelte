@@ -319,12 +319,13 @@
 
 	.anel {
 		flex: none;
-		display: grid;
-		place-items: center;
+		display: block;
+		box-sizing: border-box;
 		width: 64px;
 		height: 64px;
 		padding: 3px;
 		border-radius: var(--raio-cheio);
+		overflow: hidden;
 		background: linear-gradient(140deg, #ef5a66, #a91825 60%, #580f20);
 	}
 
@@ -347,7 +348,13 @@
 	}
 
 	.foto-perfil {
+		display: block;
+		width: 100%;
+		height: 100%;
+		min-width: 0;
+		min-height: 0;
 		object-fit: cover;
+		object-position: center 25%;
 	}
 
 	.nome-bloco {

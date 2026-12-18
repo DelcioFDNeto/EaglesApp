@@ -784,6 +784,116 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await verificarSemOverflow(page, 'empate-cards-390');
 		erros.verificar();
 	});
+
+	test('cerimônia: exibe os troféus um por um em 3D com foto e descrição abaixo', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear();
+
+		// Cadastra um segundo troféu no ano com descrição e foto para validar a navegação 1 por 1.
+		await page.goto('/hall-da-fama/trofeus/novo', { waitUntil: 'networkidle' });
+		await page.getByLabel('Nome do troféu').fill('Conquista da Resistência (E2E)');
+		await page.getByRole('radio', { name: 'Digitar' }).click();
+		await page.getByLabel('Nome do evento').fill('Outside Missão Final');
+		await page.getByRole('radio', { name: 'Taça' }).click();
+		await page.getByRole('radio', { name: 'Estrela' }).click();
+		await page
+			.getByLabel('Sobre a conquista')
+			.fill('Equipe unida do começo ao fim, garantindo a estrela dourada na prova final.');
+		const fotoConquista = await sharp({
+			create: { width: 900, height: 600, channels: 3, background: '#1e3a5f' }
+		})
+			.jpeg()
+			.toBuffer();
+		await page.getByLabel('Fotos').setInputFiles({
+			name: 'conquista.jpg',
+			mimeType: 'image/jpeg',
+			buffer: fotoConquista
+		});
+		await expect(page.getByRole('button', { name: 'Tirar foto 1' })).toBeVisible();
+		await page.getByRole('button', { name: 'Salvar troféu' }).click();
+		await expect(
+			page.getByRole('heading', { level: 2, name: 'Conquista da Resistência (E2E)' })
+		).toBeVisible();
+
+		// Na tela de preparo da cerimônia, ativa "Um por um em 3D" e começa.
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		const grupoModoTrofeus = page.getByRole('group', {
+			name: 'Como exibir os troféus na cerimônia'
+		});
+		await grupoModoTrofeus.getByRole('button', { name: 'Um por um em 3D' }).click();
+		await page.getByRole('button', { name: 'Começar' }).click();
+
+		const anuncio = page.locator('p.anuncio');
+		await expect(anuncio).toHaveText(`Eagles Awards ${ano}`);
+
+		// Avança da abertura para o primeiro troféu individual em 3D.
+		await page.waitForTimeout(700);
+		await page.keyboard.press('ArrowRight');
+		await expect(page.locator('.trofeu-individual')).toBeVisible();
+		await expect(page.locator('.palco-trofeu-3d-cena')).toBeVisible();
+		await expect(page.locator('img.foto-trofeu-img')).toBeVisible();
+		await expect
+			.poll(() =>
+				page
+					.locator('img.foto-trofeu-img')
+					.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
+			)
+			.toBe(true);
+		await expect(page.locator('.descricao-trofeu-ind')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Próximo troféu' })).toBeVisible();
+
+		// Confirma geometricamente que a descrição aparece abaixo da vitrine 3D + foto.
+		const [vitrineBox, descBox] = await Promise.all([
+			page.locator('.vitrine-trofeu-ind').boundingBox(),
+			page.locator('.descricao-trofeu-ind').boundingBox()
+		]);
+		expect(vitrineBox).not.toBeNull();
+		expect(descBox).not.toBeNull();
+		expect(descBox!.y).toBeGreaterThanOrEqual(vitrineBox!.y + vitrineBox!.height - 2);
+
+		// Avança para o segundo troféu (Conquista da Resistência) e valida foto + descrição.
+		await page.waitForTimeout(700);
+		await page.keyboard.press('ArrowRight');
+		await expect(page.locator('.trofeu-individual')).toContainText(
+			'Conquista da Resistência (E2E)'
+		);
+		await expect(page.locator('.descricao-trofeu-ind')).toContainText(
+			'Equipe unida do começo ao fim, garantindo a estrela dourada na prova final.'
+		);
+		await expect
+			.poll(() =>
+				page
+					.locator('img.foto-trofeu-img')
+					.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
+			)
+			.toBe(true);
+		await expect(page.getByRole('button', { name: 'Primeira categoria' })).toBeVisible();
+
+		// Confirma que a aba Roteiro lista cada troféu individualmente e permite pular para o 1º.
+		await page.keyboard.press('g');
+		const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
+		await expect(estudio).toBeVisible();
+		await expect(estudio.getByText('Troféus e conquistas')).toBeVisible();
+		await estudio.getByRole('button', { name: /Vitória na gincana \(E2E\)/ }).click();
+		await expect(estudio).toHaveCount(0);
+		await expect(page.locator('.trofeu-individual')).toContainText('Vitória na gincana (E2E)');
+		// Troféu com foto e arte permite alternar entre Foto 1 e Arte.
+		await page.getByRole('tab', { name: 'Arte' }).click();
+		await expect(page.locator('.selo-midia-trofeu')).toHaveText('Arte do evento');
+
+		// Restaura a opção padrão para não afetar outros testes locais.
+		await page.keyboard.press('c');
+		await estudio.getByRole('button', { name: '3D', exact: true }).click();
+		await estudio.getByRole('button', { name: 'Todos juntos' }).click();
+		await expect(page.locator('.fila-trofeus')).toBeVisible();
+
+		erros.verificar();
+	});
 });
 
 /** Cria a premiação do ano e abre a folha de um registro novo na primeira categoria. */

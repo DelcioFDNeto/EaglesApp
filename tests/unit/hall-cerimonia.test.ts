@@ -36,6 +36,7 @@ import {
 import {
 	anuncioDaCategoria,
 	anuncioDoEncerramento,
+	anuncioDoTrofeu,
 	despedidaDaNoite,
 	mostraRodape
 } from '../../src/lib/hall/cerimonia/textos';
@@ -204,6 +205,55 @@ describe('sequência', () => {
 			expect(rotuloDoAvanco(seq, seq.length - 1)).toBeNull();
 		}
 	});
+
+	it('troféus um por um em 3D cria uma etapa para cada troféu com rótulos próprios', () => {
+		const seq = montarSequencia({
+			temTrofeus: true,
+			qtdTrofeus: 3,
+			trofeusUmPorUm: true,
+			temIntroducao: true,
+			mostrarCategorias: true,
+			categorias: cats(2)
+		});
+		expect(seq.slice(0, 7)).toEqual([
+			{ tipo: 'abertura' },
+			{ tipo: 'introducao' },
+			{ tipo: 'categorias' },
+			{ tipo: 'trofeu', indiceTrofeu: 0 },
+			{ tipo: 'trofeu', indiceTrofeu: 1 },
+			{ tipo: 'trofeu', indiceTrofeu: 2 },
+			{ tipo: 'categoria', indice: 0 }
+		]);
+		expect(rotuloDoAvanco(seq, 2)).toBe('Troféus do ano');
+		expect(rotuloDoAvanco(seq, 3)).toBe('Próximo troféu');
+		expect(rotuloDoAvanco(seq, 4)).toBe('Próximo troféu');
+		expect(rotuloDoAvanco(seq, 5)).toBe('Primeira categoria');
+
+		const semCats = montarSequencia({
+			temTrofeus: true,
+			qtdTrofeus: 2,
+			trofeusUmPorUm: true,
+			categorias: []
+		});
+		expect(semCats).toEqual([
+			{ tipo: 'abertura' },
+			{ tipo: 'trofeu', indiceTrofeu: 0 },
+			{ tipo: 'trofeu', indiceTrofeu: 1 },
+			{ tipo: 'encerramento' }
+		]);
+		expect(rotuloDoAvanco(semCats, 1)).toBe('Próximo troféu');
+		expect(rotuloDoAvanco(semCats, 2)).toBe('Encerrar');
+
+		// Começar por uma categoria continua pulando os troféus individuais.
+		const parcial = montarSequencia({
+			temTrofeus: true,
+			qtdTrofeus: 3,
+			trofeusUmPorUm: true,
+			categorias: cats(2, 1),
+			aPartirDe: 1
+		});
+		expect(parcial.some((e) => e.tipo === 'trofeu')).toBe(false);
+	});
 });
 
 describe('controle', () => {
@@ -298,6 +348,18 @@ describe('controle', () => {
 		expect(bloqueioDaEtapa({ tipo: 'creditos' }, 1000, false)).toBe(3000);
 		expect(bloqueioDaEtapa({ tipo: 'creditos' }, 1000, true)).toBe(1000 + TOQUE_CALMO_MS);
 	});
+
+	it('troféu individual segura 1,8 s por padrão e respeita modo calmo e tempos customizados', () => {
+		expect(bloqueioDaEtapa({ tipo: 'trofeu', indiceTrofeu: 0 }, 1000, false)).toBe(2800);
+		expect(bloqueioDaEtapa({ tipo: 'trofeu', indiceTrofeu: 0 }, 1000, true)).toBe(
+			1000 + TOQUE_CALMO_MS
+		);
+		expect(
+			bloqueioDaEtapa({ tipo: 'trofeu', indiceTrofeu: 1 }, 1000, false, {
+				tempos: { trofeusMs: 2000, velocidadeGeral: 2 }
+			})
+		).toBe(1820);
+	});
 });
 
 describe('textos da cerimônia', () => {
@@ -326,13 +388,22 @@ describe('textos da cerimônia', () => {
 
 	it('o rodapé aparece só nas telas com a cortina aberta entre a abertura e o encerramento', () => {
 		expect(
-			(['categorias', 'trofeus', 'categoria', 'indicados', 'suspense', 'vencedor'] as const).every(
-				mostraRodape
-			)
+			(
+				['categorias', 'trofeus', 'trofeu', 'categoria', 'indicados', 'suspense', 'vencedor'] as const
+			).every(mostraRodape)
 		).toBe(true);
 		expect(
 			(['abertura', 'introducao', 'encerramento', 'creditos'] as const).some(mostraRodape)
 		).toBe(false);
+	});
+
+	it('anuncia troféu individual com contador e evento quando houver', () => {
+		expect(anuncioDoTrofeu({ nome: 'Outside 2026', evento: { titulo: 'O Resgate' } }, 0, 3)).toBe(
+			'Troféu 1 de 3: Outside 2026 — O Resgate'
+		);
+		expect(anuncioDoTrofeu({ nome: 'Bible Games 2026', evento: null }, 0, 1)).toBe(
+			'Troféu do ano: Bible Games 2026'
+		);
 	});
 });
 

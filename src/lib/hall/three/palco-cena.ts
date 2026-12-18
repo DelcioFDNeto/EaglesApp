@@ -646,6 +646,7 @@ export async function montarCenaPalco3D(
 		const ehSuspense = estado.etapa === 'suspense';
 		const ehVencedor = estado.etapa === 'vencedor';
 		const ehCategoria = estado.etapa === 'categoria';
+		const ehTrofeu = estado.etapa === 'trofeu';
 		const ehIntro = estado.etapa === 'introducao';
 		const ehCategoriasLista = estado.etapa === 'categorias';
 
@@ -656,13 +657,13 @@ export async function montarCenaPalco3D(
 				? 0.22
 				: ehVencedor
 					? 1.0
-					: ehCategoria || ehCategoriasLista
+					: ehCategoria || ehCategoriasLista || ehTrofeu
 						? 0.8
 						: 0.55;
 		focusFundo += (alvoFocus - focusFundo) * Math.min(1, dt * 3.2);
 
 		const ehStarWars = cfg.efeitos3d.cenarioTema === 'star-wars';
-		const alvoAstrolabio = ehCategoria ? 0.85 : ehVencedor ? 0.95 : 0;
+		const alvoAstrolabio = ehCategoria ? 0.85 : ehVencedor ? 0.95 : ehTrofeu ? 0.52 : 0;
 		astrolabioOpacidade += (alvoAstrolabio - astrolabioOpacidade) * Math.min(1, dt * 3.0);
 		matOuroPbr.opacity = astrolabioOpacidade;
 		matBrilhoPbr.opacity = astrolabioOpacidade * 0.9;
@@ -698,8 +699,8 @@ export async function montarCenaPalco3D(
 				? 0.16
 				: ehVencedor
 					? 0.95
-					: ehCategoria || ehCategoriasLista
-						? 0.5
+					: ehCategoria || ehCategoriasLista || ehTrofeu
+						? 0.48
 						: 0.28;
 		warpAtual += (warpAlvo + picoWarp - warpAtual) * Math.min(1, dt * 3.4);
 		hiperespaco.atualizar(
@@ -721,7 +722,9 @@ export async function montarCenaPalco3D(
 						? 0.68
 						: ehSuspense
 							? 0.5
-							: 0.22
+							: ehTrofeu
+								? 0.44
+								: 0.22
 				: 0;
 		opacidadeSabres += (alvoSabres - opacidadeSabres) * Math.min(1, dt * 3.5);
 		sabreGrupo.visible = opacidadeSabres > 0.02;
@@ -764,7 +767,8 @@ export async function montarCenaPalco3D(
 			emblemaPisoMat.opacity =
 				Math.min(
 					0.42,
-					(ehVencedor ? 0.34 : ehCategoria ? 0.28 : 0.18) * Math.max(0.4, cfg.efeitos3d.holograma)
+					(ehVencedor ? 0.34 : ehCategoria || ehTrofeu ? 0.28 : 0.18) *
+						Math.max(0.4, cfg.efeitos3d.holograma)
 				) * pulsoEmblema;
 		}
 
@@ -809,6 +813,10 @@ export async function montarCenaPalco3D(
 			} else if (ehCategoria) {
 				// Converge no centro iluminando a águia da categoria
 				rotZ = sinal * 0.42 + Math.sin(tempo * 0.7 * velLuz + f.fase) * 0.08;
+				opBase *= 1.18;
+			} else if (ehTrofeu) {
+				// Holofotes de galeria enquadrando o troféu 3D e a foto da conquista
+				rotZ = sinal * 0.36 + Math.sin(tempo * 0.55 * velLuz + f.fase) * 0.12;
 				opBase *= 1.18;
 			} else {
 				// Varredura suave de teatro
