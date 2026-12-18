@@ -10,6 +10,7 @@
 	import Vazio from '$ui/Vazio.svelte';
 	import { api, type CargoPessoa } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
+	import { formatarEntradaEquipe } from '$shared/cadastro';
 
 	type Acesso = 'ativo' | 'convidado' | 'sem_acesso';
 	type Pessoa = {
@@ -22,6 +23,10 @@
 		temContato: boolean;
 		podeConvidar: boolean;
 		fotoUrl: string | null;
+		entradaAno?: number | null;
+		entradaOutsideId?: string | null;
+		entradaOutsideNome?: string | null;
+		aindaSemOutside?: boolean | null;
 	};
 	type ConvitePronto = {
 		personId: string;
@@ -90,6 +95,7 @@
 	let carregando = $state(true);
 	let erro = $state<string | undefined>();
 	let busca = $state('');
+	let ordenacao = $state<'nome' | 'antigos' | 'recentes'>('nome');
 
 	// Convite
 	let convidandoId = $state<string | null>(null);
@@ -126,21 +132,51 @@
 	let removidaEncontrada = $state<RemovidaEncontrada | null>(null);
 	let restaurandoRemovida = $state(false);
 
+	const temEntradaRegistrada = $derived(
+		pessoas.some(
+			(p) => p.entradaAno != null || p.entradaOutsideId != null || p.aindaSemOutside === true
+		)
+	);
+
 	const filtradas = $derived.by(() => {
 		const termo = busca
 			.trim()
 			.toLocaleLowerCase('pt-BR')
 			.normalize('NFD')
 			.replace(/\p{Diacritic}/gu, '');
-		if (!termo) return pessoas;
-		return pessoas.filter((p) =>
-			p.nome
-				.toLocaleLowerCase('pt-BR')
-				.normalize('NFD')
-				.replace(/\p{Diacritic}/gu, '')
-				.includes(termo)
-		);
+		const base = termo
+			? pessoas.filter((p) =>
+					p.nome
+						.toLocaleLowerCase('pt-BR')
+						.normalize('NFD')
+						.replace(/\p{Diacritic}/gu, '')
+						.includes(termo)
+				)
+			: [...pessoas];
+		if (ordenacao === 'antigos') {
+			base.sort((a, b) => {
+				const aa = a.entradaAno ?? Number.POSITIVE_INFINITY;
+				const bb = b.entradaAno ?? Number.POSITIVE_INFINITY;
+				return aa - bb || a.nome.localeCompare(b.nome, 'pt-BR');
+			});
+		} else if (ordenacao === 'recentes') {
+			base.sort((a, b) => {
+				const aa = a.entradaAno ?? Number.NEGATIVE_INFINITY;
+				const bb = b.entradaAno ?? Number.NEGATIVE_INFINITY;
+				return bb - aa || a.nome.localeCompare(b.nome, 'pt-BR');
+			});
+		}
+		return base;
 	});
+
+	function textoEntradaLista(p: Pessoa): string | null {
+		return formatarEntradaEquipe({
+			ano: p.entradaAno ?? null,
+			outsideId: p.entradaOutsideId ?? null,
+			outsideNome: p.entradaOutsideNome ?? null,
+			aindaSemOutside: p.aindaSemOutside ?? null
+		});
+	}
 
 	const semAcesso = $derived(pessoas.filter((p) => p.acesso !== 'ativo').length);
 
@@ -584,16 +620,28 @@
 						bind:valor={busca}
 						autocomplete="off"
 					/>
-					<p class="resumo tabular" role="status" aria-live="polite">
-						{#if busca.trim()}
-							{filtradas.length} de {pessoas.length}
-							{pessoas.length === 1 ? 'pessoa' : 'pessoas'}
-						{:else}
-							{pessoas.length}
-							{pessoas.length === 1 ? 'pessoa' : 'pessoas'}{#if semAcesso > 0}, {semAcesso} ainda sem
-								acesso{/if}
+					<div class="resumo-linha">
+						<p class="resumo tabular" role="status" aria-live="polite">
+							{#if busca.trim()}
+								{filtradas.length} de {pessoas.length}
+								{pessoas.length === 1 ? 'pessoa' : 'pessoas'}
+							{:else}
+								{pessoas.length}
+								{pessoas.length === 1 ? 'pessoa' : 'pessoas'}{#if semAcesso > 0}, {semAcesso} ainda sem
+									acesso{/if}
+							{/if}
+						</p>
+						{#if temEntradaRegistrada}
+							<label class="ordenar">
+								<span>Ordenar</span>
+								<select bind:value={ordenacao}>
+									<option value="nome">Nome (A–Z)</option>
+									<option value="antigos">Mais tempo na equipe</option>
+									<option value="recentes">Entrada mais recente</option>
+								</select>
+							</label>
 						{/if}
-					</p>
+					</div>
 				</div>
 
 				{#if filtradas.length === 0}
@@ -607,6 +655,7 @@
 				{:else}
 					<ul class="lista">
 						{#each filtradas as p (p.id)}
+							{@const entrada = textoEntradaLista(p)}
 							<li class="pessoa">
 								<div class="linha">
 									<div class="identidade-pessoa">
@@ -622,7 +671,8 @@
 												{/each}
 											</div>
 											<span class="detalhe">
-												{rotuloEstagio(p.status)} · {p.grupo ?? 'Sem subgrupo'}
+												{rotuloEstagio(p.status)} · {p.grupo ?? 'Sem subgrupo'}{#if entrada}
+													· {entrada}{/if}
 											</span>
 										</div>
 									</div>
@@ -811,6 +861,28 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-2);
+	}
+
+	.resumo-linha {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: var(--esp-2);
+	}
+
+	.ordenar {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--esp-2);
+		font-size: var(--texto-sm);
+		color: var(--cor-texto-2);
+	}
+
+	.ordenar select {
+		min-height: 36px;
+		padding: 0 var(--esp-2);
+		font-size: var(--texto-sm);
 	}
 
 	.resumo {

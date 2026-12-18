@@ -8,7 +8,15 @@
 	import Icone from '$ui/Icone.svelte';
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
-	import { COMO_CONHECEU, DIAS, TALENTOS, TURNOS, formatarCep, rotuloDe } from '$shared/cadastro';
+	import {
+		COMO_CONHECEU,
+		DIAS,
+		TALENTOS,
+		TURNOS,
+		formatarCep,
+		formatarEntradaEquipe,
+		rotuloDe
+	} from '$shared/cadastro';
 	import { ATRIBUTOS } from '$shared/atributos';
 	import { formatarTelefone } from '$shared/telefone';
 
@@ -116,6 +124,19 @@
 	}
 
 	const r = $derived(ficha?.respostas ?? null);
+	const textoEntrada = $derived(
+		r
+			? formatarEntradaEquipe(
+					{
+						ano: r.entradaAno ?? null,
+						outsideId: r.entradaOutsideId ?? null,
+						outsideNome: r.entradaOutsideNome ?? null,
+						aindaSemOutside: r.aindaSemOutside ?? null
+					},
+					{ comTempo: true }
+				)
+			: null
+	);
 	const lista = (
 		chaves: string[] | undefined,
 		fonte: ReadonlyArray<{ chave: string; rotulo: string }>
@@ -221,6 +242,12 @@
 										? ` · convite de ${r.convidadoPor}`
 										: ''}
 								</dd>
+							</div>
+						{/if}
+						{#if textoEntrada}
+							<div>
+								<dt>Entrada</dt>
+								<dd>{textoEntrada}</dd>
 							</div>
 						{/if}
 						{#if r?.dias?.length || r?.turnos?.length}

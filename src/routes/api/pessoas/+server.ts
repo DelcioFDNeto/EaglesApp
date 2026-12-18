@@ -7,6 +7,7 @@ import {
 	groupMember,
 	groupMemberHistory,
 	invite,
+	outsideEdition,
 	person,
 	personProfile,
 	personRole,
@@ -91,10 +92,15 @@ export const GET = async ({ request, url, locals }) => {
 			loginTelefone: userAccount.phone,
 			contatoTelefone: personProfile.phone,
 			contatoEmail: personProfile.email,
-			fotoUrl: personProfile.photoUrl
+			fotoUrl: personProfile.photoUrl,
+			entradaAno: personProfile.entradaAno,
+			entradaOutsideId: personProfile.entradaOutsideId,
+			entradaOutsideNome: outsideEdition.name,
+			aindaSemOutside: personProfile.aindaSemOutside
 		})
 		.from(person)
 		.leftJoin(personProfile, eq(personProfile.personId, person.id))
+		.leftJoin(outsideEdition, eq(outsideEdition.id, personProfile.entradaOutsideId))
 		.leftJoin(groupMember, eq(groupMember.personId, person.id))
 		.leftJoin(group, eq(group.id, groupMember.groupId))
 		.leftJoin(userAccount, eq(userAccount.personId, person.id))
@@ -158,6 +164,10 @@ export const GET = async ({ request, url, locals }) => {
 				groupId: p.groupId,
 				grupo: p.grupoNome,
 				fotoUrl: p.fotoUrl ?? null,
+				entradaAno: p.entradaAno ?? null,
+				entradaOutsideId: p.entradaOutsideId ?? null,
+				entradaOutsideNome: p.entradaOutsideNome ?? null,
+				aindaSemOutside: p.aindaSemOutside ?? null,
 				acesso,
 				// Sem isto a tela teria de pedir o contato antes de convidar.
 				temContato: Boolean(p.loginEmail || p.loginTelefone || p.contatoTelefone || p.contatoEmail),

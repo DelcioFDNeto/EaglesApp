@@ -34,6 +34,7 @@ import {
 import { naoEhMaster } from '$server/lideranca/regras';
 import { podeTransferir } from '$server/grupos/transferencia';
 import { serializarAtributos } from '$server/draft/atributos';
+import { buscarEdicaoOutside, resolverEntradaEquipe } from '$server/cadastro/outside';
 import { normalizarTelefone, telefoneValido } from '$shared/telefone';
 import type { Actor } from '$server/policy/policy';
 
@@ -125,11 +126,12 @@ export const GET = async ({ request, params, locals }) => {
 				).map((g) => [g.id, g.nome])
 	);
 
-	const [linhaAtributo] = await banco
-		.select()
-		.from(personAttribute)
-		.where(eq(personAttribute.personId, alvo.id))
-		.limit(1);
+	const [[linhaAtributo], edicaoEntrada] = await Promise.all([
+		banco.select().from(personAttribute).where(eq(personAttribute.personId, alvo.id)).limit(1),
+		perfil?.entradaOutsideId
+			? buscarEdicaoOutside(banco, actor.teamId, perfil.entradaOutsideId)
+			: Promise.resolve(null)
+	]);
 
 	// Nomes de quem fez cada mudança. O Master não tem nome para a equipe.
 	const autores = [
@@ -186,6 +188,12 @@ export const GET = async ({ request, params, locals }) => {
 			conselheiro: alvo.conselheiro,
 			cargos: alvo.cargos,
 			dataEntrada: perfil?.joinedAt ?? null,
+			entradaEquipe: {
+				ano: perfil?.entradaAno ?? null,
+				outsideId: perfil?.entradaOutsideId ?? null,
+				outsideNome: edicaoEntrada?.name ?? null,
+				aindaSemOutside: perfil?.aindaSemOutside ?? null
+			},
 			criadoEm: alvo.createdAt,
 			ehMenor: sensivel && idade !== null ? idade < MAIORIDADE : null,
 			/** Tipos de consentimento LGPD vigentes (só para quem vê dados sensíveis). */
@@ -202,7 +210,11 @@ export const GET = async ({ request, params, locals }) => {
 						irmaos: perfil?.siblings ?? null,
 						vinculosFamiliares: perfil?.familyTies ?? null,
 						apelido: perfil?.apelido ?? null,
-						observacoes: perfil?.notes ?? null
+						observacoes: perfil?.notes ?? null,
+						entradaAno: perfil?.entradaAno ?? null,
+						entradaOutsideId: perfil?.entradaOutsideId ?? null,
+						entradaOutsideNome: edicaoEntrada?.name ?? null,
+						aindaSemOutside: perfil?.aindaSemOutside ?? null
 					}
 				: null,
 			/** O que a pessoa contou no cadastro pelo link (região, disponibilidade, talentos). */
@@ -214,6 +226,10 @@ export const GET = async ({ request, params, locals }) => {
 						uf: perfil?.uf ?? null,
 						comoConheceu: perfil?.comoConheceu ?? null,
 						convidadoPor: perfil?.convidadoPor ?? null,
+						entradaAno: perfil?.entradaAno ?? null,
+						entradaOutsideId: perfil?.entradaOutsideId ?? null,
+						entradaOutsideNome: edicaoEntrada?.name ?? null,
+						aindaSemOutside: perfil?.aindaSemOutside ?? null,
 						dias: perfil?.diasDisponiveis ?? [],
 						turnos: perfil?.turnosDisponiveis ?? [],
 						temConducao: perfil?.temConducao ?? null,
@@ -318,7 +334,10 @@ const editarSchema = z
 		irmaos: textoOpcional(250),
 		vinculosFamiliares: textoOpcional(500),
 		observacoes: textoOpcional(1000),
-		apelido: textoOpcional(80)
+		apelido: textoOpcional(80),
+		entradaAno: z.number().int().nullable(),
+		entradaOutsideId: z.string().uuid('Escolha uma edição do Outside válida.').nullable(),
+		aindaSemOutside: z.boolean().nullable()
 	})
 	.partial()
 	.strict();
@@ -415,8 +434,45 @@ export const PATCH = async ({ request, params, locals, getClientAddress }) => {
 			attrAtual.draftNotes !== null)
 	);
 
+	const mudaEntradaInput =
+		dados.entradaAno !== undefined ||
+		dados.entradaOutsideId !== undefined ||
+		dados.aindaSemOutside !== undefined;
+	let entradaFinal = {
+		entradaAno: perfil?.entradaAno ?? null,
+		entradaOutsideId: perfil?.entradaOutsideId ?? null,
+		aindaSemOutside: perfil?.aindaSemOutside ?? null
+	};
+	if (mudaEntradaInput) {
+		const resolvida = await resolverEntradaEquipe(
+			banco,
+			actor.teamId,
+			{
+				entradaAno: dados.entradaAno,
+				entradaOutsideId: dados.entradaOutsideId,
+				aindaSemOutside: dados.aindaSemOutside
+			},
+			{ outsideAtualId: perfil?.entradaOutsideId ?? null }
+		);
+		if (!resolvida.ok) {
+			return json({ erro: resolvida.erro, campo: resolvida.campo }, { status: 400 });
+		}
+		entradaFinal = {
+			entradaAno: resolvida.valor.entradaAno,
+			entradaOutsideId: resolvida.valor.entradaOutsideId,
+			aindaSemOutside: resolvida.valor.aindaSemOutside
+		};
+	}
+
 	const restritosPreenchidos: string[] = CAMPOS_RESTRITOS_MENOR.filter((c) => final[c] !== null);
 	if (temAtributos) restritosPreenchidos.push('atributos');
+	if (
+		entradaFinal.entradaAno !== null ||
+		entradaFinal.entradaOutsideId !== null ||
+		entradaFinal.aindaSemOutside === true
+	) {
+		restritosPreenchidos.push('entradaEquipe');
+	}
 
 	const erroIdade = validarIdade(
 		nascimento,
@@ -437,6 +493,18 @@ export const PATCH = async ({ request, params, locals, getClientAddress }) => {
 		if ((perfil?.[coluna] ?? null) !== dados[campo]) {
 			mudancasPerfil[coluna] = dados[campo];
 			camposMudados.push(campo);
+		}
+	}
+	if (mudaEntradaInput) {
+		const mudouEntrada =
+			(perfil?.entradaAno ?? null) !== entradaFinal.entradaAno ||
+			(perfil?.entradaOutsideId ?? null) !== entradaFinal.entradaOutsideId ||
+			(perfil?.aindaSemOutside ?? null) !== entradaFinal.aindaSemOutside;
+		if (mudouEntrada) {
+			mudancasPerfil.entradaAno = entradaFinal.entradaAno;
+			mudancasPerfil.entradaOutsideId = entradaFinal.entradaOutsideId;
+			mudancasPerfil.aindaSemOutside = entradaFinal.aindaSemOutside;
+			camposMudados.push('entradaEquipe');
 		}
 	}
 	const mudaNome = dados.nome !== undefined && dados.nome !== alvo.nome;

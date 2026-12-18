@@ -908,7 +908,7 @@
 				src={starWarsAssets ? ASSETS_TEMA_STAR_WARS.mascote : '/arte/aguia-com-estrela.webp'}
 				alt=""
 				width={starWarsAssets ? 512 : 600}
-				height={starWarsAssets ? 442 : 567}
+				height={starWarsAssets ? 442 : 566}
 				style="left: {aguiaVencedorPos.left}px; top: {aguiaVencedorPos.top}px"
 			/>
 		{/if}

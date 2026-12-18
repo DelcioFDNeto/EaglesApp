@@ -7,6 +7,11 @@
 	import Icone from '$ui/Icone.svelte';
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
+	import {
+		anosDeEntrada,
+		rotuloEdicaoOutside,
+		type EdicaoOutside
+	} from '$shared/cadastro';
 
 	type Pendente = {
 		id: string;
@@ -32,6 +37,25 @@
 	let regioes = $state<
 		Array<{ bairro: string | null; cidade: string; uf: string; pessoas: number }>
 	>([]);
+	let edicoesOutside = $state<EdicaoOutside[]>([]);
+	let podeGerenciarOutside = $state(false);
+	let mostrarArquivadasOutside = $state(false);
+	let novoAnoOutside = $state(String(new Date().getFullYear()));
+	let novoNomeOutside = $state('');
+	let salvandoOutside = $state(false);
+	let erroOutside = $state<string | undefined>();
+	let editandoOutsideId = $state<string | null>(null);
+	let editAnoOutside = $state('');
+	let editNomeOutside = $state('');
+	const anosEntrada = anosDeEntrada();
+
+	const edicoesAtivas = $derived(edicoesOutside.filter((e) => !e.arquivada));
+	const edicoesArquivadas = $derived(edicoesOutside.filter((e) => e.arquivada));
+	const previaNovaEdicao = $derived(
+		novoNomeOutside.trim()
+			? rotuloEdicaoOutside({ ano: Number(novoAnoOutside), nome: novoNomeOutside.trim() })
+			: ''
+	);
 	let carregando = $state(true);
 	let erro = $state<string | undefined>();
 	let mensagem = $state<string | undefined>();
@@ -51,10 +75,11 @@
 	async function carregar() {
 		erro = undefined;
 		try {
-			const [rLink, rFila, rRegioes] = await Promise.all([
+			const [rLink, rFila, rRegioes, rOutside] = await Promise.all([
 				api.get('/api/cadastro/link'),
 				api.get('/api/cadastro/recebidos'),
-				api.get('/api/cadastro/regioes')
+				api.get('/api/cadastro/regioes'),
+				api.get('/api/cadastro/outside')
 			]);
 			const dLink = await rLink.json().catch(() => ({}));
 			if (!rLink.ok) {
@@ -69,6 +94,11 @@
 				decididos = d.decididos;
 			}
 			if (rRegioes.ok) regioes = (await rRegioes.json()).regioes;
+			if (rOutside.ok) {
+				const dOut = await rOutside.json();
+				edicoesOutside = dOut.edicoes ?? [];
+				podeGerenciarOutside = Boolean(dOut.podeGerenciar);
+			}
 		} catch {
 			erro = 'Sem conexão. Tente de novo quando a internet voltar.';
 		} finally {
@@ -120,6 +150,115 @@
 			setTimeout(() => (copiado = false), 2000);
 		} catch {
 			erro = 'Não deu para copiar. Toque e segure no link para copiar.';
+		}
+	}
+
+	async function recarregarOutside() {
+		const res = await api.get('/api/cadastro/outside');
+		if (res.ok) {
+			const d = await res.json();
+			edicoesOutside = d.edicoes ?? [];
+			podeGerenciarOutside = Boolean(d.podeGerenciar);
+		}
+	}
+
+	async function adicionarOutside(e: SubmitEvent) {
+		e.preventDefault();
+		const nomeLimpo = novoNomeOutside.trim();
+		const anoNum = Number(novoAnoOutside);
+		if (!nomeLimpo) {
+			erroOutside = 'Informe o nome ou tema da edição (ex.: Star Wars).';
+			return;
+		}
+		salvandoOutside = true;
+		erroOutside = undefined;
+		try {
+			const res = await api.post('/api/cadastro/outside', { ano: anoNum, nome: nomeLimpo });
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroOutside = d.erro ?? 'Não foi possível adicionar a edição.';
+				return;
+			}
+			novoNomeOutside = '';
+			toasts.sucesso('Edição do Outside adicionada.');
+			await recarregarOutside();
+		} catch {
+			erroOutside = 'Sem conexão. A edição não foi salva.';
+		} finally {
+			salvandoOutside = false;
+		}
+	}
+
+	function abrirEdicaoOutside(ed: EdicaoOutside) {
+		editandoOutsideId = ed.id;
+		editAnoOutside = String(ed.ano);
+		editNomeOutside = ed.nome;
+		erroOutside = undefined;
+	}
+
+	async function salvarEdicaoOutside(id: string) {
+		const nomeLimpo = editNomeOutside.trim();
+		if (!nomeLimpo) {
+			erroOutside = 'Informe o nome ou tema da edição.';
+			return;
+		}
+		salvandoOutside = true;
+		erroOutside = undefined;
+		try {
+			const res = await api.patch(`/api/cadastro/outside/${id}`, {
+				ano: Number(editAnoOutside),
+				nome: nomeLimpo
+			});
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroOutside = d.erro ?? 'Não foi possível atualizar a edição.';
+				return;
+			}
+			editandoOutsideId = null;
+			toasts.sucesso('Edição atualizada.');
+			await recarregarOutside();
+		} catch {
+			erroOutside = 'Sem conexão. Nada mudou.';
+		} finally {
+			salvandoOutside = false;
+		}
+	}
+
+	async function removerOuArquivarOutside(ed: EdicaoOutside) {
+		salvandoOutside = true;
+		erroOutside = undefined;
+		try {
+			const res = await api.delete(`/api/cadastro/outside/${ed.id}`);
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroOutside = d.erro ?? 'Não foi possível remover a edição.';
+				return;
+			}
+			toasts.sucesso(d.mensagem ?? 'Edição atualizada.');
+			await recarregarOutside();
+		} catch {
+			erroOutside = 'Sem conexão. Nada mudou.';
+		} finally {
+			salvandoOutside = false;
+		}
+	}
+
+	async function restaurarOutside(ed: EdicaoOutside) {
+		salvandoOutside = true;
+		erroOutside = undefined;
+		try {
+			const res = await api.patch(`/api/cadastro/outside/${ed.id}`, { arquivada: false });
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				erroOutside = d.erro ?? 'Não foi possível restaurar a edição.';
+				return;
+			}
+			toasts.sucesso('Edição restaurada.');
+			await recarregarOutside();
+		} catch {
+			erroOutside = 'Sem conexão. Nada mudou.';
+		} finally {
+			salvandoOutside = false;
 		}
 	}
 
@@ -216,6 +355,163 @@
 							<Botao carregando={ocupado} onclick={criarLink}>Criar link de cadastro</Botao>
 						{:else}
 							<p class="detalhe">Nenhum link ativo. Peça a um líder para criar.</p>
+						{/if}
+					</section>
+
+					<!-- Edições do Outside -->
+					<section class="bloco cartao-outside" aria-labelledby="titulo-outside">
+						<h2 id="titulo-outside">Edições do Outside</h2>
+						<p class="detalhe">
+							Lista oferecida na etapa “Como você chegou” do cadastro, no perfil e na ficha das
+							pessoas para registrar quando cada membro entrou na equipe.
+						</p>
+						{#if erroOutside}<Aviso tom="erro">{erroOutside}</Aviso>{/if}
+
+						{#if edicoesAtivas.length === 0}
+							<p class="detalhe">
+								Nenhuma edição cadastrada ainda. Sem edições, quem preenche ainda pode informar o
+								ano ou marcar que ainda não foi a um Outside.
+							</p>
+						{:else}
+							<ul class="lista-outside">
+								{#each edicoesAtivas as ed (ed.id)}
+									<li>
+										{#if editandoOutsideId === ed.id}
+											<form
+												class="form-outside-inline"
+												onsubmit={(e) => {
+													e.preventDefault();
+													salvarEdicaoOutside(ed.id);
+												}}
+											>
+												<div class="campos-outside">
+													<select aria-label="Ano da edição" bind:value={editAnoOutside}>
+														{#each anosEntrada as a (a)}
+															<option value={String(a)}>{a}</option>
+														{/each}
+													</select>
+													<input
+														aria-label="Nome ou tema da edição"
+														bind:value={editNomeOutside}
+														maxlength="80"
+														placeholder="Ex.: Star Wars"
+													/>
+												</div>
+												<div class="botoes">
+													<Botao tipo="submit" tamanho="compacto" carregando={salvandoOutside}
+														>Salvar</Botao
+													>
+													<Botao
+														variante="texto"
+														tamanho="compacto"
+														desabilitado={salvandoOutside}
+														onclick={() => (editandoOutsideId = null)}>Cancelar</Botao
+													>
+												</div>
+											</form>
+										{:else}
+											<div class="linha-outside">
+												<div class="outside-info">
+													<strong>{rotuloEdicaoOutside(ed)}</strong>
+													{#if ed.pessoas !== undefined}
+														<span class="detalhe tabular">
+															{ed.pessoas}
+															{ed.pessoas === 1 ? 'pessoa' : 'pessoas'}
+														</span>
+													{/if}
+												</div>
+												{#if podeGerenciarOutside}
+													<div class="outside-acoes">
+														<Botao
+															variante="texto"
+															tamanho="compacto"
+															desabilitado={salvandoOutside}
+															onclick={() => abrirEdicaoOutside(ed)}>Editar</Botao
+														>
+														<Botao
+															variante="texto"
+															tamanho="compacto"
+															desabilitado={salvandoOutside}
+															onclick={() => removerOuArquivarOutside(ed)}
+														>
+															{(ed.pessoas ?? 0) > 0 ? 'Arquivar' : 'Remover'}
+														</Botao>
+													</div>
+												{/if}
+											</div>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+
+						{#if podeGerenciarOutside}
+							<form class="form-outside" onsubmit={adicionarOutside}>
+								<div class="campos-outside">
+									<div class="campo-inline">
+										<label for="outside-ano">Ano</label>
+										<select id="outside-ano" bind:value={novoAnoOutside}>
+											{#each anosEntrada as a (a)}
+												<option value={String(a)}>{a}</option>
+											{/each}
+										</select>
+									</div>
+									<div class="campo-inline campo-cresce">
+										<label for="outside-nome">Nome ou tema da edição</label>
+										<input
+											id="outside-nome"
+											bind:value={novoNomeOutside}
+											maxlength="80"
+											placeholder="Ex.: Star Wars, Legado, Edição 10"
+										/>
+									</div>
+								</div>
+								{#if previaNovaEdicao}
+									<p class="detalhe">Aparece como: <strong>{previaNovaEdicao}</strong></p>
+								{/if}
+								<div>
+									<Botao tipo="submit" variante="secundario" carregando={salvandoOutside}>
+										Adicionar edição
+									</Botao>
+								</div>
+							</form>
+						{/if}
+
+						{#if podeGerenciarOutside && edicoesArquivadas.length > 0}
+							<div class="arquivadas-outside">
+								<Botao
+									variante="texto"
+									tamanho="compacto"
+									onclick={() => (mostrarArquivadasOutside = !mostrarArquivadasOutside)}
+								>
+									{mostrarArquivadasOutside ? 'Ocultar' : 'Ver'} arquivadas ({edicoesArquivadas.length})
+								</Botao>
+								{#if mostrarArquivadasOutside}
+									<ul class="lista-outside arquivadas">
+										{#each edicoesArquivadas as ed (ed.id)}
+											<li>
+												<div class="linha-outside">
+													<div class="outside-info">
+														<span>{rotuloEdicaoOutside(ed)}</span>
+														{#if ed.pessoas !== undefined}
+															<span class="detalhe tabular">
+																{ed.pessoas}
+																{ed.pessoas === 1 ? 'pessoa' : 'pessoas'}
+															</span>
+														{/if}
+													</div>
+													<Botao
+														variante="texto"
+														tamanho="compacto"
+														desabilitado={salvandoOutside}
+														onclick={() => restaurarOutside(ed)}>Restaurar</Botao
+													>
+												</div>
+											</li>
+										{/each}
+									</ul>
+								{/if}
+							</div>
 						{/if}
 					</section>
 
@@ -350,11 +646,108 @@
 		font-size: var(--texto-lg);
 	}
 
-	.cartao-link {
+	.cartao-link,
+	.cartao-outside {
 		padding: var(--esp-4);
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio-lg);
 		background: var(--cor-superficie);
+	}
+
+	.lista-outside {
+		list-style: none;
+		padding: 0;
+		margin: var(--esp-1) 0 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+	}
+
+	.lista-outside li {
+		padding: var(--esp-2) var(--esp-3);
+		border: 1px solid var(--cor-linha);
+		border-radius: var(--raio);
+		background: var(--cor-superficie-2);
+	}
+
+	.lista-outside.arquivadas li {
+		opacity: 0.78;
+	}
+
+	.linha-outside {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--esp-2);
+		flex-wrap: wrap;
+	}
+
+	.outside-info {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.outside-acoes {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-1);
+	}
+
+	.form-outside,
+	.form-outside-inline {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+		margin-top: var(--esp-2);
+	}
+
+	.form-outside {
+		padding-top: var(--esp-3);
+		border-top: 1px solid var(--cor-linha);
+	}
+
+	.campos-outside {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--esp-2);
+	}
+
+	.campo-inline {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
+	}
+
+	.campo-cresce {
+		flex: 1 1 180px;
+		min-width: 0;
+	}
+
+	.campo-inline label {
+		font-size: var(--texto-xs);
+		font-weight: 600;
+		color: var(--cor-texto-2);
+	}
+
+	.campos-outside select,
+	.campos-outside input {
+		min-height: var(--toque-min);
+		padding: 0 var(--esp-3);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		border: 1px solid var(--cor-linha-forte);
+		border-radius: var(--raio);
+		font-size: 16px;
+		font-family: inherit;
+	}
+
+	.arquivadas-outside {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-2);
+		padding-top: var(--esp-2);
+		border-top: 1px solid var(--cor-linha);
 	}
 
 	.url {

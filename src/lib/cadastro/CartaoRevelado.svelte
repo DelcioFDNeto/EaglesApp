@@ -8,7 +8,7 @@
 	/**
 	 * O momento do fim do cadastro: o cartão chega de costas (verso com o
 	 * brasão), vira, um brilho passa uma vez, as barras enchem, penas caem por
-	 * trás e a águia pousa no canto com a estrela. Tudo uma vez só; nada em loop.
+	 * trás e a águia pousa no canto com as estrelas. Tudo uma vez só; nada em loop.
 	 *
 	 * Com mouse, o cartão inclina um pouco seguindo o ponteiro (só `transform`,
 	 * escrito direto no elemento a cada quadro, sem estado reativo).
@@ -83,13 +83,13 @@
 			/>
 		{/each}
 	</div>
-	<!-- Fica atrás do cartão: a borda de cima dele esconde os pés da estrela. -->
+	<!-- Fica atrás do cartão: a borda de cima dele esconde as pontas inferiores das estrelas. -->
 	<img
 		class="aguia"
 		src="/arte/aguia-com-estrela.webp"
 		alt=""
 		width="600"
-		height="567"
+		height="566"
 		decoding="async"
 	/>
 	<div class="inclinacao" bind:this={inclinacao}>

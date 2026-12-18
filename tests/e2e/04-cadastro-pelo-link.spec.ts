@@ -32,6 +32,12 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		const matchToken = linkTexto.match(/\/cadastro\/([A-Za-z0-9_-]+)/);
 		expect(matchToken, `URL de cadastro inválida: ${linkTexto}`).not.toBeNull();
 		const caminhoPublico = `/cadastro/${matchToken![1]}`;
+
+		// 1b. Líder cadastra uma edição do Outside em /pessoas/cadastros para aparecer no cadastro
+		await page.locator('#outside-ano').selectOption('2025');
+		await page.locator('#outside-nome').fill('Legado E2E');
+		await page.getByRole('button', { name: /Adicionar edição/i }).click();
+		await expect(page.getByText('Outside 2025 · Legado E2E')).toBeVisible();
 		await verificarSemOverflow(page, 'cadastros-link-desktop');
 
 		// 2. Contexto deslogado: adulto preenche as 9 etapas reais (só o proxy ViaCEP é mockado para não depender de rede)
@@ -89,8 +95,10 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await expect(pageAdulto.locator('#cep-situacao')).toContainText(/Nazaré · Belém\/PA/i);
 		await continuar();
 
-		// Etapa 4: chegada (opcional, segue direto)
+		// Etapa 4: chegada (opcional; escolhe edição do Outside cadastrada pela liderança)
 		await pageAdulto.locator('#convidadoPor').fill('Ana Beatriz');
+		await pageAdulto.getByRole('radio', { name: /Por uma edição do Outside/i }).click();
+		await pageAdulto.getByRole('radio', { name: /Outside 2025 · Legado E2E/i }).click();
 		await continuar();
 
 		// Etapa 5: agenda (várias: botões com aria-pressed; uma: rádio com setas)
@@ -147,6 +155,7 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 
 		// Etapa 9: revisar e aceitar (dados cadastrais e foto, cada um com o que cobre)
 		await expect(pageAdulto.getByText('Mariana Costa E2E').first()).toBeVisible();
+		await expect(pageAdulto.getByText(/Outside 2025 · Legado E2E/i).first()).toBeVisible();
 		await expect(pageAdulto.getByRole('img', { name: 'Sua foto' })).toBeVisible();
 		const autorizacao = pageAdulto.getByRole('list', { name: 'O que você autoriza' });
 		await expect(autorizacao.getByRole('listitem')).toHaveCount(2);
@@ -228,14 +237,18 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await page.getByText('Mariana Costa E2E').click();
 		await page.waitForURL(/\/pessoas\/cadastros\/[0-9a-f-]+/i, { timeout: 15_000 });
 		await expect(page.getByRole('heading', { name: 'Mariana Costa E2E' })).toBeVisible();
+		await expect(page.getByText(/Outside 2025 · Legado E2E/i)).toBeVisible();
 		await expect(
 			page.getByRole('img', { name: 'Foto enviada por Mariana Costa E2E' })
 		).toBeVisible();
 		await verificarSemOverflow(page, 'cadastro-detalhe-revisao');
 
+		await page.getByRole('radio', { name: /Membro Eagles/i }).click();
 		await page.getByRole('button', { name: /Aprovar e cadastrar/i }).click();
 		const gerarConviteBtn = page.getByRole('button', { name: /Gerar convite de acesso/i });
 		await expect(gerarConviteBtn).toBeVisible();
+		const hrefFicha = await page.getByRole('link', { name: /Abrir a ficha/i }).getAttribute('href');
+		expect(hrefFicha).toMatch(/^\/pessoas\/[0-9a-f-]+$/i);
 		await gerarConviteBtn.click();
 		await expect(page.getByRole('link', { name: /Mandar convite no WhatsApp/i })).toBeVisible();
 
@@ -265,8 +278,24 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 			'content',
 			'#FBF7F6'
 		);
+
+		// 6. Em Meu Perfil, a pessoa vê a entrada do Outside e consegue atualizar para outro ano
+		await pc.goto('/perfil', { waitUntil: 'networkidle' });
+		await expect(pc.getByText(/Outside 2025 · Legado E2E/i)).toBeVisible();
+		await pc.getByRole('button', { name: /Editar perfil/i }).click();
+		await pc.locator('#perfil-entrada-modo').selectOption('ano');
+		await pc.locator('#perfil-entrada-ano').selectOption('2022');
+		await pc.getByRole('button', { name: /Salvar alterações/i }).click();
+		await expect(pc.getByText(/Desde 2022/i)).toBeVisible();
+
 		errosConvite.verificar();
 		await ctxConvite.close();
+
+		// 7. Líder confere a entrada atualizada na ficha da pessoa e na lista de Pessoas
+		await page.goto(hrefFicha!, { waitUntil: 'networkidle' });
+		await expect(page.getByText(/Desde 2022/i).first()).toBeVisible();
+		await page.goto('/pessoas', { waitUntil: 'networkidle' });
+		await expect(page.getByText(/Desde 2022/i).first()).toBeVisible();
 
 		errosLider.verificar();
 	});

@@ -36,9 +36,14 @@
 		MOTIVO_CEP,
 		TALENTOS,
 		TURNOS,
+		anosDeEntrada,
 		formatarCep,
+		formatarEntradaEquipe,
 		normalizarCep,
-		rotuloDe
+		rotuloDe,
+		rotuloEdicaoOutside,
+		type EdicaoOutside,
+		type ModoEntradaEquipe
 	} from '$shared/cadastro';
 	import { ATRIBUTOS, LATERALIDADES, TAMANHOS_CAMISETA } from '$shared/atributos';
 	import { api } from '$lib/api';
@@ -59,6 +64,74 @@
 	let enviando = $state(false);
 	let rascunhoAchado = $state(false);
 	let enviadoMenor = $state(false);
+	let edicoesOutside = $state<EdicaoOutside[]>([]);
+	const anosEntrada = anosDeEntrada();
+
+	const opcoesEntradaModo = $derived(
+		edicoesOutside.length > 0
+			? [
+					{ chave: 'outside', rotulo: 'Por uma edição do Outside' },
+					{ chave: 'ano', rotulo: 'Escolher só o ano' },
+					{ chave: 'sem_outside', rotulo: 'Ainda não fui a um Outside' }
+				]
+			: [
+					{ chave: 'ano', rotulo: 'Escolher o ano de entrada' },
+					{ chave: 'sem_outside', rotulo: 'Ainda não fui a um Outside' }
+				]
+	);
+
+	const opcoesOutside = $derived(
+		edicoesOutside.map((e) => ({ chave: e.id, rotulo: rotuloEdicaoOutside(e) }))
+	);
+
+	const resumoEntrada = $derived.by(() => {
+		if (ficha.entradaModo === 'outside' && ficha.entradaOutsideId) {
+			const ed = edicoesOutside.find((e) => e.id === ficha.entradaOutsideId);
+			return ed
+				? formatarEntradaEquipe(
+						{ ano: ed.ano, outsideId: ed.id, outsideNome: ed.nome, aindaSemOutside: false },
+						{ primeiraPessoa: true }
+					)
+				: null;
+		}
+		if (ficha.entradaModo === 'sem_outside') {
+			return formatarEntradaEquipe(
+				{
+					ano: ficha.entradaAno ? Number(ficha.entradaAno) : null,
+					outsideId: null,
+					outsideNome: null,
+					aindaSemOutside: true
+				},
+				{ primeiraPessoa: true }
+			);
+		}
+		if (ficha.entradaModo === 'ano' && ficha.entradaAno) {
+			return formatarEntradaEquipe(
+				{
+					ano: Number(ficha.entradaAno),
+					outsideId: null,
+					outsideNome: null,
+					aindaSemOutside: false
+				},
+				{ primeiraPessoa: true }
+			);
+		}
+		return null;
+	});
+
+	function selecionarModoEntrada(modo: ModoEntradaEquipe | null) {
+		ficha.entradaModo = modo;
+		if (modo !== 'outside') ficha.entradaOutsideId = null;
+		if (modo === 'outside' || modo === null) ficha.entradaAno = '';
+		const { entradaAno: _a, entradaOutsideId: _o, ...resto } = erros;
+		erros = resto;
+	}
+
+	function selecionarEdicaoOutside(id: string | null) {
+		ficha.entradaOutsideId = id;
+		const { entradaOutsideId: _, ...resto } = erros;
+		erros = resto;
+	}
 
 	const etapas = $derived(etapasPara(ficha));
 	const posicao = $derived(Math.max(0, etapas.indexOf(etapa)));
@@ -85,6 +158,7 @@
 				situacao = 'invalido';
 				return;
 			}
+			edicoesOutside = Array.isArray(d.edicoesOutside) ? d.edicoesOutside : [];
 		} catch {
 			erroLink = 'Sem conexão. Abra o link de novo quando tiver internet.';
 			situacao = 'invalido';
@@ -92,6 +166,16 @@
 		}
 		const r = lerRascunho(token);
 		if (r && r.etapa !== 'inicio') {
+			// Se o rascunho apontava para uma edição do Outside que não está mais ativa, limpa o id.
+			if (
+				r.ficha.entradaOutsideId &&
+				!edicoesOutside.some((e) => e.id === r.ficha.entradaOutsideId)
+			) {
+				r.ficha.entradaOutsideId = null;
+				if (edicoesOutside.length === 0 && r.ficha.entradaModo === 'outside') {
+					r.ficha.entradaModo = null;
+				}
+			}
 			ficha = r.ficha;
 			rascunhoAchado = true;
 		}
@@ -523,7 +607,10 @@
 								</div>
 							{:else if etapa === 'chegada'}
 								<div class="etapa-campos">
-									<p class="sub">Ajuda a equipe a saber o que traz gente nova para os Eagles.</p>
+									<p class="sub">
+										Ajuda a equipe a saber o que traz gente nova e desde quando você faz parte dos
+										Eagles.
+									</p>
 									<Escolhas
 										id="como"
 										rotulo="Como você conheceu os Eagles?"
@@ -540,6 +627,112 @@
 										maxlength="120"
 										ajuda="Opcional. Ajuda a liderança a te apresentar para quem você já conhece."
 									/>
+
+									<div class="bloco-entrada">
+										<Escolhas
+											id="entradaModo"
+											rotulo="Quando você entrou nos Eagles?"
+											ajuda="Opcional. Escolha a edição do Outside em que entrou, o ano ou se ainda não participou de um Outside."
+											opcoes={opcoesEntradaModo}
+											formato="cartoes"
+											icones={ICONES}
+											minimo={220}
+											bind:selecionada={
+												() => ficha.entradaModo,
+												(v) => selecionarModoEntrada(v as ModoEntradaEquipe | null)
+											}
+										/>
+
+										{#if ficha.entradaModo === 'outside'}
+											<div class="surgir">
+												{#if opcoesOutside.length <= 6}
+													<Escolhas
+														id="entradaOutside"
+														rotulo="Qual edição do Outside?"
+														opcoes={opcoesOutside}
+														formato="pilulas"
+														bind:selecionada={
+															() => ficha.entradaOutsideId,
+															(v) => selecionarEdicaoOutside(v)
+														}
+													/>
+												{:else}
+													<div class="campo-select-arena">
+														<label for="entradaOutside">Qual edição do Outside?</label>
+														<select
+															id="entradaOutside"
+															value={ficha.entradaOutsideId ?? ''}
+															onchange={(e) => {
+																ficha.entradaOutsideId = e.currentTarget.value || null;
+																const { entradaOutsideId: _, ...resto } = erros;
+																erros = resto;
+															}}
+															aria-invalid={erros.entradaOutsideId ? 'true' : undefined}
+															aria-describedby={erros.entradaOutsideId
+																? 'entrada-outside-erro'
+																: undefined}
+														>
+															<option value="">Selecione a edição do Outside</option>
+															{#each edicoesOutside as ed (ed.id)}
+																<option value={ed.id}>{rotuloEdicaoOutside(ed)}</option>
+															{/each}
+														</select>
+													</div>
+												{/if}
+												{#if erros.entradaOutsideId}
+													<p id="entrada-outside-erro" class="erro" role="alert">
+														{erros.entradaOutsideId}
+													</p>
+												{/if}
+											</div>
+										{:else if ficha.entradaModo === 'ano'}
+											<div class="campo-select-arena surgir">
+												<label for="entradaAno">Em que ano você entrou?</label>
+												<select
+													id="entradaAno"
+													bind:value={ficha.entradaAno}
+													onchange={() => {
+														const { entradaAno: _, ...resto } = erros;
+														erros = resto;
+													}}
+													aria-invalid={erros.entradaAno ? 'true' : undefined}
+													aria-describedby={erros.entradaAno ? 'entrada-ano-erro' : undefined}
+												>
+													<option value="">Selecione o ano</option>
+													{#each anosEntrada as ano (ano)}
+														<option value={String(ano)}>{ano}</option>
+													{/each}
+												</select>
+												{#if erros.entradaAno}
+													<p id="entrada-ano-erro" class="erro" role="alert">{erros.entradaAno}</p>
+												{/if}
+											</div>
+										{:else if ficha.entradaModo === 'sem_outside'}
+											<div class="campo-select-arena surgir">
+												<label for="entradaAnoSemOutside"
+													>Em que ano você começou a participar? (opcional)</label
+												>
+												<select
+													id="entradaAnoSemOutside"
+													bind:value={ficha.entradaAno}
+													onchange={() => {
+														const { entradaAno: _, ...resto } = erros;
+														erros = resto;
+													}}
+													aria-invalid={erros.entradaAno ? 'true' : undefined}
+													aria-describedby={erros.entradaAno ? 'entrada-ano-erro' : undefined}
+												>
+													<option value="">Não informar o ano</option>
+													{#each anosEntrada as ano (ano)}
+														<option value={String(ano)}>{ano}</option>
+													{/each}
+												</select>
+												{#if erros.entradaAno}
+													<p id="entrada-ano-erro" class="erro" role="alert">{erros.entradaAno}</p>
+												{/if}
+											</div>
+										{/if}
+									</div>
 								</div>
 							{:else if etapa === 'agenda'}
 								<div class="etapa-campos">
@@ -772,6 +965,10 @@
 											{#if ficha.comoConheceu}<div>
 													<dt>Chegou</dt>
 													<dd>{rotuloDe(COMO_CONHECEU, ficha.comoConheceu)}</dd>
+												</div>{/if}
+											{#if resumoEntrada}<div>
+													<dt>Entrada</dt>
+													<dd>{resumoEntrada}</dd>
 												</div>{/if}
 											{#if ficha.dias.length}<div>
 													<dt>Dias</dt>
@@ -1106,14 +1303,24 @@
 	}
 
 	.campo-cep,
-	.campo-texto {
+	.campo-texto,
+	.campo-select-arena {
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-2);
 	}
 
+	.bloco-entrada {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+		padding-top: var(--esp-2);
+		border-top: 1px solid var(--cor-linha);
+	}
+
 	.campo-cep label,
-	.campo-texto label {
+	.campo-texto label,
+	.campo-select-arena label {
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
@@ -1124,6 +1331,7 @@
 	}
 
 	.campo-cep input,
+	.campo-select-arena select,
 	textarea {
 		padding: 0 var(--esp-3);
 		background: var(--cor-superficie);
@@ -1133,6 +1341,11 @@
 		/* 16px evita o zoom automático do Safari no iPhone. */
 		font-size: 16px;
 		font-family: inherit;
+	}
+
+	.campo-select-arena select {
+		min-height: var(--toque-min);
+		color-scheme: dark;
 	}
 
 	.campo-cep input {
@@ -1150,6 +1363,7 @@
 	}
 
 	.campo-cep input:focus-visible,
+	.campo-select-arena select:focus-visible,
 	textarea:focus-visible {
 		border-color: var(--cor-foco);
 		box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor-foco) 24%, transparent);
@@ -1158,6 +1372,7 @@
 
 	@media (forced-colors: active) {
 		.campo-cep input:focus-visible,
+		.campo-select-arena select:focus-visible,
 		textarea:focus-visible {
 			outline: 1px solid CanvasText;
 			outline-offset: 0;

@@ -1,7 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fichaSchema, normalizarFicha } from '../../src/lib/server/cadastro/ficha';
 import { consultarCep, limparCacheCep } from '../../src/lib/server/cadastro/cep';
-import { normalizarCep, formatarCep } from '../../src/lib/shared/cadastro';
+import {
+	ANO_ENTRADA_MINIMO,
+	anosDeEntrada,
+	formatarCep,
+	formatarEntradaEquipe,
+	montarPayloadEntrada,
+	normalizarCep,
+	rotuloEdicaoOutside,
+	tempoNaEquipe
+} from '../../src/lib/shared/cadastro';
 
 const HOJE = new Date(2026, 10, 30);
 const nascidoHa = (anos: number) => `${2026 - anos}-06-15`;
@@ -106,6 +115,100 @@ describe('ficha do cadastro pelo link', () => {
 		expect(normalizarCep('01310-100')).toBe('01310100');
 		expect(normalizarCep('0131010')).toBeNull();
 		expect(formatarCep('01310100')).toBe('01310-100');
+	});
+
+	it('entrada na equipe: aceita ano, edição do Outside ou ainda sem Outside; menor descarta', () => {
+		const comAno = normalizar({ ...adulto, entradaAno: 2019 });
+		if ('erro' in comAno) throw new Error(comAno.erro);
+		expect(comAno.respostas).toMatchObject({
+			entradaAno: 2019,
+			entradaOutsideId: null,
+			aindaSemOutside: false
+		});
+
+		const semOutside = normalizar({ ...adulto, aindaSemOutside: true, entradaAno: 2026 });
+		if ('erro' in semOutside) throw new Error(semOutside.erro);
+		expect(semOutside.respostas).toMatchObject({
+			entradaAno: 2026,
+			entradaOutsideId: null,
+			aindaSemOutside: true
+		});
+
+		const anoInvalido = normalizar({ ...adulto, entradaAno: 2014 });
+		expect(anoInvalido).toMatchObject({ campo: 'entradaAno' });
+
+		const anoFuturo = normalizar({ ...adulto, entradaAno: 2027 });
+		expect(anoFuturo).toMatchObject({ campo: 'entradaAno' });
+
+		const menor = normalizar({
+			...adulto,
+			nascimento: nascidoHa(17),
+			entradaAno: 2024,
+			aindaSemOutside: true,
+			responsavel: { nome: 'Marta Nogueira', telefone: '(91) 97777-0000' }
+		});
+		if ('erro' in menor) throw new Error(menor.erro);
+		expect(menor.respostas).toMatchObject({
+			entradaAno: null,
+			entradaOutsideId: null,
+			entradaOutsideNome: null,
+			aindaSemOutside: null
+		});
+	});
+});
+
+describe('regras compartilhadas de entrada na equipe e Outside', () => {
+	it('gera anos de entrada do ano atual até 2015', () => {
+		const anos = anosDeEntrada(HOJE);
+		expect(anos[0]).toBe(2026);
+		expect(anos[anos.length - 1]).toBe(ANO_ENTRADA_MINIMO);
+		expect(anos).toHaveLength(12);
+	});
+
+	it('formata rótulo da edição do Outside sem repetir prefixo ou ano', () => {
+		expect(rotuloEdicaoOutside({ ano: 2026, nome: 'Star Wars' })).toBe('Outside 2026 · Star Wars');
+		expect(rotuloEdicaoOutside({ ano: 2025, nome: 'Outside 2025' })).toBe('Outside 2025');
+		expect(rotuloEdicaoOutside({ ano: 2024, nome: 'Outside Legado' })).toBe('Outside Legado (2024)');
+	});
+
+	it('formata tempo na equipe e entrada completa', () => {
+		expect(tempoNaEquipe(2026, HOJE)).toBe('este ano');
+		expect(tempoNaEquipe(2025, HOJE)).toBe('há 1 ano');
+		expect(tempoNaEquipe(2020, HOJE)).toBe('há 6 anos');
+
+		expect(
+			formatarEntradaEquipe(
+				{ ano: 2022, outsideId: 'x', outsideNome: 'Raízes', aindaSemOutside: false },
+				{ comTempo: true, hoje: HOJE }
+			)
+		).toBe('Outside 2022 · Raízes (há 4 anos)');
+
+		expect(
+			formatarEntradaEquipe(
+				{ ano: 2026, outsideId: null, outsideNome: null, aindaSemOutside: true },
+				{ primeiraPessoa: true, hoje: HOJE }
+			)
+		).toBe('Desde 2026 · ainda não fui a um Outside');
+
+		expect(
+			formatarEntradaEquipe(
+				{ ano: null, outsideId: null, outsideNome: null, aindaSemOutside: true },
+				{ primeiraPessoa: false, hoje: HOJE }
+			)
+		).toBe('Ainda não foi a um Outside');
+	});
+
+	it('montarPayloadEntrada valida combinações do seletor', () => {
+		expect(montarPayloadEntrada({ modo: 'outside', outsideId: '', ano: '' }, HOJE).ok).toBe(false);
+		expect(montarPayloadEntrada({ modo: 'ano', outsideId: '', ano: '' }, HOJE).ok).toBe(false);
+		expect(montarPayloadEntrada({ modo: 'ano', outsideId: '', ano: '2018' }, HOJE)).toEqual({
+			ok: true,
+			payload: { entradaAno: 2018, entradaOutsideId: null, aindaSemOutside: false }
+		});
+		expect(montarPayloadEntrada({ modo: 'sem_outside', outsideId: '', ano: '' }, HOJE)).toEqual({
+			ok: true,
+			payload: { entradaAno: null, entradaOutsideId: null, aindaSemOutside: true }
+		});
 	});
 });
 

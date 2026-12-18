@@ -115,7 +115,7 @@ export const AGUIAS_AWARDS = [
 	},
 	{
 		chave: 'estrela',
-		rotulo: 'Águia com estrela',
+		rotulo: 'Águia com estrelas',
 		src: '/arte/aguia-com-estrela.webp',
 		miniatura: '/arte/p/aguia-com-estrela-176.webp',
 		movimento: 'brilhar'
@@ -136,9 +136,9 @@ export const AGUIAS_AWARDS = [
 	},
 	{
 		chave: 'tres-estrelas',
-		rotulo: 'Três estrelas',
+		rotulo: 'Quatro estrelas (2 ouro)',
 		src: '/arte/aguia-tres-estrelas.webp',
-		miniatura: '/arte/aguia-tres-estrelas.webp',
+		miniatura: '/arte/p/aguia-tres-estrelas-240.webp',
 		movimento: 'pulsar'
 	},
 	{

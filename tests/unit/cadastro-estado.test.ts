@@ -93,7 +93,49 @@ describe('cadastro em etapas (tela)', () => {
 	it('erro do servidor leva de volta à etapa certa', () => {
 		expect(etapaDoCampo('cep')).toBe('regiao');
 		expect(etapaDoCampo('responsavel')).toBe('contato');
+		expect(etapaDoCampo('entradaAno')).toBe('chegada');
+		expect(etapaDoCampo('entradaOutsideId')).toBe('chegada');
 		expect(etapaDoCampo('desconhecido')).toBeNull();
+	});
+
+	it('etapa chegada valida edição do Outside ou ano quando o modo foi escolhido', () => {
+		expect(validarEtapa('chegada', ficha({ entradaModo: null }), HOJE)).toEqual({});
+		expect(
+			validarEtapa('chegada', ficha({ entradaModo: 'outside', entradaOutsideId: null }), HOJE)
+				.entradaOutsideId
+		).toBeDefined();
+		expect(
+			validarEtapa('chegada', ficha({ entradaModo: 'ano', entradaAno: '' }), HOJE).entradaAno
+		).toBeDefined();
+		expect(
+			validarEtapa('chegada', ficha({ entradaModo: 'ano', entradaAno: '2021' }), HOJE)
+		).toEqual({});
+		expect(
+			validarEtapa('chegada', ficha({ entradaModo: 'sem_outside', entradaAno: '' }), HOJE)
+		).toEqual({});
+
+		const corpoOutside = paraEnvio(
+			ficha({
+				entradaModo: 'outside',
+				entradaOutsideId: '00000000-0000-4000-8000-000000000099'
+			}),
+			HOJE
+		) as any;
+		expect(corpoOutside).toMatchObject({
+			entradaOutsideId: '00000000-0000-4000-8000-000000000099',
+			entradaAno: null,
+			aindaSemOutside: false
+		});
+
+		const corpoSemOutside = paraEnvio(
+			ficha({ entradaModo: 'sem_outside', entradaAno: '2026' }),
+			HOJE
+		) as any;
+		expect(corpoSemOutside).toMatchObject({
+			entradaOutsideId: null,
+			entradaAno: 2026,
+			aindaSemOutside: true
+		});
 	});
 
 	const FOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';

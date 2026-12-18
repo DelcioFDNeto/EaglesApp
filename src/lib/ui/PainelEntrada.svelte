@@ -19,7 +19,7 @@
 <!--
 	Telas sem sessão (entrar, convite, esqueci/nova senha, pedir acesso) no
 	cenário Arena, o mesmo do cadastro pelo link: quem chega aos Eagles vê a
-	mesma casa do começo ao fim. Desktop: a águia das três estrelas à esquerda.
+	mesma casa do começo ao fim. Desktop: a águia das estrelas (2 de ouro e 2 de prata) à esquerda.
 -->
 <Arena cena="entrada">
 	<div class="entrada">
@@ -32,7 +32,7 @@
 					src="/arte/aguia-tres-estrelas.webp"
 					alt=""
 					width="1240"
-					height="838"
+					height="833"
 					loading="lazy"
 					decoding="async"
 					bind:this={aguia}

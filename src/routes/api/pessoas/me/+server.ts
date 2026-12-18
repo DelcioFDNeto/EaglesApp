@@ -24,6 +24,7 @@ import {
 } from '$server/pessoas/menores';
 import { consentimentosVigentes } from '$server/pessoas/consentimento';
 import { FLAG_CAMPOS, calcularPendencias, lerObrigatoriosPadrao } from '$server/cadastro/campos';
+import { buscarEdicaoOutside, resolverEntradaEquipe } from '$server/cadastro/outside';
 import { apagarFotosSemUso } from '$server/arquivos/fotos';
 import { cargosDaPessoa } from '$server/pessoas/cargos';
 import { seloDaPessoa } from '$server/hall/selo';
@@ -59,6 +60,9 @@ const atualizarPerfilSchema = z.object({
 	// (POST /api/pessoas/[id]/estagio). Aceito e ignorado, por compatibilidade.
 	status: z.string().optional(),
 	observacoes: z.string().trim().max(1000).optional().nullable(),
+	entradaAno: z.number().int().optional().nullable(),
+	entradaOutsideId: z.string().uuid('Escolha uma edição do Outside válida.').optional().nullable(),
+	aindaSemOutside: z.boolean().optional().nullable(),
 	// Dados complementares do perfil de atributos (notas 0–10 continuam restritas à liderança/conselheiros).
 	...atributosBasicosSchema.shape
 });
@@ -132,6 +136,9 @@ export const GET = async ({ request, locals }) => {
 			.limit(1);
 		avaliadoPorNome = autor?.nome ?? null;
 	}
+	const edicaoEntrada = perfil?.entradaOutsideId
+		? await buscarEdicaoOutside(banco, actor.teamId, perfil.entradaOutsideId)
+		: null;
 
 	return json({
 		id: pessoa.id,
@@ -162,7 +169,11 @@ export const GET = async ({ request, locals }) => {
 					bairro: perfil.bairro,
 					cidade: perfil.cidade,
 					uf: perfil.uf,
-					talentos: perfil.talentos ?? []
+					talentos: perfil.talentos ?? [],
+					entradaAno: perfil.entradaAno,
+					entradaOutsideId: perfil.entradaOutsideId,
+					entradaOutsideNome: edicaoEntrada?.name ?? null,
+					aindaSemOutside: perfil.aindaSemOutside
 				}
 			: null,
 		historico: historico.map((h) => ({
@@ -260,6 +271,39 @@ export const PUT = async ({ request, locals, getClientAddress }) => {
 	// A data que vale é a de `person` (ADR 0003); o perfil guarda uma cópia.
 	const nascimentoAtual = eu?.birthDate ?? perfilExistente?.birthDate ?? null;
 
+	const enviouEntrada =
+		dados.entradaAno !== undefined ||
+		dados.entradaOutsideId !== undefined ||
+		dados.aindaSemOutside !== undefined;
+	let entradaParaSalvar = {
+		entradaAno: perfilExistente?.entradaAno ?? null,
+		entradaOutsideId: perfilExistente?.entradaOutsideId ?? null,
+		aindaSemOutside: perfilExistente?.aindaSemOutside ?? null
+	};
+	if (enviouEntrada) {
+		const resolvida = await resolverEntradaEquipe(
+			banco,
+			actor.teamId,
+			{
+				entradaAno: dados.entradaAno,
+				entradaOutsideId: dados.entradaOutsideId,
+				aindaSemOutside: dados.aindaSemOutside
+			},
+			{ outsideAtualId: perfilExistente?.entradaOutsideId ?? null }
+		);
+		if (!resolvida.ok) {
+			return json(
+				{ erro: resolvida.erro, campo: resolvida.campo, detalhes: { [resolvida.campo]: [resolvida.erro] } },
+				{ status: 400 }
+			);
+		}
+		entradaParaSalvar = {
+			entradaAno: resolvida.valor.entradaAno,
+			entradaOutsideId: resolvida.valor.entradaOutsideId,
+			aindaSemOutside: resolvida.valor.aindaSemOutside
+		};
+	}
+
 	const perfilParaSalvar = {
 		personId: actor.personId,
 		phone: valor(dados.telefone, perfilExistente?.phone),
@@ -272,6 +316,9 @@ export const PUT = async ({ request, locals, getClientAddress }) => {
 		familyTies: valor(dados.vinculosFamiliares, perfilExistente?.familyTies),
 		notes: valor(dados.observacoes, perfilExistente?.notes),
 		apelido: valor(dados.apelido, perfilExistente?.apelido),
+		entradaAno: entradaParaSalvar.entradaAno,
+		entradaOutsideId: entradaParaSalvar.entradaOutsideId,
+		aindaSemOutside: entradaParaSalvar.aindaSemOutside,
 		updatedAt: new Date()
 	};
 
@@ -305,6 +352,13 @@ export const PUT = async ({ request, locals, getClientAddress }) => {
 	}
 	if (Object.values(attrParaSalvar).some((v) => v !== null)) {
 		restritosLista.push('atributos');
+	}
+	if (
+		perfilParaSalvar.entradaAno !== null ||
+		perfilParaSalvar.entradaOutsideId !== null ||
+		perfilParaSalvar.aindaSemOutside === true
+	) {
+		restritosLista.push('entradaEquipe');
 	}
 	const consentimentos = await consentimentosVigentes(
 		banco,

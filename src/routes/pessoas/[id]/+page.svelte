@@ -13,10 +13,23 @@
 	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
 	import CamposPersonalizados from '$lib/pessoas/CamposPersonalizados.svelte';
 	import ConsentimentosPessoa from '$lib/pessoas/ConsentimentosPessoa.svelte';
+	import SeletorEntradaEquipe from '$lib/pessoas/SeletorEntradaEquipe.svelte';
 	import { ATRIBUTOS_VAZIOS, type AtributosPessoa } from '$shared/atributos';
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
-	import { COMO_CONHECEU, DIAS, TALENTOS, TURNOS, formatarCep, rotuloDe } from '$shared/cadastro';
+	import {
+		COMO_CONHECEU,
+		DIAS,
+		TALENTOS,
+		TURNOS,
+		formatarCep,
+		formatarEntradaEquipe,
+		modoDeEntrada,
+		montarPayloadEntrada,
+		rotuloDe,
+		type EdicaoOutside,
+		type ModoEntradaEquipe
+	} from '$shared/cadastro';
 
 	type Estagio = string;
 	type EstagioInfo = {
@@ -35,6 +48,10 @@
 		irmaos: string | null;
 		vinculosFamiliares: string | null;
 		observacoes: string | null;
+		entradaAno?: number | null;
+		entradaOutsideId?: string | null;
+		entradaOutsideNome?: string | null;
+		aindaSemOutside?: boolean | null;
 	};
 
 	// Estágios configuráveis (Onda 3): rótulo, cor e acesso vêm do servidor.
@@ -213,6 +230,15 @@
 		vinculosFamiliares: '',
 		observacoes: ''
 	});
+	let edicoesOutside = $state<EdicaoOutside[]>([]);
+	let formEntradaModo = $state<ModoEntradaEquipe | ''>('');
+	let formEntradaOutsideId = $state('');
+	let formEntradaAno = $state('');
+	let erroEntrada = $state<string | undefined>(undefined);
+
+	const textoEntradaPessoa = $derived(
+		formatarEntradaEquipe(pessoa?.entradaEquipe, { comTempo: true })
+	);
 
 	let seqCarga = 0;
 
@@ -238,7 +264,10 @@
 		const seq = ++seqCarga;
 		erro = undefined;
 		try {
-			const res = await api.get(`/api/pessoas/${idAlvo}`);
+			const [res, resOutside] = await Promise.all([
+				api.get(`/api/pessoas/${idAlvo}`),
+				api.get('/api/cadastro/outside').catch(() => null)
+			]);
 			const d = await res.json().catch(() => ({}));
 			if (seq !== seqCarga) return;
 			if (!res.ok) {
@@ -250,6 +279,10 @@
 			historico = d.historico ?? [];
 			historicoGrupos = d.historicoGrupos ?? [];
 			estagios = d.estagios ?? [];
+			if (resOutside?.ok) {
+				const dOut = await resOutside.json().catch(() => ({}));
+				edicoesOutside = dOut.edicoes ?? [];
+			}
 		} catch {
 			if (seq !== seqCarga) return;
 			erro = 'Sem conexão. Não foi possível carregar a pessoa.';
@@ -271,6 +304,15 @@
 			vinculosFamiliares: dados.vinculosFamiliares ?? '',
 			observacoes: dados.observacoes ?? ''
 		};
+		const modoSalvo = modoDeEntrada({
+			ano: dados.entradaAno ?? null,
+			outsideId: dados.entradaOutsideId ?? null,
+			aindaSemOutside: dados.aindaSemOutside ?? null
+		});
+		formEntradaModo = modoSalvo ?? '';
+		formEntradaOutsideId = dados.entradaOutsideId ?? '';
+		formEntradaAno = dados.entradaAno != null ? String(dados.entradaAno) : '';
+		erroEntrada = undefined;
 		erroEdicao = undefined;
 		campoComErro = null;
 		mensagem = undefined;
@@ -279,16 +321,33 @@
 
 	async function salvar(e: SubmitEvent) {
 		e.preventDefault();
-		salvando = true;
 		erroEdicao = undefined;
+		erroEntrada = undefined;
 		campoComErro = null;
+
+		let entradaPayload: Record<string, unknown> = {};
+		if (!restrito) {
+			const resEntrada = montarPayloadEntrada({
+				modo: formEntradaModo,
+				outsideId: formEntradaOutsideId,
+				ano: formEntradaAno
+			});
+			if (!resEntrada.ok) {
+				erroEntrada = resEntrada.erro;
+				return;
+			}
+			entradaPayload = resEntrada.payload;
+		}
+
+		salvando = true;
 
 		// Menor sem consentimento: só nome e nascimento vão (os demais nem aparecem).
 		const corpo = restrito
 			? { nome: form.nome, dataNascimento: form.dataNascimento || null }
 			: {
 					...form,
-					dataNascimento: form.dataNascimento || null
+					dataNascimento: form.dataNascimento || null,
+					...entradaPayload
 				};
 
 		try {
@@ -415,6 +474,7 @@
 			['Relacionamento', d.relacionamento],
 			['Irmãos', d.irmaos],
 			['Vínculos familiares', d.vinculosFamiliares],
+			['Entrada nos Eagles', textoEntradaPessoa],
 			['Observações', d.observacoes]
 		];
 	});
@@ -462,7 +522,7 @@
 				</div>
 				<p class="sub">
 					{pessoa.grupo ? pessoa.grupo.nome : 'Sem subgrupo'}
-					{#if pessoa.dataEntrada}· nos Eagles desde {data(pessoa.dataEntrada)}{/if}
+					{#if textoEntradaPessoa}· {textoEntradaPessoa}{:else if pessoa.dataEntrada}· nos Eagles desde {data(pessoa.dataEntrada)}{/if}
 				</p>
 			</header>
 
@@ -579,7 +639,7 @@
 			{/if}
 
 			<!-- Do cadastro pelo link: região, disponibilidade, talentos, responsável -->
-			{#if pessoa.cadastro && (pessoa.cadastro.cidade || pessoa.cadastro.cep || pessoa.cadastro.talentos?.length || pessoa.cadastro.dias?.length || pessoa.cadastro.comoConheceu || pessoa.cadastro.responsavel)}
+			{#if pessoa.cadastro && (pessoa.cadastro.cidade || pessoa.cadastro.cep || pessoa.cadastro.talentos?.length || pessoa.cadastro.dias?.length || pessoa.cadastro.comoConheceu || pessoa.cadastro.responsavel || textoEntradaPessoa)}
 				{@const c = pessoa.cadastro}
 				<section class="bloco" aria-labelledby="titulo-cadastro">
 					<h2 id="titulo-cadastro">Do cadastro</h2>
@@ -607,6 +667,12 @@
 										? ` · convite de ${c.convidadoPor}`
 										: ''}
 								</dd>
+							</div>
+						{/if}
+						{#if textoEntradaPessoa}
+							<div>
+								<dt>Entrada</dt>
+								<dd>{textoEntradaPessoa}</dd>
 							</div>
 						{/if}
 						{#if c.dias.length || c.turnos.length}
@@ -734,6 +800,16 @@
 										Só quem cuida da pessoa vê. Escreva o que você diria a ela.
 									</p>
 								</div>
+								<SeletorEntradaEquipe
+									edicoes={edicoesOutside}
+									bind:modo={formEntradaModo}
+									bind:outsideId={formEntradaOutsideId}
+									bind:ano={formEntradaAno}
+									erro={erroEntrada ??
+										erroDe('entradaOutsideId') ??
+										erroDe('entradaAno')}
+									idPrefix="ficha-entrada"
+								/>
 							{/if}
 
 							<div class="botoes">

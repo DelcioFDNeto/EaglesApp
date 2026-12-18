@@ -8,7 +8,13 @@
  */
 
 import { IDADE_MINIMA, MAIORIDADE, dataDeNascimentoValida, idadeEm } from '$shared/idade';
-import { normalizarCep } from '$shared/cadastro';
+import {
+	ANO_ENTRADA_MINIMO,
+	anoDeEntradaValido,
+	anoEntradaMaximo,
+	normalizarCep,
+	type ModoEntradaEquipe
+} from '$shared/cadastro';
 import { telefoneValido } from '$shared/telefone';
 import { ALTURA_MAX_CM, ALTURA_MIN_CM, PESO_MAX_KG, PESO_MIN_KG } from '$shared/atributos';
 
@@ -31,6 +37,9 @@ export type Ficha = {
 	regiao: { bairro: string | null; cidade: string; uf: string } | null;
 	comoConheceu: string | null;
 	convidadoPor: string;
+	entradaModo: ModoEntradaEquipe | null;
+	entradaAno: string;
+	entradaOutsideId: string | null;
 	dias: string[];
 	turnos: string[];
 	temConducao: boolean | null;
@@ -61,6 +70,9 @@ export const FICHA_VAZIA: Ficha = {
 	regiao: null,
 	comoConheceu: null,
 	convidadoPor: '',
+	entradaModo: null,
+	entradaAno: '',
+	entradaOutsideId: null,
 	dias: [],
 	turnos: [],
 	temConducao: null,
@@ -173,6 +185,23 @@ export function validarEtapa(etapa: Etapa, ficha: Ficha, hoje: Date = new Date()
 	if (etapa === 'regiao' && !normalizarCep(ficha.cep)) {
 		e.cep = 'Informe um CEP com 8 números.';
 	}
+	if (etapa === 'chegada') {
+		if (ficha.entradaModo === 'outside' && !ficha.entradaOutsideId) {
+			e.entradaOutsideId = 'Escolha a edição do Outside (ou toque na opção acima para desmarcar).';
+		}
+		if (ficha.entradaModo === 'ano') {
+			const ano = Number(ficha.entradaAno);
+			if (!ficha.entradaAno || !anoDeEntradaValido(ano, hoje)) {
+				e.entradaAno = `Escolha um ano entre ${ANO_ENTRADA_MINIMO} e ${anoEntradaMaximo(hoje)}.`;
+			}
+		}
+		if (ficha.entradaModo === 'sem_outside' && ficha.entradaAno) {
+			const ano = Number(ficha.entradaAno);
+			if (!anoDeEntradaValido(ano, hoje)) {
+				e.entradaAno = `Escolha um ano entre ${ANO_ENTRADA_MINIMO} e ${anoEntradaMaximo(hoje)}.`;
+			}
+		}
+	}
 	if (etapa === 'foto' && !ficha.foto) {
 		e.foto = 'Envie uma foto sua para continuar.';
 	}
@@ -207,6 +236,9 @@ export function etapaDoCampo(campo: string | null | undefined): Etapa | null {
 		email: 'contato',
 		responsavel: 'contato',
 		cep: 'regiao',
+		entradaAno: 'chegada',
+		entradaOutsideId: 'chegada',
+		aindaSemOutside: 'chegada',
 		foto: 'foto',
 		aceite: 'revisar'
 	};
@@ -226,6 +258,19 @@ export function paraEnvio(ficha: Ficha, hoje: Date = new Date()) {
 	const temAuto = Object.values(ficha.auto).some((n) => n !== null);
 	const altura = ficha.alturaCm ? numero(ficha.alturaCm) : null;
 	const peso = ficha.pesoKg ? numero(ficha.pesoKg) : null;
+	const entradaOutsideId = ficha.entradaModo === 'outside' ? ficha.entradaOutsideId : null;
+	const aindaSemOutside =
+		ficha.entradaModo === 'sem_outside'
+			? true
+			: ficha.entradaModo === 'outside' || ficha.entradaModo === 'ano'
+				? false
+				: null;
+	const entradaAno =
+		ficha.entradaModo === 'ano' || ficha.entradaModo === 'sem_outside'
+			? ficha.entradaAno
+				? Number(ficha.entradaAno)
+				: null
+			: null;
 	return {
 		nome: ficha.nome.trim(),
 		apelido: ficha.apelido.trim() || null,
@@ -235,6 +280,9 @@ export function paraEnvio(ficha: Ficha, hoje: Date = new Date()) {
 		cep: ficha.cep,
 		comoConheceu: ficha.comoConheceu,
 		convidadoPor: ficha.convidadoPor.trim() || null,
+		entradaAno,
+		entradaOutsideId,
+		aindaSemOutside,
 		dias: ficha.dias,
 		turnos: ficha.turnos,
 		temConducao: ficha.temConducao,

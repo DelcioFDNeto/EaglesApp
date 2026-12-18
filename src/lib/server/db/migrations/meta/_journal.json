@@ -316,6 +316,13 @@
       "when": 1799300000000,
       "tag": "0044_awards_titulo_tematico",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1799400000000,
+      "tag": "0045_entrada_outside",
+      "breakpoints": true
     }
   ]
 }

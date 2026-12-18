@@ -9,7 +9,9 @@ import { validarArquivo } from '$server/arquivos/validacao';
 import { comprimirParaWebP } from '$server/arquivos/comprimir-webp';
 import { consultarCep } from '$server/cadastro/cep';
 import { revisoresDaEquipe } from '$server/cadastro/fila';
+import { listarEdicoesOutside, resolverEntradaEquipe } from '$server/cadastro/outside';
 import { notificarPessoa } from '$server/notificacoes/motor';
+import { ANO_ENTRADA_MINIMO, anoEntradaMaximo } from '$shared/cadastro';
 
 /**
  * Link de cadastro (público). Quem tem o link preenche a própria ficha; ela
@@ -35,13 +37,23 @@ export const GET = async ({ params, getClientAddress }) => {
 	const link = await linkPorToken(banco, params.token);
 	if (!link) return json(LINK_INVALIDO, { status: 404 });
 
-	const [equipe] = await banco
-		.select({ nome: team.name })
-		.from(team)
-		.where(eq(team.id, link.teamId))
-		.limit(1);
+	const [[equipe], edicoesOutside] = await Promise.all([
+		banco
+			.select({ nome: team.name })
+			.from(team)
+			.where(eq(team.id, link.teamId))
+			.limit(1),
+		listarEdicoesOutside(banco, link.teamId)
+	]);
 
-	return json({ valido: true, equipe: equipe?.nome ?? 'Eagles', expiraEm: link.expiraEm });
+	return json({
+		valido: true,
+		equipe: equipe?.nome ?? 'Eagles',
+		expiraEm: link.expiraEm,
+		edicoesOutside: edicoesOutside.map((e) => ({ id: e.id, ano: e.ano, nome: e.nome })),
+		anoEntradaMinimo: ANO_ENTRADA_MINIMO,
+		anoEntradaMaximo: anoEntradaMaximo()
+	});
 };
 
 export const POST = async ({ params, request, getClientAddress }) => {
@@ -80,6 +92,27 @@ export const POST = async ({ params, request, getClientAddress }) => {
 			{ erro: 'O cadastro está temporariamente cheio. Avise quem enviou o link.' },
 			{ status: 429 }
 		);
+	}
+
+	// Edição do Outside / ano de entrada na equipe (só maior de idade).
+	if (
+		!ficha.menor &&
+		(ficha.respostas.entradaOutsideId !== null ||
+			ficha.respostas.entradaAno !== null ||
+			ficha.respostas.aindaSemOutside === true)
+	) {
+		const resolvida = await resolverEntradaEquipe(banco, link.teamId, {
+			entradaAno: ficha.respostas.entradaAno,
+			entradaOutsideId: ficha.respostas.entradaOutsideId,
+			aindaSemOutside: ficha.respostas.aindaSemOutside
+		});
+		if (!resolvida.ok) {
+			return json({ erro: resolvida.erro, campo: resolvida.campo }, { status: 400 });
+		}
+		ficha.respostas.entradaAno = resolvida.valor.entradaAno;
+		ficha.respostas.entradaOutsideId = resolvida.valor.entradaOutsideId;
+		ficha.respostas.entradaOutsideNome = resolvida.valor.entradaOutsideNome;
+		ficha.respostas.aindaSemOutside = resolvida.valor.aindaSemOutside;
 	}
 
 	// Bairro e cidade pelo CEP. Falhar aqui não impede o envio.

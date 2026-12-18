@@ -1,5 +1,14 @@
 import { z } from 'zod';
-import { COMO_CONHECEU, DIAS, TALENTOS, TURNOS, normalizarCep } from '$shared/cadastro';
+import {
+	ANO_ENTRADA_MINIMO,
+	COMO_CONHECEU,
+	DIAS,
+	TALENTOS,
+	TURNOS,
+	anoDeEntradaValido,
+	anoEntradaMaximo,
+	normalizarCep
+} from '$shared/cadastro';
 import {
 	ALTURA_MAX_CM,
 	ALTURA_MIN_CM,
@@ -66,6 +75,9 @@ export const fichaSchema = z.object({
 	cep: z.string().trim().optional().nullable(),
 	comoConheceu: z.enum(chaves(COMO_CONHECEU)).optional().nullable(),
 	convidadoPor: texto(120),
+	entradaAno: z.number().int().optional().nullable(),
+	entradaOutsideId: z.string().uuid('Escolha uma edição do Outside válida.').optional().nullable(),
+	aindaSemOutside: z.boolean().optional().nullable(),
 	dias: z
 		.array(z.enum(chaves(DIAS)))
 		.max(7)
@@ -110,6 +122,10 @@ export type RespostasFicha = {
 	apelido: string | null;
 	comoConheceu: string | null;
 	convidadoPor: string | null;
+	entradaAno: number | null;
+	entradaOutsideId: string | null;
+	entradaOutsideNome: string | null;
+	aindaSemOutside: boolean | null;
 	dias: string[];
 	turnos: string[];
 	temConducao: boolean | null;
@@ -191,6 +207,10 @@ export function normalizarFicha(
 				apelido: null,
 				comoConheceu: null,
 				convidadoPor: null,
+				entradaAno: null,
+				entradaOutsideId: null,
+				entradaOutsideNome: null,
+				aindaSemOutside: null,
 				dias: [],
 				turnos: [],
 				temConducao: null,
@@ -215,9 +235,26 @@ export function normalizarFicha(
 		};
 	}
 
+	if (entrada.entradaAno !== null && entrada.entradaAno !== undefined) {
+		if (!anoDeEntradaValido(entrada.entradaAno, hoje)) {
+			return {
+				erro: `Informe um ano de entrada entre ${ANO_ENTRADA_MINIMO} e ${anoEntradaMaximo(hoje)}.`,
+				campo: 'entradaAno'
+			};
+		}
+	}
+
 	const d = entrada.draft;
 	const a = d?.autoavaliacao;
 	const unicos = <T>(lista: T[] | undefined) => [...new Set(lista ?? [])];
+	const entradaOutsideId = entrada.entradaOutsideId ?? null;
+	const aindaSemOutside = entradaOutsideId
+		? false
+		: entrada.aindaSemOutside === true
+			? true
+			: entrada.entradaAno !== null && entrada.entradaAno !== undefined
+				? false
+				: null;
 
 	return {
 		nome: entrada.nome,
@@ -236,6 +273,10 @@ export function normalizarFicha(
 			apelido: entrada.apelido ?? null,
 			comoConheceu: entrada.comoConheceu ?? null,
 			convidadoPor: entrada.convidadoPor ?? null,
+			entradaAno: entrada.entradaAno ?? null,
+			entradaOutsideId,
+			entradaOutsideNome: null,
+			aindaSemOutside,
 			dias: unicos(entrada.dias),
 			turnos: unicos(entrada.turnos),
 			temConducao: entrada.temConducao ?? null,

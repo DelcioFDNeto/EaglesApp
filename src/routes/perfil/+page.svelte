@@ -19,6 +19,14 @@
 	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
 	import CamposPersonalizados from '$lib/pessoas/CamposPersonalizados.svelte';
 	import ConsentimentosPessoa from '$lib/pessoas/ConsentimentosPessoa.svelte';
+	import SeletorEntradaEquipe from '$lib/pessoas/SeletorEntradaEquipe.svelte';
+	import {
+		formatarEntradaEquipe,
+		modoDeEntrada,
+		montarPayloadEntrada,
+		type EdicaoOutside,
+		type ModoEntradaEquipe
+	} from '$shared/cadastro';
 	import {
 		ATRIBUTOS_VAZIOS,
 		LATERALIDADES,
@@ -66,6 +74,23 @@
 	let formLateralidade = $state<Lateralidade | ''>('');
 	let formCamiseta = $state<TamanhoCamiseta | ''>('');
 	let formPontosFortes = $state('');
+	let edicoesOutside = $state<EdicaoOutside[]>([]);
+	let formEntradaModo = $state<ModoEntradaEquipe | ''>('');
+	let formEntradaOutsideId = $state('');
+	let formEntradaAno = $state('');
+	let erroEntrada = $state<string | undefined>(undefined);
+
+	const textoEntradaPerfil = $derived(
+		formatarEntradaEquipe(
+			{
+				ano: perfil?.perfil?.entradaAno ?? null,
+				outsideId: perfil?.perfil?.entradaOutsideId ?? null,
+				outsideNome: perfil?.perfil?.entradaOutsideNome ?? null,
+				aindaSemOutside: perfil?.perfil?.aindaSemOutside ?? null
+			},
+			{ comTempo: true, primeiraPessoa: true }
+		)
+	);
 
 	const previewAltura = $derived.by(() => {
 		const n = Number(formAltura.trim());
@@ -88,7 +113,8 @@
 			perfil?.perfil?.relacionamento ||
 			perfil?.perfil?.irmaos ||
 			perfil?.perfil?.vinculosFamiliares ||
-			perfil?.perfil?.observacoes
+			perfil?.perfil?.observacoes ||
+			textoEntradaPerfil
 		)
 	);
 
@@ -198,7 +224,19 @@
 	onMount(() => {
 		carregarPerfil();
 		carregarEstagios();
+		carregarOutside();
 	});
+
+	async function carregarOutside() {
+		try {
+			const res = await api.get('/api/cadastro/outside');
+			if (!res.ok) return;
+			const d = await res.json();
+			edicoesOutside = d.edicoes ?? [];
+		} catch {
+			// Offline: ainda permite informar só o ano ou "Ainda não fui a um Outside".
+		}
+	}
 
 	async function carregarPerfil(forcar = false) {
 		carregando = true;
@@ -225,6 +263,15 @@
 			formLateralidade = dados.atributos?.lateralidade ?? '';
 			formCamiseta = dados.atributos?.tamanhoCamiseta ?? '';
 			formPontosFortes = dados.atributos?.pontosFortes ?? '';
+			const modoSalvo = modoDeEntrada({
+				ano: dados.perfil?.entradaAno ?? null,
+				outsideId: dados.perfil?.entradaOutsideId ?? null,
+				aindaSemOutside: dados.perfil?.aindaSemOutside ?? null
+			});
+			formEntradaModo = modoSalvo ?? '';
+			formEntradaOutsideId = dados.perfil?.entradaOutsideId ?? '';
+			formEntradaAno = dados.perfil?.entradaAno != null ? String(dados.perfil.entradaAno) : '';
+			erroEntrada = undefined;
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
@@ -241,6 +288,19 @@
 		erro = undefined;
 		mensagem = undefined;
 		campoErro = null;
+		erroEntrada = undefined;
+
+		const entradaRes = montarPayloadEntrada({
+			modo: formEntradaModo,
+			outsideId: formEntradaOutsideId,
+			ano: formEntradaAno
+		});
+		if (!entradaRes.ok) {
+			erroEntrada = entradaRes.erro;
+			erro = entradaRes.erro;
+			campoErro = 'entrada';
+			return;
+		}
 
 		let alturaCm: number | null = null;
 		if (formAltura.trim()) {
@@ -283,6 +343,7 @@
 			vinculosFamiliares: formVinculosFamiliares.trim() || null,
 			observacoes: formObservacoes.trim() || null,
 			apelido: formApelido.trim() || null,
+			...entradaRes.payload,
 			alturaCm,
 			pesoKg,
 			lateralidade: formLateralidade || null,
@@ -488,6 +549,16 @@
 
 					<Campo id="observacoes" rotulo="Observações" bind:valor={formObservacoes} />
 
+					<SeletorEntradaEquipe
+						edicoes={edicoesOutside}
+						bind:modo={formEntradaModo}
+						bind:outsideId={formEntradaOutsideId}
+						bind:ano={formEntradaAno}
+						primeiraPessoa
+						erro={erroEntrada}
+						idPrefix="perfil-entrada"
+					/>
+
 					<fieldset class="bloco-draft-form">
 						<legend>Dados para o Draft (opcionais)</legend>
 						<p class="sub">
@@ -554,7 +625,17 @@
 							onclick={() => {
 								editando = false;
 								erroFoto = undefined;
+								erroEntrada = undefined;
 								formFotoUrl = perfil?.perfil?.fotoUrl ?? '';
+								const modoSalvo = modoDeEntrada({
+									ano: perfil?.perfil?.entradaAno ?? null,
+									outsideId: perfil?.perfil?.entradaOutsideId ?? null,
+									aindaSemOutside: perfil?.perfil?.aindaSemOutside ?? null
+								});
+								formEntradaModo = modoSalvo ?? '';
+								formEntradaOutsideId = perfil?.perfil?.entradaOutsideId ?? '';
+								formEntradaAno =
+									perfil?.perfil?.entradaAno != null ? String(perfil.perfil.entradaAno) : '';
 							}}
 						>
 							Cancelar
@@ -642,6 +723,12 @@
 									<div>
 										<dt>Observações</dt>
 										<dd>{perfil.perfil.observacoes}</dd>
+									</div>
+								{/if}
+								{#if textoEntradaPerfil}
+									<div>
+										<dt>Entrada nos Eagles</dt>
+										<dd>{textoEntradaPerfil}</dd>
 									</div>
 								{/if}
 							</dl>

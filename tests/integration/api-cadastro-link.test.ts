@@ -34,6 +34,12 @@ import * as recebidoRoute from '../../src/routes/api/cadastro/recebidos/[id]/+se
 import * as aprovarRoute from '../../src/routes/api/cadastro/recebidos/[id]/aprovar/+server';
 import * as descartarRoute from '../../src/routes/api/cadastro/recebidos/[id]/descartar/+server';
 import * as regioesRoute from '../../src/routes/api/cadastro/regioes/+server';
+import * as outsideRoute from '../../src/routes/api/cadastro/outside/+server';
+import * as outsideItemRoute from '../../src/routes/api/cadastro/outside/[id]/+server';
+import * as pessoasRoute from '../../src/routes/api/pessoas/+server';
+import * as pessoaRoute from '../../src/routes/api/pessoas/[id]/+server';
+import * as perfilRoute from '../../src/routes/api/pessoas/me/+server';
+import { removerDadosCobertos } from '../../src/lib/server/pessoas/consentimento';
 
 // Um hash por arquivo (Argon2id é caro), reaproveitado por todas as pessoas.
 const hashDeTeste = hashPassword('senha12345');
@@ -526,6 +532,207 @@ describe('cadastro pelo link', () => {
 			expect(r.regioes[0].pessoas).toBeGreaterThanOrEqual(1);
 			expect(JSON.stringify(r)).not.toContain('Davi');
 			expect((await regioesRoute.GET(chamar({ token: tk.membro }))).status).toBe(403);
+		});
+	});
+
+	describe('edições do Outside e tempo de equipe', () => {
+		it('liderança gerencia edições, cadastro público grava e aprovação/perfil/ficha mantêm sincronizado', async () => {
+			// Membro pode consultar, mas não criar/editar/remover.
+			expect((await outsideRoute.GET(chamar({ token: tk.membro }))).status).toBe(200);
+			expect(
+				(
+					await outsideRoute.POST(
+						chamar({ token: tk.membro, body: { ano: 2025, nome: 'Proibido' } })
+					)
+				).status
+			).toBe(403);
+
+			// Líder cria duas edições.
+			const c1 = await outsideRoute.POST(
+				chamar({ token: tk.lider, body: { ano: 2026, nome: 'Star Wars' } })
+			);
+			expect(c1.status).toBe(201);
+			const ed2026 = (await c1.json()).edicao as { id: string; ano: number; nome: string };
+
+			const c2 = await outsideRoute.POST(
+				chamar({ token: tk.lider, body: { ano: 2021, nome: 'Raízes' } })
+			);
+			expect(c2.status).toBe(201);
+			const ed2021 = (await c2.json()).edicao as { id: string; ano: number; nome: string };
+
+			// Link público devolve as edições ativas.
+			const pub = await (await publicoRoute.GET(chamar({ params: { token } }))).json();
+			expect(pub.edicoesOutside.map((e: any) => e.id)).toContain(ed2026.id);
+			expect(pub.edicoesOutside.map((e: any) => e.id)).toContain(ed2021.id);
+
+			// Cadastro público com edição do Outside e aprovação.
+			const envio = await enviar(
+				ficha({
+					nome: 'Rafael Veterano',
+					email: 'rafael.vet@ex.com',
+					telefone: '91933330001',
+					entradaOutsideId: ed2021.id
+				})
+			);
+			expect(envio.status).toBe(201);
+
+			const rafaelPend = (await pendentes()).find((p) => p.nome === 'Rafael Veterano')!;
+			const detalhePend = await (
+				await recebidoRoute.GET(chamar({ token: tk.lider, params: { id: rafaelPend.id } }))
+			).json();
+			expect(detalhePend.ficha.respostas).toMatchObject({
+				entradaAno: 2021,
+				entradaOutsideId: ed2021.id,
+				entradaOutsideNome: 'Raízes',
+				aindaSemOutside: false
+			});
+
+			const apr = await aprovarRoute.POST(
+				chamar({ token: tk.lider, body: { estagio: 'membro' }, params: { id: rafaelPend.id } })
+			);
+			expect(apr.status).toBe(201);
+			const { personId: rafaelId } = await apr.json();
+
+			// Ficha da pessoa e lista de pessoas mostram a entrada.
+			const fichaPessoa = await (
+				await pessoaRoute.GET(chamar({ token: tk.lider, params: { id: rafaelId } }))
+			).json();
+			expect(fichaPessoa.pessoa.entradaEquipe).toEqual({
+				ano: 2021,
+				outsideId: ed2021.id,
+				outsideNome: 'Raízes',
+				aindaSemOutside: false
+			});
+
+			const listaPessoas = await (await pessoasRoute.GET(chamar({ token: tk.lider }))).json();
+			const rafaelLista = listaPessoas.pessoas.find((p: any) => p.id === rafaelId);
+			expect(rafaelLista).toMatchObject({
+				entradaAno: 2021,
+				entradaOutsideId: ed2021.id,
+				entradaOutsideNome: 'Raízes',
+				aindaSemOutside: false
+			});
+
+			// Editar o ano da edição sincroniza o perfil vinculado.
+			const patchEd = await outsideItemRoute.PATCH(
+				chamar({
+					token: tk.lider,
+					method: 'PATCH',
+					params: { id: ed2021.id },
+					body: { ano: 2020, nome: 'Raízes da Equipe' }
+				})
+			);
+			expect(patchEd.status).toBe(200);
+			const [perfilSync] = await ctx.db
+				.select()
+				.from(personProfile)
+				.where(eq(personProfile.personId, rafaelId));
+			expect(perfilSync!.entradaAno).toBe(2020);
+
+			// Remover edição em uso arquiva em vez de apagar; edição sem vínculo é removida.
+			const delUsada = await outsideItemRoute.DELETE(
+				chamar({ token: tk.lider, method: 'DELETE', params: { id: ed2021.id } })
+			);
+			expect(delUsada.status).toBe(200);
+			expect(await delUsada.json()).toMatchObject({ ok: true, arquivada: true });
+
+			// Edição arquivada não aparece mais no link público e não pode ser escolhida por ficha nova.
+			const pubAposArq = await (await publicoRoute.GET(chamar({ params: { token } }))).json();
+			expect(pubAposArq.edicoesOutside.map((e: any) => e.id)).not.toContain(ed2021.id);
+			expect(
+				(
+					await enviar(
+						ficha({
+							nome: 'Tentou Arquivada',
+							email: 'arq@ex.com',
+							telefone: '91933330002',
+							entradaOutsideId: ed2021.id
+						})
+					)
+				).status
+			).toBe(400);
+
+			// Editar outro campo na ficha da pessoa preserva a entrada; mudar entrada atualiza.
+			const patchOutro = await pessoaRoute.PATCH(
+				chamar({
+					token: tk.lider,
+					method: 'PATCH',
+					params: { id: rafaelId },
+					body: { observacoes: 'Veterano fiel' }
+				})
+			);
+			expect(patchOutro.status).toBe(200);
+			const [aposObs] = await ctx.db
+				.select()
+				.from(personProfile)
+				.where(eq(personProfile.personId, rafaelId));
+			expect(aposObs).toMatchObject({ entradaAno: 2020, entradaOutsideId: ed2021.id });
+
+			const patchEntrada = await pessoaRoute.PATCH(
+				chamar({
+					token: tk.lider,
+					method: 'PATCH',
+					params: { id: rafaelId },
+					body: { entradaAno: 2018, entradaOutsideId: null, aindaSemOutside: false }
+				})
+			);
+			expect(patchEntrada.status).toBe(200);
+
+			// Autoatendimento em /api/pessoas/me: membro seleciona edição do Outside e depois "ainda sem Outside".
+			const putMe = await perfilRoute.PUT(
+				chamar({
+					token: tk.membro,
+					method: 'PUT',
+					body: { entradaOutsideId: ed2026.id }
+				})
+			);
+			expect(putMe.status).toBe(200);
+			const getMe = await (await perfilRoute.GET(chamar({ token: tk.membro }))).json();
+			expect(getMe.perfil).toMatchObject({
+				entradaAno: 2026,
+				entradaOutsideId: ed2026.id,
+				entradaOutsideNome: 'Star Wars',
+				aindaSemOutside: false
+			});
+
+			const putMeSem = await perfilRoute.PUT(
+				chamar({
+					token: tk.membro,
+					method: 'PUT',
+					body: { entradaAno: 2025, entradaOutsideId: null, aindaSemOutside: true }
+				})
+			);
+			expect(putMeSem.status).toBe(200);
+			const getMeSem = await (await perfilRoute.GET(chamar({ token: tk.membro }))).json();
+			expect(getMeSem.perfil).toMatchObject({
+				entradaAno: 2025,
+				entradaOutsideId: null,
+				entradaOutsideNome: null,
+				aindaSemOutside: true
+			});
+
+			// Revogação LGPD limpa entrada na equipe.
+			await removerDadosCobertos(ctx.db, {
+				personId: rafaelId,
+				kind: 'dados_cadastrais',
+				menor: false
+			});
+			const [aposRevogar] = await ctx.db
+				.select()
+				.from(personProfile)
+				.where(eq(personProfile.personId, rafaelId));
+			expect(aposRevogar).toMatchObject({
+				entradaAno: null,
+				entradaOutsideId: null,
+				aindaSemOutside: null
+			});
+
+			// Edição sem vínculo (ed2026 agora livre) é excluída definitivamente.
+			const delLivre = await outsideItemRoute.DELETE(
+				chamar({ token: tk.lider, method: 'DELETE', params: { id: ed2026.id } })
+			);
+			expect(delLivre.status).toBe(200);
+			expect(await delLivre.json()).toMatchObject({ ok: true, arquivada: false });
 		});
 	});
 

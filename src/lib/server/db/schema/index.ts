@@ -457,6 +457,30 @@ export const cadastroRecebido = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Edições do Outside configuráveis pela liderança (tempo de equipe / cadastro)
+// ---------------------------------------------------------------------------
+
+export const outsideEdition = pgTable(
+	'outside_edition',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		year: integer('year').notNull(),
+		name: text('name').notNull(),
+		position: integer('position').notNull().default(0),
+		archivedAt: timestamp('archived_at', { withTimezone: true }),
+		createdByPersonId: uuid('created_by_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [index('outside_edition_team_year_idx').on(t.teamId, t.year, t.position)]
+);
+
+// ---------------------------------------------------------------------------
 // Módulo 02 — Pessoas: perfil estendido e histórico de evolução de status
 // ---------------------------------------------------------------------------
 
@@ -510,6 +534,14 @@ export const personProfile = pgTable(
 		/** 'amigo' | 'redes' | 'igreja' | 'evento' | 'outro' (ver `$shared/cadastro`). */
 		comoConheceu: text('como_conheceu'),
 		convidadoPor: text('convidado_por'),
+		/** Ano em que entrou na equipe (2015..ano atual). Sincronizado com a edição do Outside quando houver. */
+		entradaAno: integer('entrada_ano'),
+		/** Edição do Outside pela qual entrou na equipe (configurável pela liderança). */
+		entradaOutsideId: uuid('entrada_outside_id').references(() => outsideEdition.id, {
+			onDelete: 'set null'
+		}),
+		/** True quando a pessoa marcou explicitamente "Ainda não fui a um Outside". */
+		aindaSemOutside: boolean('ainda_sem_outside'),
 		/** Dias da semana em que pode ir ao PG: 'seg'...'dom'. */
 		diasDisponiveis: text('dias_disponiveis').array(),
 		/** 'manha' | 'tarde' | 'noite'. */
@@ -530,7 +562,9 @@ export const personProfile = pgTable(
 	(t) => [
 		uniqueIndex('person_profile_person_idx').on(t.personId),
 		index('person_profile_status_idx').on(t.status),
-		index('person_profile_group_idx').on(t.groupId)
+		index('person_profile_group_idx').on(t.groupId),
+		index('person_profile_entrada_ano_idx').on(t.entradaAno),
+		index('person_profile_entrada_outside_idx').on(t.entradaOutsideId)
 	]
 );
 

@@ -185,6 +185,10 @@ export type Perfil = {
 		cidade?: string | null;
 		uf?: string | null;
 		talentos?: string[];
+		entradaAno?: number | null;
+		entradaOutsideId?: string | null;
+		entradaOutsideNome?: string | null;
+		aindaSemOutside?: boolean | null;
 	} | null;
 	historico: Array<{
 		id: string;

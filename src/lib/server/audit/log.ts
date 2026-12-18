@@ -50,6 +50,10 @@ export type AuditAction =
 	| 'cadastro.link_desativado'
 	| 'cadastro.aprovado'
 	| 'cadastro.descartado'
+	| 'cadastro.outside_criada'
+	| 'cadastro.outside_atualizada'
+	| 'cadastro.outside_arquivada'
+	| 'cadastro.outside_removida'
 	// Consentimento LGPD (ADR 0003)
 	| 'consent.concedido'
 	| 'consent.revogado'

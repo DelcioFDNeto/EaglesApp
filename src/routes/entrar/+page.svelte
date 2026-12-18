@@ -52,10 +52,10 @@
 			<!-- Só no celular: no desktop a águia grande está no painel ao lado. -->
 			<img
 				class="aguia"
-				src="/arte/aguia-asas-abertas.webp"
+				src="/arte/p/aguia-tres-estrelas-640.webp"
 				alt=""
-				width="760"
-				height="475"
+				width="640"
+				height="430"
 				loading="lazy"
 				decoding="async"
 			/>

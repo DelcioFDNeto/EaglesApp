@@ -4,6 +4,7 @@ import {
 	cadastroRecebido,
 	consent,
 	fileAsset,
+	outsideEdition,
 	person,
 	personAttribute,
 	personProfile,
@@ -249,6 +250,38 @@ export async function gravarFicha(
 				preenchidos.push(campo);
 			}
 		}
+	}
+
+	// Entrada na equipe (ano / edição do Outside / ainda sem Outside): grava em conjunto
+	// para não misturar metade da ficha nova com o que a liderança já tinha anotado.
+	const fichaTemEntrada =
+		r.entradaOutsideId != null || r.entradaAno != null || r.aindaSemOutside === true;
+	const perfilJaTemEntrada = Boolean(
+		perfil &&
+			(perfil.entradaOutsideId !== null ||
+				perfil.entradaAno !== null ||
+				perfil.aindaSemOutside !== null)
+	);
+	if (fichaTemEntrada && (args.pessoaNova || !perfilJaTemEntrada)) {
+		let outsideId = r.entradaOutsideId ?? null;
+		let entradaAno = r.entradaAno ?? null;
+		if (outsideId) {
+			const [edicao] = await tx
+				.select({ id: outsideEdition.id, year: outsideEdition.year })
+				.from(outsideEdition)
+				.where(and(eq(outsideEdition.id, outsideId), eq(outsideEdition.teamId, args.teamId)))
+				.limit(1);
+			if (edicao) {
+				entradaAno = edicao.year;
+			} else {
+				// Se a edição foi excluída enquanto a ficha estava na fila, preserva o ano.
+				outsideId = null;
+			}
+		}
+		mudancas.entradaAno = entradaAno;
+		mudancas.entradaOutsideId = outsideId;
+		mudancas.aindaSemOutside = outsideId ? false : (r.aindaSemOutside ?? false);
+		preenchidos.push('entradaEquipe');
 	}
 	if (Object.keys(mudancas).length > 0) {
 		if (perfil) {
