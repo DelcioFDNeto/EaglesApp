@@ -330,6 +330,13 @@
       "when": 1799500000000,
       "tag": "0046_awards_visual_edicao",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1799600000000,
+      "tag": "0047_trofeus_visual_ano",
+      "breakpoints": true
     }
   ]
 }

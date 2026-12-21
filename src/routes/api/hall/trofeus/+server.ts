@@ -6,6 +6,7 @@ import { audit } from '$server/audit/log';
 import { escopoDoHall } from '$server/hall/acesso';
 import { lerCorpo, responderFalha } from '$server/hall/respostas';
 import { listarTrofeus, salvarTrofeu } from '$server/hall/trofeus';
+import { listarVisuaisTrofeus } from '$server/hall/visual';
 import { trofeuEntrada } from '$shared/hall/esquemas';
 
 /** A estante: os troféus da equipe, do ano mais recente ao mais antigo. */
@@ -19,8 +20,14 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Você não tem acesso ao Hall da Fama.' }, { status: 403 });
 	}
 
+	const [trofeus, visuaisPorAno] = await Promise.all([
+		listarTrofeus(banco, actor),
+		listarVisuaisTrofeus(banco, actor.teamId)
+	]);
+
 	return json({
-		trofeus: await listarTrofeus(banco, actor),
+		trofeus,
+		visuaisPorAno,
 		podeGerenciar: can(actor, 'hall.manage', escopoDoHall(actor, 'hall.manage'))
 	});
 };

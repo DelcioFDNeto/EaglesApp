@@ -22,15 +22,19 @@ import {
 } from '$shared/hall/visual';
 import { buscarVisualHall, limparVisualEdicao, salvarVisualHall } from './api';
 
+export type EscopoVisualAno = 'awards' | 'trofeus';
+
 export interface ControladorVisualHall {
 	readonly config: ConfigVisualHall;
 	readonly estiloCss: string;
 	readonly perfilGrafico: PerfilGraficoResolvido;
 	readonly temAjusteLocal: boolean;
 	readonly salvandoEquipe: boolean;
-	/** Ano da edição quando o controlador atua numa edição anual; null no visual global. */
+	/** Ano da edição/vitrine quando o controlador atua num ano específico; null no visual global. */
 	readonly anoEdicao: number | null;
-	/** Verdadeiro quando a edição possui tema próprio fixo salvo no servidor. */
+	/** Tipo do escopo anual (`awards` ou `trofeus`); null no visual global. */
+	readonly escopoEdicao: EscopoVisualAno | null;
+	/** Verdadeiro quando o ano possui tema próprio fixo salvo no servidor. */
 	readonly temaProprioSalvo: boolean;
 	atualizar(mutador: (atual: ConfigVisualHall) => void, marcarPersonalizado?: boolean): void;
 	aplicarPreset(id: Exclude<PresetVisualId, 'personalizado'>, preservarTempos?: boolean): void;
@@ -67,6 +71,7 @@ function gravarLocal(cfg: ConfigVisualHall | null) {
 
 class EstadoVisualHall implements ControladorVisualHall {
 	readonly anoEdicao = null;
+	readonly escopoEdicao = null;
 	readonly temaProprioSalvo = false;
 
 	/** Configuração ativa na interface (atualiza 3D, shaders e CSS na hora). */
@@ -173,13 +178,18 @@ export const visualHall = new EstadoVisualHall();
  */
 export class EstadoVisualEdicao implements ControladorVisualHall {
 	anoEdicao = $state<number | null>(null);
+	readonly escopoEdicao: EscopoVisualAno;
 	visualServidor = $state<ConfigVisualHall | null>(null);
 	rascunhoLocal = $state<ConfigVisualHall | null>(null);
 	salvandoEquipe = $state(false);
 
 	readonly #aoAtualizarSalvo?: (ano: number, visual: ConfigVisualHall | null) => void;
 
-	constructor(aoAtualizarSalvo?: (ano: number, visual: ConfigVisualHall | null) => void) {
+	constructor(
+		escopo: EscopoVisualAno = 'awards',
+		aoAtualizarSalvo?: (ano: number, visual: ConfigVisualHall | null) => void
+	) {
+		this.escopoEdicao = escopo;
 		this.#aoAtualizarSalvo = aoAtualizarSalvo;
 	}
 
@@ -242,7 +252,7 @@ export class EstadoVisualEdicao implements ControladorVisualHall {
 		const anoAlvo = this.anoEdicao;
 		this.salvandoEquipe = true;
 		try {
-			const salva = await salvarVisualHall($state.snapshot(this.config), anoAlvo);
+			const salva = await salvarVisualHall($state.snapshot(this.config), anoAlvo, this.escopoEdicao);
 			const norm = normalizarConfigVisual(salva);
 			if (this.anoEdicao === anoAlvo) {
 				this.visualServidor = norm;
@@ -260,7 +270,7 @@ export class EstadoVisualEdicao implements ControladorVisualHall {
 		const anoAlvo = this.anoEdicao;
 		this.salvandoEquipe = true;
 		try {
-			await limparVisualEdicao(anoAlvo);
+			await limparVisualEdicao(anoAlvo, this.escopoEdicao);
 			if (this.anoEdicao === anoAlvo) {
 				this.visualServidor = null;
 				this.rascunhoLocal = null;
@@ -273,7 +283,8 @@ export class EstadoVisualEdicao implements ControladorVisualHall {
 }
 
 export function criarVisualEdicao(
-	aoAtualizarSalvo?: (ano: number, visual: ConfigVisualHall | null) => void
+	aoAtualizarSalvo?: (ano: number, visual: ConfigVisualHall | null) => void,
+	escopo: EscopoVisualAno = 'awards'
 ): EstadoVisualEdicao {
-	return new EstadoVisualEdicao(aoAtualizarSalvo);
+	return new EstadoVisualEdicao(escopo, aoAtualizarSalvo);
 }

@@ -1147,6 +1147,89 @@ test.describe('E2E 10 — Hall da Fama', () => {
 
 		erros.verificar();
 	});
+
+	test('troféus por ano: cada prateleira e detalhe segue seu tema próprio ou adere ao global pelo Estúdio 3D reorganizado', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await entrarComo(page, 'ana@eagles.local');
+		const anoAtualNum = new Date().getFullYear();
+		const anoAnterior = anoAtualNum - 1;
+		const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
+
+		// 1) Abre Estúdio 3D na estante de Troféus: navegação limpa em 1 linha + atalho de cerimônia.
+		await page.goto('/hall-da-fama', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Estúdio 3D' }).click();
+		await expect(estudio).toBeVisible();
+		await expect(
+			estudio.getByRole('button', { name: /Mostrar opções de cerimônia/ })
+		).toBeVisible();
+
+		// 2) Alterna para "Troféus por ano", escolhe o ano atual e fixa Star Wars só para ele.
+		await estudio.getByRole('button', { name: 'Troféus por ano' }).click();
+		await estudio
+			.getByRole('group', { name: 'Ano dos troféus' })
+			.getByRole('button', { name: String(anoAtualNum) })
+			.click();
+		await estudio.getByRole('button', { name: /Star Wars/ }).click();
+		await estudio.getByRole('button', { name: `Salvar p/ equipe (${anoAtualNum})` }).click();
+		await expect(
+			page.getByText(`Tema dos troféus de ${anoAtualNum} salvo para a equipe`)
+		).toBeVisible();
+		await page.keyboard.press('Escape');
+
+		// 3) Na estante: prateleira do ano atual está em Star Wars e ano anterior adere ao global (Aurora Celestial).
+		const pratAtual = page.locator(`.prateleira[data-ano="${anoAtualNum}"]`);
+		const pratAnterior = page.locator(`.prateleira[data-ano="${anoAnterior}"]`);
+		await expect(pratAtual).toHaveClass(/star-wars/);
+		await expect(pratAtual).toContainText('Star Wars · Galáxia');
+		await expect(pratAnterior).not.toHaveClass(/star-wars/);
+		const acentoAnterior = await pratAnterior.evaluate((el) =>
+			getComputedStyle(el).getPropertyValue('--hall-acento').trim()
+		);
+		expect(acentoAnterior).toBe('#63d2ff');
+
+		// 4) Abrindo um troféu do ano atual no Detalhe, a vitrine 3D entra em Star Wars.
+		await pratAtual.locator('button.item').first().click();
+		await expect(page.locator(`.detalhe[data-ano="${anoAtualNum}"].star-wars`)).toBeVisible();
+
+		// 5) Membro comum alterando o Estúdio 3D global para Esmeralda Real muda só o ano que adere ao global;
+		// o ano fixado continua em Star Wars.
+		await entrarComo(page, 'joao@eagles.local');
+		await page.goto('/hall-da-fama', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Estúdio 3D' }).click();
+		await expect(estudio).toBeVisible();
+		await estudio.getByRole('button', { name: /Esmeralda Real/ }).click();
+		await page.keyboard.press('Escape');
+
+		await expect(page.locator(`.prateleira[data-ano="${anoAtualNum}"]`)).toHaveClass(/star-wars/);
+		const acentoAnteriorMembro = await page
+			.locator(`.prateleira[data-ano="${anoAnterior}"]`)
+			.evaluate((el) => getComputedStyle(el).getPropertyValue('--hall-acento').trim());
+		expect(acentoAnteriorMembro).toBe('#38d39f');
+
+		// 6) Liderança faz o ano atual voltar a aderir ao padrão global.
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/hall-da-fama', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Estúdio 3D' }).click();
+		await estudio.getByRole('button', { name: 'Troféus por ano' }).click();
+		await estudio
+			.getByRole('group', { name: 'Ano dos troféus' })
+			.getByRole('button', { name: String(anoAtualNum) })
+			.click();
+		await estudio.getByRole('button', { name: 'Aderir ao global' }).click();
+		await expect(
+			page.getByText(`Troféus de ${anoAtualNum} voltaram a aderir ao padrão global`)
+		).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(page.locator(`.prateleira[data-ano="${anoAtualNum}"]`)).not.toHaveClass(
+			/star-wars/
+		);
+
+		erros.verificar();
+	});
 });
 
 /** Cria a premiação do ano e abre a folha de um registro novo na primeira categoria. */

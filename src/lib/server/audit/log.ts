@@ -114,6 +114,8 @@ export type AuditAction =
 	| 'hall.visual_atualizado'
 	| 'hall.visual_edicao_atualizado'
 	| 'hall.visual_edicao_removido'
+	| 'hall.visual_trofeus_atualizado'
+	| 'hall.visual_trofeus_removido'
 	// RBAC
 	| 'rbac.papel_atribuido'
 	| 'rbac.papel_removido'

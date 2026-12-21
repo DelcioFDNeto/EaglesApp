@@ -7,7 +7,12 @@
 	import { toasts } from '$lib/toasts.svelte';
 	import { modeloExclusivoDaForma } from '$shared/hall/colecao';
 	import type { TrofeuApi } from '$shared/hall/tipos';
-	import { ASSETS_TEMA_STAR_WARS } from '$shared/hall/visual';
+	import {
+		ASSETS_TEMA_STAR_WARS,
+		estiloCssDoHall,
+		nomeDoTemaVisual,
+		type ConfigVisualHall
+	} from '$shared/hall/visual';
 	import { ErroHall, apagarTrofeu } from './api';
 	import { compartilharLink } from './compartilhar';
 	import { inclinacao3d } from './efeitos';
@@ -23,6 +28,8 @@
 		trofeus,
 		indice = $bindable(0),
 		imagens,
+		config = undefined,
+		temaProprio = false,
 		podeGerenciar,
 		aoApagado
 	}: {
@@ -30,6 +37,10 @@
 		indice: number;
 		/** Da `url` da API para a URL local que a página já carregou. */
 		imagens: Map<string, string>;
+		/** Tema visual resolvido para o ano do troféu exibido (ou global quando omitido). */
+		config?: ConfigVisualHall;
+		/** Verdadeiro quando o ano deste troféu possui tema próprio salvo. */
+		temaProprio?: boolean;
 		podeGerenciar: boolean;
 		aoApagado: () => void;
 	} = $props();
@@ -53,11 +64,12 @@
 
 	/** Direção da troca para animar a peça sem relançar o holofote toda vez. */
 	let direcaoTroca = $state<'inicial' | 'proximo' | 'anterior'>('inicial');
-	const usarTrofeu3D = $derived(visualHall.config.efeitos3d.modo !== 'classico');
-	const starWarsAssets = $derived(
-		visualHall.config.efeitos3d.cenarioTema === 'star-wars' &&
-			visualHall.config.efeitos3d.usarAssetsTematicos
-	);
+	const cfg = $derived(config ?? visualHall.config);
+	const estiloCss = $derived(estiloCssDoHall(cfg));
+	const ehStarWars = $derived(cfg.efeitos3d.cenarioTema === 'star-wars');
+	const usarTrofeu3D = $derived(cfg.efeitos3d.modo !== 'classico');
+	const starWarsAssets = $derived(ehStarWars && cfg.efeitos3d.usarAssetsTematicos);
+	const nomeTemaAtual = $derived(nomeDoTemaVisual(cfg));
 	const dirNumero = $derived<-1 | 0 | 1>(
 		direcaoTroca === 'proximo' ? 1 : direcaoTroca === 'anterior' ? -1 : 0
 	);
@@ -171,18 +183,25 @@
 <svelte:window onkeydown={aoTeclar} />
 
 {#if atual}
-	<div class="detalhe" class:calmo>
+	<div
+		class="detalhe"
+		class:calmo
+		class:star-wars={ehStarWars}
+		data-ano={atual.ano}
+		data-tema-proprio={temaProprio ? 'true' : undefined}
+		style={estiloCss}
+	>
 		<!-- O deslizar vale no nicho inteiro; as setas ficam por cima das paredes. -->
 		<div
 			class="vitrine"
 			use:deslize={ir}
 			use:inclinacao3d={{
-				maxGrausX: Math.round(visualHall.config.efeitos3d.inclinacaoMax * 0.7),
-				maxGrausY: visualHall.config.efeitos3d.inclinacaoMax,
+				maxGrausX: Math.round(cfg.efeitos3d.inclinacaoMax * 0.7),
+				maxGrausY: cfg.efeitos3d.inclinacaoMax,
 				desativado: calmo
 			}}
 		>
-			<Nicho alto placa={String(atual.ano)}>
+			<Nicho alto placa={String(atual.ano)} seloTema={temaProprio ? nomeTemaAtual : null}>
 				{#if starWarsAssets}
 					<img
 						class="fundo-tematico-detalhe"
@@ -263,7 +282,7 @@
 									forma={atual.forma}
 									emblema={atual.emblema}
 									metal={atual.metal}
-									config={visualHall.config}
+									config={cfg}
 									{calmo}
 									direcaoEntrada={dirNumero}
 									larguraFallback={112}
@@ -328,7 +347,7 @@
 					</div>
 				{/key}
 			</Nicho>
-			{#if usarTrofeu3D && visualHall.config.efeitos3d.orbitarTrofeu && !calmo}
+			{#if usarTrofeu3D && cfg.efeitos3d.orbitarTrofeu && !calmo}
 				<span class="dica-3d" aria-hidden="true">
 					<Icone nome="cubo3d" tamanho={13} />
 					<span>360°</span>

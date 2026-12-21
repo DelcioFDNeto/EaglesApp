@@ -2325,6 +2325,27 @@ export const trophyPhoto = pgTable(
 );
 
 /**
+ * Tema visual dedicado por ano da vitrine de Troféus do Hall da Fama (`ConfigVisualHall`).
+ * Sem linha para o ano, os troféus daquele ano aderem ao tema global do Hall.
+ */
+export const trophyYearVisual = pgTable(
+	'trophy_year_visual',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		year: integer('year').notNull(),
+		visualConfig: jsonb('visual_config').notNull(),
+		updatedByPersonId: uuid('updated_by_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		updatedAt: updatedAt()
+	},
+	(t) => [uniqueIndex('trophy_year_visual_team_year_idx').on(t.teamId, t.year)]
+);
+
+/**
  * Eagles Awards de um ano. Rascunho só aparece para quem gerencia; publicada aparece
  * para todos na aba de resultados. `revision` cresce a cada gravação do conteúdo.
  */

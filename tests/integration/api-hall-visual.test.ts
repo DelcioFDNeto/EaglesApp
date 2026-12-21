@@ -8,6 +8,7 @@ import * as edicoesRoute from '../../src/routes/api/hall/premiacoes/+server';
 import * as edicaoRoute from '../../src/routes/api/hall/premiacoes/[ano]/+server';
 import * as publicarRoute from '../../src/routes/api/hall/premiacoes/[ano]/publicar/+server';
 import * as resultadoRoute from '../../src/routes/api/hall/resultados/[ano]/+server';
+import * as trofeusRoute from '../../src/routes/api/hall/trofeus/+server';
 import * as visualRoute from '../../src/routes/api/hall/visual/+server';
 import { montarCenarioHall, type CenarioHall } from './helpers/hall';
 
@@ -233,5 +234,71 @@ describe('API do Estúdio Visual (/api/hall/visual)', () => {
 		expect(removido.corpo.fixo).toBe(false);
 		expect(removido.corpo.visual.preset).toBe('esmeralda-real');
 		expect((await ler(c.tokens.membro, anoStarWars)).corpo.fixo).toBe(false);
+	});
+
+	it('troféus por ano: cada ano pode fixar tema próprio ou aderir ao global sem afetar outros anos', async () => {
+		const anoFixo = anoAtual();
+		const anoGlobal = anoAtual() - 1;
+
+		const lerTrofeusAno = (token: string, ano?: number) =>
+			c.chamar(
+				visualRoute,
+				'GET',
+				ano ? `/api/hall/visual?escopo=trofeus&ano=${ano}` : '/api/hall/visual?escopo=trofeus',
+				token
+			);
+		const salvarTrofeusAno = (token: string, ano: number, corpo: unknown) =>
+			c.chamar(visualRoute, 'PUT', `/api/hall/visual?escopo=trofeus&ano=${ano}`, token, corpo);
+		const limparTrofeusAno = (token: string, ano: number) =>
+			c.chamar(visualRoute, 'DELETE', `/api/hall/visual?escopo=trofeus&ano=${ano}`, token);
+
+		// Define global como Fogo Fênix e fixa Star Wars somente nos troféus de anoFixo.
+		const fenix = aplicarPresetVisual('fogo-fenix');
+		const sw = aplicarPresetVisual('star-wars');
+		expect((await salvar(c.tokens.conselheira, fenix)).status).toBe(200);
+		expect((await salvarTrofeusAno(c.tokens.membro, anoFixo, sw)).status).toBe(403);
+
+		const salvo = await salvarTrofeusAno(c.tokens.conselheira, anoFixo, sw);
+		expect(salvo.status).toBe(200);
+		expect(salvo.corpo).toMatchObject({ escopo: 'trofeus', ano: anoFixo, fixo: true });
+		expect(salvo.corpo.visual.preset).toBe('star-wars');
+
+		// O global continua Fogo Fênix; anoGlobal adere ao global e anoFixo mantém Star Wars.
+		expect((await ler(c.tokens.membro)).corpo.visual.preset).toBe('fogo-fenix');
+		const resFixo = await lerTrofeusAno(c.tokens.membro, anoFixo);
+		expect(resFixo.status).toBe(200);
+		expect(resFixo.corpo.fixo).toBe(true);
+		expect(resFixo.corpo.visual.preset).toBe('star-wars');
+
+		const resGlobal = await lerTrofeusAno(c.tokens.membro, anoGlobal);
+		expect(resGlobal.status).toBe(200);
+		expect(resGlobal.corpo.fixo).toBe(false);
+		expect(resGlobal.corpo.visualAno).toBeNull();
+		expect(resGlobal.corpo.visual.preset).toBe('fogo-fenix');
+
+		// GET /api/hall/trofeus entrega o mapa visuaisPorAno junto da estante.
+		const estante = await c.chamar(trofeusRoute, 'GET', '/api/hall/trofeus', c.tokens.membro);
+		expect(estante.status).toBe(200);
+		expect(estante.corpo.visuaisPorAno[String(anoFixo)]?.preset).toBe('star-wars');
+		expect(estante.corpo.visuaisPorAno[String(anoGlobal)]).toBeUndefined();
+
+		// Alterar o global para Aurora Celestial não mexe em anoFixo, mas atualiza anoGlobal.
+		const aurora = aplicarPresetVisual('aurora-celestial');
+		expect((await salvar(c.tokens.conselheira, aurora)).status).toBe(200);
+		expect((await lerTrofeusAno(c.tokens.membro, anoFixo)).corpo.visual.preset).toBe('star-wars');
+		expect((await lerTrofeusAno(c.tokens.membro, anoGlobal)).corpo.visual.preset).toBe(
+			'aurora-celestial'
+		);
+
+		// Aderir ao global remove o tema próprio de anoFixo.
+		expect((await limparTrofeusAno(c.tokens.membro, anoFixo)).status).toBe(403);
+		const limpo = await limparTrofeusAno(c.tokens.conselheira, anoFixo);
+		expect(limpo.status).toBe(200);
+		expect(limpo.corpo.fixo).toBe(false);
+		expect(limpo.corpo.visual.preset).toBe('aurora-celestial');
+
+		const mapaDepois = await lerTrofeusAno(c.tokens.membro);
+		expect(mapaDepois.status).toBe(200);
+		expect(mapaDepois.corpo.visuaisPorAno[String(anoFixo)]).toBeUndefined();
 	});
 });

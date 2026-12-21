@@ -1,14 +1,21 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { ASSETS_TEMA_STAR_WARS } from '$shared/hall/visual';
 
 	let {
 		placa = undefined,
+		seloTema = null,
+		fundoStarWars = false,
 		alto = false,
 		interativo = false,
 		children
 	}: {
 		/** O texto da placa de latão (o ano). */
 		placa?: string;
+		/** Nome do tema próprio do ano (exibido discretamente ao lado da placa quando fixo). */
+		seloTema?: string | null;
+		/** Ativa fundo galáctico e brasão da Resistência restritos ao nicho deste ano. */
+		fundoStarWars?: boolean;
 		/** A versão alta, do detalhe (`EstanteDetalhe.dc.html`). */
 		alto?: boolean;
 		/** Ativa o holofote suave no vidro acompanhando o cursor (desktop). */
@@ -77,8 +84,28 @@
 <!-- O nicho em perspectiva: fundo, teto, piso e as duas laterais. As laterais ficam na frente
      do palco, então o que rola para o lado passa por trás delas. `--nicho-atraso`, vindo de
      quem usa, desencontra as luzes de uma prateleira para a outra. -->
-<div class="nicho" class:alto use:rastrearHolofote={interativo}>
-	<span class="face fundo" aria-hidden="true"></span>
+<div class="nicho" class:alto class:star-wars={fundoStarWars} use:rastrearHolofote={interativo}>
+	<span class="face fundo" aria-hidden="true">
+		{#if fundoStarWars}
+			<img
+				class="fundo-tematico-nicho"
+				src={ASSETS_TEMA_STAR_WARS.fundo}
+				alt=""
+				decoding="async"
+			/>
+		{/if}
+	</span>
+	{#if fundoStarWars && !alto}
+		<img
+			class="selo-galatico-nicho"
+			src={ASSETS_TEMA_STAR_WARS.brasao}
+			alt=""
+			width="28"
+			height="28"
+			aria-hidden="true"
+			decoding="async"
+		/>
+	{/if}
 	<span class="face teto" aria-hidden="true"></span>
 	<span class="face piso" aria-hidden="true"></span>
 	{#if !alto}
@@ -112,6 +139,9 @@
 	{#if placa}
 		<div class="barra-placa">
 			<span class="placa">{placa}</span>
+			{#if seloTema}
+				<span class="selo-tema-placa">{seloTema}</span>
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -161,8 +191,32 @@
 		right: var(--parede);
 		top: var(--teto);
 		height: calc(var(--piso) - var(--teto));
+		overflow: hidden;
 		background: linear-gradient(180deg, var(--hall-fundo-2, #341419), var(--hall-fundo-1, #1d0b0e));
 		box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.72);
+	}
+
+	.fundo-tematico-nicho {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		opacity: 0.84;
+		display: block;
+		user-select: none;
+	}
+
+	.selo-galatico-nicho {
+		position: absolute;
+		top: calc(var(--teto) + 6px);
+		right: calc(var(--parede) + 8px);
+		z-index: 2;
+		width: 28px;
+		height: 28px;
+		object-fit: contain;
+		opacity: 0.92;
+		pointer-events: none;
+		filter: drop-shadow(0 0 8px rgba(255, 46, 76, 0.72))
+			drop-shadow(0 0 12px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.35));
 	}
 
 	.teto {
@@ -332,9 +386,26 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		gap: 6px;
 		background: linear-gradient(180deg, var(--hall-fundo-2, #4a2229), var(--hall-fundo-1, #2a1116));
 		border-top: 1px solid var(--hall-ouro-escuro, #6b3a1c);
 		box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
+	}
+
+	.selo-tema-placa {
+		height: 14px;
+		padding: 0 7px;
+		display: inline-flex;
+		align-items: center;
+		border-radius: 999px;
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.38);
+		background: rgba(var(--hall-fundo-1-rgb, 14, 5, 7), 0.78);
+		color: var(--hall-brilho, #fff1b8);
+		font-size: 9.5px;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		line-height: 1;
+		white-space: nowrap;
 	}
 
 	.placa {

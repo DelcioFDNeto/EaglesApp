@@ -81,7 +81,11 @@ async function ler<T>(chamada: () => Promise<Response>): Promise<T> {
 
 // ---- Troféus -------------------------------------------------------------------
 
-export function listarTrofeus(): Promise<{ trofeus: TrofeuApi[]; podeGerenciar: boolean }> {
+export function listarTrofeus(): Promise<{
+	trofeus: TrofeuApi[];
+	visuaisPorAno: Record<string, ConfigVisualHall>;
+	podeGerenciar: boolean;
+}> {
 	return ler(() => api.get('/api/hall/trofeus'));
 }
 
@@ -226,14 +230,25 @@ export function buscarVisualHall(): Promise<{
 
 export async function salvarVisualHall(
 	visual: ConfigVisualHall,
-	ano?: number
+	ano?: number,
+	escopo: 'awards' | 'trofeus' = 'awards'
 ): Promise<ConfigVisualHall> {
-	const caminho = ano !== undefined ? `/api/hall/visual?ano=${ano}` : '/api/hall/visual';
+	const caminho =
+		ano !== undefined
+			? escopo === 'trofeus'
+				? `/api/hall/visual?escopo=trofeus&ano=${ano}`
+				: `/api/hall/visual?ano=${ano}`
+			: '/api/hall/visual';
 	return (await ler<{ visual: ConfigVisualHall }>(() => api.put(caminho, visual))).visual;
 }
 
-export async function limparVisualEdicao(ano: number): Promise<ConfigVisualHall> {
-	return (
-		await ler<{ visual: ConfigVisualHall }>(() => api.delete(`/api/hall/visual?ano=${ano}`))
-	).visual;
+export async function limparVisualEdicao(
+	ano: number,
+	escopo: 'awards' | 'trofeus' = 'awards'
+): Promise<ConfigVisualHall> {
+	const caminho =
+		escopo === 'trofeus'
+			? `/api/hall/visual?escopo=trofeus&ano=${ano}`
+			: `/api/hall/visual?ano=${ano}`;
+	return (await ler<{ visual: ConfigVisualHall }>(() => api.delete(caminho))).visual;
 }

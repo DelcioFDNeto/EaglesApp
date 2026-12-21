@@ -20,6 +20,7 @@
 	import EstudioVisual from '$lib/hall/EstudioVisual.svelte';
 	import { criarVisualEdicao, visualHall } from '$lib/hall/visual.svelte';
 	import type { EdicaoApi, TrofeuApi } from '$shared/hall/tipos';
+	import type { ConfigVisualHall } from '$shared/hall/visual';
 
 	type Aba = 'trofeus' | 'premios';
 	type Visao = 'geral' | 'detalhe';
@@ -44,11 +45,21 @@
 	let estudioAberto = $state(false);
 
 	let trofeus = $state<TrofeuApi[]>([]);
+	let visuaisTrofeus = $state<Record<string, ConfigVisualHall>>({});
+	let anoTrofeuManual = $state<number | null>(null);
 	// Da `url` da API (autenticada) para a URL local da imagem já baixada.
 	const imagens = new SvelteMap<string, string>();
 	let podeGerenciarApi = $state<boolean | null>(null);
 	let carregandoTrofeus = $state(true);
 	let erroTrofeus = $state<string | null>(null);
+
+	const anosTrofeus = $derived([...new Set(trofeus.map((t) => t.ano))].sort((a, b) => b - a));
+	const visualTrofeuAno = criarVisualEdicao((anoSalvo, visual) => {
+		const proximo = { ...visuaisTrofeus };
+		if (visual) proximo[String(anoSalvo)] = visual;
+		else delete proximo[String(anoSalvo)];
+		visuaisTrofeus = proximo;
+	}, 'trofeus');
 
 	let anos = $state<number[]>([]);
 	let carregandoAnos = $state(true);
@@ -109,6 +120,50 @@
 			trofeus.findIndex((t) => t.id === page.url.searchParams.get('t'))
 		)
 	);
+	const trofeuAtualDetalhe = $derived(trofeus[indiceDetalhe] ?? null);
+	const anoTrofeuFoco = $derived.by(() => {
+		if (visao === 'detalhe' && trofeuAtualDetalhe) return trofeuAtualDetalhe.ano;
+		if (anoTrofeuManual !== null && anosTrofeus.includes(anoTrofeuManual)) return anoTrofeuManual;
+		return anosTrofeus[0] ?? null;
+	});
+
+	$effect(() => {
+		const alvo = anoTrofeuFoco;
+		const salvo = alvo !== null ? (visuaisTrofeus[String(alvo)] ?? null) : null;
+		untrack(() => {
+			if (visualTrofeuAno.anoEdicao !== alvo) {
+				visualTrofeuAno.sincronizarEdicao(alvo, salvo);
+			} else if (!visualTrofeuAno.temAjusteLocal) {
+				visualTrofeuAno.visualServidor = salvo;
+			}
+		});
+	});
+
+	const rascunhoTrofeuEstante = $derived(
+		visualTrofeuAno.anoEdicao !== null && visualTrofeuAno.rascunhoLocal
+			? { ano: visualTrofeuAno.anoEdicao, config: visualTrofeuAno.rascunhoLocal }
+			: null
+	);
+	const detalheTrofeuConfig = $derived.by(() => {
+		if (!trofeuAtualDetalhe) return visualHall.config;
+		if (visualTrofeuAno.anoEdicao === trofeuAtualDetalhe.ano) return visualTrofeuAno.config;
+		return visuaisTrofeus[String(trofeuAtualDetalhe.ano)] ?? visualHall.config;
+	});
+	const detalheTrofeuTemaProprio = $derived(
+		trofeuAtualDetalhe !== null &&
+			(Boolean(visuaisTrofeus[String(trofeuAtualDetalhe.ano)]) ||
+				(visualTrofeuAno.anoEdicao === trofeuAtualDetalhe.ano && visualTrofeuAno.temAjusteLocal))
+	);
+
+	function selecionarAnoTrofeuEstudio(alvo: number) {
+		anoTrofeuManual = alvo;
+		if (visao === 'detalhe') {
+			const primeiroDoAno = trofeus.find((t) => t.ano === alvo);
+			if (primeiroDoAno && primeiroDoAno.id !== trofeuAtualDetalhe?.id) {
+				irPara({ t: primeiroDoAno.id });
+			}
+		}
+	}
 
 	function mostrarTrofeu(i: number) {
 		const id = trofeus[i]?.id;
@@ -142,6 +197,7 @@
 		try {
 			const r = await listarTrofeus();
 			trofeus = r.trofeus;
+			visuaisTrofeus = r.visuaisPorAno ?? {};
 			podeGerenciarApi = r.podeGerenciar;
 			carregarImagens(r.trofeus.flatMap((t) => (t.arte ? [t.arte.url] : [])));
 		} catch (e) {
@@ -311,12 +367,20 @@
 							{/if}
 						</div>
 						{#if visao === 'geral'}
-							<EstanteGeral {trofeus} {imagens} aoAbrir={abrirTrofeu} />
+							<EstanteGeral
+								{trofeus}
+								{imagens}
+								visuaisPorAno={visuaisTrofeus}
+								rascunhoAno={rascunhoTrofeuEstante}
+								aoAbrir={abrirTrofeu}
+							/>
 						{:else}
 							<DetalheTrofeu
 								{trofeus}
 								bind:indice={() => indiceDetalhe, mostrarTrofeu}
 								{imagens}
+								config={detalheTrofeuConfig}
+								temaProprio={detalheTrofeuTemaProprio}
 								{podeGerenciar}
 								aoApagado={depoisDeApagar}
 							/>
@@ -402,9 +466,24 @@
 		bind:aberto={estudioAberto}
 		{podeGerenciar}
 		contexto="hall"
-		controladorEdicao={aba === 'premios' && edicao && edicao.ano === anoEscolhido
-			? visualEdicao
-			: null}
+		controladorEdicao={aba === 'premios'
+			? edicao && edicao.ano === anoEscolhido
+				? visualEdicao
+				: null
+			: anoTrofeuFoco !== null
+				? visualTrofeuAno
+				: null}
+		escopoInicial={aba === 'premios'
+			? 'edicao'
+			: visao === 'detalhe' &&
+				  anoTrofeuFoco !== null &&
+				  Boolean(visuaisTrofeus[String(anoTrofeuFoco)])
+				? 'edicao'
+				: 'global'}
+		anosDisponiveis={aba === 'trofeus'
+			? anosTrofeus.map((a) => ({ ano: a, fixo: Boolean(visuaisTrofeus[String(a)]) }))
+			: []}
+		aoSelecionarAno={aba === 'trofeus' ? selecionarAnoTrofeuEstudio : undefined}
 	/>
 </main>
 

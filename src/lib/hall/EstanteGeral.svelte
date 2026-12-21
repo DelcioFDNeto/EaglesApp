@@ -2,7 +2,12 @@
 	import { onMount } from 'svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import type { TrofeuApi } from '$shared/hall/tipos';
-	import { ASSETS_TEMA_STAR_WARS } from '$shared/hall/visual';
+	import {
+		ASSETS_TEMA_STAR_WARS,
+		estiloCssDoHall,
+		nomeDoTemaVisual,
+		type ConfigVisualHall
+	} from '$shared/hall/visual';
 	import AtmosferaHall3D from './AtmosferaHall3D.svelte';
 	import { inclinacao3d } from './efeitos';
 	import Nicho from './Nicho.svelte';
@@ -13,11 +18,17 @@
 	let {
 		trofeus,
 		imagens,
+		visuaisPorAno = {},
+		rascunhoAno = null,
 		aoAbrir
 	}: {
 		trofeus: TrofeuApi[];
 		/** Da `url` da API para a URL local que a página já carregou. */
 		imagens: Map<string, string>;
+		/** Temas visuais salvos individualmente por ano de troféu (anos ausentes aderem ao global). */
+		visuaisPorAno?: Record<string, ConfigVisualHall>;
+		/** Prévia ao vivo enquanto a liderança edita o tema de um ano específico no Estúdio 3D. */
+		rascunhoAno?: { ano: number; config: ConfigVisualHall } | null;
 		aoAbrir: (id: string) => void;
 	} = $props();
 
@@ -93,8 +104,25 @@
 			<AtmosferaHall3D config={visualHall.config} {calmo} />
 			<div class="armario-conteudo">
 				{#each prateleiras as prateleira, p (prateleira.ano)}
-					<div class="prateleira" style:--nicho-atraso="{atrasoDaPrateleira(p)}s">
-						<Nicho placa={String(prateleira.ano)} interativo={!calmo}>
+					{@const visualSalvoAno = visuaisPorAno[String(prateleira.ano)] ?? null}
+					{@const temRascunho = rascunhoAno?.ano === prateleira.ano}
+					{@const cfgAno = (temRascunho ? rascunhoAno!.config : visualSalvoAno) ?? visualHall.config}
+					{@const temaProprio = visualSalvoAno !== null || temRascunho}
+					{@const swAno =
+						cfgAno.efeitos3d.cenarioTema === 'star-wars' && cfgAno.efeitos3d.usarAssetsTematicos}
+					<div
+						class="prateleira"
+						class:star-wars={swAno}
+						data-ano={prateleira.ano}
+						data-tema-proprio={temaProprio ? 'true' : undefined}
+						style="{estiloCssDoHall(cfgAno)}; --nicho-atraso: {atrasoDaPrateleira(p)}s"
+					>
+						<Nicho
+							placa={String(prateleira.ano)}
+							seloTema={temaProprio ? nomeDoTemaVisual(cfgAno) : null}
+							fundoStarWars={swAno}
+							interativo={!calmo}
+						>
 							<div class="faixa" use:observarRolagem>
 								<div class="trilho">
 									{#each prateleira.trofeus as t, i (t.id)}
@@ -104,8 +132,8 @@
 											title={t.nome}
 											aria-label="{t.nome}, {t.ano}"
 											use:inclinacao3d={{
-												maxGrausX: Math.round(visualHall.config.efeitos3d.inclinacaoMax * 0.75),
-												maxGrausY: visualHall.config.efeitos3d.inclinacaoMax,
+												maxGrausX: Math.round(cfgAno.efeitos3d.inclinacaoMax * 0.75),
+												maxGrausY: cfgAno.efeitos3d.inclinacaoMax,
 												desativado: calmo
 											}}
 											onclick={() => aoAbrir(t.id)}

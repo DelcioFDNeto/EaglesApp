@@ -8,13 +8,19 @@ import { lerAnoDaRota, lerCorpo } from '$server/hall/respostas';
 import {
 	lerVisualEdicao,
 	lerVisualHall,
+	lerVisualTrofeusAno,
 	limparVisualEdicao,
+	limparVisualTrofeusAno,
+	listarVisuaisTrofeus,
 	salvarVisualEdicao,
-	salvarVisualHall
+	salvarVisualHall,
+	salvarVisualTrofeusAno
 } from '$server/hall/visual';
 import { configVisualHallSchema } from '$shared/hall/visual';
 
 const SEM_PERMISSAO_GESTAO = 'Só líderes e conselheiros salvam o visual padrão para a equipe.';
+
+type EscopoVisualApi = 'awards' | 'trofeus';
 
 function extrairAnoOpcional(
 	url: URL
@@ -26,9 +32,21 @@ function extrairAnoOpcional(
 	return { ok: true, ano };
 }
 
+function extrairEscopo(
+	url: URL
+): { ok: true; escopo: EscopoVisualApi | null } | { ok: false; resposta: Response } {
+	const bruto = url.searchParams.get('escopo');
+	if (bruto === null || bruto === '') return { ok: true, escopo: null };
+	if (bruto === 'awards' || bruto === 'trofeus') return { ok: true, escopo: bruto };
+	return { ok: false, resposta: json({ erro: 'Escopo visual inválido.' }, { status: 400 }) };
+}
+
 /**
- * Lê a configuração visual padrão do Hall da Fama (`GET /api/hall/visual`) ou o tema visual
- * de uma edição específica do Eagles Awards (`GET /api/hall/visual?ano=2026`).
+ * Lê a configuração visual:
+ * - Global: `GET /api/hall/visual`
+ * - Mapa de troféus por ano: `GET /api/hall/visual?escopo=trofeus`
+ * - Troféus de um ano: `GET /api/hall/visual?escopo=trofeus&ano=2026`
+ * - Edição do Eagles Awards: `GET /api/hall/visual?ano=2026` (ou `?escopo=awards&ano=2026`)
  */
 export const GET = async ({ request, url, locals }) => {
 	const banco = db();
@@ -42,6 +60,33 @@ export const GET = async ({ request, url, locals }) => {
 	const podeGerenciar = can(actor, 'hall.manage', escopoDoHall(actor, 'hall.manage'));
 	const pedidoAno = extrairAnoOpcional(url);
 	if (!pedidoAno.ok) return pedidoAno.resposta;
+	const pedidoEscopo = extrairEscopo(url);
+	if (!pedidoEscopo.ok) return pedidoEscopo.resposta;
+
+	if (pedidoEscopo.escopo === 'trofeus') {
+		if (pedidoAno.ano !== null) {
+			const lido = await lerVisualTrofeusAno(banco, actor.teamId, pedidoAno.ano);
+			return json({
+				escopo: 'trofeus',
+				ano: pedidoAno.ano,
+				visual: lido.visual,
+				visualAno: lido.visualAno,
+				visualGlobal: lido.visualGlobal,
+				fixo: lido.visualAno !== null,
+				podeGerenciar
+			});
+		}
+		const [visuaisPorAno, visualGlobal] = await Promise.all([
+			listarVisuaisTrofeus(banco, actor.teamId),
+			lerVisualHall(banco, actor.teamId)
+		]);
+		return json({
+			escopo: 'trofeus',
+			visuaisPorAno,
+			visual: visualGlobal,
+			podeGerenciar
+		});
+	}
 
 	if (pedidoAno.ano !== null) {
 		const lido = await lerVisualEdicao(banco, actor.teamId, pedidoAno.ano, {
@@ -51,6 +96,7 @@ export const GET = async ({ request, url, locals }) => {
 			return json({ erro: 'Premiação não encontrada.' }, { status: 404 });
 		}
 		return json({
+			escopo: 'awards',
 			ano: pedidoAno.ano,
 			visual: lido.visual,
 			visualEdicao: lido.visualEdicao,
@@ -68,8 +114,10 @@ export const GET = async ({ request, url, locals }) => {
 };
 
 /**
- * Salva o visual padrão global do Hall (`PUT /api/hall/visual`) ou fixa o tema visual
- * exclusivo de uma edição anual do Eagles Awards (`PUT /api/hall/visual?ano=2026`).
+ * Salva o visual:
+ * - Global: `PUT /api/hall/visual`
+ * - Troféus de um ano: `PUT /api/hall/visual?escopo=trofeus&ano=2026`
+ * - Edição do Eagles Awards: `PUT /api/hall/visual?ano=2026` (ou `?escopo=awards&ano=2026`)
  */
 export const PUT = async ({ request, url, locals }) => {
 	const banco = db();
@@ -82,9 +130,38 @@ export const PUT = async ({ request, url, locals }) => {
 	}
 	const pedidoAno = extrairAnoOpcional(url);
 	if (!pedidoAno.ok) return pedidoAno.resposta;
+	const pedidoEscopo = extrairEscopo(url);
+	if (!pedidoEscopo.ok) return pedidoEscopo.resposta;
 
 	const lido = await lerCorpo(request, configVisualHallSchema);
 	if (!lido.ok) return lido.resposta;
+
+	if (pedidoEscopo.escopo === 'trofeus') {
+		if (pedidoAno.ano === null) {
+			return json({ erro: 'Informe o ano para salvar o tema dos troféus.' }, { status: 400 });
+		}
+		const salvo = await salvarVisualTrofeusAno(
+			banco,
+			actor.teamId,
+			pedidoAno.ano,
+			lido.dados,
+			actor.personId
+		);
+		await audit(banco, {
+			teamId: actor.teamId,
+			actorPersonId: actor.personId,
+			action: 'hall.visual_trofeus_atualizado',
+			entity: 'trophy_year_visual',
+			entityId: salvo.id,
+			after: {
+				ano: pedidoAno.ano,
+				preset: salvo.visual.preset,
+				modo3d: salvo.visual.efeitos3d.modo
+			},
+			userAgent: request.headers.get('user-agent')
+		});
+		return json({ escopo: 'trofeus', ano: pedidoAno.ano, visual: salvo.visual, fixo: true });
+	}
 
 	if (pedidoAno.ano !== null) {
 		const salvo = await salvarVisualEdicao(banco, actor.teamId, pedidoAno.ano, lido.dados);
@@ -102,7 +179,7 @@ export const PUT = async ({ request, url, locals }) => {
 			},
 			userAgent: request.headers.get('user-agent')
 		});
-		return json({ ano: pedidoAno.ano, visual: salvo.visual, fixo: true });
+		return json({ escopo: 'awards', ano: pedidoAno.ano, visual: salvo.visual, fixo: true });
 	}
 
 	const visual = await salvarVisualHall(banco, actor.teamId, lido.dados, actor.personId);
@@ -120,8 +197,8 @@ export const PUT = async ({ request, url, locals }) => {
 };
 
 /**
- * Remove o tema visual fixo de uma edição (`DELETE /api/hall/visual?ano=2026`),
- * fazendo a edição voltar a herdar o padrão global do Hall da Fama.
+ * Remove o tema visual fixo de um ano (`DELETE /api/hall/visual?ano=2026` para Awards ou
+ * `DELETE /api/hall/visual?escopo=trofeus&ano=2026` para Troféus), voltando a aderir ao global.
  */
 export const DELETE = async ({ request, url, locals }) => {
 	const banco = db();
@@ -134,8 +211,33 @@ export const DELETE = async ({ request, url, locals }) => {
 	}
 	const pedidoAno = extrairAnoOpcional(url);
 	if (!pedidoAno.ok) return pedidoAno.resposta;
+	const pedidoEscopo = extrairEscopo(url);
+	if (!pedidoEscopo.ok) return pedidoEscopo.resposta;
 	if (pedidoAno.ano === null) {
-		return json({ erro: 'Informe o ano da edição para remover o tema próprio.' }, { status: 400 });
+		return json({ erro: 'Informe o ano para remover o tema próprio.' }, { status: 400 });
+	}
+
+	if (pedidoEscopo.escopo === 'trofeus') {
+		const removido = await limparVisualTrofeusAno(banco, actor.teamId, pedidoAno.ano);
+		const visualGlobal = await lerVisualHall(banco, actor.teamId);
+		if (removido) {
+			await audit(banco, {
+				teamId: actor.teamId,
+				actorPersonId: actor.personId,
+				action: 'hall.visual_trofeus_removido',
+				entity: 'trophy_year_visual',
+				entityId: removido.id,
+				after: { ano: pedidoAno.ano },
+				userAgent: request.headers.get('user-agent')
+			});
+		}
+		return json({
+			ok: true,
+			escopo: 'trofeus',
+			ano: pedidoAno.ano,
+			visual: visualGlobal,
+			fixo: false
+		});
 	}
 
 	const limpo = await limparVisualEdicao(banco, actor.teamId, pedidoAno.ano);
@@ -152,5 +254,5 @@ export const DELETE = async ({ request, url, locals }) => {
 		userAgent: request.headers.get('user-agent')
 	});
 
-	return json({ ok: true, ano: pedidoAno.ano, visual: visualGlobal, fixo: false });
+	return json({ ok: true, escopo: 'awards', ano: pedidoAno.ano, visual: visualGlobal, fixo: false });
 };
