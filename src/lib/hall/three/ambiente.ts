@@ -14,6 +14,8 @@ import type { EstiloParticulas } from '$shared/hall/visual';
 export type ThreeLib = typeof ThreeNS;
 
 let promessaThree: Promise<ThreeLib> | null = null;
+let promessaGltf: Promise<typeof import('three/examples/jsm/loaders/GLTFLoader.js').GLTFLoader> | null =
+	null;
 let webglCache: boolean | null = null;
 
 /** Carrega Three.js sob demanda (apenas no navegador). */
@@ -22,6 +24,14 @@ export function carregarThree(): Promise<ThreeLib> {
 		promessaThree = import('three');
 	}
 	return promessaThree;
+}
+
+/** Carrega GLTFLoader sob demanda (apenas quando um troféu exclusivo 3D `.glb` é exibido). */
+export function carregarGLTFLoader() {
+	if (!promessaGltf) {
+		promessaGltf = import('three/examples/jsm/loaders/GLTFLoader.js').then((m) => m.GLTFLoader);
+	}
+	return promessaGltf;
 }
 
 /** Verifica se o navegador consegue criar um contexto WebGL funcional, sem lançar erro. */

@@ -6,7 +6,7 @@
  * - `vermelho`: a fita da medalha;
  * - `pedestal`: a base escura, igual em todos os metais.
  */
-import type { Emblema, Forma, Metal } from '$shared/hall/colecao';
+import type { Emblema, FormaGenerica, Metal } from '$shared/hall/colecao';
 
 export type Parte = {
 	d: string;
@@ -14,7 +14,7 @@ export type Parte = {
 	traco: 'nenhum' | 'acento' | 'sombra' | 'pedestal';
 };
 
-export const PARTES_DA_FORMA: Record<Forma, Parte[]> = {
+export const PARTES_DA_FORMA: Record<FormaGenerica, Parte[]> = {
 	taca: [
 		{
 			d: 'M17 12H9c0 9 4 14 10 15M47 12h8c0 9-4 14-10 15',
@@ -47,7 +47,7 @@ export const PARTES_DA_FORMA: Record<Forma, Parte[]> = {
 };
 
 /** Onde o emblema fica no corpo de cada forma. */
-export const DESLOCAMENTO_DA_FORMA: Record<Forma, string> = {
+export const DESLOCAMENTO_DA_FORMA: Record<FormaGenerica, string> = {
 	taca: 'translate(0,0)',
 	medalha: 'translate(0,24)',
 	escudo: 'translate(0,12)'

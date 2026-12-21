@@ -12,16 +12,21 @@
 	import { toasts } from '$lib/toasts.svelte';
 	import {
 		EMBLEMAS,
-		FORMAS,
+		FORMAS_GENERICAS,
 		METAIS,
+		MODELOS_EXCLUSIVOS,
 		ROTULO_EMBLEMA,
 		ROTULO_FORMA,
 		ROTULO_METAL,
+		ehFormaExclusiva,
 		formatoDaArte,
+		modeloExclusivoDaForma,
 		type Emblema,
 		type Forma,
+		type FormaGenerica,
 		type FormatoArte,
-		type Metal
+		type Metal,
+		type ModeloTrofeuExclusivo
 	} from '$shared/hall/colecao';
 	import { trofeuEntrada } from '$shared/hall/esquemas';
 	import { LIMITE_FOTOS, anoAtual, erroDoAno } from '$shared/hall/regras';
@@ -29,10 +34,13 @@
 	import { ErroHall, apagarArquivo, enviarImagem, eventosDoAno, salvarTrofeu } from './api';
 	import QuadroArte from './QuadroArte.svelte';
 	import Trofeu from './Trofeu.svelte';
+	import Trofeu3D from './Trofeu3D.svelte';
+	import { visualHall } from './visual.svelte';
 
 	let { inicial }: { inicial: TrofeuApi | null } = $props();
 
 	type ModoEvento = 'agenda' | 'digitar' | 'nenhum';
+	type ModoDesenho = 'generico' | 'exclusivo';
 	/** Uma imagem do troféu: o arquivo na API e a URL local para mostrar na tela. */
 	type Imagem = { arquivoId: string; url: string; local: string | null };
 
@@ -48,9 +56,12 @@
 	);
 	let eventoId = $state(ini?.evento?.id ?? '');
 	let eventoNome = $state(ini?.evento && !ini.evento.id ? ini.evento.titulo : '');
+	let modoDesenho = $state<ModoDesenho>(ehFormaExclusiva(ini?.forma) ? 'exclusivo' : 'generico');
 	let forma = $state<string | null>(ini?.forma ?? null);
 	let emblema = $state<string | null>(ini?.emblema ?? null);
 	let metal = $state<string | null>(ini?.metal ?? 'ouro');
+	let ultimaFormaGenerica: string | null = ehFormaExclusiva(ini?.forma) ? null : (ini?.forma ?? null);
+	let previa3D = $state(false);
 	let arte = $state<(Imagem & { formato: FormatoArte }) | null>(
 		ini?.arte
 			? { arquivoId: ini.arte.arquivoId, url: ini.arte.url, formato: ini.arte.formato, local: null }
@@ -135,12 +146,40 @@
 		{ valor: 'digitar', rotulo: 'Digitar' },
 		{ valor: 'nenhum', rotulo: 'Sem evento' }
 	];
+	const OPCOES_DESENHO: { valor: ModoDesenho; rotulo: string }[] = [
+		{ valor: 'generico', rotulo: 'Genérico' },
+		{ valor: 'exclusivo', rotulo: 'Modelo exclusivo' }
+	];
 	const opcoes = <K extends string>(chaves: readonly K[], rotulos: Record<K, string>) =>
 		chaves.map((chave) => ({ chave, rotulo: rotulos[chave] }));
 
+	function selecionarModeloExclusivo(modelo: ModeloTrofeuExclusivo) {
+		forma = modelo.chave;
+		emblema = modelo.emblemaPadrao;
+		metal = modelo.metalPadrao;
+	}
+
+	$effect(() => {
+		const modo = modoDesenho;
+		untrack(() => {
+			if (modo === 'exclusivo') {
+				if (forma && !ehFormaExclusiva(forma)) ultimaFormaGenerica = forma;
+				if (!ehFormaExclusiva(forma)) {
+					selecionarModeloExclusivo(MODELOS_EXCLUSIVOS[0]!);
+				}
+			} else if (ehFormaExclusiva(forma)) {
+				forma = ultimaFormaGenerica;
+				previa3D = false;
+			}
+		});
+	});
+
 	const anoNumero = $derived(/^\d{4}$/.test(anoTexto.trim()) ? Number(anoTexto.trim()) : null);
 	const anoValido = $derived(anoNumero !== null && erroDoAno(anoNumero) === null);
-	const previaCompleta = $derived(forma !== null && emblema !== null);
+	const modeloExclusivoAtual = $derived(modeloExclusivoDaForma(forma));
+	const previaCompleta = $derived(
+		modeloExclusivoAtual !== null || (forma !== null && emblema !== null)
+	);
 	const ocupado = $derived(salvando || enviandoArte || progressoFotos !== null);
 
 	// O erro de um campo some assim que a pessoa mexe nele.
@@ -448,43 +487,106 @@
 
 	<fieldset class="bloco">
 		<legend>Desenho</legend>
+		<Segmentos
+			opcoes={OPCOES_DESENHO}
+			bind:valor={modoDesenho}
+			rotuloGrupo="Tipo de modelo do troféu"
+			papel="radiogroup"
+		/>
 		<div class="desenho">
 			<div class="escolhas">
-				<Chips
-					id="{uid}-forma"
-					rotulo="Forma"
-					opcoes={opcoes<Forma>(FORMAS, ROTULO_FORMA)}
-					bind:selecionada={forma}
-					podeLimpar={false}
-					erro={erros.forma}
-				/>
-				<Chips
-					id="{uid}-emblema"
-					rotulo="Emblema"
-					opcoes={opcoes<Emblema>(EMBLEMAS, ROTULO_EMBLEMA)}
-					bind:selecionada={emblema}
-					podeLimpar={false}
-					erro={erros.emblema}
-				/>
-				<Chips
-					id="{uid}-metal"
-					rotulo="Metal"
-					opcoes={opcoes<Metal>(METAIS, ROTULO_METAL)}
-					bind:selecionada={metal}
-					podeLimpar={false}
-					erro={erros.metal}
-				/>
+				{#if modoDesenho === 'exclusivo'}
+					<div class="grade-exclusivos" role="radiogroup" aria-label="Modelos exclusivos da equipe">
+						{#each MODELOS_EXCLUSIVOS as modelo (modelo.chave)}
+							{@const ativo = forma === modelo.chave}
+							<button
+								type="button"
+								role="radio"
+								aria-checked={ativo}
+								class="card-exclusivo"
+								class:ativo
+								onclick={() => selecionarModeloExclusivo(modelo)}
+							>
+								<span class="mini-exclusivo" aria-hidden="true">
+									<Trofeu
+										forma={modelo.chave}
+										emblema={modelo.emblemaPadrao}
+										metal={modelo.metalPadrao}
+										largura={52}
+									/>
+								</span>
+								<span class="info-exclusivo">
+									<span class="topo-exclusivo">
+										<strong>{modelo.rotulo}</strong>
+										<span class="selo-3d">2D + 3D</span>
+									</span>
+									<small>{modelo.subtitulo}</small>
+								</span>
+							</button>
+						{/each}
+					</div>
+					<p class="ajuda">
+						Peça oficial com design próprio da equipe para a estante (2D) e vitrine/cerimônia (3D).
+					</p>
+				{:else}
+					<Chips
+						id="{uid}-forma"
+						rotulo="Forma"
+						opcoes={opcoes<FormaGenerica>(FORMAS_GENERICAS, ROTULO_FORMA)}
+						bind:selecionada={forma}
+						podeLimpar={false}
+						erro={erros.forma}
+					/>
+					<Chips
+						id="{uid}-emblema"
+						rotulo="Emblema"
+						opcoes={opcoes<Emblema>(EMBLEMAS, ROTULO_EMBLEMA)}
+						bind:selecionada={emblema}
+						podeLimpar={false}
+						erro={erros.emblema}
+					/>
+					<Chips
+						id="{uid}-metal"
+						rotulo="Metal"
+						opcoes={opcoes<Metal>(METAIS, ROTULO_METAL)}
+						bind:selecionada={metal}
+						podeLimpar={false}
+						erro={erros.metal}
+					/>
+				{/if}
 			</div>
-			<div class="previa" class:incompleta={!previaCompleta}>
-				<Trofeu
-					forma={(forma as Forma | null) ?? 'taca'}
-					emblema={(emblema as Emblema | null) ?? 'estrela'}
-					metal={(metal as Metal | null) ?? 'ouro'}
-					largura={120}
-					rotulo="Prévia do troféu"
-				/>
+			<div class="previa" class:incompleta={!previaCompleta} class:previa-3d={previa3D}>
+				{#if previa3D && previaCompleta}
+					<div class="caixa-previa-3d" role="img" aria-label="Prévia 3D do troféu">
+						<Trofeu3D
+							forma={(forma as Forma | null) ?? 'taca'}
+							emblema={(emblema as Emblema | null) ?? 'estrela'}
+							metal={(metal as Metal | null) ?? 'ouro'}
+							config={visualHall.config}
+							larguraFallback={112}
+						/>
+					</div>
+				{:else}
+					<Trofeu
+						forma={(forma as Forma | null) ?? 'taca'}
+						emblema={(emblema as Emblema | null) ?? 'estrela'}
+						metal={(metal as Metal | null) ?? 'ouro'}
+						largura={120}
+						rotulo="Prévia do troféu"
+					/>
+				{/if}
 				{#if !previaCompleta}
 					<p>Escolha a forma e o emblema.</p>
+				{:else}
+					<button
+						type="button"
+						class="btn-previa-3d"
+						aria-pressed={previa3D}
+						onclick={() => (previa3D = !previa3D)}
+					>
+						<Icone nome="cubo3d" tamanho={13} />
+						<span>{previa3D ? 'Ver em 2D' : 'Ver em 3D'}</span>
+					</button>
 				{/if}
 			</div>
 		</div>
@@ -785,6 +887,117 @@
 
 	.previa.incompleta :global(.trofeu) {
 		opacity: 0.35;
+	}
+
+	.previa.previa-3d {
+		width: 172px;
+		padding: var(--esp-3) var(--esp-2);
+	}
+
+	.caixa-previa-3d {
+		width: 156px;
+		height: 156px;
+	}
+
+	.btn-previa-3d {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 4px 10px;
+		border-radius: 999px;
+		border: 1px solid rgba(242, 193, 78, 0.38);
+		background: rgba(242, 193, 78, 0.12);
+		color: #fff1b8;
+		font: inherit;
+		font-size: 11px;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.btn-previa-3d:hover {
+		background: rgba(242, 193, 78, 0.24);
+	}
+
+	.grade-exclusivos {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		gap: var(--esp-2);
+	}
+
+	.card-exclusivo {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-3);
+		padding: var(--esp-3);
+		border-radius: var(--raio);
+		border: 1.5px solid var(--cor-linha);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		text-align: left;
+		font: inherit;
+		cursor: pointer;
+		transition:
+			border-color 150ms var(--ease-saida),
+			background-color 150ms var(--ease-saida),
+			box-shadow 150ms var(--ease-saida);
+	}
+
+	.card-exclusivo:hover {
+		border-color: var(--cor-primaria);
+		background: var(--cor-superficie-2);
+	}
+
+	.card-exclusivo.ativo {
+		border-color: #18a090;
+		background: rgba(24, 160, 144, 0.09);
+		box-shadow: 0 0 0 1px rgba(24, 160, 144, 0.25);
+	}
+
+	.mini-exclusivo {
+		flex: none;
+		width: 58px;
+		height: 70px;
+		border-radius: 10px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: radial-gradient(ellipse 80% 70% at 50% 25%, #2a343b, #0e1216);
+	}
+
+	.info-exclusivo {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+	}
+
+	.topo-exclusivo {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+
+	.topo-exclusivo strong {
+		font-size: var(--texto-md);
+		color: var(--cor-texto);
+	}
+
+	.selo-3d {
+		padding: 1px 6px;
+		border-radius: 999px;
+		border: 1px solid rgba(24, 160, 144, 0.45);
+		background: rgba(24, 160, 144, 0.14);
+		color: #3cc8b6;
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.05em;
+	}
+
+	.info-exclusivo small {
+		font-size: var(--texto-xs, 12px);
+		line-height: 1.35;
+		color: var(--cor-texto-2);
 	}
 
 	/* Arquivos: o input fica escondido; o rótulo faz as vezes de botão. */

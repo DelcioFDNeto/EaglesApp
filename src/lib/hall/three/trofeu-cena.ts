@@ -7,7 +7,12 @@
  * controle tátil 360° com inércia.
  */
 import type * as ThreeNS from 'three';
-import type { Emblema, Forma, Metal } from '$shared/hall/colecao';
+import {
+	modeloExclusivoDaForma,
+	type Emblema,
+	type Forma,
+	type Metal
+} from '$shared/hall/colecao';
 import {
 	detectarCapacidadeNavegador,
 	misturarHex,
@@ -15,6 +20,7 @@ import {
 	type ConfigVisualHall
 } from '$shared/hall/visual';
 import {
+	carregarGLTFLoader,
 	carregarThree,
 	criarAmbienteEstudio,
 	criarMaterialFeixeVolumetrico,
@@ -146,19 +152,101 @@ function criarEmblema3D(
 	return grupo;
 }
 
-/** Constrói a escultura 3D completa do troféu + pedestal. */
+type ResultadoMalhaTrofeu = {
+	raiz: ThreeNS.Group;
+	materiaisMetal: ThreeNS.MeshPhysicalMaterial[];
+	materiaisAcento: ThreeNS.MeshStandardMaterial[];
+	materiaisExclusivos: ThreeNS.MeshStandardMaterial[];
+	materialPedestal: ThreeNS.MeshPhysicalMaterial | null;
+	ehExclusivo: boolean;
+};
+
+/** Cache em memória dos modelos `.glb` esculpidos no Sculta (evita baixar/parsear de novo). */
+const cacheGlb = new Map<string, Promise<ThreeNS.Group | null>>();
+
+function carregarTemplateGlb(url: string): Promise<ThreeNS.Group | null> {
+	const existente = cacheGlb.get(url);
+	if (existente) return existente;
+	const promessa = carregarGLTFLoader()
+		.then(
+			(GLTFLoader) =>
+				new Promise<ThreeNS.Group | null>((resolve) => {
+					const loader = new GLTFLoader();
+					loader.load(
+						url,
+						(gltf) => resolve(gltf.scene),
+						undefined,
+						() => resolve(null)
+					);
+				})
+		)
+		.catch(() => null);
+	cacheGlb.set(url, promessa);
+	return promessa;
+}
+
+/** Instancia um modelo 3D exclusivo `.glb` (Sculta) com materiais PBR refinados para o estúdio HDRI. */
+async function construirMalhaExclusiva(
+	THREE: ThreeLib,
+	glbUrl: string,
+	cfg: ConfigVisualHall
+): Promise<ResultadoMalhaTrofeu | null> {
+	const template = await carregarTemplateGlb(glbUrl);
+	if (!template) return null;
+
+	const raiz = new THREE.Group();
+	const clone = template.clone(true);
+	const materiaisExclusivos: ThreeNS.MeshStandardMaterial[] = [];
+	const reflexo = Math.max(0.55, cfg.cores.intensidadeReflexo);
+
+	clone.traverse((obj) => {
+		if (!(obj instanceof THREE.Mesh)) return;
+		obj.geometry = obj.geometry.clone();
+		const origem = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+		if (origem instanceof THREE.MeshStandardMaterial) {
+			const nome = origem.name || '';
+			const ehEsmalte = nome.includes('enamel') || nome.includes('obsidian');
+			const ehCromo = nome.includes('silver') || nome.includes('chrome') || nome.includes('platinum');
+			const ehAcento = nome.includes('accent');
+			const novoMat = new THREE.MeshPhysicalMaterial({
+				color: origem.color.clone(),
+				metalness: origem.metalness,
+				roughness: origem.roughness,
+				emissive: origem.emissive.clone(),
+				emissiveIntensity: ehAcento
+					? Math.max(0.35, origem.emissiveIntensity) * Math.max(0.6, cfg.luzes.bloom)
+					: origem.emissiveIntensity,
+				clearcoat: ehEsmalte ? 0.92 : ehCromo ? 0.35 : 0.18,
+				clearcoatRoughness: ehEsmalte ? 0.08 : 0.18,
+				envMapIntensity: (ehCromo ? 1.55 : ehEsmalte ? 1.25 : 1.35) * reflexo
+			});
+			novoMat.name = nome;
+			obj.material = novoMat;
+			materiaisExclusivos.push(novoMat);
+		} else if (origem) {
+			obj.material = origem.clone();
+		}
+	});
+
+	raiz.add(clone);
+	return {
+		raiz,
+		materiaisMetal: [],
+		materiaisAcento: [],
+		materiaisExclusivos,
+		materialPedestal: null,
+		ehExclusivo: true
+	};
+}
+
+/** Constrói a escultura 3D completa do troféu + pedestal (genérico procedural ou exclusivo `.glb`). */
 function construirMalhaTrofeu(
 	THREE: ThreeLib,
 	forma: Forma,
 	emblema: Emblema,
 	metal: Metal,
 	cfg: ConfigVisualHall
-): {
-	raiz: ThreeNS.Group;
-	materiaisMetal: ThreeNS.MeshPhysicalMaterial[];
-	materiaisAcento: ThreeNS.MeshStandardMaterial[];
-	materialPedestal: ThreeNS.MeshPhysicalMaterial;
-} {
+): ResultadoMalhaTrofeu {
 	const raiz = new THREE.Group();
 	const cores = coresDoMetal3D(metal, cfg.cores.destaque);
 
@@ -401,7 +489,29 @@ function construirMalhaTrofeu(
 		raiz.add(emb);
 	}
 
-	return { raiz, materiaisMetal, materiaisAcento, materialPedestal: matPedestal };
+	return {
+		raiz,
+		materiaisMetal,
+		materiaisAcento,
+		materiaisExclusivos: [],
+		materialPedestal: matPedestal,
+		ehExclusivo: false
+	};
+}
+
+async function resolverMalhaTrofeu(
+	THREE: ThreeLib,
+	forma: Forma,
+	emblema: Emblema,
+	metal: Metal,
+	cfg: ConfigVisualHall
+): Promise<ResultadoMalhaTrofeu> {
+	const exclusivo = modeloExclusivoDaForma(forma);
+	if (exclusivo) {
+		const carregado = await construirMalhaExclusiva(THREE, exclusivo.glbUrl, cfg);
+		if (carregado) return carregado;
+	}
+	return construirMalhaTrofeu(THREE, forma, emblema, metal, cfg);
 }
 
 function descartarGrupo(THREE: ThreeLib, grupo: ThreeNS.Object3D) {
@@ -588,7 +698,8 @@ export async function montarCenaTrofeu3D(
 	let estado = inicial;
 	let assinaturaEnv = `${inicial.config.luzes.corLuz}|${inicial.config.luzes.corRecorte}|${inicial.config.cores.fundoPrimario}`;
 	let assinaturaMalha = `${inicial.forma}|${inicial.emblema}|${inicial.metal}|${inicial.config.cores.cortina}`;
-	let trofeuAtual = construirMalhaTrofeu(
+	let geracaoMalha = 0;
+	let trofeuAtual = await resolverMalhaTrofeu(
 		THREE,
 		inicial.forma,
 		inicial.emblema,
@@ -811,10 +922,40 @@ export async function montarCenaTrofeu3D(
 		const novaAssMalha = `${novo.forma}|${novo.emblema}|${novo.metal}|${cfg.cores.cortina}`;
 		if (novaAssMalha !== assinaturaMalha) {
 			assinaturaMalha = novaAssMalha;
-			pivo.remove(trofeuAtual.raiz);
-			descartarGrupo(THREE, trofeuAtual.raiz);
-			trofeuAtual = construirMalhaTrofeu(THREE, novo.forma, novo.emblema, novo.metal, cfg);
-			pivo.add(trofeuAtual.raiz);
+			const minhaGeracao = ++geracaoMalha;
+			const exclusivo = modeloExclusivoDaForma(novo.forma);
+			if (exclusivo) {
+				void resolverMalhaTrofeu(THREE, novo.forma, novo.emblema, novo.metal, cfg).then(
+					(novaMalha) => {
+						if (destruido || minhaGeracao !== geracaoMalha) {
+							descartarGrupo(THREE, novaMalha.raiz);
+							return;
+						}
+						pivo.remove(trofeuAtual.raiz);
+						descartarGrupo(THREE, trofeuAtual.raiz);
+						trofeuAtual = novaMalha;
+						pivo.add(trofeuAtual.raiz);
+						renderizarUnicoQuadro();
+					}
+				);
+			} else {
+				pivo.remove(trofeuAtual.raiz);
+				descartarGrupo(THREE, trofeuAtual.raiz);
+				trofeuAtual = construirMalhaTrofeu(THREE, novo.forma, novo.emblema, novo.metal, cfg);
+				pivo.add(trofeuAtual.raiz);
+			}
+		} else if (trofeuAtual.ehExclusivo) {
+			const reflexo = Math.max(0.55, cfg.cores.intensidadeReflexo);
+			for (const m of trofeuAtual.materiaisExclusivos) {
+				const nome = m.name || '';
+				const ehCromo =
+					nome.includes('silver') || nome.includes('chrome') || nome.includes('platinum');
+				const ehEsmalte = nome.includes('enamel') || nome.includes('obsidian');
+				m.envMapIntensity = (ehCromo ? 1.55 : ehEsmalte ? 1.25 : 1.35) * reflexo;
+				if (nome.includes('accent')) {
+					m.emissiveIntensity = 0.55 * Math.max(0.6, cfg.luzes.bloom);
+				}
+			}
 		} else {
 			// Atualização ao vivo de cores e propriedades PBR sem recriar geometria!
 			const cores = coresDoMetal3D(novo.metal, cfg.cores.destaque);
@@ -832,7 +973,7 @@ export async function montarCenaTrofeu3D(
 				m.roughness = Math.min(0.92, cfg.cores.rugosidade + 0.12);
 				m.envMapIntensity = 1.1 * Math.max(0.5, cfg.cores.intensidadeReflexo);
 			}
-			trofeuAtual.materialPedestal.color.set(
+			trofeuAtual.materialPedestal?.color.set(
 				misturarHex(cfg.cores.fundoSecundario, '#18090c', 0.45)
 			);
 		}

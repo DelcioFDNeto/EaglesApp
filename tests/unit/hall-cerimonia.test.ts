@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -57,6 +57,12 @@ import {
 import { calcularTilt3D } from '../../src/lib/hall/efeitos';
 import { medidasDoRetrato } from '../../src/lib/hall/retrato';
 import { LIMITE_MEMBROS } from '../../src/lib/shared/hall/regras';
+import {
+	MODELOS_EXCLUSIVOS,
+	ehFormaExclusiva,
+	modeloExclusivoDaForma
+} from '../../src/lib/shared/hall/colecao';
+import { trofeuEntrada } from '../../src/lib/shared/hall/esquemas';
 import {
 	indiceAnterior,
 	montarSequencia,
@@ -631,6 +637,37 @@ describe('catálogo de águias do Eagles Awards', () => {
 				expect(meta.format, item.chave).toBe('webp');
 				expect(meta.hasAlpha, item.chave).toBe(true);
 			}
+		}
+	});
+});
+
+describe('modelos exclusivos de troféus (2D + 3D Sculta)', () => {
+	it('cada modelo exclusivo tem arquivo .glb válido no disco e passa na validação da API', () => {
+		expect(ehFormaExclusiva('enigma')).toBe(true);
+		expect(ehFormaExclusiva('taca')).toBe(false);
+		expect(modeloExclusivoDaForma('enigma')?.glbUrl).toBe('/arte/trofeus/enigma.glb');
+		expect(modeloExclusivoDaForma('medalha')).toBeNull();
+
+		for (const modelo of MODELOS_EXCLUSIVOS) {
+			const arq = join('static', modelo.glbUrl);
+			const bytes = readFileSync(arq);
+			expect(bytes.length, modelo.chave).toBeGreaterThan(1024);
+			// Assinatura binária oficial glTF 2.0 ("glTF")
+			expect(bytes.subarray(0, 4).toString('ascii'), modelo.chave).toBe('glTF');
+
+			const validado = trofeuEntrada.safeParse({
+				nome: `${modelo.rotulo} 2026`,
+				ano: 2026,
+				eventoId: null,
+				eventoNome: modelo.rotulo,
+				forma: modelo.chave,
+				emblema: modelo.emblemaPadrao,
+				metal: modelo.metalPadrao,
+				arte: null,
+				texto: 'Conquista exclusiva da equipe.',
+				fotos: []
+			});
+			expect(validado.success, modelo.chave).toBe(true);
 		}
 	});
 });

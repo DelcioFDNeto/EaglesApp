@@ -5,6 +5,7 @@
 	import Icone from '$ui/Icone.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { toasts } from '$lib/toasts.svelte';
+	import { modeloExclusivoDaForma } from '$shared/hall/colecao';
 	import type { TrofeuApi } from '$shared/hall/tipos';
 	import { ASSETS_TEMA_STAR_WARS } from '$shared/hall/visual';
 	import { ErroHall, apagarTrofeu } from './api';
@@ -43,6 +44,7 @@
 	const total = $derived(trofeus.length);
 	const posicao = $derived(Math.min(Math.max(indice, 0), Math.max(total - 1, 0)));
 	const atual = $derived(trofeus[posicao]);
+	const modeloExclusivoAtual = $derived(modeloExclusivoDaForma(atual?.forma));
 	const anteriorTrofeu = $derived(posicao > 0 ? trofeus[posicao - 1] : null);
 	const proximoTrofeu = $derived(posicao < total - 1 ? trofeus[posicao + 1] : null);
 
@@ -363,6 +365,9 @@
 				<h2>{atual.nome}</h2>
 				<div class="linha">
 					<span class="ano">{atual.ano}</span>
+					{#if modeloExclusivoAtual}
+						<span class="selo-exclusivo">Exclusivo · {modeloExclusivoAtual.rotulo}</span>
+					{/if}
 					{#if atual.evento}
 						{#if atual.evento.id}
 							<a class="evento" href="/eventos/{atual.evento.id}">{atual.evento.titulo}</a>
@@ -904,6 +909,19 @@
 		font-weight: 700;
 		font-size: 13px;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.selo-exclusivo {
+		height: 24px;
+		padding: 0 10px;
+		display: inline-flex;
+		align-items: center;
+		border-radius: 999px;
+		border: 1px solid rgba(24, 160, 144, 0.55);
+		background: rgba(24, 160, 144, 0.14);
+		color: #3cc8b6;
+		font-weight: 700;
+		font-size: 12px;
 	}
 
 	.evento {

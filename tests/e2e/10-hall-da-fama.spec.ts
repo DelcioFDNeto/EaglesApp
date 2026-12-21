@@ -965,6 +965,77 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await estudio.getByRole('button', { name: /Gala Eagles/ }).click();
 		erros.verificar();
 	});
+
+	test('modelo exclusivo: cadastra troféu Enigma em 2D e 3D (Sculta) e exibe na estante, detalhe e cerimônia', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear();
+
+		// Garante que o modelo 3D GLB esculpido no Sculta é servido corretamente.
+		const glbRes = await page.request.get('/arte/trofeus/enigma.glb');
+		expect(glbRes.status()).toBe(200);
+		const glbBuf = await glbRes.body();
+		expect(glbBuf.subarray(0, 4).toString('ascii')).toBe('glTF');
+
+		// Cadastra um troféu usando o modelo exclusivo Enigma.
+		await page.goto('/hall-da-fama/trofeus/novo', { waitUntil: 'networkidle' });
+		await page.getByLabel('Nome do troféu').fill('Enigma Outside 2026 (E2E)');
+		await page.getByRole('radio', { name: 'Digitar' }).click();
+		await page.getByLabel('Nome do evento').fill('Enigma Outside');
+		await page.getByRole('radio', { name: 'Modelo exclusivo' }).click();
+		await expect(page.getByRole('radio', { name: /Enigma/ })).toBeChecked();
+		// Alterna a prévia 2D <-> 3D dentro do formulário.
+		await page.getByRole('button', { name: 'Ver em 3D' }).click();
+		await expect(page.getByRole('img', { name: 'Prévia 3D do troféu' })).toBeVisible();
+		await page.getByRole('button', { name: 'Ver em 2D' }).click();
+		await page
+			.getByLabel('Sobre a conquista')
+			.fill('Todos os enigmas decifrados com precisão pela equipe.');
+		await page.getByRole('button', { name: 'Salvar troféu' }).click();
+
+		// Detalhe do troféu mostra selo exclusivo + texto.
+		await expect(
+			page.getByRole('heading', { level: 2, name: 'Enigma Outside 2026 (E2E)' })
+		).toBeVisible();
+		await expect(page.getByText('Exclusivo · Enigma')).toBeVisible();
+		await expect(
+			page.getByText('Todos os enigmas decifrados com precisão pela equipe.')
+		).toBeVisible();
+
+		// Estante 2D exibe o medalhão exclusivo Enigma sem overflow.
+		await page.goto('/hall-da-fama', { waitUntil: 'networkidle' });
+		await expect(
+			page.getByRole('button', { name: `Enigma Outside 2026 (E2E), ${ano}` })
+		).toBeVisible();
+		await verificarSemOverflow(page, 'enigma-estante-1280');
+
+		// Na cerimônia em modo "Um por um em 3D", pula pelo Roteiro até o troféu Enigma.
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		await page
+			.getByRole('group', { name: 'Como exibir os troféus na cerimônia' })
+			.getByRole('button', { name: 'Um por um em 3D' })
+			.click();
+		await page.getByRole('button', { name: 'Começar' }).click();
+		await page.keyboard.press('g');
+		const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
+		await expect(estudio).toBeVisible();
+		await estudio.getByRole('button', { name: /Enigma Outside 2026 \(E2E\)/ }).click();
+		await expect(page.locator('.trofeu-individual')).toContainText('Enigma Outside 2026 (E2E)');
+		await expect(page.locator('.trofeu-individual')).toContainText('Exclusivo · Enigma');
+		await expect(page.locator('.descricao-trofeu-ind')).toContainText(
+			'Todos os enigmas decifrados com precisão pela equipe.'
+		);
+
+		// Restaura o modo padrão de vitrine.
+		await page.keyboard.press('c');
+		await estudio.getByRole('button', { name: '3D', exact: true }).click();
+		await estudio.getByRole('button', { name: 'Todos juntos' }).click();
+		erros.verificar();
+	});
 });
 
 /** Cria a premiação do ano e abre a folha de um registro novo na primeira categoria. */

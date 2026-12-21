@@ -70,7 +70,7 @@
 	} from '$lib/hall/EstudioVisual.svelte';
 	import { visualHall } from '$lib/hall/visual.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
-	import { ROTULO_METAL } from '$shared/hall/colecao';
+	import { ROTULO_METAL, modeloExclusivoDaForma } from '$shared/hall/colecao';
 	import {
 		MODOS_TROFEUS_CERIMONIA,
 		PRESETS_VISUAIS,
@@ -219,6 +219,13 @@
 		falhas = 0;
 		falhasAudio = 0;
 		fase = 'preparando';
+		const glbsExclusivos = [
+			...new Set(
+				doAno
+					.map((t) => modeloExclusivoDaForma(t.forma)?.glbUrl)
+					.filter((u): u is string => Boolean(u))
+			)
+		];
 		const [pronto, prontoAudios] = await Promise.all([
 			prepararImagens(urls, carregarImagem, (f, t) => {
 				if (meu !== pedido) return;
@@ -226,7 +233,8 @@
 				total = t;
 			}),
 			prepararAudios(listaAudios),
-			prepararArte(PRAZO_IMAGEM_MS)
+			prepararArte(PRAZO_IMAGEM_MS),
+			Promise.all(glbsExclusivos.map((u) => fetch(u).catch(() => undefined)))
 		]);
 		if (meu !== pedido) return;
 		imagens = pronto.mapa;
@@ -352,12 +360,15 @@
 		if (trofeus.length > 0) {
 			if (trofeusUmPorUm) {
 				trofeus.forEach((trofeu, idx) => {
+					const exclusivo = modeloExclusivoDaForma(trofeu.forma);
 					itens.push({
 						id: `trofeu:${idx}`,
 						grupo: 'trofeus',
 						numero: String(idx + 1).padStart(2, '0'),
 						rotulo: trofeu.nome,
-						subtitulo: trofeu.evento?.titulo.trim() || ROTULO_METAL[trofeu.metal],
+						subtitulo:
+							trofeu.evento?.titulo.trim() ||
+							(exclusivo ? `Exclusivo · ${exclusivo.rotulo}` : ROTULO_METAL[trofeu.metal]),
 						ativa: etapaAtual?.tipo === 'trofeu' && etapaAtual.indiceTrofeu === idx
 					});
 				});

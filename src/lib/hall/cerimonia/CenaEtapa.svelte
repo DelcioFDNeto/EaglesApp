@@ -11,7 +11,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { fade } from 'svelte/transition';
 	import { AGUIA_AWARD_PADRAO, buscarAguiaAward } from '$shared/hall/aguias-awards';
-	import { ROTULO_METAL } from '$shared/hall/colecao';
+	import { ROTULO_METAL, modeloExclusivoDaForma } from '$shared/hall/colecao';
 	import { expandirVencedoresIndividuais, juntarNomes, nomeDoRegistro } from '$shared/hall/regras';
 	import type { EdicaoApi, MembroApi, TrofeuApi } from '$shared/hall/tipos';
 	import {
@@ -345,6 +345,7 @@
 	const trofeuAtual = $derived(
 		etapa.tipo === 'trofeu' ? trofeus[etapa.indiceTrofeu] : undefined
 	);
+	const modeloExclusivoTrofeu = $derived(modeloExclusivoDaForma(trofeuAtual?.forma));
 	type MidiaTrofeu = {
 		chave: string;
 		tipo: 'foto' | 'arte';
@@ -399,6 +400,10 @@
 		if (texto) return texto;
 		if (t.evento?.titulo.trim()) {
 			return `Conquista da equipe em ${t.evento.titulo.trim()} (${t.ano}).`;
+		}
+		const exclusivo = modeloExclusivoDaForma(t.forma);
+		if (exclusivo) {
+			return `Troféu exclusivo ${exclusivo.rotulo} conquistado pela equipe em ${t.ano}.`;
 		}
 		return `Troféu de ${ROTULO_METAL[t.metal].toLowerCase()} conquistado pela equipe em ${t.ano}.`;
 	});
@@ -1026,10 +1031,17 @@
 							trofeus.length
 						).padStart(2, '0')}
 					</span>
-					<span class="chip-trofeu-ind metal-{trofeuAtual.metal}">
-						<span class="ponto-metal" aria-hidden="true"></span>
-						<span>{ROTULO_METAL[trofeuAtual.metal]}</span>
-					</span>
+					{#if modeloExclusivoTrofeu}
+						<span class="chip-trofeu-ind exclusivo">
+							<span class="ponto-metal" aria-hidden="true"></span>
+							<span>Exclusivo · {modeloExclusivoTrofeu.rotulo}</span>
+						</span>
+					{:else}
+						<span class="chip-trofeu-ind metal-{trofeuAtual.metal}">
+							<span class="ponto-metal" aria-hidden="true"></span>
+							<span>{ROTULO_METAL[trofeuAtual.metal]}</span>
+						</span>
+					{/if}
 					{#if trofeuAtual.evento?.titulo.trim()}
 						<span class="chip-trofeu-ind evento">{trofeuAtual.evento.titulo.trim()}</span>
 					{/if}
@@ -1761,6 +1773,16 @@
 	.chip-trofeu-ind.metal-bronze .ponto-metal {
 		background: #dd945d;
 		box-shadow: 0 0 8px rgba(221, 148, 93, 0.8);
+	}
+
+	.chip-trofeu-ind.exclusivo {
+		border-color: rgba(24, 160, 144, 0.62);
+		box-shadow: 0 0 14px rgba(24, 160, 144, 0.25);
+	}
+
+	.chip-trofeu-ind.exclusivo .ponto-metal {
+		background: #27cbb6;
+		box-shadow: 0 0 9px rgba(39, 203, 182, 0.9);
 	}
 
 	.titulo-trofeu-ind {
