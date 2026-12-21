@@ -47,6 +47,7 @@
 		ROTULO_ESTILO_PARTICULAS,
 		ROTULO_FORMATO_FOTO_CARD,
 		ROTULO_MODO_TROFEUS_CERIMONIA,
+		nomeDoTemaVisual,
 		type CenarioTema,
 		type CurvaAnimacao,
 		type EstiloIntroducao,
@@ -58,13 +59,19 @@
 	} from '$shared/hall/visual';
 	import Icone from '$ui/Icone.svelte';
 	import { ErroHall } from './api';
-	import { visualHall } from './visual.svelte';
+	import {
+		visualHall as visualGlobal,
+		type ControladorVisualHall,
+		type EstadoVisualEdicao
+	} from './visual.svelte';
 
 	let {
 		aberto = $bindable(false),
 		secao = $bindable<SecaoEstudio>('temas'),
 		podeGerenciar = false,
 		contexto = 'hall',
+		controladorEdicao = null,
+		somenteEdicao = false,
 		aoTestarExplosao = undefined,
 		destinosRoteiro = [],
 		aoIrParaDestino = undefined
@@ -74,6 +81,10 @@
 		podeGerenciar?: boolean;
 		/** `hall` destaca vitrine/cards; `cerimonia` destaca palco, cortina e tempos. */
 		contexto?: 'hall' | 'cerimonia';
+		/** Controlador visual isolado de uma edição anual (quando ativo, protege o tema do ano). */
+		controladorEdicao?: EstadoVisualEdicao | null;
+		/** Quando true (cerimônia ou página da edição), o estúdio atua somente na edição anual. */
+		somenteEdicao?: boolean;
 		aoTestarExplosao?: () => void;
 		/** Etapas navegáveis ao vivo durante a apresentação da cerimônia (aba Roteiro). */
 		destinosRoteiro?: DestinoRoteiroCerimonia[];
@@ -126,6 +137,27 @@
 	let importadorAberto = $state(false);
 	let textoJson = $state('');
 	let erroImport = $state<string | null>(null);
+	let preferenciaEscopo = $state<'edicao' | 'global'>('edicao');
+
+	const anoEdicaoAtiva = $derived(controladorEdicao?.anoEdicao ?? null);
+	const temEdicaoAtiva = $derived(controladorEdicao !== null && anoEdicaoAtiva !== null);
+	const podeAlternarEscopo = $derived(temEdicaoAtiva && podeGerenciar && !somenteEdicao);
+	const editandoEdicao = $derived(
+		temEdicaoAtiva && (somenteEdicao || (podeGerenciar && preferenciaEscopo === 'edicao'))
+	);
+	const visualHall = $derived<ControladorVisualHall>(
+		editandoEdicao && controladorEdicao ? controladorEdicao : visualGlobal
+	);
+	const edicaoTemTemaFixo = $derived(Boolean(controladorEdicao?.temaProprioSalvo));
+	const nomeTemaFixoEdicao = $derived(
+		controladorEdicao?.visualServidor ? nomeDoTemaVisual(controladorEdicao.visualServidor) : ''
+	);
+
+	$effect(() => {
+		// Ao trocar o ano visualizado, volta o foco para a edição aberta.
+		void anoEdicaoAtiva;
+		preferenciaEscopo = 'edicao';
+	});
 
 	function irParaDestino(id: string) {
 		aoIrParaDestino?.(id);
@@ -146,11 +178,30 @@
 
 	async function salvarEquipe() {
 		try {
+			const anoAlvo = visualHall.anoEdicao;
 			await visualHall.salvarParaEquipe();
-			toasts.sucesso('Visual salvo como padrão da equipe');
+			toasts.sucesso(
+				anoAlvo !== null
+					? `Tema de ${anoAlvo} salvo para a equipe`
+					: 'Visual salvo como padrão da equipe'
+			);
 		} catch (err) {
 			const msg =
 				err instanceof ErroHall ? err.message : 'Não foi possível salvar o visual para a equipe.';
+			toasts.erro(msg);
+		}
+	}
+
+	async function voltarAoPadraoGlobal() {
+		if (!controladorEdicao?.removerTemaEdicao || anoEdicaoAtiva === null) return;
+		try {
+			await controladorEdicao.removerTemaEdicao();
+			toasts.sucesso(`Edição ${anoEdicaoAtiva} voltou a usar o padrão global do Hall`);
+		} catch (err) {
+			const msg =
+				err instanceof ErroHall
+					? err.message
+					: 'Não foi possível restaurar o padrão global desta edição.';
 			toasts.erro(msg);
 		}
 	}
@@ -189,12 +240,17 @@
 	<aside
 		class="estudio-visual tema-escuro"
 		class:em-cerimonia={contexto === 'cerimonia'}
+		style={visualHall.estiloCss}
 		aria-label="Estúdio Visual do Hall da Fama e Eagles Awards"
 	>
 		<div class="estudio-shell">
 			<header class="estudio-topo">
 				<div class="estudio-titulo-bloco">
-					<span class="estudio-eyebrow">Estúdio 3D em tempo real</span>
+					<span class="estudio-eyebrow">
+						{editandoEdicao && anoEdicaoAtiva !== null
+							? `Tema da edição ${anoEdicaoAtiva}`
+							: 'Estúdio 3D em tempo real'}
+					</span>
 					<h2>Personalizar visual</h2>
 				</div>
 				<button
@@ -206,6 +262,62 @@
 					<Icone nome="fechar" tamanho={18} />
 				</button>
 			</header>
+
+			{#if temEdicaoAtiva && anoEdicaoAtiva !== null && (editandoEdicao || podeAlternarEscopo || edicaoTemTemaFixo)}
+				<div class="estudio-escopo">
+					{#if podeAlternarEscopo}
+						<div class="escopo-seletor" role="group" aria-label="Escopo da personalização">
+							<button
+								type="button"
+								class="escopo-btn"
+								class:ativo={editandoEdicao}
+								aria-pressed={editandoEdicao}
+								onclick={() => (preferenciaEscopo = 'edicao')}
+							>
+								Edição {anoEdicaoAtiva}
+							</button>
+							<button
+								type="button"
+								class="escopo-btn"
+								class:ativo={!editandoEdicao}
+								aria-pressed={!editandoEdicao}
+								onclick={() => (preferenciaEscopo = 'global')}
+							>
+								Hall global
+							</button>
+						</div>
+					{/if}
+
+					{#if editandoEdicao}
+						<div class="escopo-status">
+							<span class="escopo-texto">
+								{#if edicaoTemTemaFixo}
+									Tema próprio de <strong>{anoEdicaoAtiva}</strong> ({nomeTemaFixoEdicao}) · não
+									muda com o Hall global.
+								{:else}
+									<strong>{anoEdicaoAtiva}</strong> herda o Hall global · salve para fixar um tema
+									próprio deste ano.
+								{/if}
+							</span>
+							{#if edicaoTemTemaFixo && podeGerenciar}
+								<button
+									type="button"
+									class="escopo-limpar"
+									disabled={visualHall.salvandoEquipe}
+									onclick={voltarAoPadraoGlobal}
+								>
+									Usar padrão global
+								</button>
+							{/if}
+						</div>
+					{:else if edicaoTemTemaFixo}
+						<p class="escopo-aviso">
+							<strong>Eagles Awards {anoEdicaoAtiva}</strong> está fixado em
+							<strong>{nomeTemaFixoEdicao}</strong> e não muda com ajustes no Hall global.
+						</p>
+					{/if}
+				</div>
+			{/if}
 
 			<nav class="estudio-abas" aria-label="Categorias do estúdio visual">
 				{#each SECOES as item (item.id)}
@@ -1498,7 +1610,13 @@
 					}}
 				>
 					<Icone nome="restaurar" tamanho={15} />
-					<span>{visualHall.temAjusteLocal ? 'Restaurar equipe' : 'Padrão fábrica'}</span>
+					<span>
+						{visualHall.temAjusteLocal
+							? editandoEdicao
+								? 'Descartar ajustes'
+								: 'Restaurar equipe'
+							: 'Padrão fábrica'}
+					</span>
 				</button>
 				{#if podeGerenciar}
 					<button
@@ -1507,7 +1625,13 @@
 						disabled={visualHall.salvandoEquipe}
 						onclick={salvarEquipe}
 					>
-						<span>{visualHall.salvandoEquipe ? 'Salvando…' : 'Salvar p/ equipe'}</span>
+						<span>
+							{visualHall.salvandoEquipe
+								? 'Salvando…'
+								: editandoEdicao && anoEdicaoAtiva !== null
+									? `Salvar p/ equipe (${anoEdicaoAtiva})`
+									: 'Salvar p/ equipe'}
+						</span>
 					</button>
 				{/if}
 			</footer>
@@ -1620,6 +1744,94 @@
 
 	.btn-fechar:active {
 		transform: scale(0.93);
+	}
+
+	.estudio-escopo {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 8px 12px;
+		border-bottom: 1px solid rgba(255, 241, 184, 0.09);
+		background: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.05);
+	}
+
+	.escopo-seletor {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 4px;
+		padding: 3px;
+		border-radius: 10px;
+		border: 1px solid rgba(255, 241, 184, 0.14);
+		background: rgba(0, 0, 0, 0.34);
+	}
+
+	.escopo-btn {
+		height: 28px;
+		padding: 0 8px;
+		border: 0;
+		border-radius: 7px;
+		background: transparent;
+		color: #cbb5b8;
+		font: inherit;
+		font-size: 11.5px;
+		font-weight: 600;
+		cursor: pointer;
+		transition:
+			background-color 140ms var(--ease-saida),
+			color 140ms var(--ease-saida);
+	}
+
+	.escopo-btn:hover {
+		color: #fff1b8;
+	}
+
+	.escopo-btn.ativo {
+		background: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.22);
+		color: #fff1b8;
+		font-weight: 700;
+	}
+
+	.escopo-status {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.escopo-texto,
+	.escopo-aviso {
+		margin: 0;
+		font-size: 11.5px;
+		line-height: 1.38;
+		color: #d9c6c8;
+	}
+
+	.escopo-texto strong,
+	.escopo-aviso strong {
+		color: #fff1b8;
+	}
+
+	.escopo-limpar {
+		flex: none;
+		padding: 4px 8px;
+		border-radius: 8px;
+		border: 1px solid rgba(255, 241, 184, 0.24);
+		background: rgba(255, 255, 255, 0.05);
+		color: #fff1b8;
+		font: inherit;
+		font-size: 11px;
+		font-weight: 600;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.escopo-limpar:hover:not(:disabled) {
+		background: rgba(255, 241, 184, 0.14);
+	}
+
+	.escopo-limpar:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 
 	.estudio-abas {

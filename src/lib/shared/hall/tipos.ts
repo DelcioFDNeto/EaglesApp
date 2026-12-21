@@ -7,6 +7,7 @@ import type {
 	TipoAudioAward
 } from './aguias-awards';
 import type { Emblema, Forma, FormatoArte, Metal } from './colecao';
+import type { ConfigVisualHall, PresetVisualId } from './visual';
 
 export type TrofeuApi = {
 	id: string;
@@ -51,7 +52,15 @@ export type EdicaoApi = {
 	situacao: 'rascunho' | 'publicada';
 	publicadaEm: string | null;
 	revisao: number;
+	/** Tema visual exclusivo desta edição (null herda o padrão global do Hall). */
+	visual: ConfigVisualHall | null;
 	categorias: CategoriaApi[];
+};
+
+export type TemaResumoEdicaoApi = {
+	preset: PresetVisualId;
+	nome: string;
+	amostras: [string, string, string];
 };
 
 export type ResumoEdicaoApi = {
@@ -59,6 +68,8 @@ export type ResumoEdicaoApi = {
 	situacao: 'rascunho' | 'publicada';
 	categorias: number;
 	semVencedor: number;
+	/** Presente quando a edição tem tema visual próprio salvo (independente do Hall global). */
+	tema?: TemaResumoEdicaoApi;
 };
 
 export type SeloApi = { categoria: string; ano: number };

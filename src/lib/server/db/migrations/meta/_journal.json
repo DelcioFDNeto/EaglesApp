@@ -323,6 +323,13 @@
       "when": 1799400000000,
       "tag": "0045_entrada_outside",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1799500000000,
+      "tag": "0046_awards_visual_edicao",
+      "breakpoints": true
     }
   ]
 }

@@ -70,7 +70,11 @@
 		nomeDoRegistro
 	} from '$shared/hall/regras';
 	import type { EdicaoApi, MembroApi, RegistroApi } from '$shared/hall/tipos';
-	import { ASSETS_TEMA_STAR_WARS } from '$shared/hall/visual';
+	import {
+		ASSETS_TEMA_STAR_WARS,
+		estiloCssDoHall,
+		type ConfigVisualHall
+	} from '$shared/hall/visual';
 	import TextoOuro from './cerimonia/TextoOuro.svelte';
 	import AtmosferaHall3D from './AtmosferaHall3D.svelte';
 	import { inclinacao3d } from './efeitos';
@@ -80,13 +84,16 @@
 	let {
 		edicao,
 		imagens,
-		meuPessoaId = null
+		meuPessoaId = null,
+		config = undefined
 	}: {
 		edicao: EdicaoApi;
 		/** Da `fotoUrl` da API para a URL local que a página já carregou. */
 		imagens: Map<string, string>;
 		/** Quando preenchido, destaca os cards em que a pessoa logada venceu ou concorreu. */
 		meuPessoaId?: string | null;
+		/** Tema visual específico desta edição (quando omitido, cai no tema global do Hall). */
+		config?: ConfigVisualHall;
 	} = $props();
 
 	const uid = $props.id();
@@ -95,9 +102,11 @@
 	onMount(() => {
 		calmo = movimentoReduzido();
 	});
-	const ehStarWars = $derived(visualHall.config.efeitos3d.cenarioTema === 'star-wars');
-	const starWarsAssets = $derived(ehStarWars && visualHall.config.efeitos3d.usarAssetsTematicos);
-	const formatoFoto = $derived(visualHall.config.efeitos3d.formatoFotoCard);
+	const cfg = $derived(config ?? visualHall.config);
+	const estiloCss = $derived(estiloCssDoHall(cfg));
+	const ehStarWars = $derived(cfg.efeitos3d.cenarioTema === 'star-wars');
+	const starWarsAssets = $derived(ehStarWars && cfg.efeitos3d.usarAssetsTematicos);
+	const formatoFoto = $derived(cfg.efeitos3d.formatoFotoCard);
 
 	/** Os cards virados, por ano e categoria: outro ano começa com todos de frente. */
 	let virados = $state<Record<string, boolean>>({});
@@ -255,7 +264,13 @@
 	</svg>
 {/snippet}
 
-<section class="resultados" class:calmo class:star-wars={ehStarWars} aria-labelledby="titulo-{uid}">
+<section
+	class="resultados"
+	class:calmo
+	class:star-wars={ehStarWars}
+	style={estiloCss}
+	aria-labelledby="titulo-{uid}"
+>
 	{#if starWarsAssets}
 		<img
 			class="fundo-tematico-resultados"
@@ -265,13 +280,13 @@
 			decoding="async"
 		/>
 	{/if}
-	<AtmosferaHall3D config={visualHall.config} {calmo} />
+	<AtmosferaHall3D config={cfg} {calmo} />
 	<svg width="0" height="0" class="defs" aria-hidden="true">
 		<defs>
 			<linearGradient id="ouro-{uid}" x1="0" y1="0" x2="1" y2="1">
-				<stop offset="0" stop-color={visualHall.config.cores.brilho} />
-				<stop offset=".35" stop-color={visualHall.config.cores.destaque} />
-				<stop offset=".72" stop-color={visualHall.config.cores.destaque} stop-opacity=".8" />
+				<stop offset="0" stop-color={cfg.cores.brilho} />
+				<stop offset=".35" stop-color={cfg.cores.destaque} />
+				<stop offset=".72" stop-color={cfg.cores.destaque} stop-opacity=".8" />
 				<stop offset="1" stop-color="#5c3a0c" />
 			</linearGradient>
 		</defs>
@@ -337,8 +352,8 @@
 						class:com-foto-inteira={mostrarFotoInteira}
 						class:meu-destaque={c.voceVenceu || c.voceConcorreu}
 						use:inclinacao3d={{
-							maxGrausX: Math.round(visualHall.config.efeitos3d.inclinacaoMax * 0.78),
-							maxGrausY: visualHall.config.efeitos3d.inclinacaoMax,
+							maxGrausX: Math.round(cfg.efeitos3d.inclinacaoMax * 0.78),
+							maxGrausY: cfg.efeitos3d.inclinacaoMax,
 							desativado: calmo || virado
 						}}
 						aria-pressed={virado}

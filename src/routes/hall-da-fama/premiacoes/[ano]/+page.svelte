@@ -13,7 +13,9 @@
 	import Segmentos, { type OpcaoSegmento } from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { toasts } from '$lib/toasts.svelte';
+	import EstudioVisual from '$lib/hall/EstudioVisual.svelte';
 	import FolhaRegistro from '$lib/hall/FolhaRegistro.svelte';
+	import { criarVisualEdicao, visualHall } from '$lib/hall/visual.svelte';
 	import {
 		ErroHall,
 		apagarEdicao,
@@ -56,6 +58,7 @@
 		problemasDaEdicao
 	} from '$shared/hall/regras';
 	import type { AudioAwardApi, EdicaoApi, PessoaParaIndicarApi } from '$shared/hall/tipos';
+	import { ASSETS_TEMA_STAR_WARS, nomeDoTemaVisual } from '$shared/hall/visual';
 
 	const FALHA = 'Não foi possível concluir. Tente de novo.';
 	const somPrevia = criarSomCerimonia();
@@ -64,6 +67,7 @@
 	let carregandoPreviaChave = $state<string | null>(null);
 
 	onMount(() => {
+		void visualHall.sincronizarServidor();
 		somPrevia.aoMudarTocando((ativo) => {
 			if (!ativo) previaAtivaChave = null;
 		});
@@ -82,6 +86,16 @@
 	let estado = $state<Estado>('carregando');
 	let erroCarga = $state('');
 	let edicao = $state<EdicaoApi | null>(null);
+	let estudioAberto = $state(false);
+	const visualEdicao = criarVisualEdicao((anoSalvo, visual) => {
+		if (edicao && edicao.ano === anoSalvo) {
+			edicao = { ...edicao, visual };
+		}
+	});
+	const cfgTema = $derived(visualEdicao.config);
+	const nomeTemaAtual = $derived(nomeDoTemaVisual(cfgTema));
+	const ehStarWarsTema = $derived(cfgTema.efeitos3d.cenarioTema === 'star-wars');
+	const starWarsAssetsTema = $derived(ehStarWarsTema && cfgTema.efeitos3d.usarAssetsTematicos);
 	let pessoas = $state<PessoaParaIndicarApi[]>([]);
 	let audios = $state<AudioAwardApi[]>([]);
 	const audiosEfeito = $derived(audios.filter((a) => a.tipo !== 'trilha'));
@@ -117,6 +131,7 @@
 	// ---- Carregar ----------------------------------------------------------------------
 	function aplicar(e: EdicaoApi) {
 		edicao = e;
+		visualEdicao.sincronizarEdicao(e.ano, e.visual);
 		categorias = paraLocal(e);
 		gravado = JSON.stringify(paraEntrada(categorias, 0).categorias);
 	}
@@ -527,6 +542,54 @@
 				<Botao variante="secundario" onclick={() => carregar(ano)}>Tentar de novo</Botao>
 			</div>
 		{:else if edicao}
+			<section
+				class="cartao-tema-edicao"
+				style={visualEdicao.estiloCss}
+				aria-label="Tema visual de {edicao.ano}"
+			>
+				<div class="tema-edicao-info">
+					<span class="tema-edicao-amostras" aria-hidden="true">
+						<span style:background={cfgTema.cores.fundoSecundario}></span>
+						<span style:background={cfgTema.cores.destaque}></span>
+						<span style:background={cfgTema.cores.acento}></span>
+					</span>
+					<div class="tema-edicao-textos">
+						<div class="tema-edicao-topo">
+							<strong>Tema visual de {edicao.ano}: {nomeTemaAtual}</strong>
+							<span class="tema-edicao-selo" class:fixo={visualEdicao.temaProprioSalvo}>
+								{visualEdicao.temaProprioSalvo ? 'Tema próprio do ano' : 'Padrão global do Hall'}
+							</span>
+						</div>
+						<p>
+							{visualEdicao.temaProprioSalvo
+								? `Ao visitar ${edicao.ano} nos resultados ou na cerimônia, este tema fica sempre ativo — independente do Estúdio 3D global.`
+								: `Por enquanto esta edição acompanha o visual global. Personalize e salve para fixar o tema exclusivo de ${edicao.ano}.`}
+						</p>
+					</div>
+				</div>
+				<div class="tema-edicao-acoes">
+					{#if starWarsAssetsTema}
+						<img
+							class="tema-edicao-brasao"
+							src={ASSETS_TEMA_STAR_WARS.brasao}
+							alt=""
+							width="34"
+							height="34"
+							aria-hidden="true"
+							decoding="async"
+						/>
+					{/if}
+					<button
+						type="button"
+						class="btn-tema-edicao"
+						onclick={() => (estudioAberto = true)}
+					>
+						<Icone nome="paleta" tamanho={16} />
+						<span>Personalizar tema</span>
+					</button>
+				</div>
+			</section>
+
 			{#if categorias.length > 0}
 				<ol class="categorias">
 					{#each categorias as categoria, i (categoria.chave)}
@@ -962,12 +1025,145 @@
 	As alterações feitas nesta premiação serão descartadas.
 </Confirmacao>
 
+<EstudioVisual
+	bind:aberto={estudioAberto}
+	podeGerenciar={true}
+	contexto="hall"
+	controladorEdicao={edicao ? visualEdicao : null}
+	somenteEdicao={true}
+/>
+
 <style>
 	.titulo {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--esp-2) var(--esp-3);
+	}
+
+	.cartao-tema-edicao {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--esp-3);
+		padding: var(--esp-3) var(--esp-4);
+		border-radius: var(--raio-lg);
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.34);
+		background: linear-gradient(
+			135deg,
+			var(--hall-fundo-2, #251015),
+			var(--hall-fundo-1, #14080b)
+		);
+		color: #f4eeee;
+		box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
+	}
+
+	.tema-edicao-info {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--esp-3);
+		flex: 1 1 260px;
+		min-width: 0;
+	}
+
+	.tema-edicao-amostras {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		margin-top: 3px;
+		padding: 4px 6px;
+		border-radius: 999px;
+		border: 1px solid rgba(255, 241, 184, 0.2);
+		background: rgba(0, 0, 0, 0.32);
+	}
+
+	.tema-edicao-amostras span {
+		width: 11px;
+		height: 11px;
+		border-radius: 50%;
+		border: 1px solid rgba(255, 255, 255, 0.28);
+	}
+
+	.tema-edicao-textos {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+
+	.tema-edicao-topo {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
+	}
+
+	.tema-edicao-topo strong {
+		font-size: var(--texto-sm);
+		color: var(--hall-brilho, #fff1b8);
+	}
+
+	.tema-edicao-selo {
+		padding: 2px 8px;
+		border-radius: 999px;
+		font-size: 11px;
+		font-weight: 700;
+		border: 1px solid rgba(255, 241, 184, 0.22);
+		background: rgba(255, 255, 255, 0.08);
+		color: #e6d6d8;
+	}
+
+	.tema-edicao-selo.fixo {
+		border-color: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.55);
+		background: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.18);
+		color: var(--hall-brilho, #fff1b8);
+	}
+
+	.tema-edicao-textos p {
+		margin: 0;
+		font-size: 12.5px;
+		line-height: 1.4;
+		color: #d6c3c6;
+	}
+
+	.tema-edicao-acoes {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-2);
+	}
+
+	.tema-edicao-brasao {
+		width: 34px;
+		height: 34px;
+		object-fit: contain;
+		filter: drop-shadow(0 0 8px rgba(var(--hall-acento-rgb, 255, 51, 75), 0.6));
+	}
+
+	.btn-tema-edicao {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: var(--toque-min);
+		padding: 0 14px;
+		border-radius: var(--raio);
+		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.48);
+		background: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.16);
+		color: var(--hall-brilho, #fff1b8);
+		font: inherit;
+		font-size: var(--texto-sm);
+		font-weight: 700;
+		cursor: pointer;
+		white-space: nowrap;
+		transition:
+			background-color 150ms var(--ease-saida),
+			border-color 150ms var(--ease-saida);
+	}
+
+	.btn-tema-edicao:hover {
+		background: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.28);
+		border-color: rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.72);
 	}
 
 	.categorias {

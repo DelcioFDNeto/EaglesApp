@@ -6,7 +6,7 @@
  */
 
 export const FORMAS_GENERICAS = ['taca', 'medalha', 'escudo'] as const;
-export const FORMAS_EXCLUSIVAS = ['enigma'] as const;
+export const FORMAS_EXCLUSIVAS = ['enigma', 'bible_games'] as const;
 export const FORMAS = [...FORMAS_GENERICAS, ...FORMAS_EXCLUSIVAS] as const;
 export const EMBLEMAS = ['barraca', 'igreja', 'estrela', 'chama'] as const;
 export const METAIS = ['ouro', 'prata', 'bronze'] as const;
@@ -37,6 +37,14 @@ export const MODELOS_EXCLUSIVOS: readonly ModeloTrofeuExclusivo[] = [
 		emblemaPadrao: 'estrela',
 		metalPadrao: 'prata',
 		glbUrl: '/arte/trofeus/enigma.glb'
+	},
+	{
+		chave: 'bible_games',
+		rotulo: 'Bible Games',
+		subtitulo: 'Medalhão oficial em prata, esmalte turquesa, Bíblia aberta e cruz em alto-relevo',
+		emblemaPadrao: 'igreja',
+		metalPadrao: 'prata',
+		glbUrl: '/arte/trofeus/bible-games.glb'
 	}
 ] as const;
 
@@ -44,7 +52,8 @@ export const ROTULO_FORMA: Record<Forma, string> = {
 	taca: 'Taça',
 	medalha: 'Medalha',
 	escudo: 'Escudo',
-	enigma: 'Enigma'
+	enigma: 'Enigma',
+	bible_games: 'Bible Games'
 };
 
 export function ehFormaExclusiva(forma: string | null | undefined): forma is FormaExclusiva {

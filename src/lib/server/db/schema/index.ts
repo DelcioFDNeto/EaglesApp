@@ -2343,6 +2343,8 @@ export const awardEdition = pgTable(
 		publishedByPersonId: uuid('published_by_person_id').references(() => person.id, {
 			onDelete: 'set null'
 		}),
+		/** Tema visual exclusivo desta edição (ConfigVisualHall); null herda o padrão global do Hall. */
+		visualConfig: jsonb('visual_config'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},

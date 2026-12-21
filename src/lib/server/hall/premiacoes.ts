@@ -28,6 +28,7 @@ import {
 	normalizarEfeitoSom,
 	type ChaveAguiaAward
 } from '$shared/hall/aguias-awards';
+import { nomeDoTemaVisual, normalizarConfigVisual } from '$shared/hall/visual';
 import { problemasDaEdicao, type CategoriaRegra } from '$shared/hall/regras';
 import type { EdicaoEntrada } from '$shared/hall/esquemas';
 import type {
@@ -58,7 +59,8 @@ async function edicaoDoAno(banco: Database, teamId: string, ano: number) {
 			id: awardEdition.id,
 			status: awardEdition.status,
 			revisao: awardEdition.revision,
-			publicadaEm: awardEdition.publishedAt
+			publicadaEm: awardEdition.publishedAt,
+			visualConfig: awardEdition.visualConfig
 		})
 		.from(awardEdition)
 		.where(and(eq(awardEdition.teamId, teamId), eq(awardEdition.year, ano)))
@@ -177,6 +179,7 @@ export async function carregarEdicao(
 		situacao: edicao.status as Situacao,
 		publicadaEm: edicao.publicadaEm?.toISOString() ?? null,
 		revisao: edicao.revisao,
+		visual: edicao.visualConfig ? normalizarConfigVisual(edicao.visualConfig) : null,
 		categorias: categorias.map((c): CategoriaApi => ({
 			nome: c.nome,
 			tituloTematico: c.tituloTematico,
@@ -191,7 +194,12 @@ export async function carregarEdicao(
 /** As premiações da equipe, da mais recente à mais antiga. */
 export async function listarEdicoes(banco: Database, teamId: string): Promise<ResumoEdicaoApi[]> {
 	const edicoes = await banco
-		.select({ id: awardEdition.id, ano: awardEdition.year, situacao: awardEdition.status })
+		.select({
+			id: awardEdition.id,
+			ano: awardEdition.year,
+			situacao: awardEdition.status,
+			visualConfig: awardEdition.visualConfig
+		})
 		.from(awardEdition)
 		.where(eq(awardEdition.teamId, teamId))
 		.orderBy(desc(awardEdition.year));
@@ -227,12 +235,21 @@ export async function listarEdicoes(banco: Database, teamId: string): Promise<Re
 		for (const tem of porCategoria.values()) {
 			if (!tem) semVencedor += 1;
 		}
-		return {
+		const base: ResumoEdicaoApi = {
 			ano: e.ano,
 			situacao: e.situacao as Situacao,
 			categorias: porCategoria.size,
 			semVencedor
 		};
+		if (e.visualConfig) {
+			const v = normalizarConfigVisual(e.visualConfig);
+			base.tema = {
+				preset: v.preset,
+				nome: nomeDoTemaVisual(v),
+				amostras: [v.cores.fundoSecundario, v.cores.destaque, v.cores.acento]
+			};
+		}
+		return base;
 	});
 }
 

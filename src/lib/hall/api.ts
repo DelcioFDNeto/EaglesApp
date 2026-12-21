@@ -224,7 +224,16 @@ export function buscarVisualHall(): Promise<{
 	return ler(() => api.get('/api/hall/visual'));
 }
 
-export async function salvarVisualHall(visual: ConfigVisualHall): Promise<ConfigVisualHall> {
-	return (await ler<{ visual: ConfigVisualHall }>(() => api.put('/api/hall/visual', visual)))
-		.visual;
+export async function salvarVisualHall(
+	visual: ConfigVisualHall,
+	ano?: number
+): Promise<ConfigVisualHall> {
+	const caminho = ano !== undefined ? `/api/hall/visual?ano=${ano}` : '/api/hall/visual';
+	return (await ler<{ visual: ConfigVisualHall }>(() => api.put(caminho, visual))).visual;
+}
+
+export async function limparVisualEdicao(ano: number): Promise<ConfigVisualHall> {
+	return (
+		await ler<{ visual: ConfigVisualHall }>(() => api.delete(`/api/hall/visual?ano=${ano}`))
+	).visual;
 }

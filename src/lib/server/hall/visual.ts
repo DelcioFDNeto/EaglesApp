@@ -1,13 +1,16 @@
 /**
- * Persistência do perfil visual customizado do Hall da Fama e do Eagles Awards
- * na tabela `setting` (por equipe, chave `hall.visual`).
+ * Persistência do perfil visual customizado do Hall da Fama e do Eagles Awards:
+ *   - Padrão global da equipe na tabela `setting` (chave `hall.visual`).
+ *   - Tema exclusivo de cada edição anual na coluna `award_edition.visual_config`
+ *     (isolado do tema global, preservando o tema de cada ano como Star Wars 2026).
  */
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '$server/db';
-import { setting } from '$server/db/schema';
+import { awardEdition, setting } from '$server/db/schema';
 import {
 	CONFIG_VISUAL_PADRAO,
 	normalizarConfigVisual,
+	resolverVisualEdicao,
 	type ConfigVisualHall
 } from '$shared/hall/visual';
 
@@ -64,4 +67,75 @@ export async function salvarVisualHall(
 		});
 	}
 	return normalizada;
+}
+
+export type LeituraVisualEdicao =
+	| { existe: false }
+	| {
+			existe: true;
+			id: string;
+			visualEdicao: ConfigVisualHall | null;
+			visualGlobal: ConfigVisualHall;
+			visual: ConfigVisualHall;
+	  };
+
+/** Lê o tema visual de uma edição específica do Eagles Awards (com fallback ao global). */
+export async function lerVisualEdicao(
+	banco: Database,
+	teamId: string,
+	ano: number,
+	opcoes: { somentePublicada: boolean }
+): Promise<LeituraVisualEdicao> {
+	const [edicao] = await banco
+		.select({
+			id: awardEdition.id,
+			status: awardEdition.status,
+			visualConfig: awardEdition.visualConfig
+		})
+		.from(awardEdition)
+		.where(and(eq(awardEdition.teamId, teamId), eq(awardEdition.year, ano)))
+		.limit(1);
+	if (!edicao || (opcoes.somentePublicada && edicao.status !== 'publicada')) {
+		return { existe: false };
+	}
+	const visualGlobal = await lerVisualHall(banco, teamId);
+	const visualEdicao = edicao.visualConfig ? normalizarConfigVisual(edicao.visualConfig) : null;
+	return {
+		existe: true,
+		id: edicao.id,
+		visualEdicao,
+		visualGlobal,
+		visual: resolverVisualEdicao(visualEdicao, visualGlobal)
+	};
+}
+
+/** Salva um tema visual fixo exclusivo na edição `ano` sem alterar o padrão global do Hall. */
+export async function salvarVisualEdicao(
+	banco: Database,
+	teamId: string,
+	ano: number,
+	config: ConfigVisualHall
+): Promise<{ id: string; visual: ConfigVisualHall } | null> {
+	const normalizada = normalizarConfigVisual(config);
+	const [atualizada] = await banco
+		.update(awardEdition)
+		.set({ visualConfig: normalizada, updatedAt: new Date() })
+		.where(and(eq(awardEdition.teamId, teamId), eq(awardEdition.year, ano)))
+		.returning({ id: awardEdition.id });
+	if (!atualizada) return null;
+	return { id: atualizada.id, visual: normalizada };
+}
+
+/** Remove o tema exclusivo da edição `ano`, fazendo-a voltar a herdar o padrão global do Hall. */
+export async function limparVisualEdicao(
+	banco: Database,
+	teamId: string,
+	ano: number
+): Promise<{ id: string } | null> {
+	const [atualizada] = await banco
+		.update(awardEdition)
+		.set({ visualConfig: null, updatedAt: new Date() })
+		.where(and(eq(awardEdition.teamId, teamId), eq(awardEdition.year, ano)))
+		.returning({ id: awardEdition.id });
+	return atualizada ?? null;
 }

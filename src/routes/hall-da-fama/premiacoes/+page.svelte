@@ -159,6 +159,16 @@
 									tamanho="compacto"
 								/>
 								<span>{plural(e.categorias, 'categoria', 'categorias')}</span>
+								{#if e.tema}
+									<span class="tema-pill" title="Tema visual exclusivo de {e.ano}">
+										<span class="tema-dots" aria-hidden="true">
+											{#each e.tema.amostras as cor, idx (idx)}
+												<span style:background={cor}></span>
+											{/each}
+										</span>
+										<span>{e.tema.nome}</span>
+									</span>
+								{/if}
 								{#if e.semVencedor > 0}
 									<span class="falta">falta vencedor em {e.semVencedor}</span>
 								{/if}
@@ -254,6 +264,32 @@
 	.falta {
 		color: var(--cor-texto);
 		font-weight: 600;
+	}
+
+	.tema-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--mod-hall) 35%, var(--cor-linha));
+		background: color-mix(in srgb, var(--mod-hall) 10%, var(--cor-superficie-2));
+		color: var(--cor-texto);
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	.tema-dots {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+	}
+
+	.tema-dots span {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		border: 1px solid rgba(255, 255, 255, 0.28);
 	}
 
 	.edicao :global(svg:last-child) {

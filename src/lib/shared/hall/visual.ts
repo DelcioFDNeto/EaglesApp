@@ -598,6 +598,26 @@ export function aplicarPresetVisual(
 	return base;
 }
 
+/** Nome legível do tema ativo (para selos de edição, cabeçalho do Estúdio 3D e histórico anual). */
+export function nomeDoTemaVisual(cfg: ConfigVisualHall): string {
+	if (cfg.preset !== 'personalizado') {
+		return PRESETS_VISUAIS.find((p) => p.id === cfg.preset)?.nome ?? 'Personalizado';
+	}
+	if (cfg.efeitos3d.cenarioTema === 'star-wars') return 'Star Wars (personalizado)';
+	return 'Personalizado';
+}
+
+/**
+ * Resolve o visual efetivo de uma edição do Eagles Awards: quando a edição tem tema próprio
+ * salvo, ele prevalece sempre, independente de alterações feitas no Estúdio 3D global.
+ */
+export function resolverVisualEdicao(
+	visualEdicao: ConfigVisualHall | null | undefined,
+	visualGlobal: ConfigVisualHall
+): ConfigVisualHall {
+	return visualEdicao ?? visualGlobal;
+}
+
 // ---- Utilitários de cor ---------------------------------------------------------
 
 export function hexParaRgb(hex: string): [number, number, number] {

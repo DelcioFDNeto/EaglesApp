@@ -18,7 +18,7 @@
 	import DetalheTrofeu from '$lib/hall/DetalheTrofeu.svelte';
 	import EstanteGeral from '$lib/hall/EstanteGeral.svelte';
 	import EstudioVisual from '$lib/hall/EstudioVisual.svelte';
-	import { visualHall } from '$lib/hall/visual.svelte';
+	import { criarVisualEdicao, visualHall } from '$lib/hall/visual.svelte';
 	import type { EdicaoApi, TrofeuApi } from '$shared/hall/tipos';
 
 	type Aba = 'trofeus' | 'premios';
@@ -60,6 +60,14 @@
 	let erroEdicao = $state<string | null>(null);
 	// Só a resposta do último ano pedido vale: trocar de ano rápido não mostra o anterior.
 	let pedidoEdicao = 0;
+
+	// Visual isolado da edição aberta no Eagles Awards: anos com tema próprio (ex.: Star Wars 2026)
+	// continuam no tema daquele ano mesmo quando alguém altera o Estúdio 3D global.
+	const visualEdicao = criarVisualEdicao((anoSalvo, visual) => {
+		if (edicao && edicao.ano === anoSalvo) {
+			edicao = { ...edicao, visual };
+		}
+	});
 
 	// O ano da URL, se ele foi publicado; senão, o mais recente.
 	const anoEscolhido = $derived.by(() => {
@@ -189,6 +197,7 @@
 			const e = await buscarResultado(ano);
 			if (pedido !== pedidoEdicao) return;
 			edicao = e;
+			visualEdicao.sincronizarEdicao(e.ano, e.visual);
 			carregarImagens(
 				e.categorias.flatMap((c) =>
 					c.registros.flatMap((r) => r.membros.flatMap((m) => (m.fotoUrl ? [m.fotoUrl] : [])))
@@ -378,13 +387,25 @@
 					{:else if !edicao || edicao.ano !== anoEscolhido}
 						<Esqueleto variante="cartoes" rotulo="Carregando os resultados" />
 					{:else}
-						<CardsResultados {edicao} {imagens} meuPessoaId={sessao.dados?.pessoaId ?? null} />
+						<CardsResultados
+							{edicao}
+							{imagens}
+							config={visualEdicao.config}
+							meuPessoaId={sessao.dados?.pessoaId ?? null}
+						/>
 					{/if}
 				</section>
 			{/if}
 		{/if}
 	</div>
-	<EstudioVisual bind:aberto={estudioAberto} {podeGerenciar} contexto="hall" />
+	<EstudioVisual
+		bind:aberto={estudioAberto}
+		{podeGerenciar}
+		contexto="hall"
+		controladorEdicao={aba === 'premios' && edicao && edicao.ano === anoEscolhido
+			? visualEdicao
+			: null}
+	/>
 </main>
 
 <style>

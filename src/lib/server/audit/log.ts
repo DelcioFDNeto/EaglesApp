@@ -112,6 +112,8 @@ export type AuditAction =
 	| 'hall.audio_editado'
 	| 'hall.audio_apagado'
 	| 'hall.visual_atualizado'
+	| 'hall.visual_edicao_atualizado'
+	| 'hall.visual_edicao_removido'
 	// RBAC
 	| 'rbac.papel_atribuido'
 	| 'rbac.papel_removido'

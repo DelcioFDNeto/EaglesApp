@@ -2,7 +2,12 @@
  * API do Estúdio Visual do Hall da Fama e Eagles Awards (`GET/PUT /api/hall/visual`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { anoAtual } from '../../src/lib/shared/hall/regras';
 import { CONFIG_VISUAL_PADRAO, aplicarPresetVisual } from '../../src/lib/shared/hall/visual';
+import * as edicoesRoute from '../../src/routes/api/hall/premiacoes/+server';
+import * as edicaoRoute from '../../src/routes/api/hall/premiacoes/[ano]/+server';
+import * as publicarRoute from '../../src/routes/api/hall/premiacoes/[ano]/publicar/+server';
+import * as resultadoRoute from '../../src/routes/api/hall/resultados/[ano]/+server';
 import * as visualRoute from '../../src/routes/api/hall/visual/+server';
 import { montarCenarioHall, type CenarioHall } from './helpers/hall';
 
@@ -16,9 +21,18 @@ afterAll(async () => {
 	await c.fechar();
 });
 
-const ler = (token: string) => c.chamar(visualRoute, 'GET', '/api/hall/visual', token);
-const salvar = (token: string, corpo: unknown) =>
-	c.chamar(visualRoute, 'PUT', '/api/hall/visual', token, corpo);
+const ler = (token: string, ano?: number) =>
+	c.chamar(visualRoute, 'GET', ano ? `/api/hall/visual?ano=${ano}` : '/api/hall/visual', token);
+const salvar = (token: string, corpo: unknown, ano?: number) =>
+	c.chamar(
+		visualRoute,
+		'PUT',
+		ano ? `/api/hall/visual?ano=${ano}` : '/api/hall/visual',
+		token,
+		corpo
+	);
+const removerTemaAno = (token: string, ano: number) =>
+	c.chamar(visualRoute, 'DELETE', `/api/hall/visual?ano=${ano}`, token);
 
 describe('API do Estúdio Visual (/api/hall/visual)', () => {
 	it('devolve o padrão inicial para quem tem hall.view e recusa visitante', async () => {
@@ -75,5 +89,149 @@ describe('API do Estúdio Visual (/api/hall/visual)', () => {
 			encerramento: { despedida: 'x'.repeat(61) }
 		});
 		expect(longo.status).toBe(400);
+	});
+
+	it('tema visual por edição fica isolado do Estúdio 3D global e de outros anos', async () => {
+		const anoStarWars = anoAtual();
+		const anoOutro = anoAtual() - 1;
+		const anoRascunho = anoAtual() - 2;
+
+		const criarPublicada = async (ano: number) => {
+			expect(
+				(
+					await c.chamar(edicoesRoute, 'POST', '/api/hall/premiacoes', c.tokens.conselheira, {
+						ano,
+						copiarAnterior: false
+					})
+				).status
+			).toBe(201);
+			expect(
+				(
+					await c.chamar(
+						edicaoRoute,
+						'PUT',
+						`/api/hall/premiacoes/${ano}`,
+						c.tokens.conselheira,
+						{
+							revisao: 0,
+							categorias: [
+								{
+									nome: 'Destaque',
+									registros: [{ nomeGrupo: null, venceu: true, membros: [{ nome: 'Alice' }] }]
+								}
+							]
+						},
+						{ ano: String(ano) }
+					)
+				).status
+			).toBe(200);
+			expect(
+				(
+					await c.chamar(
+						publicarRoute,
+						'POST',
+						`/api/hall/premiacoes/${ano}/publicar`,
+						c.tokens.conselheira,
+						{ revisao: 1 },
+						{ ano: String(ano) }
+					)
+				).status
+			).toBe(200);
+		};
+
+		await criarPublicada(anoStarWars);
+		await criarPublicada(anoOutro);
+		expect(
+			(
+				await c.chamar(edicoesRoute, 'POST', '/api/hall/premiacoes', c.tokens.conselheira, {
+					ano: anoRascunho,
+					copiarAnterior: false
+				})
+			).status
+		).toBe(201);
+
+		// Define o tema global como Aurora Celestial e fixa Star Wars somente em anoStarWars.
+		const aurora = aplicarPresetVisual('aurora-celestial');
+		const starWars = aplicarPresetVisual('star-wars');
+		expect((await salvar(c.tokens.conselheira, aurora)).status).toBe(200);
+		expect((await salvar(c.tokens.membro, starWars, anoStarWars)).status).toBe(403);
+		const salvoEdicao = await salvar(c.tokens.conselheira, starWars, anoStarWars);
+		expect(salvoEdicao.status).toBe(200);
+		expect(salvoEdicao.corpo).toMatchObject({ ano: anoStarWars, fixo: true });
+		expect(salvoEdicao.corpo.visual.preset).toBe('star-wars');
+
+		// O tema global continua intacto em Aurora Celestial.
+		expect((await ler(c.tokens.membro)).corpo.visual.preset).toBe('aurora-celestial');
+
+		// Trocar o tema global para Esmeralda Real NÃO altera anoStarWars, mas atualiza anoOutro (sem tema fixo).
+		const esmeralda = aplicarPresetVisual('esmeralda-real');
+		expect((await salvar(c.tokens.conselheira, esmeralda)).status).toBe(200);
+
+		const resSw = await ler(c.tokens.membro, anoStarWars);
+		expect(resSw.status).toBe(200);
+		expect(resSw.corpo.fixo).toBe(true);
+		expect(resSw.corpo.visual.preset).toBe('star-wars');
+		expect(resSw.corpo.visualGlobal.preset).toBe('esmeralda-real');
+
+		const resOutro = await ler(c.tokens.membro, anoOutro);
+		expect(resOutro.status).toBe(200);
+		expect(resOutro.corpo.fixo).toBe(false);
+		expect(resOutro.corpo.visualEdicao).toBeNull();
+		expect(resOutro.corpo.visual.preset).toBe('esmeralda-real');
+
+		// Resultados e gestão carregam o visual da edição diretamente no payload da edição.
+		const resultadoSw = await c.chamar(
+			resultadoRoute,
+			'GET',
+			`/api/hall/resultados/${anoStarWars}`,
+			c.tokens.membro,
+			undefined,
+			{ ano: String(anoStarWars) }
+		);
+		expect(resultadoSw.status).toBe(200);
+		expect(resultadoSw.corpo.visual?.preset).toBe('star-wars');
+
+		const resultadoOutro = await c.chamar(
+			resultadoRoute,
+			'GET',
+			`/api/hall/resultados/${anoOutro}`,
+			c.tokens.membro,
+			undefined,
+			{ ano: String(anoOutro) }
+		);
+		expect(resultadoOutro.status).toBe(200);
+		expect(resultadoOutro.corpo.visual).toBeNull();
+
+		// A listagem de premiações informa o selo de tema apenas nas edições com tema próprio.
+		const lista = await c.chamar(
+			edicoesRoute,
+			'GET',
+			'/api/hall/premiacoes',
+			c.tokens.conselheira
+		);
+		expect(lista.status).toBe(200);
+		const itemSw = lista.corpo.edicoes.find((e: { ano: number }) => e.ano === anoStarWars);
+		const itemOutro = lista.corpo.edicoes.find((e: { ano: number }) => e.ano === anoOutro);
+		expect(itemSw?.tema?.preset).toBe('star-wars');
+		expect(itemSw?.tema?.nome).toBe('Star Wars · Galáxia');
+		expect(itemOutro?.tema).toBeUndefined();
+
+		// Rascunho não vaza para membro pelo endpoint de visual por ano, mas liderança acessa.
+		expect((await ler(c.tokens.membro, anoRascunho)).status).toBe(404);
+		expect((await ler(c.tokens.conselheira, anoRascunho)).status).toBe(200);
+
+		// Ano inexistente e ano inválido respondem 404 e 400.
+		expect((await ler(c.tokens.conselheira, anoAtual() - 25)).status).toBe(404);
+		expect((await c.chamar(visualRoute, 'GET', '/api/hall/visual?ano=abc', c.tokens.membro)).status).toBe(
+			400
+		);
+
+		// Remover o tema exclusivo faz anoStarWars voltar a herdar o padrão global (Esmeralda Real).
+		expect((await removerTemaAno(c.tokens.membro, anoStarWars)).status).toBe(403);
+		const removido = await removerTemaAno(c.tokens.conselheira, anoStarWars);
+		expect(removido.status).toBe(200);
+		expect(removido.corpo.fixo).toBe(false);
+		expect(removido.corpo.visual.preset).toBe('esmeralda-real');
+		expect((await ler(c.tokens.membro, anoStarWars)).corpo.fixo).toBe(false);
 	});
 });

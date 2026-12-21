@@ -975,11 +975,31 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await entrarComo(page, 'ana@eagles.local');
 		const ano = new Date().getFullYear();
 
-		// Garante que o modelo 3D GLB esculpido no Sculta é servido corretamente.
-		const glbRes = await page.request.get('/arte/trofeus/enigma.glb');
-		expect(glbRes.status()).toBe(200);
-		const glbBuf = await glbRes.body();
-		expect(glbBuf.subarray(0, 4).toString('ascii')).toBe('glTF');
+		// Garante que os modelos 3D GLB esculpidos no Sculta (Enigma e Bible Games) são servidos corretamente.
+		for (const glb of ['/arte/trofeus/enigma.glb', '/arte/trofeus/bible-games.glb']) {
+			const glbRes = await page.request.get(glb);
+			expect(glbRes.status(), glb).toBe(200);
+			const glbBuf = await glbRes.body();
+			expect(glbBuf.subarray(0, 4).toString('ascii'), glb).toBe('glTF');
+		}
+
+		// Cadastra também o troféu exclusivo Bible Games e confere na estante e no detalhe.
+		await page.goto('/hall-da-fama/trofeus/novo', { waitUntil: 'networkidle' });
+		await page.getByLabel('Nome do troféu').fill('Bible Games 2026 (E2E)');
+		await page.getByRole('radio', { name: 'Digitar' }).click();
+		await page.getByLabel('Nome do evento').fill('Bible Games');
+		await page.getByRole('radio', { name: 'Modelo exclusivo' }).click();
+		await page.getByRole('radio', { name: /Bible Games/ }).click();
+		await expect(page.getByRole('radio', { name: /Bible Games/ })).toBeChecked();
+		await page.getByRole('button', { name: 'Ver em 3D' }).click();
+		await expect(page.getByRole('img', { name: 'Prévia 3D do troféu' })).toBeVisible();
+		await page.getByRole('button', { name: 'Ver em 2D' }).click();
+		await page.getByLabel('Sobre a conquista').fill('Campeões do Bible Games 2026.');
+		await page.getByRole('button', { name: 'Salvar troféu' }).click();
+		await expect(
+			page.getByRole('heading', { level: 2, name: 'Bible Games 2026 (E2E)' })
+		).toBeVisible();
+		await expect(page.getByText('Exclusivo · Bible Games')).toBeVisible();
 
 		// Cadastra um troféu usando o modelo exclusivo Enigma.
 		await page.goto('/hall-da-fama/trofeus/novo', { waitUntil: 'networkidle' });
@@ -1034,6 +1054,97 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await page.keyboard.press('c');
 		await estudio.getByRole('button', { name: '3D', exact: true }).click();
 		await estudio.getByRole('button', { name: 'Todos juntos' }).click();
+		erros.verificar();
+	});
+
+	test('tema por edição: 2026 fixado em Star Wars permanece intacto ao alterar o Estúdio 3D global e convive com outro tema em outro ano', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await entrarComo(page, 'ana@eagles.local');
+		const anoStarWars = new Date().getFullYear();
+		const anoOutro = anoStarWars - 5;
+		const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
+
+		// 1) Fixa o tema Star Wars na edição atual pela tela de gestão da premiação.
+		await page.goto(`/hall-da-fama/premiacoes/${anoStarWars}`, { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Personalizar tema' }).click();
+		await expect(estudio).toBeVisible();
+		await expect(estudio.getByText(`Tema da edição ${anoStarWars}`)).toBeVisible();
+		await estudio.getByRole('button', { name: /Star Wars/ }).click();
+		await estudio.getByRole('button', { name: `Salvar p/ equipe (${anoStarWars})` }).click();
+		await expect(page.getByText(`Tema de ${anoStarWars} salvo para a equipe`)).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(
+			page.getByText(`Tema visual de ${anoStarWars}: Star Wars · Galáxia`)
+		).toBeVisible();
+		await expect(page.getByText('Tema próprio do ano')).toBeVisible();
+
+		// A listagem de premiações mostra o selo do tema fixo na edição.
+		await page.goto('/hall-da-fama/premiacoes', { waitUntil: 'networkidle' });
+		const linkSw = page.locator(`a.edicao[href="/hall-da-fama/premiacoes/${anoStarWars}"]`);
+		await expect(linkSw).toContainText('Star Wars · Galáxia');
+
+		// 2) Fixa um tema diferente (Esmeralda Real) em outro ano já publicado.
+		await page.goto(`/hall-da-fama/premiacoes/${anoOutro}`, { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Personalizar tema' }).click();
+		await expect(estudio).toBeVisible();
+		await estudio.getByRole('button', { name: /Esmeralda Real/ }).click();
+		await estudio.getByRole('button', { name: `Salvar p/ equipe (${anoOutro})` }).click();
+		await expect(page.getByText(`Tema de ${anoOutro} salvo para a equipe`)).toBeVisible();
+		await page.keyboard.press('Escape');
+
+		// 3) Altera o Estúdio 3D global (aba Troféus) para Aurora Celestial e salva globalmente.
+		await page.goto('/hall-da-fama', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Estúdio 3D' }).click();
+		await expect(estudio).toBeVisible();
+		await estudio.getByRole('button', { name: /Aurora Celestial/ }).click();
+		await estudio.getByRole('button', { name: 'Salvar p/ equipe', exact: true }).click();
+		await expect(page.getByText('Visual salvo como padrão da equipe')).toBeVisible();
+		await page.keyboard.press('Escape');
+		const acentoGlobal = await page
+			.locator('main.conteudo')
+			.evaluate((el) => getComputedStyle(el).getPropertyValue('--hall-acento').trim());
+		expect(acentoGlobal).toBe('#63d2ff');
+
+		// 4) Ao visitar Eagles Awards: anoStarWars continua em Star Wars e anoOutro continua em Esmeralda Real.
+		await page.getByRole('tab', { name: 'Eagles Awards' }).click();
+		await expect(page.locator('section.resultados.star-wars')).toBeVisible();
+		await expect(page.getByText('Galáxia Eagles · Edição Especial')).toBeVisible();
+
+		await page.getByLabel('Ano').selectOption(String(anoOutro));
+		await expect(page.locator('section.resultados')).toBeVisible();
+		await expect(page.locator('section.resultados.star-wars')).toHaveCount(0);
+		const acentoOutro = await page
+			.locator('section.resultados')
+			.evaluate((el) => getComputedStyle(el).getPropertyValue('--hall-acento').trim());
+		expect(acentoOutro).toBe('#38d39f');
+
+		await page.getByLabel('Ano').selectOption(String(anoStarWars));
+		await expect(page.locator('section.resultados.star-wars')).toBeVisible();
+
+		// 5) Na cerimônia de anoStarWars, o tema fixo Star Wars abre mesmo com o Hall global em Aurora Celestial.
+		await page.goto(`/hall-da-fama/cerimonia/${anoStarWars}`, { waitUntil: 'networkidle' });
+		await expect(page.getByText('Tema fixo desta edição: Star Wars · Galáxia')).toBeVisible();
+		await page.getByRole('button', { name: 'Começar' }).click();
+		await expect(page.locator('.palco.star-wars')).toBeVisible();
+
+		// 6) Membro comum visitando o ano fixado continua vendo Star Wars mesmo alterando o Estúdio 3D local.
+		await entrarComo(page, 'joao@eagles.local');
+		await page.goto(`/hall-da-fama?aba=premios&ano=${anoStarWars}`, { waitUntil: 'networkidle' });
+		await expect(page.locator('section.resultados.star-wars')).toBeVisible();
+		await page.getByRole('button', { name: 'Estúdio 3D' }).click();
+		await expect(estudio).toBeVisible();
+		await expect(
+			estudio.getByText(`Eagles Awards ${anoStarWars} está fixado em Star Wars · Galáxia`)
+		).toBeVisible();
+		await estudio.getByRole('button', { name: /Aurora Celestial/ }).click();
+		await expect(page.locator('section.resultados.star-wars')).toBeVisible();
+		await expect(page.getByText('Galáxia Eagles · Edição Especial')).toBeVisible();
+		await page.keyboard.press('Escape');
+
 		erros.verificar();
 	});
 });

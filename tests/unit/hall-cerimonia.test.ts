@@ -644,8 +644,10 @@ describe('catálogo de águias do Eagles Awards', () => {
 describe('modelos exclusivos de troféus (2D + 3D Sculta)', () => {
 	it('cada modelo exclusivo tem arquivo .glb válido no disco e passa na validação da API', () => {
 		expect(ehFormaExclusiva('enigma')).toBe(true);
+		expect(ehFormaExclusiva('bible_games')).toBe(true);
 		expect(ehFormaExclusiva('taca')).toBe(false);
 		expect(modeloExclusivoDaForma('enigma')?.glbUrl).toBe('/arte/trofeus/enigma.glb');
+		expect(modeloExclusivoDaForma('bible_games')?.glbUrl).toBe('/arte/trofeus/bible-games.glb');
 		expect(modeloExclusivoDaForma('medalha')).toBeNull();
 
 		for (const modelo of MODELOS_EXCLUSIVOS) {

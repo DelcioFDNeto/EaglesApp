@@ -27,6 +27,7 @@ const edicao: EdicaoApi = {
 	situacao: 'rascunho',
 	publicadaEm: null,
 	revisao: 2,
+	visual: null,
 	categorias: [
 		{
 			nome: 'Mais animado',

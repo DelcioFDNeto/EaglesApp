@@ -11,8 +11,10 @@ import {
 	estiloCssDoHall,
 	hexParaRgb,
 	misturarHex,
+	nomeDoTemaVisual,
 	normalizarConfigVisual,
 	resolverPerfilGrafico,
+	resolverVisualEdicao,
 	variaveisCssDoHall
 } from '../../src/lib/shared/hall/visual';
 import { bloqueioDaEtapa, concluirSuspense } from '../../src/lib/hall/cerimonia/controle';
@@ -198,5 +200,23 @@ describe('Estúdio Visual do Hall da Fama e Eagles Awards', () => {
 				String(preservar)
 			).toEqual(atual.encerramento);
 		}
+	});
+
+	it('tema por edição prevalece sobre o global e expõe nome legível', () => {
+		const globalAurora = aplicarPresetVisual('aurora-celestial');
+		const edicaoStarWars = aplicarPresetVisual('star-wars');
+
+		expect(resolverVisualEdicao(edicaoStarWars, globalAurora)).toBe(edicaoStarWars);
+		expect(resolverVisualEdicao(null, globalAurora)).toBe(globalAurora);
+		expect(resolverVisualEdicao(undefined, globalAurora)).toBe(globalAurora);
+
+		expect(nomeDoTemaVisual(edicaoStarWars)).toBe('Star Wars · Galáxia');
+		expect(nomeDoTemaVisual(globalAurora)).toBe('Aurora Celestial');
+		const swCustom = structuredClone(edicaoStarWars);
+		swCustom.preset = 'personalizado';
+		expect(nomeDoTemaVisual(swCustom)).toBe('Star Wars (personalizado)');
+		const outroCustom = structuredClone(globalAurora);
+		outroCustom.preset = 'personalizado';
+		expect(nomeDoTemaVisual(outroCustom)).toBe('Personalizado');
 	});
 });

@@ -68,13 +68,14 @@
 		type DestinoRoteiroCerimonia,
 		type SecaoEstudio
 	} from '$lib/hall/EstudioVisual.svelte';
-	import { visualHall } from '$lib/hall/visual.svelte';
+	import { criarVisualEdicao, visualHall } from '$lib/hall/visual.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { ROTULO_METAL, modeloExclusivoDaForma } from '$shared/hall/colecao';
 	import {
 		MODOS_TROFEUS_CERIMONIA,
 		PRESETS_VISUAIS,
 		ROTULO_MODO_TROFEUS_CERIMONIA,
+		nomeDoTemaVisual,
 		type ModoTrofeusCerimonia
 	} from '$shared/hall/visual';
 	import { juntarNomes, nomeDoRegistro, problemasDaEdicao } from '$shared/hall/regras';
@@ -106,7 +107,14 @@
 	/** Os botões da tela somem depois deste tempo sem o mouse se mexer. */
 	const CONTROLES_MS = 3000;
 
-	const cfgVisual = $derived(visualHall.config);
+	// Tema visual exclusivo desta edição: alterações aqui não alteram o Estúdio 3D global nem outros anos.
+	const visualEdicao = criarVisualEdicao((anoSalvo, visual) => {
+		if (edicao && edicao.ano === anoSalvo) {
+			edicao = { ...edicao, visual };
+		}
+	});
+	const cfgVisual = $derived(visualEdicao.config);
+	const nomeTemaEdicao = $derived(nomeDoTemaVisual(cfgVisual));
 	/** A cortina fecha no tempo configurado; a cena troca atrás dela logo depois. */
 	const trocaMs = $derived(
 		Math.max(
@@ -176,6 +184,7 @@
 			]);
 			if (meu !== pedido) return;
 			edicao = e;
+			visualEdicao.sincronizarEdicao(e.ano, e.visual);
 			trofeus = lista.trofeus.filter((t) => t.ano === alvo);
 			audios = listaAudios;
 			trilhaSelecionadaId = listaAudios.find((a) => a.padraoDe === 'trilha')?.id ?? '';
@@ -1154,7 +1163,7 @@
 	<Botao variante="secundario" href="/hall-da-fama/premiacoes">Ver as premiações</Botao>
 {/snippet}
 
-<div class="cerimonia tema-escuro" style={visualHall.estiloCss}>
+<div class="cerimonia tema-escuro" style={visualEdicao.estiloCss}>
 	{#if fase === 'apresentando' && edicao && etapaAtual}
 		<main class="apresentacao" class:sem-cursor={!controlesVisiveis && !estudioAberto}>
 			<h1 class="visualmente-oculto">Eagles Awards {edicao.ano}</h1>
@@ -1690,10 +1699,15 @@
 					<div class="bloco-visual-preparo">
 						<div class="topo-visual-preparo">
 							<span>
-								<strong>Visual 3D &amp; iluminação do palco</strong>
-								<small
-									>Personalize cores, luzes volumétricas, partículas, 3D e tempos ao vivo.</small
-								>
+								<strong>Visual 3D &amp; iluminação do palco ({edicao.ano})</strong>
+								<small>
+									{#if visualEdicao.temaProprioSalvo}
+										Tema fixo desta edição: {nomeTemaEdicao} (preservado mesmo ao mudar o Hall global).
+									{:else}
+										Usando padrão global ({nomeTemaEdicao}) — salve no Estúdio 3D para fixar um tema
+										próprio de {edicao.ano}.
+									{/if}
+								</small>
 							</span>
 							<button
 								type="button"
@@ -1710,7 +1724,7 @@
 									type="button"
 									class="chip-preset-preparo"
 									class:ativo={cfgVisual.preset === preset.id}
-									onclick={() => visualHall.aplicarPreset(preset.id, true)}
+									onclick={() => visualEdicao.aplicarPreset(preset.id, true)}
 								>
 									<span class="amostras-mini" aria-hidden="true">
 										{#each preset.amostras as cor, idx (idx)}
@@ -1741,7 +1755,7 @@
 											class:ativo={cfgVisual.efeitos3d.exibicaoTrofeus === modoTrofeu}
 											aria-pressed={cfgVisual.efeitos3d.exibicaoTrofeus === modoTrofeu}
 											onclick={() =>
-												visualHall.atualizar(
+												visualEdicao.atualizar(
 													(c) =>
 														(c.efeitos3d.exibicaoTrofeus = modoTrofeu as ModoTrofeusCerimonia),
 													false
@@ -1790,6 +1804,8 @@
 		bind:secao={abaEstudio}
 		podeGerenciar={true}
 		contexto="cerimonia"
+		controladorEdicao={edicao ? visualEdicao : null}
+		somenteEdicao={true}
 		aoTestarExplosao={fase === 'apresentando' ? () => dispararExplosao('vencedor') : undefined}
 		{destinosRoteiro}
 		aoIrParaDestino={saltarParaDestino}
