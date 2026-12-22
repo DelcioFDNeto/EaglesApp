@@ -1521,7 +1521,7 @@
 					{#if fase === 'pronta' && falhas > 0}
 						<Aviso tom="aviso">
 							{falhas === 1 ? '1 imagem não carregou.' : `${falhas} imagens não carregaram.`}
-							Os retratos aparecem com as iniciais.
+							Os retratos aparecem com as iniciais, e os troféus, sem a imagem.
 						</Aviso>
 					{/if}
 					{#if fase === 'pronta' && falhasAudio > 0}

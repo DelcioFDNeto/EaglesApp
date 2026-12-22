@@ -914,19 +914,12 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			nome: frase.repeat(2).slice(0, 80),
 			eventoNome: frase.repeat(2).slice(0, 120),
 			texto: frase.repeat(16).slice(0, 1000),
-			fotos: [await enviarFotoDeTrofeuPelaApi(page)]
+			fotos: [await enviarImagemPelaApi(page, 'trofeu_foto')]
 		});
 		await criarPremiacaoPelaApi(page, ano);
 
-		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
-		await page
-			.getByRole('group', { name: 'Como exibir os troféus na cerimônia' })
-			.getByRole('button', { name: 'Um por um em 3D' })
-			.click();
-		await page.getByRole('button', { name: 'Começar' }).click();
-		await expect(page.locator('p.anuncio')).toHaveText(`Eagles Awards ${ano}`);
-		await page.waitForTimeout(700);
-		await page.keyboard.press('ArrowRight');
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`);
+		await abrirPrimeiroTrofeuUmPorUm(page, ano);
 		await expect(page.locator('.moldura-foto-trofeu')).toBeVisible();
 		const caixa = async (seletor: string) => (await page.locator(seletor).first().boundingBox())!;
 
@@ -1186,6 +1179,36 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			await apagarAudioPelaApi(page, audio.id);
 		});
 
+		test('um troféu cujas imagens não baixam aparece sem elas, não com uma imagem quebrada', async ({
+			page
+		}) => {
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await page.setViewportSize({ width: 1280, height: 720 });
+			await entrarComo(page, 'ana@eagles.local');
+			const ano = new Date().getFullYear() - 15;
+			const foto = await enviarImagemPelaApi(page, 'trofeu_foto');
+			const arte = await enviarImagemPelaApi(page, 'trofeu_arte');
+			await criarTrofeuPelaApi(page, {
+				ano,
+				nome: 'Troféu sem imagens (E2E)',
+				eventoNome: 'Gincana',
+				arte: { arquivoId: arte, formato: 'quadrado' },
+				fotos: [foto]
+			});
+			await criarPremiacaoPelaApi(page, ano);
+			for (const id of [foto, arte]) {
+				await page.route(`**/api/arquivos/${id}`, (rota) => rota.abort());
+			}
+
+			await page.goto(`/hall-da-fama/cerimonia/${ano}`);
+			await expect(page.getByText('2 imagens não carregaram.')).toContainText(
+				'os troféus, sem a imagem'
+			);
+			await abrirPrimeiroTrofeuUmPorUm(page, ano);
+			await expect(page.locator('.vitrine-trofeu-ind.sem-midia')).toBeVisible();
+			await expect(page.locator('.foto-trofeu-img')).toHaveCount(0);
+		});
+
 		test('a prévia de um áudio que não baixa avisa e deixa tentar de novo', async ({ page }) => {
 			await page.setViewportSize({ width: 1280, height: 720 });
 			await entrarComo(page, 'ana@eagles.local');
@@ -1391,6 +1414,20 @@ async function abrirFolhaDeNovoRegistro(page: Page, ano: number) {
 	return page.getByRole('dialog', { name: 'Novo registro' });
 }
 
+/** No preparo da cerimônia, escolhe "Um por um em 3D", começa e vai ao primeiro troféu. */
+async function abrirPrimeiroTrofeuUmPorUm(page: Page, ano: number) {
+	await page
+		.getByRole('group', { name: 'Como exibir os troféus na cerimônia' })
+		.getByRole('button', { name: 'Um por um em 3D' })
+		.click();
+	await page.getByRole('button', { name: 'Começar' }).click();
+	await expect(page.locator('p.anuncio')).toHaveText(`Eagles Awards ${ano}`);
+	// A troca de cena leva 0,6 s; antes disso, o toque não avança.
+	await page.waitForTimeout(700);
+	await page.keyboard.press('ArrowRight');
+	await expect(page.locator('.trofeu-individual')).toBeVisible();
+}
+
 /** O cabeçalho de quem entrou na página, para preparar dados direto pela API. */
 async function autorizacao(page: Page) {
 	const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
@@ -1415,6 +1452,7 @@ async function criarTrofeuPelaApi(
 		eventoNome: string;
 		forma?: string;
 		texto?: string;
+		arte?: { arquivoId: string; formato: string };
 		fotos?: string[];
 	}
 ) {
@@ -1434,12 +1472,15 @@ async function criarTrofeuPelaApi(
 	expect(trofeu.status()).toBe(201);
 }
 
-/** Envia pela API uma foto de troféu e devolve o id do arquivo. */
-async function enviarFotoDeTrofeuPelaApi(page: Page): Promise<string> {
+/** Envia pela API uma foto ou a arte de um troféu e devolve o id do arquivo. */
+async function enviarImagemPelaApi(
+	page: Page,
+	scope: 'trofeu_foto' | 'trofeu_arte'
+): Promise<string> {
 	const png = await pngDeTeste();
 	const enviada = await page.request.post('/api/arquivos', {
 		headers: await autorizacao(page),
-		data: { scope: 'trofeu_foto', filename: 'foto.png', dataBase64: png.toString('base64') }
+		data: { scope, filename: 'imagem.png', dataBase64: png.toString('base64') }
 	});
 	expect(enviada.ok()).toBe(true);
 	return (await enviada.json()).arquivo.id;

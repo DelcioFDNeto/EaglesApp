@@ -355,22 +355,22 @@
 		const t = trofeuAtual;
 		if (!t) return [];
 		const itens: MidiaTrofeu[] = [];
-		t.fotos.forEach((f, idx) => {
-			const src = imagens.get(f.url) ?? f.url;
-			if (!src) return;
+		// Só o que chegou no preparo: o endereço original pede o login, que o `<img>` não envia.
+		const fotos = t.fotos.filter((f) => imagens.has(f.url));
+		fotos.forEach((f, idx) => {
 			itens.push({
 				chave: `foto-${f.arquivoId}`,
 				tipo: 'foto',
-				src,
-				rotulo: t.fotos.length > 1 ? `Foto ${idx + 1} de ${t.fotos.length}` : 'Foto da conquista',
+				src: imagens.get(f.url)!,
+				rotulo: fotos.length > 1 ? `Foto ${idx + 1} de ${fotos.length}` : 'Foto da conquista',
 				alt:
-					t.fotos.length > 1
+					fotos.length > 1
 						? `Foto ${idx + 1} da conquista ${t.nome}`
 						: `Foto da conquista ${t.nome}`
 			});
 		});
 		if (t.arte) {
-			const srcArte = imagens.get(t.arte.url) ?? t.arte.url;
+			const srcArte = imagens.get(t.arte.url);
 			if (srcArte) {
 				itens.push({
 					chave: `arte-${t.arte.arquivoId}`,
