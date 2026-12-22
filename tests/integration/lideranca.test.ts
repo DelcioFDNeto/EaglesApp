@@ -8,7 +8,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, isNull } from 'drizzle-orm';
-import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
+import { comCorrida, criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { tokenPara } from './helpers/token';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
@@ -26,6 +26,7 @@ import {
 	diasAte,
 	encerrarMandato,
 	hoje,
+	nomearLider,
 	periodoDoMandato,
 	renovarMandato,
 	somarDias,
@@ -195,6 +196,21 @@ describe('liderança: Master, 2 líderes e mandatos', () => {
 					fim: '2028-01-01'
 				})
 			).rejects.toThrow();
+		});
+
+		it('duas nomeações ao mesmo tempo: quem perde a vaga recebe o aviso, não um erro', async () => {
+			const master = await ator('master');
+			await encerrarMandato(ctx.db, master, (await mandatoAberto('bruno'))!.id);
+
+			const banco = comCorrida(ctx.db, async () => {
+				expect((await nomearHttp(tk.ana!, id.bruno!)).status).toBe(201);
+			});
+			expect(await nomearLider(banco, master, id.carla!)).toMatchObject({
+				ok: false,
+				status: 409,
+				codigo: 'sem_vaga'
+			});
+			expect(await papeisDe('carla')).toEqual(['membro']);
 		});
 
 		it('não nomeia quem já é líder nem o Master', async () => {

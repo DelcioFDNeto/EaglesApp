@@ -7,7 +7,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
+import { comCorrida, criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { tokenPara } from './helpers/token';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
@@ -296,6 +296,40 @@ describe('Ações exclusivas do Master (exclusão permanente, retirar liderança
 			expect(
 				await ctx.db.select().from(personTable).where(eq(personTable.id, comAuditoriaId))
 			).toHaveLength(1);
+		});
+
+		it('um lançamento feito durante a exclusão também a impede, e o cadastro fica como estava', async () => {
+			const pessoaId = await criarPessoaSemHash('Contribuinte Recente', 'membro', 'self');
+			setTestDatabase(
+				comCorrida(ctx.db, () =>
+					ctx.db.insert(financeTransaction).values({
+						teamId: ctx.teamId,
+						categoryId: categoriaId,
+						kind: 'entrada',
+						amountCents: 5000,
+						occurredAt: new Date(),
+						description: 'Contribuição mensal',
+						responsiblePersonId: pessoaId
+					})
+				)
+			);
+			try {
+				const res = await excluirPermanenteRoute.POST(
+					evento('POST', `/api/pessoas/${pessoaId}/excluir-permanente`, {
+						token: tokenMaster,
+						params: { id: pessoaId }
+					})
+				);
+				expect(res.status).toBe(409);
+				expect(await res.json()).toMatchObject({
+					codigo: 'possui_historico',
+					impedimentos: ['registros vinculados no banco']
+				});
+			} finally {
+				setTestDatabase(ctx.db);
+			}
+			const [pessoa] = await ctx.db.select().from(personTable).where(eq(personTable.id, pessoaId));
+			expect(pessoa).toMatchObject({ fullName: 'Contribuinte Recente', anonymizedAt: null });
 		});
 	});
 

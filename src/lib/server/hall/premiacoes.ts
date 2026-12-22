@@ -17,6 +17,7 @@ import {
 	person,
 	personProfile
 } from '../db/schema';
+import { erroDoBanco } from '../db/erro';
 import { uuidv7 } from '../db/id';
 import type { Actor } from '../policy/policy';
 import { naoEhMaster } from '../lideranca/regras';
@@ -47,11 +48,6 @@ const NAO_ENCONTRADA = 'Premiação não encontrada.';
 /** Só registro de 2 pessoas ou mais tem nome de grupo. */
 const nomeDoGrupo = (nome: string | null, membros: number) =>
 	membros >= 2 && nome?.trim() ? nome.trim() : null;
-
-function codigoDoErro(erro: unknown): string | undefined {
-	const e = erro as { code?: string; cause?: { code?: string } };
-	return e?.code ?? e?.cause?.code;
-}
 
 async function edicaoDoAno(banco: Database, teamId: string, ano: number) {
 	const [edicao] = await banco
@@ -323,7 +319,7 @@ export async function criarEdicao(
 		});
 	} catch (erro) {
 		// Duas pessoas criando o mesmo ano ao mesmo tempo: o índice único decide.
-		if (codigoDoErro(erro) === '23505') return repetida;
+		if (erroDoBanco(erro)?.codigo === '23505') return repetida;
 		throw erro;
 	}
 }

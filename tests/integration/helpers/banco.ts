@@ -4,6 +4,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { join } from 'node:path';
 import * as schema from '../../../src/lib/server/db/schema';
 import type { Database } from '../../../src/lib/server/db';
+import { erroDoBanco } from '../../../src/lib/server/db/erro';
 import { ALL_PERMISSIONS, PERMISSIONS } from '../../../src/lib/server/policy/permissions';
 import { ROLE_SEEDS } from '../../../src/lib/server/policy/roles';
 import { permission, role, rolePermission, team } from '../../../src/lib/server/db/schema';
@@ -81,4 +82,35 @@ export async function criarBancoDeTeste(): Promise<BancoDeTeste> {
 		papeis,
 		fechar: () => cliente.close()
 	};
+}
+
+/** O motivo com que o banco recusou a gravação. Falha se ele aceitou. */
+export async function motivoDaRecusa(gravacao: PromiseLike<unknown>): Promise<string> {
+	let erro: unknown = null;
+	try {
+		await gravacao;
+	} catch (e) {
+		erro = e;
+	}
+	const recusa = erroDoBanco(erro);
+	if (!recusa) throw new Error('O banco deveria ter recusado esta gravação.', { cause: erro });
+	return recusa.mensagem;
+}
+
+/**
+ * O mesmo banco, com uma gravação de outra pessoa que entra depois das conferências e antes
+ * da primeira transação: é assim que dois pedidos ao mesmo tempo chegam ao banco.
+ */
+export function comCorrida(banco: Database, outraGravacao: () => PromiseLike<unknown>): Database {
+	let entrou = false;
+	return new Proxy(banco, {
+		get(alvo, campo) {
+			if (campo !== 'transaction' || entrou) return Reflect.get(alvo, campo);
+			return async (gravar: Parameters<Database['transaction']>[0]) => {
+				entrou = true;
+				await outraGravacao();
+				return alvo.transaction(gravar);
+			};
+		}
+	});
 }

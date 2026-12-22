@@ -6,7 +6,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
+import { criarBancoDeTeste, motivoDaRecusa, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
 	auditLog,
@@ -308,15 +308,17 @@ describe('M09 — Financeiro (RN-20 a RN-25, RN-28, RN-29)', () => {
 		const txId = (await resTx.json()).movimentacao.id;
 
 		// Banco RECUSA delete físico e update de valor em movimentação confirmada (RN-21)
-		await expect(
+		const aoExcluir = await motivoDaRecusa(
 			ctx.db.delete(financeTransaction).where(eq(financeTransaction.id, txId))
-		).rejects.toThrow(/estorno|RN-21/i);
-		await expect(
+		);
+		expect(aoExcluir).toMatch(/estorno|RN-21/i);
+		const aoMudarValor = await motivoDaRecusa(
 			ctx.db
 				.update(financeTransaction)
 				.set({ amountCents: 1 })
 				.where(eq(financeTransaction.id, txId))
-		).rejects.toThrow(/imutável|RN-21/i);
+		);
+		expect(aoMudarValor).toMatch(/imutável|RN-21/i);
 
 		// Conselheiro sem finance.reverse não pode estornar (403)
 		const resEstornoNegado = await estornarRoute.POST({

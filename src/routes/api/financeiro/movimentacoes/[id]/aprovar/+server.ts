@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
+import { erroDoBanco } from '$server/db/erro';
 import { financeAccount, financeApproval, financeTransaction } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
@@ -168,10 +169,8 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 			return salva;
 		});
 	} catch (erro) {
-		const codigo =
-			(erro as { code?: string; cause?: { code?: string } })?.code ??
-			(erro as { cause?: { code?: string } })?.cause?.code;
-		if (codigo === '23505' || (erro instanceof Error && erro.message === CONFLITO)) {
+		const repetida = erroDoBanco(erro)?.codigo === '23505';
+		if (repetida || (erro instanceof Error && erro.message === CONFLITO)) {
 			return json({ erro: 'Esta etapa já foi decidida por outra pessoa.' }, { status: 409 });
 		}
 		throw erro;
