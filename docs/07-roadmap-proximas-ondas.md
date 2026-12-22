@@ -1,18 +1,22 @@
-# Roadmap das Próximas Ondas (Pós-Onda 4)
+# Roteiro do Eagles App: o que foi entregue e o que pode vir
 
 > **Baseline atual:** 22/12/2026 (`48d7891`) — **153** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **48** migrações SQL (`0000`–`0047`), **68** tabelas no schema e **134** suítes de testes automatizados (**63** de integração com PGlite + **71** de unidade, **1.347** testes), além de **18** arquivos de testes de ponta a ponta (Playwright, **83** testes). JS inicial do Início: **91,4 KB** comprimido (limite de 100 KB, RNF-03).
 >
 > Baselines anteriores: 16/12/2026 (`ac3c3b3`) — 151 rotas, 47 telas, 45 migrações, 66 tabelas, 130 suítes, 1.310 testes, 18 arquivos E2E (69 testes); 14/12/2026 (`06619dd`) — 150 rotas, 47 telas, 42 migrações, 66 tabelas, 128 suítes, 1.275 testes, 17 arquivos E2E (61 testes); Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
-Este documento consolida o que já foi entregue e validado até a **Onda 4** e organiza o que resta para as próximas ondas de implementação, além dos itens externos de infraestrutura, design e verificação em campo.
+Este documento tem três partes:
+
+- **O que já foi entregue**, com as decisões de cada etapa: §1 a §3.
+- **O que falta para operar e publicar:** §4 e §5.
+- **Possíveis incrementos e upgrades:** §6. São propostas, nenhuma decidida.
 
 ---
 
-## 1. O que já está entregue e fechado até a Onda 4
+## 1. O que já está entregue
 
 ### Base (M01–M11 · Ciclos 1–4) + Módulo de Perfis e Draft (`b0c4402`)
 
-- **M01 — Fundação:** autenticação por convite + Argon2id, sessão revogável em banco com JWT, bloqueio progressivo, rate limit pré-hash, PWA, cache offline IndexedDB (limpo no logout) e prévia OG para WhatsApp.
+- **M01 — Fundação:** autenticação por convite + Argon2id, sessão revogável em banco com JWT, bloqueio progressivo, rate limit pré-hash, PWA, cópia local do Início, do perfil e dos aparelhos conectados por 5 minutos (IndexedDB, apagada ao sair) e prévia OG para WhatsApp.
 - **M02 — Pessoas e Draft:** cadastro progressivo, `/perfil`, ficha `/pessoas/[id]`, caminhada (`visitante` → `recorrente` → `membro`), proteção mínima de 16 anos + cadastro restrito para menores de 16–17 anos (ADR 0003), perfil de atributos em 4 eixos (**Físico**, **Bíblico**, **Mental**, **Coordenação Motora** de 0–10 + medidas opcionais) e `/draft` com radar comparativo e balanceamento de times.
 - **M03 — RBAC:** ponto único em `src/lib/server/policy/policy.ts`, papéis com escopo `global` / `group` / `self`, Master invisível e até 2 líderes com mandato de 2 anos (`/lideranca`).
 - **M04 — Subgrupos:** criação, edição, arquivamento/reativação, transferência individual e em lote com histórico imutável (`group_member_history`).
@@ -48,6 +52,23 @@ Este documento consolida o que já foi entregue e validado até a **Onda 4** e o
 - **Perguntas abertas ao assistente:** a pergunta avulsa da Onda 4 virou o chat do Assistente (ver "Chat com IA no Assistente" abaixo). Continuam valendo o RBAC por tópico, a pseudonimização, a resposta determinística quando não há provedor e o log só com os tópicos.
 - **Chamada rápida (`/eventos/[id]`):** busca instantânea pelo nome (sem acento), filtro por subgrupo e busca na equipe toda para marcar quem veio de outro PG (só nome e subgrupo, sem contato).
 - **Correção da Onda 3:** frequência, chamada e o painel do `/inicio` passam a contar como membro também os estágios criados pela liderança que dão acesso de membro.
+
+### Contas, agenda, integrações e privacidade (30/11 a 05/12/2026, `0018` a `0029`)
+
+Entregas que não estavam registradas neste roteiro. Incluídas em 22/12/2026, a partir do histórico do código.
+
+- **Cadastro pelo link (`0019_cadastro_por_link.sql`):** um link da equipe leva a uma ficha em etapas, que cai numa fila de revisão antes de virar pessoa. Decisões e regras em `docs/08-cadastro-pelo-link.md`.
+- **Agenda e público do evento (`0020_publico_evento.sql`):** `/eventos` em Lista, Mês e Semana. Cada evento vale para todos, para alguns subgrupos ou para pessoas escolhidas (`event.audience_scope` e `event_audience`).
+- **Navegação:** cor por módulo, menu recolhível no desktop, grade de módulos no celular, contadores de pendência, visitados há pouco e a busca rápida (`Ctrl+K`).
+- **Contas de acesso (`0021_suporte_contas.sql`, `/admin` → Contas):** quem tem `account.manage` cria uma senha provisória ou um link de nova senha (os dois valem 24 horas), desbloqueia, desconecta aparelhos, desativa e reativa a conta. A senha provisória tem de ser trocada no primeiro acesso, e o servidor bloqueia o resto até lá. A própria pessoa troca a senha em `/conta/senha`.
+- **Remover, restaurar e excluir pessoas (`0023_anonimizacao_pessoa.sql`, `0028_auditoria_sem_nome.sql`):** remover tem volta. Ao cadastrar alguém que já tinha sido removido, o app oferece restaurar, ou restaurar e juntar os dados. A exclusão permanente e a anonimização são só do Master: o nome sai dos registros, inclusive da auditoria, e o livro-caixa e a trilha continuam. Texto escrito à mão (motivos, avisos, tarefas) não muda.
+- **Poderes do Master:** retirar uma liderança e mudar as permissões do papel de Líder.
+- **Apelido (`0022_apelido_pessoa.sql`):** nome de exibição da pessoa.
+- **Integrações (`0024_integracoes_canais.sql`, `/admin` → Integrações, só o Master):** provedores de IA, envio direto pelo WhatsApp e alertas no aparelho (Web Push). As credenciais ficam criptografadas (AES-256-GCM), o registro de entrega guarda o destino mascarado, sem o texto, e cada pessoa escolhe os canais que quer receber.
+- **Aniversariantes (`0025_notificacao_aniversario.sql`, `/aniversariantes`):** no calendário e em tela própria, com aviso no dia. Idade e contato aparecem só para quem vê dados sensíveis.
+- **Fila de envio (`0026_fila_envio.sql`, `0027_notificacao_apagada.sql`):** alertas e mensagens passam por uma fila no banco, com novas tentativas em 1, 5 e 30 minutos e validade de 48 horas. Notificação apagada não é criada de novo.
+- **Privacidade:** menor não muda a própria data de nascimento; o comprovante só abre para quem pode ver o lançamento; pedidos de acesso e nomes de fichas descartadas são apagados depois de 90 dias.
+- **Outros:** categorias iniciais do financeiro (`0029_categorias_iniciais.sql`); foto de perfil comprimida em WebP e mostrada em mais telas; o endereço da API responde só `/api` e manda o resto para o app; cenário Arena no cadastro, cartão de jogador no perfil e três conquistas (primeiros passos, presença e ficha do Draft), que aparecem uma vez por pessoa em cada aparelho. Os desenhos estão em `docs/superpowers/specs/`.
 
 ### Financeiro com painel (`0030_financeiro_painel.sql` a `0033_minimo_vale_por_mes.sql`)
 
@@ -145,7 +166,7 @@ Desenho em `docs/superpowers/specs/2026-12-10-eventos-convite-categorias-momento
 - **Quem está na escala abre o evento (E-19, 14/12/2026):** a pessoa do app escalada num evento (item não trocado) vê o evento na lista, no Início e nos dados do Assistente, e abre a página, mesmo fora do público e de outro grupo. Confirmar presença e fazer o próprio check-in continuam só para o público e para quem gerencia o evento: no lugar do bloco de presença, a página diz "A confirmação de presença é só para o público do evento." Os lembretes do evento seguem só para o público.
 - **Convite:** uma arte por evento (quem gerencia envia, troca ou remove) e um texto pronto com data, horário e local, que dá para editar. "Enviar convite" (no lugar de "Compartilhar no WhatsApp") abre o compartilhamento do celular com a arte e o texto juntos; sem isso, aparecem "Baixar arte" e "Abrir WhatsApp"; "Copiar texto" está sempre lá. O texto da escala com o link, que o botão antigo mandava, virou "Enviar escala no WhatsApp", nos eventos sem categorias.
 - **Momentos:** fotos e vídeos do evento numa grade, com tela cheia, "Baixar" e "Remover". Adiciona quem gerencia o evento ou participou dele; remove quem enviou ou quem gerencia. A foto é reduzida no aparelho; o vídeo sobe em partes de 5 MB, com barra de progresso e novas tentativas. Limites: foto até 25 MB, vídeo até 300 MB e 3 minutos, 10 GB por equipe (os três últimos ajustáveis no servidor).
-- **Serviço de mídias isolado (`src/midias/`, `deploy/midias/Dockerfile`, `DEPLOY.md` §2.8):** é o único lugar que abre arquivo enviado. Tira localização e metadados, confere o tipo pelos bytes, converte vídeo para MP4 H.264 (lado menor até 720 px) e recusa o que não é foto ou vídeo de verdade. Roda numa rede interna, sem internet e sem banco, sem porta publicada, com disco só leitura e limites de CPU, memória e processos. A arte do convite e as imagens dos anexos também passam por ele (PDF segue como antes). Os links das fotos e dos vídeos são assinados e valem 30 minutos.
+- **Serviço de mídias isolado (`src/midias/`, `deploy/midias/Dockerfile`, `DEPLOY.md` §2.8):** limpa as fotos e os vídeos dos eventos. Tira localização e metadados, confere o tipo pelos bytes, converte vídeo para MP4 H.264 (lado menor até 720 px) e recusa o que não é foto ou vídeo de verdade. Roda numa rede interna, sem internet e sem banco, sem porta publicada, com disco só leitura e limites de CPU, memória e processos. A arte do convite e as imagens dos anexos também passam por ele (PDF segue como antes). Os links das fotos e dos vídeos são assinados e valem 30 minutos.
 - **Backup das mídias (`deploy/backup/midias.sh`, `DEPLOY.md` §7):** com destino externo configurado, o backup diário copia as fotos e os vídeos depois do banco, criptografados com a `BACKUP_SENHA` e enviando só o que mudou; o que foi removido no app fica 90 dias no destino. `RESTAURAR_MIDIAS=1` no `restaurar.sh` traz o acervo de volta.
 - **Menores:** sem regra extra nas fotos e nos vídeos (D6, nota no ADR 0003).
 - **Sem as chaves do serviço** (`MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO`), o resto do app funciona e a arte, as imagens dos anexos e os Momentos avisam "Fotos e vídeos ainda não estão configurados no servidor."
@@ -253,7 +274,95 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 
 ## 5. Lembrete operacional para publicar
 
-A Onda 4 traz a migração **`0017_onda4_series_tarefas_aprovacao.sql`**: cria `event_series`, `tarefa` e `finance_approval`, acrescenta `event.series_id`/`series_index` e `finance_transaction.approval_levels`, e concede `finance.review` (conselheiro, líder) e `finance.request` (membro, conselheiro, líder) aos papéis já instalados. Ela é aditiva e não apaga dados. A dependência nova `@anthropic-ai/sdk` entra na imagem da API pelo `npm ci`; o assistente com Claude só liga com `IA_PROVEDOR=anthropic` e `ANTHROPIC_API_KEY` no Easypanel (ver `deploy/.env.example`). Ao publicar em produção siga a ordem do [`DEPLOY.md`](../DEPLOY.md):
+O último deploy registrado é de 01/12/2026, com as migrações `0000` a `0020`. Publicar a versão atual aplica as migrações de `0021` a `0047`, que rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
 
-1. Subir primeiro a **API na VPS (Easypanel)** para aplicar as migrações no boot;
-2. Subir em seguida o **SPA estático no Firebase Hosting** (`npm run deploy:firebase`).
+Nenhuma delas apaga tabela, coluna ou linha. Duas escrevem em dados que já existem: a `0039` liga ao PG as responsabilidades que já tinham o nome de uma das categorias, e a `0046` guarda o tema Star Wars na edição de 2026 do Eagles Awards, se a equipe já usava esse tema.
+
+A ordem (detalhes no [`DEPLOY.md`](../DEPLOY.md)):
+
+1. Conferir no log do backup a mensagem `restauração conferida` do dia (§7).
+2. Cadastrar no Easypanel as duas chaves novas, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (§2.8). Sem elas, o resto do app funciona; ficam desligados os Momentos, a arte do convite, as imagens dos anexos e a foto de quem não tem cadastro no Eagles Awards.
+3. Subir primeiro a **API na VPS**, que aplica as migrações.
+4. Publicar em seguida o **app no Firebase Hosting** (`npm run deploy:firebase`).
+5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha" e o envio de uma foto nos Momentos de um evento.
+
+---
+
+## 6. Possíveis incrementos e upgrades
+
+Levantados em 22/12/2026, lendo o código e os requisitos. **São propostas: nada aqui está decidido nem começou.** O tamanho (pequeno, médio ou grande) estima o esforço; não é prazo. RF e RNF são os requisitos de [`docs/00`](00-descoberta-e-arquitetura.md).
+
+### 6.1 Por onde começar
+
+1. **Fazer o pedido de acesso chegar a alguém (C1).** Quem usa "Solicitar acesso" na tela de entrada lê "Solicitação enviada", mas nenhuma tela mostra esse pedido à liderança.
+2. **Atualizar as bibliotecas com falhas de segurança conhecidas (A1 a A3).** Já testado numa cópia do projeto.
+3. **Tirar a localização das fotos de comprovantes e termos (B1).** Elas são guardadas como chegam.
+4. **Rodar os testes de ponta a ponta no CI (B2), fazer a `main` exigir o CI verde (B6) e ligar um monitor externo da API (C3).** São pequenos e avisam cedo quando algo quebra.
+5. **Uso sem internet de verdade (C2).** É o maior ganho para quem abre o app num salão com sinal fraco, e também um dos maiores trabalhos.
+
+### 6.2 Atualização das bibliotecas
+
+O `npm audit` aponta 17 avisos: 4 críticos, 6 altos, 6 moderados e 1 baixo. Os 4 críticos são de ferramentas de desenvolvimento (Vitest, tinypool, Vite e shell-quote) e não vão para o servidor. Entre as bibliotecas que vão, três têm aviso alto: nodemailer, drizzle-orm e zod. O SvelteKit, que monta a API, também tem.
+
+Pela leitura do código, nenhuma dessas três falhas está exposta de forma direta. Não houve teste de invasão, então vale atualizar mesmo assim.
+
+| Nº  | Upgrade                                                           | O que corrige                                                                                               | O que aconteceu na cópia de teste                                                                                                                                                                                                                                                                                   | Tamanho |
+| --- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| A1  | `npm audit fix`, só com versões compatíveis                       | Avisos do Vite, do shell-quote, do devalue, do source-map-js e parte dos do SvelteKit. De 17 para 14 avisos | Passou em tudo: tipos, 1.347 testes, os dois builds e 91,4 KB de JS inicial. Só o `package-lock.json` muda                                                                                                                                                                                                          | Pequeno |
+| A2  | nodemailer 6 → 11 e drizzle-orm 0.38 → 0.45, com drizzle-kit 0.31 | Os avisos altos do nodemailer e do drizzle-orm                                                              | Tipos certos e 1.337 dos 1.347 testes. Os 10 que falham conferem o texto do erro do banco, que na versão nova vem dentro de `cause`; o app já lê o código do erro nos dois lugares. **Cuidado:** a mensagem de erro nova traz a consulta e os valores. Sem um filtro, nomes e contatos iriam para o log do servidor | Médio   |
+| A3  | zod 3 → 4                                                         | O aviso alto do zod                                                                                         | Precisa de ajustes em 2 arquivos (`src/lib/shared/hall/visual.ts` e `esquemas.ts`); com eles, tipos certos e 1.347 testes. Sem eles, um tema do Hall salvo antes dos campos novos voltaria sem cores e textos                                                                                                       | Pequeno |
+| A4  | Vitest 3 → 5                                                      | Os avisos críticos que sobram, só em desenvolvimento e no CI                                                | Não testado                                                                                                                                                                                                                                                                                                         | Médio   |
+| A5  | SvelteKit 3, Vite 8 e TypeScript 7, um de cada vez                | Os avisos que sobram do SvelteKit, em recursos que o projeto não usa                                        | Não testado                                                                                                                                                                                                                                                                                                         | Grande  |
+| A6  | Capacitor 7 → 9                                                   | Nada urgente; só faz sentido quando o APK for gerado (D13)                                                  | Não testado                                                                                                                                                                                                                                                                                                         | Médio   |
+
+**A1, A2 e A3 juntos:** os avisos caem de 17 para 11, e nenhum sobra nas bibliotecas de produção (`npm audit --omit=dev`). Tipos certos, os dois builds prontos, os mesmos 91,4 KB e os mesmos 10 testes a ajustar. Os testes de ponta a ponta não rodaram nessas cópias: têm de rodar antes de publicar.
+
+### 6.3 Segurança e privacidade
+
+| Nº  | Proposta                                         | Por quê                                                                                                                                                                                                                                                                                                                                                                          | Tamanho |
+| --- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| B1  | Limpar as fotos de comprovantes e termos         | Uma foto tirada no celular pode levar junto o lugar onde foi tirada, e esses arquivos são guardados como chegam (`/api/arquivos`). Passariam pelo serviço de mídias, como as imagens dos anexos de evento. Depende do primeiro deploy desse serviço (§4)                                                                                                                         | Pequeno |
+| B2  | Testes de ponta a ponta no CI                    | Os 83 testes de navegador só rodam na máquina de quem lembra de rodar. Já aconteceu de uma tela mudar na `main` e o teste dela ficar para trás sem ninguém ver (o do Estúdio 3D, corrigido em 22/12)                                                                                                                                                                             | Pequeno |
+| B3  | Segundo fator e senha de novo em ações sensíveis | RF-01.5. O banco tem a coluna do segundo fator (TOTP), sem uso. Estornar um lançamento, mudar um papel ou excluir alguém não pede a senha outra vez; a confirmação de 15 minutos existe, mas só vale para trocar a senha provisória                                                                                                                                              | Médio   |
+| B4  | Arquivos fora do banco                           | Fotos de perfil, comprovantes, termos, anexos e imagens do Hall ficam dentro do Postgres em base64, que ocupa um terço a mais, e entram em todo backup diário. O serviço de mídias já guarda em disco e tem backup próprio, que só envia o que mudou                                                                                                                             | Grande  |
+| B5  | Exigir HTTPS no APK                              | `capacitor.config.ts` permite conexão sem criptografia (`cleartext: true`). Desligar antes de gerar o primeiro APK                                                                                                                                                                                                                                                               | Pequeno |
+| B6  | Fazer a `main` exigir o CI verde                 | A `main` aceita envio direto, e o CI não barra nada. De 16/12 a 21/12, os 7 envios seguidos falharam na formatação, uma das primeiras etapas, e por isso tipos, testes e build não rodaram ali. Resolve com uma regra de proteção no GitHub, gratuita em repositório público                                                                                                     | Pequeno |
+| B7  | Decidir se o repositório fica público            | Hoje qualquer pessoa pode ler o código, esta documentação e o endereço do servidor. Em 22/12, uma busca pelos formatos mais comuns de chave e senha não achou nada nos arquivos nem no histórico. Se a ideia é ser só da equipe, basta mudar para privado: o Easypanel passa a precisar da conta GitHub conectada (`DEPLOY.md` §2), e a regra do B6 passa a exigir um plano pago | Pequeno |
+
+### 6.4 Correções, confiabilidade e uso no celular
+
+| Nº  | Proposta                                 | Por quê                                                                                                                                                                                                                                                                                                                 | Tamanho         |
+| --- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| C1  | "Solicitar acesso" que chega à liderança | O pedido vai para a tabela `cadastro_pendente`; nenhuma tela mostra, ninguém é avisado, e a limpeza apaga depois de 90 dias. Dois caminhos: mostrar os pedidos em `/pessoas/cadastros` com um aviso, ou trocar o formulário pelo link de cadastro da equipe, que já tem fila de revisão                                 | Pequeno         |
+| C2  | Uso sem internet                         | RNF-04 pede telas de leitura com cópia e fila de reenvio. Hoje só o Início, o perfil e os aparelhos conectados têm cópia, que vale 5 minutos. A proposta é guardar a última versão da agenda, das escalas e das tarefas, com a hora da cópia à vista, e pôr na fila a resposta de presença e a chamada feitas sem sinal | Grande          |
+| C3  | Aviso quando algo quebra                 | RNF-15. Os erros ficam só no log do container, e não há registro de um monitor externo. Um monitor em `/api/health` é pequeno; um registro de erros com alerta é médio e precisa sair sem dados pessoais                                                                                                                | Pequeno a médio |
+| C4  | Estado do sistema para o Master          | Nenhuma tela mostra quando foi o último backup, o que está parado na fila de envio ou quanto espaço as fotos e os vídeos ocupam. Hoje é preciso abrir os logs da VPS                                                                                                                                                    | Médio           |
+| C5  | iPhone e Safari                          | Os testes automáticos abrem só o Chromium. O Playwright também roda o WebKit, a base do Safari. O check-in pela câmera depende do leitor de QR do navegador (`BarcodeDetector`), e o botão só aparece onde ele existe                                                                                                   | Médio           |
+| C6  | WhatsApp com a aba bloqueada             | Os botões que abrem o WhatsApp em outra aba não avisam quando o navegador bloqueia a aba. Visto no código, sem teste num aparelho                                                                                                                                                                                       | Pequeno         |
+| C7  | Cerimônia no computador do telão         | No ambiente de teste, sem placa de vídeo, a montagem do troféu 3D travou a tela por mais de 2 segundos, e o feixe de luz termina numa linha reta no alto. Conferir no computador que vai ser usado antes de mexer                                                                                                       | Pequeno         |
+
+### 6.5 Novas funções
+
+| Nº  | Proposta                                    | Por quê                                                                                                                                                                                                               | Tamanho |
+| --- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| D1  | Responder presença direto no Início         | O próximo encontro aparece no Início, mas a resposta fica na página do evento                                                                                                                                         | Pequeno |
+| D2  | Escala que usa disponibilidade e talentos   | O cadastro pergunta dias, turnos e talentos, mas a sugestão de escala não usa essas respostas. A ficha mostra e ninguém consegue corrigir depois                                                                      | Médio   |
+| D3  | Aviso automático de acompanhamento          | As Análises do Assistente já apontam o visitante que veio 3 vezes em 60 dias e quem sumiu, mas só para quem abre e pede. Viraria um aviso para os conselheiros                                                        | Pequeno |
+| D4  | Frequência: comparar períodos e exportar    | Pendente desde o Ciclo 4 (`docs/06`). A tela mostra um período por vez e não exporta                                                                                                                                  | Médio   |
+| D5  | Pix na contribuição                         | O app registra o pagamento, mas não ajuda a pagar. Com a chave Pix da equipe, mostraria o "copia e cola" e o QR Code com o valor. A baixa continuaria manual; a conciliação automática (RF-08.12) depende de um banco | Médio   |
+| D6  | Prestação de contas em PDF                  | RF-08.11 pede CSV e PDF, e só o CSV existe. Um resumo do mês pronto para mandar ao grupo                                                                                                                              | Médio   |
+| D7  | Importar planilha e convidar várias pessoas | RF-02.7. Hoje cada convite é gerado um por um                                                                                                                                                                         | Médio   |
+| D8  | Assinar a agenda no celular                 | "Salvar na agenda" guarda um evento por vez e não acompanha mudanças. Um endereço de agenda por pessoa se atualizaria sozinho no Google Agenda e no iPhone                                                            | Médio   |
+| D9  | Retrospectiva do ano                        | Ficou fora do Hall em 06/12, antes de existirem os Momentos. Agora dá para montar com as fotos, os PGs e os troféus do ano, na cerimônia ou no Hall                                                                   | Grande  |
+| D10 | Avisar quando o Eagles Awards sair          | Hoje a publicação dos resultados não avisa ninguém                                                                                                                                                                    | Pequeno |
+| D11 | Função dentro do subgrupo                   | A tela do subgrupo mostra a função de cada pessoa quando existe, mas nada no app permite definir uma                                                                                                                  | Pequeno |
+| D12 | Exportar pessoas e baixar os próprios dados | A permissão `person.export` existe sem nenhuma função ligada a ela. A LGPD dá a cada pessoa o direito de acessar os próprios dados, e hoje isso seria feito à mão                                                     | Médio   |
+| D13 | APK e Play Store                            | O projeto Android ainda não foi gerado (`DEPLOY.md` §8). Vem depois de B5 e A6                                                                                                                                        | Médio   |
+| D14 | Mais de uma equipe                          | As tabelas já separam por equipe (`team_id`), mas não há tela para criar ou trocar de equipe                                                                                                                          | Grande  |
+
+### 6.6 Arrumação
+
+- **Remover `infra/`:** é a estrutura antiga do M01, sem uso no deploy atual.
+- **Refazer ou remover `docs/site/`:** é uma cópia em HTML da versão 0.1 do documento de arquitetura (18/08/2026). Em 22/12 ganhou um aviso de que está desatualizada.
+
+Não entram na lista, por decisão já tomada: chat interno, ranking de presença e votação dos membros no Eagles Awards.
