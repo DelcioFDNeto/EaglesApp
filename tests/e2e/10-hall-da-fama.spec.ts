@@ -692,12 +692,18 @@ test.describe('E2E 10 — Hall da Fama', () => {
 
 		await page.keyboard.press('g');
 		await expect(estudio).toBeVisible();
-		await estudio.locator('.roteiro-lista').getByRole('button', { name: /^Encerramento/ }).click();
+		await estudio
+			.locator('.roteiro-lista')
+			.getByRole('button', { name: /^Encerramento/ })
+			.click();
 		await expect(anuncio).toHaveText('Fim da premiação');
 
 		await page.keyboard.press('g');
 		await expect(estudio).toBeVisible();
-		await estudio.locator('.roteiro-lista').getByRole('button', { name: /^Abertura/ }).click();
+		await estudio
+			.locator('.roteiro-lista')
+			.getByRole('button', { name: /^Abertura/ })
+			.click();
 		await expect(anuncio).toHaveText(`Eagles Awards ${ano}`);
 
 		erros.verificar();
@@ -931,9 +937,11 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await expect(page.getByRole('button', { name: 'Primeira categoria' })).toBeVisible();
 
 		// Confirma que os atrasos de entrada das categorias são estritamente crescentes e pausados (>= 0,5s cada).
-		const atrasos = await page.locator('.item-cat-anuncio').evaluateAll((els) =>
-			els.map((el) => parseFloat((el as HTMLElement).style.animationDelay || '0'))
-		);
+		const atrasos = await page
+			.locator('.item-cat-anuncio')
+			.evaluateAll((els) =>
+				els.map((el) => parseFloat((el as HTMLElement).style.animationDelay || '0'))
+			);
 		expect(atrasos.length).toBeGreaterThanOrEqual(3);
 		for (let i = 1; i < atrasos.length; i++) {
 			expect(atrasos[i]! - atrasos[i - 1]!).toBeGreaterThanOrEqual(0.5);
@@ -941,10 +949,12 @@ test.describe('E2E 10 — Hall da Fama', () => {
 
 		// No começo da entrada (~1,5s), o 1º item já começou a aparecer enquanto o último ainda aguarda.
 		await page.waitForTimeout(1600);
-		const [opPrimeiro, opUltimo] = await page.locator('.item-cat-anuncio').evaluateAll((els) => [
-			parseFloat(getComputedStyle(els[0]!).opacity),
-			parseFloat(getComputedStyle(els[els.length - 1]!).opacity)
-		]);
+		const [opPrimeiro, opUltimo] = await page
+			.locator('.item-cat-anuncio')
+			.evaluateAll((els) => [
+				parseFloat(getComputedStyle(els[0]!).opacity),
+				parseFloat(getComputedStyle(els[els.length - 1]!).opacity)
+			]);
 		expect(opPrimeiro).toBeGreaterThan(0.15);
 		expect(opUltimo).toBeLessThan(0.15);
 

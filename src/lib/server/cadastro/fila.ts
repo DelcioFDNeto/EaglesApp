@@ -258,9 +258,9 @@ export async function gravarFicha(
 		r.entradaOutsideId != null || r.entradaAno != null || r.aindaSemOutside === true;
 	const perfilJaTemEntrada = Boolean(
 		perfil &&
-			(perfil.entradaOutsideId !== null ||
-				perfil.entradaAno !== null ||
-				perfil.aindaSemOutside !== null)
+		(perfil.entradaOutsideId !== null ||
+			perfil.entradaAno !== null ||
+			perfil.aindaSemOutside !== null)
 	);
 	if (fichaTemEntrada && (args.pessoaNova || !perfilJaTemEntrada)) {
 		let outsideId = r.entradaOutsideId ?? null;

@@ -27,9 +27,7 @@
 	const anos = anosDeEntrada();
 
 	/** Mostra todas as edições ativas, mais a arquivada caso já seja a selecionada pela pessoa. */
-	const edicoesVisiveis = $derived(
-		edicoes.filter((e) => !e.arquivada || e.id === outsideId)
-	);
+	const edicoesVisiveis = $derived(edicoes.filter((e) => !e.arquivada || e.id === outsideId));
 	const temEdicoes = $derived(edicoesVisiveis.length > 0);
 
 	function aoMudarModo(novoModo: ModoEntradaEquipe | '') {

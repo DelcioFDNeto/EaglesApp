@@ -7,12 +7,7 @@
  * controle tátil 360° com inércia.
  */
 import type * as ThreeNS from 'three';
-import {
-	modeloExclusivoDaForma,
-	type Emblema,
-	type Forma,
-	type Metal
-} from '$shared/hall/colecao';
+import { modeloExclusivoDaForma, type Emblema, type Forma, type Metal } from '$shared/hall/colecao';
 import {
 	detectarCapacidadeNavegador,
 	misturarHex,
@@ -206,7 +201,8 @@ async function construirMalhaExclusiva(
 		if (origem instanceof THREE.MeshStandardMaterial) {
 			const nome = origem.name || '';
 			const ehEsmalte = nome.includes('enamel') || nome.includes('obsidian');
-			const ehCromo = nome.includes('silver') || nome.includes('chrome') || nome.includes('platinum');
+			const ehCromo =
+				nome.includes('silver') || nome.includes('chrome') || nome.includes('platinum');
 			const ehAcento = nome.includes('accent');
 			const novoMat = new THREE.MeshPhysicalMaterial({
 				color: origem.color.clone(),

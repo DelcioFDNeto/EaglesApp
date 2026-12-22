@@ -342,9 +342,7 @@
 	});
 
 	const indice = $derived('indice' in etapa ? etapa.indice : -1);
-	const trofeuAtual = $derived(
-		etapa.tipo === 'trofeu' ? trofeus[etapa.indiceTrofeu] : undefined
-	);
+	const trofeuAtual = $derived(etapa.tipo === 'trofeu' ? trofeus[etapa.indiceTrofeu] : undefined);
 	const modeloExclusivoTrofeu = $derived(modeloExclusivoDaForma(trofeuAtual?.forma));
 	type MidiaTrofeu = {
 		chave: string;
@@ -841,7 +839,11 @@
 					<div
 						class="crawl-trilho"
 						onanimationend={(e) => {
-							if (!calmo && e.target === e.currentTarget && e.animationName.includes('subir-crawl')) {
+							if (
+								!calmo &&
+								e.target === e.currentTarget &&
+								e.animationName.includes('subir-crawl')
+							) {
 								aoConcluirIntro?.();
 							}
 						}}
@@ -1046,10 +1048,7 @@
 						<span class="chip-trofeu-ind evento">{trofeuAtual.evento.titulo.trim()}</span>
 					{/if}
 				</div>
-				<h2
-					class="titulo-trofeu-ind"
-					style="font-size: {tamanhoDoTexto(trofeuAtual.nome, 44)}px"
-				>
+				<h2 class="titulo-trofeu-ind" style="font-size: {tamanhoDoTexto(trofeuAtual.nome, 44)}px">
 					<TextoOuro texto={trofeuAtual.nome} atraso={1.1} brilhar={!calmo} sombra />
 				</h2>
 			</header>
@@ -1115,7 +1114,11 @@
 								>
 									›
 								</button>
-								<div class="abas-midia-trofeu" role="tablist" aria-label="Fotos e arte da conquista">
+								<div
+									class="abas-midia-trofeu"
+									role="tablist"
+									aria-label="Fotos e arte da conquista"
+								>
 									{#each midiasTrofeu as item, mIdx (item.chave)}
 										<button
 											type="button"
@@ -2974,8 +2977,8 @@
 		);
 		transform: translateX(-130%);
 		pointer-events: none;
-		animation: brilho-cat-varrer 1.05s cubic-bezier(0.22, 1, 0.36, 1)
-			var(--atraso-brilho-cat, 1.4s) both;
+		animation: brilho-cat-varrer 1.05s cubic-bezier(0.22, 1, 0.36, 1) var(--atraso-brilho-cat, 1.4s)
+			both;
 	}
 
 	.cena.calmo .item-cat-anuncio::after {

@@ -204,12 +204,7 @@ describe('API do Estúdio Visual (/api/hall/visual)', () => {
 		expect(resultadoOutro.corpo.visual).toBeNull();
 
 		// A listagem de premiações informa o selo de tema apenas nas edições com tema próprio.
-		const lista = await c.chamar(
-			edicoesRoute,
-			'GET',
-			'/api/hall/premiacoes',
-			c.tokens.conselheira
-		);
+		const lista = await c.chamar(edicoesRoute, 'GET', '/api/hall/premiacoes', c.tokens.conselheira);
 		expect(lista.status).toBe(200);
 		const itemSw = lista.corpo.edicoes.find((e: { ano: number }) => e.ano === anoStarWars);
 		const itemOutro = lista.corpo.edicoes.find((e: { ano: number }) => e.ano === anoOutro);
@@ -223,9 +218,9 @@ describe('API do Estúdio Visual (/api/hall/visual)', () => {
 
 		// Ano inexistente e ano inválido respondem 404 e 400.
 		expect((await ler(c.tokens.conselheira, anoAtual() - 25)).status).toBe(404);
-		expect((await c.chamar(visualRoute, 'GET', '/api/hall/visual?ano=abc', c.tokens.membro)).status).toBe(
-			400
-		);
+		expect(
+			(await c.chamar(visualRoute, 'GET', '/api/hall/visual?ano=abc', c.tokens.membro)).status
+		).toBe(400);
 
 		// Remover o tema exclusivo faz anoStarWars voltar a herdar o padrão global (Esmeralda Real).
 		expect((await removerTemaAno(c.tokens.membro, anoStarWars)).status).toBe(403);

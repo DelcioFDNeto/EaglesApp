@@ -652,8 +652,7 @@
 														opcoes={opcoesOutside}
 														formato="pilulas"
 														bind:selecionada={
-															() => ficha.entradaOutsideId,
-															(v) => selecionarEdicaoOutside(v)
+															() => ficha.entradaOutsideId, (v) => selecionarEdicaoOutside(v)
 														}
 													/>
 												{:else}

@@ -87,12 +87,7 @@
 <div class="nicho" class:alto class:star-wars={fundoStarWars} use:rastrearHolofote={interativo}>
 	<span class="face fundo" aria-hidden="true">
 		{#if fundoStarWars}
-			<img
-				class="fundo-tematico-nicho"
-				src={ASSETS_TEMA_STAR_WARS.fundo}
-				alt=""
-				decoding="async"
-			/>
+			<img class="fundo-tematico-nicho" src={ASSETS_TEMA_STAR_WARS.fundo} alt="" decoding="async" />
 		{/if}
 	</span>
 	{#if fundoStarWars && !alto}

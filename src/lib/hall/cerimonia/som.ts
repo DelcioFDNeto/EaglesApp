@@ -836,9 +836,12 @@ export function criarSomCerimonia(): SomCerimonia {
 		if (!a) return;
 		registrarEfeitoSintetizado(atrasoBase + (total - 1) * passo + 260);
 		for (let i = 0; i < total; i++) {
-			agendar(() => {
-				carta(i);
-			}, atrasoBase + i * passo);
+			agendar(
+				() => {
+					carta(i);
+				},
+				atrasoBase + i * passo
+			);
 		}
 	}
 

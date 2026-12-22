@@ -38,11 +38,7 @@ export const GET = async ({ params, getClientAddress }) => {
 	if (!link) return json(LINK_INVALIDO, { status: 404 });
 
 	const [[equipe], edicoesOutside] = await Promise.all([
-		banco
-			.select({ nome: team.name })
-			.from(team)
-			.where(eq(team.id, link.teamId))
-			.limit(1),
+		banco.select({ nome: team.name }).from(team).where(eq(team.id, link.teamId)).limit(1),
 		listarEdicoesOutside(banco, link.teamId)
 	]);
 

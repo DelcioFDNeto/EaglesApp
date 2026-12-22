@@ -153,7 +153,9 @@ export function formatarEntradaEquipe(
 	const ano = entrada.ano ?? null;
 	const outsideNome = entrada.outsideNome?.trim() || null;
 	const semOutside = entrada.aindaSemOutside === true;
-	const textoSem = opcoes.primeiraPessoa ? 'Ainda não fui a um Outside' : 'Ainda não foi a um Outside';
+	const textoSem = opcoes.primeiraPessoa
+		? 'Ainda não fui a um Outside'
+		: 'Ainda não foi a um Outside';
 	const sufixoTempo = opcoes.comTempo && ano ? ` (${tempoNaEquipe(ano, opcoes.hoje)})` : '';
 
 	if (outsideNome && ano) {

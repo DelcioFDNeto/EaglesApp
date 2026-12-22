@@ -168,7 +168,9 @@ describe('regras compartilhadas de entrada na equipe e Outside', () => {
 	it('formata rótulo da edição do Outside sem repetir prefixo ou ano', () => {
 		expect(rotuloEdicaoOutside({ ano: 2026, nome: 'Star Wars' })).toBe('Outside 2026 · Star Wars');
 		expect(rotuloEdicaoOutside({ ano: 2025, nome: 'Outside 2025' })).toBe('Outside 2025');
-		expect(rotuloEdicaoOutside({ ano: 2024, nome: 'Outside Legado' })).toBe('Outside Legado (2024)');
+		expect(rotuloEdicaoOutside({ ano: 2024, nome: 'Outside Legado' })).toBe(
+			'Outside Legado (2024)'
+		);
 	});
 
 	it('formata tempo na equipe e entrada completa', () => {

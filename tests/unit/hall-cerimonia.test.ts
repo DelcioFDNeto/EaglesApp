@@ -411,7 +411,15 @@ describe('textos da cerimônia', () => {
 	it('o rodapé aparece só nas telas com a cortina aberta entre a abertura e o encerramento', () => {
 		expect(
 			(
-				['categorias', 'trofeus', 'trofeu', 'categoria', 'indicados', 'suspense', 'vencedor'] as const
+				[
+					'categorias',
+					'trofeus',
+					'trofeu',
+					'categoria',
+					'indicados',
+					'suspense',
+					'vencedor'
+				] as const
 			).every(mostraRodape)
 		).toBe(true);
 		expect(

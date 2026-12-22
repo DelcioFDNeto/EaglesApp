@@ -252,7 +252,11 @@ export class EstadoVisualEdicao implements ControladorVisualHall {
 		const anoAlvo = this.anoEdicao;
 		this.salvandoEquipe = true;
 		try {
-			const salva = await salvarVisualHall($state.snapshot(this.config), anoAlvo, this.escopoEdicao);
+			const salva = await salvarVisualHall(
+				$state.snapshot(this.config),
+				anoAlvo,
+				this.escopoEdicao
+			);
 			const norm = normalizarConfigVisual(salva);
 			if (this.anoEdicao === anoAlvo) {
 				this.visualServidor = norm;

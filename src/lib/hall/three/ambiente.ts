@@ -14,8 +14,9 @@ import type { EstiloParticulas } from '$shared/hall/visual';
 export type ThreeLib = typeof ThreeNS;
 
 let promessaThree: Promise<ThreeLib> | null = null;
-let promessaGltf: Promise<typeof import('three/examples/jsm/loaders/GLTFLoader.js').GLTFLoader> | null =
-	null;
+let promessaGltf: Promise<
+	typeof import('three/examples/jsm/loaders/GLTFLoader.js').GLTFLoader
+> | null = null;
 let webglCache: boolean | null = null;
 
 /** Carrega Three.js sob demanda (apenas no navegador). */

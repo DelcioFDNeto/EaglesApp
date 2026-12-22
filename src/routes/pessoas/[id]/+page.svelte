@@ -522,7 +522,8 @@
 				</div>
 				<p class="sub">
 					{pessoa.grupo ? pessoa.grupo.nome : 'Sem subgrupo'}
-					{#if textoEntradaPessoa}· {textoEntradaPessoa}{:else if pessoa.dataEntrada}· nos Eagles desde {data(pessoa.dataEntrada)}{/if}
+					{#if textoEntradaPessoa}· {textoEntradaPessoa}{:else if pessoa.dataEntrada}· nos Eagles
+						desde {data(pessoa.dataEntrada)}{/if}
 				</p>
 			</header>
 
@@ -805,9 +806,7 @@
 									bind:modo={formEntradaModo}
 									bind:outsideId={formEntradaOutsideId}
 									bind:ano={formEntradaAno}
-									erro={erroEntrada ??
-										erroDe('entradaOutsideId') ??
-										erroDe('entradaAno')}
+									erro={erroEntrada ?? erroDe('entradaOutsideId') ?? erroDe('entradaAno')}
 									idPrefix="ficha-entrada"
 								/>
 							{/if}

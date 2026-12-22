@@ -28,7 +28,8 @@ function extrairAnoOpcional(
 	const bruto = url.searchParams.get('ano');
 	if (bruto === null || bruto === '') return { ok: true, ano: null };
 	const ano = lerAnoDaRota(bruto);
-	if (ano === null) return { ok: false, resposta: json({ erro: 'Ano inválido.' }, { status: 400 }) };
+	if (ano === null)
+		return { ok: false, resposta: json({ erro: 'Ano inválido.' }, { status: 400 }) };
 	return { ok: true, ano };
 }
 
@@ -254,5 +255,11 @@ export const DELETE = async ({ request, url, locals }) => {
 		userAgent: request.headers.get('user-agent')
 	});
 
-	return json({ ok: true, escopo: 'awards', ano: pedidoAno.ano, visual: visualGlobal, fixo: false });
+	return json({
+		ok: true,
+		escopo: 'awards',
+		ano: pedidoAno.ano,
+		visual: visualGlobal,
+		fixo: false
+	});
 };

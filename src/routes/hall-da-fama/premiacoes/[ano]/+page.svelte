@@ -579,11 +579,7 @@
 							decoding="async"
 						/>
 					{/if}
-					<button
-						type="button"
-						class="btn-tema-edicao"
-						onclick={() => (estudioAberto = true)}
-					>
+					<button type="button" class="btn-tema-edicao" onclick={() => (estudioAberto = true)}>
 						<Icone nome="paleta" tamanho={16} />
 						<span>Personalizar tema</span>
 					</button>
@@ -1050,11 +1046,7 @@
 		padding: var(--esp-3) var(--esp-4);
 		border-radius: var(--raio-lg);
 		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.34);
-		background: linear-gradient(
-			135deg,
-			var(--hall-fundo-2, #251015),
-			var(--hall-fundo-1, #14080b)
-		);
+		background: linear-gradient(135deg, var(--hall-fundo-2, #251015), var(--hall-fundo-1, #14080b));
 		color: #f4eeee;
 		box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
 	}

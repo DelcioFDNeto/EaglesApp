@@ -67,10 +67,7 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 	const { actor } = auth;
 
 	if (!podeGerenciarOutside(actor)) {
-		return json(
-			{ erro: 'Só a liderança pode gerenciar as edições do Outside.' },
-			{ status: 403 }
-		);
+		return json({ erro: 'Só a liderança pode gerenciar as edições do Outside.' }, { status: 403 });
 	}
 
 	const parsed = criarSchema.safeParse(await request.json().catch(() => null));

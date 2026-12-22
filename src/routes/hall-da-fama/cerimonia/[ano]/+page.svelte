@@ -218,10 +218,7 @@
 			...e.categorias.flatMap((c) =>
 				c.registros.flatMap((r) => r.membros.flatMap((m) => (m.fotoUrl ? [m.fotoUrl] : [])))
 			),
-			...doAno.flatMap((t) => [
-				...(t.arte ? [t.arte.url] : []),
-				...t.fotos.map((f) => f.url)
-			])
+			...doAno.flatMap((t) => [...(t.arte ? [t.arte.url] : []), ...t.fotos.map((f) => f.url)])
 		];
 		feitas = 0;
 		total = new Set(urls).size;
@@ -1756,8 +1753,7 @@
 											aria-pressed={cfgVisual.efeitos3d.exibicaoTrofeus === modoTrofeu}
 											onclick={() =>
 												visualEdicao.atualizar(
-													(c) =>
-														(c.efeitos3d.exibicaoTrofeus = modoTrofeu as ModoTrofeusCerimonia),
+													(c) => (c.efeitos3d.exibicaoTrofeus = modoTrofeu as ModoTrofeusCerimonia),
 													false
 												)}
 										>
@@ -1772,8 +1768,8 @@
 					<p class="nota">
 						Na apresentação, a seta para a direita, o espaço e o Page Down avançam; a seta para a
 						esquerda e o Page Up voltam; F alterna a tela cheia, H oculta ou mostra a barra, G abre
-						o roteiro de cenas, C abre o Estúdio 3D, M pausa ou retoma a trilha sonora, Esc sai,
-						1–8 disparam reações e 0 para o efeito atual quando o som está ligado.
+						o roteiro de cenas, C abre o Estúdio 3D, M pausa ou retoma a trilha sonora, Esc sai, 1–8
+						disparam reações e 0 para o efeito atual quando o som está ligado.
 					</p>
 				{/if}
 			</div>

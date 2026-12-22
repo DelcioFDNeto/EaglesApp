@@ -7,11 +7,7 @@
 	import Icone from '$ui/Icone.svelte';
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
-	import {
-		anosDeEntrada,
-		rotuloEdicaoOutside,
-		type EdicaoOutside
-	} from '$shared/cadastro';
+	import { anosDeEntrada, rotuloEdicaoOutside, type EdicaoOutside } from '$shared/cadastro';
 
 	type Pendente = {
 		id: string;
