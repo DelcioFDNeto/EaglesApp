@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { and, eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
+import { fotoDoCelular, lerFoto } from './helpers/foto-do-celular';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
 	cadastroPendente,
@@ -216,6 +217,38 @@ describe('cadastro pelo link', () => {
 				.where(eq(cadastroRecebido.nome, 'Carla Souza'));
 			expect(r!.fotoMime).toBe('image/webp');
 			expect(r!.fotoBase64).toBeTruthy();
+		});
+
+		it('foto WebP pequena também perde os dados do celular', async () => {
+			const webp = (await fotoDoCelular('webp', 'deitada')).toString('base64');
+			const res = await enviar(
+				ficha({ nome: 'Beltrana Webp', foto: `data:image/webp;base64,${webp}` })
+			);
+			expect(res.status).toBe(201);
+			const [r] = await ctx.db
+				.select()
+				.from(cadastroRecebido)
+				.where(eq(cadastroRecebido.nome, 'Beltrana Webp'));
+			expect(await lerFoto(Buffer.from(r!.fotoBase64!, 'base64'))).toEqual({
+				formato: 'webp',
+				largura: 64,
+				altura: 48,
+				dadosEscondidos: false
+			});
+			await ctx.db.delete(cadastroRecebido).where(eq(cadastroRecebido.id, r!.id));
+		});
+
+		it('foto que não abre é recusada, com aviso', async () => {
+			const cortada = (await fotoDoCelular()).subarray(0, 500).toString('base64');
+			const res = await enviar(
+				ficha({ nome: 'Foto Cortada', foto: `data:image/jpeg;base64,${cortada}` })
+			);
+			expect(res.status).toBe(400);
+			expect(await res.json()).toEqual({
+				erro: 'Não foi possível abrir esta foto. Tire outra ou escolha um arquivo diferente.',
+				campo: 'foto'
+			});
+			expect((await pendentes()).some((p) => p.nome === 'Foto Cortada')).toBe(false);
 		});
 
 		it('ficha de maior sem foto é recusada', async () => {

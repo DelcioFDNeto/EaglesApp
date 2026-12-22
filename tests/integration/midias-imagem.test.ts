@@ -75,12 +75,18 @@ describe('limparImagem e processarFoto (sharp de verdade)', () => {
 	});
 
 	it('arte vai até 2048 px e anexo até 4096 px', async () => {
-		const entrada = await imagem(5000, 100).png().toBuffer();
+		const entrada = await imagem(5000, 3000).png().toBuffer();
 		const arte = await limparImagem(entrada, 'arte');
 		const anexo = await limparImagem(entrada, 'anexo');
 		expect(arte.largura).toBe(2048);
 		expect(anexo.largura).toBe(4096);
 		expect((await sharp(arte.bytes).metadata()).width).toBe(2048);
+	});
+
+	it('captura de tela comprida: o anexo mantém a largura, para a letra não borrar', async () => {
+		const entrada = await imagem(1080, 9000).png().toBuffer();
+		const anexo = await limparImagem(entrada, 'anexo');
+		expect([anexo.largura, anexo.altura]).toEqual([1080, 9000]);
 	});
 
 	it('retrato vai até 800 px', async () => {

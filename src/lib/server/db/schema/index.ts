@@ -1939,6 +1939,12 @@ export const fileAsset = pgTable(
 		uploadedByPersonId: uuid('uploaded_by_person_id')
 			.notNull()
 			.references(() => person.id),
+		/**
+		 * Quando a imagem foi limpa, ou conferida, dos dados do celular (lugar, data, aparelho).
+		 * Nos comprovantes, termos e anexos, null é a que a rotina periódica ainda vai limpar; nos
+		 * outros escopos, não quer dizer nada.
+		 */
+		limpaEm: timestamp('limpa_em', { withTimezone: true }),
 		createdAt: createdAt()
 	},
 	(t) => [index('file_asset_team_scope_idx').on(t.teamId, t.scope)]

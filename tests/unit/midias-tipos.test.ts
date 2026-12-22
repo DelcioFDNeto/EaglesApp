@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { detectarTipo } from '../../src/midias/tipos';
-import { CONTENT_TYPE_DA_VARIANTE, formatarLimite, variantesDe } from '../../src/lib/shared/midias';
+import {
+	CONTENT_TYPE_DA_VARIANTE,
+	formatarLimite,
+	ladoMaiorDoDocumento,
+	variantesDe
+} from '../../src/lib/shared/midias';
 
 const bytes = (...partes: Array<string | number[]>) =>
 	new Uint8Array(
@@ -48,6 +53,20 @@ describe('formatarLimite', () => {
 		expect(formatarLimite(60)).toBe('1 minuto');
 		expect(formatarLimite(40)).toBe('40 segundos');
 		expect(formatarLimite(1)).toBe('1 segundo');
+	});
+});
+
+describe('lado maior da foto de um documento', () => {
+	it.each([
+		['foto de 12 MP', 4032, 3024, 4032],
+		['foto de 48 MP', 8000, 6000, 4096],
+		['captura de tela', 1080, 2400, 2400],
+		['captura com rolagem', 1080, 10_000, 10_000],
+		['a mesma, deitada', 10_000, 1080, 10_000],
+		['comprida e larga: encolhe até o lado menor ter 2048 px', 3000, 12_000, 8192],
+		['mais comprida do que o WebP guarda', 1080, 20_000, 16_383]
+	])('%s (%i × %i) fica com %i', (_nome, largura, altura, lado) => {
+		expect(ladoMaiorDoDocumento(largura, altura)).toBe(lado);
 	});
 });
 

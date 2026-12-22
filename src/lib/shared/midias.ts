@@ -31,6 +31,21 @@ export const CONTENT_TYPE_DA_VARIANTE: Record<VarianteMidia, string> = {
 	capa: 'image/webp'
 };
 
+/** O WebP não guarda imagem com um lado maior que este. */
+const LADO_MAXIMO_WEBP = 16_383;
+
+/**
+ * O lado maior com que se guarda a foto de um documento (comprovante, termo, anexo): até
+ * 4096 px. A comprida, como a captura de tela com rolagem, passa disso para a letra não borrar:
+ * só encolhe se o lado menor, onde a linha de texto cabe, tiver mais de 2048 px.
+ */
+export function ladoMaiorDoDocumento(largura: number, altura: number): number {
+	const maior = Math.max(largura, altura);
+	const menor = Math.min(largura, altura);
+	const escala = Math.min(1, Math.max(4096 / maior, 2048 / menor));
+	return Math.min(LADO_MAXIMO_WEBP, Math.round(maior * escala));
+}
+
 /** Limite de duração em português: "3 minutos", "1 minuto", "40 segundos", "1 segundo". */
 export function formatarLimite(segundos: number): string {
 	if (segundos >= 60 && segundos % 60 === 0) {

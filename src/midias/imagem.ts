@@ -1,4 +1,5 @@
 import sharp, { type Sharp, type SharpOptions } from 'sharp';
+import { ladoMaiorDoDocumento } from '../lib/shared/midias';
 import { Recusa } from './recusa';
 import { detectarTipo } from './tipos';
 
@@ -11,7 +12,7 @@ const LEITURA: SharpOptions = { limitInputPixels: 50_000_000, failOn: 'error' };
 
 /** Resultado de `limparImagem` até 3 MB, como os anexos do app. */
 const MAX_BYTES_LIMPA = 3 * 1024 * 1024;
-const LADO_MAX = { arte: 2048, anexo: 4096, retrato: 800 } as const;
+const LADO_MAX = { arte: 2048, retrato: 800 } as const;
 const QUALIDADES_JPEG = [90, 80, 70, 60];
 const QUALIDADE_MINIMA = 60;
 /** Depois das qualidades, o lado diminui para 85% por vez até caber. */
@@ -56,21 +57,23 @@ function reduzida(bytes: Buffer, lado: number): Sharp {
 }
 
 /**
- * Imagem limpa para a arte do convite (até 2048 px), para anexo (até
- * 4096 px) ou para a foto de quem não tem cadastro no Eagles Awards
- * (`retrato`, até 800 px), em até 3 MB. PNG continua PNG; JPEG e WebP viram JPEG, com a
+ * Imagem limpa para a arte do convite (até 2048 px), para anexo, comprovante ou termo
+ * (`anexo`, ver `ladoMaiorDoDocumento`) ou para a foto de quem não tem cadastro no Eagles
+ * Awards (`retrato`, até 800 px), em até 3 MB. PNG continua PNG; JPEG e WebP viram JPEG, com a
  * transparência sobre branco. Para caber: qualidade 90 → 80 → 70 → 60 e
  * depois 85% do lado por vez. Bytes colados depois da imagem não passam.
  */
 export async function limparImagem(
 	bytes: Buffer,
-	destino: keyof typeof LADO_MAX
+	destino: 'anexo' | keyof typeof LADO_MAX
 ): Promise<ImagemLimpa> {
 	const tipo = exigirImagem(bytes);
 	return abrindo(async () => {
-		const meta = await sharp(bytes, LEITURA).metadata();
-		const ladoOriginal = Math.max(meta.width ?? 0, meta.height ?? 0);
-		let lado = Math.min(LADO_MAX[destino], ladoOriginal || LADO_MAX[destino]);
+		const { width, height } = await sharp(bytes, LEITURA).metadata();
+		let lado =
+			destino === 'anexo'
+				? ladoMaiorDoDocumento(width, height)
+				: Math.min(LADO_MAX[destino], Math.max(width, height));
 		const png = tipo === 'png';
 		let qualidades = png ? [0] : QUALIDADES_JPEG;
 

@@ -337,6 +337,13 @@
       "when": 1799600000000,
       "tag": "0047_trofeus_visual_ano",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1799700000000,
+      "tag": "0048_fotos_limpas",
+      "breakpoints": true
     }
   ]
 }

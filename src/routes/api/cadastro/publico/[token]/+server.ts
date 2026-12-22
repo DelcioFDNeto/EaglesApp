@@ -7,6 +7,7 @@ import { linkPorToken } from '$server/cadastro/link';
 import { fichaSchema, lerFotoDataUrl, normalizarFicha } from '$server/cadastro/ficha';
 import { validarArquivo } from '$server/arquivos/validacao';
 import { comprimirParaWebP } from '$server/arquivos/comprimir-webp';
+import { FOTO_NAO_ABRE } from '$server/arquivos/limpar-foto';
 import { consultarCep } from '$server/cadastro/cep';
 import { avisarRevisores, contarFichasPendentes } from '$server/cadastro/fila';
 import { contatosDaFicha, tirarPedidosDe } from '$server/cadastro/pedidos';
@@ -119,8 +120,8 @@ export const POST = async ({ params, request, getClientAddress }) => {
 		if (regiao) Object.assign(ficha.respostas, regiao);
 	}
 
-	// Foto (só de maior): o tipo é conferido pelo conteúdo, e ela é guardada
-	// já comprimida. Vira arquivo do app só na aprovação.
+	// Foto (só de maior): o tipo é conferido pelo conteúdo, e ela é guardada já
+	// comprimida e sem os dados do celular. Vira arquivo do app só na aprovação.
 	let foto: { base64: string; mime: string } | null = null;
 	if (ficha.foto) {
 		const lida = lerFotoDataUrl(ficha.foto);
@@ -140,9 +141,10 @@ export const POST = async ({ params, request, getClientAddress }) => {
 			qualidade: 85,
 			larguraMaxima: 800
 		});
-		foto = webp.ok
-			? { base64: Buffer.from(webp.bytes).toString('base64'), mime: webp.mimeType }
-			: { base64: valida.dataBase64, mime: valida.mimeType };
+		if (!webp.ok) {
+			return json({ erro: FOTO_NAO_ABRE, campo: 'foto' }, { status: 400 });
+		}
+		foto = { base64: Buffer.from(webp.bytes).toString('base64'), mime: webp.mimeType };
 	}
 
 	await banco.transaction(async (tx) => {

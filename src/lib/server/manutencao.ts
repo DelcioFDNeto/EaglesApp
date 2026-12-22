@@ -8,6 +8,7 @@ import {
 	senhaReset
 } from './db/schema';
 import { apagarArquivosOrfaos, apagarFotosSemUso } from './arquivos/fotos';
+import { limparFotosGuardadas } from './arquivos/limpar-foto';
 import { NOME_CADASTRO_ANONIMIZADO, apagarCopiasAntigas } from './pessoas/copias';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
@@ -28,7 +29,8 @@ import { estenderSeriesAtivas } from './eventos/recorrencia';
  *     com mais de 90 dias (LGPD: minimização e retenção limitada).
  *
  * Ela também apaga o nome que ficou nos registros de quem foi excluído
- * definitivamente antes da migração 0028.
+ * definitivamente antes da migração 0028, e tira o lugar, a data e o aparelho
+ * das fotos de comprovantes, termos e anexos guardadas antes da 0048.
  *
  * Roda dentro do próprio processo da API (iniciado em `hooks.server.ts`): para
  * uma VPS com uma instância, uma fila externa (pg-boss) seria peça a mais para
@@ -164,6 +166,17 @@ export function iniciarManutencao(banco: () => Database): void {
 			}
 		} catch (erro) {
 			console.error('[MANUTENÇÃO] falha ao estender séries recorrentes', erro);
+		}
+		// Por último: na primeira rodada depois da 0048 pode levar alguns minutos.
+		try {
+			const r = await limparFotosGuardadas(banco());
+			if (r.limpas + r.naoAbriram + r.esperando > 0) {
+				console.log(
+					`[MANUTENÇÃO] fotos guardadas: ${r.limpas} limpas dos dados do celular, ${r.naoAbriram} que não abriram e ficaram como estavam e ${r.esperando} de anexos esperando o serviço de mídias`
+				);
+			}
+		} catch (erro) {
+			console.error('[MANUTENÇÃO] falha ao limpar as fotos guardadas', erro);
 		}
 	};
 
