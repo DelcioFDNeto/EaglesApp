@@ -15,7 +15,6 @@ import {
 	type ConfigVisualHall
 } from '$shared/hall/visual';
 import {
-	carregarGLTFLoader,
 	carregarThree,
 	criarAmbienteEstudio,
 	criarMaterialFeixeVolumetrico,
@@ -26,6 +25,7 @@ import {
 	suportaWebGL,
 	type ThreeLib
 } from './ambiente';
+import { carregarModeloExclusivo } from './modelo-exclusivo';
 
 export type ParametrosTrofeu3D = {
 	forma: Forma;
@@ -156,41 +156,14 @@ type ResultadoMalhaTrofeu = {
 	ehExclusivo: boolean;
 };
 
-/** Cache em memória dos modelos `.glb` esculpidos no Sculta (evita baixar/parsear de novo). */
-const cacheGlb = new Map<string, Promise<ThreeNS.Group | null>>();
-
-function carregarTemplateGlb(url: string): Promise<ThreeNS.Group | null> {
-	const existente = cacheGlb.get(url);
-	if (existente) return existente;
-	const promessa = carregarGLTFLoader()
-		.then(
-			(GLTFLoader) =>
-				new Promise<ThreeNS.Group | null>((resolve) => {
-					const loader = new GLTFLoader();
-					loader.load(
-						url,
-						(gltf) => resolve(gltf.scene),
-						undefined,
-						() => resolve(null)
-					);
-				})
-		)
-		.catch(() => null);
-	cacheGlb.set(url, promessa);
-	return promessa;
-}
-
 /** Instancia um modelo 3D exclusivo `.glb` (Sculta) com materiais PBR refinados para o estúdio HDRI. */
-async function construirMalhaExclusiva(
+function construirMalhaExclusiva(
 	THREE: ThreeLib,
-	glbUrl: string,
+	modelo: ThreeNS.Group,
 	cfg: ConfigVisualHall
-): Promise<ResultadoMalhaTrofeu | null> {
-	const template = await carregarTemplateGlb(glbUrl);
-	if (!template) return null;
-
+): ResultadoMalhaTrofeu {
 	const raiz = new THREE.Group();
-	const clone = template.clone(true);
+	const clone = modelo.clone(true);
 	const materiaisExclusivos: ThreeNS.MeshStandardMaterial[] = [];
 	const reflexo = Math.max(0.55, cfg.cores.intensidadeReflexo);
 
@@ -495,19 +468,18 @@ function construirMalhaTrofeu(
 	};
 }
 
+/** A malha do troféu, ou `null` quando o modelo exclusivo não veio: não há 3D que o represente. */
 async function resolverMalhaTrofeu(
 	THREE: ThreeLib,
 	forma: Forma,
 	emblema: Emblema,
 	metal: Metal,
 	cfg: ConfigVisualHall
-): Promise<ResultadoMalhaTrofeu> {
+): Promise<ResultadoMalhaTrofeu | null> {
 	const exclusivo = modeloExclusivoDaForma(forma);
-	if (exclusivo) {
-		const carregado = await construirMalhaExclusiva(THREE, exclusivo.glbUrl, cfg);
-		if (carregado) return carregado;
-	}
-	return construirMalhaTrofeu(THREE, forma, emblema, metal, cfg);
+	if (!exclusivo) return construirMalhaTrofeu(THREE, forma, emblema, metal, cfg);
+	const modelo = await carregarModeloExclusivo(exclusivo.glbUrl);
+	return modelo && construirMalhaExclusiva(THREE, modelo, cfg);
 }
 
 function descartarGrupo(THREE: ThreeLib, grupo: ThreeNS.Object3D) {
@@ -522,7 +494,8 @@ function descartarGrupo(THREE: ThreeLib, grupo: ThreeNS.Object3D) {
 
 /**
  * Monta a cena 3D completa do troféu no `<canvas>` fornecido.
- * Retorna `null` se WebGL não estiver disponível (o componente faz fallback automático).
+ * Retorna `null` se WebGL não estiver disponível ou se o modelo exclusivo não chegar: o
+ * componente fica com o desenho do troféu.
  */
 export async function montarCenaTrofeu3D(
 	canvas: HTMLCanvasElement,
@@ -530,6 +503,15 @@ export async function montarCenaTrofeu3D(
 ): Promise<ControladorTrofeu3D | null> {
 	if (!suportaWebGL()) return null;
 	const THREE = await carregarThree();
+	// Antes de criar o renderer: sem a malha, sai sem deixar nada para limpar.
+	const malhaInicial = await resolverMalhaTrofeu(
+		THREE,
+		inicial.forma,
+		inicial.emblema,
+		inicial.metal,
+		inicial.config
+	);
+	if (!malhaInicial) return null;
 	const perfil = resolverPerfilGrafico(
 		inicial.config.efeitos3d.qualidade,
 		detectarCapacidadeNavegador()
@@ -695,13 +677,7 @@ export async function montarCenaTrofeu3D(
 	let assinaturaEnv = `${inicial.config.luzes.corLuz}|${inicial.config.luzes.corRecorte}|${inicial.config.cores.fundoPrimario}`;
 	let assinaturaMalha = `${inicial.forma}|${inicial.emblema}|${inicial.metal}|${inicial.config.cores.cortina}`;
 	let geracaoMalha = 0;
-	let trofeuAtual = await resolverMalhaTrofeu(
-		THREE,
-		inicial.forma,
-		inicial.emblema,
-		inicial.metal,
-		inicial.config
-	);
+	let trofeuAtual = malhaInicial;
 	pivo.add(trofeuAtual.raiz);
 
 	// ---- Controle 360° tátil + mouse com inércia ----
@@ -923,6 +899,7 @@ export async function montarCenaTrofeu3D(
 			if (exclusivo) {
 				void resolverMalhaTrofeu(THREE, novo.forma, novo.emblema, novo.metal, cfg).then(
 					(novaMalha) => {
+						if (!novaMalha) return;
 						if (destruido || minhaGeracao !== geracaoMalha) {
 							descartarGrupo(THREE, novaMalha.raiz);
 							return;

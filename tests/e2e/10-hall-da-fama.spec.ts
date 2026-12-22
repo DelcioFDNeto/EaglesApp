@@ -1067,6 +1067,57 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		erros.verificar();
 	});
 
+	test.describe('modelo exclusivo com rede ruim', () => {
+		// Sem o service worker no meio, o `page.route` vê o pedido do modelo.
+		test.use({ serviceWorkers: 'block' });
+
+		test('fica o desenho do troféu, o 3D volta sem recarregar e a cerimônia não espera', async ({
+			page
+		}) => {
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await page.setViewportSize({ width: 1280, height: 720 });
+			await entrarComo(page, 'ana@eagles.local');
+			const ano = new Date().getFullYear() - 12;
+			await criarEnigmaPelaApi(page, ano);
+
+			let rede: 'caiu' | 'normal' | 'parada' = 'caiu';
+			let pedidos = 0;
+			await page.route('**/arte/trofeus/enigma.glb', async (rota) => {
+				pedidos += 1;
+				if (rede === 'caiu') await rota.abort();
+				else if (rede === 'normal') await rota.continue();
+				// Parada: o pedido fica sem resposta.
+			});
+
+			// O modelo não chega: no lugar do 3D fica o desenho do próprio Enigma, não outro troféu.
+			const item = page.getByRole('button', { name: `Enigma de teste (E2E), ${ano}` });
+			const trofeu = page.locator('.trofeu-3d-wrap');
+			await page.goto('/hall-da-fama', { waitUntil: 'networkidle' });
+			await item.click();
+			await expect.poll(() => pedidos).toBe(1);
+			await expect(trofeu.locator('canvas')).toHaveCount(0);
+			await expect(trofeu.locator('.fallback-svg')).toBeVisible();
+
+			// A rede volta: ao abrir o troféu de novo, sem recarregar a página, vem o 3D.
+			rede = 'normal';
+			await page.getByRole('button', { name: 'Geral', exact: true }).click();
+			await item.click();
+			await expect(trofeu.locator('canvas.visivel')).toBeVisible();
+			await expect(trofeu.locator('.fallback-svg')).toHaveCount(0);
+			expect(pedidos).toBe(2);
+
+			// Na cerimônia, um modelo sem resposta só segura o "Começar" pelo prazo das fotos (15 s).
+			rede = 'parada';
+			await page.clock.install();
+			await page.goto(`/hall-da-fama/cerimonia/${ano}`);
+			const comecar = page.getByRole('button', { name: 'Começar' });
+			await expect.poll(() => pedidos).toBe(3);
+			await expect(comecar).toBeDisabled();
+			await page.clock.fastForward(15_000);
+			await expect(comecar).toBeEnabled();
+		});
+	});
+
 	test('tema por edição: 2026 fixado em Star Wars permanece intacto ao alterar o Estúdio 3D global e convive com outro tema em outro ano', async ({
 		page
 	}) => {
@@ -1254,6 +1305,33 @@ async function abrirFolhaDeNovoRegistro(page: Page, ano: number) {
 	await page.getByLabel('Nome da categoria').nth(0).fill('Revelação');
 	await page.getByRole('button', { name: 'Adicionar registro' }).click();
 	return page.getByRole('dialog', { name: 'Novo registro' });
+}
+
+/** Cria pela API um troféu com o modelo exclusivo Enigma e a premiação do mesmo ano (rascunho). */
+async function criarEnigmaPelaApi(page: Page, ano: number) {
+	const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
+	const headers = { Authorization: `Bearer ${token}` };
+	const trofeu = await page.request.post('/api/hall/trofeus', {
+		headers,
+		data: {
+			nome: 'Enigma de teste (E2E)',
+			ano,
+			eventoId: null,
+			eventoNome: 'Enigma',
+			forma: 'enigma',
+			emblema: 'estrela',
+			metal: 'prata',
+			arte: null,
+			texto: null,
+			fotos: []
+		}
+	});
+	expect(trofeu.status()).toBe(201);
+	const premiacao = await page.request.post('/api/hall/premiacoes', {
+		headers,
+		data: { ano, copiarAnterior: false }
+	});
+	expect(premiacao.status()).toBe(201);
 }
 
 /** Uma imagem PNG pequena, de uma cor só, para os envios de foto. */

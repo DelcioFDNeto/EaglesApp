@@ -32,6 +32,7 @@
 	import { prepararArte } from '$lib/hall/cerimonia/arte';
 	import type { DisparoPalco, TipoExplosaoPalco } from '$lib/hall/cerimonia/particulas';
 	import { prepararImagens } from '$lib/hall/cerimonia/preparar';
+	import { carregarModeloExclusivo } from '$lib/hall/three/modelo-exclusivo';
 	import {
 		VOLUME_TRILHA_PADRAO,
 		criarSomCerimonia,
@@ -225,7 +226,7 @@
 		falhas = 0;
 		falhasAudio = 0;
 		fase = 'preparando';
-		const glbsExclusivos = [
+		const modelosExclusivos = [
 			...new Set(
 				doAno
 					.map((t) => modeloExclusivoDaForma(t.forma)?.glbUrl)
@@ -240,7 +241,7 @@
 			}),
 			prepararAudios(listaAudios),
 			prepararArte(PRAZO_IMAGEM_MS),
-			Promise.all(glbsExclusivos.map((u) => fetch(u).catch(() => undefined)))
+			Promise.all(modelosExclusivos.map(carregarModeloExclusivo))
 		]);
 		if (meu !== pedido) return;
 		imagens = pronto.mapa;

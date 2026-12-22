@@ -4,10 +4,17 @@
 	 *
 	 * - Se o dispositivo não suportar WebGL ou o usuário escolher modo `classico`, exibe
 	 *   automaticamente o troféu vetorial aprimorado (`Trofeu.svelte`) sem nenhum erro.
+	 * - Enquanto o modelo de um troféu exclusivo não chega (ou se ele não vier), fica esse mesmo
+	 *   desenho; na próxima vez que o troféu aparece, o modelo é pedido de novo.
 	 * - Pausa automaticamente quando sai da tela (`IntersectionObserver`).
 	 */
 	import { onMount, untrack } from 'svelte';
-	import type { Emblema, Forma, Metal } from '$shared/hall/colecao';
+	import {
+		modeloExclusivoDaForma,
+		type Emblema,
+		type Forma,
+		type Metal
+	} from '$shared/hall/colecao';
 	import type { ConfigVisualHall } from '$shared/hall/visual';
 	import Trofeu from './Trofeu.svelte';
 	import { montarCenaTrofeu3D, type ControladorTrofeu3D } from './three/trofeu-cena';
@@ -34,9 +41,12 @@
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
 	let controlador: ControladorTrofeu3D | null = null;
 	let pronto3D = $state(false);
-	let falhou3D = $state(false);
 
-	const usar3D = $derived(config.efeitos3d.modo !== 'classico' && !falhou3D);
+	/** O modelo `.glb` da peça; `null` nas comuns. Cada modelo tem a sua cena. */
+	const modelo = $derived(modeloExclusivoDaForma(forma)?.glbUrl ?? null);
+	/** O modelo cuja cena não pôde ser montada: fica o desenho até a peça mudar de modelo. */
+	let semCena = $state<string | null | undefined>(undefined);
+	const usar3D = $derived(config.efeitos3d.modo !== 'classico' && semCena !== modelo);
 
 	let ultimaAssinaturaPeca = '';
 
@@ -70,6 +80,7 @@
 		const canvas = canvasEl;
 		let cancelado = false;
 		const snap = untrack(() => ({ forma, emblema, metal, config, calmo }));
+		const modeloDaCena = untrack(() => modelo);
 		ultimaAssinaturaPeca = `${snap.forma}|${snap.emblema}|${snap.metal}`;
 
 		void montarCenaTrofeu3D(canvas, snap).then((ctrl) => {
@@ -78,9 +89,10 @@
 				return;
 			}
 			if (!ctrl) {
-				falhou3D = true;
+				semCena = modeloDaCena;
 				return;
 			}
+			semCena = undefined;
 			controlador = ctrl;
 			pronto3D = true;
 			ctrl.aplicarImpulsoEntrada(untrack(() => direcaoEntrada));
@@ -134,8 +146,10 @@
 	role="presentation"
 >
 	{#if usar3D}
-		<canvas bind:this={canvasEl} class="trofeu-canvas" class:visivel={pronto3D} aria-hidden="true"
-		></canvas>
+		{#key modelo}
+			<canvas bind:this={canvasEl} class="trofeu-canvas" class:visivel={pronto3D} aria-hidden="true"
+			></canvas>
+		{/key}
 	{/if}
 	{#if !pronto3D || !usar3D}
 		<div class="fallback-svg">
