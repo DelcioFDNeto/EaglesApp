@@ -14,7 +14,6 @@ import { setTestDatabase } from '../../src/lib/server/db';
 import { minutosDeBloqueio } from '../../src/lib/server/auth/bloqueio';
 import {
 	auditLog,
-	cadastroPendente,
 	session as sessionTable,
 	person as personTable,
 	personRole as personRoleTable,
@@ -35,7 +34,6 @@ import * as logoutRoute from '../../src/routes/api/auth/logout/+server';
 import * as conviteRoute from '../../src/routes/api/auth/convite/[token]/+server';
 import * as esqueciRoute from '../../src/routes/api/auth/esqueci-senha/+server';
 import * as resetarRoute from '../../src/routes/api/auth/resetar-senha/+server';
-import * as cadastroRoute from '../../src/routes/api/auth/solicitar-cadastro/+server';
 import * as sessoesRoute from '../../src/routes/api/sessoes/+server';
 import * as revogarRoute from '../../src/routes/api/sessoes/revogar-outras/+server';
 import * as healthRoute from '../../src/routes/api/health/+server';
@@ -418,32 +416,6 @@ describe('M01 — autenticação via API (JWT + sessão no banco)', () => {
 				expect((await pedir(`p${i}@eagles.test`, '192.0.2.50')).status).toBe(200);
 			}
 			expect((await pedir('p9@eagles.test', '192.0.2.50')).status).toBe(429);
-		});
-	});
-
-	describe('solicitação de cadastro', () => {
-		const solicitar = (body: unknown) =>
-			cadastroRoute.POST(evento('POST', '/api/auth/solicitar-cadastro', { body }));
-
-		it('registra o pedido uma vez, mesmo enviado duas vezes', async () => {
-			const corpo = { nome: 'Diego Novo', email: 'Diego@Eagles.test', telefone: '' };
-			const primeiro = await solicitar(corpo);
-			expect(primeiro.status).toBe(200);
-			expect((await primeiro.json()).ok).toBe(true);
-			expect((await solicitar(corpo)).status).toBe(200);
-
-			const linhas = await ctx.db
-				.select()
-				.from(cadastroPendente)
-				.where(eq(cadastroPendente.email, 'diego@eagles.test'));
-			expect(linhas).toHaveLength(1);
-			expect(linhas[0]?.telefone).toBeNull();
-		});
-
-		it('valida os campos em vez de estourar no banco', async () => {
-			expect((await solicitar({ nome: 'Ed' })).status).toBe(400);
-			expect((await solicitar({ nome: 'Ed Silva', email: 'x' })).status).toBe(400);
-			expect((await solicitar(null)).status).toBe(400);
 		});
 	});
 

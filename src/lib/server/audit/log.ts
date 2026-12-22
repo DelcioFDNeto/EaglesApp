@@ -50,6 +50,7 @@ export type AuditAction =
 	| 'cadastro.link_desativado'
 	| 'cadastro.aprovado'
 	| 'cadastro.descartado'
+	| 'cadastro.pedido_removido'
 	| 'cadastro.outside_criada'
 	| 'cadastro.outside_atualizada'
 	| 'cadastro.outside_arquivada'

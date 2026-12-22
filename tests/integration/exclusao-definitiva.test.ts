@@ -18,6 +18,7 @@ import {
 	userAccount
 } from '../../src/lib/server/db/schema';
 import { resetEnvCache } from '../../src/lib/server/env';
+import { resetRateLimits } from '../../src/lib/server/auth/ratelimit';
 import { gerarLembretesAniversario } from '../../src/lib/server/notificacoes/motor';
 
 import * as solicitarRoute from '../../src/routes/api/auth/solicitar-cadastro/+server';
@@ -66,10 +67,13 @@ async function chamar(rota: (evento: any) => Promise<Response>, corpo: unknown, 
 
 /** Cadastra a pessoa e a faz passar pelos lugares em que o app copia o nome dela. */
 async function pessoaComHistorico(nome: string, telefone: string): Promise<string> {
+	resetRateLimits();
 	const email = `${nome.toLowerCase()}@eagles.test`;
 	const emailNovo = `novo.${email}`;
-	await chamar(solicitarRoute.POST, { nome, email, telefone });
-	await chamar(solicitarRoute.POST, { nome, email: emailNovo, telefone });
+	await chamar(solicitarRoute.POST, { nome, email, telefone, maior: true });
+	await chamar(solicitarRoute.POST, { nome, email: emailNovo, telefone, maior: true });
+	// Com um e-mail que o cadastro não conhece, o pedido só se liga à pessoa pelo telefone.
+	await chamar(solicitarRoute.POST, { nome, email: `trabalho.${email}`, telefone, maior: true });
 
 	const [ficha] = await ctx.db
 		.insert(cadastroRecebido)

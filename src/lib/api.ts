@@ -212,6 +212,8 @@ export type Perfil = {
 export type Sessao = { id: string; aparelho: string; criadaEm: string; atual: boolean };
 
 export type DashboardPendencias = {
+	pedidosDeAcesso?: number;
+	fichasParaRevisar?: number;
 	convitesAbertos?: number;
 	escalasPropostas?: number;
 	despesasPendentes?: number;

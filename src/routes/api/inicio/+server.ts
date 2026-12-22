@@ -36,6 +36,8 @@ import {
 } from '$server/presenca/frequencia';
 import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
 import { contarAprovacoesPendentes } from '$server/financeiro/aprovacao';
+import { contarFichasPendentes } from '$server/cadastro/fila';
+import { contarPedidos } from '$server/cadastro/pedidos';
 
 const DIA_MS = 86_400_000;
 
@@ -239,6 +241,8 @@ export const GET = async ({ request, locals }) => {
 };
 
 type DashboardPendencias = {
+	pedidosDeAcesso?: number;
+	fichasParaRevisar?: number;
 	convitesAbertos?: number;
 	escalasPropostas?: number;
 	despesasPendentes?: number;
@@ -346,6 +350,8 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 	const podeFrequencia = can(actor, 'attendance.report');
 	const podePessoas = can(actor, 'person.view');
 	const podeSubgrupos = can(actor, 'group.view');
+	const podeCadastros =
+		can(actor, 'person.create') || groupsWhere(actor, 'person.create').length > 0;
 	const podeConvites = can(actor, 'person.invite');
 	const podeEscalas = can(actor, 'responsibility.manage');
 	const podeFinanceiroTotal = can(actor, 'finance.view_all');
@@ -357,6 +363,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 		frequenciaPg30d,
 		pessoasNovas30d,
 		subgrupos,
+		cadastros,
 		convitesAbertos,
 		escalasPropostas,
 		despesasPendentes,
@@ -479,6 +486,20 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 				})()
 			: Promise.resolve(undefined),
 
+		podeCadastros
+			? (async () => {
+					try {
+						const [pedidos, fichas] = await Promise.all([
+							contarPedidos(banco),
+							contarFichasPendentes(banco, actor.teamId)
+						]);
+						return { pedidos, fichas };
+					} catch {
+						return { pedidos: 0, fichas: 0 };
+					}
+				})()
+			: Promise.resolve(undefined),
+
 		podeConvites
 			? (async () => {
 					try {
@@ -593,6 +614,10 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 	]);
 
 	const pendencias: DashboardPendencias = {};
+	if (cadastros !== undefined) {
+		pendencias.pedidosDeAcesso = cadastros.pedidos;
+		pendencias.fichasParaRevisar = cadastros.fichas;
+	}
 	if (convitesAbertos !== undefined) pendencias.convitesAbertos = convitesAbertos;
 	if (escalasPropostas !== undefined) pendencias.escalasPropostas = escalasPropostas;
 	if (despesasPendentes !== undefined) pendencias.despesasPendentes = despesasPendentes;

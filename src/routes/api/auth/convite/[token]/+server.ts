@@ -8,6 +8,7 @@ import { hashPassword, PASSWORD_PROBLEM_MESSAGE, validatePassword } from '$serve
 import { createSession } from '$server/auth/session';
 import { checkRateLimit, RULES } from '$server/auth/ratelimit';
 import { audit } from '$server/audit/log';
+import { tirarPedidosDaPessoa } from '$server/cadastro/pedidos';
 import { gerarToken } from '$lib/server/auth/jwt';
 import { formatarTelefone } from '$shared/telefone';
 
@@ -149,6 +150,9 @@ export const POST = async ({ params, request, getClientAddress }) => {
 		}
 		contaId = criada.id;
 	}
+
+	// Quem já entrou não espera mais resposta do "Solicitar acesso".
+	await tirarPedidosDaPessoa(banco, convite.personId);
 
 	const { record } = await createSession(banco, contaId, { ip, userAgent });
 
