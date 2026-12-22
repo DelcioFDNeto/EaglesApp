@@ -176,6 +176,21 @@ export function formatarEntradaEquipe(
 	return null;
 }
 
+/**
+ * As edições do Outside que o seletor oferece: as ativas e a da pessoa, mesmo arquivada. A API só
+ * manda as arquivadas para quem gerencia as edições; para os demais, a da pessoa vem dos dados dela.
+ */
+export function edicoesParaEscolher(
+	edicoes: EdicaoOutside[],
+	atual: EntradaEquipe | null | undefined
+): EdicaoOutside[] {
+	const id = atual?.outsideId;
+	const lista = edicoes.filter((e) => !e.arquivada || e.id === id);
+	if (!atual || !id || atual.ano === null || lista.some((e) => e.id === id)) return lista;
+	const dela = { id, ano: atual.ano, nome: atual.outsideNome ?? '' };
+	return [...lista, dela].sort((a, b) => b.ano - a.ano);
+}
+
 /** Deduz o modo selecionado na UI a partir dos valores persistidos. */
 export function modoDeEntrada(
 	entrada: Partial<Pick<EntradaEquipe, 'ano' | 'outsideId' | 'aindaSemOutside'>> | null | undefined

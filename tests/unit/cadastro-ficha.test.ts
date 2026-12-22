@@ -4,6 +4,7 @@ import { consultarCep, limparCacheCep } from '../../src/lib/server/cadastro/cep'
 import {
 	ANO_ENTRADA_MINIMO,
 	anosDeEntrada,
+	edicoesParaEscolher,
 	formatarCep,
 	formatarEntradaEquipe,
 	montarPayloadEntrada,
@@ -198,6 +199,31 @@ describe('regras compartilhadas de entrada na equipe e Outside', () => {
 				{ primeiraPessoa: false, hoje: HOJE }
 			)
 		).toBe('Ainda não foi a um Outside');
+	});
+
+	it('o seletor oferece as edições ativas e a da pessoa, mesmo arquivada', () => {
+		const nova = { id: 'nova', ano: 2026, nome: 'Star Wars' };
+		const antiga = { id: 'antiga', ano: 2021, nome: 'Raízes' };
+		const dela = { id: 'dela', ano: 2024, nome: 'Legado', arquivada: true };
+		const outraArquivada = { id: 'outra', ano: 2023, nome: 'Travessia', arquivada: true };
+		const entrada = { ano: 2024, outsideId: 'dela', outsideNome: 'Legado', aindaSemOutside: false };
+
+		// Quem gerencia recebe todas: das arquivadas, só a da pessoa entra.
+		expect(edicoesParaEscolher([nova, dela, outraArquivada, antiga], entrada)).toEqual([
+			nova,
+			dela,
+			antiga
+		]);
+		// Quem não gerencia só recebe as ativas: a da pessoa vem dos dados dela, na ordem dos anos.
+		expect(edicoesParaEscolher([nova, antiga], entrada)).toEqual([
+			nova,
+			{ id: 'dela', ano: 2024, nome: 'Legado' },
+			antiga
+		]);
+		// Sem edição ligada à pessoa, só as ativas.
+		const soAno = { ano: 2024, outsideId: null, outsideNome: null, aindaSemOutside: false };
+		expect(edicoesParaEscolher([nova, dela], soAno)).toEqual([nova]);
+		expect(edicoesParaEscolher([nova, dela], null)).toEqual([nova]);
 	});
 
 	it('montarPayloadEntrada valida combinações do seletor', () => {

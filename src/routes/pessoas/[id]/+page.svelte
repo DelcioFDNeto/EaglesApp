@@ -803,6 +803,7 @@
 								</div>
 								<SeletorEntradaEquipe
 									edicoes={edicoesOutside}
+									atual={pessoa.entradaEquipe}
 									bind:modo={formEntradaModo}
 									bind:outsideId={formEntradaOutsideId}
 									bind:ano={formEntradaAno}

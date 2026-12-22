@@ -25,6 +25,7 @@
 		modoDeEntrada,
 		montarPayloadEntrada,
 		type EdicaoOutside,
+		type EntradaEquipe,
 		type ModoEntradaEquipe
 	} from '$shared/cadastro';
 	import {
@@ -80,16 +81,14 @@
 	let formEntradaAno = $state('');
 	let erroEntrada = $state<string | undefined>(undefined);
 
+	const entradaSalva = $derived<EntradaEquipe>({
+		ano: perfil?.perfil?.entradaAno ?? null,
+		outsideId: perfil?.perfil?.entradaOutsideId ?? null,
+		outsideNome: perfil?.perfil?.entradaOutsideNome ?? null,
+		aindaSemOutside: perfil?.perfil?.aindaSemOutside ?? null
+	});
 	const textoEntradaPerfil = $derived(
-		formatarEntradaEquipe(
-			{
-				ano: perfil?.perfil?.entradaAno ?? null,
-				outsideId: perfil?.perfil?.entradaOutsideId ?? null,
-				outsideNome: perfil?.perfil?.entradaOutsideNome ?? null,
-				aindaSemOutside: perfil?.perfil?.aindaSemOutside ?? null
-			},
-			{ comTempo: true, primeiraPessoa: true }
-		)
+		formatarEntradaEquipe(entradaSalva, { comTempo: true, primeiraPessoa: true })
 	);
 
 	const previewAltura = $derived.by(() => {
@@ -551,6 +550,7 @@
 
 					<SeletorEntradaEquipe
 						edicoes={edicoesOutside}
+						atual={entradaSalva}
 						bind:modo={formEntradaModo}
 						bind:outsideId={formEntradaOutsideId}
 						bind:ano={formEntradaAno}

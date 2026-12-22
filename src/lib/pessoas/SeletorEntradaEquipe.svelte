@@ -1,13 +1,16 @@
 <script lang="ts">
 	import {
 		anosDeEntrada,
+		edicoesParaEscolher,
 		rotuloEdicaoOutside,
 		type EdicaoOutside,
+		type EntradaEquipe,
 		type ModoEntradaEquipe
 	} from '$shared/cadastro';
 
 	let {
 		edicoes = [],
+		atual,
 		modo = $bindable<ModoEntradaEquipe | ''>(''),
 		outsideId = $bindable(''),
 		ano = $bindable(''),
@@ -16,6 +19,8 @@
 		idPrefix = 'entrada'
 	}: {
 		edicoes: EdicaoOutside[];
+		/** O que está gravado para a pessoa: a edição dela aparece na lista mesmo arquivada. */
+		atual: EntradaEquipe | null | undefined;
 		modo: ModoEntradaEquipe | '';
 		outsideId: string;
 		ano: string;
@@ -26,8 +31,7 @@
 
 	const anos = anosDeEntrada();
 
-	/** Mostra todas as edições ativas, mais a arquivada caso já seja a selecionada pela pessoa. */
-	const edicoesVisiveis = $derived(edicoes.filter((e) => !e.arquivada || e.id === outsideId));
+	const edicoesVisiveis = $derived(edicoesParaEscolher(edicoes, atual));
 	const temEdicoes = $derived(edicoesVisiveis.length > 0);
 
 	function aoMudarModo(novoModo: ModoEntradaEquipe | '') {
