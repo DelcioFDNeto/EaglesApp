@@ -203,4 +203,62 @@ test.describe('E2E 20 — Do convite à resposta', () => {
 		await expect(espera.getByLabel('Conta como “vou”')).not.toBeChecked();
 		erros.verificar();
 	});
+
+	test('quem falta responder: a lista e o recado prontos', async ({ page, browser }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize(CELULAR);
+		await entrarComo(page, 'ana@eagles.local');
+		const { pessoas } = await (
+			await page.request.get('/api/pessoas', { headers: await autorizacao(page) })
+		).json();
+		const idDe = (nome: string) => pessoas.find((p: { nome: string }) => p.nome === nome).id;
+		const id = await criarPelaApi(page, {
+			title: 'Encontro com respostas (E2E)',
+			startsAt: daquiADias(6, 19, 0).toISOString(),
+			audience: {
+				scope: 'people',
+				personIds: [idDe('João Vitor Cavalcanti'), idDe('Rafael Monteiro')]
+			}
+		});
+		await page.goto(`/eventos/${id}`, { waitUntil: 'networkidle' });
+		const secao = page.getByRole('region', { name: 'Quem falta responder' });
+		const noGrupo = secao.getByRole('link', { name: 'Lembrar no WhatsApp' });
+		const recado = async (link: typeof noGrupo) =>
+			new URL((await link.getAttribute('href'))!).searchParams.get('text');
+
+		// Ao grupo, só quantas faltam e o link: nenhum nome.
+		await expect(secao.getByText('2 pessoas')).toBeVisible();
+		expect(await recado(noGrupo)).toContain('Ainda faltam 2 respostas para *Encontro com');
+		expect(await recado(noGrupo)).toContain(`Responda por aqui: ${page.url()}`);
+		expect(await recado(noGrupo)).not.toMatch(/João|Rafael/);
+		await verificarSemOverflow(page, 'quem falta responder');
+
+		// Rafael ainda não criou a senha: o recado não leva um link que não abre para ele.
+		const rafael = secao.getByRole('listitem').filter({ hasText: 'Rafael Monteiro' });
+		await expect(rafael.getByText('Sem acesso ao app')).toBeVisible();
+		const chamar = rafael.getByRole('link', { name: 'Chamar Rafael Monteiro no WhatsApp' });
+		expect(await chamar.getAttribute('href')).toContain('https://wa.me/5591988880001?');
+		expect(await recado(chamar)).toMatch(/^Oi, Rafael! Você vai participar de/);
+		expect(await recado(chamar)).not.toContain('http');
+
+		// Quem não organiza não vê a lista; respondendo, sai dela.
+		const outro = await browser.newContext({ viewport: CELULAR });
+		const membro = await outro.newPage();
+		await entrarComo(membro, 'joao@eagles.local');
+		await membro.goto(`/eventos/${id}`, { waitUntil: 'networkidle' });
+		await expect(membro.getByRole('heading', { name: 'Quem respondeu' })).toBeVisible();
+		await expect(membro.getByRole('heading', { name: 'Quem falta responder' })).toHaveCount(0);
+		const resposta = await membro.request.post(`/api/eventos/${id}/inscricoes`, {
+			headers: await autorizacao(membro),
+			data: { option: 'confirmado' }
+		});
+		expect(resposta.ok()).toBe(true);
+		await outro.close();
+
+		await page.reload({ waitUntil: 'networkidle' });
+		await expect(secao.getByText('1 pessoa', { exact: true })).toBeVisible();
+		await expect(secao.getByText('João Vitor Cavalcanti')).toHaveCount(0);
+		expect(await recado(noGrupo)).toContain('Ainda falta 1 resposta');
+		erros.verificar();
+	});
 });

@@ -66,6 +66,19 @@ function emBrasilia(d: Date): Partes {
 
 const doisDigitos = (n: number) => String(n).padStart(2, '0');
 
+/** "sexta-feira, 11/12" */
+const dia = (p: Partes) =>
+	`${DIAS[p.diaDaSemana] ?? ''}, ${doisDigitos(p.dia)}/${doisDigitos(p.mes)}`;
+
+/** "19h" ou "19h30" */
+const hora = (p: Partes) => `${p.hora}h${p.minuto ? doisDigitos(p.minuto) : ''}`;
+
+/** "sexta-feira, 11/12, às 19h30", no fuso de Brasília. */
+export function diaEHora(inicio: string | Date): string {
+	const p = emBrasilia(new Date(inicio));
+	return `${dia(p)}, às ${hora(p)}`;
+}
+
 function saudacao(hora: number): string {
 	if (hora < 12) return 'Bom dia';
 	if (hora < 18) return 'Boa tarde';
@@ -133,13 +146,13 @@ export function textoPadraoConvite(e: {
 		? `${ola} minhas águias! ${quando(inicio, agora)} temos mais um encontro especial do nosso PG! Vai ser um tempo leve e muito abençoado de comunhão, conversa boa e reflexão na Palavra. Tem um lugar esperando por você — e se quiser convidar um amigo, será super bem-vindo! 💛`
 		: `${ola}! Fica o convite para ${e.titulo.trim()}.`;
 
-	const dia = DIAS[inicio.diaDaSemana] ?? '';
+	const data = dia(inicio);
 	const local = e.local?.trim();
 	const localUrl = e.localUrl?.trim();
 	return [
 		abertura,
-		`📅 Data: ${dia.charAt(0).toUpperCase()}${dia.slice(1)}, ${doisDigitos(inicio.dia)}/${doisDigitos(inicio.mes)}`,
-		`⏰ Horário: ${inicio.hora}h${inicio.minuto ? doisDigitos(inicio.minuto) : ''}`,
+		`📅 Data: ${data.charAt(0).toUpperCase()}${data.slice(1)}`,
+		`⏰ Horário: ${hora(inicio)}`,
 		local ? `📍 Local: ${local}` : null,
 		localUrl ? `🗺️ Mapa: ${localUrl}` : null,
 		e.link ? linhaDoLink(e.link) : null

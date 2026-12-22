@@ -142,6 +142,22 @@ export async function consentimentosVigentesDe(
 	return resultado;
 }
 
+/**
+ * RN-30, para quem vai usar o contato de várias pessoas: quem tem 16 ou 17 anos sem o consentimento
+ * de dados cadastrais dado pelo responsável.
+ */
+export async function menoresSemContato(
+	banco: Database,
+	pessoas: ReadonlyArray<{ id: string; birthDate: string | null }>,
+	hoje: Date = new Date()
+): Promise<Set<string>> {
+	const menores = pessoas.filter((p) => p.birthDate !== null && !ehMaior(p.birthDate, hoje));
+	const consentimentos = await consentimentosVigentesDe(banco, menores, hoje);
+	return new Set(
+		menores.filter((m) => !consentimentos.get(m.id)?.has('dados_cadastrais')).map((m) => m.id)
+	);
+}
+
 export type DadosRemovidos = {
 	perfil: string[];
 	fotos: number;

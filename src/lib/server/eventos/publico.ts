@@ -183,13 +183,27 @@ export async function carregarAlvos(
 	return mapa;
 }
 
-export async function carregarPublico(
+type ComEscopo = { id: string; audienceScope: string };
+
+/** O público de vários eventos de uma vez; todos eles aparecem no mapa. */
+export async function carregarPublicos(
 	banco: Database,
-	evento: { id: string; audienceScope: string }
-): Promise<PublicoSalvo> {
-	const alvos = await carregarAlvos(banco, [evento.id]);
-	const alvo = alvos.get(evento.id) ?? { groupIds: [], personIds: [], grupos: [], pessoas: [] };
-	return { scope: (evento.audienceScope as EscopoPublico) ?? 'all', ...alvo };
+	eventos: readonly ComEscopo[]
+): Promise<Map<string, PublicoSalvo>> {
+	const alvos = await carregarAlvos(
+		banco,
+		eventos.map((e) => e.id)
+	);
+	return new Map(
+		eventos.map((e) => {
+			const alvo = alvos.get(e.id) ?? { groupIds: [], personIds: [], grupos: [], pessoas: [] };
+			return [e.id, { scope: (e.audienceScope as EscopoPublico) ?? 'all', ...alvo }];
+		})
+	);
+}
+
+export async function carregarPublico(banco: Database, evento: ComEscopo): Promise<PublicoSalvo> {
+	return (await carregarPublicos(banco, [evento])).get(evento.id)!;
 }
 
 /** O grupo atual da pessoa (a mesma fonte que as telas usam: `group_member`). */

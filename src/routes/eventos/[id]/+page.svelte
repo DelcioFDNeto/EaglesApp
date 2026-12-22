@@ -19,6 +19,9 @@
 	import CategoriasDoEncontro from '$lib/eventos/CategoriasDoEncontro.svelte';
 	import ConviteDoEvento from '$lib/eventos/ConviteDoEvento.svelte';
 	import MomentosDoEvento from '$lib/eventos/MomentosDoEvento.svelte';
+	import QuemFaltaResponder from '$lib/eventos/QuemFaltaResponder.svelte';
+	import { sessao } from '$lib/sessao.svelte';
+	import type { PessoaSemResposta } from '$shared/recados-do-encontro';
 	import { linkWhatsapp } from '$shared/whatsapp';
 	import { urlAbrirNoMapa } from '$shared/local-evento';
 	import { gerarArquivoIcs, nomeArquivoIcs, urlGoogleAgenda } from '$shared/calendario-ics';
@@ -64,6 +67,8 @@
 	/** A seção Convite: o botão do topo pede a ela para enviar. */
 	let conviteEl = $state<ReturnType<typeof ConviteDoEvento>>();
 	let inscricoes: any[] = $state([]);
+	/** Só para quem organiza, e enquanto dá para responder; com a API antiga, não vem. */
+	let semResposta = $state<PessoaSemResposta[] | null>(null);
 	let presencas: any[] = $state([]);
 	/** Chamada: integrantes do PG e quem respondeu, ainda sem registro. */
 	let paraChamada: any[] = $state([]);
@@ -286,6 +291,7 @@
 				evento = data.evento;
 				categorias = data.categorias ?? null;
 				inscricoes = data.inscricoes ?? [];
+				semResposta = data.semResposta ?? null;
 				minhaInscricao = data.minhaInscricao ?? null;
 				checkinQrAtivo = Boolean(data.checkinQrAtivo);
 				iaAtiva = Boolean(data.iaAtiva);
@@ -1594,6 +1600,17 @@
 					</ul>
 				{/if}
 			</section>
+
+			<!-- Lista vazia sem nenhuma resposta: o encontro não convida ninguém ativo. -->
+			{#if semResposta && (semResposta.length > 0 || inscricoes.length > 0)}
+				<QuemFaltaResponder
+					titulo={evento.title}
+					inicio={evento.startsAt}
+					link={linkDoEvento(evento.id)}
+					pessoas={semResposta}
+					minhaPessoaId={sessao.dados?.pessoaId ?? null}
+				/>
+			{/if}
 
 			{#if permissoesEvento.podeVerRelatorio || presencas.length > 0}
 				<section class="secao">

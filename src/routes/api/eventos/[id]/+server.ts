@@ -14,6 +14,7 @@ import {
 } from '$server/db/schema';
 import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
 import { categoriasDoEvento } from '$server/eventos/categorias';
+import { quemFaltaResponder } from '$server/eventos/convidados';
 import { MAX_LOCAL_URL, validarUrlLocal } from '$shared/local-evento';
 import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
@@ -195,6 +196,18 @@ export const GET = async ({ request, params, locals }) => {
 
 	const minha = inscricoes.find((i) => i.personId === actor.personId) ?? null;
 
+	// Quem falta responder: só para quem organiza, e só enquanto ainda dá para responder.
+	const encerrado = eventoEncerrado(evento);
+	const semResposta =
+		podeGerenciar && evento.rsvpEnabled && evento.status !== 'cancelled' && !encerrado
+			? await quemFaltaResponder(banco, {
+					teamId: actor.teamId,
+					publico,
+					responderam: inscricoes.map((i) => i.personId),
+					verContatos: podeVerSensivel
+				})
+			: null;
+
 	// Série recorrente (Onda 4): a tela oferece "só esta" ou "esta e as próximas".
 	let serie = null;
 	if (evento.seriesId) {
@@ -226,7 +239,7 @@ export const GET = async ({ request, params, locals }) => {
 			location: evento.location,
 			locationUrl: evento.locationUrl,
 			status: evento.status,
-			encerrado: eventoEncerrado(evento),
+			encerrado,
 			cancelamento: evento.cancelledAt
 				? {
 						em: evento.cancelledAt,
@@ -293,7 +306,8 @@ export const GET = async ({ request, params, locals }) => {
 				whatsapp: podeVerSensivel || i.personId === actor.personId ? i.whatsapp : null,
 				status: i.status
 			}
-		}))
+		})),
+		semResposta
 	});
 };
 

@@ -3,7 +3,6 @@ import type { Database } from '$server/db';
 import {
 	escala,
 	event as eventTable,
-	eventAudience,
 	eventRegistration,
 	featureFlag,
 	groupMember,
@@ -19,7 +18,10 @@ import {
 	userAccount
 } from '$server/db/schema';
 import { flagAtiva } from '$lib/server/auth/middleware';
+import { carregarEquipeAtiva, convidadosDoEncontro } from '$server/eventos/convidados';
+import { carregarPublicos } from '$server/eventos/publico';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { carregarPessoasAtivasDaEquipe } from '$server/pessoas/ativas';
 import { enfileirar, type NovoEnvio } from './fila';
 import { estaEmSilencio } from './silencio';
 
@@ -261,60 +263,6 @@ export async function notificarPessoa(
 }
 
 /**
- * Carrega IDs de pessoas ativas (não excluídas, não Master, conta não desabilitada)
- * de uma equipe, informando quais são apenas visitantes.
- */
-async function carregarPessoasAtivasDaEquipe(
-	banco: Database,
-	teamId: string
-): Promise<{ todosIds: string[]; membrosAtivosIds: string[] }> {
-	const pessoas = await banco
-		.select({
-			id: personTable.id,
-			disabledAt: userAccount.disabledAt
-		})
-		.from(personTable)
-		.leftJoin(userAccount, eq(userAccount.personId, personTable.id))
-		.where(
-			and(
-				eq(personTable.teamId, teamId),
-				isNull(personTable.deletedAt),
-				naoEhMaster(personTable.id)
-			)
-		);
-
-	const ativas = pessoas.filter((p) => p.disabledAt === null).map((p) => p.id);
-	if (ativas.length === 0) {
-		return { todosIds: [], membrosAtivosIds: [] };
-	}
-
-	const papeis = await banco
-		.select({
-			personId: personRole.personId,
-			roleKey: roleTable.key
-		})
-		.from(personRole)
-		.innerJoin(roleTable, eq(roleTable.id, personRole.roleId))
-		.where(inArray(personRole.personId, ativas));
-
-	const papeisPorPessoa = new Map<string, Set<string>>();
-	for (const p of papeis) {
-		const conj = papeisPorPessoa.get(p.personId) ?? new Set<string>();
-		conj.add(p.roleKey);
-		papeisPorPessoa.set(p.personId, conj);
-	}
-
-	const membrosAtivosIds = ativas.filter((id) => {
-		const conj = papeisPorPessoa.get(id);
-		if (!conj || conj.size === 0) return true;
-		// Exclui apenas quem tem exclusivamente o papel visitante
-		return !(conj.size === 1 && conj.has('visitante'));
-	});
-
-	return { todosIds: ativas, membrosAtivosIds };
-}
-
-/**
  * Notifica o público-alvo correspondente quando um anúncio é publicado.
  */
 export async function notificarAnuncioPublicado(
@@ -459,21 +407,10 @@ export async function gerarLembretesAutomaticos(
 	const amanhaLocal = fmtData.format(new Date(agora.getTime() + 86_400_000));
 
 	for (const { teamId } of equipesAtivas) {
-		const { todosIds, membrosAtivosIds } = await carregarPessoasAtivasDaEquipe(banco, teamId);
+		const equipe = await carregarEquipeAtiva(banco, teamId);
+		const { todosIds } = equipe;
 		const todosSet = new Set(todosIds);
 		if (todosIds.length === 0) continue;
-
-		// Carrega membros por subgrupo uma vez por equipe
-		const todosVinculos = await banco
-			.select({ groupId: groupMember.groupId, personId: groupMember.personId })
-			.from(groupMember)
-			.where(inArray(groupMember.personId, todosIds));
-		const membrosPorGrupo = new Map<string, string[]>();
-		for (const v of todosVinculos) {
-			const lista = membrosPorGrupo.get(v.groupId) ?? [];
-			lista.push(v.personId);
-			membrosPorGrupo.set(v.groupId, lista);
-		}
 
 		// Busca encontros não cancelados nas próximas 48h (cobre 24h de evento e 12h–48h de RSVP)
 		const encontros = await banco
@@ -498,24 +435,7 @@ export async function gerarLembretesAutomaticos(
 
 		if (encontros.length > 0) {
 			const encontroIds = encontros.map((e) => e.id);
-			const alvos = await banco
-				.select({
-					eventId: eventAudience.eventId,
-					groupId: eventAudience.groupId,
-					personId: eventAudience.personId
-				})
-				.from(eventAudience)
-				.where(inArray(eventAudience.eventId, encontroIds));
-			const alvosPorEvento = new Map<string, { grupos: Set<string>; pessoas: Set<string> }>();
-			for (const alvo of alvos) {
-				const atual = alvosPorEvento.get(alvo.eventId) ?? {
-					grupos: new Set<string>(),
-					pessoas: new Set<string>()
-				};
-				if (alvo.groupId) atual.grupos.add(alvo.groupId);
-				if (alvo.personId) atual.pessoas.add(alvo.personId);
-				alvosPorEvento.set(alvo.eventId, atual);
-			}
+			const publicoPorEvento = await carregarPublicos(banco, encontros);
 
 			const respostas = await banco
 				.select({
@@ -535,21 +455,7 @@ export async function gerarLembretesAutomaticos(
 
 			for (const ev of encontros) {
 				const rsvpMapa = respostasPorEvento.get(ev.id) ?? new Map<string, string>();
-				const alvosDoEvento = alvosPorEvento.get(ev.id);
-				const publicoBase = new Set<string>();
-				if (ev.audienceScope === 'all') {
-					for (const personId of membrosAtivosIds) publicoBase.add(personId);
-				} else if (ev.audienceScope === 'groups') {
-					for (const grupoId of alvosDoEvento?.grupos ?? []) {
-						for (const personId of membrosPorGrupo.get(grupoId) ?? []) {
-							publicoBase.add(personId);
-						}
-					}
-				} else {
-					for (const personId of alvosDoEvento?.pessoas ?? []) {
-						if (todosSet.has(personId)) publicoBase.add(personId);
-					}
-				}
+				const publicoBase = convidadosDoEncontro(equipe, publicoPorEvento.get(ev.id)!);
 				const dataHora = formatarDataHoraCurta(ev.startsAt);
 
 				// 1. Lembrete de encontro nas próximas 24h
