@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, notInArray } from 'drizzle-orm';
 import { flagAtiva } from '$lib/server/auth/middleware';
 import type { Database } from '$server/db';
 import { escala, eventRegistration, userAccount, type event } from '$server/db/schema';
@@ -177,7 +177,12 @@ async function quemPrecisaSaber(
 			.select({ personId: escala.personId })
 			.from(escala)
 			.where(
-				and(inArray(escala.eventId, ids), ne(escala.status, 'trocada'), isNotNull(escala.personId))
+				and(
+					inArray(escala.eventId, ids),
+					// Quem só está numa proposta ainda não foi escalado (RN-18).
+					notInArray(escala.status, ['trocada', 'proposta']),
+					isNotNull(escala.personId)
+				)
 			)
 	]);
 

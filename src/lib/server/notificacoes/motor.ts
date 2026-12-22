@@ -22,6 +22,8 @@ import { carregarEquipeAtiva, convidadosDoEncontro } from '$server/eventos/convi
 import { carregarPublicos } from '$server/eventos/publico';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { carregarPessoasAtivasDaEquipe } from '$server/pessoas/ativas';
+import type { Permission } from '$server/policy/permissions';
+import { PEDE_RESPOSTA, precisaDeOutraPessoa, situacaoNaEscala } from '$shared/escala';
 import { enfileirar, type NovoEnvio } from './fila';
 import { estaEmSilencio } from './silencio';
 
@@ -405,8 +407,8 @@ export async function refazerLembretes(
  *   1. Encontros não cancelados nas próximas 24h (`kind: 'evento'`);
  *   2. Confirmações de presença (RSVP) pendentes para encontros com `rsvpEnabled = true`
  *      entre 12h e 48h à frente (`kind: 'rsvp'`);
- *   3. Responsabilidades atribuídas (`escala.status !== 'trocada'`) em encontros nas
- *      próximas 48h (`kind: 'escala'`).
+ *   3. Responsabilidades confirmadas em encontros nas próximas 48h (`kind: 'escala'`), menos
+ *      as de quem disse que não pode ou que não vai. Proposta ainda não é escala (RN-18).
  */
 export async function gerarLembretesAutomaticos(
 	banco: Database,
@@ -556,6 +558,8 @@ export async function gerarLembretesAutomaticos(
 					escalaId: escala.id,
 					eventId: escala.eventId,
 					personId: escala.personId,
+					status: escala.status,
+					resposta: escala.resposta,
 					responsabilidadeNome: responsabilidade.nome,
 					eventoTitulo: eventTable.title,
 					eventoInicio: eventTable.startsAt,
@@ -567,7 +571,7 @@ export async function gerarLembretesAutomaticos(
 				.where(
 					and(
 						inArray(escala.eventId, encontroIds),
-						ne(escala.status, 'trocada'),
+						eq(escala.status, 'confirmada'),
 						inArray(escala.personId, todosIds)
 					)
 				);
@@ -575,13 +579,17 @@ export async function gerarLembretesAutomaticos(
 			for (const item of escalasProximas) {
 				// Item com nome digitado não tem pessoa do app para avisar.
 				if (!item.personId) continue;
+				const presenca = respostasPorEvento.get(item.eventId)?.get(item.personId);
+				const situacao = situacaoNaEscala(item, presenca);
+				if (precisaDeOutraPessoa(situacao)) continue;
+				const pedido = situacao === 'sem_resposta' ? ` ${PEDE_RESPOSTA}` : '';
 				const dataHora = formatarDataHoraCurta(item.eventoInicio);
 				const res = await notificarPessoa(banco, {
 					teamId,
 					personId: item.personId,
 					kind: 'escala',
 					title: `Você está na escala: ${item.responsabilidadeNome}`,
-					body: `${item.eventoTitulo} em ${dataHora}${item.eventoLocal ? ` · ${item.eventoLocal}` : ''}.`,
+					body: `${item.eventoTitulo} em ${dataHora}${item.eventoLocal ? ` · ${item.eventoLocal}` : ''}.${pedido}`,
 					href: `/eventos/${item.eventId}`,
 					dedupeKey: CHAVE_DO_LEMBRETE.escala(item.escalaId),
 					recalculado: true,
@@ -639,6 +647,47 @@ export async function gerarLembretesAutomaticos(
 }
 
 /**
+ * Quem tem alguma das permissões, na equipe toda ou no subgrupo dado: fora o Master, pessoas
+ * removidas, contas desativadas e papéis vencidos.
+ */
+export async function pessoasComPermissao(
+	banco: Database,
+	args: { teamId: string; permissoes: Permission[]; groupId: string | null },
+	agora: Date = new Date()
+): Promise<Set<string>> {
+	const candidatos = await banco
+		.select({
+			personId: personRole.personId,
+			scopeType: personRole.scopeType,
+			scopeId: personRole.scopeId,
+			expiresAt: personRole.expiresAt,
+			disabledAt: userAccount.disabledAt
+		})
+		.from(personRole)
+		.innerJoin(roleTable, eq(roleTable.id, personRole.roleId))
+		.innerJoin(rolePermission, eq(rolePermission.roleId, roleTable.id))
+		.innerJoin(personTable, eq(personTable.id, personRole.personId))
+		.leftJoin(userAccount, eq(userAccount.personId, personTable.id))
+		.where(
+			and(
+				eq(roleTable.teamId, args.teamId),
+				inArray(rolePermission.permissionKey, args.permissoes),
+				isNull(personTable.deletedAt),
+				naoEhMaster(personTable.id)
+			)
+		);
+	const pessoas = new Set<string>();
+	for (const c of candidatos) {
+		if (c.disabledAt !== null) continue;
+		if (c.expiresAt && c.expiresAt <= agora) continue;
+		const noSubgrupo =
+			c.scopeType === 'group' && args.groupId !== null && c.scopeId === args.groupId;
+		if (c.scopeType === 'global' || noSubgrupo) pessoas.add(c.personId);
+	}
+	return pessoas;
+}
+
+/**
  * Notifica revisores/aprovadores (não Master) quando uma nova despesa entra
  * em `pendente_aprovacao` (etapa de conselheiro ou líder).
  */
@@ -661,40 +710,17 @@ export async function notificarAprovadoresDespesa(
 		const permissaoAlvo =
 			args.primeiraEtapa === 'conselheiro' ? 'finance.review' : 'finance.approve';
 
-		const candidatos = await banco
-			.select({
-				personId: personRole.personId,
-				scopeType: personRole.scopeType,
-				scopeId: personRole.scopeId,
-				expiresAt: personRole.expiresAt,
-				disabledAt: userAccount.disabledAt
-			})
-			.from(personRole)
-			.innerJoin(roleTable, eq(roleTable.id, personRole.roleId))
-			.innerJoin(rolePermission, eq(rolePermission.roleId, roleTable.id))
-			.innerJoin(personTable, eq(personTable.id, personRole.personId))
-			.leftJoin(userAccount, eq(userAccount.personId, personTable.id))
-			.where(
-				and(
-					eq(roleTable.teamId, args.teamId),
-					inArray(rolePermission.permissionKey, [permissaoAlvo, 'finance.approve']),
-					isNull(personTable.deletedAt),
-					naoEhMaster(personTable.id)
-				)
-			);
-
 		const agora = new Date();
-		const destinatarios = new Set<string>();
-		for (const c of candidatos) {
-			if (c.disabledAt !== null) continue;
-			if (c.expiresAt && c.expiresAt <= agora) continue;
-			if (c.personId === args.solicitantePersonId) continue;
-			if (c.scopeType === 'global') {
-				destinatarios.add(c.personId);
-			} else if (c.scopeType === 'group' && args.groupId && c.scopeId === args.groupId) {
-				destinatarios.add(c.personId);
-			}
-		}
+		const destinatarios = await pessoasComPermissao(
+			banco,
+			{
+				teamId: args.teamId,
+				permissoes: [permissaoAlvo, 'finance.approve'],
+				groupId: args.groupId
+			},
+			agora
+		);
+		destinatarios.delete(args.solicitantePersonId);
 
 		let enviadas = 0;
 		for (const personId of destinatarios) {

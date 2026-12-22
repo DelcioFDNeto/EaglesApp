@@ -6,14 +6,20 @@ import {
 	escala,
 	escalaHistorico,
 	event as eventTable,
+	eventRegistration,
 	person as personTable,
 	responsabilidade as responsabilidadeTable
 } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
-import { respostaDeQuemSeEscala } from '$server/responsabilidades/resposta';
+import {
+	pedidoDeResposta,
+	presencaDeQuemEstaNaEscala,
+	respostaDeQuemSeEscala
+} from '$server/responsabilidades/resposta';
 import { normalizarNomeLivre } from '$shared/categorias';
+import { situacaoNaEscala } from '$shared/escala';
 
 const PESSOA_OU_NOME = 'Informe uma pessoa do app ou um nome.';
 
@@ -30,6 +36,7 @@ const criarEscalaSchema = z.object({
 /**
  * Lista escalas de um evento (?eventoId=...) ou da equipe. O texto para o
  * WhatsApp usa `pessoaNome`, o nome completo de todos (decisão de 10/12/2026).
+ * `situacao` e `motivoResposta` só vão para quem cuida da escala e para a própria pessoa.
  */
 export const GET = async ({ request, url, locals }) => {
 	const banco = db();
@@ -73,16 +80,27 @@ export const GET = async ({ request, url, locals }) => {
 			createdAt: escala.createdAt,
 			// Nome completo da pessoa do app ou o nome digitado.
 			pessoaNome: sql<string>`coalesce(${personTable.fullName}, ${escala.nomeLivre})`,
-			responsabilidadeNome: responsabilidadeTable.nome
+			responsabilidadeNome: responsabilidadeTable.nome,
+			groupId: eventTable.groupId,
+			resposta: escala.resposta,
+			motivoResposta: escala.motivoResposta,
+			presenca: eventRegistration.option
 		})
 		.from(escala)
 		.innerJoin(eventTable, eq(eventTable.id, escala.eventId))
 		.leftJoin(personTable, eq(personTable.id, escala.personId))
+		.leftJoin(eventRegistration, presencaDeQuemEstaNaEscala)
 		.innerJoin(responsabilidadeTable, eq(responsabilidadeTable.id, escala.responsabilidadeId))
 		.where(and(...filtros))
 		.orderBy(asc(eventTable.startsAt), asc(escala.ordem), asc(responsabilidadeTable.nome));
 
-	return json({ escalas: linhas });
+	const escalas = linhas.map(({ groupId, resposta, motivoResposta, presenca, ...item }) => {
+		const veResposta =
+			item.personId === actor.personId || can(actor, 'responsibility.manage', { groupId });
+		if (!veResposta) return item;
+		return { ...item, situacao: situacaoNaEscala({ ...item, resposta }, presenca), motivoResposta };
+	});
+	return json({ escalas });
 };
 
 /**
@@ -134,7 +152,9 @@ export const POST = async ({ request, locals }) => {
 			id: eventTable.id,
 			groupId: eventTable.groupId,
 			title: eventTable.title,
-			startsAt: eventTable.startsAt
+			startsAt: eventTable.startsAt,
+			endsAt: eventTable.endsAt,
+			status: eventTable.status
 		})
 		.from(eventTable)
 		.where(and(eq(eventTable.id, eventoId), eq(eventTable.teamId, actor.teamId)))
@@ -239,18 +259,17 @@ export const POST = async ({ request, locals }) => {
 		observacoes: observacoes || 'Atribuição manual'
 	});
 
-	try {
+	if (pessoaAlvoId !== actor.personId) {
+		// Melhor esforço (nunca lança): não desfaz a atribuição.
 		await notificarPessoa(banco, {
 			teamId: actor.teamId,
 			personId: pessoaAlvoId,
 			kind: 'escala',
 			title: `Nova responsabilidade: ${respEncontrada.nome}`,
-			body: `Você foi escalado para "${respEncontrada.nome}" em ${evento.title} (${formatarDataHoraCurta(evento.startsAt)}).`,
+			body: `Você foi escalado para "${respEncontrada.nome}" em ${evento.title} (${formatarDataHoraCurta(evento.startsAt)}).${pedidoDeResposta(evento)}`,
 			href: `/eventos/${evento.id}`,
 			dedupeKey: `escala:atribuida:${novaEscala.id}`
 		});
-	} catch {
-		// Melhor esforço: nunca desfaz a atribuição de escala.
 	}
 
 	return json(

@@ -219,6 +219,8 @@ export type DashboardPendencias = {
 	fichasParaRevisar?: number;
 	convitesAbertos?: number;
 	escalasPropostas?: number;
+	/** Funções que ficaram sem ninguém, e o encontro mais perto entre elas. */
+	escalasParaTrocar?: { total: number; eventoId: string };
 	despesasPendentes?: number;
 	sugestoesIaPendentes?: number;
 };

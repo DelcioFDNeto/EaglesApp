@@ -3,6 +3,7 @@ import type { Database } from '$server/db';
 import {
 	escala,
 	event,
+	eventRegistration,
 	financeCategory,
 	financeTransaction,
 	group,
@@ -20,6 +21,8 @@ import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
 import { listarEstagios } from '$server/pessoas/jornada';
 import { listarTarefas } from '$server/tarefas/regras';
 import { calcularResumoFinanceiro, formatarCentavos } from '$server/financeiro/calculos';
+import { presencaDeQuemEstaNaEscala } from '$server/responsabilidades/resposta';
+import { precisaDeOutraPessoa, situacaoNaEscala, type SituacaoNaEscala } from '$shared/escala';
 import { NOMES_BIBLICOS, PALAVRAS_COMUNS } from './nomes-biblicos';
 import { detectarSinaisDeAtencao } from './motor';
 
@@ -272,6 +275,13 @@ async function agenda(banco: Database, actor: Actor) {
 	}));
 }
 
+const ROTULO_DA_RESPOSTA: Record<SituacaoNaEscala, string> = {
+	pode: 'pode',
+	nao_pode: 'não pode',
+	nao_vai: 'não vai ao encontro',
+	sem_resposta: 'ainda não respondeu'
+};
+
 async function escalas(banco: Database, actor: Actor, p: Pseudonimos) {
 	const veTodas = can(actor, 'responsibility.manage');
 	const grupos = groupsWhere(actor, 'responsibility.manage');
@@ -289,15 +299,19 @@ async function escalas(banco: Database, actor: Actor, p: Pseudonimos) {
 			pessoaId: person.id,
 			pessoa: person.fullName,
 			nascimento: person.birthDate,
-			status: escala.status
+			status: escala.status,
+			resposta: escala.resposta,
+			presenca: eventRegistration.option
 		})
 		.from(escala)
 		.innerJoin(event, eq(event.id, escala.eventId))
 		.innerJoin(responsabilidade, eq(responsabilidade.id, escala.responsabilidadeId))
 		.innerJoin(person, eq(person.id, escala.personId))
+		.leftJoin(eventRegistration, presencaDeQuemEstaNaEscala)
 		.where(
 			and(
 				eq(event.teamId, actor.teamId),
+				ne(event.status, 'cancelled'),
 				ne(escala.status, 'trocada'),
 				gte(event.startsAt, agora),
 				lte(event.startsAt, new Date(agora.getTime() + 21 * 86_400_000))
@@ -312,14 +326,20 @@ async function escalas(banco: Database, actor: Actor, p: Pseudonimos) {
 				veTodas ||
 				(l.eventoGrupo !== null && grupos.includes(l.eventoGrupo))
 		)
-		.map((l) => ({
-			encontro: l.evento,
-			quando: fmtData(l.inicio),
-			funcao: l.funcao,
-			pessoa: p.marcar(l.pessoaId, l.pessoa, l.nascimento),
-			ehVoce: l.pessoaId === actor.personId,
-			status: l.status
-		}));
+		.map((l) => {
+			const situacao = situacaoNaEscala({ ...l, personId: l.pessoaId }, l.presenca);
+			return {
+				encontro: l.evento,
+				quando: fmtData(l.inicio),
+				funcao: l.funcao,
+				pessoa: p.marcar(l.pessoaId, l.pessoa, l.nascimento),
+				ehVoce: l.pessoaId === actor.personId,
+				status: l.status,
+				// Sem o motivo: ele é da pessoa com a liderança, e este contexto sai do sistema.
+				...(situacao ? { resposta: ROTULO_DA_RESPOSTA[situacao] } : {}),
+				...(precisaDeOutraPessoa(situacao) ? { precisaDeOutraPessoa: true } : {})
+			};
+		});
 }
 
 /** Pessoas ativas da equipe: a lista que a limpeza de texto livre conhece. */
@@ -612,7 +632,10 @@ export function responderDeterministico(contexto: Contexto): string {
 					? 'Ninguém escalado nas próximas três semanas.'
 					: `Escalas das próximas três semanas${minhas.length ? ` (você está em ${minhas.length})` : ''}:\n${l
 							.slice(0, 15)
-							.map((e) => `• ${e.encontro} — ${e.quando}: ${e.funcao} com ${e.pessoa}`)
+							.map(
+								(e) =>
+									`• ${e.encontro} — ${e.quando}: ${e.funcao} com ${e.pessoa}${e.precisaDeOutraPessoa ? ` (${e.resposta})` : ''}`
+							)
 							.join('\n')}`
 			);
 		} else if (topico === 'tarefas') {

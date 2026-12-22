@@ -19,6 +19,7 @@ import {
 	classificarRsvpParaEscala,
 	gerarPropostaDeEscala
 } from '$server/responsabilidades/gerador';
+import { quemJaServiu, recusasDoEncontro } from '$server/responsabilidades/historico';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { chavesQueConfirmam, type OpcaoRsvp } from '$shared/rsvp';
 
@@ -226,37 +227,15 @@ export const POST = async ({ request, locals }) => {
 		frequencia90d: mapaFrequencia90d.get(c.personId) ?? 0
 	}));
 
-	// Histórico oficial (confirmadas ou cumpridas) para evitar repetição (RN-19)
-	const historico = await banco
-		.select({
-			personId: escala.personId,
-			responsabilidadeId: escala.responsabilidadeId,
-			eventoInicio: eventTable.startsAt
-		})
-		.from(escala)
-		.innerJoin(eventTable, eq(eventTable.id, escala.eventId))
-		.where(
-			and(eq(eventTable.teamId, actor.teamId), inArray(escala.status, ['confirmada', 'cumprida']))
-		);
-
+	const recusas = await recusasDoEncontro(banco, eventoId);
 	const itensPropostos = gerarPropostaDeEscala({
 		dataEvento,
 		responsabilidades,
 		candidatos: candidatosEnriquecidos,
-		// Nome digitado não entra no intervalo mínimo (RN-19): só pessoas do app.
-		historico: historico.flatMap((h) =>
-			h.personId
-				? [
-						{
-							personId: h.personId,
-							responsabilidadeId: h.responsabilidadeId,
-							eventoInicio: new Date(h.eventoInicio)
-						}
-					]
-				: []
-		),
+		historico: await quemJaServiu(banco, actor.teamId),
 		jaEscaladosNoEvento,
-		responsabilidadesJaPreenchidas
+		responsabilidadesJaPreenchidas,
+		recusas
 	});
 
 	if (itensPropostos.length === 0) {
@@ -264,7 +243,10 @@ export const POST = async ({ request, locals }) => {
 			ok: true,
 			propostaId: null,
 			itens: [],
-			mensagem: 'Todas as responsabilidades selecionadas já estão preenchidas neste evento.'
+			mensagem:
+				recusas.size > 0
+					? 'Nenhuma função para propor. Para quem não pode, use "Trocar" na escala.'
+					: 'Todas as responsabilidades selecionadas já estão preenchidas neste evento.'
 		});
 	}
 

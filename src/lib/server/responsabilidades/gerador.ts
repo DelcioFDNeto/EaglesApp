@@ -63,6 +63,11 @@ export function classificarRsvpParaEscala(
 	return 'nao_vou';
 }
 
+/** Identifica a recusa de uma pessoa a uma função. */
+export function chaveDaRecusa(personId: string, responsabilidadeId: string): string {
+	return `${personId}:${responsabilidadeId}`;
+}
+
 function pesoRsvp(rsvp: StatusRsvpEscala | undefined): number {
 	if (rsvp === 'confirmado') return 0;
 	if (rsvp === 'talvez') return 2;
@@ -229,6 +234,8 @@ export function gerarPropostaDeEscala(params: {
 	historico: RegistroHistoricoEscala[];
 	jaEscaladosNoEvento?: Set<string>;
 	responsabilidadesJaPreenchidas?: Set<string>;
+	/** Quem disse "Não posso" para uma função neste encontro (`chaveDaRecusa`). */
+	recusas?: ReadonlySet<string>;
 }): ItemPropostaGerada[] {
 	const {
 		dataEvento,
@@ -236,7 +243,8 @@ export function gerarPropostaDeEscala(params: {
 		candidatos,
 		historico,
 		jaEscaladosNoEvento = new Set<string>(),
-		responsabilidadesJaPreenchidas = new Set<string>()
+		responsabilidadesJaPreenchidas = new Set<string>(),
+		recusas = new Set<string>()
 	} = params;
 
 	if (candidatos.length === 0 || responsabilidades.length === 0) {
@@ -261,8 +269,11 @@ export function gerarPropostaDeEscala(params: {
 		if (responsabilidadesJaPreenchidas.has(resp.id)) continue;
 
 		// Evita acumular duas funções no mesmo evento enquanto houver gente elegível livre
-		const livres = candidatosElegiveis.filter((c) => !ocupadosNesteEvento.has(c.personId));
-		const pool = livres.length > 0 ? livres : candidatosElegiveis;
+		const podem = candidatosElegiveis.filter(
+			(c) => !recusas.has(chaveDaRecusa(c.personId, resp.id))
+		);
+		const livres = podem.filter((c) => !ocupadosNesteEvento.has(c.personId));
+		const pool = livres.length > 0 ? livres : podem;
 
 		const avaliados = pool
 			.map((c) => pontuarCandidato(c, resp, dataEvento, stats))

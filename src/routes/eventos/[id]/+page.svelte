@@ -19,11 +19,13 @@
 	import type { CategoriaDoEvento } from '$shared/categorias';
 	import AviseOGrupo from '$lib/eventos/AviseOGrupo.svelte';
 	import CategoriasDoEncontro from '$lib/eventos/CategoriasDoEncontro.svelte';
+	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import ConviteDoEvento from '$lib/eventos/ConviteDoEvento.svelte';
 	import MomentosDoEvento from '$lib/eventos/MomentosDoEvento.svelte';
 	import QuemFaltaResponder from '$lib/eventos/QuemFaltaResponder.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import type { MudancaDoEncontro, PessoaSemResposta } from '$shared/recados-do-encontro';
+	import { linhasDaEscala } from '$shared/escala';
 	import { linkWhatsapp } from '$shared/whatsapp';
 	import { urlAbrirNoMapa } from '$shared/local-evento';
 	import { gerarArquivoIcs, nomeArquivoIcs, urlGoogleAgenda } from '$shared/calendario-ics';
@@ -275,13 +277,6 @@
 		manual: 'Manual',
 		qr_code: 'QR Code',
 		self: 'Pelo app'
-	};
-
-	const STATUS_ESCALA: Record<string, string> = {
-		proposta: 'Proposta',
-		confirmada: 'Confirmada',
-		trocada: 'Trocada',
-		cumprida: 'Cumprida'
 	};
 
 	async function carregarEvento() {
@@ -866,9 +861,7 @@
 			`*${evento.title}*`,
 			`Data: ${formatarData(evento.startsAt)}`,
 			evento.location ? `Local: ${evento.location}` : null,
-			escalas.length > 0
-				? `\n*Escala:*\n${escalas.map((e) => `• ${e.responsabilidadeNome}: ${e.pessoaNome}`).join('\n')}`
-				: null,
+			escalas.length > 0 ? `\n*Escala:*\n${linhasDaEscala(escalas).join('\n')}` : null,
 			`\nConfirme presença no Eagles App: ${linkDoEvento(evento.id)}`
 		].filter(Boolean);
 
@@ -1465,13 +1458,14 @@
 									<div class="item-info">
 										<strong>{esc.responsabilidadeNome}</strong>
 										<span class="subitem">{esc.pessoaNome}</span>
+										{#if esc.motivoResposta}
+											<span class="subitem">Motivo: {esc.motivoResposta}</span>
+										{/if}
 										{#if esc.observacoes}
 											<span class="subitem">{esc.observacoes}</span>
 										{/if}
 									</div>
-									<span class="chip chip-escala-{esc.status}">
-										{STATUS_ESCALA[esc.status] ?? esc.status}
-									</span>
+									<ChipDaEscala status={esc.status} situacao={esc.situacao} />
 								</li>
 							{/each}
 						</ul>
@@ -2404,17 +2398,14 @@
 	}
 
 	.opcao-confirmado,
-	.status-presenca-present,
-	.chip-escala-confirmada,
-	.chip-escala-cumprida {
+	.status-presenca-present {
 		background: var(--cor-sucesso-suave);
 		color: var(--cor-sucesso);
 	}
 
 	.opcao-talvez,
 	.opcao-atrasado,
-	.status-presenca-late,
-	.chip-escala-proposta {
+	.status-presenca-late {
 		background: var(--cor-aviso-suave);
 		color: var(--cor-aviso);
 	}

@@ -8,7 +8,9 @@
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import { toasts } from '$lib/toasts.svelte';
+	import { linhasDaEscala, precisaDeOutraPessoa } from '$shared/escala';
 
 	type Aba = 'minhas' | 'escala' | 'tipos';
 
@@ -66,13 +68,6 @@
 	let salvandoTroca = $state(false);
 	let substitutosSugeridos = $state<SugestaoSubstituto[]>([]);
 	let carregandoSubstitutos = $state(false);
-
-	const STATUS_ROTULO: Record<string, string> = {
-		proposta: 'Proposta (pendente)',
-		confirmada: 'Confirmada',
-		trocada: 'Trocada',
-		cumprida: 'Cumprida'
-	};
 
 	const propostasPendentes = $derived(escalaEvento.filter((item) => item.status === 'proposta'));
 
@@ -432,10 +427,7 @@
 			`Data: ${formatarData(eventoAtual.startsAt)}`,
 			eventoAtual.location ? `Local: ${eventoAtual.location}` : null,
 			'',
-			...escalaAtiva.map(
-				(e) =>
-					`• ${e.responsabilidadeNome}: ${e.pessoaNome}${e.status === 'proposta' ? ' (proposta)' : ''}`
-			)
+			...linhasDaEscala(escalaAtiva)
 		].filter((l) => l !== null);
 
 		window.open(
@@ -509,9 +501,7 @@
 										<span class="meta">{item.observacoes}</span>
 									{/if}
 								</div>
-								<span class="chip chip-{item.status}">
-									{STATUS_ROTULO[item.status] ?? item.status}
-								</span>
+								<ChipDaEscala status={item.status} situacao={item.situacao} />
 							</li>
 						{/each}
 					</ul>
@@ -594,22 +584,29 @@
 					{:else}
 						<ul class="lista">
 							{#each escalaAtiva as item (item.id)}
-								<li class="item item-vertical">
+								{@const precisaTrocar = precisaDeOutraPessoa(item.situacao)}
+								<li class="item item-vertical" class:precisa-trocar={precisaTrocar}>
 									<div class="item-topo">
 										<div class="item-info">
 											<strong>{item.responsabilidadeNome}</strong>
 											<span class="pessoa">{item.pessoaNome}</span>
+											{#if item.motivoResposta}
+												<span class="meta">Motivo: {item.motivoResposta}</span>
+											{/if}
 											{#if item.observacoes}
 												<span class="meta">{item.observacoes}</span>
 											{/if}
 										</div>
-										<span class="chip chip-{item.status}">
-											{STATUS_ROTULO[item.status] ?? item.status}
-										</span>
+										<div class="chips-item">
+											<ChipDaEscala status={item.status} situacao={item.situacao} />
+										</div>
 									</div>
 
 									{#if podeGerenciar}
 										<div class="acoes-item">
+											{#if precisaTrocar}
+												<Botao variante="secundario" onclick={() => abrirTroca(item)}>Trocar</Botao>
+											{/if}
 											<!-- Nome digitado (sem cadastro) não tem confirmação nem troca. -->
 											{#if item.personId && item.status === 'proposta'}
 												<Botao
@@ -627,7 +624,7 @@
 													Marcar cumprida
 												</Botao>
 											{/if}
-											{#if item.personId}
+											{#if item.personId && !precisaTrocar}
 												<Botao variante="texto" onclick={() => abrirTroca(item)}>Trocar</Botao>
 											{/if}
 											<Botao variante="destrutivo" onclick={() => removerItemEscala(item.id)}>
@@ -924,6 +921,17 @@
 		gap: var(--esp-3);
 	}
 
+	.precisa-trocar {
+		border-color: var(--cor-erro);
+	}
+
+	.chips-item {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: var(--esp-1);
+	}
+
 	.item-info {
 		flex: 1;
 		display: flex;
@@ -1041,8 +1049,7 @@
 		color: var(--cor-aviso);
 	}
 
-	.chip-confirmada,
-	.chip-cumprida {
+	.chip-confirmada {
 		background: var(--cor-sucesso-suave);
 		color: var(--cor-sucesso);
 	}

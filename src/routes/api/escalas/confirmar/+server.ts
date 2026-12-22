@@ -12,7 +12,7 @@ import {
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
-import { respostaDeQuemSeEscala } from '$server/responsabilidades/resposta';
+import { pedidoDeResposta, respostaDeQuemSeEscala } from '$server/responsabilidades/resposta';
 
 const confirmarPropostaSchema = z.object({
 	propostaId: z.string().uuid(),
@@ -57,6 +57,11 @@ export const POST = async ({ request, locals }) => {
 			groupId: eventTable.groupId,
 			eventoTitulo: eventTable.title,
 			eventoInicio: eventTable.startsAt,
+			encontro: {
+				status: eventTable.status,
+				startsAt: eventTable.startsAt,
+				endsAt: eventTable.endsAt
+			},
 			responsabilidadeNome: responsabilidadeTable.nome
 		})
 		.from(escala)
@@ -126,7 +131,7 @@ export const POST = async ({ request, locals }) => {
 					personId: item.escala.personId,
 					kind: 'escala',
 					title: `Nova responsabilidade: ${item.responsabilidadeNome}`,
-					body: `Você foi escalado(a) para "${item.responsabilidadeNome}" em ${item.eventoTitulo} (${formatarDataHoraCurta(item.eventoInicio)}).`,
+					body: `Você foi escalado(a) para "${item.responsabilidadeNome}" em ${item.eventoTitulo} (${formatarDataHoraCurta(item.eventoInicio)}).${pedidoDeResposta(item.encontro)}`,
 					href: `/eventos/${item.escala.eventId}`,
 					dedupeKey: `escala:confirmada:${item.escala.id}`
 				});

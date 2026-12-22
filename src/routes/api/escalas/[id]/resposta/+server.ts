@@ -10,7 +10,12 @@ import {
 } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
-import { gravarResposta, porQueNaoResponde } from '$server/responsabilidades/resposta';
+import {
+	atualizarAvisosDaEscala,
+	gravarResposta,
+	porQueNaoResponde,
+	presencaDeQuemEstaNaEscala
+} from '$server/responsabilidades/resposta';
 import {
 	MAX_MOTIVO,
 	RESPOSTAS_DA_ESCALA,
@@ -70,13 +75,7 @@ export const POST = async ({ request, params, locals }) => {
 		.from(escala)
 		.innerJoin(eventTable, eq(eventTable.id, escala.eventId))
 		.innerJoin(responsabilidadeTable, eq(responsabilidadeTable.id, escala.responsabilidadeId))
-		.leftJoin(
-			eventRegistration,
-			and(
-				eq(eventRegistration.eventId, escala.eventId),
-				eq(eventRegistration.personId, escala.personId)
-			)
-		)
+		.leftJoin(eventRegistration, presencaDeQuemEstaNaEscala)
 		.where(and(eq(escala.id, escalaId), eq(eventTable.teamId, actor.teamId)))
 		.limit(1);
 
@@ -100,6 +99,11 @@ export const POST = async ({ request, params, locals }) => {
 
 	const { resposta } = resultado.data;
 	const motivo = await gravarResposta(banco, registro.escala, resultado.data, agora);
+	await atualizarAvisosDaEscala(banco, {
+		teamId: actor.teamId,
+		eventId: registro.escala.eventId,
+		personId: actor.personId
+	});
 
 	const funcao: MinhaFuncao = {
 		escalaId,

@@ -947,7 +947,7 @@
 						/>
 						<Interruptor
 							bind:ligado={prefResponsabilidades}
-							rotulo="Lembretes e mudanças quando estou escalado em uma responsabilidade"
+							rotulo="Lembretes e mudanças das minhas escalas e, se eu cuido delas, quando alguém não pode"
 						/>
 					</fieldset>
 

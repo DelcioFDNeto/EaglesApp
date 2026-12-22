@@ -3,18 +3,33 @@
  * e o que quem cuida da escala vê e recebe.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, like } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { criarPessoaComPapel, req } from './helpers/financeiro';
 import { setTestDatabase } from '../../src/lib/server/db';
 import { resetEnvCache } from '../../src/lib/server/env';
+import {
+	coletarContexto,
+	Pseudonimos,
+	responderDeterministico
+} from '../../src/lib/server/ia/perguntas';
+import { gerarLembretesAutomaticos } from '../../src/lib/server/notificacoes/motor';
 import { anonimizarPessoaDefinitivamente } from '../../src/lib/server/pessoas/remocao';
+import { loadActor } from '../../src/lib/server/policy/actor';
+import type { MudancaDoEncontro } from '../../src/lib/shared/recados-do-encontro';
 import {
 	escala,
 	escalaHistorico,
 	event,
+	eventAudience,
 	eventType,
+	featureFlag,
+	filaEnvio,
+	group,
+	groupMember,
+	notification,
 	person,
+	personRole,
 	responsabilidade
 } from '../../src/lib/server/db/schema';
 
@@ -22,7 +37,12 @@ import * as respostaRoute from '../../src/routes/api/escalas/[id]/resposta/+serv
 import * as escalaRoute from '../../src/routes/api/escalas/[id]/+server';
 import * as escalasRoute from '../../src/routes/api/escalas/+server';
 import * as confirmarRoute from '../../src/routes/api/escalas/confirmar/+server';
+import * as gerarRoute from '../../src/routes/api/escalas/gerar/+server';
+import * as substitutosRoute from '../../src/routes/api/escalas/[id]/substitutos/+server';
+import * as detalheRoute from '../../src/routes/api/eventos/[id]/+server';
 import * as inscricoesRoute from '../../src/routes/api/eventos/[id]/inscricoes/+server';
+import * as inicioRoute from '../../src/routes/api/inicio/+server';
+import * as renderizarRoute from '../../src/routes/api/comunicacao/renderizar/+server';
 
 let ctx: BancoDeTeste;
 type Pessoa = { id: string; token: string };
@@ -357,6 +377,550 @@ describe('quem se coloca na escala já respondeu', () => {
 		} as never);
 		expect(res.status).toBe(200);
 		expect(await guardado(uma)).toMatchObject({ status: 'confirmada', resposta: 'posso' });
+	});
+});
+
+describe('o que cada um vê da resposta', () => {
+	const naEscala = async (eventId: string, quem: Pessoa) => {
+		const url = `https://app.eagles.test/api/escalas?eventoId=${eventId}`;
+		const res = await escalasRoute.GET({
+			request: req('GET', url.slice('https://app.eagles.test'.length), quem.token),
+			url: new URL(url),
+			locals: {}
+		} as never);
+		expect(res.status).toBe(200);
+		const { escalas } = await res.json();
+		return Object.fromEntries(
+			escalas.map((e: { pessoaNome: string; situacao?: string; motivoResposta?: string }) => [
+				e.pessoaNome,
+				[e.situacao, e.motivoResposta]
+			])
+		);
+	};
+
+	it('quem cuida da escala vê a situação e o motivo; os demais, só os próprios', async () => {
+		const eventId = await criarEvento();
+		const dele = await escalar(eventId, fulano);
+		await escalar(eventId, ciclano);
+		await escalar(eventId, visitante);
+		await presenca(eventId, ciclano, 'nao_vou');
+		await responder(dele, fulano, { resposta: 'nao_posso', motivo: 'Vou viajar' });
+
+		expect(await naEscala(eventId, lider)).toEqual({
+			'Fulano de Tal': ['nao_pode', 'Vou viajar'],
+			'Ciclano Souza': ['nao_vai', null],
+			'Visitante de Teste': ['sem_resposta', null]
+		});
+		expect(await naEscala(eventId, ciclano)).toEqual({
+			'Fulano de Tal': [undefined, undefined],
+			'Ciclano Souza': ['nao_vai', null],
+			'Visitante de Teste': [undefined, undefined]
+		});
+	});
+
+	it('quem cuida de um subgrupo vê só as respostas dos encontros dele', async () => {
+		const [azul, verde] = await ctx.db
+			.insert(group)
+			.values([
+				{ teamId: ctx.teamId, name: 'Subgrupo Azul', slug: 'azul' },
+				{ teamId: ctx.teamId, name: 'Subgrupo Verde', slug: 'verde' }
+			])
+			.returning({ id: group.id });
+		const doAzul = await criarPessoaComPapel(
+			ctx,
+			'Conselheiro Azul',
+			'azul@eagles.test',
+			'conselheiro',
+			{ grupo: azul!.id }
+		);
+		await ctx.db
+			.insert(personRole)
+			.values({ personId: doAzul.id, roleId: ctx.papeis.membro!, scopeType: 'self' });
+		for (const [groupId, esperado] of [
+			[azul!.id, ['nao_pode', 'Vou viajar']],
+			[verde!.id, [undefined, undefined]]
+		] as const) {
+			const eventId = await criarEvento({ groupId });
+			const id = await escalar(eventId, fulano);
+			await responder(id, fulano, { resposta: 'nao_posso', motivo: 'Vou viajar' });
+			expect((await naEscala(eventId, doAzul))['Fulano de Tal']).toEqual(esperado);
+		}
+
+		// No Início dele, só a função do encontro que ele cuida.
+		expect((await pendencias(doAzul))?.escalasParaTrocar).toMatchObject({ total: 1 });
+	});
+
+	it('nas categorias do encontro vale a mesma regra', async () => {
+		await ctx.db
+			.update(responsabilidade)
+			.set({ tipoEventoId: tipoId })
+			.where(eq(responsabilidade.id, louvorId));
+		const eventId = await criarEvento();
+		const id = await escalar(eventId, fulano);
+		await responder(id, fulano, { resposta: 'nao_posso', motivo: 'Vou viajar' });
+
+		const itens = async (quem: Pessoa) => {
+			const res = await detalheRoute.GET({
+				request: req('GET', `/api/eventos/${eventId}`, quem.token),
+				params: { id: eventId },
+				locals: {}
+			} as never);
+			return (await res.json()).categorias[0].itens;
+		};
+		const basico = { escalaId: id, personId: fulano.id, nome: 'Fulano de Tal' };
+		const completo = { ...basico, situacao: 'nao_pode', motivoResposta: 'Vou viajar' };
+		expect(await itens(lider)).toEqual([completo]);
+		expect(await itens(fulano)).toEqual([completo]);
+		expect(await itens(ciclano)).toEqual([basico]);
+		await ctx.db
+			.update(responsabilidade)
+			.set({ tipoEventoId: null })
+			.where(eq(responsabilidade.id, louvorId));
+	});
+});
+
+const pendencias = async (quem: Pessoa) => {
+	const res = await inicioRoute.GET({
+		request: req('GET', '/api/inicio', quem.token),
+		locals: {}
+	} as never);
+	expect(res.status).toBe(200);
+	return (await res.json()).dashboard.pendencias;
+};
+
+describe('pendência da liderança', () => {
+	it('conta as funções que precisam de outra pessoa e leva ao encontro mais perto', async () => {
+		expect((await pendencias(lider)).escalasParaTrocar).toBeUndefined();
+
+		const longe = await criarEvento({ startsAt: daqui(9 * DIA) });
+		const perto = await criarEvento({ startsAt: daqui(2 * DIA) });
+		await escalar(longe, fulano, { resposta: 'nao_posso' });
+		await escalar(perto, ciclano);
+		await presenca(perto, ciclano, 'nao_vou');
+		// Não contam: quem pode, quem não respondeu, proposta, troca feita, cancelado e passado.
+		await escalar(perto, fulano, { resposta: 'posso' });
+		await escalar(longe, visitante);
+		await escalar(longe, ciclano, { status: 'proposta' });
+		await presenca(longe, ciclano, 'nao_vou');
+		await escalar(perto, visitante, { status: 'trocada', resposta: 'nao_posso' });
+		for (const dados of [
+			{ status: 'cancelled', cancelledAt: new Date() },
+			{ startsAt: daqui(-DIA) }
+		]) {
+			await escalar(await criarEvento(dados), fulano, { resposta: 'nao_posso' });
+		}
+
+		const p = await pendencias(lider);
+		expect(p.escalasParaTrocar).toEqual({ total: 2, eventoId: perto });
+		// A proposta continua contada só onde já era.
+		expect(p.escalasPropostas).toBe(1);
+		expect(await pendencias(fulano)).toBeUndefined();
+	});
+});
+
+describe('avisos', () => {
+	const flag = eq(featureFlag.key, 'notificacoes_ativas');
+	let conselheira: Pessoa;
+
+	beforeAll(async () => {
+		conselheira = await criarPessoaComPapel(
+			ctx,
+			'Conselheira de Teste',
+			'conselheira@eagles.test',
+			'conselheiro'
+		);
+	});
+	beforeEach(async () => {
+		await ctx.db.delete(notification);
+		await ctx.db.delete(filaEnvio);
+		await ctx.db.delete(featureFlag).where(flag);
+		await ctx.db
+			.insert(featureFlag)
+			.values({ teamId: ctx.teamId, key: 'notificacoes_ativas', enabled: true });
+	});
+	afterAll(async () => {
+		await ctx.db.delete(featureFlag).where(flag);
+	});
+
+	const recebidos = (chave: string) =>
+		ctx.db
+			.select({
+				nome: person.fullName,
+				kind: notification.kind,
+				title: notification.title,
+				body: notification.body,
+				href: notification.href
+			})
+			.from(notification)
+			.innerJoin(person, eq(person.id, notification.personId))
+			.where(like(notification.dedupeKey, chave))
+			.orderBy(asc(person.fullName));
+	const nomes = async (chave: string) => (await recebidos(chave)).map((n) => n.nome);
+	const FALTA = 'escala:nao-pode:%';
+
+	describe('a quem cuida da escala', () => {
+		it('"Não posso" avisa quem montou, sem dizer quem nem por quê', async () => {
+			const eventId = await criarEvento({ title: 'Culto de sábado' });
+			const id = await escalar(eventId, fulano);
+			await responder(id, fulano, { resposta: 'nao_posso' });
+			await responder(id, fulano, { resposta: 'nao_posso', motivo: 'Vou viajar' });
+
+			const avisos = await recebidos(FALTA);
+			expect(avisos).toHaveLength(1);
+			expect(avisos[0]).toMatchObject({
+				nome: 'Beltrana Lima',
+				kind: 'escala',
+				title: 'Louvor precisa de outra pessoa',
+				href: `/responsabilidades?eventoId=${eventId}`
+			});
+			expect(avisos[0]!.body).toContain('Culto de sábado');
+			expect(JSON.stringify(avisos)).not.toMatch(/Fulano|viajar/);
+		});
+
+		it('"Não vou" ao encontro avisa por cada função que a pessoa tinha', async () => {
+			const eventId = await criarEvento();
+			const [outra] = await ctx.db
+				.insert(responsabilidade)
+				.values({ teamId: ctx.teamId, nome: 'Recepção' })
+				.returning({ id: responsabilidade.id });
+			await escalar(eventId, fulano, { resposta: 'posso' });
+			await escalar(eventId, fulano, { responsabilidadeId: outra!.id });
+			await escalar(eventId, ciclano);
+			await presenca(eventId, fulano, 'nao_vou');
+			expect((await recebidos(FALTA)).map((n) => n.title).sort()).toEqual([
+				'Louvor precisa de outra pessoa',
+				'Recepção precisa de outra pessoa'
+			]);
+			await ctx.db.delete(event);
+			await ctx.db.delete(responsabilidade).where(eq(responsabilidade.id, outra!.id));
+		});
+
+		it('quem muda de ideia a tempo tira o aviso que ninguém leu', async () => {
+			const eventId = await criarEvento();
+			const id = await escalar(eventId, fulano);
+			await responder(id, fulano, { resposta: 'nao_posso' });
+			await responder(id, fulano, { resposta: 'posso' });
+			expect(await nomes(FALTA)).toEqual([]);
+			expect(
+				await ctx.db.select().from(filaEnvio).where(like(filaEnvio.referencia, FALTA))
+			).toEqual([]);
+
+			await presenca(eventId, fulano, 'nao_vou');
+			expect(await nomes(FALTA)).toEqual(['Beltrana Lima']);
+			await presenca(eventId, fulano, 'confirmado');
+			expect(await nomes(FALTA)).toEqual([]);
+
+			// Lido, fica: a liderança pode já ter começado a procurar outra pessoa.
+			await responder(id, fulano, { resposta: 'nao_posso' });
+			await ctx.db.update(notification).set({ readAt: new Date() });
+			await responder(id, fulano, { resposta: 'posso' });
+			expect(await nomes(FALTA)).toEqual(['Beltrana Lima']);
+		});
+
+		it('se quem montou é a própria pessoa ou não cuida mais, avisa quem cuida', async () => {
+			const minha = await escalar(await criarEvento(), lider);
+			await responder(minha, lider, { resposta: 'nao_posso' });
+			expect(await nomes(FALTA)).toEqual(['Conselheira de Teste']);
+
+			await ctx.db.delete(notification);
+			const deQuemSaiu = await escalar(await criarEvento(), fulano, {
+				confirmadoPorPersonId: ciclano.id
+			});
+			await responder(deQuemSaiu, fulano, { resposta: 'nao_posso' });
+			expect(await nomes(FALTA)).toEqual(['Beltrana Lima', 'Conselheira de Teste']);
+		});
+
+		it('a resposta de uma pessoa não reavisa pela função de outra', async () => {
+			const eventId = await criarEvento();
+			await responder(await escalar(eventId, fulano), fulano, { resposta: 'nao_posso' });
+			await responder(await escalar(eventId, lider), lider, { resposta: 'posso' });
+			expect(await nomes(FALTA)).toEqual(['Beltrana Lima']);
+		});
+
+		it('trocar ou remover resolve: o aviso que ninguém leu sai para todos', async () => {
+			const pedido = (metodo: string, id: string, corpo?: unknown) => ({
+				request: req(metodo, `/api/escalas/${id}`, conselheira.token, corpo),
+				params: { id },
+				locals: {}
+			});
+			const minha = await escalar(await criarEvento(), lider);
+			await responder(minha, lider, { resposta: 'nao_posso' });
+			expect(await nomes(FALTA)).toHaveLength(1);
+			await escalaRoute.PATCH(
+				pedido('PATCH', minha, { acao: 'trocar', novoPersonId: ciclano.id }) as never
+			);
+			expect(await nomes(FALTA)).toEqual([]);
+
+			const eventId = await criarEvento();
+			const dele = await escalar(eventId, fulano);
+			await presenca(eventId, fulano, 'nao_vou');
+			expect(await nomes(FALTA)).toHaveLength(1);
+			await escalaRoute.DELETE(pedido('DELETE', dele) as never);
+			expect(await nomes(FALTA)).toEqual([]);
+		});
+
+		it('com as notificações desligadas não avisa ninguém', async () => {
+			await ctx.db.delete(featureFlag).where(flag);
+			const id = await escalar(await criarEvento(), fulano);
+			expect((await responder(id, fulano, { resposta: 'nao_posso' })).status).toBe(200);
+			expect(await nomes('%')).toEqual([]);
+		});
+	});
+
+	describe('a quem é escalado', () => {
+		const atribuir = async (personId: string) => {
+			const res = await escalasRoute.POST({
+				request: req('POST', '/api/escalas', lider.token, {
+					eventoId: await criarEvento(),
+					responsabilidadeId: louvorId,
+					personId
+				}),
+				locals: {}
+			} as never);
+			expect(res.status).toBe(201);
+		};
+
+		it('a nova função já pede a resposta; quem se escala não recebe aviso', async () => {
+			await atribuir(fulano.id);
+			await atribuir(lider.id);
+			const avisos = await recebidos('escala:atribuida:%');
+			expect(avisos.map((a) => a.nome)).toEqual(['Fulano de Tal']);
+			expect(avisos[0]!.body).toContain('Diga se você pode.');
+		});
+
+		it('a função confirmada e a assumida também pedem', async () => {
+			const proposta = await escalar(await criarEvento(), fulano, { status: 'proposta' });
+			const mudarItem = async (id: string, corpo: unknown) => {
+				const res = await escalaRoute.PATCH({
+					request: req('PATCH', `/api/escalas/${id}`, lider.token, corpo),
+					params: { id },
+					locals: {}
+				} as never);
+				expect(res.status).toBe(200);
+			};
+			await mudarItem(proposta, { acao: 'confirmar' });
+			await mudarItem(proposta, { acao: 'trocar', novoPersonId: ciclano.id });
+			for (const chave of ['escala:confirmada:%', 'escala:troca:novo:%']) {
+				expect((await recebidos(chave))[0]!.body, chave).toContain('Diga se você pode.');
+			}
+			expect((await recebidos('escala:troca:anterior:%'))[0]!.body).toContain('foi substituída');
+		});
+
+		it('quem avisou que não podia recebe um obrigado na troca', async () => {
+			const id = await escalar(await criarEvento(), fulano, { resposta: 'nao_posso' });
+			await escalaRoute.PATCH({
+				request: req('PATCH', `/api/escalas/${id}`, lider.token, {
+					acao: 'trocar',
+					novoPersonId: ciclano.id
+				}),
+				params: { id },
+				locals: {}
+			} as never);
+			const [aviso] = await recebidos('escala:troca:anterior:%');
+			expect(aviso).toMatchObject({ nome: 'Fulano de Tal' });
+			expect(aviso!.body).toContain('Obrigado por avisar');
+		});
+	});
+
+	describe('lembrete de 48 horas', () => {
+		const lembrar = () =>
+			gerarLembretesAutomaticos(ctx.db, new Date(), {
+				teamId: ctx.teamId,
+				ignorarSilencio: true
+			});
+
+		it('não vai para quem não pode, não vai ao encontro ou só está numa proposta', async () => {
+			const eventId = await criarEvento({ startsAt: daqui(30 * HORA) });
+			await escalar(eventId, fulano, { resposta: 'nao_posso' });
+			await escalar(eventId, ciclano);
+			await presenca(eventId, ciclano, 'nao_vou');
+			await escalar(eventId, visitante, { status: 'proposta' });
+			await escalar(eventId, conselheira, { status: 'cumprida' });
+			expect((await lembrar()).escalas).toBe(0);
+		});
+
+		it('pede a resposta só a quem ainda não disse', async () => {
+			const eventId = await criarEvento({ startsAt: daqui(30 * HORA) });
+			await escalar(eventId, fulano);
+			await escalar(eventId, ciclano, { resposta: 'posso' });
+			expect((await lembrar()).escalas).toBe(2);
+			const [deCiclano, deFulano] = await recebidos('lembrete:escala:%');
+			expect(deFulano!.body).toContain('Diga se você pode.');
+			expect(deCiclano!.body).not.toContain('Diga se você pode.');
+		});
+	});
+
+	it('mudança do encontro não avisa quem só está numa proposta', async () => {
+		const eventId = await criarEvento({ audienceScope: 'people' });
+		await ctx.db.insert(eventAudience).values({ eventId, personId: lider.id });
+		await escalar(eventId, fulano);
+		await escalar(eventId, ciclano, { status: 'proposta' });
+		const res = await detalheRoute.PATCH({
+			request: req('PATCH', `/api/eventos/${eventId}`, lider.token, { location: 'Rua Nova, 20' }),
+			params: { id: eventId },
+			locals: {}
+		} as never);
+		expect(((await res.json()).mudanca as MudancaDoEncontro).avisados).toBe(1);
+		expect(await nomes('mudanca:%')).toEqual(['Fulano de Tal']);
+	});
+});
+
+describe('sugestões e gerador', () => {
+	/** Só Fulano, Ciclano e o visitante: os nomes ficam previsíveis. */
+	const candidatos = () => [fulano.id, ciclano.id, visitante.id];
+	const sugeridos = async (escalaId: string) => {
+		const res = await substitutosRoute.GET({
+			request: req('GET', `/api/escalas/${escalaId}/substitutos`, lider.token),
+			params: { id: escalaId },
+			locals: {}
+		} as never);
+		expect(res.status).toBe(200);
+		return ((await res.json()).substitutos as Array<{ personId: string }>).map((s) => s.personId);
+	};
+	const gerar = async (eventoId: string) => {
+		const res = await gerarRoute.POST({
+			request: req('POST', '/api/escalas/gerar', lider.token, {
+				eventoId,
+				responsabilidadeIds: [louvorId],
+				candidatosIds: candidatos()
+			}),
+			locals: {}
+		} as never);
+		const corpo = await res.json();
+		return { itens: (corpo.itens as Array<{ personId: string }>).map((i) => i.personId), corpo };
+	};
+	const remover = async (id: string) => {
+		const res = await escalaRoute.DELETE({
+			request: req('DELETE', `/api/escalas/${id}`, lider.token),
+			params: { id },
+			locals: {}
+		} as never);
+		expect(res.status).toBe(200);
+	};
+
+	it('quem disse que não pode não volta como sugestão naquela função', async () => {
+		// Num subgrupo, os candidatos são só os membros dele.
+		const [pg] = await ctx.db
+			.insert(group)
+			.values({ teamId: ctx.teamId, name: 'Subgrupo Branco', slug: 'branco' })
+			.returning({ id: group.id });
+		await ctx.db
+			.insert(groupMember)
+			.values(candidatos().map((personId) => ({ groupId: pg!.id, personId })));
+		const eventId = await criarEvento({ groupId: pg!.id });
+		// Fulano recusou e já foi trocado por Ciclano, que agora também não pode.
+		await escalar(eventId, fulano, { status: 'trocada', resposta: 'nao_posso' });
+		const atual = await escalar(eventId, ciclano, { resposta: 'nao_posso' });
+		expect(await sugeridos(atual)).toEqual([visitante.id]);
+
+		// Em outra função do mesmo encontro ele continua sendo opção.
+		const [recepcao] = await ctx.db
+			.insert(responsabilidade)
+			.values({ teamId: ctx.teamId, nome: 'Recepção' })
+			.returning({ id: responsabilidade.id });
+		const outra = await escalar(eventId, lider, { responsabilidadeId: recepcao!.id });
+		expect(await sugeridos(outra)).toContain(fulano.id);
+		await ctx.db.delete(responsabilidade).where(eq(responsabilidade.id, recepcao!.id));
+	});
+
+	it('o gerador também não, nem depois de remover a pessoa da escala', async () => {
+		const eventId = await criarEvento();
+		for (const quem of [fulano, ciclano]) {
+			const id = await escalar(eventId, quem);
+			await responder(id, quem, { resposta: 'nao_posso' });
+			await remover(id);
+			expect(await guardado(id)).toMatchObject({ status: 'trocada', resposta: 'nao_posso' });
+		}
+		expect((await gerar(eventId)).itens).toEqual([visitante.id]);
+
+		// Se todos recusaram, melhor nenhuma proposta do que insistir com quem disse não.
+		await ctx.db.delete(escala);
+		for (const quem of [fulano, ciclano, visitante]) {
+			await escalar(eventId, quem, { status: 'trocada', resposta: 'nao_posso' });
+		}
+		expect((await gerar(eventId)).itens).toEqual([]);
+	});
+
+	it('remover quem não tinha recusado apaga a atribuição, como antes', async () => {
+		const id = await escalar(await criarEvento(), fulano, { resposta: 'posso' });
+		await remover(id);
+		expect(await guardado(id)).toBeUndefined();
+	});
+
+	it('função ocupada por quem não pode: o gerador manda trocar', async () => {
+		const eventId = await criarEvento();
+		await escalar(eventId, fulano, { resposta: 'nao_posso' });
+		const { itens, corpo } = await gerar(eventId);
+		expect(itens).toEqual([]);
+		expect(corpo.mensagem).toContain('Trocar');
+	});
+
+	it('a vez que a pessoa não pôde não conta como "serviu há pouco tempo"', async () => {
+		await ctx.db
+			.update(responsabilidade)
+			.set({ intervaloMinimoDias: 14 })
+			.where(eq(responsabilidade.id, louvorId));
+		const passado = await criarEvento({ startsAt: daqui(-3 * DIA) });
+		await escalar(passado, fulano, { resposta: 'nao_posso' });
+		await escalar(passado, ciclano);
+		await escalar(passado, visitante);
+		const eventId = await criarEvento();
+		expect((await gerar(eventId)).itens).toEqual([fulano.id]);
+
+		// Se a liderança marcou como cumprida, a pessoa serviu, apesar do que tinha respondido.
+		await ctx.db.delete(escala);
+		await escalar(passado, fulano, { resposta: 'nao_posso', status: 'cumprida' });
+		await escalar(await criarEvento({ startsAt: daqui(-9 * DIA) }), ciclano);
+		await escalar(await criarEvento({ startsAt: daqui(-9 * DIA) }), visitante);
+		expect((await gerar(eventId)).itens).not.toEqual([fulano.id]);
+	});
+});
+
+it('o texto da escala para o grupo deixa de fora quem não pode', async () => {
+	const eventId = await criarEvento();
+	await escalar(eventId, fulano, { resposta: 'nao_posso', motivoResposta: 'Vou viajar' });
+	const texto = async () => {
+		const res = await renderizarRoute.POST({
+			request: req('POST', '/api/comunicacao/renderizar', lider.token, {
+				conteudo: '{{escala}}',
+				eventoId: eventId
+			}),
+			locals: {}
+		} as never);
+		expect(res.status).toBe(200);
+		return (await res.json()).texto;
+	};
+	expect(await texto()).toBe('*Escala:*\n• Louvor: a definir');
+	await escalar(eventId, ciclano);
+	await escalar(eventId, visitante, { status: 'proposta' });
+	expect(await texto()).toBe(
+		'*Escala:*\n• Louvor: Ciclano Souza\n• Louvor: Visitante de Teste (proposta)'
+	);
+});
+
+describe('o assistente', () => {
+	const sobreAEscala = async (quem: Pessoa) => {
+		const actor = (await loadActor(ctx.db, quem.id))!;
+		const p = new Pseudonimos();
+		const contexto = await coletarContexto(ctx.db, actor, ['escalas'], p);
+		return { dados: contexto.topicos.escalas, texto: p.revelar(responderDeterministico(contexto)) };
+	};
+
+	it('sabe quem não pode, sem levar o motivo, e esquece o encontro cancelado', async () => {
+		const eventId = await criarEvento({ title: 'Culto de sábado' });
+		await escalar(eventId, fulano, { resposta: 'nao_posso', motivoResposta: 'Vou viajar' });
+		await escalar(eventId, ciclano, { resposta: 'posso' });
+		await escalar(
+			await criarEvento({ title: 'Cancelado', status: 'cancelled', cancelledAt: new Date() }),
+			fulano
+		);
+
+		const { dados, texto } = await sobreAEscala(lider);
+		expect(dados).toHaveLength(2);
+		expect(JSON.stringify(dados)).not.toContain('viajar');
+		expect(texto).toContain('Louvor com Fulano de Tal (não pode)');
+		expect(texto).toMatch(/Louvor com Ciclano Souza$/m);
+		expect(texto).not.toContain('Cancelado');
 	});
 });
 

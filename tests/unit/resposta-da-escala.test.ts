@@ -1,6 +1,10 @@
 /** Resposta de quem está na escala: o que cada combinação quer dizer. */
 import { describe, expect, it } from 'vitest';
-import { precisaDeOutraPessoa, situacaoNaEscala } from '../../src/lib/shared/escala';
+import {
+	linhasDaEscala,
+	precisaDeOutraPessoa,
+	situacaoNaEscala
+} from '../../src/lib/shared/escala';
 
 const item = (dados: Partial<Parameters<typeof situacaoNaEscala>[0]> = {}) => ({
 	status: 'confirmada',
@@ -45,5 +49,35 @@ describe('situação de quem está na escala', () => {
 		for (const outra of ['pode', 'sem_resposta', null, undefined] as const) {
 			expect(precisaDeOutraPessoa(outra)).toBe(false);
 		}
+	});
+});
+
+describe('a escala no texto do grupo', () => {
+	const linha = (
+		responsabilidadeNome: string,
+		pessoaNome: string,
+		dados: { status?: string; situacao?: 'pode' | 'nao_pode' | 'nao_vai' | null } = {}
+	) => ({ responsabilidadeNome, pessoaNome, status: 'confirmada', ...dados });
+
+	it('uma linha por pessoa, na ordem, sem quem foi trocado', () => {
+		expect(
+			linhasDaEscala([
+				linha('Mensagem', 'Ana', { situacao: 'pode' }),
+				linha('Louvor', 'Bia', { status: 'trocada' }),
+				linha('Louvor', 'Caio'),
+				linha('Louvor', 'Duda', { status: 'proposta' })
+			])
+		).toEqual(['• Mensagem: Ana', '• Louvor: Caio', '• Louvor: Duda (proposta)']);
+	});
+
+	it('quem não pode fica de fora; sem mais ninguém, a função fica a definir', () => {
+		expect(
+			linhasDaEscala([
+				linha('Louvor', 'Ana', { situacao: 'nao_pode' }),
+				linha('Louvor', 'Bia', { situacao: 'nao_vai' }),
+				linha('Mensagem', 'Caio', { situacao: 'nao_pode' }),
+				linha('Mensagem', 'Duda', { situacao: 'pode' })
+			])
+		).toEqual(['• Louvor: a definir', '• Mensagem: Duda']);
 	});
 });

@@ -139,7 +139,13 @@ export const GET = async ({ request, params, locals }) => {
 		]);
 
 	// Tipos com categorias (ex.: PG): cada categoria com quem foi atribuído.
-	const categorias = await categoriasDoEvento(banco, actor.teamId, evento);
+	const podeGerenciarEscala = can(actor, 'responsibility.manage', { groupId: evento.groupId });
+	const categorias = await categoriasDoEvento(
+		banco,
+		actor.teamId,
+		evento,
+		(personId) => podeGerenciarEscala || personId === actor.personId
+	);
 
 	const meuCheckin =
 		minhaPresenca && (minhaPresenca.status === 'present' || minhaPresenca.status === 'late')
@@ -295,7 +301,7 @@ export const GET = async ({ request, params, locals }) => {
 			podeGerenciarEvento: podeGerenciar,
 			podeRegistrarPresenca: can(actor, 'attendance.record', { groupId: evento.groupId }),
 			podeVerRelatorio: can(actor, 'attendance.report', { groupId: evento.groupId }),
-			podeGerenciarEscala: can(actor, 'responsibility.manage', { groupId: evento.groupId }),
+			podeGerenciarEscala,
 			podeResponderPresenca: responde
 		},
 		inscricoes: inscricoes.map((i) => ({

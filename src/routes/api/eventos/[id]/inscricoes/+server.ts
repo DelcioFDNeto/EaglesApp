@@ -6,7 +6,10 @@ import { event, eventRegistration, rsvpHistory } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { eventoEncerrado } from '$server/eventos/regras';
-import { desfazerPossoDeQuemNaoVai } from '$server/responsabilidades/resposta';
+import {
+	atualizarAvisosDaEscala,
+	desfazerPossoDeQuemNaoVai
+} from '$server/responsabilidades/resposta';
 import {
 	carregarPublico,
 	estaNoPublico,
@@ -153,6 +156,14 @@ export const POST = async ({ request, params, locals }) => {
 			if (option === 'nao_vou') await desfazerPossoDeQuemNaoVai(tx, eventoId, actor.personId);
 		}
 	});
+
+	if (mudouResposta) {
+		await atualizarAvisosDaEscala(banco, {
+			teamId: actor.teamId,
+			eventId: eventoId,
+			personId: actor.personId
+		});
+	}
 
 	return json({ ok: true, mensagem: 'Participação registrada com sucesso.' });
 };

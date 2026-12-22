@@ -262,20 +262,20 @@ export function itensBarraInferior(itens: ItemNav[]): ItemNav[] {
  */
 export type Pendencias = {
 	escalasPropostas?: number;
+	escalasParaTrocar?: { total: number; eventoId: string };
 	despesasPendentes?: number;
 	sugestoesIaPendentes?: number;
 };
 
-const PENDENCIA_POR_ROTA: Record<string, keyof Pendencias> = {
-	'/responsabilidades': 'escalasPropostas',
-	'/financeiro': 'despesasPendentes',
-	'/assistente': 'sugestoesIaPendentes'
+const PENDENCIA_POR_ROTA: Record<string, (p: Pendencias) => number> = {
+	'/responsabilidades': (p) => (p.escalasPropostas ?? 0) + (p.escalasParaTrocar?.total ?? 0),
+	'/financeiro': (p) => p.despesasPendentes ?? 0,
+	'/assistente': (p) => p.sugestoesIaPendentes ?? 0
 };
 
 export function contagemPendente(href: string, pendencias: Pendencias | null | undefined): number {
-	const chave = PENDENCIA_POR_ROTA[href];
-	const valor = chave ? pendencias?.[chave] : undefined;
-	return typeof valor === 'number' && valor > 0 ? Math.floor(valor) : 0;
+	const valor = pendencias ? PENDENCIA_POR_ROTA[href]?.(pendencias) : undefined;
+	return valor && valor > 0 ? Math.floor(valor) : 0;
 }
 
 /** O item de navegação que contém a rota (para tom, ícone e direção da transição). */

@@ -415,12 +415,13 @@ describe('pedidos de acesso', () => {
 					fichasParaRevisar: 2
 				});
 			}
-			// A conselheira de um subgrupo só tem o painel de membro, com essa pendência e mais nenhuma.
+			// A conselheira de um subgrupo só tem o painel de membro, com o que ela responde e mais nada.
 			const dela = await (await inicioRoute.GET(chamar({ token: tk.doSubgrupo }))).json();
 			expect(dela.dashboard.perfil).toBe('membro');
 			expect(Object.keys(dela.dashboard.pendencias)).toEqual([
 				'pedidosDeAcesso',
-				'fichasParaRevisar'
+				'fichasParaRevisar',
+				'escalasPropostas'
 			]);
 			const doMembro = await (await inicioRoute.GET(chamar({ token: tk.membro }))).json();
 			expect(doMembro.dashboard.pendencias).toBeUndefined();

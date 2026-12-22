@@ -6,13 +6,20 @@ import {
 	escala,
 	escalaHistorico,
 	event as eventTable,
+	eventRegistration,
 	person as personTable,
 	responsabilidade as responsabilidadeTable
 } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
-import { respostaDeQuemSeEscala } from '$server/responsabilidades/resposta';
+import {
+	pedidoDeResposta,
+	presencaDeQuemEstaNaEscala,
+	respostaDeQuemSeEscala,
+	retirarAvisoDaEscala
+} from '$server/responsabilidades/resposta';
+import { precisaDeOutraPessoa, situacaoNaEscala } from '$shared/escala';
 
 const patchEscalaSchema = z.discriminatedUnion('acao', [
 	z.object({
@@ -68,11 +75,18 @@ export const PATCH = async ({ request, params, locals }) => {
 			teamId: eventTable.teamId,
 			eventoTitulo: eventTable.title,
 			eventoInicio: eventTable.startsAt,
+			encontro: {
+				status: eventTable.status,
+				startsAt: eventTable.startsAt,
+				endsAt: eventTable.endsAt
+			},
+			presenca: eventRegistration.option,
 			responsabilidadeNome: responsabilidadeTable.nome
 		})
 		.from(escala)
 		.innerJoin(eventTable, eq(eventTable.id, escala.eventId))
 		.innerJoin(responsabilidadeTable, eq(responsabilidadeTable.id, escala.responsabilidadeId))
+		.leftJoin(eventRegistration, presencaDeQuemEstaNaEscala)
 		.where(and(eq(escala.id, escalaId), eq(eventTable.teamId, actor.teamId)))
 		.limit(1);
 
@@ -125,7 +139,7 @@ export const PATCH = async ({ request, params, locals }) => {
 				personId: atual.personId,
 				kind: 'escala',
 				title: `Escala confirmada: ${registro.responsabilidadeNome}`,
-				body: `Você foi confirmado(a) para "${registro.responsabilidadeNome}" em ${registro.eventoTitulo} (${formatarDataHoraCurta(registro.eventoInicio)}).`,
+				body: `Você foi confirmado(a) para "${registro.responsabilidadeNome}" em ${registro.eventoTitulo} (${formatarDataHoraCurta(registro.eventoInicio)}).${pedidoDeResposta(registro.encontro)}`,
 				href: `/eventos/${atual.eventId}`,
 				dedupeKey: `escala:confirmada:${atual.id}`
 			});
@@ -203,6 +217,7 @@ export const PATCH = async ({ request, params, locals }) => {
 		alteradoPorPersonId: actor.personId,
 		observacoes: dados.motivo || 'Substituição registrada'
 	});
+	await retirarAvisoDaEscala(banco, actor.teamId, atual.id);
 
 	const [novaEscala] = await banco
 		.insert(escala)
@@ -236,18 +251,21 @@ export const PATCH = async ({ request, params, locals }) => {
 				personId: dados.novoPersonId,
 				kind: 'escala',
 				title: `Nova escala (substituição): ${registro.responsabilidadeNome}`,
-				body: `Você assumiu "${registro.responsabilidadeNome}" em ${registro.eventoTitulo} (${dataHora}).`,
+				body: `Você assumiu "${registro.responsabilidadeNome}" em ${registro.eventoTitulo} (${dataHora}).${pedidoDeResposta(registro.encontro)}`,
 				href: `/eventos/${atual.eventId}`,
 				dedupeKey: `escala:troca:novo:${novaEscala.id}`
 			});
 		}
 		if (atual.personId && atual.personId !== actor.personId) {
+			const avisou = precisaDeOutraPessoa(situacaoNaEscala(atual, registro.presenca));
 			await notificarPessoa(banco, {
 				teamId: actor.teamId,
 				personId: atual.personId,
 				kind: 'escala',
 				title: `Troca de escala: ${registro.responsabilidadeNome}`,
-				body: `Sua atribuição em ${registro.eventoTitulo} (${dataHora}) foi substituída.`,
+				body: avisou
+					? `Obrigado por avisar. Outra pessoa vai cuidar de "${registro.responsabilidadeNome}" em ${registro.eventoTitulo} (${dataHora}).`
+					: `Sua atribuição em ${registro.eventoTitulo} (${dataHora}) foi substituída.`,
 				href: `/eventos/${atual.eventId}`,
 				dedupeKey: `escala:troca:anterior:${atual.id}`
 			});
@@ -262,7 +280,8 @@ export const PATCH = async ({ request, params, locals }) => {
 };
 
 /**
- * Remove uma atribuição de escala.
+ * Remove uma atribuição de escala. A de quem disse "Não posso" só sai da escala: o registro fica,
+ * como nas trocas, para o app não sugerir a mesma pessoa de novo.
  */
 export const DELETE = async ({ request, params, locals }) => {
 	const banco = db();
@@ -278,7 +297,12 @@ export const DELETE = async ({ request, params, locals }) => {
 	}
 
 	const [registro] = await banco
-		.select({ id: escala.id, groupId: eventTable.groupId })
+		.select({
+			id: escala.id,
+			personId: escala.personId,
+			resposta: escala.resposta,
+			groupId: eventTable.groupId
+		})
 		.from(escala)
 		.innerJoin(eventTable, eq(eventTable.id, escala.eventId))
 		.where(and(eq(escala.id, escalaId), eq(eventTable.teamId, actor.teamId)))
@@ -295,6 +319,21 @@ export const DELETE = async ({ request, params, locals }) => {
 		);
 	}
 
-	await banco.delete(escala).where(eq(escala.id, escalaId));
+	if (registro.resposta === 'nao_posso') {
+		await banco
+			.update(escala)
+			.set({ status: 'trocada', updatedAt: new Date() })
+			.where(eq(escala.id, escalaId));
+		await banco.insert(escalaHistorico).values({
+			escalaId,
+			acao: 'removida',
+			pessoaAlvoId: registro.personId,
+			alteradoPorPersonId: actor.personId,
+			observacoes: 'Removida depois de dizer que não pode'
+		});
+	} else {
+		await banco.delete(escala).where(eq(escala.id, escalaId));
+	}
+	await retirarAvisoDaEscala(banco, actor.teamId, escalaId);
 	return json({ ok: true, mensagem: 'Atribuição removida.' });
 };

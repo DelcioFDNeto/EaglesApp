@@ -44,3 +44,34 @@ export function situacaoNaEscala(
 export function precisaDeOutraPessoa(situacao: SituacaoNaEscala | null | undefined): boolean {
 	return situacao === 'nao_pode' || situacao === 'nao_vai';
 }
+
+/** Fim do aviso de quem está na escala e ainda não respondeu. */
+export const PEDE_RESPOSTA = 'Diga se você pode.';
+
+/**
+ * A escala no texto que vai para o grupo, uma linha por pessoa. Quem não pode fica de fora, e a
+ * função que ficou sem ninguém aparece "a definir". Só nomes: nada de contato ou foto (RN-33).
+ */
+export function linhasDaEscala(
+	itens: ReadonlyArray<{
+		responsabilidadeNome: string;
+		pessoaNome: string;
+		status?: string;
+		situacao?: SituacaoNaEscala | null;
+	}>
+): string[] {
+	const ativos = itens.filter((i) => i.status !== 'trocada');
+	const comGente = new Set(
+		ativos.filter((i) => !precisaDeOutraPessoa(i.situacao)).map((i) => i.responsabilidadeNome)
+	);
+	const linhas: string[] = [];
+	for (const { responsabilidadeNome: funcao, pessoaNome, status, situacao } of ativos) {
+		if (!precisaDeOutraPessoa(situacao)) {
+			linhas.push(`• ${funcao}: ${pessoaNome}${status === 'proposta' ? ' (proposta)' : ''}`);
+		} else if (!comGente.has(funcao)) {
+			comGente.add(funcao);
+			linhas.push(`• ${funcao}: a definir`);
+		}
+	}
+	return linhas;
+}

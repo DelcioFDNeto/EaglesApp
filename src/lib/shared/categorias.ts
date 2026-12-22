@@ -3,6 +3,8 @@
  * servidor e na tela).
  */
 
+import type { SituacaoNaEscala } from './escala';
+
 /** Tamanho máximo do nome digitado na escala (o banco confere o mesmo). */
 export const MAX_NOME_LIVRE = 80;
 
@@ -21,7 +23,14 @@ export function normalizarNomeLivre(nome: string): string | null {
 export type CategoriaDoEvento = {
 	responsabilidadeId: string;
 	nome: string;
-	itens: Array<{ escalaId: string; personId: string | null; nome: string }>;
+	itens: Array<{
+		escalaId: string;
+		personId: string | null;
+		nome: string;
+		/** Só para quem cuida da escala e para a própria pessoa; ausente para os demais. */
+		situacao?: SituacaoNaEscala | null;
+		motivoResposta?: string | null;
+	}>;
 };
 
 const DATA_DA_LISTA = new Intl.DateTimeFormat('pt-BR', {

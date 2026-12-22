@@ -165,6 +165,14 @@
 				total: p.convitesAbertos
 			});
 		}
+		if (p.escalasParaTrocar) {
+			itens.push({
+				href: `/responsabilidades?eventoId=${p.escalasParaTrocar.eventoId}`,
+				titulo: 'Escalas para trocar',
+				subtitulo: 'Quem estava na função não pode',
+				total: p.escalasParaTrocar.total
+			});
+		}
 		if (p.escalasPropostas && p.escalasPropostas > 0) {
 			itens.push({
 				href: '/responsabilidades',

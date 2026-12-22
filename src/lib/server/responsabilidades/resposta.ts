@@ -1,10 +1,38 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { flagAtiva } from '$lib/server/auth/middleware';
 import type { Database } from '$server/db';
-import { escala, escalaHistorico } from '$server/db/schema';
+import {
+	escala,
+	escalaHistorico,
+	event as eventTable,
+	eventRegistration,
+	notification,
+	responsabilidade as responsabilidadeTable
+} from '$server/db/schema';
 import { eventoEncerrado } from '$server/eventos/regras';
-import type { RespostaDaEscala } from '$shared/escala';
+import { cancelarEnvios } from '$server/notificacoes/fila';
+import {
+	formatarDataHoraCurta,
+	notificarPessoa,
+	pessoasComPermissao
+} from '$server/notificacoes/motor';
+import {
+	PEDE_RESPOSTA,
+	precisaDeOutraPessoa,
+	situacaoNaEscala,
+	type RespostaDaEscala
+} from '$shared/escala';
 
-/** Resposta da pessoa à função que recebeu ("Posso", "Não posso") e o que mexe nela. */
+/** Resposta da pessoa à função que recebeu ("Posso", "Não posso"), o que mexe nela e quem ela avisa. */
+
+/** Liga cada item à presença da pessoa no encontro (`leftJoin` com `eventRegistration`). */
+export const presencaDeQuemEstaNaEscala = and(
+	eq(eventRegistration.eventId, escala.eventId),
+	eq(eventRegistration.personId, escala.personId)
+);
+
+/** `precisaDeOutraPessoa` em SQL. Pede o join acima; nunca é nula, para poder ser negada. */
+export const naoVaiFazer = sql<boolean>`coalesce(${escala.resposta}, case when ${eventRegistration.option} = 'nao_vou' then 'nao_posso' end, '') = 'nao_posso'`;
 
 const REGISTRO: Record<RespostaDaEscala, string> = {
 	posso: 'Disse que pode',
@@ -23,6 +51,11 @@ export function porQueNaoResponde(
 		return 'Esta escala ainda é uma proposta. Responda depois que a liderança confirmar.';
 	}
 	return status === 'confirmada' ? null : 'Esta função não precisa mais de resposta.';
+}
+
+/** O pedido que vai no aviso de uma função nova, se ainda dá para responder. */
+export function pedidoDeResposta(encontro: Parameters<typeof porQueNaoResponde>[1]): string {
+	return porQueNaoResponde('confirmada', encontro) ? '' : ` ${PEDE_RESPOSTA}`;
 }
 
 /** Quem se coloca na escala, ou confirma a proposta em que está, já respondeu. */
@@ -89,4 +122,96 @@ async function registrar(tx: Database, escalaId: string, personId: string | null
 		alteradoPorPersonId: personId,
 		observacoes: texto
 	});
+}
+
+const chaveDoAviso = (escalaId: string) => `escala:nao-pode:${escalaId}`;
+
+/** A função não precisa mais de outra pessoa: some o aviso que ninguém leu e o que ia sair. */
+export async function retirarAvisoDaEscala(
+	banco: Database,
+	teamId: string,
+	escalaId: string
+): Promise<void> {
+	const chave = chaveDoAviso(escalaId);
+	await banco
+		.delete(notification)
+		.where(
+			and(
+				eq(notification.teamId, teamId),
+				eq(notification.dedupeKey, chave),
+				isNull(notification.readAt)
+			)
+		);
+	await cancelarEnvios(banco, teamId, chave);
+}
+
+/**
+ * Depois que a pessoa responde pela função ou pelo encontro: avisa quem cuida da escala das
+ * funções que ficaram sem ninguém e, se ela mudou de ideia, tira o aviso que ninguém leu.
+ *
+ * O texto não diz quem nem por quê, porque pode aparecer na tela bloqueada. Nunca lança: a resposta
+ * já está gravada, e quem lidera também a vê na escala e no Início.
+ */
+export async function atualizarAvisosDaEscala(
+	banco: Database,
+	quem: { teamId: string; eventId: string; personId: string }
+): Promise<void> {
+	try {
+		const funcoes = await banco
+			.select({
+				id: escala.id,
+				status: escala.status,
+				personId: escala.personId,
+				resposta: escala.resposta,
+				montouPersonId: escala.confirmadoPorPersonId,
+				presenca: eventRegistration.option,
+				nome: responsabilidadeTable.nome,
+				encontro: eventTable.title,
+				inicio: eventTable.startsAt,
+				groupId: eventTable.groupId
+			})
+			.from(escala)
+			.innerJoin(eventTable, eq(eventTable.id, escala.eventId))
+			.innerJoin(responsabilidadeTable, eq(responsabilidadeTable.id, escala.responsabilidadeId))
+			.leftJoin(eventRegistration, presencaDeQuemEstaNaEscala)
+			.where(
+				and(
+					eq(escala.eventId, quem.eventId),
+					eq(escala.personId, quem.personId),
+					eq(escala.status, 'confirmada')
+				)
+			);
+		if (funcoes.length === 0) return;
+		const avisa = await flagAtiva(banco, quem.teamId, 'notificacoes_ativas');
+
+		for (const funcao of funcoes) {
+			if (!precisaDeOutraPessoa(situacaoNaEscala(funcao, funcao.presenca))) {
+				await retirarAvisoDaEscala(banco, quem.teamId, funcao.id);
+				continue;
+			}
+			if (!avisa) continue;
+
+			const cuidam = await pessoasComPermissao(banco, {
+				teamId: quem.teamId,
+				permissoes: ['responsibility.manage'],
+				groupId: funcao.groupId
+			});
+			cuidam.delete(quem.personId);
+			const montou = funcao.montouPersonId;
+			for (const personId of montou && cuidam.has(montou) ? [montou] : cuidam) {
+				await notificarPessoa(banco, {
+					teamId: quem.teamId,
+					personId,
+					kind: 'escala',
+					title: `${funcao.nome} precisa de outra pessoa`,
+					body: `${funcao.encontro} (${formatarDataHoraCurta(funcao.inicio)}). Abra a escala para trocar.`,
+					href: `/responsabilidades?eventoId=${quem.eventId}`,
+					dedupeKey: chaveDoAviso(funcao.id),
+					flagJaVerificada: true
+				});
+			}
+		}
+	} catch (erro) {
+		console.error('[ESCALA] falha ao avisar quem cuida da escala:', erro);
+	}
 }

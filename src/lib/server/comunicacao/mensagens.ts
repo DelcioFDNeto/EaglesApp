@@ -9,6 +9,8 @@
  *   - F6: janela de silêncio (padrão 22h–7h) e limite anti-excesso de notificações.
  */
 
+import { linhasDaEscala } from '$shared/escala';
+
 export type VariaveisMensagem = {
 	evento?: string | null;
 	data?: string | null;
@@ -75,16 +77,10 @@ export function renderizarModelo(template: string, variaveis: VariaveisMensagem)
 		.trim();
 }
 
-/**
- * Formata a lista de escala apenas com responsabilidade e primeiro/nome completo,
- * nunca expondo telefone, e-mail ou foto (RN-33).
- */
-export function formatarEscalaParaWhatsapp(
-	itens: Array<{ responsabilidadeNome: string; pessoaNome: string; status?: string }>
-): string {
-	const ativos = itens.filter((i) => i.status !== 'trocada');
-	if (ativos.length === 0) return '';
-	return `*Escala:*\n${ativos.map((i) => `• ${i.responsabilidadeNome}: ${i.pessoaNome}`).join('\n')}`;
+/** O bloco `{{escala}}` dos modelos; vazio quando ninguém está na escala. */
+export function formatarEscalaParaWhatsapp(itens: Parameters<typeof linhasDaEscala>[0]): string {
+	const linhas = linhasDaEscala(itens);
+	return linhas.length === 0 ? '' : `*Escala:*\n${linhas.join('\n')}`;
 }
 
 /**
