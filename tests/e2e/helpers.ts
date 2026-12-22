@@ -182,22 +182,34 @@ export function pngDeTeste() {
 		.toBuffer();
 }
 
+/** O navegador passa a bloquear as abas da página, como faz quando o arquivo demora a chegar. */
+export async function bloquearAbas(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		window.open = () => null;
+	});
+}
+
 /**
- * O botão abre o arquivo em outra aba; sem conexão, diz que não abriu. Pede
- * `test.use({ serviceWorkers: 'block' })`: com o service worker no meio, o `page.route` não vê o
- * pedido.
+ * O botão abre o arquivo em outra aba; se o navegador bloqueia a aba, baixa; sem conexão, avisa.
+ * `nome` é o que o arquivo é ("comprovante"). Pede `test.use({ serviceWorkers: 'block' })`: com o
+ * service worker no meio, o `page.route` não vê o pedido.
  */
-export async function abreOuAvisa(page: Page, botao: Locator, oQue: string): Promise<void> {
+export async function abreOuAvisa(page: Page, botao: Locator, nome: string): Promise<void> {
 	const outraAba = page.context().waitForEvent('page');
 	await botao.click();
 	const aba = await outraAba;
 	await aba.waitForURL(/^blob:/);
 	await aba.close();
 
+	await bloquearAbas(page);
+	const baixado = page.waitForEvent('download');
+	await botao.click();
+	expect((await baixado).suggestedFilename()).toBe(`${nome}.png`);
+
 	const arquivos = '**/api/arquivos/*';
 	await page.route(arquivos, (rota) => rota.abort());
 	await botao.click();
-	await expect(page.getByText(`Sem conexão. Não foi possível abrir ${oQue}.`)).toBeVisible();
+	await expect(page.getByText(`Sem conexão. Não foi possível abrir o ${nome}.`)).toBeVisible();
 	await page.unroute(arquivos);
 }
 

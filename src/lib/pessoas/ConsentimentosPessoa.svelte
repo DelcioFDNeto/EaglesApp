@@ -226,7 +226,7 @@
 									<button
 										type="button"
 										class="link"
-										onclick={() => abrirArquivo(e.ultimo!.evidenciaUrl!, 'o termo assinado')}
+										onclick={() => abrirArquivo(e.ultimo!.evidenciaUrl!, 'termo assinado')}
 										>Ver termo assinado</button
 									>
 								{/if}

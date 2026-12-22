@@ -47,7 +47,7 @@
 	async function abrirComprovante(m: LinhaMovimentacao) {
 		if (!m.receiptUrl) return;
 		abrindoComprovante = m.id;
-		await abrirArquivo(m.receiptUrl, 'o comprovante');
+		await abrirArquivo(m.receiptUrl, 'comprovante');
 		abrindoComprovante = null;
 	}
 

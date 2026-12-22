@@ -7,6 +7,7 @@
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import VistoDesenhado from '$ui/VistoDesenhado.svelte';
+	import { abrirOuBaixar, baixar } from '$lib/abrir-arquivo';
 	import { api, buscarBlobUrl } from '$lib/api';
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
@@ -600,12 +601,7 @@
 				return;
 			}
 			if (forcarDownload) {
-				const link = document.createElement('a');
-				link.href = blobUrl;
-				link.download = anexo.filename;
-				document.body.appendChild(link);
-				link.click();
-				link.remove();
+				baixar(blobUrl, anexo.filename);
 				if (blobUrl.startsWith('blob:')) {
 					setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
 				}
@@ -615,15 +611,7 @@
 			if (blobUrl.startsWith('blob:')) {
 				blobUrlsAbertas.push(blobUrl);
 			}
-			const janela = window.open(blobUrl, '_blank', 'noopener,noreferrer');
-			if (!janela) {
-				const link = document.createElement('a');
-				link.href = blobUrl;
-				link.download = anexo.filename;
-				document.body.appendChild(link);
-				link.click();
-				link.remove();
-			}
+			abrirOuBaixar(blobUrl, anexo.filename);
 		} catch {
 			erroAnexo = 'Sem conexão. Não foi possível baixar o anexo.';
 		} finally {

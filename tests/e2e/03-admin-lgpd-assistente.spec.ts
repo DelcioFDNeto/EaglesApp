@@ -101,7 +101,9 @@ test.describe('E2E 03 — Admin (catálogo, jornada, cadastro), LGPD, anúncios 
 	test.describe('com a rede ruim', () => {
 		test.use({ serviceWorkers: 'block' });
 
-		test('termo assinado: abre em outra aba; sem conexão, avisa', async ({ page }) => {
+		test('termo assinado: abre em outra aba ou, se ela é bloqueada, baixa; sem conexão, avisa', async ({
+			page
+		}) => {
 			await entrarComo(page, 'ana@eagles.local');
 			const registro = await page.request.post(`/api/pessoas/${MINOR_ID}/consentimentos`, {
 				headers: await autorizacao(page),
@@ -114,7 +116,7 @@ test.describe('E2E 03 — Admin (catálogo, jornada, cadastro), LGPD, anúncios 
 			});
 			expect(registro.ok()).toBe(true);
 			await page.goto(`/pessoas/${MINOR_ID}`, { waitUntil: 'networkidle' });
-			await abreOuAvisa(page, page.getByText('Ver termo assinado'), 'o termo assinado');
+			await abreOuAvisa(page, page.getByText('Ver termo assinado'), 'termo assinado');
 		});
 	});
 });

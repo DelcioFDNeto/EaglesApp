@@ -129,7 +129,7 @@
 								<button
 									type="button"
 									class="link"
-									onclick={() => abrirArquivo(item.comprovanteUrl!, 'o comprovante')}
+									onclick={() => abrirArquivo(item.comprovanteUrl!, 'comprovante')}
 								>
 									Ver comprovante
 								</button>

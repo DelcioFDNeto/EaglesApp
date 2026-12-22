@@ -255,7 +255,9 @@ test.describe('E2E 09 — Financeiro com painel', () => {
 	test.describe('com a rede ruim', () => {
 		test.use({ serviceWorkers: 'block' });
 
-		test('comprovante: abre na fila e nos lançamentos; sem conexão, avisa', async ({ page }) => {
+		test('comprovante: abre na fila e nos lançamentos ou, com a aba bloqueada, baixa; sem conexão, avisa', async ({
+			page
+		}) => {
 			const descricao = `Reembolso com recibo ${Date.now() % 100_000}`;
 			await entrarComo(page, 'ana@eagles.local');
 			await garantirFlagLigada(page, /Aprovação de despesas/i);
@@ -280,11 +282,11 @@ test.describe('E2E 09 — Financeiro com painel', () => {
 			await entrarComo(page, 'ana@eagles.local');
 			await page.goto('/financeiro/aprovacoes', { waitUntil: 'networkidle' });
 			const naFila = page.locator('.item', { hasText: descricao });
-			await abreOuAvisa(page, naFila.getByText('Ver comprovante'), 'o comprovante');
+			await abreOuAvisa(page, naFila.getByText('Ver comprovante'), 'comprovante');
 
 			await page.goto('/financeiro/lancamentos', { waitUntil: 'networkidle' });
 			const naLista = page.locator('.item-lancamento', { hasText: descricao });
-			await abreOuAvisa(page, naLista.getByText('Ver comprovante'), 'o comprovante');
+			await abreOuAvisa(page, naLista.getByText('Ver comprovante'), 'comprovante');
 
 			// A fila volta a ficar como estava.
 			const { movimentacao } = await pedido.json();

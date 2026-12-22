@@ -1,9 +1,13 @@
 import { expect, test } from '@playwright/test';
 import {
+	autorizacao,
+	bloquearAbas,
+	criarEvento,
 	daquiADias,
 	entrarComo,
 	garantirFlagLigada,
 	monitorarErros,
+	pngDeTeste,
 	valorLocal,
 	verificarSemOverflow
 } from './helpers';
@@ -98,5 +102,31 @@ test.describe('E2E 16 — Eventos: IA variada, Google Maps, duração, agenda e 
 		await verificarSemOverflow(page, 'duplicar-evento-qol-mobile');
 
 		erros.verificar();
+	});
+
+	test('anexo: Abrir só abre; se o navegador bloqueia a aba, baixa', async ({ page }) => {
+		await entrarComo(page, 'ana@eagles.local');
+		await criarEvento(page, 'Evento com anexos (E2E)', daquiADias(6, 19, 0));
+		const headers = await autorizacao(page);
+		const dataBase64 = (await pngDeTeste()).toString('base64');
+		for (const titulo of ['Mapa', 'Roteiro']) {
+			const anexo = await page.request.post(`/api${new URL(page.url()).pathname}/anexos`, {
+				headers,
+				data: { titulo, filename: `${titulo}.png`, dataBase64 }
+			});
+			expect(anexo.status()).toBe(201);
+		}
+		await page.reload({ waitUntil: 'networkidle' });
+		const baixados: string[] = [];
+		page.on('download', (d) => baixados.push(d.suggestedFilename()));
+
+		const outraAba = page.context().waitForEvent('page');
+		await page.getByRole('button', { name: 'Abrir anexo Mapa' }).click();
+		await (await outraAba).waitForURL(/^blob:/);
+
+		await bloquearAbas(page);
+		await page.getByRole('button', { name: 'Abrir anexo Roteiro' }).click();
+		await expect.poll(() => baixados).toContain('Roteiro.png');
+		expect(baixados).toEqual(['Roteiro.png']);
 	});
 });
