@@ -1,13 +1,31 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
 
-/** Abre o Estúdio 3D no Hall e vai para a aba Encerramento. */
-async function abrirAbaEncerramento(page: Page) {
+const ANUNCIAR_CATEGORIAS = 'Anunciar categorias (1 por 1) após os troféus';
+const ROLAR_CREDITOS = 'Rolar os créditos no fim com cada categoria e vencedor';
+
+/** Abre o Estúdio 3D no Hall. Na aba Troféus, as abas da cerimônia ficam atrás de um botão. */
+async function abrirEstudioNoHall(page: Page) {
 	await page.getByRole('button', { name: 'Estúdio 3D' }).click();
 	const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
 	await expect(estudio).toBeVisible();
+	await estudio.getByRole('button', { name: /Mostrar opções de cerimônia/ }).click();
+	return estudio;
+}
+
+/** Abre o Estúdio 3D no Hall e vai para a aba Encerramento. */
+async function abrirAbaEncerramento(page: Page) {
+	const estudio = await abrirEstudioNoHall(page);
 	await estudio.getByRole('button', { name: 'Encerramento', exact: true }).click();
 	return estudio;
+}
+
+/** Na aba Intro do estúdio, liga o anúncio das categorias da noite. */
+async function anunciarCategorias(estudio: Locator) {
+	await estudio.getByRole('button', { name: 'Intro', exact: true }).click();
+	// O desenho do interruptor cobre a caixa: o toque é no texto, como faz uma pessoa.
+	await estudio.getByText(ANUNCIAR_CATEGORIAS).click();
+	await expect(estudio.getByLabel(ANUNCIAR_CATEGORIAS)).toBeChecked();
 }
 
 type RegistroTeste = { nomeGrupo: null; venceu: boolean; membros: { nome: string }[] };
@@ -141,13 +159,11 @@ async function botoesSobreORodape(page: Page): Promise<string[]> {
 	});
 }
 
-/** Liga, no ajuste pessoal do estúdio, o anúncio de todas as categorias após a introdução. */
+/** Liga, no ajuste pessoal do estúdio, o anúncio das categorias da noite. */
 async function ligarAnuncioDasCategorias(page: Page) {
 	await page.goto('/hall-da-fama?visao=detalhe', { waitUntil: 'networkidle' });
-	await page.getByRole('button', { name: 'Estúdio 3D' }).click();
-	const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
-	await estudio.getByRole('button', { name: 'Intro', exact: true }).click();
-	await estudio.getByLabel('Anunciar todas as categorias após a introdução').check();
+	const estudio = await abrirEstudioNoHall(page);
+	await anunciarCategorias(estudio);
 	await page.keyboard.press('Escape');
 	await expect(estudio).toHaveCount(0);
 }
@@ -169,9 +185,8 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		await estudio.getByLabel('Despedida', { exact: true }).fill('Até a próxima temporada');
 		await estudio.getByLabel('Mensagem', { exact: true }).fill('Obrigado por esta noite');
 		await estudio.getByLabel('Rodapé das telas', { exact: true }).fill('Edição de testes');
-		await estudio
-			.getByLabel('Rolar os créditos no fim, com cada categoria e quem venceu')
-			.uncheck();
+		await estudio.getByText(ROLAR_CREDITOS).click();
+		await expect(estudio.getByLabel(ROLAR_CREDITOS)).not.toBeChecked();
 		await verificarSemOverflow(page, 'estudio-encerramento-390');
 
 		await page.reload({ waitUntil: 'networkidle' });
@@ -185,9 +200,7 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		await expect(depois.getByLabel('Rodapé das telas', { exact: true })).toHaveValue(
 			'Edição de testes'
 		);
-		await expect(
-			depois.getByLabel('Rolar os créditos no fim, com cada categoria e quem venceu')
-		).not.toBeChecked();
+		await expect(depois.getByLabel(ROLAR_CREDITOS)).not.toBeChecked();
 		erros.verificar();
 	});
 
@@ -434,8 +447,7 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
 		await page.getByRole('button', { name: 'Estúdio 3D' }).click();
 		const estudio = page.getByLabel('Estúdio Visual do Hall da Fama e Eagles Awards');
-		await estudio.getByRole('button', { name: 'Intro', exact: true }).click();
-		await estudio.getByLabel('Anunciar todas as categorias após a introdução').check();
+		await anunciarCategorias(estudio);
 		await estudio.getByRole('button', { name: 'Encerramento', exact: true }).click();
 		await estudio.getByLabel('Rodapé das telas').fill(RODAPE_LONGO);
 		await page.keyboard.press('Escape');
