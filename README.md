@@ -72,7 +72,7 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Testes de ponta a ponta        | **83**, em **18** arquivos (Playwright, sem Docker)                                  |
 | JavaScript inicial             | **91,4 KB** comprimido (limite de 100 KB)                                            |
 
-**Produção:** o último deploy registrado nos documentos é de 01/12/2026, com as migrações `0000` a `0020`. As entregas seguintes (`0021` a `0047`) estão no código, mas não há registro de que já foram publicadas. A ordem para publicar está no [`DEPLOY.md`](DEPLOY.md#5-atualizações).
+**Produção:** o app no ar é o da `main` de 21/12/2026 (`efe450a`), conferido em 22/12. As correções de 22/12 ainda não foram publicadas. A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
@@ -81,7 +81,7 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 **O que falta para operar** (detalhes em [`docs/07`](docs/07-roadmap-proximas-ondas.md#4-infraestrutura-operação-design-e-qualidade-contínua-externos--pós-onda), §4):
 
 - **Cópia externa do backup.** Sem ela, o banco, as fotos e os vídeos existem só na VPS ([`DEPLOY.md`](DEPLOY.md#71-configurar-a-cópia-externa-backblaze-b2-10-gb-grátis) §7.1).
-- **Primeiro deploy do serviço de mídias**, que liga a arte do convite, os Momentos e a foto de quem não tem cadastro no Eagles Awards. Precisa de duas chaves, e a imagem Docker dele ainda não foi construída ([`DEPLOY.md`](DEPLOY.md#28-serviço-de-mídias-fotos-e-vídeos-dos-eventos) §2.8).
+- **Serviço de mídias no ar.** Ele liga a arte do convite, os Momentos e a foto de quem não tem cadastro no Eagles Awards. Precisa de duas chaves, e não há registro de que já tenha sido publicado ([`DEPLOY.md`](DEPLOY.md#28-serviço-de-mídias-fotos-e-vídeos-dos-eventos) §2.8).
 - **Corrigir o "Solicitar acesso".** O pedido feito na tela de entrada não chega à liderança (docs/07 §6, C1). O convite e o link de cadastro funcionam.
 - **Piloto com um PG** e conferência das telas em celulares de verdade.
 - **Opcionais:** domínio próprio no lugar do `sslip.io`, um provedor de IA e o logo em vetor.

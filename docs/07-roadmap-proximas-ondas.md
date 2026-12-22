@@ -265,7 +265,7 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
    - Cabeçalho, favicon e ícones PWA já saem da logo em alta (04/12/2026). Falta só a versão vetorial em cores, para impressão grande.
 4. **Serviço de mídias no primeiro deploy (`DEPLOY.md` §2.8):**
    - Gerar `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (`openssl rand -hex 32` cada uma, diferentes) e cadastrar no Easypanel.
-   - Conferir o build de `deploy/midias/Dockerfile` (a imagem ainda não foi construída: o ambiente onde ela foi escrita não tinha Docker) e se a API continua respondendo no domínio: não verificamos como o Easypanel trata a rede `internal` do serviço.
+   - Conferir o build de `deploy/midias/Dockerfile` (não há registro de que a imagem já tenha sido construída; o ambiente onde ela foi escrita não tinha Docker) e se a API continua respondendo no domínio: não verificamos como o Easypanel trata a rede `internal` do serviço.
 5. **Auditoria WCAG automatizada e piloto real (`README.md` / `docs/adr/0002-escopo-mvp.md`):**
    - A suíte E2E de fluxos críticos (`npm run test:e2e`, `playwright.config.ts` + `tests/e2e/`) já roda ponta a ponta contra Vite + PGlite sem Docker, e o E2E `13-acessibilidade-wcag` confere a estrutura WCAG das rotas centrais; resta auditar o contraste WCAG AA de todas as telas (hoje ele é medido só nos dias fora do mês do calendário).
    - Validar calibração de regras e usabilidade com dados reais durante o piloto de 3 semanas em um PG.
@@ -274,7 +274,7 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 
 ## 5. Lembrete operacional para publicar
 
-O último deploy registrado é de 01/12/2026, com as migrações `0000` a `0020`. Publicar a versão atual aplica as migrações de `0021` a `0047`, que rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
+O app no ar é o da `main` de 21/12/2026 (`efe450a`), conferido em 22/12. A versão da API não foi conferida, e o último registro dela é de 01/12/2026, com as migrações `0000` a `0020`; o [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir. Se ela ainda for essa, o próximo deploy aplica as migrações de `0021` a `0047`, que rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
 
 Nenhuma delas apaga tabela, coluna ou linha. Duas escrevem em dados que já existem: a `0039` liga ao PG as responsabilidades que já tinham o nome de uma das categorias, e a `0046` guarda o tema Star Wars na edição de 2026 do Eagles Awards, se a equipe já usava esse tema.
 

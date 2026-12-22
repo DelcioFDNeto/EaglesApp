@@ -21,14 +21,15 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 ---
 
-## Último deploy registrado: 01/12/2026, revisão `6e587db`
+## Estado da produção (conferido em 22/12/2026)
 
-> Não há registro de deploys depois deste. O código atual tem mais 27 migrações
-> (`0021` a `0047`) e um serviço novo, o `midias` (§2.8). Para publicar a versão
-> atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5.
-> Depois de publicar, atualize esta seção.
+- **App (Firebase Hosting):** está no ar a versão gerada em 21/12/2026, às 18h44 (horário de Brasília), a partir da `main` em `efe450a`. Conferido comparando o código publicado com um build dessa revisão. As correções de 22/12 ainda não estão no ar, entre elas a imagem da prévia de links: a publicada tem 1,6 MB, e a corrigida, 82 KB.
+- **API na VPS:** a versão **não foi conferida**. O último registro é de 01/12/2026 (`6e587db`), com as migrações `0000` a `0020`. Para saber se ela acompanha o app, abra este endereço no navegador, sem entrar na conta: <https://api.164-152-195-199.sslip.io/api/cadastro/outside>. Se aparecer "Não autenticado", a API é de 18/12/2026 ou mais nova. Se aparecer erro 404, ela é mais antiga que o app: publique a API (§5).
+- **Serviço de mídias (§2.8):** também não conferido. Para testar, envie uma foto nos Momentos de um evento.
 
-**No ar e conferido naquele dia:**
+Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
+
+**O que foi conferido no deploy de 01/12/2026:**
 
 - **Frontend (`eagles-app-pg`):** publicado em `https://eagles-app-pg.web.app` (Ciclo 4 + agenda Lista/Mês/Semana e público-alvo do evento, 121 arquivos, prévia Open Graph `/og-eagles.jpg` em `1200×630`, headers de cache e segurança conferidos).
 - **API na VPS (`164.152.195.199`):** serviço Compose no Easypanel (`docker-compose.yml` na raiz) rodando `eagles_eagles-api-api-1`, `eagles_eagles-api-db-1` e `eagles_eagles-api-backup-1`, com migrações `0000`–`0020` aplicadas automaticamente.
