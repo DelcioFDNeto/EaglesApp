@@ -10,6 +10,7 @@
 
 import * as envPublico from '$env/static/public';
 import { buscarComCache, limparCacheLocal } from '$lib/cache/sync';
+import { rotaDeEntrada } from '$lib/destino';
 import { recentes } from '$lib/recentes.svelte';
 import type { AtributosPessoa } from '$shared/atributos';
 
@@ -58,8 +59,9 @@ export async function apiFetch(path: string, opts: RequestInit = {}): Promise<Re
 		recentes.limpar();
 		limparCacheFotos();
 		await limparCacheLocal().catch(() => {});
-		if (!window.location.pathname.startsWith('/entrar')) {
-			window.location.href = '/entrar';
+		const { pathname, search, hash } = window.location;
+		if (!pathname.startsWith('/entrar')) {
+			window.location.href = rotaDeEntrada(pathname + search + hash);
 		}
 	}
 

@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import { api } from '$lib/api';
+	import { destinoSeguro } from '$lib/destino';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { faltaNaSenha, PASSWORD_PROBLEM_MESSAGE } from '$shared/senha';
@@ -87,7 +89,7 @@
 			sessao.senhaTrocada();
 			toasts.sucesso(d.mensagem ?? 'Senha alterada.');
 			if (estado?.trocaObrigatoria) {
-				await goto('/inicio');
+				await goto(destinoSeguro(page.url.searchParams.get('destino')));
 				return;
 			}
 			concluido = true;

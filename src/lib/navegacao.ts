@@ -313,7 +313,11 @@ export function telaCheia(pathname: string): boolean {
 	return dentroDe(pathname, ROTAS_TELA_CHEIA);
 }
 
+/** Página que pede sessão: toda a parte de dentro do app. */
+export function paginaComSessao(pathname: string): boolean {
+	return pathname !== '/' && !dentroDe(pathname, ROTAS_SEM_MOLDURA);
+}
+
 export function usaMoldura(pathname: string): boolean {
-	if (pathname === '/') return false;
-	return !dentroDe(pathname, ROTAS_SEM_MOLDURA) && !telaCheia(pathname);
+	return paginaComSessao(pathname) && !telaCheia(pathname);
 }
