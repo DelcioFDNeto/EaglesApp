@@ -133,13 +133,18 @@ export function bloqueioDaEtapa(
 	return agora + TOQUE_CALMO_MS;
 }
 
+/**
+ * `dadoEm` é a hora em que o toque foi dado, e `agora`, a hora em que ele é tratado. Com a página
+ * travada, as duas se afastam.
+ */
 export function aplicarComando(
 	seq: Etapa[],
 	estado: EstadoCerimonia,
 	comando: 'avancar' | 'voltar',
 	agora: number,
 	calmo: boolean,
-	contextoDaEtapa?: (etapa: Etapa, anterior: Etapa) => ContextoBloqueio | undefined
+	contextoDaEtapa?: (etapa: Etapa, anterior: Etapa) => ContextoBloqueio | undefined,
+	dadoEm = agora
 ): EstadoCerimonia {
 	if (comando === 'voltar') {
 		// Voltar nunca espera, e a etapa a que se volta não fica bloqueada.
@@ -149,7 +154,8 @@ export function aplicarComando(
 	const atual = seq[estado.indice];
 	const proxima = seq[estado.indice + 1];
 	// O suspense termina sozinho (concluirSuspense); apertar durante ele não pula a revelação.
-	if (!atual || !proxima || atual.tipo === 'suspense' || agora < estado.bloqueadoAte) return estado;
+	if (!atual || !proxima || atual.tipo === 'suspense' || dadoEm < estado.bloqueadoAte)
+		return estado;
 	return {
 		indice: estado.indice + 1,
 		bloqueadoAte: bloqueioDaEtapa(proxima, agora, calmo, contextoDaEtapa?.(proxima, atual))

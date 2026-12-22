@@ -200,3 +200,34 @@ export async function abreOuAvisa(page: Page, botao: Locator, oQue: string): Pro
 	await expect(page.getByText(`Sem conexão. Não foi possível abrir ${oQue}.`)).toBeVisible();
 	await page.unroute(arquivos);
 }
+
+/** Toca até a cerimônia anunciar `texto` (o anúncio para leitor de tela, que toda etapa tem). */
+export async function avancarAte(page: Page, texto: string | RegExp): Promise<void> {
+	const anuncio = page.locator('p.anuncio');
+	await tocarAte(page, () => expect(anuncio).toHaveText(texto, { timeout: 300 }));
+}
+
+/** Toca até a última etapa da cerimônia, a que mostra o botão de publicar. */
+export async function avancarAteOFim(page: Page): Promise<void> {
+	const publicar = page.getByRole('button', { name: 'Publicar resultados' });
+	await tocarAte(page, () => expect(publicar).toBeVisible({ timeout: 300 }));
+}
+
+/**
+ * Cada etapa segura o toque enquanto entra, e por mais tempo numa máquina lenta: por isso o limite é
+ * de tempo, não de toques. Volta com a etapa já desenhada.
+ */
+async function tocarAte(page: Page, chegou: () => Promise<void>): Promise<void> {
+	let tocar = false;
+	await expect(async () => {
+		if (tocar) await page.keyboard.press('ArrowRight');
+		tocar = true;
+		await chegou();
+	}).toPass({ timeout: 30_000, intervals: [0] });
+	await page.evaluate(
+		() =>
+			new Promise<void>((pronto) => {
+				requestAnimationFrame(() => requestAnimationFrame(() => pronto()));
+			})
+	);
+}

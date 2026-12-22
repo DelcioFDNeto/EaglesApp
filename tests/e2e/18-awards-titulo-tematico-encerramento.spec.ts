@@ -1,5 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
+import {
+	avancarAte,
+	avancarAteOFim,
+	entrarComo,
+	monitorarErros,
+	verificarSemOverflow
+} from './helpers';
 
 const ANUNCIAR_CATEGORIAS = 'Anunciar categorias (1 por 1) após os troféus';
 const ROLAR_CREDITOS = 'Rolar os créditos no fim com cada categoria e vencedor';
@@ -64,17 +70,6 @@ function categoriasDeTeste(n: number): CategoriaTeste[] {
 			registros: [digitado(`Fulano ${i}`, true), digitado(`Beltrana ${i}`, true)]
 		};
 	});
-}
-
-/** Avança com a seta até o anúncio para leitor de tela ter o texto. */
-async function avancarAte(page: Page, texto: string, tentativas = 14) {
-	const anuncio = page.locator('p.anuncio');
-	for (let i = 0; i < tentativas; i++) {
-		if (((await anuncio.textContent())?.trim() ?? '') === texto) return;
-		await page.keyboard.press('ArrowRight');
-		await page.waitForTimeout(700);
-	}
-	await expect(anuncio).toHaveText(texto);
 }
 
 /** O cabeçalho da categoria termina acima de cada card (caixas medidas na tela). */
@@ -252,12 +247,8 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		await avancarAte(page, 'Vencedor: Fulano de Tal');
 		await cabecaAcimaDe(page, '.card.vence');
 
-		const publicar = page.getByRole('button', { name: 'Publicar resultados' });
-		for (let i = 0; i < 8 && !(await publicar.isVisible()); i++) {
-			await page.keyboard.press('ArrowRight');
-			await page.waitForTimeout(700);
-		}
-		await publicar.click();
+		await avancarAteOFim(page);
+		await page.getByRole('button', { name: 'Publicar resultados' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Publicar' }).click();
 		await expect(page.getByText('Resultados publicados')).toBeVisible();
 
@@ -341,7 +332,7 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		await page.keyboard.press('Escape');
 		await page.getByLabel('Começar por').selectOption({ label: 'Liderança' });
 		await page.getByRole('button', { name: 'Começar' }).click();
-		await avancarAte(page, despedida, 25);
+		await avancarAte(page, despedida);
 		await expect
 			.poll(() =>
 				page
@@ -388,7 +379,7 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 		await page.keyboard.press('Escape');
 		await page.getByLabel('Começar por').selectOption({ label: 'Categoria de teste 30' });
 		await page.getByRole('button', { name: 'Começar' }).click();
-		await avancarAte(page, 'Créditos da noite', 25);
+		await avancarAte(page, 'Créditos da noite');
 		const rolo = page.locator('.creditos-rolo.rolando');
 		await expect(rolo).toHaveCount(1);
 		expect(await rolo.evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none');

@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import {
 	autorizacao,
+	avancarAte,
+	avancarAteOFim,
 	entrarComo,
 	enviarImagemPelaApi,
 	monitorarErros,
@@ -369,12 +371,8 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			);
 			await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
 			await page.getByRole('button', { name: 'Começar' }).click();
-			const publicar = page.getByRole('button', { name: 'Publicar resultados' });
-			for (let i = 0; i < 30 && !(await publicar.isVisible()); i++) {
-				await page.keyboard.press('ArrowRight');
-				await page.waitForTimeout(700);
-			}
-			await publicar.click();
+			await avancarAteOFim(page);
+			await page.getByRole('button', { name: 'Publicar resultados' }).click();
 			const dialogo = page.getByRole('dialog');
 			await dialogo.getByRole('button', { name: 'Publicar' }).click();
 			await expect(
@@ -399,10 +397,9 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await expect(page.getByRole('link', { name: 'Início' })).toHaveCount(0);
 		await page.getByRole('button', { name: 'Começar' }).click();
 		const anuncios = await gravarAnuncios(page);
-		const publicar = page.getByRole('button', { name: 'Publicar resultados' });
 		// O toque duplo do passador avança uma etapa só, mesmo com movimento reduzido. Os dois saem
 		// juntos: com dois `press`, o segundo só sairia depois de a página responder ao primeiro.
-		await page.waitForTimeout(700);
+		await esperarToqueLivre(page);
 		await page.evaluate(() => {
 			for (let i = 0; i < 2; i++) {
 				document.body.dispatchEvent(
@@ -415,12 +412,8 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			`Eagles Awards ${ano}`,
 			`Troféus de ${ano}: Vitória na gincana (E2E)`
 		]);
-		for (let i = 0; i < 40 && !(await publicar.isVisible()); i++) {
-			// Cada etapa espera um instante antes do próximo toque (o vencedor, 1,6 s). No suspense o
-			// toque não faz nada, e o vencedor vem sozinho em 0,8 s.
-			await page.keyboard.press('ArrowRight');
-			await page.waitForTimeout(700);
-		}
+		// No suspense o toque não faz nada, e o vencedor vem sozinho em 0,8 s.
+		await avancarAteOFim(page);
 		const vistos = await anuncios.jsonValue();
 		expect(vistos).toContain('Indicados: João Vitor Cavalcanti e Pedro Antigo');
 		expect(vistos).toContain('Vencedor: João Vitor Cavalcanti');
@@ -434,7 +427,7 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			'Vencedor: Carla Nova'
 		]);
 		expect(vistos.some((t) => t.includes('Bruno Novo'))).toBe(false);
-		await publicar.click();
+		await page.getByRole('button', { name: 'Publicar resultados' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Publicar' }).click();
 		await expect(page.getByText('Resultados publicados')).toBeVisible();
 		erros.verificar();
@@ -485,13 +478,7 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await page.getByLabel('Começar por').selectOption({ label: 'Mais animado' });
 		await page.getByRole('button', { name: 'Começar' }).click();
 		await expect(page.locator('.brasao-categoria')).toBeVisible();
-		await page.waitForTimeout(1900);
-		await page.keyboard.press('ArrowRight');
-		await page.waitForTimeout(1500);
-		await page.keyboard.press('ArrowRight');
-		await expect(page.locator('p.anuncio')).toHaveText('Vencedor: João Vitor Cavalcanti', {
-			timeout: 6000
-		});
+		await avancarAte(page, 'Vencedor: João Vitor Cavalcanti');
 		expect(await carregada('img.aguia-vencedor')).toBe(true);
 		await expect(page.locator('.pena-vencedor').first()).toBeAttached();
 		erros.verificar();
@@ -569,19 +556,10 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		const cerimonia = `/hall-da-fama/cerimonia/${new Date().getFullYear()}`;
 		await page.goto(cerimonia, { waitUntil: 'networkidle' });
 		const comecar = page.getByRole('button', { name: 'Começar' });
-		const anuncio = page.locator('p.anuncio');
-		async function avancarAteIndicados() {
-			for (let i = 0; i < 20; i++) {
-				if ((await anuncio.textContent())?.trim().startsWith('Indicados:')) return;
-				await page.keyboard.press('ArrowRight');
-				await page.waitForTimeout(700);
-			}
-			throw new Error('A cerimônia não chegou nos indicados.');
-		}
 
 		// Esc (o botão de parar do passador manda Esc) no meio da apresentação.
 		await comecar.click();
-		await avancarAteIndicados();
+		await avancarAte(page, /^Indicados:/);
 		await page.keyboard.press('Escape');
 		await expect(comecar).toBeVisible();
 		expect(new URL(page.url()).pathname).toBe(cerimonia);
@@ -590,7 +568,7 @@ test.describe('E2E 10 — Hall da Fama', () => {
 
 		// O botão "Sair" da tela faz o mesmo.
 		await comecar.click();
-		await avancarAteIndicados();
+		await avancarAte(page, /^Indicados:/);
 		await page.mouse.move(640, 650);
 		await page.getByRole('button', { name: 'Sair' }).click();
 		await expect(comecar).toBeVisible();
@@ -759,26 +737,15 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
 		await page.getByLabel('Começar por').selectOption({ label: 'Destaque Jedi' });
 		await page.getByRole('button', { name: 'Começar' }).click();
-		const anuncio = page.locator('p.anuncio');
-		for (let i = 0; i < 12; i++) {
-			const txt = (await anuncio.textContent())?.trim() ?? '';
-			if (txt.startsWith('Vencedores:')) break;
-			await page.keyboard.press('ArrowRight');
-			await page.waitForTimeout(700);
-		}
-		await expect(anuncio).toHaveText('Vencedores: Luke Skywalker e Leia Organa');
+		await avancarAte(page, 'Vencedores: Luke Skywalker e Leia Organa');
 		await expect(page.locator('.card.vence')).toHaveCount(2);
 		await expect(page.locator('.card.vence').nth(0)).toContainText('Luke Skywalker');
 		await expect(page.locator('.card.vence').nth(1)).toContainText('Leia Organa');
 		await expect(page.getByText('Empate · 2 vencedores')).toBeVisible();
 
 		// Avança para o encerramento e publica os resultados.
-		const publicar = page.getByRole('button', { name: 'Publicar resultados' });
-		for (let i = 0; i < 8 && !(await publicar.isVisible()); i++) {
-			await page.keyboard.press('ArrowRight');
-			await page.waitForTimeout(700);
-		}
-		await publicar.click();
+		await avancarAteOFim(page);
+		await page.getByRole('button', { name: 'Publicar resultados' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Publicar' }).click();
 		await expect(page.getByText('Resultados publicados')).toBeVisible();
 
@@ -849,8 +816,7 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await expect(anuncio).toHaveText(`Eagles Awards ${ano}`);
 
 		// Avança da abertura para o primeiro troféu individual em 3D.
-		await page.waitForTimeout(700);
-		await page.keyboard.press('ArrowRight');
+		await avancarAte(page, /^Troféu 1 de /);
 		await expect(page.locator('.trofeu-individual')).toBeVisible();
 		await expect(page.locator('.palco-trofeu-3d-cena')).toBeVisible();
 		await expect(page.locator('img.foto-trofeu-img')).toBeVisible();
@@ -874,8 +840,7 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		expect(descBox!.y).toBeGreaterThanOrEqual(vitrineBox!.y + vitrineBox!.height - 2);
 
 		// Avança para o segundo troféu (Conquista da Resistência) e valida foto + descrição.
-		await page.waitForTimeout(700);
-		await page.keyboard.press('ArrowRight');
+		await avancarAte(page, /^Troféu 2 de /);
 		await expect(page.locator('.trofeu-individual')).toContainText(
 			'Conquista da Resistência (E2E)'
 		);
@@ -930,7 +895,7 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await criarPremiacaoPelaApi(page, ano);
 
 		await page.goto(`/hall-da-fama/cerimonia/${ano}`);
-		await abrirPrimeiroTrofeuUmPorUm(page, ano);
+		await abrirPrimeiroTrofeuUmPorUm(page);
 		await expect(page.locator('.moldura-foto-trofeu')).toBeVisible();
 		const caixa = async (seletor: string) => (await page.locator(seletor).first().boundingBox())!;
 
@@ -974,21 +939,15 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await expect(anuncio).toHaveText(`Eagles Awards ${ano}`);
 
 		// 1) Abertura -> Introdução narrativa
-		await page.waitForTimeout(1300);
-		await page.keyboard.press('ArrowRight');
-		await expect(anuncio).toContainText('Introdução:');
+		await avancarAte(page, /^Introdução:/);
 		await expect(page.getByRole('button', { name: 'Troféus do ano' })).toBeVisible();
 
 		// 2) Introdução -> Troféus do ano (prêmios do ano)
-		await page.waitForTimeout(2100);
-		await page.keyboard.press('ArrowRight');
-		await expect(anuncio).toContainText(`Troféus de ${ano}:`);
+		await avancarAte(page, new RegExp(`^Troféus de ${ano}:`));
 		await expect(page.getByRole('button', { name: 'Ver categorias' })).toBeVisible();
 
 		// 3) Troféus do ano -> Categorias da noite (transição natural + entrada 1 por 1 pausada)
-		await page.waitForTimeout(2300);
-		await page.keyboard.press('ArrowRight');
-		await expect(anuncio).toContainText('Categorias desta noite:');
+		await avancarAte(page, /^Categorias desta noite:/);
 		await expect(page.locator('.anuncio-categorias')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Primeira categoria' })).toBeVisible();
 
@@ -1123,6 +1082,35 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		erros.verificar();
 	});
 
+	test('cerimônia: com a página travada, o segundo toque não pula a etapa', async ({ page }) => {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear() - 16;
+		for (const nome of ['Primeiro', 'Segundo', 'Terceiro']) {
+			await criarTrofeuPelaApi(page, { ano, nome, eventoNome: 'Gincana' });
+		}
+		await criarPremiacaoPelaApi(page, ano);
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`);
+		await abrirPrimeiroTrofeuUmPorUm(page);
+		const anuncio = page.locator('p.anuncio');
+
+		// O toque duplo: os dois saem juntos, e o segundo só é tratado depois da travada.
+		await esperarToqueLivre(page);
+		await tocarDuasVezesComTravada(page, 'toque duplo');
+		await esperarToqueLivre(page);
+		await expect(anuncio).toHaveText('Troféu 2 de 3: Segundo — Gincana');
+
+		// A tela parada: quem não viu a etapa mudar toca de novo, já depois do tempo dela.
+		await tocarDuasVezesComTravada(page, 'tela parada');
+		await esperarToqueLivre(page);
+		await expect(anuncio).toHaveText('Troféu 3 de 3: Terceiro — Gincana');
+
+		// Passada a travada, o toque volta a avançar.
+		await page.keyboard.press('ArrowRight');
+		await expect(anuncio).toHaveText('Fim da premiação');
+	});
+
 	test.describe('com a rede ruim', () => {
 		// Sem o service worker no meio, o `page.route` vê os pedidos.
 		test.use({ serviceWorkers: 'block' });
@@ -1219,7 +1207,7 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			await expect(page.getByText('2 imagens não carregaram.')).toContainText(
 				'os troféus, sem a imagem'
 			);
-			await abrirPrimeiroTrofeuUmPorUm(page, ano);
+			await abrirPrimeiroTrofeuUmPorUm(page);
 			await expect(page.locator('.vitrine-trofeu-ind.sem-midia')).toBeVisible();
 			await expect(page.locator('.foto-trofeu-img')).toHaveCount(0);
 		});
@@ -1445,18 +1433,44 @@ async function gravarAnuncios(page: Page) {
 	});
 }
 
+/**
+ * Espera a etapa aparecer e passar o tempo em que ela segura o toque (0,6 s com movimento reduzido).
+ * O tempo conta do segundo quadro: montar o 3D trava o primeiro.
+ */
+async function esperarToqueLivre(page: Page) {
+	await page.evaluate(
+		() =>
+			new Promise<void>((pronto) => {
+				requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(pronto, 700)));
+			})
+	);
+}
+
+/**
+ * Dois toques com a página travada por 0,8 s entre eles. No `toque duplo` o segundo é dado junto com
+ * o primeiro; com a `tela parada`, no fim da travada, antes de o navegador desenhar a etapa nova.
+ */
+async function tocarDuasVezesComTravada(page: Page, caso: 'toque duplo' | 'tela parada') {
+	await page.evaluate(async (caso) => {
+		const toque = () => new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true });
+		const primeiro = toque();
+		const junto = toque();
+		document.body.dispatchEvent(primeiro);
+		await Promise.resolve();
+		const fim = performance.now() + 800;
+		while (performance.now() < fim);
+		document.body.dispatchEvent(caso === 'toque duplo' ? junto : toque());
+	}, caso);
+}
+
 /** No preparo da cerimônia, escolhe "Um por um em 3D", começa e vai ao primeiro troféu. */
-async function abrirPrimeiroTrofeuUmPorUm(page: Page, ano: number) {
+async function abrirPrimeiroTrofeuUmPorUm(page: Page) {
 	await page
 		.getByRole('group', { name: 'Como exibir os troféus na cerimônia' })
 		.getByRole('button', { name: 'Um por um em 3D' })
 		.click();
 	await page.getByRole('button', { name: 'Começar' }).click();
-	await expect(page.locator('p.anuncio')).toHaveText(`Eagles Awards ${ano}`);
-	// A troca de cena leva 0,6 s; antes disso, o toque não avança.
-	await page.waitForTimeout(700);
-	await page.keyboard.press('ArrowRight');
-	await expect(page.locator('.trofeu-individual')).toBeVisible();
+	await avancarAte(page, /^Troféu (1 de |do ano:)/);
 }
 
 /** Cria pela API uma premiação vazia, em rascunho. */

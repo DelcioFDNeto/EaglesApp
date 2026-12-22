@@ -345,6 +345,18 @@ describe('controle', () => {
 		e = aplicarComando(seq, e, 'avancar', 2200, true);
 		expect(seq[e.indice]).toEqual({ tipo: 'indicados', indice: 0 });
 	});
+	it('o toque vale pela hora em que foi dado, mesmo que a página trave e só o trate depois', () => {
+		const seq = montarSequencia({ temTrofeus: false, categorias: cats(2, 2) });
+		const e = aplicarComando(seq, { indice: 0, bloqueadoAte: 0 }, 'avancar', 1000, false);
+		expect(e).toEqual({ indice: 1, bloqueadoAte: 2800 }); // categoria 0
+		// Dado durante o bloqueio e tratado bem depois dele: não avança.
+		expect(aplicarComando(seq, e, 'avancar', 6000, false, undefined, 1150)).toBe(e);
+		// Dado depois do bloqueio: avança, e a etapa nova conta de quando ele foi tratado.
+		expect(aplicarComando(seq, e, 'avancar', 6000, false, undefined, 2800)).toEqual({
+			indice: 2,
+			bloqueadoAte: 7400
+		});
+	});
 	it('a primeira etapa espera como as outras, com e sem movimento', () => {
 		expect(bloqueioDaEtapa({ tipo: 'abertura' }, 1000, false)).toBe(2200);
 		expect(bloqueioDaEtapa({ tipo: 'abertura' }, 1000, true)).toBe(1600);

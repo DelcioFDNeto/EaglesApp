@@ -302,9 +302,16 @@
 	let seq = $state.raw<Etapa[]>([]);
 	let estado = $state.raw<EstadoCerimonia>({ indice: 0, bloqueadoAte: 0 });
 	let calmo = $state(false);
-	/** A etapa que o palco mostra. Ao entrar numa categoria, ela troca só depois de a cortina fechar. */
-	let cena = $state<{ indice: number; animar: boolean; versao: number } | null>(null);
+	/**
+	 * A etapa que o palco mostra, montada na hora `desde`. Ao entrar numa categoria, ela troca só
+	 * depois de a cortina fechar.
+	 */
+	let cena = $state<{ indice: number; animar: boolean; versao: number; desde: number } | null>(
+		null
+	);
 	let cenaSeq = 0;
+	/** A última cena que já apareceu na tela, e quanto ela demorou para isso. */
+	let naTela = { versao: 0, demora: 0 };
 	let saltoDireto = false;
 	let ignorarProximaCena = false;
 	let ultimoModoTrofeus: ModoTrofeusCerimonia | null = null;
@@ -869,17 +876,32 @@
 			// cortina reabre.
 			aberta = false;
 			const timer = setTimeout(() => {
-				cena = { indice: alvo, animar: true, versao: ++cenaSeq };
+				montarCena(alvo, true);
 				aberta = !fechada;
 				if (somAtivo && !fechada) som.cortina(slotCortina);
 			}, trocaMs);
 			return () => clearTimeout(timer);
 		}
-		if (cena?.indice !== alvo || foiSalto) {
-			cena = { indice: alvo, animar: frente, versao: ++cenaSeq };
-		}
+		if (cena?.indice !== alvo || foiSalto) montarCena(alvo, frente);
 		aberta = !fechada;
 	}
+
+	function montarCena(indice: number, animar: boolean) {
+		cena = { indice, animar, versao: ++cenaSeq, desde: performance.now() };
+	}
+
+	// Montar um troféu em 3D pode prender a página por mais tempo que o bloqueio da etapa, e é no
+	// primeiro quadro que ela mais demora: a cena só conta como vista a partir do segundo.
+	$effect(() => {
+		if (!cena || cena.versao === naTela.versao) return;
+		const { versao, desde } = cena;
+		let quadro = requestAnimationFrame(() => {
+			quadro = requestAnimationFrame(() => {
+				naTela = { versao, demora: performance.now() - desde };
+			});
+		});
+		return () => cancelAnimationFrame(quadro);
+	});
 
 	// O suspense termina sozinho no fim do bloqueio.
 	$effect(() => {
@@ -911,10 +933,26 @@
 		};
 	}
 
-	function executar(comando: Comando) {
+	/**
+	 * `dadoEm` é a hora em que o toque foi dado. Com a página presa, os toques esperam e são tratados
+	 * todos depois: pela hora deles, o segundo não pula a etapa que ninguém viu.
+	 */
+	function executar(comando: Comando, dadoEm: number) {
 		if (comando === 'tela_cheia') alternarTelaCheia();
 		else if (comando === 'sair') sair();
-		else estado = aplicarComando(seq, estado, comando, performance.now(), calmo, contextoDaEtapa);
+		else {
+			// O tempo da etapa conta de quando ela aparece: o que ela demorou para isso é descontado.
+			const apareceu = cena?.indice === estado.indice && cena.versao === naTela.versao;
+			estado = aplicarComando(
+				seq,
+				estado,
+				comando,
+				performance.now(),
+				calmo,
+				contextoDaEtapa,
+				dadoEm - (apareceu ? naTela.demora : Infinity)
+			);
+		}
 	}
 
 	function aoTeclar(e: KeyboardEvent) {
@@ -972,7 +1010,7 @@
 		if (!comando) return;
 		e.preventDefault();
 		if (e.repeat) return;
-		executar(comando);
+		executar(comando, e.timeStamp);
 	}
 
 	/**
@@ -1349,7 +1387,7 @@
 							type="button"
 							class="secundario"
 							disabled={indiceAnterior(seq, estado.indice) === estado.indice}
-							onclick={() => executar('voltar')}
+							onclick={(e) => executar('voltar', e.timeStamp)}
 						>
 							Voltar
 						</button>
@@ -1358,7 +1396,7 @@
 								type="button"
 								class="principal"
 								disabled={etapaAtual.tipo === 'suspense'}
-								onclick={() => executar('avancar')}
+								onclick={(e) => executar('avancar', e.timeStamp)}
 							>
 								{rotuloAvancar}
 							</button>
