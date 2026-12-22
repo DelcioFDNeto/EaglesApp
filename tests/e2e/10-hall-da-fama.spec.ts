@@ -1067,8 +1067,8 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		erros.verificar();
 	});
 
-	test.describe('modelo exclusivo com rede ruim', () => {
-		// Sem o service worker no meio, o `page.route` vê o pedido do modelo.
+	test.describe('com a rede ruim', () => {
+		// Sem o service worker no meio, o `page.route` vê os pedidos.
 		test.use({ serviceWorkers: 'block' });
 
 		test('fica o desenho do troféu, o 3D volta sem recarregar e a cerimônia não espera', async ({
@@ -1078,7 +1078,13 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			await page.setViewportSize({ width: 1280, height: 720 });
 			await entrarComo(page, 'ana@eagles.local');
 			const ano = new Date().getFullYear() - 12;
-			await criarEnigmaPelaApi(page, ano);
+			await criarTrofeuPelaApi(page, {
+				ano,
+				nome: 'Enigma de teste (E2E)',
+				eventoNome: 'Enigma',
+				forma: 'enigma'
+			});
+			await criarPremiacaoPelaApi(page, ano);
 
 			let rede: 'caiu' | 'normal' | 'parada' = 'caiu';
 			let pedidos = 0;
@@ -1115,6 +1121,36 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			await expect(comecar).toBeDisabled();
 			await page.clock.fastForward(15_000);
 			await expect(comecar).toBeEnabled();
+		});
+
+		test('um áudio que não baixa não impede a cerimônia', async ({ page }) => {
+			await page.setViewportSize({ width: 1280, height: 720 });
+			await entrarComo(page, 'ana@eagles.local');
+			const ano = new Date().getFullYear() - 13;
+			await criarPremiacaoPelaApi(page, ano);
+			const audio = await criarAudioPelaApi(page, 'Aplausos da cerimônia (E2E)');
+			await page.route(`**${audio.url}`, (rota) => rota.abort());
+
+			await page.goto(`/hall-da-fama/cerimonia/${ano}`);
+			await expect(page.getByText('1 áudio personalizado não carregou.')).toBeVisible();
+			await expect(page.getByRole('button', { name: 'Começar' })).toBeEnabled();
+
+			await apagarAudioPelaApi(page, audio.id);
+		});
+
+		test('a prévia de um áudio que não baixa avisa e deixa tentar de novo', async ({ page }) => {
+			await page.setViewportSize({ width: 1280, height: 720 });
+			await entrarComo(page, 'ana@eagles.local');
+			const audio = await criarAudioPelaApi(page, 'Aplausos da prévia (E2E)');
+			await page.route(`**${audio.url}`, (rota) => rota.abort());
+
+			await page.goto('/hall-da-fama/premiacoes/audios', { waitUntil: 'networkidle' });
+			const ouvir = page.getByRole('button', { name: 'Ouvir Aplausos da prévia (E2E)' });
+			await ouvir.click();
+			await expect(page.getByText('Não foi possível baixar este áudio para ouvir.')).toBeVisible();
+			await expect(ouvir).toBeEnabled();
+
+			await apagarAudioPelaApi(page, audio.id);
 		});
 	});
 
@@ -1307,31 +1343,70 @@ async function abrirFolhaDeNovoRegistro(page: Page, ano: number) {
 	return page.getByRole('dialog', { name: 'Novo registro' });
 }
 
-/** Cria pela API um troféu com o modelo exclusivo Enigma e a premiação do mesmo ano (rascunho). */
-async function criarEnigmaPelaApi(page: Page, ano: number) {
+/** O cabeçalho de quem entrou na página, para preparar dados direto pela API. */
+async function autorizacao(page: Page) {
 	const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
-	const headers = { Authorization: `Bearer ${token}` };
-	const trofeu = await page.request.post('/api/hall/trofeus', {
-		headers,
-		data: {
-			nome: 'Enigma de teste (E2E)',
-			ano,
-			eventoId: null,
-			eventoNome: 'Enigma',
-			forma: 'enigma',
-			emblema: 'estrela',
-			metal: 'prata',
-			arte: null,
-			texto: null,
-			fotos: []
-		}
-	});
-	expect(trofeu.status()).toBe(201);
+	return { Authorization: `Bearer ${token}` };
+}
+
+/** Cria pela API uma premiação vazia, em rascunho. */
+async function criarPremiacaoPelaApi(page: Page, ano: number) {
 	const premiacao = await page.request.post('/api/hall/premiacoes', {
-		headers,
+		headers: await autorizacao(page),
 		data: { ano, copiarAnterior: false }
 	});
 	expect(premiacao.status()).toBe(201);
+}
+
+/** Cria pela API um troféu. O que o teste não diz fica no mais simples: taça, sem texto nem foto. */
+async function criarTrofeuPelaApi(
+	page: Page,
+	dados: {
+		ano: number;
+		nome: string;
+		eventoNome: string;
+		forma?: string;
+		texto?: string;
+		fotos?: string[];
+	}
+) {
+	const trofeu = await page.request.post('/api/hall/trofeus', {
+		headers: await autorizacao(page),
+		data: {
+			eventoId: null,
+			forma: 'taca',
+			emblema: 'estrela',
+			metal: 'ouro',
+			arte: null,
+			texto: null,
+			fotos: [],
+			...dados
+		}
+	});
+	expect(trofeu.status()).toBe(201);
+}
+
+/** Envia pela API um áudio para a biblioteca da equipe (só o começo de um WAV: ninguém o toca). */
+async function criarAudioPelaApi(page: Page, nome: string): Promise<{ id: string; url: string }> {
+	const headers = await autorizacao(page);
+	const wav = Buffer.from('RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00', 'binary');
+	const enviado = await page.request.post('/api/arquivos', {
+		headers,
+		data: { scope: 'award_audio', filename: 'teste.wav', dataBase64: wav.toString('base64') }
+	});
+	expect(enviado.ok()).toBe(true);
+	const { arquivo } = await enviado.json();
+	const criado = await page.request.post('/api/hall/audios', {
+		headers,
+		data: { arquivoId: arquivo.id, nome, tipo: 'aplausos', padraoDe: null }
+	});
+	expect(criado.status()).toBe(201);
+	return (await criado.json()).audio;
+}
+
+async function apagarAudioPelaApi(page: Page, id: string) {
+	const headers = await autorizacao(page);
+	expect((await page.request.delete(`/api/hall/audios/${id}`, { headers })).ok()).toBe(true);
 }
 
 /** Uma imagem PNG pequena, de uma cor só, para os envios de foto. */
