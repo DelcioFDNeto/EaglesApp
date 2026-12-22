@@ -320,7 +320,7 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 
 ## 5. Lembrete operacional para publicar
 
-O app no ar é o da `main` de 21/12/2026 (`efe450a`), conferido em 22/12. A versão da API não foi conferida, e o último registro dela é de 01/12/2026, com as migrações `0000` a `0020`; o [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir. Se ela ainda for essa, o próximo deploy aplica as migrações de `0021` a `0048`, que rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
+O app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. A versão da API não foi conferida, e o último registro dela é de 01/12/2026, com as migrações `0000` a `0020`; o [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir. Se ela ainda for essa, o próximo deploy aplica as migrações de `0021` a `0048`; se já for a de 22/12, só a `0048`. Elas rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
 
 Nenhuma delas apaga tabela, coluna ou linha. Duas escrevem em dados que já existem: a `0039` liga ao PG as responsabilidades que já tinham o nome de uma das categorias, e a `0046` guarda o tema Star Wars na edição de 2026 do Eagles Awards, se a equipe já usava esse tema.
 
@@ -331,8 +331,8 @@ A ordem (detalhes no [`DEPLOY.md`](../DEPLOY.md)):
 1. Conferir no log do backup a mensagem `restauração conferida` do dia (§7).
 2. Cadastrar no Easypanel as duas chaves novas, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (§2.8). Sem elas, o resto do app funciona; ficam desligados os Momentos, a arte do convite, as imagens dos anexos e a foto de quem não tem cadastro no Eagles Awards, e as imagens de anexos já guardadas não são limpas.
 3. Subir primeiro a **API na VPS**, que aplica as migrações.
-4. Publicar em seguida o **app no Firebase Hosting** (`npm run deploy:firebase`). Entre um passo e outro, "Solicitar acesso" no app antigo é recusado com "Confirme que você tem 18 anos ou mais.", porque ele ainda não tem essa pergunta.
-5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha" e o envio de uma foto nos Momentos de um evento. O e-mail merece atenção: a biblioteca que envia mudou em 22/12/2026 e só foi testada com um servidor de e-mail simulado.
+4. O **app no Firebase Hosting** já é o atual: as fotos sem localização não mudam nada nele. Quando ele mudar, publique depois da API (`npm run deploy:firebase`).
+5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha", o envio de uma foto nos Momentos de um evento e, se havia fotos para limpar, a linha `fotos guardadas` no log da API (`DEPLOY.md` §2.8). O e-mail merece atenção: a biblioteca que envia mudou em 22/12/2026 e só foi testada com um servidor de e-mail simulado.
 
 ---
 

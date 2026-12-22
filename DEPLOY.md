@@ -23,9 +23,11 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 ## Estado da produção (conferido em 22/12/2026)
 
-- **App (Firebase Hosting):** está no ar a versão gerada em 21/12/2026, às 18h44 (horário de Brasília), a partir da `main` em `efe450a`. Conferido comparando o código publicado com um build dessa revisão. As correções de 22/12 ainda não estão no ar, entre elas a imagem da prévia de links: a publicada tem 1,6 MB, e a corrigida, 82 KB.
-- **API na VPS:** a versão **não foi conferida**. O último registro é de 01/12/2026 (`6e587db`), com as migrações `0000` a `0020`. Para saber se ela acompanha o app, abra este endereço no navegador, sem entrar na conta: <https://api.164-152-195-199.sslip.io/api/cadastro/outside>. Se aparecer "Não autenticado", a API é de 18/12/2026 ou mais nova. Se aparecer erro 404, ela é mais antiga que o app: publique a API (§5).
+- **App (Firebase Hosting):** está no ar a versão gerada em 22/12/2026, às 12h08 (horário de Brasília), a partir da `main` em `0352a76`. Conferido comparando o código publicado com um build dessa revisão.
+- **API na VPS:** a versão **não foi conferida**. O último registro é de 01/12/2026 (`6e587db`), com as migrações `0000` a `0020`. Para saber se ela acompanha o app, abra este endereço no navegador, sem entrar na conta: <https://api.164-152-195-199.sslip.io/api/cadastro/pedidos>. Se aparecer "Não autenticado", a API é de 22/12/2026 ou mais nova. Se aparecer erro 404, ela é mais antiga que o app: publique a API (§5).
 - **Serviço de mídias (§2.8):** também não conferido. Para testar, envie uma foto nos Momentos de um evento.
+
+**Falta publicar:** as fotos sem localização (migração `0048`), feitas depois disso. Só a API muda: o app gerado com elas é igual ao que está no ar.
 
 Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
 
