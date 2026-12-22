@@ -24,7 +24,7 @@ Como publicar e operar: [`DEPLOY.md`](DEPLOY.md).
 
 ## Estado atual do projeto
 
-> Conferido em `22/12/2026`: **153** arquivos de rota da API, **47** telas SPA, **48** migrações SQL (`0000`–`0047`), **68** tabelas no schema, **133** suítes Vitest (**63** integração PGlite + **70** unidade, **1.343** testes) e **18** arquivos E2E Playwright (**79** testes ponta a ponta, sem Docker).
+> Conferido em `22/12/2026`: **153** arquivos de rota da API, **47** telas SPA, **48** migrações SQL (`0000`–`0047`), **68** tabelas no schema, **134** suítes Vitest (**63** integração PGlite + **71** unidade, **1.347** testes) e **18** arquivos E2E Playwright (**82** testes ponta a ponta, sem Docker).
 
 | Módulo                          | Situação                           | Entregas principais                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -176,7 +176,7 @@ src/
 │   └── …                47 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API, backup diário, primeiro-master.ts, compose dev
-tests/                   133 suítes Vitest (63 integração PGlite + 70 unidade) + 18 arquivos E2E Playwright
+tests/                   134 suítes Vitest (63 integração PGlite + 71 unidade) + 18 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega e ADRs
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```
