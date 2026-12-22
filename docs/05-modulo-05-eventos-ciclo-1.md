@@ -101,3 +101,44 @@ Desenho em `docs/superpowers/specs/2026-12-10-eventos-convite-categorias-momento
 - **Banco (`0040_eventos_local_url`):** coluna opcional `event.location_url` (link do Google Maps/Waze, propagada em séries recorrentes e auditada).
 - **IA variada (`POST /api/eventos/ia-texto`):** gera versões inéditas de convite e descrição de evento (tons `acolhedor`, `animado` e `direto`) usando o provedor de IA configurado na equipe (com fallback local rotativo que evita repetir versões anteriores), exigindo `event.manage` e a flag `ia_assistente` ligada.
 - **Localização e QoL:** busca de endereço por CEP no servidor (`GET /api/eventos/cep/[cep]` via ViaCEP), campo opcional de link do Google Maps (com extração automática do endereço quando `Local` está vazio e inclusão de `🗺️ Mapa:` no convite), locais recentes em 1 toque (`GET /api/eventos/opcoes`), atalhos de duração (`+1h30`, `+2h`, `+3h`), botão **Duplicar** (`/eventos/novo?duplicar=…`) e **Salvar na agenda** (Google Agenda + download `.ics` RFC 5545) + **Abrir no Maps** na tela do evento.
+
+---
+
+## Atualização de 22/12/2026 — do convite à resposta
+
+Desenho em `docs/superpowers/specs/2026-12-22-do-convite-a-resposta-design.md`. O convite saía sem dizer onde responder, quem abria o link do encontro sem estar conectado caía no Início, a resposta levava três toques, quem lidera descobria no meio da chamada quem não tinha respondido, e cancelar ou mudar um encontro não avisava ninguém. Sem migração.
+
+| Camada | Entrega                                                                                                                                                                                                                                                   |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API    | `GET /api/inicio`: opções e resposta da própria pessoa no próximo encontro · `GET /api/eventos/[id]`: quem falta responder · `PATCH /api/eventos/[id]`: avisa a mudança · `POST /api/eventos/[id]/inscricoes`: mantém a observação que não vier no pedido |
+| Telas  | `/inicio`: "Vou" e "Não vou" no cartão do próximo encontro · `/eventos/[id]`: "Quem falta responder" e "Avise o grupo" · `/entrar` e `/conta/senha`: voltam à página pedida                                                                               |
+
+| #    | Regra                                                                                                                                                                                                                                                                                                                                                                              | Origem                      |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| E-20 | **O convite diz onde responder.** Enquanto o encontro recebe respostas (pede confirmação, não foi cancelado e não terminou), o texto padrão termina com "Confirme sua presença" e o link. O texto que a liderança já salvou não muda: sem o link, a seção Convite oferece "Incluir o link". O link não vai para o provedor de IA.                                                  | `[REQ]` usuário, 22/12/2026 |
+| E-21 | **Quem abre um link do app sem estar conectado volta a ele depois de entrar**, mesmo passando pela troca da senha provisória. Só valem páginas do próprio app.                                                                                                                                                                                                                     | `[REQ]` usuário, 22/12/2026 |
+| E-22 | **Responder no Início.** "Vou" grava o Confirmado ou, se ele não existir, a única opção que conta como "vou"; quando há dúvida, o cartão manda escolher na página do encontro. Depois mostra a resposta, com "Mudar resposta". Responder por ali não apaga a observação já escrita.                                                                                                | `[REQ]`, `[DEC]`            |
+| E-23 | **Quem falta responder.** Quem gerencia vê o público do encontro menos quem já respondeu, pela mesma regra dos lembretes automáticos, enquanto ainda dá para responder. O recado do grupo diz só quantas respostas faltam, sem nomes. "Chamar" no WhatsApp aparece só para quem pode ver contatos, e nunca para quem tem 16 ou 17 anos sem o consentimento do responsável (RN-30). | `[REQ]`, `[DEC]`            |
+| E-24 | **Aviso de mudança.** Cancelar, reativar ou mudar o início ou o local de um encontro que ainda vai acontecer avisa pelo app o público, quem respondeu e quem está na escala, menos quem fez a mudança. No cancelamento, fica de fora quem já tinha dito que não ia, a não ser que esteja na escala. Na série, é um aviso só, com o número de encontros que mudaram.                | `[REQ]`, `[DEC]`            |
+| E-25 | **O aviso segue as notificações:** só sai com elas ligadas (RN-29), respeita o que cada pessoa escolheu em Avisos › Preferências e espera o fim do silêncio, a não ser que o encontro comece em menos de 9 horas.                                                                                                                                                                  | `[DEC]`                     |
+| E-26 | **O recado para o grupo sai sempre**, com ou sem notificações: diz o que mudou e o que era antes, e a tela informa quantas pessoas o app avisou e quantas ainda não têm acesso a ele.                                                                                                                                                                                              | `[REQ]`, `[DEC]`            |
+| E-27 | **Encontro adiado para mais de 48 horas à frente** volta a ter os lembretes automáticos na nova data. Antes, quem já tinha recebido o lembrete da data antiga não recebia outro.                                                                                                                                                                                                   | `[DEC]`                     |
+
+### Contratos
+
+- `GET /api/inicio`: `proximoEvento.resposta` traz `{ opcoes, minha }`, ou `null` para quem só vê o encontro.
+- `GET /api/eventos/[id]`: `semResposta` é a lista de quem falta (`id`, `nome`, `apelido`, `temAcesso`, `whatsapp`), ou `null` para quem não gerencia e quando não dá mais para responder. `avisaMudancas` diz se as notificações estão ligadas, para a tela avisar antes de salvar.
+- `PATCH /api/eventos/[id]`: a resposta ganha `mudanca`, com o antes e o depois, `avisados` e `semAcesso`; `null` quando nada do que mudou interessa a quem vai. Uma falha ao avisar não desfaz a edição.
+- `POST /api/eventos/[id]/inscricoes`: sem `notes`, a observação que havia continua; vazia ou `null`, é apagada.
+
+### Defeitos antigos corrigidos no caminho
+
+- Editar um evento apagava a marca "Conta como vou" das opções de resposta.
+- A mensagem da escala copiava o endereço inteiro da página, inclusive o código do check-in quando a página tinha sido aberta por ele.
+- No menu, um encontro cancelado continuava como o próximo até a pessoa passar pelo Início.
+
+### Testes
+
+- Integração: `api-convite-a-resposta` (33 casos).
+- Unidade: `recados-do-encontro`, `resposta-rapida`, `destino` e `endereco`; `convite-texto` e `api-cliente` ganharam casos.
+- Ponta a ponta: `20-do-convite-a-resposta`.

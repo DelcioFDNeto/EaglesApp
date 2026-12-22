@@ -24,7 +24,7 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 
 ### Como ele acompanha a rotina
 
-1. **Antes do encontro.** O PG pode se repetir toda semana, a cada quinze dias ou todo mês. Cada pessoa responde se vai, o app sugere a escala e quem cuida confirma. O convite com arte e a lista do que falta providenciar saem prontos para o WhatsApp.
+1. **Antes do encontro.** O PG pode se repetir toda semana, a cada quinze dias ou todo mês. O convite sai pronto para o WhatsApp, com arte e o link do encontro. Cada pessoa responde num toque, no Início, e quem lidera vê quem falta responder. O app sugere a escala, e quem cuida confirma. Se o encontro muda ou é cancelado, o recado para o grupo já sai escrito.
 2. **No dia.** A chamada é feita no celular, com busca pelo nome. Se a liderança ligar, também dá para fazer check-in por QR Code.
 3. **Depois.** As fotos e os vídeos vão para os Momentos do evento, o que entrou e saiu vai para o financeiro, que mostra o resultado daquele evento, e o que ficou combinado vira tarefa com responsável e prazo.
 4. **Ao longo do ano.** A liderança acompanha a frequência dos PGs e a contribuição mensal, e o **Eagles Awards** premia os destaques do ano numa cerimônia em tela cheia.
@@ -46,10 +46,10 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 | **Pessoas e Draft** (M02)        | Cadastro pelo link da equipe em 9 etapas, com foto e fila de revisão; ficha com a caminhada (visitante, recorrente, membro ou os estágios que a liderança criar), histórico e consentimentos; campos personalizados; entrada por edição do Outside ou por ano; aniversariantes do mês; Draft que monta times equilibrados |
 | **Papéis e permissões** (M03)    | Cada papel tem permissões e alcance: a equipe toda, um subgrupo ou só a própria pessoa. A liderança cria papéis novos sem mexer em código                                                                                                                                                                                 |
 | **Subgrupos** (M04)              | Criar, editar, arquivar e reativar; mover uma ou várias pessoas, com histórico que não se apaga                                                                                                                                                                                                                           |
-| **Eventos e PGs** (M05)          | Agenda em lista, mês e semana; eventos que se repetem; público (todos, subgrupos ou pessoas); respostas configuráveis; categorias do PG com quem cuida de cada uma; convite com arte; **Momentos** com fotos e vídeos; anexos                                                                                             |
+| **Eventos e PGs** (M05)          | Agenda em lista, mês e semana; eventos que se repetem; público (todos, subgrupos ou pessoas); respostas configuráveis; categorias do PG com quem cuida de cada uma; convite com arte e link; lista de quem falta responder; recado de mudança ou cancelamento; **Momentos** com fotos e vídeos; anexos                    |
 | **Presença e frequência** (M06)  | Chamada rápida, check-in por QR Code (opcional), frequência por equipe, subgrupo, pessoa e mês, e "Minha frequência" no perfil                                                                                                                                                                                            |
 | **Escalas e tarefas** (M07)      | Sugestão de escala que evita repetir as mesmas pessoas, sugestão de substitutos, histórico de trocas e tarefas com responsável e prazo                                                                                                                                                                                    |
-| **Avisos e notificações** (M08)  | Avisos por público ou papel, textos prontos para o WhatsApp, notificações no app e alertas no celular, lembretes de encontro, escala, tarefa e aniversário, com silêncio das 22h às 7h. Com um provedor configurado pelo Master, o app também envia direto pelo WhatsApp                                                  |
+| **Avisos e notificações** (M08)  | Avisos por público ou papel, textos prontos para o WhatsApp, notificações no app e alertas no celular, lembretes de encontro, escala, tarefa e aniversário e aviso de mudança do encontro, com silêncio das 22h às 7h. Com um provedor configurado pelo Master, o app também envia direto pelo WhatsApp                   |
 | **Financeiro** (M09)             | Painel com o saldo de cada conta, contribuição mensal com a situação de cada pessoa, resultado por evento, lançamento rápido, comprovantes, estorno, exportação em CSV e, se a liderança ligar, pedido de reembolso e aprovação em etapas                                                                                 |
 | **Assistente de IA** (M10)       | Chat sobre a equipe (só com o que a pessoa já pode ver), o app e a Bíblia; resumo de ata que vira tarefas; redação de avisos; sinais de atenção. Nasce desligado e responde o básico mesmo sem provedor externo                                                                                                           |
 | **Administração** (M11)          | Contas e senhas, papéis, funcionalidades que ligam e desligam, jornada, cadastro, integrações (só o Master) e auditoria                                                                                                                                                                                                   |
@@ -68,11 +68,11 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Telas                          | **47**                                                                               |
 | Rotas da API                   | **155** arquivos                                                                     |
 | Banco                          | **68** tabelas, **49** migrações (`0000`–`0048`)                                     |
-| Testes de unidade e integração | **1.460**, em **142** arquivos (**67** de integração com PGlite e **75** de unidade) |
-| Testes de ponta a ponta        | **87**, em **19** arquivos (Playwright, sem Docker)                                  |
-| JavaScript inicial             | **91,7 KB** comprimido (limite de 100 KB)                                            |
+| Testes de unidade e integração | **1.581**, em **147** arquivos (**68** de integração com PGlite e **79** de unidade) |
+| Testes de ponta a ponta        | **94**, em **20** arquivos (Playwright, sem Docker)                                  |
+| JavaScript inicial             | **94,1 KB** comprimido (limite de 100 KB)                                            |
 
-**Produção:** o app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. As fotos sem localização (`0048`) vieram depois e só mudam a API. A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. Falta publicar o que veio depois: as fotos sem localização (`0048`, só na API) e o que mudou do convite à resposta (no app e na API). A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
@@ -285,7 +285,7 @@ src/
 │   └── …                47 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, primeiro-master.ts, compose dev
-tests/                   139 suítes Vitest (65 integração PGlite + 74 unidade) + 19 arquivos E2E Playwright
+tests/                   147 suítes Vitest (68 integração PGlite + 79 unidade) + 20 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```

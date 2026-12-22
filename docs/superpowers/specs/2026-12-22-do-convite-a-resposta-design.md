@@ -1,7 +1,7 @@
 # Do convite à resposta — design
 
 **Data:** 22/12/2026
-**Situação:** aprovado em 22/12/2026
+**Situação:** aprovado e implementado em 22/12/2026
 
 ## 1. Por quê
 
@@ -45,8 +45,9 @@ O objetivo: do convite até a resposta, cada pessoa com o menor caminho possíve
 ### Responder no Início
 
 - **"Vou"** grava a opção "Confirmado". Se o evento trocou as opções, vale a única que conta como "vou", com o texto dela; se houver mais de uma, o cartão manda escolher na página do encontro, em vez de adivinhar.
+- **Se a única opção que conta como "vou" for a de levar convidado,** o cartão também manda para a página do encontro: falta dizer quantos.
 - **"Não vou"** grava a opção de mesmo nome; sem ela, o botão não aparece.
-- **Depois da resposta:** "Você vai", "Você não vai" ou o texto da opção escolhida, com "Mudar resposta" e "Ver encontro".
+- **Depois da resposta:** "Você vai", "Você não vai" ou o texto da opção escolhida, com "Mudar resposta" e "Ver encontro". O visto verde só aparece quando a resposta conta como "vou".
 - **Quem não pode responder** (fora do público, ou encontro sem confirmação) vê "Ver encontro".
 - **Observações continuam:** responder pelo Início não apaga o que a pessoa escreveu antes (alergia, carona). Para isso a API passa a manter a observação que não vier no pedido.
 - **"Conta como vou" some ao editar o evento:** defeito antigo, corrigido junto, porque o "Vou" depende dessa marca.
@@ -58,16 +59,23 @@ O objetivo: do convite até a resposta, cada pessoa com o menor caminho possíve
 - **A mensagem do grupo não leva nomes**, só quantas respostas faltam: cobrar em público não combina com o cuidado que o app promete.
 - **Botão de WhatsApp por pessoa** só para quem pode ver contatos. Quem tem 16 ou 17 anos sem o consentimento do responsável aparece sem o botão (RN-30).
 - **"Sem acesso ao app"** aparece ao lado de quem ainda não aceitou o convite. A mensagem para essa pessoa pede a resposta na conversa, sem o link.
+- **Os nomes** vêm abertos até 5 pessoas. Acima disso ficam recolhidos em "Nomes de quem falta", para a chamada não ficar longe.
+- **Quem organiza e ainda não respondeu** aparece na lista como "Você", sem botão.
+- **Ninguém faltando:** "Todo mundo respondeu." Se o encontro não convida ninguém ativo e ninguém respondeu, a seção não aparece.
 
 ### Aviso de mudança
 
-- **O que conta como mudança:** cancelar, reativar, mudar o início ou o local. Título, descrição e término não avisam.
-- **Só encontros que ainda vão acontecer** depois da mudança.
+- **O que conta como mudança:** cancelar, reativar, mudar o início ou o local. Título, descrição e término não avisam. Também não avisam o mesmo endereço escrito de outro jeito nem o link do mapa trocado sem mudar o endereço.
+- **Só encontros que ainda vão acontecer** depois da mudança. Editar um encontro cancelado, concluído ou que já terminou não avisa.
 - **Quem recebe:** o público, quem respondeu e quem está na escala, menos quem fez a mudança. No cancelamento, quem já tinha dito que não vai fica de fora, a não ser que esteja na escala.
-- **Preferências e silêncio:** valem as de lembretes de encontros; para quem está na escala, as de escala. Se o encontro começa em menos de 9 horas, o aviso não espera o fim do silêncio, porque chegaria tarde.
-- **Série, "este e os próximos":** um aviso só, dizendo quantos encontros mudaram.
-- **O texto do grupo** aparece logo depois da mudança, com ou sem notificações, e diz quantas pessoas o app avisou. O motivo do cancelamento entra: o campo já diz que aparece para todos.
-- **Antes de salvar,** com as notificações ligadas, a tela diz que as pessoas serão avisadas.
+- **Preferências e silêncio:** valem as de lembretes de encontros; para quem está na escala, as de escala. Se o encontro começa em menos de 9 horas, na data antiga ou na nova, o aviso não espera o fim do silêncio, porque chegaria tarde.
+- **Série, "este e os próximos":** um aviso só, dizendo quantos encontros mudaram. Contam os que mudaram de fato e ainda vão acontecer. Se a série for cancelada, quem tinha recusado só alguns deles também é avisado.
+- **Mudou de novo antes de o aviso sair:** no celular chega só o último; no app ficam os dois.
+- **Quem respondeu e depois saiu do público** recebe o aviso, mas a página do encontro pode não abrir para essa pessoa.
+- **WhatsApp direto,** se o Master configurou um provedor: segue a preferência de cada pessoa, como nos lembretes.
+- **O texto do grupo** aparece logo depois da mudança, com ou sem notificações, e diz quantas pessoas o app avisou e quantas ainda não têm acesso a ele. Vale para aquela visita: fechado, ou depois de sair da página, não volta pelo histórico, porque pode estar velho. O motivo do cancelamento entra: o campo já diz que aparece para todos.
+- **Antes de salvar,** com as notificações ligadas, a tela diz que as pessoas serão avisadas. Vale também para cancelar e reativar.
+- **O próximo encontro que o menu mostra** se atualiza na hora. Antes, um encontro cancelado continuava ali até a pessoa passar pelo Início.
 - **Lembretes automáticos na nova data:** o app manda cada lembrete uma vez por encontro. Se ele é adiado para mais de 48 horas à frente, os lembretes voltam a valer.
 
 ### Publicação

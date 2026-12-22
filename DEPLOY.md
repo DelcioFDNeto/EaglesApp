@@ -27,7 +27,10 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 - **API na VPS:** a versão **não foi conferida**. O último registro é de 01/12/2026 (`6e587db`), com as migrações `0000` a `0020`. Para saber se ela acompanha o app, abra este endereço no navegador, sem entrar na conta: <https://api.164-152-195-199.sslip.io/api/cadastro/pedidos>. Se aparecer "Não autenticado", a API é de 22/12/2026 ou mais nova. Se aparecer erro 404, ela é mais antiga que o app: publique a API (§5).
 - **Serviço de mídias (§2.8):** também não conferido. Para testar, envie uma foto nos Momentos de um evento.
 
-**Falta publicar:** as fotos sem localização (migração `0048`), feitas depois disso. Só a API muda: o app gerado com elas é igual ao que está no ar.
+**Falta publicar,** feito depois disso:
+
+- As fotos sem localização (migração `0048`): só mudam a API.
+- Do convite à resposta: muda o app e a API, sem migração. Publique os dois no mesmo dia, a API primeiro. Com só um no ar nada quebra, mas a resposta no Início e a lista de quem falta não aparecem. Com só a API no ar, mudar ou cancelar um encontro já avisa as pessoas, se as notificações estiverem ligadas, e a tela ainda não diz isso a quem muda.
 
 Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
 
@@ -292,10 +295,10 @@ Depois do deploy:
 Dois endereços vão **dentro do build**, vindos de [`.env.production`](.env.production)
 (versionado; só tem URLs públicas). O build se recusa a sair sem os dois em `https://`:
 
-| Variável          | Para quê                                                                      |
-| ----------------- | ----------------------------------------------------------------------------- |
-| `PUBLIC_API_URL`  | Para onde o app manda as chamadas                                             |
-| `PUBLIC_SITE_URL` | Endereço do próprio app, para a prévia de links do WhatsApp (imagem e título) |
+| Variável          | Para quê                                                                                                                                                        |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_API_URL`  | Para onde o app manda as chamadas                                                                                                                               |
+| `PUBLIC_SITE_URL` | Endereço do próprio app: vai nos links que saem dele (convite, escala, avisos, agenda e QR Code do check-in) e na prévia de links do WhatsApp (imagem e título) |
 
 O WhatsApp guarda a prévia por endereço: um link já enviado antes de uma
 mudança continua com a prévia antiga. Para conferir a nova, envie um endereço
