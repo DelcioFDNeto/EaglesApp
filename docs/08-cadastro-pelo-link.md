@@ -3,6 +3,7 @@
 **Data:** 30/11/2026
 **Status:** implementado e testado (API + telas). Telas conferidas no Chrome com a API simulada (celular 360/390 px e desktop, claro e escuro); falta conferir com o banco real.
 **Atualizado em 10/12/2026:** foto obrigatória para maior, numa etapa antes do Draft; o aceite cobre dados cadastrais e foto; cada etapa diz para que serve (C-06, C-17 e C-18; desenho em `docs/superpowers/specs/2026-12-10-cadastro-foto-senha-consentimentos-design.md`).
+**Atualizado em 18/12/2026:** quando a pessoa entrou nos Eagles, por uma edição do Outside ou pelo ano, no cadastro pelo link, no perfil e na ficha (C-19 a C-23).
 **Por quê:** a equipe começou com só duas contas. Cadastrar cada membro à mão não escala; com o link, cada pessoa preenche a própria ficha, e a liderança só confere.
 
 ## Decisões do usuário (30/11/2026)
@@ -25,7 +26,7 @@ Líder cria o link → manda no WhatsApp → a pessoa preenche (9 etapas, ~3 min
 | Tela                      | Quem                    | O que faz                                                                                                |
 | ------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------- |
 | `/cadastro/[token]`       | Qualquer um com o link  | Ficha em etapas, com a foto antes do Draft e o cartão do Draft se montando ao vivo; rascunho no aparelho |
-| `/pessoas/cadastros`      | Líderes e conselheiros  | O link (copiar, WhatsApp, trocar, desativar), a fila, onde as pessoas moram                              |
+| `/pessoas/cadastros`      | Líderes e conselheiros  | O link (copiar, WhatsApp, trocar, desativar), a fila, onde as pessoas moram, as edições do Outside       |
 | `/pessoas/cadastros/[id]` | Líderes e conselheiros  | A ficha com a foto, possíveis duplicados, aprovar, juntar, descartar, gerar convite                      |
 | Ficha da pessoa           | Quem vê dados sensíveis | Seção "Do cadastro"; na avaliação do Draft, a autoavaliação e "Usar como base"                           |
 
@@ -47,6 +48,11 @@ Líder cria o link → manda no WhatsApp → a pessoa preenche (9 etapas, ~3 min
 | C-16 | Quem revisa recebe **um** aviso por dia de fichas novas, sem o nome (a notificação pode aparecer na tela bloqueada).                                                                                                                                                                                                                                                                                                                                                             | `[DEC]`                         |
 | C-17 | **Foto de maior, antes do Draft:** "Tirar foto" (câmera da frente) ou "Escolher da galeria"; sem foto, a etapa não avança. O aparelho reduz para até 800 px (JPEG); o servidor confere o tipo pelo conteúdo (JPG, PNG ou WebP), comprime para WebP de até 800 px e guarda na própria ficha. Aprovar como pessoa nova: vira a foto de perfil. Juntar: só entra se a pessoa não tiver foto (C-09). Decidida a ficha, a foto sai dela (C-11). 16 e 17 anos não enviam foto (RN-31). | 10/12/2026                      |
 | C-18 | **Só dois consentimentos:** dados cadastrais e foto. Os registros antigos de compartilhamento externo e de uso pela IA ficam no banco, fora das telas, e não se registram novos.                                                                                                                                                                                                                                                                                                 | ADR 0003 (emenda de 10/12/2026) |
+| C-19 | **Quando entrou nos Eagles (opcional):** na etapa "Como você chegou", quem é maior pode escolher uma edição do Outside, dizer só o ano (de 2015 até hoje) ou marcar "Ainda não fui a um Outside", com o ano se quiser. No `/perfil` e na ficha da pessoa, o mesmo campo pode ser mudado depois. De 16 e 17 anos, o cadastro pelo link descarta a resposta antes de guardar.                                                                                                      | 18/12/2026                      |
+| C-20 | **Edições do Outside:** ano e nome (até 80 caracteres), por equipe, na seção "Edições do Outside" de `/pessoas/cadastros`. Cria, edita, arquiva e restaura quem tem `settings.manage` ou `person.create` global. Mudar o ano de uma edição muda o ano de entrada de quem veio por ela.                                                                                                                                                                                           | 18/12/2026                      |
+| C-21 | **Arquivar ou apagar:** a edição sem ninguém é apagada; com alguém vinculado, é arquivada. Arquivada, ela não pode ser escolhida de novo, mas fica com quem já entrou por ela, inclusive ao editar o perfil ou a ficha (até 22/12/2026, o campo aparecia em branco para quem não gerencia as edições).                                                                                                                                                                           | 18/12/2026                      |
+| C-22 | **Na aprovação**, a entrada vai para a pessoa nova; ao juntar, só entra se a pessoa não tiver nenhuma (C-09). Se a edição foi apagada depois do envio, fica o ano.                                                                                                                                                                                                                                                                                                               | 18/12/2026                      |
+| C-23 | A entrada na equipe é dado cadastral: revogar esse consentimento apaga também o ano e a edição.                                                                                                                                                                                                                                                                                                                                                                                  | RN-34                           |
 
 ## Banco (migração `0019_cadastro_por_link`)
 
@@ -61,6 +67,12 @@ Líder cria o link → manda no WhatsApp → a pessoa preenche (9 etapas, ~3 min
 - A lista da fila não carrega fotos; só o detalhe da ficha devolve a foto, para quem revisa.
 - O rascunho do aparelho guarda a foto. Se não houver espaço, guarda o resto, e a pessoa envia a foto de novo se recarregar a página.
 
+## Entrada na equipe (migração `0045_entrada_outside`)
+
+- `outside_edition`: `year` (CHECK 2015–2100), `name`, `position`, `archived_at` e quem criou, por equipe.
+- `person_profile`: `entrada_ano` (CHECK 2015–2100), `entrada_outside_id` (vira nulo se a edição for apagada) e `ainda_sem_outside`.
+- API: `GET` e `POST /api/cadastro/outside`, `PATCH` e `DELETE /api/cadastro/outside/[id]`. Quem só vê pessoas recebe as edições ativas; quem gerencia recebe também as arquivadas. Criar, editar, arquivar e apagar entram na auditoria.
+
 ## Movimento
 
 Cenário **Arena** desde 04/12/2026 (DESIGN.md §1, §6 e §9; desenho em `docs/superpowers/specs/2026-12-04-cadastro-arena-design.md`): vinho escuro com a águia, igual em qualquer tema do aparelho.
@@ -74,10 +86,10 @@ Cenário **Arena** desde 04/12/2026 (DESIGN.md §1, §6 e §9; desenho em `docs/
 
 ## Testes
 
-- `tests/unit/cadastro-ficha.test.ts` (8): regra de idade, minimização do menor (sem foto), normalização, foto obrigatória para maior, opções válidas, ViaCEP (achado, inexistente, fora do ar, cache).
-- `tests/unit/cadastro-estado.test.ts` (13): etapas por idade (a foto logo antes do Draft, menor sem foto), validação por etapa, corpo enviado (foto só de maior), erro do servidor levando à etapa certa, rascunho sem espaço para a foto.
-- `tests/integration/api-cadastro-link.test.ts` (19): link e troca, CEP só com link válido, envio de maior (foto comprimida) e de menor, recusas (sem foto, arquivo que não é imagem, HEIC), robô, fila sem foto e detalhe com foto, aprovação nova (foto de perfil e dois consentimentos; membro só por líder), juntar (a foto antiga fica), contato em uso, descarte (a foto sai), ficha antiga sem foto, CHECKs, regiões, desativar.
-- `tests/e2e/04-cadastro-pelo-link.spec.ts`: o fluxo inteiro no navegador, com a etapa da foto, o aceite dos dois itens e a foto na revisão da liderança.
+- `tests/unit/cadastro-ficha.test.ts` (14): regra de idade, minimização do menor (sem foto), normalização, foto obrigatória para maior, opções válidas, entrada na equipe (anos, rótulos, tempo na equipe, edição arquivada no seletor, corpo enviado), ViaCEP (achado, inexistente, fora do ar, cache).
+- `tests/unit/cadastro-estado.test.ts` (14): etapas por idade (a foto logo antes do Draft, menor sem foto), validação por etapa, corpo enviado (foto só de maior), erro do servidor levando à etapa certa, rascunho sem espaço para a foto.
+- `tests/integration/api-cadastro-link.test.ts` (20): link e troca, CEP só com link válido, envio de maior (foto comprimida) e de menor, recusas (sem foto, arquivo que não é imagem, HEIC), robô, fila sem foto e detalhe com foto, aprovação nova (foto de perfil e dois consentimentos; membro só por líder), juntar (a foto antiga fica), contato em uso, descarte (a foto sai), ficha antiga sem foto, CHECKs, regiões, desativar, edições do Outside do cadastro à ficha (sincronizar o ano, arquivar, recusar a arquivada).
+- `tests/e2e/04-cadastro-pelo-link.spec.ts`: o fluxo inteiro no navegador, com a etapa da foto, o aceite dos dois itens, a foto na revisão da liderança e a edição do Outside do link ao perfil, inclusive depois de arquivada.
 
 ## Fica para depois
 

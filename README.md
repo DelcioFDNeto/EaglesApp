@@ -24,12 +24,12 @@ Como publicar e operar: [`DEPLOY.md`](DEPLOY.md).
 
 ## Estado atual do projeto
 
-> Conferido na revisão atual (`01/12/2026` — Agenda e Público-alvo): **97** arquivos de rota da API, **32** telas SPA, **21** migrações SQL (`0000`–`0020`), **55** tabelas no schema, **50** suítes Vitest (**31** integração PGlite + **19** unidade, **552** testes) e **5** suítes E2E Playwright (**6** fluxos ponta a ponta, sem Docker).
+> Conferido em `22/12/2026`: **153** arquivos de rota da API, **47** telas SPA, **48** migrações SQL (`0000`–`0047`), **68** tabelas no schema, **132** suítes Vitest (**63** integração PGlite + **69** unidade, **1.339** testes) e **18** arquivos E2E Playwright (**75** testes ponta a ponta, sem Docker).
 
 | Módulo                          | Situação                           | Entregas principais                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **M01 — Fundação**              | Em produção                        | Autenticação por convite + senha Argon2id, JWT conferido em sessão revogável no banco, bloqueio progressivo, rate limit pré-hash, PWA, cache offline IndexedDB (limpo no logout), prévia WhatsApp (OG), dashboard inicial por papel (`/inicio`) e navegação desktop/mobile                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| **M02 — Pessoas e Draft**       | Em produção (Ciclo 2 + Link)       | Cadastro progressivo, **cadastro pelo link** em 8 etapas públicas (`/cadastro/[token]`, proxy ViaCEP, cartão de jogador ao vivo, fila de revisão `/pessoas/cadastros`, detecção de duplicados e autoavaliação Draft), perfil próprio com foto e "Minha frequência", ficha `/pessoas/[id]`, estágios configuráveis (`journey_stage`), campos personalizados (`campos_personalizados`), consentimento LGPD append-only (`consent`, ADR 0003) e tela `/draft`                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **M02 — Pessoas e Draft**       | Em produção (Ciclo 2 + Link)       | Cadastro progressivo, **cadastro pelo link** em 9 etapas públicas (`/cadastro/[token]`, proxy ViaCEP, cartão de jogador ao vivo, fila de revisão `/pessoas/cadastros`, detecção de duplicados e autoavaliação Draft), perfil próprio com foto e "Minha frequência", ficha `/pessoas/[id]`, estágios configuráveis (`journey_stage`), campos personalizados (`campos_personalizados`), consentimento LGPD append-only (`consent`, ADR 0003) e tela `/draft`                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **M03 — RBAC**                  | Em produção (Onda 4)               | Ponto único de autorização (`policy.ts`), papéis configuráveis com escopo (`global` / `group` / `self`), permissões de solicitação e revisão financeira (`finance.request` / `finance.review`), Master invisível, até 2 líderes com mandato de 2 anos (`/lideranca`) e conselheiros com atuação global na equipe                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **M04 — Subgrupos**             | Em produção (Ciclo 3)              | Criação, edição, arquivamento/reativação pelo líder, transferência individual ou em lote com histórico imutável (`group_member_history`) e chegadas/saídas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **M05 — Eventos e PGs**         | Em produção (RF-05.4 + RF-05.5)    | Tipo padrão **PG (Pequeno Grupo)** criado de fábrica, agenda em **Lista, Mês e Semana** (`/eventos`), **público-alvo do evento** (`all` / `groups` / `people` via `event_audience`, com visibilidade garantida em agenda, detalhe, RSVP, check-in, anexos, lembretes e IA), séries recorrentes (`semanal`, `quinzenal`, `mensal`) com extensão automática de 90 dias, tipos configuráveis, RSVP configurável, **categorias do PG** no lugar do responsável geral (pessoa do app ou nome digitado, com a lista "precisamos providenciar" pronta para o WhatsApp), **convite com arte** e texto pronto ("Enviar convite"), **Momentos** com fotos e vídeos do evento, anexos seguros (magic bytes / 3 MB) e um **serviço de mídias isolado** (rede interna, sem internet e sem banco) que limpa localização e metadados de toda foto, vídeo e imagem enviada |
@@ -39,6 +39,7 @@ Como publicar e operar: [`DEPLOY.md`](DEPLOY.md).
 | **M09 — Financeiro**            | Em produção (Onda 4)               | Livro-caixa imutável em centavos inteiros (estorno único, gatilho no banco), regras de contribuição vs. doação, filtros completos e CSV filtrado, comprovantes reais, fluxo configurável de aprovação de despesas em etapas (`Membro → Conselheiro → Líder`, `finance_approval` append-only) e visibilidade por escopo                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **M10 — Assistente de IA**      | Em produção (desligado por padrão) | Sob flag `ia_assistente`, motor determinístico (custo zero) + provedor Claude opcional (`IA_PROVEDOR=anthropic`), perguntas livres sob RBAC estrito com pseudonimização completa e limite diário, extração de tarefas de atas para `/tarefas`, redação de avisos, sinais de atenção, divisão de grupos, confirmação humana obrigatória (RN-27) e menores sempre como código                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | **M11 — Administração**         | Em produção (Onda 3)               | Aba **Contas** (suporte: link de nova senha por WhatsApp, senha provisória com troca obrigatória, desbloqueio, desconectar aparelhos, desativar/reativar, trocar contato de login, remover acesso, histórico de acesso), remoção e restauração de pessoas, chaves de funcionalidade (nascem desligadas), gestão de papéis e atribuições por escopo, abas **Jornada** e **Cadastro**, e trilha de auditoria imutável (`audit_log`)                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **Hall da Fama**                | Entregue na `main`                 | Estante de troféus por ano e visão detalhada em 3D (`/hall-da-fama`), **Eagles Awards** com cerimônia em tela cheia (`/hall-da-fama/cerimonia/[ano]`), cards de resultados, selo no cartão de jogador, áudios da equipe e **Estúdio 3D** com tema visual global e por ano                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ---
 
@@ -56,7 +57,7 @@ Como publicar e operar: [`DEPLOY.md`](DEPLOY.md).
 | [`docs/04-modulo-04-grupos-ciclo-3.md`](docs/04-modulo-04-grupos-ciclo-3.md)     | Ciclo 3 — Editar/arquivar PGs e transferir pessoas com histórico                                           |
 | [`docs/06-modulo-06-presenca-ciclo-4.md`](docs/06-modulo-06-presenca-ciclo-4.md) | Ciclo 4 — Histórico de RSVP, chamada completa e relatórios de frequência                                   |
 | [`docs/07-roadmap-proximas-ondas.md`](docs/07-roadmap-proximas-ondas.md)         | Fechamento na Onda 4 e pendências de operação, infraestrutura e piloto                                     |
-| [`docs/08-cadastro-pelo-link.md`](docs/08-cadastro-pelo-link.md)                 | Cadastro pelo link público em 8 etapas, fila de revisão, ViaCEP, LGPD e animações                          |
+| [`docs/08-cadastro-pelo-link.md`](docs/08-cadastro-pelo-link.md)                 | Cadastro pelo link público em 9 etapas, fila de revisão, ViaCEP, LGPD e animações                          |
 | [`docs/adr/`](docs/adr/)                                                         | ADRs 0001–0004 (stack, escopo MVP, dados de menores, autenticação) com notas de evolução                   |
 
 ---
@@ -71,7 +72,7 @@ cp .env.example .env                                   # já vem pronto para o b
 
 docker compose -f deploy/docker-compose.dev.yml up -d  # PostgreSQL 16 em localhost:5432
 
-npm run db:migrate                                     # aplica as migrações (0000–0020)
+npm run db:migrate                                     # aplica as migrações (0000–0047)
 npm run db:seed                                        # dados de exemplo (pode repetir)
 npm run dev                                            # http://localhost:5173
 ```
@@ -138,7 +139,7 @@ firebase.json            hosting SPA, cache do Service Worker e cabeçalhos de s
 src/
 ├── lib/
 │   ├── server/          código que NUNCA vai para o navegador
-│   │   ├── db/          schema (55 tabelas), migrações (0000–0020), conexão
+│   │   ├── db/          schema (68 tabelas), migrações (0000–0047), conexão
 │   │   ├── auth/        senha, sessão, JWT, convite, bloqueio, rate limit, e-mail
 │   │   ├── policy/      autorização — o ponto único de decisão
 │   │   ├── lideranca/   Master, os 2 líderes e seus mandatos
@@ -146,6 +147,7 @@ src/
 │   │   ├── cadastro/    campos personalizados e obrigatoriedade configurável
 │   │   ├── pessoas/     alvo, jornada (estágios), regras de menores, consentimento LGPD, contato
 │   │   ├── draft/       atributos de perfil (4 eixos 0–10 + medidas) e balanceador determinístico
+│   │   ├── hall/        Hall da Fama: troféus, Eagles Awards, fotos, áudios e tema visual
 │   │   ├── grupos/      transferência de subgrupo com histórico imutável
 │   │   ├── eventos/     regras de criação, edição, cancelamento, séries recorrentes e tipos
 │   │   ├── presenca/    cálculo de frequência (PGs da equipe, subgrupos, pessoa e mês)
@@ -160,6 +162,7 @@ src/
 │   │   └── env.ts       variáveis validadas na subida
 │   ├── cache/           cache offline IndexedDB e sincronização (limpo no logout)
 │   ├── eventos/         formulário e validação de eventos
+│   ├── hall/            estante de troféus, cerimônia do Eagles Awards e Estúdio 3D (Three.js)
 │   ├── pessoas/         visualização e editor do perfil de atributos (Draft)
 │   ├── ui/              design system (Moldura, PainelEntrada, GraficoMensal, RadarAtributos, Botao, Campo, Marca…)
 │   ├── styles/          tokens WCAG AA, tema claro e escuro, fonte Archivo
@@ -167,12 +170,13 @@ src/
 │   ├── navegacao.ts     menu lateral desktop e barra inferior mobile por permissão
 │   ├── sessao.svelte.ts estado global da sessão no SPA
 │   └── api.ts           cliente da API usado pelas telas
+├── midias/              serviço isolado que limpa fotos e vídeos enviados (imagem Docker própria)
 ├── routes/
-│   ├── api/             97 arquivos de rota da API (só no build da API e no dev)
-│   └── …                32 telas do SPA
+│   ├── api/             153 arquivos de rota da API (só no build da API e no dev)
+│   └── …                47 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API, backup diário, primeiro-master.ts, compose dev
-tests/                   50 suítes Vitest (31 integração PGlite + 19 unidade) + 5 suítes E2E Playwright
+tests/                   132 suítes Vitest (63 integração PGlite + 69 unidade) + 18 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega e ADRs
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```
