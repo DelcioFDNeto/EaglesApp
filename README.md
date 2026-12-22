@@ -68,7 +68,7 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Telas                          | **47**                                                                               |
 | Rotas da API                   | **153** arquivos                                                                     |
 | Banco                          | **68** tabelas, **48** migrações (`0000`–`0047`)                                     |
-| Testes de unidade e integração | **1.347**, em **134** arquivos (**63** de integração com PGlite e **71** de unidade) |
+| Testes de unidade e integração | **1.356**, em **135** arquivos (**64** de integração com PGlite e **71** de unidade) |
 | Testes de ponta a ponta        | **83**, em **18** arquivos (Playwright, sem Docker)                                  |
 | JavaScript inicial             | **91,4 KB** comprimido (limite de 100 KB)                                            |
 
@@ -86,7 +86,7 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 - **Piloto com um PG** e conferência das telas em celulares de verdade.
 - **Opcionais:** domínio próprio no lugar do `sslip.io`, um provedor de IA e o logo em vetor.
 
-**O que pode vir depois.** Atualizações de segurança das bibliotecas, melhorias e ideias novas estão em [`docs/07`](docs/07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades), §6, com o motivo e o tamanho de cada uma. São propostas: nenhuma está decidida.
+**O que pode vir depois.** As melhorias, as ideias novas e as atualizações de bibliotecas que ainda faltam estão em [`docs/07`](docs/07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades), §6, com o motivo e o tamanho de cada uma. São propostas: nenhuma está decidida.
 
 ---
 
@@ -211,9 +211,11 @@ Para abrir a aplicação no navegador, aí sim é preciso um Postgres acessível
 | `npm run build`           | SPA estático para o Firebase (exige `.env.production`)          |
 | `npm run build:api`       | Servidor Node da API (o que a imagem Docker da VPS roda)        |
 | `npm run deploy:firebase` | Build do SPA + publicação no Firebase Hosting (`eagles-app-pg`) |
-| `npm run db:generate`     | Gera migração a partir do schema                                |
+| `npm run db:generate`     | Gera migração a partir do schema (leia o aviso abaixo)          |
 | `npm run db:migrate`      | Aplica migrações pendentes (lê o `.env`)                        |
 | `npm run db:seed`         | Semeia o ambiente de desenvolvimento (lê o `.env`; nunca prod)  |
+
+**Cuidado com `npm run db:generate`:** ele compara o schema com o último retrato do drizzle-kit, que é o da migração `0021`. As seguintes foram escritas à mão, sem retrato, e por isso o arquivo gerado recria tabelas que já existem. Apague do `.sql` gerado tudo o que já existe e guarde o retrato novo, que fica em `src/lib/server/db/migrations/meta/`: a partir dele, o gerador volta a acertar.
 
 Antes de enviar mudanças, rode o que o CI roda:
 

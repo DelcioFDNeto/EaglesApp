@@ -478,5 +478,7 @@ no logout. As outras telas não têm cópia: precisam da rede. Código em
 - Sessão e token valem 30 dias. Senha errada 5 vezes bloqueia a conta por 15 min,
   depois 30 min, 1 h… (até 24 h) — gravado no banco. Login, logout, falhas e
   bloqueios ficam na auditoria.
+- Quando o banco recusa uma gravação, o log da API mostra "Erro do banco:", o motivo, a consulta
+  e a pilha, sem os valores: nome, contato e senha ficam de fora (`src/lib/server/db/erro.ts`).
 - A API limpa sozinha sessões e links antigos (a cada 6 h) e a memória do
   limite de tentativas (a cada 10 min).

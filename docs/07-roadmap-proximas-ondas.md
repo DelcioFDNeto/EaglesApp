@@ -1,8 +1,8 @@
 # Roteiro do Eagles App: o que foi entregue e o que pode vir
 
-> **Baseline atual:** 22/12/2026 (`48d7891`) — **153** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **48** migrações SQL (`0000`–`0047`), **68** tabelas no schema e **134** suítes de testes automatizados (**63** de integração com PGlite + **71** de unidade, **1.347** testes), além de **18** arquivos de testes de ponta a ponta (Playwright, **83** testes). JS inicial do Início: **91,4 KB** comprimido (limite de 100 KB, RNF-03).
+> **Baseline atual:** 22/12/2026 (`a5fbe50`) — **153** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **48** migrações SQL (`0000`–`0047`), **68** tabelas no schema e **135** suítes de testes automatizados (**64** de integração com PGlite + **71** de unidade, **1.356** testes), além de **18** arquivos de testes de ponta a ponta (Playwright, **83** testes). JS inicial do Início: **91,4 KB** comprimido (limite de 100 KB, RNF-03).
 >
-> Baselines anteriores: 16/12/2026 (`ac3c3b3`) — 151 rotas, 47 telas, 45 migrações, 66 tabelas, 130 suítes, 1.310 testes, 18 arquivos E2E (69 testes); 14/12/2026 (`06619dd`) — 150 rotas, 47 telas, 42 migrações, 66 tabelas, 128 suítes, 1.275 testes, 17 arquivos E2E (61 testes); Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
+> Baselines anteriores: 22/12/2026 (`48d7891`, antes das bibliotecas) — 134 suítes, 1.347 testes; 16/12/2026 (`ac3c3b3`) — 151 rotas, 47 telas, 45 migrações, 66 tabelas, 130 suítes, 1.310 testes, 18 arquivos E2E (69 testes); 14/12/2026 (`06619dd`) — 150 rotas, 47 telas, 42 migrações, 66 tabelas, 128 suítes, 1.275 testes, 17 arquivos E2E (61 testes); Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
 Este documento tem três partes:
 
@@ -190,6 +190,20 @@ Entregue na `main` em 18/12/2026 (`8e6516e` e `602d618`). Regras C-19 a C-23 em 
 - **Onde aparece:** no perfil, na ficha e nos cartões de `/pessoas`, que ganhou "Ordenar" por nome, mais tempo na equipe ou entrada mais recente.
 - **Edição arquivada:** some das opções de quem não entrou por ela e continua com quem entrou, inclusive ao editar o perfil ou a ficha (corrigido em 22/12/2026: para quem não gerencia as edições, o campo aparecia em branco).
 
+### Bibliotecas atualizadas (22/12/2026, sem migração)
+
+Eram as propostas A1 a A3 deste roteiro. Nada muda nas telas. O `npm audit` foi de 17 avisos para 11.
+
+- **Versões:** nodemailer 6.10 → 10.6.7, drizzle-orm 0.38 → 0.45.4, drizzle-kit 0.30 → 0.31.11, zod 3.25 → 4.6.7 e esbuild (o dos Dockerfiles) 0.19 → 0.25, além das correções compatíveis do `npm audit fix`. `@types/nodemailer` saiu: a biblioteca passou a trazer os próprios tipos.
+- **Nodemailer 10, e não 11:** a 11 saiu no próprio dia 22/12/2026 e muda a leitura dos endereços. A 10.6.7 já não tem os avisos.
+- **O que a troca quebraria, corrigido antes de entrar:**
+  - Com duas nomeações de líder ao mesmo tempo, a segunda daria erro 500 em vez do aviso de que não há vaga. O drizzle novo embrulha o erro do banco; `erroDoBanco` (`src/lib/server/db/erro.ts`) lê o motivo original nos quatro lugares que decidem por ele.
+  - Nome, contato e hash de senha iriam para o log do servidor quando uma gravação falhasse. O log agora mostra o motivo, a consulta e a pilha, sem os valores.
+  - Um tema do Hall salvo antes de existirem todos os grupos de opções voltaria sem as cores e os textos padrão.
+  - O teste do WhatsApp preencheria com o padrão o que a tela não enviasse, em vez de usar o que está salvo.
+  - Quatro avisos do cadastro de troféu apareceriam em inglês.
+- **Como foi conferido:** testes de unidade e integração, estes também num PostgreSQL 16 de verdade; os 83 de ponta a ponta; o pacote de produção antigo e o novo lado a lado, com as mesmas respostas em 57 rotas e o mesmo e-mail; e os dois zods lado a lado em todos os esquemas do app. **Não foi conferido:** a construção das imagens Docker, o envio pelo Gmail e a produção.
+
 ---
 
 ## 2. Onda 3 — Cadastro Configurável, Consentimento LGPD e Fluxos de Comunidade (✅ concluída em 30/11/2026)
@@ -284,7 +298,7 @@ A ordem (detalhes no [`DEPLOY.md`](../DEPLOY.md)):
 2. Cadastrar no Easypanel as duas chaves novas, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (§2.8). Sem elas, o resto do app funciona; ficam desligados os Momentos, a arte do convite, as imagens dos anexos e a foto de quem não tem cadastro no Eagles Awards.
 3. Subir primeiro a **API na VPS**, que aplica as migrações.
 4. Publicar em seguida o **app no Firebase Hosting** (`npm run deploy:firebase`).
-5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha" e o envio de uma foto nos Momentos de um evento.
+5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha" e o envio de uma foto nos Momentos de um evento. O e-mail merece atenção: a biblioteca que envia mudou em 22/12/2026 e só foi testada com um servidor de e-mail simulado.
 
 ---
 
@@ -295,27 +309,24 @@ Levantados em 22/12/2026, lendo o código e os requisitos. **São propostas: nad
 ### 6.1 Por onde começar
 
 1. **Fazer o pedido de acesso chegar a alguém (C1).** Quem usa "Solicitar acesso" na tela de entrada lê "Solicitação enviada", mas nenhuma tela mostra esse pedido à liderança.
-2. **Atualizar as bibliotecas com falhas de segurança conhecidas (A1 a A3).** Já testado numa cópia do projeto.
-3. **Tirar a localização das fotos de comprovantes e termos (B1).** Elas são guardadas como chegam.
-4. **Rodar os testes de ponta a ponta no CI (B2), fazer a `main` exigir o CI verde (B6) e ligar um monitor externo da API (C3).** São pequenos e avisam cedo quando algo quebra.
-5. **Uso sem internet de verdade (C2).** É o maior ganho para quem abre o app num salão com sinal fraco, e também um dos maiores trabalhos.
+2. **Tirar a localização das fotos de comprovantes e termos (B1).** Elas são guardadas como chegam.
+3. **Rodar os testes de ponta a ponta no CI (B2), fazer a `main` exigir o CI verde (B6) e ligar um monitor externo da API (C3).** São pequenos e avisam cedo quando algo quebra.
+4. **Uso sem internet de verdade (C2).** É o maior ganho para quem abre o app num salão com sinal fraco, e também um dos maiores trabalhos.
 
 ### 6.2 Atualização das bibliotecas
 
-O `npm audit` aponta 17 avisos: 4 críticos, 6 altos, 6 moderados e 1 baixo. Os 4 críticos são de ferramentas de desenvolvimento (Vitest, tinypool, Vite e shell-quote) e não vão para o servidor. Entre as bibliotecas que vão, três têm aviso alto: nodemailer, drizzle-orm e zod. O SvelteKit, que monta a API, também tem.
+A1 a A3 foram feitas em 22/12/2026 (§1, "Bibliotecas atualizadas"). O `npm audit` ainda aponta 11 avisos: 2 críticos, 1 alto, 5 moderados e 3 baixos.
 
-Pela leitura do código, nenhuma dessas três falhas está exposta de forma direta. Não houve teste de invasão, então vale atualizar mesmo assim.
+- **Os 2 críticos** são do Vitest e do tinypool, que rodam os testes e não vão para o servidor.
+- **O alto** é do SvelteKit, que entra na API e no app. São quatro falhas, em recursos que o projeto não usa: formulários com `use:enhance`, páginas pré-geradas e funções remotas. A versão 2 não tem correção.
+- **Quatro moderados** vêm do drizzle-kit, que só roda na máquina de quem desenvolve. A versão estável mais nova ainda os tem, e a única saída do `npm audit` é voltar para a 0.18.1.
+- **As bibliotecas que o servidor instala** não têm nenhum (`npm audit --omit=dev`).
 
-| Nº  | Upgrade                                                           | O que corrige                                                                                               | O que aconteceu na cópia de teste                                                                                                                                                                                                                                                                                   | Tamanho |
-| --- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| A1  | `npm audit fix`, só com versões compatíveis                       | Avisos do Vite, do shell-quote, do devalue, do source-map-js e parte dos do SvelteKit. De 17 para 14 avisos | Passou em tudo: tipos, 1.347 testes, os dois builds e 91,4 KB de JS inicial. Só o `package-lock.json` muda                                                                                                                                                                                                          | Pequeno |
-| A2  | nodemailer 6 → 11 e drizzle-orm 0.38 → 0.45, com drizzle-kit 0.31 | Os avisos altos do nodemailer e do drizzle-orm                                                              | Tipos certos e 1.337 dos 1.347 testes. Os 10 que falham conferem o texto do erro do banco, que na versão nova vem dentro de `cause`; o app já lê o código do erro nos dois lugares. **Cuidado:** a mensagem de erro nova traz a consulta e os valores. Sem um filtro, nomes e contatos iriam para o log do servidor | Médio   |
-| A3  | zod 3 → 4                                                         | O aviso alto do zod                                                                                         | Precisa de ajustes em 2 arquivos (`src/lib/shared/hall/visual.ts` e `esquemas.ts`); com eles, tipos certos e 1.347 testes. Sem eles, um tema do Hall salvo antes dos campos novos voltaria sem cores e textos                                                                                                       | Pequeno |
-| A4  | Vitest 3 → 5                                                      | Os avisos críticos que sobram, só em desenvolvimento e no CI                                                | Não testado                                                                                                                                                                                                                                                                                                         | Médio   |
-| A5  | SvelteKit 3, Vite 8 e TypeScript 7, um de cada vez                | Os avisos que sobram do SvelteKit, em recursos que o projeto não usa                                        | Não testado                                                                                                                                                                                                                                                                                                         | Grande  |
-| A6  | Capacitor 7 → 9                                                   | Nada urgente; só faz sentido quando o APK for gerado (D13)                                                  | Não testado                                                                                                                                                                                                                                                                                                         | Médio   |
-
-**A1, A2 e A3 juntos:** os avisos caem de 17 para 11, e nenhum sobra nas bibliotecas de produção (`npm audit --omit=dev`). Tipos certos, os dois builds prontos, os mesmos 91,4 KB e os mesmos 10 testes a ajustar. Os testes de ponta a ponta não rodaram nessas cópias: têm de rodar antes de publicar.
+| Nº  | Upgrade                                            | O que corrige                                              | Situação    | Tamanho |
+| --- | -------------------------------------------------- | ---------------------------------------------------------- | ----------- | ------- |
+| A4  | Vitest 3 → 5                                       | Os 2 críticos e 1 moderado, só em desenvolvimento e no CI  | Não testado | Médio   |
+| A5  | SvelteKit 3, Vite 8 e TypeScript 7, um de cada vez | O alto e os 3 baixos                                       | Não testado | Grande  |
+| A6  | Capacitor 7 → 9                                    | Nada urgente; só faz sentido quando o APK for gerado (D13) | Não testado | Médio   |
 
 ### 6.3 Segurança e privacidade
 
@@ -362,6 +373,7 @@ Pela leitura do código, nenhuma dessas três falhas está exposta de forma dire
 
 ### 6.6 Arrumação
 
+- **Atualizar o retrato do drizzle-kit:** ele parou na migração `0021`, e por isso `npm run db:generate` recria tabelas que já existem. As migrações seguintes foram escritas à mão.
 - **Remover `infra/`:** é a estrutura antiga do M01, sem uso no deploy atual.
 - **Refazer ou remover `docs/site/`:** é uma cópia em HTML da versão 0.1 do documento de arquitetura (18/08/2026). Em 22/12 ganhou um aviso de que está desatualizada.
 

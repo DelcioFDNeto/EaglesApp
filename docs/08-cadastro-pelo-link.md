@@ -59,7 +59,7 @@ Líder cria o link → manda no WhatsApp → a pessoa preenche (9 etapas, ~3 min
 - `link_cadastro` (um ativo por equipe, índice parcial) e `cadastro_recebido` (CHECK de status e de decisão coerente).
 - `person_profile`: `cep`, `bairro`, `cidade`, `uf`, `como_conheceu`, `convidado_por`, `dias_disponiveis[]`, `turnos_disponiveis[]`, `tem_conducao`, `pode_dar_carona`, `talentos[]`, `responsavel_nome`, `responsavel_telefone`.
 - `person_attribute`: `self_physical`, `self_biblical`, `self_mental`, `self_motor` (CHECK 0–10), `self_assessed_at`.
-- A migração foi escrita à mão: as 0012–0018 (também à mão) deixaram o retrato do drizzle-kit desatualizado, e o gerador tentaria recriar tabelas existentes. O retrato `0019_snapshot.json` foi regerado e agora reflete o schema real.
+- A migração foi escrita à mão: as 0012–0018 (também à mão) deixaram o retrato do drizzle-kit desatualizado, e o gerador tentaria recriar tabelas existentes. O retrato `0019_snapshot.json` foi regerado para refletir o schema da época. Depois da `0021` o retrato parou de novo: o aviso está no [`README`](../README.md#comandos).
 
 ## Foto na ficha (migração `0038_cadastro_foto`)
 
