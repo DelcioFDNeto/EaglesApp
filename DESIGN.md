@@ -216,6 +216,8 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 | `nav/Saudacao.svelte`      | "Boa tarde, Ana", a data e o próximo encontro a um toque. Parado.                                                                                                                |
 | `Confirmacao.svelte`       | `<dialog>` nativo para ações importantes; `exigirTexto` pede que se digite o nome antes de remover. Entra em 200 ms (escala 0,96 + opacidade).                                   |
 
+Lista de escolha (`select`): a setinha vem do `app.css`. Para mudar a cor do fundo numa tela, usar `background-color`; `background` apaga a posição da setinha (`tests/unit/listas-de-escolha.test.ts`).
+
 ## 9. Marca, ícones e prévia de links
 
 - Arte: águia da logo (o desenho da `Eagles.png`, em alta), recortada sem o letreiro, sobre `#A91825`.

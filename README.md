@@ -42,7 +42,7 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 
 | Área                             | O que tem hoje                                                                                                                                                                                                                                                                                                            |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Entrada e conta** (M01)        | Convite de uso único, senha própria com recuperação por e-mail, aparelhos conectados, tema claro e escuro, tour guiado, busca rápida (`Ctrl+K`) e instalação na tela de início do celular                                                                                                                                 |
+| **Entrada e conta** (M01)        | Convite de uso único, pedido de acesso, senha própria com recuperação por e-mail, aparelhos conectados, tema claro e escuro, tour guiado, busca rápida (`Ctrl+K`) e instalação na tela de início do celular                                                                                                               |
 | **Pessoas e Draft** (M02)        | Cadastro pelo link da equipe em 9 etapas, com foto e fila de revisão; ficha com a caminhada (visitante, recorrente, membro ou os estágios que a liderança criar), histórico e consentimentos; campos personalizados; entrada por edição do Outside ou por ano; aniversariantes do mês; Draft que monta times equilibrados |
 | **Papéis e permissões** (M03)    | Cada papel tem permissões e alcance: a equipe toda, um subgrupo ou só a própria pessoa. A liderança cria papéis novos sem mexer em código                                                                                                                                                                                 |
 | **Subgrupos** (M04)              | Criar, editar, arquivar e reativar; mover uma ou várias pessoas, com histórico que não se apaga                                                                                                                                                                                                                           |
@@ -66,11 +66,11 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Medida                         | Valor                                                                                |
 | ------------------------------ | ------------------------------------------------------------------------------------ |
 | Telas                          | **47**                                                                               |
-| Rotas da API                   | **153** arquivos                                                                     |
+| Rotas da API                   | **155** arquivos                                                                     |
 | Banco                          | **68** tabelas, **48** migrações (`0000`–`0047`)                                     |
-| Testes de unidade e integração | **1.356**, em **135** arquivos (**64** de integração com PGlite e **71** de unidade) |
-| Testes de ponta a ponta        | **83**, em **18** arquivos (Playwright, sem Docker)                                  |
-| JavaScript inicial             | **91,4 KB** comprimido (limite de 100 KB)                                            |
+| Testes de unidade e integração | **1.399**, em **139** arquivos (**65** de integração com PGlite e **74** de unidade) |
+| Testes de ponta a ponta        | **85**, em **19** arquivos (Playwright, sem Docker)                                  |
+| JavaScript inicial             | **91,7 KB** comprimido (limite de 100 KB)                                            |
 
 **Produção:** o app no ar é o da `main` de 21/12/2026 (`efe450a`), conferido em 22/12. As correções de 22/12 ainda não foram publicadas. A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
 
@@ -82,7 +82,6 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 
 - **Cópia externa do backup.** Sem ela, o banco, as fotos e os vídeos existem só na VPS ([`DEPLOY.md`](DEPLOY.md#71-configurar-a-cópia-externa-backblaze-b2-10-gb-grátis) §7.1).
 - **Serviço de mídias no ar.** Ele liga a arte do convite, os Momentos e a foto de quem não tem cadastro no Eagles Awards. Precisa de duas chaves, e não há registro de que já tenha sido publicado ([`DEPLOY.md`](DEPLOY.md#28-serviço-de-mídias-fotos-e-vídeos-dos-eventos) §2.8).
-- **Corrigir o "Solicitar acesso".** O pedido feito na tela de entrada não chega à liderança (docs/07 §6, C1). O convite e o link de cadastro funcionam.
 - **Piloto com um PG** e conferência das telas em celulares de verdade.
 - **Opcionais:** domínio próprio no lugar do `sslip.io`, um provedor de IA e o logo em vetor.
 
@@ -243,7 +242,7 @@ src/
 │   │   ├── lideranca/   Master, os 2 líderes e seus mandatos
 │   │   ├── contas/      suporte às contas de acesso (senha provisória, desbloqueio, aparelhos)
 │   │   ├── bootstrap/   catálogo (inclui tipo PG e estágios padrão), primeiro acesso (Master), semente de dev
-│   │   ├── cadastro/    cadastro pelo link, fila de revisão, campos personalizados e edições do Outside
+│   │   ├── cadastro/    cadastro pelo link, pedidos de acesso, fila de revisão, campos personalizados e Outside
 │   │   ├── pessoas/     alvo, jornada (estágios), regras de menores, consentimento LGPD, remoção
 │   │   ├── draft/       atributos de perfil (4 eixos 0–10 + medidas) e balanceador determinístico
 │   │   ├── hall/        Hall da Fama: troféus, Eagles Awards, fotos, áudios e tema visual
@@ -266,7 +265,7 @@ src/
 │   ├── arena/           cenário das telas de entrada (tema escuro da marca)
 │   ├── assistente/      a conversa com o assistente e o histórico dela no aparelho
 │   ├── cache/           cópia local de 5 minutos no IndexedDB (limpa no logout)
-│   ├── cadastro/        etapas do cadastro pelo link e o cartão de jogador
+│   ├── cadastro/        etapas do cadastro pelo link, cartão de jogador e pedidos de acesso
 │   ├── conquistas/      comemorações que aparecem uma vez por pessoa
 │   ├── eventos/         formulário, categorias, convite e Momentos
 │   ├── financeiro/      folha de lançamento e peças do painel
@@ -281,11 +280,11 @@ src/
 │   └── api.ts           cliente da API usado pelas telas
 ├── midias/              serviço isolado que limpa fotos e vídeos enviados (imagem Docker própria)
 ├── routes/
-│   ├── api/             153 arquivos de rota da API (só no build da API e no dev)
+│   ├── api/             155 arquivos de rota da API (só no build da API e no dev)
 │   └── …                47 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, primeiro-master.ts, compose dev
-tests/                   134 suítes Vitest (63 integração PGlite + 71 unidade) + 18 arquivos E2E Playwright
+tests/                   139 suítes Vitest (65 integração PGlite + 74 unidade) + 19 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```
@@ -303,7 +302,7 @@ Se um import quebrar o build por causa disso, a proteção funcionou.
 | [`docs/07-roadmap-proximas-ondas.md`](docs/07-roadmap-proximas-ondas.md)         | **Roteiro:** tudo o que foi entregue, o que falta para operar e as propostas de incrementos e upgrades              |
 | [`DEPLOY.md`](DEPLOY.md)                                                         | Publicar e operar: Firebase, Easypanel e Caddy, primeiro acesso, serviço de mídias, backup e segurança              |
 | [`DESIGN.md`](DESIGN.md)                                                         | Cores, tipografia, espaçamento, movimento, navegação e regras visuais                                               |
-| [`docs/08-cadastro-pelo-link.md`](docs/08-cadastro-pelo-link.md)                 | Cadastro pelo link em 9 etapas, fila de revisão, CEP, LGPD e entrada pelo Outside                                   |
+| [`docs/08-cadastro-pelo-link.md`](docs/08-cadastro-pelo-link.md)                 | Cadastro pelo link em 9 etapas, pedidos de acesso, fila de revisão, CEP, LGPD e entrada pelo Outside                |
 | [`docs/00-descoberta-e-arquitetura.md`](docs/00-descoberta-e-arquitetura.md)     | A base: requisitos, regras de negócio (RN), modelo de dados, permissões e riscos, com nota do que mudou desde então |
 | [`docs/01-modulo-01-fundacao.md`](docs/01-modulo-01-fundacao.md)                 | Fundação (M01) e critérios de aceitação                                                                             |
 | [`docs/02-modulo-02-pessoas-ciclo-2.md`](docs/02-modulo-02-pessoas-ciclo-2.md)   | Ciclo 2 — editar pessoa, estágios na caminhada, histórico e regra de menores                                        |

@@ -1,7 +1,7 @@
 # Pedidos de acesso — design
 
 **Data:** 22/12/2026
-**Situação:** aprovado em 22/12/2026, em construção
+**Situação:** aprovado e implementado em 22/12/2026
 
 ## 1. Por quê
 
@@ -37,6 +37,9 @@ O objetivo: líderes e conselheiros verem quem pediu e responderem em um toque.
 - **Proteções da rota pública:** as que já existem (limite por IP), mais a armadilha para robôs e o teto de 300 pedidos, como na ficha.
 - **Quem vê e tira:** `person.create`, a mesma permissão da fila de fichas.
 - **`WHATSAPP_CONSELHEIRO` sai:** montava um link com o número do conselheiro que nenhuma tela mostrava, mas que a rota pública devolvia a qualquer um.
+- **"Abrir cadastro" abre a lista de Pessoas** já na pessoa, e não a ficha dela: é na lista que fica o botão do convite. O endereço leva o identificador, e não o nome.
+- **No celular, o que espera resposta vem primeiro:** pedidos, depois fichas, depois o link e as edições do Outside. No computador, o link continua à esquerda.
+- **Cinco pedidos à vista**, e o resto em "Ver mais", para não empurrar a fila de fichas.
 - **Sem migração:** a tabela já tem o necessário. Ela não guarda a equipe, e o app serve uma só.
 
 ## 5. Fora do escopo

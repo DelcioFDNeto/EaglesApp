@@ -110,6 +110,8 @@ Cole o conteúdo de [`deploy/.env.example`](deploy/.env.example) e preencha:
 Sem `JWT_SECRET`, `POSTGRES_PASSWORD`, `FRONTEND_URL`, `PUBLIC_API_URL` ou
 `BACKUP_SENHA`, o compose se recusa a subir e diz qual falta.
 
+> `WHATSAPP_CONSELHEIRO` deixou de ser usada em 22/12/2026. Se ainda estiver cadastrada, pode apagar.
+
 > Se gerar as senhas no Windows sem `openssl`: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 
 ### 2.3 Domínio e proxy reverso

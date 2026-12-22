@@ -1,8 +1,8 @@
 # Roteiro do Eagles App: o que foi entregue e o que pode vir
 
-> **Baseline atual:** 22/12/2026 (`a5fbe50`) — **153** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **48** migrações SQL (`0000`–`0047`), **68** tabelas no schema e **135** suítes de testes automatizados (**64** de integração com PGlite + **71** de unidade, **1.356** testes), além de **18** arquivos de testes de ponta a ponta (Playwright, **83** testes). JS inicial do Início: **91,4 KB** comprimido (limite de 100 KB, RNF-03).
+> **Baseline atual:** 22/12/2026 (`e81e17c`) — **155** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **48** migrações SQL (`0000`–`0047`), **68** tabelas no schema e **139** suítes de testes automatizados (**65** de integração com PGlite + **74** de unidade, **1.399** testes), além de **19** arquivos de testes de ponta a ponta (Playwright, **85** testes). JS inicial do Início: **91,7 KB** comprimido (limite de 100 KB, RNF-03).
 >
-> Baselines anteriores: 22/12/2026 (`48d7891`, antes das bibliotecas) — 134 suítes, 1.347 testes; 16/12/2026 (`ac3c3b3`) — 151 rotas, 47 telas, 45 migrações, 66 tabelas, 130 suítes, 1.310 testes, 18 arquivos E2E (69 testes); 14/12/2026 (`06619dd`) — 150 rotas, 47 telas, 42 migrações, 66 tabelas, 128 suítes, 1.275 testes, 17 arquivos E2E (61 testes); Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
+> Baselines anteriores: 22/12/2026 (`a5fbe50`, antes dos pedidos de acesso) — 153 rotas, 135 suítes, 1.356 testes, 18 arquivos E2E (83 testes); 22/12/2026 (`48d7891`, antes das bibliotecas) — 134 suítes, 1.347 testes; 16/12/2026 (`ac3c3b3`) — 151 rotas, 47 telas, 45 migrações, 66 tabelas, 130 suítes, 1.310 testes, 18 arquivos E2E (69 testes); 14/12/2026 (`06619dd`) — 150 rotas, 47 telas, 42 migrações, 66 tabelas, 128 suítes, 1.275 testes, 17 arquivos E2E (61 testes); Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
 Este documento tem três partes:
 
@@ -204,6 +204,22 @@ Eram as propostas A1 a A3 deste roteiro. Nada muda nas telas. O `npm audit` foi 
   - Quatro avisos do cadastro de troféu apareceriam em inglês.
 - **Como foi conferido:** testes de unidade e integração, estes também num PostgreSQL 16 de verdade; os 83 de ponta a ponta; o pacote de produção antigo e o novo lado a lado, com as mesmas respostas em 57 rotas e o mesmo e-mail; e os dois zods lado a lado em todos os esquemas do app. **Não foi conferido:** a construção das imagens Docker, o envio pelo Gmail e a produção.
 
+### Pedidos de acesso chegam à liderança (22/12/2026, sem migração)
+
+Era a proposta C1 deste roteiro. Quem tocava em "Solicitar acesso", na tela de entrada, lia "Solicitação enviada", mas nenhuma tela mostrava o pedido. Regras C-24 a C-30 em [`docs/08`](08-cadastro-pelo-link.md); desenho em `docs/superpowers/specs/2026-12-22-pedidos-de-acesso-design.md`.
+
+- **Na tela de entrada:** nome, e-mail, WhatsApp (opcional) e a confirmação de 18 anos ou mais. Quem tem 16 ou 17 pede por um responsável.
+- **Em Pessoas › Cadastros:** a seção "Pedidos de acesso", com há quanto tempo cada um espera. Um toque manda a ficha no WhatsApp (ou por e-mail), abre quem já pode estar no cadastro ou leva à ficha que já chegou. No celular, o que espera resposta vem antes do link e das edições do Outside.
+- **No Início e em Pessoas:** a contagem soma pedidos e fichas ("1 pedido de acesso, 2 fichas").
+- **Os pedidos antigos também aparecem:** a limpeza só apaga os que têm mais de 90 dias.
+- **O pedido sai sozinho** quando a ficha da pessoa chega ou quando ela aceita o convite. "Tirar da lista" apaga os dados.
+- **Corrigido no caminho:**
+  - A exclusão permanente de uma pessoa deixava no banco o pedido feito com outro e-mail; agora procura também pelo telefone.
+  - A rota pública devolvia a qualquer um o número cadastrado em `WHATSAPP_CONSELHEIRO`. Nenhuma tela usava esse dado, e a variável saiu da configuração.
+  - Nas fichas, o que chegou ontem à noite aparecia como "hoje" na manhã seguinte.
+  - Em três telas (o ano de entrada na ficha pública, as edições do Outside e as integrações do Master), a setinha das listas de escolha se repetia por cima do texto no tema escuro e sumia no claro.
+- **Fica de fora:** registrar que a ficha já foi mandada e o app mandar a mensagem sozinho.
+
 ---
 
 ## 2. Onda 3 — Cadastro Configurável, Consentimento LGPD e Fluxos de Comunidade (✅ concluída em 30/11/2026)
@@ -297,7 +313,7 @@ A ordem (detalhes no [`DEPLOY.md`](../DEPLOY.md)):
 1. Conferir no log do backup a mensagem `restauração conferida` do dia (§7).
 2. Cadastrar no Easypanel as duas chaves novas, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (§2.8). Sem elas, o resto do app funciona; ficam desligados os Momentos, a arte do convite, as imagens dos anexos e a foto de quem não tem cadastro no Eagles Awards.
 3. Subir primeiro a **API na VPS**, que aplica as migrações.
-4. Publicar em seguida o **app no Firebase Hosting** (`npm run deploy:firebase`).
+4. Publicar em seguida o **app no Firebase Hosting** (`npm run deploy:firebase`). Entre um passo e outro, "Solicitar acesso" no app antigo é recusado com "Confirme que você tem 18 anos ou mais.", porque ele ainda não tem essa pergunta.
 5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha" e o envio de uma foto nos Momentos de um evento. O e-mail merece atenção: a biblioteca que envia mudou em 22/12/2026 e só foi testada com um servidor de e-mail simulado.
 
 ---
@@ -308,10 +324,9 @@ Levantados em 22/12/2026, lendo o código e os requisitos. **São propostas: nad
 
 ### 6.1 Por onde começar
 
-1. **Fazer o pedido de acesso chegar a alguém (C1).** Quem usa "Solicitar acesso" na tela de entrada lê "Solicitação enviada", mas nenhuma tela mostra esse pedido à liderança.
-2. **Tirar a localização das fotos de comprovantes e termos (B1).** Elas são guardadas como chegam.
-3. **Rodar os testes de ponta a ponta no CI (B2), fazer a `main` exigir o CI verde (B6) e ligar um monitor externo da API (C3).** São pequenos e avisam cedo quando algo quebra.
-4. **Uso sem internet de verdade (C2).** É o maior ganho para quem abre o app num salão com sinal fraco, e também um dos maiores trabalhos.
+1. **Tirar a localização das fotos de comprovantes e termos (B1).** Elas são guardadas como chegam.
+2. **Rodar os testes de ponta a ponta no CI (B2), fazer a `main` exigir o CI verde (B6) e ligar um monitor externo da API (C3).** São pequenos e avisam cedo quando algo quebra.
+3. **Uso sem internet de verdade (C2).** É o maior ganho para quem abre o app num salão com sinal fraco, e também um dos maiores trabalhos.
 
 ### 6.2 Atualização das bibliotecas
 
@@ -333,7 +348,7 @@ A1 a A3 foram feitas em 22/12/2026 (§1, "Bibliotecas atualizadas"). O `npm audi
 | Nº  | Proposta                                         | Por quê                                                                                                                                                                                                                                                                                                                                                                          | Tamanho |
 | --- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | B1  | Limpar as fotos de comprovantes e termos         | Uma foto tirada no celular pode levar junto o lugar onde foi tirada, e esses arquivos são guardados como chegam (`/api/arquivos`). Passariam pelo serviço de mídias, como as imagens dos anexos de evento. Depende do primeiro deploy desse serviço (§4)                                                                                                                         | Pequeno |
-| B2  | Testes de ponta a ponta no CI                    | Os 83 testes de navegador só rodam na máquina de quem lembra de rodar. Já aconteceu de uma tela mudar na `main` e o teste dela ficar para trás sem ninguém ver (o do Estúdio 3D, corrigido em 22/12)                                                                                                                                                                             | Pequeno |
+| B2  | Testes de ponta a ponta no CI                    | Os 85 testes de navegador só rodam na máquina de quem lembra de rodar. Já aconteceu de uma tela mudar na `main` e o teste dela ficar para trás sem ninguém ver (o do Estúdio 3D, corrigido em 22/12)                                                                                                                                                                             | Pequeno |
 | B3  | Segundo fator e senha de novo em ações sensíveis | RF-01.5. O banco tem a coluna do segundo fator (TOTP), sem uso. Estornar um lançamento, mudar um papel ou excluir alguém não pede a senha outra vez; a confirmação de 15 minutos existe, mas só vale para trocar a senha provisória                                                                                                                                              | Médio   |
 | B4  | Arquivos fora do banco                           | Fotos de perfil, comprovantes, termos, anexos e imagens do Hall ficam dentro do Postgres em base64, que ocupa um terço a mais, e entram em todo backup diário. O serviço de mídias já guarda em disco e tem backup próprio, que só envia o que mudou                                                                                                                             | Grande  |
 | B5  | Exigir HTTPS no APK                              | `capacitor.config.ts` permite conexão sem criptografia (`cleartext: true`). Desligar antes de gerar o primeiro APK                                                                                                                                                                                                                                                               | Pequeno |
@@ -342,15 +357,16 @@ A1 a A3 foram feitas em 22/12/2026 (§1, "Bibliotecas atualizadas"). O `npm audi
 
 ### 6.4 Correções, confiabilidade e uso no celular
 
-| Nº  | Proposta                                 | Por quê                                                                                                                                                                                                                                                                                                                 | Tamanho         |
-| --- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| C1  | "Solicitar acesso" que chega à liderança | O pedido vai para a tabela `cadastro_pendente`; nenhuma tela mostra, ninguém é avisado, e a limpeza apaga depois de 90 dias. Dois caminhos: mostrar os pedidos em `/pessoas/cadastros` com um aviso, ou trocar o formulário pelo link de cadastro da equipe, que já tem fila de revisão                                 | Pequeno         |
-| C2  | Uso sem internet                         | RNF-04 pede telas de leitura com cópia e fila de reenvio. Hoje só o Início, o perfil e os aparelhos conectados têm cópia, que vale 5 minutos. A proposta é guardar a última versão da agenda, das escalas e das tarefas, com a hora da cópia à vista, e pôr na fila a resposta de presença e a chamada feitas sem sinal | Grande          |
-| C3  | Aviso quando algo quebra                 | RNF-15. Os erros ficam só no log do container, e não há registro de um monitor externo. Um monitor em `/api/health` é pequeno; um registro de erros com alerta é médio e precisa sair sem dados pessoais                                                                                                                | Pequeno a médio |
-| C4  | Estado do sistema para o Master          | Nenhuma tela mostra quando foi o último backup, o que está parado na fila de envio ou quanto espaço as fotos e os vídeos ocupam. Hoje é preciso abrir os logs da VPS                                                                                                                                                    | Médio           |
-| C5  | iPhone e Safari                          | Os testes automáticos abrem só o Chromium. O Playwright também roda o WebKit, a base do Safari. O check-in pela câmera depende do leitor de QR do navegador (`BarcodeDetector`), e o botão só aparece onde ele existe                                                                                                   | Médio           |
-| C6  | WhatsApp com a aba bloqueada             | Os botões que abrem o WhatsApp em outra aba não avisam quando o navegador bloqueia a aba. Visto no código, sem teste num aparelho                                                                                                                                                                                       | Pequeno         |
-| C7  | Cerimônia no computador do telão         | No ambiente de teste, sem placa de vídeo, a montagem do troféu 3D travou a tela por mais de 2 segundos, e o feixe de luz termina numa linha reta no alto. Conferir no computador que vai ser usado antes de mexer                                                                                                       | Pequeno         |
+A C1 foi feita em 22/12/2026 (§1, "Pedidos de acesso chegam à liderança").
+
+| Nº  | Proposta                         | Por quê                                                                                                                                                                                                                                                                                                                 | Tamanho         |
+| --- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| C2  | Uso sem internet                 | RNF-04 pede telas de leitura com cópia e fila de reenvio. Hoje só o Início, o perfil e os aparelhos conectados têm cópia, que vale 5 minutos. A proposta é guardar a última versão da agenda, das escalas e das tarefas, com a hora da cópia à vista, e pôr na fila a resposta de presença e a chamada feitas sem sinal | Grande          |
+| C3  | Aviso quando algo quebra         | RNF-15. Os erros ficam só no log do container, e não há registro de um monitor externo. Um monitor em `/api/health` é pequeno; um registro de erros com alerta é médio e precisa sair sem dados pessoais                                                                                                                | Pequeno a médio |
+| C4  | Estado do sistema para o Master  | Nenhuma tela mostra quando foi o último backup, o que está parado na fila de envio ou quanto espaço as fotos e os vídeos ocupam. Hoje é preciso abrir os logs da VPS                                                                                                                                                    | Médio           |
+| C5  | iPhone e Safari                  | Os testes automáticos abrem só o Chromium. O Playwright também roda o WebKit, a base do Safari. O check-in pela câmera depende do leitor de QR do navegador (`BarcodeDetector`), e o botão só aparece onde ele existe                                                                                                   | Médio           |
+| C6  | WhatsApp com a aba bloqueada     | Os botões que abrem o WhatsApp em outra aba não avisam quando o navegador bloqueia a aba. Visto no código, sem teste num aparelho                                                                                                                                                                                       | Pequeno         |
+| C7  | Cerimônia no computador do telão | No ambiente de teste, sem placa de vídeo, a montagem do troféu 3D travou a tela por mais de 2 segundos, e o feixe de luz termina numa linha reta no alto. Conferir no computador que vai ser usado antes de mexer                                                                                                       | Pequeno         |
 
 ### 6.5 Novas funções
 
