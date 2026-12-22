@@ -3,6 +3,7 @@ import type { Database } from '../db';
 import {
 	auditLog,
 	customFieldValue,
+	escala,
 	eventAudience,
 	fileAsset,
 	filaEnvio,
@@ -422,8 +423,9 @@ export async function excluirPessoaPermanentemente(
  * Anonimização definitiva (LGPD): mantém apenas a linha anônima em `person`
  * para preservar integridade referencial de financeiro (RN-21) e auditoria
  * (RN-28), apagando conta de login (libera e-mail e telefone para reuso),
- * perfil, fotos, atributos, campos extras, papéis, notificações e as cópias do
- * nome em outros registros, e tirando a pessoa de "Pessoas removidas". Irreversível.
+ * perfil, fotos, atributos, campos extras, papéis, notificações, os motivos que
+ * a pessoa deu para não poder na escala e as cópias do nome em outros registros,
+ * e tirando a pessoa de "Pessoas removidas". Irreversível.
  */
 export async function anonimizarPessoaDefinitivamente(
 	banco: Database,
@@ -502,6 +504,7 @@ export async function anonimizarPessoaDefinitivamente(
 			.delete(notificationPreference)
 			.where(eq(notificationPreference.personId, args.personId));
 		await tx.delete(eventAudience).where(eq(eventAudience.personId, args.personId));
+		await tx.update(escala).set({ motivoResposta: null }).where(eq(escala.personId, args.personId));
 
 		return { liberouContato: Boolean(conta?.email || conta?.phone) };
 	});

@@ -6,6 +6,7 @@ import { event, eventRegistration, rsvpHistory } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { eventoEncerrado } from '$server/eventos/regras';
+import { desfazerPossoDeQuemNaoVai } from '$server/responsabilidades/resposta';
 import {
 	carregarPublico,
 	estaNoPublico,
@@ -149,6 +150,7 @@ export const POST = async ({ request, params, locals }) => {
 				guests,
 				answeredByPersonId: actor.personId
 			});
+			if (option === 'nao_vou') await desfazerPossoDeQuemNaoVai(tx, eventoId, actor.personId);
 		}
 	});
 

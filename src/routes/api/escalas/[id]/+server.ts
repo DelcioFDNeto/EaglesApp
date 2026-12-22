@@ -12,6 +12,7 @@ import {
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
+import { respostaDeQuemSeEscala } from '$server/responsabilidades/resposta';
 
 const patchEscalaSchema = z.discriminatedUnion('acao', [
 	z.object({
@@ -104,6 +105,7 @@ export const PATCH = async ({ request, params, locals }) => {
 				status: 'confirmada',
 				confirmadoPorPersonId: actor.personId,
 				confirmadoEm: agora,
+				...respostaDeQuemSeEscala(atual.personId, actor.personId, agora),
 				updatedAt: agora
 			})
 			.where(eq(escala.id, atual.id))
@@ -212,6 +214,7 @@ export const PATCH = async ({ request, params, locals }) => {
 			origem: 'manual',
 			confirmadoPorPersonId: actor.personId,
 			confirmadoEm: agora,
+			...respostaDeQuemSeEscala(dados.novoPersonId, actor.personId, agora),
 			ordem: atual.ordem,
 			observacoes: dados.motivo || atual.observacoes
 		})

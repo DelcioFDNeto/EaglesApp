@@ -12,6 +12,7 @@ import {
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
+import { respostaDeQuemSeEscala } from '$server/responsabilidades/resposta';
 
 const confirmarPropostaSchema = z.object({
 	propostaId: z.string().uuid(),
@@ -105,6 +106,10 @@ export const POST = async ({ request, locals }) => {
 				updatedAt: agora
 			})
 			.where(inArray(escala.id, idsAceitos));
+		await banco
+			.update(escala)
+			.set(respostaDeQuemSeEscala(actor.personId, actor.personId, agora))
+			.where(and(inArray(escala.id, idsAceitos), eq(escala.personId, actor.personId)));
 
 		for (const item of itensProposta) {
 			if (!aceitarSet.has(item.escala.id)) continue;

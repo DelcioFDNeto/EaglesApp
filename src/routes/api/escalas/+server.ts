@@ -12,6 +12,7 @@ import {
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
+import { respostaDeQuemSeEscala } from '$server/responsabilidades/resposta';
 import { normalizarNomeLivre } from '$shared/categorias';
 
 const PESSOA_OU_NOME = 'Informe uma pessoa do app ou um nome.';
@@ -220,6 +221,7 @@ export const POST = async ({ request, locals }) => {
 			origem: 'manual',
 			confirmadoPorPersonId: actor.personId,
 			confirmadoEm: agora,
+			...respostaDeQuemSeEscala(pessoaAlvoId, actor.personId, agora),
 			ordem,
 			observacoes: observacoes || null
 		})
