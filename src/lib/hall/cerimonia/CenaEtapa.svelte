@@ -1513,7 +1513,7 @@
 		animation: surgir 0.9s ease-out 1s both;
 	}
 
-	/* Abaixo do bandô (145 px) e acima da barra de controles (a partir de 648 px). */
+	/* Abaixo do bandô (145 px) e acima da barra de controles (a partir de 644 px). */
 	.encerramento {
 		position: absolute;
 		left: 0;
@@ -1693,13 +1693,14 @@
 	}
 
 	/* ---- Troféu / conquista individual em 3D com foto e descrição abaixo ---- */
-	/* A franja do bandô desce até y 145; as etiquetas começam 8 px depois, o vão que há entre elas. */
+	/* A franja do bandô desce até y 145; as etiquetas começam 8 px depois, o vão que há entre elas.
+	   A barra de controles começa em y 644: a descrição termina 8 px antes. */
 	.trofeu-individual {
 		position: absolute;
 		left: 72px;
 		right: 72px;
 		top: 153px;
-		bottom: 52px;
+		bottom: 84px;
 		z-index: 4;
 		display: flex;
 		flex-direction: column;
@@ -1711,7 +1712,6 @@
 
 	.cena.star-wars .trofeu-individual {
 		top: 108px;
-		bottom: 52px;
 	}
 
 	.cabeca-trofeu-ind {

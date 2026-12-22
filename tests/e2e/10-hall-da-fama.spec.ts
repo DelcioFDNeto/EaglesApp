@@ -912,7 +912,7 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		erros.verificar();
 	});
 
-	test('cerimônia: com os textos no limite, um troféu por vez cabe entre a cortina e a descrição', async ({
+	test('cerimônia: com os textos no limite, um troféu por vez cabe entre a cortina e a barra de controles', async ({
 		page
 	}) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -951,6 +951,10 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			const { y, height } = await caixa(seletor);
 			expect.soft(y + height, seletor).toBeLessThanOrEqual(descricao.y);
 		}
+
+		// A barra de controles aparece a cada movimento do mouse, sempre no mesmo lugar.
+		const fimDaDescricao = descricao.y + descricao.height;
+		expect.soft(fimDaDescricao).toBeLessThanOrEqual((await caixa('.controles')).y);
 	});
 
 	test('cerimônia: categorias da noite entram 1 por 1 lentamente após introdução e troféus do ano', async ({
