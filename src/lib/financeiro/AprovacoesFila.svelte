@@ -3,7 +3,8 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
-	import { api, buscarBlobUrl } from '$lib/api';
+	import { abrirArquivo } from '$lib/abrir-arquivo';
+	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
 
 	let {
@@ -85,11 +86,6 @@
 			decidindoId = null;
 		}
 	}
-
-	async function abrirComprovante(url: string) {
-		const blob = await buscarBlobUrl(url);
-		if (blob) window.open(blob, '_blank', 'noopener');
-	}
 </script>
 
 {#if carregado && (fila.length > 0 || sempreVisivel)}
@@ -133,7 +129,7 @@
 								<button
 									type="button"
 									class="link"
-									onclick={() => abrirComprovante(item.comprovanteUrl!)}
+									onclick={() => abrirArquivo(item.comprovanteUrl!, 'o comprovante')}
 								>
 									Ver comprovante
 								</button>

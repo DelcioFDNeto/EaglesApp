@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
 import {
+	abreOuAvisa,
+	autorizacao,
 	criarEvento,
 	daquiADias,
 	entrarComo,
+	enviarImagemPelaApi,
 	garantirFlagLigada,
 	monitorarErros,
 	verificarSemOverflow
@@ -247,5 +250,49 @@ test.describe('E2E 09 — Financeiro com painel', () => {
 			});
 		}
 		erros.verificar();
+	});
+
+	test.describe('com a rede ruim', () => {
+		test.use({ serviceWorkers: 'block' });
+
+		test('comprovante: abre na fila e nos lançamentos; sem conexão, avisa', async ({ page }) => {
+			const descricao = `Reembolso com recibo ${Date.now() % 100_000}`;
+			await entrarComo(page, 'ana@eagles.local');
+			await garantirFlagLigada(page, /Aprovação de despesas/i);
+			await entrarComo(page, 'joao@eagles.local');
+			const doJoao = await autorizacao(page);
+			const { categorias } = await (
+				await page.request.get('/api/financeiro/categorias', { headers: doJoao })
+			).json();
+			const pedido = await page.request.post('/api/financeiro/movimentacoes', {
+				headers: doJoao,
+				data: {
+					kind: 'saida',
+					categoryId: categorias.find((c: { slug: string }) => c.slug === 'materiais').id,
+					amountCents: 1500,
+					paymentMethod: 'especie',
+					description: descricao,
+					receiptUrl: `/api/arquivos/${await enviarImagemPelaApi(page, 'comprovante')}`
+				}
+			});
+			expect(pedido.status()).toBe(201);
+
+			await entrarComo(page, 'ana@eagles.local');
+			await page.goto('/financeiro/aprovacoes', { waitUntil: 'networkidle' });
+			const naFila = page.locator('.item', { hasText: descricao });
+			await abreOuAvisa(page, naFila.getByText('Ver comprovante'), 'o comprovante');
+
+			await page.goto('/financeiro/lancamentos', { waitUntil: 'networkidle' });
+			const naLista = page.locator('.item-lancamento', { hasText: descricao });
+			await abreOuAvisa(page, naLista.getByText('Ver comprovante'), 'o comprovante');
+
+			// A fila volta a ficar como estava.
+			const { movimentacao } = await pedido.json();
+			const recusa = await page.request.post(
+				`/api/financeiro/movimentacoes/${movimentacao.id}/aprovar`,
+				{ headers: await autorizacao(page), data: { decisao: 'rejeitar', motivo: 'Teste' } }
+			);
+			expect(recusa.ok()).toBe(true);
+		});
 	});
 });

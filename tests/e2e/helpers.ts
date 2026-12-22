@@ -1,4 +1,5 @@
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import sharp from 'sharp';
 
 export const SENHA_DEV = 'Eagles-desenvolvimento';
 export const MINOR_ID = '018f0000-0000-7000-8000-000000000999';
@@ -152,4 +153,50 @@ export async function criarEvento(page: Page, titulo: string, quando: Date): Pro
 	await page.getByRole('button', { name: /Criar evento/i }).click();
 	await page.waitForURL(/\/eventos\/[0-9a-f-]+$/i, { timeout: 15_000 });
 	await page.waitForLoadState('networkidle');
+}
+
+/** O cabeçalho de quem entrou na página, para preparar dados direto pela API. */
+export async function autorizacao(page: Page) {
+	const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
+	return { Authorization: `Bearer ${token}` };
+}
+
+/** Envia pela API uma imagem (do troféu ou a foto de um papel) e devolve o id do arquivo. */
+export async function enviarImagemPelaApi(
+	page: Page,
+	scope: 'trofeu_foto' | 'trofeu_arte' | 'comprovante' | 'consentimento'
+): Promise<string> {
+	const png = await pngDeTeste();
+	const enviada = await page.request.post('/api/arquivos', {
+		headers: await autorizacao(page),
+		data: { scope, filename: 'imagem.png', dataBase64: png.toString('base64') }
+	});
+	expect(enviada.ok()).toBe(true);
+	return (await enviada.json()).arquivo.id;
+}
+
+/** Uma imagem PNG pequena, de uma cor só, para os envios de foto. */
+export function pngDeTeste() {
+	return sharp({ create: { width: 300, height: 300, channels: 3, background: '#335577' } })
+		.png()
+		.toBuffer();
+}
+
+/**
+ * O botão abre o arquivo em outra aba; sem conexão, diz que não abriu. Pede
+ * `test.use({ serviceWorkers: 'block' })`: com o service worker no meio, o `page.route` não vê o
+ * pedido.
+ */
+export async function abreOuAvisa(page: Page, botao: Locator, oQue: string): Promise<void> {
+	const outraAba = page.context().waitForEvent('page');
+	await botao.click();
+	const aba = await outraAba;
+	await aba.waitForURL(/^blob:/);
+	await aba.close();
+
+	const arquivos = '**/api/arquivos/*';
+	await page.route(arquivos, (rota) => rota.abort());
+	await botao.click();
+	await expect(page.getByText(`Sem conexão. Não foi possível abrir ${oQue}.`)).toBeVisible();
+	await page.unroute(arquivos);
 }

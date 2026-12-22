@@ -8,7 +8,7 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Confirmacao from '$ui/Confirmacao.svelte';
-	import { buscarBlobUrl } from '$lib/api';
+	import { abrirArquivo } from '$lib/abrir-arquivo';
 	import { toasts } from '$lib/toasts.svelte';
 	import { agruparPorDia, detalhesDaLinha, metaEntreContas, type ItemLista } from './agrupar';
 	import { estornar } from './cliente';
@@ -47,13 +47,8 @@
 	async function abrirComprovante(m: LinhaMovimentacao) {
 		if (!m.receiptUrl) return;
 		abrindoComprovante = m.id;
-		try {
-			const url = await buscarBlobUrl(m.receiptUrl);
-			if (!url) toasts.erro('Não foi possível abrir o comprovante.');
-			else window.open(url, '_blank', 'noopener,noreferrer');
-		} finally {
-			abrindoComprovante = null;
-		}
+		await abrirArquivo(m.receiptUrl, 'o comprovante');
+		abrindoComprovante = null;
 	}
 
 	// ---- Estorno -------------------------------------------------------------------

@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
-import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
+import {
+	autorizacao,
+	entrarComo,
+	enviarImagemPelaApi,
+	monitorarErros,
+	pngDeTeste,
+	verificarSemOverflow
+} from './helpers';
 
 test.describe('E2E 10 — Hall da Fama', () => {
 	test('casca: menu, abas e estante vazia', async ({ page }) => {
@@ -1448,12 +1455,6 @@ async function abrirPrimeiroTrofeuUmPorUm(page: Page, ano: number) {
 	await expect(page.locator('.trofeu-individual')).toBeVisible();
 }
 
-/** O cabeçalho de quem entrou na página, para preparar dados direto pela API. */
-async function autorizacao(page: Page) {
-	const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
-	return { Authorization: `Bearer ${token}` };
-}
-
 /** Cria pela API uma premiação vazia, em rascunho. */
 async function criarPremiacaoPelaApi(page: Page, ano: number) {
 	const premiacao = await page.request.post('/api/hall/premiacoes', {
@@ -1492,20 +1493,6 @@ async function criarTrofeuPelaApi(
 	expect(trofeu.status()).toBe(201);
 }
 
-/** Envia pela API uma foto ou a arte de um troféu e devolve o id do arquivo. */
-async function enviarImagemPelaApi(
-	page: Page,
-	scope: 'trofeu_foto' | 'trofeu_arte'
-): Promise<string> {
-	const png = await pngDeTeste();
-	const enviada = await page.request.post('/api/arquivos', {
-		headers: await autorizacao(page),
-		data: { scope, filename: 'imagem.png', dataBase64: png.toString('base64') }
-	});
-	expect(enviada.ok()).toBe(true);
-	return (await enviada.json()).arquivo.id;
-}
-
 /** Envia pela API um áudio para a biblioteca da equipe (só o começo de um WAV: ninguém o toca). */
 async function criarAudioPelaApi(page: Page, nome: string): Promise<{ id: string; url: string }> {
 	const headers = await autorizacao(page);
@@ -1527,11 +1514,4 @@ async function criarAudioPelaApi(page: Page, nome: string): Promise<{ id: string
 async function apagarAudioPelaApi(page: Page, id: string) {
 	const headers = await autorizacao(page);
 	expect((await page.request.delete(`/api/hall/audios/${id}`, { headers })).ok()).toBe(true);
-}
-
-/** Uma imagem PNG pequena, de uma cor só, para os envios de foto. */
-function pngDeTeste() {
-	return sharp({ create: { width: 300, height: 300, channels: 3, background: '#335577' } })
-		.png()
-		.toBuffer();
 }
