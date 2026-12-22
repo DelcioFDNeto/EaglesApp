@@ -391,26 +391,30 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
 		await expect(page.getByRole('link', { name: 'Início' })).toHaveCount(0);
 		await page.getByRole('button', { name: 'Começar' }).click();
-		const anuncio = page.locator('p.anuncio');
+		const anuncios = await gravarAnuncios(page);
 		const publicar = page.getByRole('button', { name: 'Publicar resultados' });
-		const vistos = [(await anuncio.textContent())?.trim() ?? ''];
-		// O toque duplo do passador avança uma etapa só, mesmo com movimento reduzido.
+		// O toque duplo do passador avança uma etapa só, mesmo com movimento reduzido. Os dois saem
+		// juntos: com dois `press`, o segundo só sairia depois de a página responder ao primeiro.
 		await page.waitForTimeout(700);
-		await page.keyboard.press('ArrowRight');
-		await page.keyboard.press('ArrowRight');
+		await page.evaluate(() => {
+			for (let i = 0; i < 2; i++) {
+				document.body.dispatchEvent(
+					new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
+				);
+			}
+		});
 		await page.waitForTimeout(700);
-		vistos.push((await anuncio.textContent())?.trim() ?? '');
-		expect(vistos[1]).toBe(`Troféus de ${ano}: Vitória na gincana (E2E)`);
+		expect(await anuncios.jsonValue()).toEqual([
+			`Eagles Awards ${ano}`,
+			`Troféus de ${ano}: Vitória na gincana (E2E)`
+		]);
 		for (let i = 0; i < 40 && !(await publicar.isVisible()); i++) {
 			// Cada etapa espera um instante antes do próximo toque (o vencedor, 1,6 s). No suspense o
 			// toque não faz nada, e o vencedor vem sozinho em 0,8 s.
 			await page.keyboard.press('ArrowRight');
 			await page.waitForTimeout(700);
-			const texto = (await anuncio.textContent())?.trim() ?? '';
-			if (texto !== vistos.at(-1)) vistos.push(texto);
 		}
-		expect(vistos[0]).toBe(`Eagles Awards ${ano}`);
-		expect(vistos).toContain(`Troféus de ${ano}: Vitória na gincana (E2E)`);
+		const vistos = await anuncios.jsonValue();
 		expect(vistos).toContain('Indicados: João Vitor Cavalcanti e Pedro Antigo');
 		expect(vistos).toContain('Vencedor: João Vitor Cavalcanti');
 		expect(vistos).toContain('Vencedor: Dupla dinâmica');
@@ -1412,6 +1416,22 @@ async function abrirFolhaDeNovoRegistro(page: Page, ano: number) {
 	await page.getByLabel('Nome da categoria').nth(0).fill('Revelação');
 	await page.getByRole('button', { name: 'Adicionar registro' }).click();
 	return page.getByRole('dialog', { name: 'Novo registro' });
+}
+
+/**
+ * Guarda, na ordem, cada texto que a cerimônia anuncia. Olhar a tela de tempos em tempos perde as
+ * etapas curtas: com movimento reduzido, o suspense dura 0,8 s.
+ */
+async function gravarAnuncios(page: Page) {
+	return page.locator('p.anuncio').evaluateHandle((el) => {
+		const textos = [el.textContent!.trim()];
+		new MutationObserver(() => textos.push(el.textContent!.trim())).observe(el, {
+			childList: true,
+			characterData: true,
+			subtree: true
+		});
+		return textos;
+	});
 }
 
 /** No preparo da cerimônia, escolhe "Um por um em 3D", começa e vai ao primeiro troféu. */
