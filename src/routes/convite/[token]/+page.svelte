@@ -52,8 +52,7 @@
 			const corpo = await res.json().catch(() => ({}));
 
 			if (res.ok && corpo.token) {
-				await sessao.limpar();
-				localStorage.setItem('eagles_token', corpo.token);
+				await sessao.entrar(corpo.token);
 				await goto('/inicio?boas-vindas=1', { replaceState: true });
 				return;
 			}

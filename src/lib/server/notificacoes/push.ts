@@ -255,8 +255,8 @@ export type PayloadWebPush = {
 export type PushSender = typeof webpush.sendNotification;
 
 /**
- * Envia uma notificação Web Push para todos os aparelhos assinados da pessoa.
- * Remove automaticamente assinaturas expiradas (404 / 410). Nunca lança.
+ * Envia uma notificação Web Push para todos os aparelhos assinados da pessoa, ou só para o de
+ * `endpoint`. Remove automaticamente assinaturas expiradas (404 / 410). Nunca lança.
  */
 export async function enviarWebPushParaPessoa(
 	banco: Database,
@@ -264,6 +264,7 @@ export async function enviarWebPushParaPessoa(
 		teamId: string;
 		personId: string;
 		payload: PayloadWebPush;
+		endpoint?: string;
 		config?: ConfigVapid | null;
 		sender?: PushSender;
 	}
@@ -281,7 +282,12 @@ export async function enviarWebPushParaPessoa(
 				auth: pushSubscription.auth
 			})
 			.from(pushSubscription)
-			.where(eq(pushSubscription.personId, args.personId));
+			.where(
+				and(
+					eq(pushSubscription.personId, args.personId),
+					args.endpoint ? eq(pushSubscription.endpoint, args.endpoint) : undefined
+				)
+			);
 
 		if (assinaturas.length === 0) return { enviados: 0, removidas: 0, falhas: 0 };
 

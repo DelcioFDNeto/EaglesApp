@@ -7,6 +7,9 @@
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import AlertasDesteAparelho from '$lib/alertas/AlertasDesteAparelho.svelte';
+	import { buscarAlertasDaPessoa, lerAparelho } from '$lib/alertas/aparelho';
+	import { situacaoDosAlertas, type AlertasDaPessoa, type Aparelho } from '$lib/alertas/regras';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 
@@ -42,16 +45,13 @@
 	let removendoId = $state<string | null>(null);
 	let limpandoLidas = $state(false);
 	let gerandoLembretes = $state(false);
-	let testandoPush = $state(false);
 
-	// Web Push (opcional)
-	let pushSuportado = $state(false);
-	let pushPermissao = $state<NotificationPermission | 'unsupported'>('unsupported');
-	let pushAtivoNoServidor = $state(false);
-	let pushTotalAssinaturas = $state(0);
-	let vapidPublicKey = $state<string | null>(null);
-	let pushProcessando = $state(false);
-	let pushInfo = $state<string | undefined>(undefined);
+	// Alertas com o app fechado: o que este aparelho conta e o que o servidor sabe.
+	let aparelho = $state<Aparelho | null>(null);
+	let alertasDaPessoa = $state<AlertasDaPessoa | null>(null);
+	const recebeAqui = $derived(
+		aparelho && alertasDaPessoa ? situacaoDosAlertas(aparelho, alertasDaPessoa) === 'ativo' : null
+	);
 
 	const podeAbrirAdmin = $derived(
 		(sessao.dados?.permissoes ?? []).some((p) => p === 'settings.manage' || p === 'rbac.manage')
@@ -108,25 +108,7 @@
 		minute: '2-digit'
 	});
 
-	onMount(() => {
-		detectarSuportePush();
-		carregarTudo();
-	});
-
-	function detectarSuportePush() {
-		if (
-			typeof window !== 'undefined' &&
-			'Notification' in window &&
-			'serviceWorker' in navigator &&
-			'PushManager' in window
-		) {
-			pushSuportado = true;
-			pushPermissao = Notification.permission;
-		} else {
-			pushSuportado = false;
-			pushPermissao = 'unsupported';
-		}
-	}
+	onMount(carregarTudo);
 
 	async function carregarNotificacoes(novoFiltro: Filtro = filtro) {
 		const query = novoFiltro === 'nao_lidas' ? '?apenasNaoLidas=1' : '';
@@ -144,20 +126,15 @@
 		sessao.setNotificacoesNaoLidas(naoLidas);
 	}
 
-	async function carregarStatusPush() {
-		const res = await api.get('/api/notificacoes/push');
-		if (!res.ok) return;
-		const d = await res.json();
-		pushAtivoNoServidor = Boolean(d.ativo);
-		pushTotalAssinaturas = typeof d.totalAssinaturas === 'number' ? d.totalAssinaturas : 0;
-		vapidPublicKey = typeof d.vapidPublicKey === 'string' ? d.vapidPublicKey : null;
+	async function carregarAlertas() {
+		[aparelho, alertasDaPessoa] = await Promise.all([lerAparelho(), buscarAlertasDaPessoa()]);
 	}
 
 	async function carregarTudo() {
 		carregando = true;
 		erro = undefined;
 		try {
-			await Promise.all([carregarNotificacoes(filtro), carregarStatusPush()]);
+			await Promise.all([carregarNotificacoes(filtro), carregarAlertas()]);
 		} catch (e: unknown) {
 			const msg = e instanceof Error ? e.message : '';
 			erro =
@@ -255,97 +232,6 @@
 		}
 	}
 
-	function base64UrlParaUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
-		const padding = '='.repeat((4 - (base64Url.length % 4)) % 4);
-		const base64 = (base64Url + padding).replace(/-/g, '+').replace(/_/g, '/');
-		const raw = atob(base64);
-		const saida = new Uint8Array(new ArrayBuffer(raw.length));
-		for (let i = 0; i < raw.length; i++) {
-			saida[i] = raw.charCodeAt(i);
-		}
-		return saida;
-	}
-
-	async function ativarWebPush() {
-		if (!pushSuportado) return;
-		pushProcessando = true;
-		erro = undefined;
-		pushInfo = undefined;
-		try {
-			const perm = await Notification.requestPermission();
-			pushPermissao = perm;
-			if (perm !== 'granted') {
-				pushInfo =
-					perm === 'denied'
-						? 'Permissão bloqueada no navegador. Você pode alterá-la nas configurações do site.'
-						: 'Permissão não concedida agora.';
-				return;
-			}
-
-			const reg = await navigator.serviceWorker.ready;
-			let sub = await reg.pushManager.getSubscription();
-			if (!sub) {
-				if (!vapidPublicKey) {
-					pushInfo =
-						'Permissão concedida no navegador. O servidor ainda não tem chave VAPID configurada para envio em segundo plano; suas notificações continuam chegando aqui dentro do app.';
-					return;
-				}
-				sub = await reg.pushManager.subscribe({
-					userVisibleOnly: true,
-					applicationServerKey: base64UrlParaUint8Array(vapidPublicKey)
-				});
-			}
-
-			const jsonSub = sub.toJSON();
-			const res = await api.post('/api/notificacoes/push', {
-				endpoint: jsonSub.endpoint,
-				keys: jsonSub.keys
-			});
-			const d = await res.json().catch(() => ({}));
-			if (!res.ok) {
-				erro = d.erro ?? 'Não foi possível registrar alertas neste aparelho.';
-				return;
-			}
-			mensagem = d.mensagem ?? 'Alertas neste aparelho ativados.';
-			await carregarStatusPush();
-		} catch {
-			erro = 'Não foi possível ativar os alertas push neste navegador.';
-		} finally {
-			pushProcessando = false;
-		}
-	}
-
-	async function desativarWebPush() {
-		pushProcessando = true;
-		erro = undefined;
-		pushInfo = undefined;
-		try {
-			let endpointAtual: string | undefined;
-			if (pushSuportado) {
-				const reg = await navigator.serviceWorker.ready.catch(() => null);
-				const sub = await reg?.pushManager.getSubscription().catch(() => null);
-				if (sub) {
-					endpointAtual = sub.endpoint;
-					await sub.unsubscribe().catch(() => {});
-				}
-			}
-
-			const query = endpointAtual ? `?endpoint=${encodeURIComponent(endpointAtual)}` : '';
-			const res = await api.delete(`/api/notificacoes/push${query}`);
-			const d = await res.json().catch(() => ({}));
-			if (!res.ok) {
-				erro = d.erro ?? 'Não foi possível desativar os alertas push.';
-				return;
-			}
-			mensagem = d.mensagem ?? 'Alertas neste aparelho desativados.';
-			await carregarStatusPush();
-		} catch {
-			erro = 'Erro ao remover a assinatura de alertas.';
-		} finally {
-			pushProcessando = false;
-		}
-	}
-
 	async function removerNotificacao(id: string) {
 		removendoId = id;
 		erro = undefined;
@@ -394,28 +280,6 @@
 		}
 	}
 
-	async function enviarPushTeste() {
-		testandoPush = true;
-		erro = undefined;
-		pushInfo = undefined;
-		try {
-			const res = await api.put('/api/notificacoes/push', {});
-			const d = await res.json().catch(() => ({}));
-			if (res.ok && d.ok) {
-				const okMsg = d.mensagem ?? 'Alerta de teste enviado.';
-				pushInfo = okMsg;
-				toasts.sucesso(okMsg);
-			} else {
-				erro = d.erro ?? 'Não foi possível enviar o alerta de teste.';
-				await carregarStatusPush();
-			}
-		} catch {
-			erro = 'Erro ao testar alertas push.';
-		} finally {
-			testandoPush = false;
-		}
-	}
-
 	function aoAbrirDestino(item: ItemNotificacao) {
 		if (!item.readAt) {
 			void marcarComoLida(item.id);
@@ -441,6 +305,11 @@
 			</p>
 			<div class="acoes">
 				<a href="/comunicacao" class="link-preferencias"> Preferências e silêncio (22h–7h) </a>
+				{#if recebeAqui !== null}
+					<a href="#alertas" class="link-preferencias">
+						Alertas neste aparelho: {recebeAqui ? 'ligados' : 'desligados'}
+					</a>
+				{/if}
 			</div>
 		</header>
 
@@ -589,61 +458,16 @@
 				</ul>
 			{/if}
 
-			<section class="bloco-push" aria-labelledby="titulo-push">
-				<div class="push-cabecalho">
-					<h2 id="titulo-push">Alertas neste aparelho</h2>
-					<span class="chip" class:chip-ativo={pushAtivoNoServidor}>
-						{pushAtivoNoServidor ? 'Ativo' : 'Opcional'}
-					</span>
-				</div>
-
-				{#if !pushSuportado}
-					<p class="sub">
-						Este navegador não oferece suporte a alertas push. Você continua vendo todas as
-						notificações aqui dentro do app.
-					</p>
-				{:else if pushPermissao === 'denied'}
-					<p class="sub">
-						As notificações do navegador estão bloqueadas para este site. Libere a permissão nas
-						configurações do navegador se quiser receber alertas fora do app.
-					</p>
-				{:else if pushAtivoNoServidor}
-					<p class="sub">
-						Alertas push registrados ({pushTotalAssinaturas}
-						{pushTotalAssinaturas === 1 ? 'aparelho conectado' : 'aparelhos conectados'}). Respeita
-						sua janela de silêncio configurada em <a href="/comunicacao">Comunicação</a>.
-					</p>
-					<div class="acoes-push">
-						<Botao variante="secundario" onclick={enviarPushTeste} carregando={testandoPush}>
-							Enviar alerta de teste
-						</Botao>
-						<Botao variante="destrutivo" onclick={desativarWebPush} carregando={pushProcessando}>
-							Desativar neste aparelho
-						</Botao>
-					</div>
-				{:else}
-					<p class="sub">
-						Receba lembretes de encontros e escalas diretamente no navegador, respeitando sua janela
-						de silêncio (22h–7h por padrão).
-					</p>
-					<div class="acoes-push">
-						<Botao variante="secundario" onclick={ativarWebPush} carregando={pushProcessando}>
-							Ativar alertas neste aparelho
-						</Botao>
-					</div>
-				{/if}
-
-				{#if whatsappDisponivel}
-					<p class="sub">
-						Lembretes pelo <strong>WhatsApp</strong> também estão disponíveis para a equipe — ajuste
-						em <a href="/comunicacao">Comunicação → Preferências</a>.
-					</p>
-				{/if}
-
-				{#if pushInfo}
-					<Aviso tom="info">{pushInfo}</Aviso>
-				{/if}
-			</section>
+			{#if aparelho}
+				<AlertasDesteAparelho {aparelho} pessoa={alertasDaPessoa} reler={carregarAlertas}>
+					{#if whatsappDisponivel}
+						<p class="sub">
+							Lembretes pelo <strong>WhatsApp</strong> também estão disponíveis para a equipe —
+							ajuste em <a href="/comunicacao">Comunicação → Preferências</a>.
+						</p>
+					{/if}
+				</AlertasDesteAparelho>
+			{/if}
 		{/if}
 	</div>
 </main>
@@ -772,11 +596,6 @@
 		color: var(--cor-marca);
 	}
 
-	.chip-ativo {
-		background: var(--cor-sucesso-suave);
-		color: var(--cor-sucesso);
-	}
-
 	.data {
 		margin-left: auto;
 		font-size: var(--texto-xs);
@@ -830,33 +649,6 @@
 			color: var(--cor-marca);
 			opacity: 1;
 		}
-	}
-
-	.bloco-push {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-3);
-		padding: var(--esp-4);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio-lg);
-		background: var(--cor-superficie);
-	}
-
-	.push-cabecalho {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--esp-2);
-	}
-
-	.push-cabecalho h2 {
-		font-size: var(--texto-lg);
-	}
-
-	.acoes-push {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--esp-2);
 	}
 
 	@media (prefers-reduced-motion: reduce) {

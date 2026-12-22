@@ -33,11 +33,8 @@ const pushSubscriptionSchema = z.union([
 	})
 ]);
 
-const deleteSchema = z
-	.object({
-		endpoint: endpointSchema.optional()
-	})
-	.optional();
+/** Um aparelho da pessoa; sem ele, todos. */
+const aparelhoSchema = z.object({ endpoint: endpointSchema.optional() });
 
 function podeGerenciarProprioPush(actor: Actor): boolean {
 	return (
@@ -185,12 +182,11 @@ export const DELETE = async ({ request, url, locals }) => {
 		const texto = await request.text().catch(() => '');
 		if (texto.trim().length > 0) {
 			try {
-				const parsed = deleteSchema.safeParse(JSON.parse(texto));
-				if (parsed.success && parsed.data?.endpoint) {
-					endpoint = parsed.data.endpoint;
-				} else if (!parsed.success) {
+				const parsed = aparelhoSchema.safeParse(JSON.parse(texto));
+				if (!parsed.success) {
 					return json({ erro: 'Endpoint inválido.' }, { status: 400 });
 				}
+				endpoint = parsed.data.endpoint;
 			} catch {
 				return json({ erro: 'Corpo da requisição inválido.' }, { status: 400 });
 			}
@@ -210,12 +206,15 @@ export const DELETE = async ({ request, url, locals }) => {
 	return json({
 		ok: true,
 		removidas: removidas.length,
-		mensagem: 'Assinatura de alertas removida.'
+		mensagem: endpoint
+			? 'Alertas desativados neste aparelho.'
+			: 'Alertas desativados em todos os seus aparelhos.'
 	});
 };
 
 /**
- * Envia uma notificação Web Push de teste para os aparelhos conectados da própria pessoa.
+ * Envia uma notificação Web Push de teste para o aparelho de `{ endpoint }` ou, sem ele, para todos
+ * os da própria pessoa.
  */
 export const PUT = async ({ request, locals }) => {
 	const banco = db();
@@ -228,6 +227,12 @@ export const PUT = async ({ request, locals }) => {
 	if (!podeGerenciarProprioPush(actor)) {
 		return json({ erro: 'Sem permissão para testar alertas push.' }, { status: 403 });
 	}
+
+	const parsed = aparelhoSchema.safeParse(await request.json().catch(() => ({})));
+	if (!parsed.success) {
+		return json({ erro: 'Endpoint inválido.' }, { status: 400 });
+	}
+	const { endpoint } = parsed.data;
 
 	const cfg = await carregarConfigVapid(banco, actor.teamId);
 	if (!cfg) {
@@ -242,6 +247,7 @@ export const PUT = async ({ request, locals }) => {
 	const resultado = await enviarWebPushParaPessoa(banco, {
 		teamId: actor.teamId,
 		personId: actor.personId,
+		endpoint,
 		config: cfg,
 		payload: {
 			title: 'Teste de alerta · Eagles',
@@ -269,6 +275,8 @@ export const PUT = async ({ request, locals }) => {
 	return json({
 		ok: true,
 		resultado,
-		mensagem: `Alerta de teste enviado para ${resultado.enviados} ${resultado.enviados === 1 ? 'aparelho' : 'aparelhos'}.`
+		mensagem: endpoint
+			? 'Alerta de teste enviado para este aparelho.'
+			: `Alerta de teste enviado para ${resultado.enviados} ${resultado.enviados === 1 ? 'aparelho' : 'aparelhos'}.`
 	});
 };

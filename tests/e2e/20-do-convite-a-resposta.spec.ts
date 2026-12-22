@@ -10,20 +10,13 @@ import {
 	entrarComo,
 	idsDe,
 	monitorarErros,
-	SENHA_DEV,
+	preencherEntrada,
 	verificarSemOverflow
 } from './helpers';
 
 const CELULAR = { width: 390, height: 844 };
 const COMPUTADOR = { width: 1280, height: 800 };
 const ESPERA = { timeout: 15_000 };
-
-/** Preenche a entrada que já está aberta, sem passar pelo `/entrar` limpo do `entrarComo`. */
-async function preencherEntrada(page: Page, identificador: string): Promise<void> {
-	await page.locator('#identificador').fill(identificador);
-	await page.locator('#senha').fill(SENHA_DEV);
-	await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-}
 
 /** O texto que o link do WhatsApp leva pronto. */
 async function recadoDo(link: Locator): Promise<string> {

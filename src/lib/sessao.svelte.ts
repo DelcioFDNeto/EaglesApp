@@ -207,6 +207,13 @@ export const sessao = {
 		}
 	},
 
+	/** Começa a sessão de quem acabou de entrar neste aparelho. */
+	async entrar(token: string) {
+		await this.limpar();
+		localStorage.setItem('eagles_token', token);
+		void import('$lib/alertas/aparelho').then((m) => m.conferirDono()).catch(() => {});
+	},
+
 	/** Limpa dados da sessão anterior (troca de conta ou expiração em aparelho compartilhado). */
 	async limpar() {
 		recentes.limpar();
@@ -219,6 +226,13 @@ export const sessao = {
 	},
 
 	async sair() {
+		try {
+			// Antes do logout, que é quando o servidor ainda sabe de quem é o aparelho.
+			const { desligarAoSair } = await import('$lib/alertas/aparelho');
+			await desligarAoSair();
+		} catch {
+			// Sem o módulo (rede caiu no meio de uma atualização), a saída segue.
+		}
 		try {
 			await api.post('/api/auth/logout');
 		} catch {

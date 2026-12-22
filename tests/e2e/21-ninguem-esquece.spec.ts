@@ -1,13 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
 	antesDosOutros,
+	aparelhosComAlertas,
 	autorizacao,
 	cancelarPelaApi,
+	configurarAlertas,
 	criarPelaApi,
 	daquiADias,
+	definirNotificacoes,
 	entrarComo,
 	idsDe,
 	monitorarErros,
+	preencherEntrada,
+	simularAlertas,
 	verificarSemOverflow
 } from './helpers';
 
@@ -27,6 +32,13 @@ async function escalar(page: Page, eventoId: string, nome: string): Promise<stri
 	});
 	expect(criada.ok(), await criada.text()).toBe(true);
 	return responsabilidades[0].nome;
+}
+
+/** Entra com uma sessão só deste aparelho. */
+async function entrarNoAparelho(tela: Page, email: string): Promise<void> {
+	await tela.goto('/entrar', { waitUntil: 'networkidle' });
+	await preencherEntrada(tela, email);
+	await tela.waitForURL(/\/inicio/);
 }
 
 test.describe('E2E 21 — Ninguém esquece', () => {
@@ -130,5 +142,75 @@ test.describe('E2E 21 — Ninguém esquece', () => {
 		await expect(item.getByRole('button')).toHaveCount(0);
 		erros.verificar();
 		await celular.close();
+	});
+
+	test('Alertas: cada aparelho responde por si, e sair da conta desliga o dali', async ({
+		page: master,
+		browser
+	}) => {
+		await entrarComo(master, 'dev@eagles.local');
+		await configurarAlertas(master);
+		const abrir = async (nome: string) => {
+			const aparelho = await browser.newContext({ viewport: CELULAR });
+			await simularAlertas(aparelho, nome);
+			const tela = await aparelho.newPage();
+			await entrarNoAparelho(tela, 'joao@eagles.local');
+			await tela.goto('/notificacoes', { waitUntil: 'networkidle' });
+			return { tela, alertas: tela.getByRole('region', { name: 'Alertas neste aparelho' }) };
+		};
+		const ativar = { name: 'Ativar alertas neste aparelho' };
+
+		const celular = await abrir('celular');
+		const erros = monitorarErros(celular.tela);
+		await celular.alertas.getByRole('button', ativar).click();
+		await expect(celular.alertas.getByText('Ativo', { exact: true })).toBeVisible();
+		await expect(celular.alertas.getByText(/outro aparelho/)).toHaveCount(0);
+		await verificarSemOverflow(celular.tela, 'alertas ativos');
+
+		// O segundo aparelho não se diz ativo por causa do primeiro, nem o cala ao desativar.
+		const tablet = await abrir('tablet');
+		await expect(tablet.alertas.getByText('Desligado', { exact: true })).toBeVisible();
+		await expect(
+			tablet.alertas.getByText('Você recebe alertas em 1 outro aparelho.')
+		).toBeVisible();
+		await tablet.alertas.getByRole('button', ativar).click();
+		await expect(tablet.alertas.getByText('Ativo', { exact: true })).toBeVisible();
+		expect(await aparelhosComAlertas(tablet.tela)).toEqual(['celular', 'tablet']);
+		await verificarSemOverflow(tablet.tela, 'alertas em dois aparelhos');
+		await tablet.alertas.getByRole('button', { name: 'Desativar neste aparelho' }).click();
+		await expect(tablet.alertas.getByRole('button', ativar)).toBeFocused();
+		expect(await aparelhosComAlertas(tablet.tela)).toEqual(['celular']);
+
+		// Quem perdeu o celular desliga tudo de onde estiver.
+		await tablet.alertas.getByRole('button', { name: 'Desativar em todos os aparelhos' }).click();
+		const confirmar = tablet.tela.getByRole('dialog', { name: 'Desativar em todos os aparelhos?' });
+		await confirmar.getByRole('button', { name: 'Desativar em todos' }).click();
+		await expect(tablet.alertas.getByText(/outro aparelho/)).toHaveCount(0);
+		expect(await aparelhosComAlertas(tablet.tela)).toEqual([]);
+		await celular.tela.reload({ waitUntil: 'networkidle' });
+		await expect(celular.alertas.getByText('Desligado', { exact: true })).toBeVisible();
+
+		// Sair da conta desliga os alertas do aparelho, e só os dele.
+		for (const { alertas } of [celular, tablet]) {
+			await alertas.getByRole('button', ativar).click();
+			await expect(alertas.getByText('Ativo', { exact: true })).toBeVisible();
+		}
+		await tablet.tela.goto('/menu', { waitUntil: 'networkidle' });
+		await tablet.tela.getByRole('main').getByRole('button', { name: 'Sair da conta' }).click();
+		await expect(tablet.tela).toHaveURL(/\/entrar/);
+		expect(await aparelhosComAlertas(celular.tela)).toEqual(['celular']);
+		const assinatura = (tela: Page) => tela.evaluate(() => localStorage.getItem('e2e:assinatura'));
+		expect(await assinatura(tablet.tela)).toBeNull();
+
+		// Sessão que acabou sem "Sair": quem entra depois não herda os alertas de quem usava antes.
+		expect(await assinatura(celular.tela)).not.toBeNull();
+		await celular.tela.evaluate(() => localStorage.removeItem('eagles_token'));
+		await entrarNoAparelho(celular.tela, 'leticia@eagles.local');
+		await expect.poll(() => assinatura(celular.tela)).toBeNull();
+		erros.verificar();
+
+		await definirNotificacoes(master, false);
+		await celular.tela.context().close();
+		await tablet.tela.context().close();
 	});
 });

@@ -32,8 +32,7 @@
 			const data = await res.json().catch(() => ({}));
 
 			if (res.ok && data.token) {
-				await sessao.limpar();
-				localStorage.setItem('eagles_token', data.token);
+				await sessao.entrar(data.token);
 				// Senha provisória do suporte: primeiro, criar a própria.
 				await goto(data.trocarSenha ? rotaDaTrocaDeSenha(destino) : destino);
 			} else {

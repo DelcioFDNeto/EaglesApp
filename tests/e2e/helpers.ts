@@ -104,6 +104,16 @@ export async function entrarComo(
 	if (senha === SENHA_DEV) sessoes.set(identificador, await page.context().storageState());
 }
 
+/**
+ * Preenche a entrada que já está aberta, como a pessoa faz. O `entrarComo` abre o `/entrar` limpo e
+ * reaproveita a sessão da pessoa entre os aparelhos.
+ */
+export async function preencherEntrada(page: Page, identificador: string): Promise<void> {
+	await page.locator('#identificador').fill(identificador);
+	await page.locator('#senha').fill(SENHA_DEV);
+	await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+}
+
 export async function verificarSemOverflow(page: Page, contexto: string): Promise<void> {
 	const { scrollWidth, clientWidth } = await page.evaluate(() => ({
 		scrollWidth: document.documentElement.scrollWidth,
@@ -207,6 +217,71 @@ export async function definirNotificacoes(page: Page, enabled: boolean): Promise
 		data: { key: 'notificacoes_ativas', enabled }
 	});
 	expect(salvo.ok(), await salvo.text()).toBe(true);
+}
+
+/**
+ * Um aparelho que recebe alertas. O navegador do teste não tem serviço de envio nem o service
+ * worker, então a assinatura é simulada e fica guardada no aparelho, como a de verdade.
+ */
+export async function simularAlertas(aparelho: BrowserContext, nome: string): Promise<void> {
+	await aparelho.addInitScript((endpoint) => {
+		const CHAVE = 'e2e:assinatura';
+		const assinatura = () => {
+			const guardada = localStorage.getItem(CHAVE);
+			if (!guardada) return null;
+			return {
+				endpoint,
+				options: { applicationServerKey: Uint8Array.from(JSON.parse(guardada)).buffer },
+				toJSON: () => ({ endpoint, keys: { p256dh: 'p'.repeat(40), auth: 'a'.repeat(20) } }),
+				unsubscribe: async () => {
+					localStorage.removeItem(CHAVE);
+					return true;
+				}
+			};
+		};
+		const registro = {
+			pushManager: {
+				getSubscription: async () => assinatura(),
+				subscribe: async (o: { applicationServerKey: Uint8Array }) => {
+					localStorage.setItem(CHAVE, JSON.stringify([...o.applicationServerKey]));
+					return assinatura();
+				}
+			}
+		};
+		Object.defineProperty(ServiceWorkerContainer.prototype, 'ready', {
+			get: () => Promise.resolve(registro)
+		});
+		Object.defineProperty(ServiceWorkerContainer.prototype, 'getRegistration', {
+			value: async () => registro
+		});
+		Object.defineProperty(Notification, 'permission', {
+			get: () => localStorage.getItem('e2e:permissao') ?? 'default'
+		});
+		Notification.requestPermission = async () => {
+			localStorage.setItem('e2e:permissao', 'granted');
+			return 'granted';
+		};
+	}, `https://push.exemplo.test/${nome}`);
+}
+
+/** Deixa o sistema pronto para enviar alertas: a chave de envio, que é do Master, e a chave geral. */
+export async function configurarAlertas(master: Page): Promise<void> {
+	const chaves = await master.request.post('/api/admin/integracoes/push', {
+		headers: await autorizacao(master),
+		data: { acao: 'gerar' }
+	});
+	expect(chaves.ok(), await chaves.text()).toBe(true);
+	await definirNotificacoes(master, true);
+}
+
+/** Os aparelhos em que a pessoa da página recebe alertas, pelo nome dado em `simularAlertas`. */
+export async function aparelhosComAlertas(page: Page): Promise<string[]> {
+	const status = await page.request.get('/api/notificacoes/push', {
+		headers: await autorizacao(page)
+	});
+	expect(status.ok(), await status.text()).toBe(true);
+	const { assinaturas } = await status.json();
+	return assinaturas.map((a: { endpoint: string }) => a.endpoint.split('/').pop()).sort();
 }
 
 /** Envia pela API uma imagem (do troféu ou a foto de um papel) e devolve o id do arquivo. */
