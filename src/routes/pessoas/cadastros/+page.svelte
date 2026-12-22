@@ -6,8 +6,11 @@
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import { api } from '$lib/api';
+	import PedidosDeAcesso from '$lib/cadastro/PedidosDeAcesso.svelte';
+	import type { PedidoDeAcesso } from '$lib/cadastro/pedidos';
 	import { toasts } from '$lib/toasts.svelte';
 	import { anosDeEntrada, rotuloEdicaoOutside, type EdicaoOutside } from '$shared/cadastro';
+	import { haQuantosDias } from '$shared/tempo';
 
 	type Pendente = {
 		id: string;
@@ -28,6 +31,9 @@
 
 	let link = $state<{ token: string; criadoEm: string; expiraEm: string | null } | null>(null);
 	let podeGerenciarLink = $state(false);
+	let pedidos = $state<PedidoDeAcesso[]>([]);
+	/** Havia pedidos ao abrir: a seção fica até sair da tela, mesmo depois de tirar o último. */
+	let comPedidos = $state(false);
 	let pendentes = $state<Pendente[]>([]);
 	let decididos = $state<Decidido[]>([]);
 	let regioes = $state<
@@ -71,8 +77,9 @@
 	async function carregar() {
 		erro = undefined;
 		try {
-			const [rLink, rFila, rRegioes, rOutside] = await Promise.all([
+			const [rLink, rPedidos, rFila, rRegioes, rOutside] = await Promise.all([
 				api.get('/api/cadastro/link'),
+				api.get('/api/cadastro/pedidos'),
 				api.get('/api/cadastro/recebidos'),
 				api.get('/api/cadastro/regioes'),
 				api.get('/api/cadastro/outside')
@@ -84,6 +91,10 @@
 			}
 			link = dLink.link;
 			podeGerenciarLink = dLink.podeGerenciarLink;
+			if (rPedidos.ok) {
+				pedidos = (await rPedidos.json()).pedidos;
+				comPedidos = pedidos.length > 0;
+			}
 			if (rFila.ok) {
 				const d = await rFila.json();
 				pendentes = d.pendentes;
@@ -257,13 +268,6 @@
 			salvandoOutside = false;
 		}
 	}
-
-	function haQuanto(iso: string) {
-		const dias = Math.floor((Date.now() - +new Date(iso)) / 86_400_000);
-		if (dias <= 0) return 'hoje';
-		if (dias === 1) return 'ontem';
-		return `há ${dias} dias`;
-	}
 </script>
 
 <svelte:head>
@@ -291,7 +295,56 @@
 			<Esqueleto variante="cartoes" linhas={2} rotulo="Carregando cadastros" />
 		{:else if !erro}
 			<div class="colunas">
-				<div class="coluna">
+				<!-- O que espera resposta vem primeiro: no celular, antes do link e das edições. -->
+				<div class="coluna espera">
+					{#if comPedidos}
+						<PedidosDeAcesso bind:pedidos urlDaFicha={url} podeCriarLink={podeGerenciarLink} />
+					{/if}
+
+					<!-- Fila -->
+					<section class="bloco" aria-labelledby="titulo-fila">
+						<div class="cabecalho-bloco">
+							<h2 id="titulo-fila">Fichas para revisar</h2>
+							{#if pendentes.length > 0}<span class="contador">{pendentes.length}</span>{/if}
+						</div>
+						{#if pendentes.length === 0}
+							<p class="detalhe">Nenhuma ficha esperando. As novas aparecem aqui.</p>
+						{:else}
+							<ul class="fila">
+								{#each pendentes as p (p.id)}
+									<li>
+										<a href={`/pessoas/cadastros/${p.id}`} class="item">
+											<span class="avatar" aria-hidden="true">
+												{p.nome
+													.split(' ')
+													.slice(0, 2)
+													.map((x) => x[0])
+													.join('')
+													.toUpperCase()}
+											</span>
+											<span class="item-texto">
+												<strong>{p.nome}</strong>
+												<span class="detalhe">
+													{[
+														p.idade !== null ? `${p.idade} anos` : null,
+														p.regiao,
+														haQuantosDias(p.criadoEm)
+													]
+														.filter(Boolean)
+														.join(' · ')}
+												</span>
+											</span>
+											{#if p.menor}<span class="selo">Menor</span>{/if}
+											<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
+										</a>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</section>
+				</div>
+
+				<div class="coluna ferramentas">
 					<!-- O link -->
 					<section class="bloco cartao-link" aria-labelledby="titulo-link">
 						<h2 id="titulo-link">Link da equipe</h2>
@@ -534,50 +587,8 @@
 					{/if}
 				</div>
 
-				<div class="coluna">
-					<!-- Fila -->
-					<section class="bloco" aria-labelledby="titulo-fila">
-						<div class="cabecalho-bloco">
-							<h2 id="titulo-fila">Para revisar</h2>
-							{#if pendentes.length > 0}<span class="contador">{pendentes.length}</span>{/if}
-						</div>
-						{#if pendentes.length === 0}
-							<p class="detalhe">Nenhuma ficha esperando. As novas aparecem aqui.</p>
-						{:else}
-							<ul class="fila">
-								{#each pendentes as p (p.id)}
-									<li>
-										<a href={`/pessoas/cadastros/${p.id}`} class="item">
-											<span class="avatar" aria-hidden="true">
-												{p.nome
-													.split(' ')
-													.slice(0, 2)
-													.map((x) => x[0])
-													.join('')
-													.toUpperCase()}
-											</span>
-											<span class="item-texto">
-												<strong>{p.nome}</strong>
-												<span class="detalhe">
-													{[
-														p.idade !== null ? `${p.idade} anos` : null,
-														p.regiao,
-														haQuanto(p.criadoEm)
-													]
-														.filter(Boolean)
-														.join(' · ')}
-												</span>
-											</span>
-											{#if p.menor}<span class="selo">Menor</span>{/if}
-											<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
-										</a>
-									</li>
-								{/each}
-							</ul>
-						{/if}
-					</section>
-
-					{#if decididos.length > 0}
+				{#if decididos.length > 0}
+					<div class="coluna decisoes">
 						<section class="bloco" aria-labelledby="titulo-decididos">
 							<h2 id="titulo-decididos">Últimas decisões</h2>
 							<ul class="decididos">
@@ -596,8 +607,8 @@
 								{/each}
 							</ul>
 						</section>
-					{/if}
-				</div>
+					</div>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -627,8 +638,21 @@
 		.colunas {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			grid-template-rows: auto 1fr;
 			align-items: start;
-			gap: var(--esp-6);
+			gap: var(--esp-5) var(--esp-6);
+		}
+
+		.ferramentas {
+			grid-area: 1 / 1 / span 2;
+		}
+
+		.espera {
+			grid-area: 1 / 2;
+		}
+
+		.decisoes {
+			grid-area: 2 / 2;
 		}
 	}
 

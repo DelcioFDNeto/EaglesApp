@@ -14,6 +14,7 @@
 	import Vazio from '$ui/Vazio.svelte';
 	import Saudacao from '$ui/nav/Saudacao.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
+	import { resumoDeCadastros } from '$lib/cadastro/pedidos';
 	import { conquista } from '$lib/conquistas/estado.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
@@ -150,6 +151,16 @@
 		}
 		const p = dashboard.pendencias;
 		const itens: ItemPendencia[] = [];
+		const pedidos = p.pedidosDeAcesso ?? 0;
+		const fichas = p.fichasParaRevisar ?? 0;
+		if (pedidos + fichas > 0) {
+			itens.push({
+				href: '/pessoas/cadastros',
+				titulo: 'Cadastros para revisar',
+				subtitulo: resumoDeCadastros(pedidos, fichas),
+				total: pedidos + fichas
+			});
+		}
 		if (p.convitesAbertos && p.convitesAbertos > 0) {
 			itens.push({
 				href: '/pessoas',

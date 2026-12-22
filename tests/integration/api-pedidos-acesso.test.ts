@@ -20,6 +20,7 @@ import {
 	userAccount
 } from '../../src/lib/server/db/schema';
 import { resetEnvCache } from '../../src/lib/server/env';
+import { errosDoPedido, type DadosDoPedido } from '../../src/lib/cadastro/pedidos';
 import { issueInvite } from '../../src/lib/server/auth/invite';
 import { resetRateLimits } from '../../src/lib/server/auth/ratelimit';
 
@@ -173,6 +174,10 @@ describe('pedidos de acesso', () => {
 			expect(corpo.campo).toBe(campo);
 			expect(corpo.erro).toMatch(mensagem);
 			expect(await guardados()).toHaveLength(0);
+			// A tela confere antes de enviar e diz o mesmo.
+			expect(errosDoPedido({ ...pedido(), ...extra } as DadosDoPedido)).toEqual({
+				[campo]: corpo.erro
+			});
 		});
 
 		it('recusa um corpo que não é um pedido', async () => {

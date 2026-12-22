@@ -3,6 +3,13 @@
  * compartilham. Mudar um rótulo aqui muda os dois lados.
  */
 
+/** Por que alguém do cadastro pode ser a mesma pessoa da ficha ou do pedido de acesso. */
+export const MOTIVO_SEMELHANTE = {
+	telefone: 'mesmo telefone',
+	email: 'mesmo e-mail',
+	nome: 'mesmo nome'
+} as const;
+
 export const COMO_CONHECEU = [
 	{ chave: 'amigo', rotulo: 'Um amigo ou alguém da família me convidou' },
 	{ chave: 'redes', rotulo: 'Pelas redes sociais' },

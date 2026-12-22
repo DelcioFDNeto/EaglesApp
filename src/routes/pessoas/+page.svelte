@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { page } from '$app/state';
 	import AvatarFoto from '$ui/AvatarFoto.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
@@ -9,6 +10,7 @@
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api, type CargoPessoa } from '$lib/api';
+	import { resumoDeCadastros } from '$lib/cadastro/pedidos';
 	import { toasts } from '$lib/toasts.svelte';
 	import { formatarEntradaEquipe } from '$shared/cadastro';
 
@@ -180,9 +182,20 @@
 
 	const semAcesso = $derived(pessoas.filter((p) => p.acesso !== 'ativo').length);
 
-	onMount(carregar);
+	/** Quem veio de um pedido de acesso (Pessoas › Cadastros) para receber o convite. */
+	const pessoaPedida = page.url.searchParams.get('pessoa');
+	let pedidaForaDaLista = $state(false);
+
+	onMount(async () => {
+		await carregar();
+		if (!pessoaPedida || erro) return;
+		const pedida = pessoas.find((p) => p.id === pessoaPedida);
+		if (pedida) busca = pedida.nome;
+		else pedidaForaDaLista = true;
+	});
 
 	let fichasPendentes = $state<number | null>(null);
+	let pedidosPendentes = $state(0);
 	let temLink = $state(false);
 
 	async function carregarLink() {
@@ -191,6 +204,7 @@
 			if (!res.ok) return;
 			const d = await res.json();
 			fichasPendentes = d.pendentes;
+			pedidosPendentes = d.pedidos ?? 0;
 			temLink = Boolean(d.link);
 		} catch {
 			// Sem o atalho; o resto da tela segue.
@@ -394,24 +408,31 @@
 		</header>
 
 		{#if fichasPendentes !== null}
+			{@const esperando = pedidosPendentes + fichasPendentes}
 			<a href="/pessoas/cadastros" class="atalho-link">
 				<span class="atalho-texto">
 					<strong>Cadastro pelo link</strong>
 					<span>
-						{fichasPendentes > 0
-							? `${fichasPendentes} ${fichasPendentes === 1 ? 'ficha' : 'fichas'} para revisar`
+						{esperando > 0
+							? `Para revisar: ${resumoDeCadastros(pedidosPendentes, fichasPendentes)}`
 							: temLink
 								? 'Link ativo · nenhuma ficha esperando'
 								: 'Crie um link para cada pessoa preencher a própria ficha'}
 					</span>
 				</span>
-				{#if fichasPendentes > 0}<span class="contador tabular">{fichasPendentes}</span>{/if}
+				{#if esperando > 0}<span class="contador tabular">{esperando}</span>{/if}
 				<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
 			</a>
 		{/if}
 
 		{#if erro}
 			<Aviso tom="erro">{erro}</Aviso>
+		{/if}
+		{#if pedidaForaDaLista}
+			<Aviso tom="aviso">
+				Esta pessoa não está na sua lista. Se ela for de outro subgrupo, peça a um líder para gerar
+				o convite.
+			</Aviso>
 		{/if}
 
 		{#if convitePronto}
