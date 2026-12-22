@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { afterNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
 	import AvatarFoto from '$ui/AvatarFoto.svelte';
@@ -16,12 +17,13 @@
 	import { conquista } from '$lib/conquistas/estado.svelte';
 	import { opcaoConfirma } from '$shared/rsvp';
 	import type { CategoriaDoEvento } from '$shared/categorias';
+	import AviseOGrupo from '$lib/eventos/AviseOGrupo.svelte';
 	import CategoriasDoEncontro from '$lib/eventos/CategoriasDoEncontro.svelte';
 	import ConviteDoEvento from '$lib/eventos/ConviteDoEvento.svelte';
 	import MomentosDoEvento from '$lib/eventos/MomentosDoEvento.svelte';
 	import QuemFaltaResponder from '$lib/eventos/QuemFaltaResponder.svelte';
 	import { sessao } from '$lib/sessao.svelte';
-	import type { PessoaSemResposta } from '$shared/recados-do-encontro';
+	import type { MudancaDoEncontro, PessoaSemResposta } from '$shared/recados-do-encontro';
 	import { linkWhatsapp } from '$shared/whatsapp';
 	import { urlAbrirNoMapa } from '$shared/local-evento';
 	import { gerarArquivoIcs, nomeArquivoIcs, urlGoogleAgenda } from '$shared/calendario-ics';
@@ -139,6 +141,14 @@
 	let mudandoStatus = $state(false);
 	// Série recorrente (Onda 4): cancelar só este ou este e os próximos.
 	let escopoCancelamento = $state<'ocorrencia' | 'futuras'>('ocorrencia');
+	/** Com as notificações ligadas, cancelar ou reativar avisa as pessoas. */
+	let avisaMudancas = $state(false);
+	/** A mudança que acabou de ser feita, aqui ou na edição: abre o recado do grupo. */
+	let mudanca = $state<MudancaDoEncontro | null>(page.state.mudanca ?? null);
+	// Vale para esta visita: voltar pelo histórico reabriria um recado que já pode estar velho.
+	afterNavigate(() => {
+		if (page.state.mudanca) replaceState('', {});
+	});
 
 	// Check-in opcional por QR Code (RN-14 / RN-29): só aparece quando a flag está ligada.
 	let checkinQrAtivo = $state(false);
@@ -295,6 +305,7 @@
 				minhaInscricao = data.minhaInscricao ?? null;
 				checkinQrAtivo = Boolean(data.checkinQrAtivo);
 				iaAtiva = Boolean(data.iaAtiva);
+				avisaMudancas = Boolean(data.avisaMudancas);
 				meuCheckin = data.meuCheckin ?? null;
 				if (data.permissoesEvento) {
 					permissoesEvento = data.permissoesEvento;
@@ -833,8 +844,10 @@
 			const data = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = data.mensagem;
+				mudanca = data.mudanca ?? null;
 				confirmandoCancelamento = false;
 				motivoCancelamento = '';
+				void sessao.atualizar();
 				await carregarEvento();
 			} else {
 				erro = data.erro ?? 'Não foi possível mudar o evento.';
@@ -906,6 +919,11 @@
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
+		{/if}
+		{#if mudanca}
+			{#key mudanca}
+				<AviseOGrupo {mudanca} aoFechar={() => (mudanca = null)} />
+			{/key}
 		{/if}
 
 		{#if carregando && !evento}
@@ -1087,12 +1105,17 @@
 					{/if}
 				</div>
 
+				{#if evento.status === 'cancelled' && permissoesEvento.podeGerenciarEvento && avisaMudancas && !evento.encerrado}
+					<p class="sub">Ao reativar, o app avisa as pessoas.</p>
+				{/if}
+
 				{#if confirmandoCancelamento && evento.status !== 'cancelled'}
 					<div class="confirmar-cancelamento" role="group" aria-labelledby="titulo-cancelar">
 						<h2 id="titulo-cancelar">Cancelar este evento?</h2>
 						<p class="sub">
 							Ninguém mais poderá responder. As respostas que já existem ficam guardadas, e você
 							pode reativar o evento depois.
+							{#if avisaMudancas && !evento.encerrado}O app avisa as pessoas.{/if}
 						</p>
 						{#if evento.serie}
 							<fieldset class="escopo-serie">

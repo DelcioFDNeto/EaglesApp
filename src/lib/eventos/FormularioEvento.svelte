@@ -22,6 +22,7 @@
 		normalizarCep,
 		urlAbrirNoMapa
 	} from '$shared/local-evento';
+	import { mudouLocal } from '$shared/recados-do-encontro';
 	import { opcaoConfirma } from '$shared/rsvp';
 
 	export type OpcoesFormulario = {
@@ -43,6 +44,7 @@
 		erroServidor = undefined,
 		voltarHref,
 		serie = null,
+		avisaMudancas = false,
 		onsalvar
 	}: {
 		modo: 'criar' | 'editar';
@@ -55,6 +57,8 @@
 		voltarHref: string;
 		/** Editando uma ocorrência de série (Onda 4): oferece "esta e as próximas". */
 		serie?: { frequenciaRotulo: string; proximas: number } | null;
+		/** Editando: mudar o início ou o local avisa as pessoas, e a tela diz antes de salvar. */
+		avisaMudancas?: boolean;
 		onsalvar: (corpo: Record<string, unknown>) => void;
 	} = $props();
 
@@ -210,6 +214,19 @@
 			gerandoDescricao = false;
 		}
 	}
+
+	/** A mesma regra do servidor: início ou local de encontro que ainda vai acontecer. */
+	const vaiAvisar = $derived.by(() => {
+		if (!avisaMudancas) return false;
+		const mudou =
+			dados.inicio !== inicial.inicio ||
+			mudouLocal(
+				{ local: inicial.location, mapa: inicial.locationUrl ?? null },
+				{ local: dados.location, mapa: dados.locationUrl ?? null }
+			);
+		const inicio = deInputLocal(dados.inicio);
+		return mudou && (escopo === 'futuras' || (inicio !== null && new Date(inicio) > new Date()));
+	});
 
 	const comResposta = $derived(new Set(chavesComResposta));
 	let buscaPublico = $state('');
@@ -803,7 +820,15 @@
 	{/if}
 
 	<div class="acoes">
-		<Botao tipo="submit" largura="cheia" carregando={salvando}>
+		{#if vaiAvisar}
+			<p id="vai-avisar" class="ajuda">Ao salvar, o app avisa as pessoas da mudança.</p>
+		{/if}
+		<Botao
+			tipo="submit"
+			largura="cheia"
+			carregando={salvando}
+			aria-describedby={vaiAvisar ? 'vai-avisar' : undefined}
+		>
 			{modo === 'criar' ? 'Criar evento' : 'Salvar alterações'}
 		</Botao>
 		<Botao variante="texto" largura="cheia" href={voltarHref}>Voltar sem salvar</Botao>

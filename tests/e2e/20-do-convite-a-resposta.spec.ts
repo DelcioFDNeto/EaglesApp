@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	autorizacao,
 	criarEvento,
@@ -10,6 +10,7 @@ import {
 } from './helpers';
 
 const CELULAR = { width: 390, height: 844 };
+const COMPUTADOR = { width: 1280, height: 800 };
 const ESPERA = { timeout: 15_000 };
 
 /** Preenche a entrada que já está aberta, sem passar pelo `/entrar` limpo do `entrarComo`. */
@@ -31,12 +32,32 @@ async function criarPelaApi(page: Page, dados: Record<string, unknown>): Promise
 	return (await criado.json()).evento.id;
 }
 
+async function idsDe(page: Page, nomes: string[]): Promise<string[]> {
+	const headers = await autorizacao(page);
+	const { pessoas } = await (await page.request.get('/api/pessoas', { headers })).json();
+	return nomes.map((nome) => pessoas.find((p: { nome: string }) => p.nome === nome).id);
+}
+
 async function cancelarPelaApi(page: Page, id: string): Promise<void> {
 	const cancelado = await page.request.patch(`/api/eventos/${id}`, {
 		headers: await autorizacao(page),
 		data: { status: 'cancelled' }
 	});
 	expect(cancelado.ok()).toBe(true);
+}
+
+/** Liga ou desliga as notificações da equipe, que nascem desligadas. */
+async function definirNotificacoes(page: Page, enabled: boolean): Promise<void> {
+	const salvo = await page.request.put('/api/admin/flags', {
+		headers: await autorizacao(page),
+		data: { key: 'notificacoes_ativas', enabled }
+	});
+	expect(salvo.ok(), await salvo.text()).toBe(true);
+}
+
+/** O texto que o link do WhatsApp leva pronto. */
+async function recadoDo(link: Locator): Promise<string> {
+	return new URL((await link.getAttribute('href'))!).searchParams.get('text')!;
 }
 
 test.describe('E2E 20 — Do convite à resposta', () => {
@@ -208,29 +229,23 @@ test.describe('E2E 20 — Do convite à resposta', () => {
 		const erros = monitorarErros(page);
 		await page.setViewportSize(CELULAR);
 		await entrarComo(page, 'ana@eagles.local');
-		const { pessoas } = await (
-			await page.request.get('/api/pessoas', { headers: await autorizacao(page) })
-		).json();
-		const idDe = (nome: string) => pessoas.find((p: { nome: string }) => p.nome === nome).id;
 		const id = await criarPelaApi(page, {
 			title: 'Encontro com respostas (E2E)',
 			startsAt: daquiADias(6, 19, 0).toISOString(),
 			audience: {
 				scope: 'people',
-				personIds: [idDe('João Vitor Cavalcanti'), idDe('Rafael Monteiro')]
+				personIds: await idsDe(page, ['João Vitor Cavalcanti', 'Rafael Monteiro'])
 			}
 		});
 		await page.goto(`/eventos/${id}`, { waitUntil: 'networkidle' });
 		const secao = page.getByRole('region', { name: 'Quem falta responder' });
 		const noGrupo = secao.getByRole('link', { name: 'Lembrar no WhatsApp' });
-		const recado = async (link: typeof noGrupo) =>
-			new URL((await link.getAttribute('href'))!).searchParams.get('text');
 
 		// Ao grupo, só quantas faltam e o link: nenhum nome.
 		await expect(secao.getByText('2 pessoas')).toBeVisible();
-		expect(await recado(noGrupo)).toContain('Ainda faltam 2 respostas para *Encontro com');
-		expect(await recado(noGrupo)).toContain(`Responda por aqui: ${page.url()}`);
-		expect(await recado(noGrupo)).not.toMatch(/João|Rafael/);
+		expect(await recadoDo(noGrupo)).toContain('Ainda faltam 2 respostas para *Encontro com');
+		expect(await recadoDo(noGrupo)).toContain(`Responda por aqui: ${page.url()}`);
+		expect(await recadoDo(noGrupo)).not.toMatch(/João|Rafael/);
 		await verificarSemOverflow(page, 'quem falta responder');
 
 		// Rafael ainda não criou a senha: o recado não leva um link que não abre para ele.
@@ -238,8 +253,8 @@ test.describe('E2E 20 — Do convite à resposta', () => {
 		await expect(rafael.getByText('Sem acesso ao app')).toBeVisible();
 		const chamar = rafael.getByRole('link', { name: 'Chamar Rafael Monteiro no WhatsApp' });
 		expect(await chamar.getAttribute('href')).toContain('https://wa.me/5591988880001?');
-		expect(await recado(chamar)).toMatch(/^Oi, Rafael! Você vai participar de/);
-		expect(await recado(chamar)).not.toContain('http');
+		expect(await recadoDo(chamar)).toMatch(/^Oi, Rafael! Você vai participar de/);
+		expect(await recadoDo(chamar)).not.toContain('http');
 
 		// Quem não organiza não vê a lista; respondendo, sai dela.
 		const outro = await browser.newContext({ viewport: CELULAR });
@@ -258,7 +273,125 @@ test.describe('E2E 20 — Do convite à resposta', () => {
 		await page.reload({ waitUntil: 'networkidle' });
 		await expect(secao.getByText('1 pessoa', { exact: true })).toBeVisible();
 		await expect(secao.getByText('João Vitor Cavalcanti')).toHaveCount(0);
-		expect(await recado(noGrupo)).toContain('Ainda falta 1 resposta');
+		expect(await recadoDo(noGrupo)).toContain('Ainda falta 1 resposta');
+		erros.verificar();
+	});
+
+	test('cancelar deixa o recado do grupo pronto', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize(CELULAR);
+		await entrarComo(page, 'ana@eagles.local');
+		const id = await criarPelaApi(page, {
+			title: 'Encontro cancelado (E2E)',
+			startsAt: new Date(Date.now() + 50 * 60_000).toISOString(),
+			location: 'Rua Exemplo, 100'
+		});
+		await page.goto(`/eventos/${id}`, { waitUntil: 'networkidle' });
+		// No computador, a lateral mostra o próximo encontro.
+		const proximo = page.getByRole('link', { name: 'Próximo encontro: Encontro cancelado (E2E)' });
+		await page.setViewportSize(COMPUTADOR);
+		await expect(proximo).toBeVisible();
+		await page.setViewportSize(CELULAR);
+		await page.getByRole('button', { name: 'Cancelar evento' }).click();
+		const caixa = page.getByRole('group', { name: 'Cancelar este evento?' });
+		// Com as notificações desligadas, a tela não promete aviso.
+		await expect(caixa.getByText('O app avisa as pessoas.')).toHaveCount(0);
+		await caixa.getByLabel('Motivo (opcional, aparece para todos)').fill('chuva forte');
+		await caixa.getByRole('button', { name: 'Cancelar evento' }).click();
+
+		// O cartão recebe o foco: aparece mesmo para quem estava mais abaixo na página.
+		const cartao = page.getByRole('region', { name: 'Avise o grupo' });
+		await expect(cartao.getByRole('heading')).toBeFocused();
+		await expect(cartao).toBeInViewport({ ratio: 1 });
+		await expect(cartao.getByText('as notificações estão desligadas')).toBeVisible();
+		await expect(cartao.getByText('Motivo: chuva forte.')).toBeVisible();
+		const recado = await recadoDo(cartao.getByRole('link', { name: 'Enviar no WhatsApp' }));
+		expect(recado).toContain('O encontro *Encontro cancelado (E2E)* foi cancelado.');
+		expect(recado).toContain('Motivo: chuva forte.');
+		expect(recado).not.toContain('Confirme sua presença');
+		await verificarSemOverflow(page, 'avise o grupo');
+
+		await cartao.getByRole('button', { name: 'Fechar' }).click();
+		await expect(cartao).toHaveCount(0);
+
+		// Cancelado, deixa de ser o próximo, sem precisar passar pelo Início.
+		await page.setViewportSize(COMPUTADOR);
+		await expect(page.getByRole('link', { name: 'Eventos', exact: true }).first()).toBeVisible();
+		await expect(proximo).toHaveCount(0);
+		erros.verificar();
+	});
+
+	test('mudar o local: a tela diz que avisa, o app avisa e o recado sai pronto', async ({
+		page,
+		browser
+	}) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize(CELULAR);
+		await entrarComo(page, 'ana@eagles.local');
+		await definirNotificacoes(page, true);
+		try {
+			const id = await criarPelaApi(page, {
+				title: 'Encontro que muda (E2E)',
+				startsAt: daquiADias(6, 19, 0).toISOString(),
+				location: 'Rua Exemplo, 100',
+				audience: { scope: 'people', personIds: await idsDe(page, ['João Vitor Cavalcanti']) }
+			});
+			await page.goto(`/eventos/${id}`, { waitUntil: 'networkidle' });
+			const endereco = page.url();
+			await page.getByRole('link', { name: 'Editar', exact: true }).click();
+
+			// Só o que interessa a quem vai: a descrição muda sem avisar ninguém.
+			const dica = page.getByText('Ao salvar, o app avisa as pessoas da mudança.');
+			await page.locator('#descricao').fill('Tragam a Bíblia.');
+			await expect(dica).toHaveCount(0);
+			await page.locator('#local').fill('Rua Nova, 20');
+			await expect(dica).toBeVisible();
+			await page.getByRole('button', { name: 'Salvar alterações' }).click();
+			await page.waitForURL(endereco, ESPERA);
+
+			const cartao = page.getByRole('region', { name: 'Avise o grupo' });
+			await expect(cartao.getByText('O app avisou 1 pessoa.')).toBeVisible();
+			const recado = await recadoDo(cartao.getByRole('link', { name: 'Enviar no WhatsApp' }));
+			expect(recado).toContain('O encontro *Encontro que muda (E2E)* mudou de lugar.');
+			expect(recado).toContain('📍 Local: Rua Nova, 20 (era Rua Exemplo, 100)');
+			expect(recado).toContain(`✅ Confirme sua presença: ${endereco}`);
+
+			// Vale para esta visita: voltar pelo histórico não reabre um recado que pode estar velho.
+			await page.getByRole('link', { name: 'Duplicar' }).click();
+			await expect(page.getByRole('heading', { name: 'Duplicar evento' })).toBeVisible();
+			await page.goBack();
+			await expect(
+				page.getByRole('heading', { name: /Encontro que muda/, level: 1 })
+			).toBeVisible();
+			await expect(cartao).toHaveCount(0);
+
+			// Antes de cancelar, a tela também diz.
+			await page.getByRole('button', { name: 'Cancelar evento' }).click();
+			await expect(page.getByText('O app avisa as pessoas.')).toBeVisible();
+			await page
+				.getByRole('group', { name: 'Cancelar este evento?' })
+				.getByRole('button', { name: 'Cancelar evento' })
+				.click();
+			await expect(cartao.getByText('foi cancelado.')).toBeVisible();
+
+			// Outra mudança com o recado aberto: o novo toma o lugar e recebe o foco.
+			await page.getByText('Ao reativar, o app avisa as pessoas.').waitFor();
+			await page.getByRole('button', { name: 'Reativar evento' }).click();
+			await expect(cartao.getByText('vai acontecer.')).toBeVisible();
+			await expect(cartao.getByRole('heading')).toBeFocused();
+
+			const outro = await browser.newContext({ viewport: CELULAR });
+			const membro = await outro.newPage();
+			await entrarComo(membro, 'joao@eagles.local');
+			await membro.goto('/notificacoes', { waitUntil: 'networkidle' });
+			for (const aviso of ['Mudou de lugar', 'Foi cancelado', 'Vai acontecer']) {
+				await expect(membro.getByText(`${aviso}: Encontro que muda (E2E)`)).toBeVisible();
+			}
+			await expect(membro.getByText('Local: Rua Nova, 20 (era Rua Exemplo, 100).')).toBeVisible();
+			await outro.close();
+		} finally {
+			await definirNotificacoes(page, false);
+		}
 		erros.verificar();
 	});
 });

@@ -198,6 +198,15 @@ export const sessao = {
 		return pendente;
 	},
 
+	/** Busca de novo: quem acabou de mudar um encontro vê o próximo certo no menu. */
+	async atualizar(): Promise<void> {
+		try {
+			aplicarInicio(await apiCache.inicio());
+		} catch {
+			// Sem conexão: o menu continua com o que já mostrava.
+		}
+	},
+
 	/** Limpa dados da sessão anterior (troca de conta ou expiração em aparelho compartilhado). */
 	async limpar() {
 		recentes.limpar();

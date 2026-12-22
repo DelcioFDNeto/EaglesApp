@@ -73,11 +73,18 @@ const dia = (p: Partes) =>
 /** "19h" ou "19h30" */
 const hora = (p: Partes) => `${p.hora}h${p.minuto ? doisDigitos(p.minuto) : ''}`;
 
+/** "sexta-feira, 11/12", no fuso de Brasília. */
+export const diaDoEncontro = (inicio: string | Date) => dia(emBrasilia(new Date(inicio)));
+
+/** "19h30", no fuso de Brasília. */
+export const horaDoEncontro = (inicio: string | Date) => hora(emBrasilia(new Date(inicio)));
+
 /** "sexta-feira, 11/12, às 19h30", no fuso de Brasília. */
-export function diaEHora(inicio: string | Date): string {
-	const p = emBrasilia(new Date(inicio));
-	return `${dia(p)}, às ${hora(p)}`;
-}
+export const diaEHora = (inicio: string | Date) =>
+	`${diaDoEncontro(inicio)}, às ${horaDoEncontro(inicio)}`;
+
+/** Primeira letra maiúscula, para abrir uma linha. */
+export const comMaiuscula = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`;
 
 function saudacao(hora: number): string {
 	if (hora < 12) return 'Bom dia';
@@ -100,7 +107,7 @@ function quando(evento: Partes, agora: Partes): string {
 }
 
 /** A linha que leva à confirmação: sempre a última do convite. */
-const linhaDoLink = (link: string) => `✅ Confirme sua presença: ${link}`;
+export const linhaDoLink = (link: string) => `✅ Confirme sua presença: ${link}`;
 
 /** O texto já leva a este encontro? Link de outro encontro não conta. */
 export function temLink(texto: string, link: string): boolean {
@@ -146,12 +153,11 @@ export function textoPadraoConvite(e: {
 		? `${ola} minhas águias! ${quando(inicio, agora)} temos mais um encontro especial do nosso PG! Vai ser um tempo leve e muito abençoado de comunhão, conversa boa e reflexão na Palavra. Tem um lugar esperando por você — e se quiser convidar um amigo, será super bem-vindo! 💛`
 		: `${ola}! Fica o convite para ${e.titulo.trim()}.`;
 
-	const data = dia(inicio);
 	const local = e.local?.trim();
 	const localUrl = e.localUrl?.trim();
 	return [
 		abertura,
-		`📅 Data: ${data.charAt(0).toUpperCase()}${data.slice(1)}`,
+		`📅 Data: ${comMaiuscula(dia(inicio))}`,
 		`⏰ Horário: ${hora(inicio)}`,
 		local ? `📍 Local: ${local}` : null,
 		localUrl ? `🗺️ Mapa: ${localUrl}` : null,

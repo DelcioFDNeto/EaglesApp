@@ -8,6 +8,7 @@
 	import FormularioEvento, { type OpcoesFormulario } from '$lib/eventos/FormularioEvento.svelte';
 	import { paraInputLocal, type DadosFormulario } from '$lib/eventos/formulario';
 	import { api } from '$lib/api';
+	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 
 	const eventoId = page.params.id ?? '';
@@ -21,6 +22,8 @@
 	let erro = $state<string | undefined>(undefined);
 	let erroServidor = $state<string | undefined>(undefined);
 	let salvando = $state(false);
+	/** Notificações ligadas e encontro de pé: mudar dia, hora ou local avisa as pessoas. */
+	let avisaMudancas = $state(false);
 
 	onMount(async () => {
 		try {
@@ -69,6 +72,7 @@
 
 			chavesComResposta = [...new Set<string>((d.inscricoes ?? []).map((i: any) => i.option))];
 			serie = d.evento.serie ?? null;
+			avisaMudancas = Boolean(d.avisaMudancas) && ev.status !== 'cancelled';
 
 			inicial = {
 				title: ev.title,
@@ -104,7 +108,9 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				toasts.sucesso('Evento atualizado.');
-				await goto(`/eventos/${eventoId}`);
+				void sessao.atualizar();
+				// A página do encontro abre com o recado do grupo pronto, se houver o que avisar.
+				await goto(`/eventos/${eventoId}`, { state: d.mudanca ? { mudanca: d.mudanca } : {} });
 			} else {
 				erroServidor = d.erro ?? 'Não foi possível salvar o evento.';
 			}
@@ -142,6 +148,7 @@
 				{opcoes}
 				{chavesComResposta}
 				{serie}
+				{avisaMudancas}
 				{salvando}
 				{erroServidor}
 				voltarHref={`/eventos/${eventoId}`}

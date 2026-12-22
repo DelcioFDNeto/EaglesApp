@@ -362,6 +362,44 @@ export async function notificarAnuncioPublicado(
 	}
 }
 
+/** Os lembretes de um encontro alcançam até 48 horas à frente. */
+const ALCANCE_DOS_LEMBRETES_MS = 48 * 3_600_000;
+
+/** Cada lembrete sai uma vez por pessoa em cada encontro: é a chave que impede a repetição. */
+const CHAVE_DO_LEMBRETE = {
+	evento: (eventId: string) => `lembrete:evento:${eventId}:24h`,
+	rsvp: (eventId: string) => `lembrete:rsvp:${eventId}`,
+	escala: (escalaId: string) => `lembrete:escala:${escalaId}`
+};
+
+/**
+ * Encontros que mudaram de início: os que foram para além do alcance dos lembretes voltam a ter
+ * os seus na nova data. Nos mais próximos, o aviso de mudança já disse a nova hora.
+ */
+export async function refazerLembretes(
+	banco: Database,
+	encontros: { id: string; startsAt: Date }[],
+	agora: Date
+): Promise<void> {
+	const longe = encontros
+		.filter((e) => e.startsAt.getTime() - agora.getTime() > ALCANCE_DOS_LEMBRETES_MS)
+		.map((e) => e.id);
+	if (longe.length === 0) return;
+	const itens = await banco
+		.select({ id: escala.id })
+		.from(escala)
+		.where(inArray(escala.eventId, longe));
+	await banco
+		.update(notification)
+		.set({ dedupeKey: null })
+		.where(
+			inArray(notification.dedupeKey, [
+				...longe.flatMap((id) => [CHAVE_DO_LEMBRETE.evento(id), CHAVE_DO_LEMBRETE.rsvp(id)]),
+				...itens.map((item) => CHAVE_DO_LEMBRETE.escala(item.id))
+			])
+		);
+}
+
 /**
  * Gera lembretes automáticos idempotentes para equipes com `notificacoes_ativas = true`:
  *   1. Encontros não cancelados nas próximas 24h (`kind: 'evento'`);
@@ -391,7 +429,7 @@ export async function gerarLembretesAutomaticos(
 
 	const em12h = new Date(agora.getTime() + 12 * 3_600_000);
 	const em24h = new Date(agora.getTime() + 24 * 3_600_000);
-	const em48h = new Date(agora.getTime() + 48 * 3_600_000);
+	const em48h = new Date(agora.getTime() + ALCANCE_DOS_LEMBRETES_MS);
 
 	let eventosCount = 0;
 	let rsvpCount = 0;
@@ -480,7 +518,7 @@ export async function gerarLembretesAutomaticos(
 							title: `Lembrete: ${ev.title}`,
 							body: `Começa em ${dataHora}${ev.location ? ` · ${ev.location}` : ''}.`,
 							href: `/eventos/${ev.id}`,
-							dedupeKey: `lembrete:evento:${ev.id}:24h`,
+							dedupeKey: CHAVE_DO_LEMBRETE.evento(ev.id),
 							recalculado: true,
 							ignorarSilencio: options?.ignorarSilencio,
 							agora,
@@ -501,7 +539,7 @@ export async function gerarLembretesAutomaticos(
 							title: `Confirme sua presença: ${ev.title}`,
 							body: `O encontro será em ${dataHora}. Responda se você vai participar.`,
 							href: `/eventos/${ev.id}`,
-							dedupeKey: `lembrete:rsvp:${ev.id}`,
+							dedupeKey: CHAVE_DO_LEMBRETE.rsvp(ev.id),
 							recalculado: true,
 							ignorarSilencio: options?.ignorarSilencio,
 							agora,
@@ -545,7 +583,7 @@ export async function gerarLembretesAutomaticos(
 					title: `Você está na escala: ${item.responsabilidadeNome}`,
 					body: `${item.eventoTitulo} em ${dataHora}${item.eventoLocal ? ` · ${item.eventoLocal}` : ''}.`,
 					href: `/eventos/${item.eventId}`,
-					dedupeKey: `lembrete:escala:${item.escalaId}`,
+					dedupeKey: CHAVE_DO_LEMBRETE.escala(item.escalaId),
 					recalculado: true,
 					ignorarSilencio: options?.ignorarSilencio,
 					agora,

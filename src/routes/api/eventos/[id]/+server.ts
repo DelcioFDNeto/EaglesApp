@@ -14,6 +14,7 @@ import {
 } from '$server/db/schema';
 import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
 import { categoriasDoEvento } from '$server/eventos/categorias';
+import { avisarMudanca } from '$server/eventos/aviso-mudanca';
 import { quemFaltaResponder } from '$server/eventos/convidados';
 import { MAX_LOCAL_URL, validarUrlLocal } from '$shared/local-evento';
 import { can } from '$server/policy/policy';
@@ -102,38 +103,40 @@ export const GET = async ({ request, params, locals }) => {
 		return json({ erro: 'Sem permissão para ver este evento.' }, { status: 403 });
 	}
 
-	const [[tipo], grupoRow, checkinQrAtivo, iaAtiva, [minhaPresenca]] = await Promise.all([
-		banco
-			.select({
-				id: eventType.id,
-				name: eventType.name,
-				slug: eventType.slug,
-				color: eventType.color
-			})
-			.from(eventType)
-			.where(eq(eventType.id, evento.eventTypeId))
-			.limit(1),
-		evento.groupId
-			? banco
-					.select({ id: group.id, name: group.name })
-					.from(group)
-					.where(eq(group.id, evento.groupId))
-					.limit(1)
-					.then((rows) => rows[0] ?? null)
-			: Promise.resolve(null),
-		flagAtiva(banco, actor.teamId, 'checkin_qrcode'),
-		flagAtiva(banco, actor.teamId, 'ia_assistente'),
-		banco
-			.select({
-				id: presence.id,
-				status: presence.status,
-				registrationMethod: presence.registrationMethod,
-				registeredAt: presence.registeredAt
-			})
-			.from(presence)
-			.where(and(eq(presence.eventId, eventoId), eq(presence.personId, actor.personId)))
-			.limit(1)
-	]);
+	const [[tipo], grupoRow, checkinQrAtivo, iaAtiva, avisaMudancas, [minhaPresenca]] =
+		await Promise.all([
+			banco
+				.select({
+					id: eventType.id,
+					name: eventType.name,
+					slug: eventType.slug,
+					color: eventType.color
+				})
+				.from(eventType)
+				.where(eq(eventType.id, evento.eventTypeId))
+				.limit(1),
+			evento.groupId
+				? banco
+						.select({ id: group.id, name: group.name })
+						.from(group)
+						.where(eq(group.id, evento.groupId))
+						.limit(1)
+						.then((rows) => rows[0] ?? null)
+				: Promise.resolve(null),
+			flagAtiva(banco, actor.teamId, 'checkin_qrcode'),
+			flagAtiva(banco, actor.teamId, 'ia_assistente'),
+			flagAtiva(banco, actor.teamId, 'notificacoes_ativas'),
+			banco
+				.select({
+					id: presence.id,
+					status: presence.status,
+					registrationMethod: presence.registrationMethod,
+					registeredAt: presence.registeredAt
+				})
+				.from(presence)
+				.where(and(eq(presence.eventId, eventoId), eq(presence.personId, actor.personId)))
+				.limit(1)
+		]);
 
 	// Tipos com categorias (ex.: PG): cada categoria com quem foi atribuído.
 	const categorias = await categoriasDoEvento(banco, actor.teamId, evento);
@@ -285,6 +288,8 @@ export const GET = async ({ request, params, locals }) => {
 			: null,
 		checkinQrAtivo,
 		iaAtiva,
+		// Mudar dia, hora ou local, ou cancelar, avisa as pessoas: a tela diz antes de salvar.
+		avisaMudancas,
 		meuCheckin,
 		permissoesEvento: {
 			podeGerenciarEvento: podeGerenciar,
@@ -629,6 +634,16 @@ export const PATCH = async ({ request, params, locals }) => {
 		}
 	});
 
+	const mudanca = await avisarMudanca(banco, {
+		teamId: actor.teamId,
+		autorId: actor.personId,
+		alteracoes: [
+			{ antes: atual, depois: atualizado },
+			...seguintes.map((o) => ({ antes: o, depois: { ...o, ...mudancasPara(o) } }))
+		],
+		agora: agoraEdicao
+	});
+
 	const extra = seguintes.length > 0 ? ` (e mais ${seguintes.length} ocorrência(s) seguintes)` : '';
 	return json({
 		ok: true,
@@ -646,6 +661,7 @@ export const PATCH = async ({ request, params, locals }) => {
 			endsAt: atualizado.endsAt,
 			status: atualizado.status,
 			cancelReason: atualizado.cancelReason
-		}
+		},
+		mudanca
 	});
 };
