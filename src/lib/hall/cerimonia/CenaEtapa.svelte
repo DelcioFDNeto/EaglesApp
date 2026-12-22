@@ -1693,11 +1693,12 @@
 	}
 
 	/* ---- Troféu / conquista individual em 3D com foto e descrição abaixo ---- */
+	/* A franja do bandô desce até y 145; as etiquetas começam 8 px depois, o vão que há entre elas. */
 	.trofeu-individual {
 		position: absolute;
 		left: 72px;
 		right: 72px;
-		top: 142px;
+		top: 153px;
 		bottom: 52px;
 		z-index: 4;
 		display: flex;
@@ -1801,9 +1802,12 @@
 		max-width: 1060px;
 	}
 
+	/* A linha fica com a altura livre: com textos compridos, o troféu e a foto encolhem em vez de
+	   entrar por baixo da descrição. */
 	.vitrine-trofeu-ind.com-midia {
 		display: grid;
 		grid-template-columns: 390px minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
 		align-items: center;
 		gap: 28px;
 	}

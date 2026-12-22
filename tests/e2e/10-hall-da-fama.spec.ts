@@ -901,6 +901,54 @@ test.describe('E2E 10 — Hall da Fama', () => {
 		erros.verificar();
 	});
 
+	test('cerimônia: com os textos no limite, um troféu por vez cabe entre a cortina e a descrição', async ({
+		page
+	}) => {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		const ano = new Date().getFullYear() - 14;
+		const frase = 'Equipe unida do começo ao fim, com garra e alegria em cada prova. ';
+		await criarTrofeuPelaApi(page, {
+			ano,
+			nome: frase.repeat(2).slice(0, 80),
+			eventoNome: frase.repeat(2).slice(0, 120),
+			texto: frase.repeat(16).slice(0, 1000),
+			fotos: [await enviarFotoDeTrofeuPelaApi(page)]
+		});
+		await criarPremiacaoPelaApi(page, ano);
+
+		await page.goto(`/hall-da-fama/cerimonia/${ano}`, { waitUntil: 'networkidle' });
+		await page
+			.getByRole('group', { name: 'Como exibir os troféus na cerimônia' })
+			.getByRole('button', { name: 'Um por um em 3D' })
+			.click();
+		await page.getByRole('button', { name: 'Começar' }).click();
+		await expect(page.locator('p.anuncio')).toHaveText(`Eagles Awards ${ano}`);
+		await page.waitForTimeout(700);
+		await page.keyboard.press('ArrowRight');
+		await expect(page.locator('.moldura-foto-trofeu')).toBeVisible();
+		const caixa = async (seletor: string) => (await page.locator(seletor).first().boundingBox())!;
+
+		// A franja passa na frente da cena: as etiquetas começam depois do ponto mais baixo dela.
+		const fimDaFranja = await page
+			.locator('svg.bando path[stroke-dasharray]')
+			.first()
+			.evaluate((el: SVGPathElement) => {
+				const { y, height } = el.getBBox();
+				const fim = y + height + Number(el.getAttribute('stroke-width')) / 2;
+				return new DOMPoint(0, fim).matrixTransform(el.getScreenCTM()!).y;
+			});
+		expect.soft((await caixa('.chip-trofeu-ind')).y).toBeGreaterThan(fimDaFranja);
+
+		// O troféu e a foto encolhem para caber, sem entrar por baixo da descrição.
+		const descricao = await caixa('.descricao-trofeu-ind');
+		for (const seletor of ['.palco-trofeu-3d-cena', '.moldura-foto-trofeu']) {
+			const { y, height } = await caixa(seletor);
+			expect.soft(y + height, seletor).toBeLessThanOrEqual(descricao.y);
+		}
+	});
+
 	test('cerimônia: categorias da noite entram 1 por 1 lentamente após introdução e troféus do ano', async ({
 		page
 	}) => {
@@ -1384,6 +1432,17 @@ async function criarTrofeuPelaApi(
 		}
 	});
 	expect(trofeu.status()).toBe(201);
+}
+
+/** Envia pela API uma foto de troféu e devolve o id do arquivo. */
+async function enviarFotoDeTrofeuPelaApi(page: Page): Promise<string> {
+	const png = await pngDeTeste();
+	const enviada = await page.request.post('/api/arquivos', {
+		headers: await autorizacao(page),
+		data: { scope: 'trofeu_foto', filename: 'foto.png', dataBase64: png.toString('base64') }
+	});
+	expect(enviada.ok()).toBe(true);
+	return (await enviada.json()).arquivo.id;
 }
 
 /** Envia pela API um áudio para a biblioteca da equipe (só o começo de um WAV: ninguém o toca). */
