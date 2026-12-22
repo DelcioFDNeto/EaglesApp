@@ -31,7 +31,7 @@ export const CATALOGO_FEATURE_FLAGS: DefinicaoFeatureFlag[] = [
 		key: 'notificacoes_ativas',
 		nome: 'Notificações e lembretes',
 		descricao:
-			'Ativa lembretes automáticos respeitando as preferências individuais e a janela de silêncio 22h–7h (Fluxo F6).',
+			'Ativa os lembretes automáticos e o aviso de encontro alterado ou cancelado, respeitando as preferências de cada pessoa e a janela de silêncio 22h–7h (Fluxo F6).',
 		modulo: 'M08 · Comunicação'
 	},
 	{

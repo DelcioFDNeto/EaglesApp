@@ -937,14 +937,17 @@
 							bind:ligado={prefAnuncios}
 							rotulo="Avisos publicados para a comunidade ou meu subgrupo"
 						/>
-						<Interruptor bind:ligado={prefEventos} rotulo="Lembretes de próximos encontros" />
+						<Interruptor
+							bind:ligado={prefEventos}
+							rotulo="Lembretes, mudanças e cancelamentos dos encontros"
+						/>
 						<Interruptor
 							bind:ligado={prefRsvp}
 							rotulo="Lembretes quando ainda não confirmei presença"
 						/>
 						<Interruptor
 							bind:ligado={prefResponsabilidades}
-							rotulo="Lembretes quando estou escalado em uma responsabilidade"
+							rotulo="Lembretes e mudanças quando estou escalado em uma responsabilidade"
 						/>
 					</fieldset>
 
