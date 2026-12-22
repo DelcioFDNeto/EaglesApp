@@ -10,7 +10,10 @@
 		MAX_BYTES_ARTE,
 		MAX_TEXTO_CONVITE,
 		REDUZIR_ARTE_ACIMA_DE,
+		incluirLink,
+		semLink,
 		tamanhoDoTexto,
+		temLink,
 		textoPadraoConvite,
 		type DadosConvite
 	} from '$shared/convite';
@@ -19,6 +22,7 @@
 	let {
 		evento,
 		convite,
+		link,
 		podeGerenciar,
 		iaAtiva = false,
 		aoMudar
@@ -34,6 +38,8 @@
 			ehPg: boolean;
 		};
 		convite: DadosConvite;
+		/** Onde confirmar presença; `null` quando o encontro não recebe respostas. */
+		link: string | null;
 		/** Quem gerencia o evento troca a arte e edita o texto. */
 		podeGerenciar: boolean;
 		/** Feature flag `ia_assistente` ativa para a equipe. */
@@ -71,10 +77,17 @@
 			inicio: evento.startsAt,
 			local: evento.location,
 			localUrl: evento.locationUrl ?? null,
-			ehPg: evento.ehPg
+			ehPg: evento.ehPg,
+			link
 		});
 
 	const tamanho = $derived(tamanhoDoTexto(textoEditado));
+	/** Texto próprio, salvo antes ou escrito agora, que não diz onde confirmar. */
+	const faltaLink = $derived(
+		link !== null && textoEditado.trim() !== '' && !temLink(textoEditado, link)
+	);
+	/** O link fica fora do que vai para a IA; o app o devolve ao texto gerado. */
+	const paraIa = (texto: string) => (link ? semLink(texto, link) : texto);
 
 	// O campo acompanha o texto salvo (ao abrir, ao salvar e ao voltar ao padrão).
 	$effect(() => {
@@ -241,9 +254,9 @@
 				local: evento.location,
 				localUrl: evento.locationUrl ?? null,
 				descricao: evento.description ?? null,
-				textoBase: padrao(),
-				textoAnterior: atual,
-				anteriores: anterioresIa.slice(-5),
+				textoBase: paraIa(padrao()),
+				textoAnterior: atual && paraIa(atual),
+				anteriores: anterioresIa.slice(-5).map(paraIa),
 				tom: tomIa,
 				variacao: variacaoIa
 			});
@@ -255,8 +268,8 @@
 			if (atual && !anterioresIa.includes(atual)) {
 				anterioresIa = [...anterioresIa.slice(-5), atual];
 			}
-			textoEditado = data.texto;
-			anterioresIa = [...anterioresIa.slice(-5), data.texto];
+			textoEditado = link ? incluirLink(data.texto, link) : data.texto;
+			anterioresIa = [...anterioresIa.slice(-5), textoEditado];
 			variacaoIa += 1;
 			if (data.aviso) toasts.info(data.aviso);
 			else toasts.sucesso('Nova versão gerada! Revise e clique em Salvar texto.');
@@ -379,6 +392,18 @@
 				<p id="texto-convite-contagem" class="contagem" class:passou={tamanho > MAX_TEXTO_CONVITE}>
 					{tamanho} de {MAX_TEXTO_CONVITE} caracteres
 				</p>
+				{#if link && faltaLink}
+					<div class="falta-link">
+						<p>Este texto não diz onde confirmar presença.</p>
+						<Botao
+							variante="secundario"
+							tamanho="compacto"
+							onclick={() => (textoEditado = incluirLink(textoEditado, link))}
+						>
+							Incluir o link
+						</Botao>
+					</div>
+				{/if}
 				<div class="acoes">
 					<Botao
 						tamanho="compacto"
@@ -574,6 +599,15 @@
 	.contagem.passou {
 		color: var(--cor-erro);
 		font-weight: 600;
+	}
+
+	.falta-link {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--esp-2) var(--esp-3);
+		font-size: var(--texto-sm);
+		color: var(--cor-texto-2);
 	}
 
 	.texto-pronto {

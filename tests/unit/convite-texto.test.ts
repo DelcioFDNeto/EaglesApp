@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { textoPadraoConvite } from '../../src/lib/shared/convite';
+import { incluirLink, semLink, temLink, textoPadraoConvite } from '../../src/lib/shared/convite';
 
 /** Quinta-feira, 10/12/2026, 18h em Brasília. */
 const AGORA = new Date('2026-12-10T21:00:00Z');
 /** Sexta-feira, 11/12, 19h em Brasília. */
 const SEXTA_19H = '2026-12-11T22:00:00Z';
+const LINK = 'https://app.exemplo.test/eventos/018f0000-0000-7000-8000-000000000001';
+const LINHA_DO_LINK = `✅ Confirme sua presença: ${LINK}`;
 
 const PG_DE_SEXTA = [
 	'Boa noite minhas águias! Nesta sexta-feira temos mais um encontro especial do nosso PG! Vai ser um tempo leve e muito abençoado de comunhão, conversa boa e reflexão na Palavra. Tem um lugar esperando por você — e se quiser convidar um amigo, será super bem-vindo! 💛',
@@ -13,7 +15,10 @@ const PG_DE_SEXTA = [
 	'📍 Local: Rua Exemplo, 100'
 ].join('\n');
 
-function pg(inicio: string, extra: { agora?: Date; local?: string | null } = {}) {
+function pg(
+	inicio: string,
+	extra: { agora?: Date; local?: string | null; localUrl?: string; link?: string | null } = {}
+) {
 	return textoPadraoConvite({
 		titulo: 'PG na casa de Fulano',
 		inicio,
@@ -90,5 +95,45 @@ describe('texto padrão do convite', () => {
 				'📍 Local: Rua Exemplo, 100'
 			].join('\n')
 		);
+	});
+
+	it('com o link, a última linha leva à confirmação', () => {
+		expect(pg(SEXTA_19H, { link: LINK })).toBe(`${PG_DE_SEXTA}\n${LINHA_DO_LINK}`);
+		const comMapa = pg(SEXTA_19H, { localUrl: 'https://maps.app.goo.gl/abc', link: LINK });
+		expect(comMapa.split('\n').slice(-2)).toEqual([
+			'🗺️ Mapa: https://maps.app.goo.gl/abc',
+			LINHA_DO_LINK
+		]);
+	});
+
+	it('sem link (encontro que não pede confirmação), o texto fica como era', () => {
+		expect(pg(SEXTA_19H, { link: null })).toBe(PG_DE_SEXTA);
+	});
+});
+
+describe('link do encontro no texto do convite', () => {
+	it('incluir põe a linha no fim, uma vez só', () => {
+		const texto = incluirLink('Venham todos!\n\n', LINK);
+		expect(texto).toBe(`Venham todos!\n${LINHA_DO_LINK}`);
+		expect(incluirLink(texto, LINK)).toBe(texto);
+		expect(incluirLink('   ', LINK)).toBe(LINHA_DO_LINK);
+	});
+
+	it('reconhece o link escrito de outro jeito e não repete', () => {
+		const texto = `Responde aqui: ${LINK} até sexta`;
+		expect(temLink(texto, LINK)).toBe(true);
+		expect(incluirLink(texto, LINK)).toBe(texto);
+		expect(temLink('Venham todos!', LINK)).toBe(false);
+	});
+
+	it('link de outro encontro não conta', () => {
+		const outro = LINK.replace(/1$/, '2');
+		expect(temLink(`Confirme: ${outro}`, LINK)).toBe(false);
+		expect(temLink(`Confirme: ${LINK}0`, LINK)).toBe(false);
+	});
+
+	it('para a IA, a linha do link sai e o resto do texto fica', () => {
+		expect(semLink(`${PG_DE_SEXTA}\n${LINHA_DO_LINK}`, LINK)).toBe(PG_DE_SEXTA);
+		expect(semLink('Venham todos!', LINK)).toBe('Venham todos!');
 	});
 });

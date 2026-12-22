@@ -118,6 +118,10 @@ test.describe('E2E 14 — Convite do evento', () => {
 		await page.waitForURL(/\/eventos\/[0-9a-f-]+$/i, { timeout: 15_000 });
 		await page.waitForLoadState('networkidle');
 
+		// Mesmo aberta pelo QR de check-in, a página não põe o código dele na mensagem da escala.
+		const endereco = page.url();
+		await page.goto(`${endereco}?checkin=eagles-checkin-teste`, { waitUntil: 'networkidle' });
+
 		await expect(page.getByRole('heading', { name: 'Escala do encontro' })).toBeVisible();
 		const escala = page.getByRole('link', { name: 'Enviar escala no WhatsApp' });
 		await expect(escala).toHaveAttribute('href', /^https:\/\/wa\.me\/\?text=/);
@@ -125,6 +129,7 @@ test.describe('E2E 14 — Convite do evento', () => {
 			((await escala.getAttribute('href')) ?? '').replace('https://wa.me/?text=', '')
 		);
 		expect(texto).toContain('Culto Convite E2E');
+		expect(texto.split('\n').at(-1)).toBe(`Confirme presença no Eagles App: ${endereco}`);
 
 		// O convite também existe fora do PG, com o texto dos outros tipos.
 		const secao = page.getByRole('region', { name: 'Convite', exact: true });

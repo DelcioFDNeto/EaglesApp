@@ -71,10 +71,15 @@ test.describe('E2E 16 — Eventos: IA variada, Google Maps, duração, agenda e 
 		await expect(campoConvite).toHaveValue(new RegExp('🗺️ Mapa:'));
 		const textoPadrao = await campoConvite.inputValue();
 
+		const pedidoDaIa = page.waitForRequest('**/api/eventos/ia-texto');
 		await secaoConvite.getByRole('button', { name: 'Gerar com IA' }).click();
 		await expect(campoConvite).not.toHaveValue(textoPadrao);
 		const convite1 = await campoConvite.inputValue();
 		expect(convite1).toContain(`🗺️ Mapa: ${mapsUrl}`);
+		// O link do encontro não vai para a IA: o app o põe de volta no fim do texto.
+		const enderecoDoEvento = page.url();
+		expect((await pedidoDaIa).postData()).not.toContain(enderecoDoEvento);
+		expect(convite1.split('\n').at(-1)).toBe(`✅ Confirme sua presença: ${enderecoDoEvento}`);
 
 		await secaoConvite.getByRole('button', { name: 'Gerar outra versão' }).click();
 		await expect(campoConvite).not.toHaveValue(convite1);

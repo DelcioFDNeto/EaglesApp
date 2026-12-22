@@ -9,6 +9,7 @@
 	import VistoDesenhado from '$ui/VistoDesenhado.svelte';
 	import { abrirOuBaixar, baixar } from '$lib/abrir-arquivo';
 	import { api, buscarBlobUrl } from '$lib/api';
+	import { linkDoEvento } from '$lib/endereco';
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 	import { toasts } from '$lib/toasts.svelte';
@@ -143,10 +144,13 @@
 		evento ? urlAbrirNoMapa(evento.location, evento.locationUrl) : null
 	);
 
+	/** Pede confirmação, não foi cancelado e ainda não terminou. */
+	const recebeRespostas = $derived(
+		Boolean(evento?.rsvpEnabled && evento.status !== 'cancelled' && !evento.encerrado)
+	);
+
 	const dadosAgenda = $derived.by(() => {
 		if (!evento) return null;
-		const urlEvento =
-			typeof window !== 'undefined' ? `${window.location.origin}/eventos/${evento.id}` : null;
 		return {
 			id: evento.id,
 			titulo: evento.title,
@@ -155,7 +159,7 @@
 			local: evento.location ?? null,
 			localUrl: evento.locationUrl ?? null,
 			descricao: evento.description ?? null,
-			urlEvento
+			urlEvento: linkDoEvento(evento.id)
 		};
 	});
 
@@ -216,8 +220,8 @@
 	);
 
 	function conteudoQrCode(codigo: string): string {
-		if (typeof window !== 'undefined' && evento?.id) {
-			const link = `${window.location.origin}/eventos/${evento.id}?checkin=${encodeURIComponent(codigo)}`;
+		if (evento?.id) {
+			const link = `${linkDoEvento(evento.id)}?checkin=${encodeURIComponent(codigo)}`;
 			if (new TextEncoder().encode(link).length <= 250) {
 				return link;
 			}
@@ -845,7 +849,7 @@
 			escalas.length > 0
 				? `\n*Escala:*\n${escalas.map((e) => `• ${e.responsabilidadeNome}: ${e.pessoaNome}`).join('\n')}`
 				: null,
-			`\nConfirme presença no Eagles App: ${window.location.href}`
+			`\nConfirme presença no Eagles App: ${linkDoEvento(evento.id)}`
 		].filter(Boolean);
 
 		return linhas.join('\n');
@@ -1393,6 +1397,7 @@
 						ehPg: Boolean(evento.ehPg)
 					}}
 					convite={evento.convite}
+					link={recebeRespostas ? linkDoEvento(evento.id) : null}
 					podeGerenciar={Boolean(permissoesEvento.podeGerenciarEvento)}
 					{iaAtiva}
 					aoMudar={(novo) => (evento.convite = novo)}

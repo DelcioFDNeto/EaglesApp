@@ -8,6 +8,7 @@
 	import Interruptor from '$ui/Interruptor.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { enderecoDoApp } from '$lib/endereco';
 	import { toasts } from '$lib/toasts.svelte';
 
 	type Aba = 'avisos' | 'modelos' | 'preferencias';
@@ -321,7 +322,7 @@
 		erro = undefined;
 		try {
 			const payload: Record<string, unknown> = {
-				linkBase: window.location.origin
+				linkBase: enderecoDoApp()
 			};
 			if (eventoParaTextoId) payload.eventoId = eventoParaTextoId;
 

@@ -86,9 +86,35 @@ function quando(evento: Partes, agora: Partes): string {
 	return `No dia ${doisDigitos(evento.dia)}/${doisDigitos(evento.mes)}`;
 }
 
+/** A linha que leva à confirmação: sempre a última do convite. */
+const linhaDoLink = (link: string) => `✅ Confirme sua presença: ${link}`;
+
+/** O texto já leva a este encontro? Link de outro encontro não conta. */
+export function temLink(texto: string, link: string): boolean {
+	return texto
+		.split(link)
+		.slice(1)
+		.some((depois) => !/^[\w-]/.test(depois));
+}
+
+/** O texto com a linha do link no fim; se já leva ao encontro, fica como está. */
+export function incluirLink(texto: string, link: string): string {
+	if (temLink(texto, link)) return texto;
+	return [texto.trimEnd(), linhaDoLink(link)].filter(Boolean).join('\n');
+}
+
+/** O texto sem as linhas que levam ao encontro, para mandar à IA. */
+export function semLink(texto: string, link: string): string {
+	return texto
+		.split('\n')
+		.filter((linha) => !temLink(linha, link))
+		.join('\n');
+}
+
 /**
  * O texto padrão do convite, no formato que a liderança manda no grupo.
- * Saudação pela hora de `agora` e datas no fuso de Brasília.
+ * Saudação pela hora de `agora` e datas no fuso de Brasília. `link` só vem
+ * quando o encontro ainda recebe respostas.
  */
 export function textoPadraoConvite(e: {
 	titulo: string;
@@ -96,6 +122,7 @@ export function textoPadraoConvite(e: {
 	local: string | null;
 	localUrl?: string | null;
 	ehPg: boolean;
+	link?: string | null;
 	agora?: Date;
 }): string {
 	const inicio = emBrasilia(new Date(e.inicio));
@@ -114,7 +141,8 @@ export function textoPadraoConvite(e: {
 		`📅 Data: ${dia.charAt(0).toUpperCase()}${dia.slice(1)}, ${doisDigitos(inicio.dia)}/${doisDigitos(inicio.mes)}`,
 		`⏰ Horário: ${inicio.hora}h${inicio.minuto ? doisDigitos(inicio.minuto) : ''}`,
 		local ? `📍 Local: ${local}` : null,
-		localUrl ? `🗺️ Mapa: ${localUrl}` : null
+		localUrl ? `🗺️ Mapa: ${localUrl}` : null,
+		e.link ? linhaDoLink(e.link) : null
 	]
 		.filter((linha) => linha !== null)
 		.join('\n');
