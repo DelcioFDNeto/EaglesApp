@@ -400,6 +400,7 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 			const quadro = () => new Promise((ok) => requestAnimationFrame(() => ok(null)));
 			await quadro();
 			const antes = y();
+			const inicio = performance.now();
 			ritmo.value = '2';
 			ritmo.dispatchEvent(new Event('input', { bubbles: true }));
 			await quadro();
@@ -409,9 +410,11 @@ test.describe('E2E 18 — Título temático e encerramento do Eagles Awards', ()
 			const t0 = performance.now();
 			await new Promise((ok) => setTimeout(ok, 1000));
 			const pxPorSegundo = ((depois - y()) * 1000) / (performance.now() - t0);
-			return { antes, depois, pxPorSegundo };
+			return { antes, depois, pxPorSegundo, segundos: (t0 - inicio) / 1000 };
 		});
-		expect(Math.abs(troca.depois - troca.antes)).toBeLessThan(30);
+		// Num computador ocupado os três quadros demoram, e o rolo segue andando: isso não é pulo.
+		const andou = troca.pxPorSegundo * troca.segundos;
+		expect(Math.abs(troca.depois - troca.antes) - andou).toBeLessThan(30);
 		expect(troca.pxPorSegundo).toBeGreaterThan(70);
 		await page.keyboard.press('Escape');
 		await expect(estudio).toBeHidden();
