@@ -2,6 +2,7 @@
 
 **Data:** 26/11/2026
 **Status:** implementado e testado (API + telas). Falta conferir as telas no navegador.
+**Nomes:** o que aqui se chama PG hoje se chama **subgrupo**; PG é o encontro (desde 27/11/2026, migração `0012`). No mesmo dia o conselheiro passou a atuar na equipe toda: o limite "do próprio PG" em G-01, G-02 e G-07 só vale para quem recebeu o papel restrito a um subgrupo.
 **Por quê agora:** terceiro bloqueio do PG piloto. Os PGs são reorganizados ao longo do ano (§5), e até aqui não havia como mover ninguém nem saber por onde a pessoa passou.
 
 ## Decisões do usuário (26/11/2026)
@@ -39,10 +40,10 @@
 
 `group.update` ("Editar nome e descrição do grupo") separa o que G-01 dá ao conselheiro do resto de `group.manage` (criar e arquivar). A migração a acrescenta ao catálogo e aos papéis **líder** e **conselheiro** já instalados. Uma liderança que tenha mexido nesses papéis continua podendo tirá-la pela Administração.
 
-## Fica para depois
+## Fica para depois (situação em 22/12/2026)
 
-- Sugestões da IA para reorganizar (§6) já passam pelo histórico, mas a tela de revisar a sugestão não foi tocada neste ciclo.
-- A função dentro do PG (`group_member.role_key`) continua sem tela.
+- ✅ Tela de revisar a sugestão da IA para reorganizar (§6). Feito: fica no Assistente, em "Sugestões pendentes", para aplicar ou descartar.
+- A função dentro do PG (`group_member.role_key`) continua sem tela para mudar; o detalhe do subgrupo só a mostra. É a proposta D11 do [roteiro](07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades).
 
 ## Testes
 
@@ -66,4 +67,4 @@
 - [x] Cada mudança aparece no histórico da pessoa, nas chegadas e saídas do PG e na auditoria
 - [x] Conselheiro edita o próprio PG; líder arquiva e reativa
 - [x] PG arquivado não recebe ninguém nem evento
-- [ ] Telas conferidas no celular (360 px, claro e escuro): **pendente**
+- [ ] Telas conferidas no celular (360 px, claro e escuro): **pendente**; nenhum teste de ponta a ponta abre as telas de subgrupos

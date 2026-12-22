@@ -1,5 +1,7 @@
 # Projeto: Eagles App
 
+> Pedido original do projeto, mantido como registro. O sistema de hoje está no [`README`](README.md) e no [`PRODUCT.md`](PRODUCT.md).
+
 ## 1. Seu papel
 
 Você é uma equipe multidisciplinar especializada em:

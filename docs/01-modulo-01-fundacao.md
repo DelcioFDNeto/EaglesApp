@@ -1,6 +1,6 @@
 # Módulo 01 — Fundação
 
-- **Status:** planejado, aguardando autorização para implementar
+- **Status:** implementado, com diferenças em relação a este plano ([§11](#11-situação-em-22122026))
 - **Ciclo:** MVP, semanas 1–2
 - **Depende de:** nada (é a base)
 - **Bloqueia:** todos os outros módulos
@@ -219,3 +219,29 @@ Uma URL que abre no celular, mostra a marca dos Eagles, aceita um convite, auten
 | **D-07.5** — nome definitivo     | domínio, manifesto do PWA, textos  | o resto                      |
 
 **Consequência prática:** posso construir e testar as seções 2.1 a 2.6 (todo o desenvolvimento local) imediatamente. A seção 2.7 (infraestrutura de execução) fica pronta em código, mas só é aplicada de fato quando o domínio e os specs da VPS chegarem.
+
+---
+
+## 11. Situação em 22/12/2026
+
+Este plano é de 18/08/2026 e fica como registro. O que saiu diferente:
+
+- **App estático e API separada**, no lugar de form actions e cookie (ADR 0001 e 0004).
+- **Sem pg-boss, segunda réplica e Uptime Kuma.** A produção usa o `docker-compose.yml` da raiz: banco, API, mídias e backup. O HTTPS fica com o proxy que já existia na VPS. A pasta `infra/` é deste plano e não é usada.
+- **Sem lint e sem verificação antes do commit.** O CI confere formatação, tipos, testes, build e peso.
+- **Publicação manual** (`DEPLOY.md` §5).
+
+| Critério da §8                                                                                                       | Situação                                                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rota sem permissão declarada falha no teste                                                                          | Feito: `tests/unit/rotas-declaram-permissao.test.ts`                                                                                           |
+| Senha errada 5 vezes bloqueia, com registro                                                                          | Feito: `tests/integration/api-auth.test.ts`                                                                                                    |
+| Desconectar outros aparelhos vale na hora                                                                            | Feito: `tests/integration/api-auth.test.ts`                                                                                                    |
+| `audit_log` recusa UPDATE e DELETE                                                                                   | Feito, por gatilho: `tests/integration/banco.test.ts`                                                                                          |
+| JS inicial abaixo de 100 KB                                                                                          | Feito: 91,4 KB, e o CI falha acima do limite                                                                                                   |
+| Backup criptografado e com restauração testada                                                                       | Feito: todo backup é restaurado num banco descartável antes de valer (`DEPLOY.md` §7). Não há registro de que a cópia externa esteja ligada    |
+| CI em menos de 5 minutos e que bloqueia o merge                                                                      | Em parte: as duas últimas execuções completas, em 16/12, levaram 3min23s e 4min51s, mas a `main` não exige o CI verde (proposta B6 do roteiro) |
+| Funciona com todas as chaves desligadas                                                                              | Em parte: as chaves nascem desligadas e há testes nessa situação, mas nenhum percorre o app inteiro assim                                      |
+| Contraste e telas a 360 px                                                                                           | Em parte: o contraste é medido em poucos pontos e o cadastro é testado a 360 px; falta cobrir todas as telas                                   |
+| Entrar sem JavaScript                                                                                                | Abandonado com o app estático                                                                                                                  |
+| Publicação automática com volta sozinha                                                                              | Não feito                                                                                                                                      |
+| Ambiente do zero numa máquina limpa; convite e instalação em iPhone e Android reais; README seguido por outra pessoa | Sem registro de conferência                                                                                                                    |

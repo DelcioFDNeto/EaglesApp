@@ -1,19 +1,20 @@
 # DESIGN.md — Eagles App
 
-Fonte única de verdade para tokens de interface, arquitetura de UI e regras de uso. As telas do SPA são **modo Operate** (sistema, dashboard, formulários, admin), com uma exceção: as telas de entrada usam o cenário **Arena** (§1). Nunca aplicar ritmo ou estética de landing page dentro de telas operacionais.
+Fonte única de verdade para tokens de interface, arquitetura de UI e regras de uso. As telas do SPA são **modo Operate** (sistema, dashboard, formulários, admin), com duas exceções (§1): as telas de entrada usam o cenário **Arena**, e o Hall da Fama e a cerimônia do Eagles Awards são **cenas** próprias. Nunca aplicar ritmo ou estética de landing page dentro de telas operacionais.
 
 > Sincronizado com [`src/lib/styles/tokens.css`](src/lib/styles/tokens.css) e [`src/lib/styles/app.css`](src/lib/styles/app.css).
 
 ## 1. Modo de operação
 
-| Superfície                                                                                                                   | Modo        | Regra                                                                                                                                                                                                    |
-| ---------------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Telas autenticadas (`Moldura`): todas as rotas autenticadas                                                                  | **Operate** | Sistema/dashboard. Hierarquia tipográfica, superfícies limpas, alvos de toque ≥ 44 px, animação só onde tem propósito (feedback, estado, transição de tela), sem copy de marketing.                      |
-| Telas sem sessão (`PainelEntrada`): `/entrar`, `/convite/[token]`, `/esqueci-senha`, `/resetar-senha`, `/solicitar-cadastro` | **Arena**   | Fora da moldura, no cenário Arena. Desktop: a águia das quatro estrelas no painel da esquerda, formulário à direita. Celular: cenário ao fundo; entrar com a mesma águia e convite com o brasão no topo. |
-| `/cadastro/[token]`, `/cadastro`                                                                                             | **Arena**   | Primeiro contato com os Eagles: cenário próprio, etapas que deslizam, escolhas com ícone, cartão de jogador ao vivo e revelado no final. Continua formulário: nada de landing.                           |
-| `docs/site/*.html`                                                                                                           | **Read**    | Documentação estática.                                                                                                                                                                                   |
+| Superfície                                                                                                                   | Modo        | Regra                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Telas autenticadas (`Moldura`): todas as rotas autenticadas                                                                  | **Operate** | Sistema/dashboard. Hierarquia tipográfica, superfícies limpas, alvos de toque ≥ 44 px, animação só onde tem propósito (feedback, estado, transição de tela), sem copy de marketing.                                                                   |
+| Telas sem sessão (`PainelEntrada`): `/entrar`, `/convite/[token]`, `/esqueci-senha`, `/resetar-senha`, `/solicitar-cadastro` | **Arena**   | Fora da moldura, no cenário Arena. Desktop: a águia das quatro estrelas no painel da esquerda, formulário à direita. Celular: cenário ao fundo; entrar com a mesma águia e convite com o brasão no topo.                                              |
+| `/cadastro/[token]`                                                                                                          | **Arena**   | Primeiro contato com os Eagles: cenário próprio, etapas que deslizam, escolhas com ícone, cartão de jogador ao vivo e revelado no final. Continua formulário: nada de landing.                                                                        |
+| Hall da Fama (estante, visão Detalhe e cards de resultados) e cerimônia (`/hall-da-fama/cerimonia/[ano]`)                    | **Cena**    | Escuras nos dois temas, com o visual do Estúdio 3D (cores, luzes, 3D, partículas, tempos). O Hall fica dentro da Moldura; a cerimônia é uma página só dela, em tela cheia, desenhada em 1280×720. As telas de cadastro do Hall continuam **Operate**. |
+| `docs/site/*.html`                                                                                                           | **Read**    | Documentação estática.                                                                                                                                                                                                                                |
 
-## 2. Tokens de cor (WCAG 2.1 AA)
+## 2. Tokens de cor (WCAG 2.2 AA)
 
 Contraste mínimo 4,5:1 texto normal sobre fundo claro e escuro. Mínimo 3:1 para bordas de campo e componentes (WCAG 1.4.11).
 
@@ -85,9 +86,11 @@ Cada módulo tem um tom, usado **só no ícone** da navegação (menu lateral, b
 | `--mod-financeiro`  | `#A16207` | `#FCD34D` | Financeiro               |
 | `--mod-assistente`  | `#A21CAF` | `#F0ABFC` | Assistente               |
 | `--mod-lideranca`   | `#741221` | `#F47A84` | Liderança                |
+| `--mod-calendario`  | `#DB2777` | `#F472B6` | Aniversariantes          |
+| `--mod-hall`        | `#8B6914` | `#E9C46A` | Hall da Fama             |
 | `--mod-neutro`      | `#57534E` | `#D6D3D1` | Administração, sua conta |
 
-- Ícone sobre o fundo tingido (`.tile-mod`, `--mod-mistura` = 12% claro / 16% escuro): ≥ 4,2:1. Ícone `--mod-sobre` sobre o tom cheio (`.tile-mod.cheio`, item ativo): ≥ 4,9:1.
+- Ícone sobre o fundo tingido (`.tile-mod`, `--mod-mistura` = 12% claro / 16% escuro): ≥ 3,8:1. Ícone `--mod-sobre` sobre o tom cheio (`.tile-mod.cheio`, item ativo): ≥ 4,6:1. O menor dos dois é o de Aniversariantes no tema claro; a WCAG pede 3:1 para ícone.
 - O tom de cada item vem de `tom` em `src/lib/navegacao.ts`; no HTML, `style="--mod: var(--mod-eventos)"`.
 - Cartão de saudação do menu: `--cor-destaque-de` → `--cor-destaque-ate` (vermelho da marca em degradê curto) com `--cor-sobre-destaque` (≥ 7:1).
 
@@ -173,13 +176,13 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 | Manipulação direta   | Arrastar nota 0–10                    | **Sem transição:** a barra segue o dedo na hora                                                                                                                                                                                            |
 
 - Barras de proporção usam `transform: scaleX()`, nunca `width`.
-- Nenhuma biblioteca de animação: CSS e API nativa do navegador.
+- Nas telas Operate e na Arena, nenhuma biblioteca de animação: CSS e API nativa do navegador. Só as cenas usam biblioteca: Three.js no Hall e na cerimônia, GSAP na cerimônia. As duas ficam fora do JS de entrada.
 - `@media (prefers-reduced-motion: reduce)` → desativar animações, exceto spinner (estado, não enfeite). Na Arena: sem deslizar, virar, cascata, penas, feixe, brilho ou paralaxe; o cartão final aparece já de frente.
 - Opacidade animada nunca no mesmo elemento que tem `transform-style: preserve-3d`: ela achata o 3D e o verso deixa de esconder a frente (o cartão revelado anima a opacidade no invólucro).
 - `@media (hover: hover)` → `:hover` só em dispositivo com apontador real (não prender hover no touch).
 - Atalhos de teclado e command palettes abrem instantaneamente (`0 ms`). Ação disparada pelo teclado nunca anima, mesmo quando a mesma ação pelo mouse anima.
 - Transições de tela ficam em `src/lib/transicoes.ts` (tipo em `<html data-vt>`) e `app.css` (seção "Transições de tela"). Nomes de transição: `.vt-conteudo`, `.vt-menu`, `.vt-barra`. O conteúdo antigo some na hora (animá-lo com a página rolada o faria voar desde a rolagem).
-- Zero loops infinitos (`pulse`/`glow`/`shimmer`) em elementos persistentes.
+- Zero loops infinitos (`pulse`/`glow`/`shimmer`) em elementos persistentes. A exceção são as cenas (poeira, luzes, troféu girando), que ficam paradas com movimento reduzido.
 
 ## 7. Regras de uso (anti "cara de IA")
 

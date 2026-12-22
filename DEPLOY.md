@@ -5,7 +5,8 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
         │
         └──────────HTTPS──▶ Caddy (nexus-itam-cluster-caddy-1 + Let's Encrypt) na VPS 164.152.195.199
                                  └──▶ eagles_eagles-api-api-1:3000  (adapter-node: build-api/, via Easypanel Compose)
-                                        └──▶ db:5432 (Postgres 16, só na rede interna)
+                                        ├──▶ db:5432 (Postgres 16, só na rede interna)
+                                        └──▶ midias:4000 (limpa fotos e vídeos; sem internet e sem banco, §2.8)
 ```
 
 - **Frontend**: Firebase Hosting, publicado em `https://eagles-app-pg.web.app` (também `https://eagles-app-pg.firebaseapp.com`, projeto `eagles-app-pg`).
@@ -20,9 +21,14 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 ---
 
-## Estado atual da produção (revisão `6e587db`)
+## Último deploy registrado: 01/12/2026, revisão `6e587db`
 
-**No ar e conferido:**
+> Não há registro de deploys depois deste. O código atual tem mais 27 migrações
+> (`0021` a `0047`) e um serviço novo, o `midias` (§2.8). Para publicar a versão
+> atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5.
+> Depois de publicar, atualize esta seção.
+
+**No ar e conferido naquele dia:**
 
 - **Frontend (`eagles-app-pg`):** publicado em `https://eagles-app-pg.web.app` (Ciclo 4 + agenda Lista/Mês/Semana e público-alvo do evento, 121 arquivos, prévia Open Graph `/og-eagles.jpg` em `1200×630`, headers de cache e segurança conferidos).
 - **API na VPS (`164.152.195.199`):** serviço Compose no Easypanel (`docker-compose.yml` na raiz) rodando `eagles_eagles-api-api-1`, `eagles_eagles-api-db-1` e `eagles_eagles-api-backup-1`, com migrações `0000`–`0020` aplicadas automaticamente.
@@ -95,10 +101,10 @@ Cole o conteúdo de [`deploy/.env.example`](deploy/.env.example) e preencha:
 | `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK)                                                                                            |
 | `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                                                                                                                          |
 | `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha")                                                                                                  |
-| `WHATSAPP_CONSELHEIRO`                                     | só dígitos, ex. `5591999999999` (vazio = sem link)                                                                                                              |
+| `WHATSAPP_CONSELHEIRO`                                     | só dígitos, ex. `5591999999999`. Hoje não tem efeito: a API devolve o link, mas a tela de "Solicitar acesso" não o mostra (`docs/07` §6, C1)                    |
 | `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                                                                                 |
 | `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                                                                                |
-| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude (Onda 4)                                                                                             |
+| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude. O Master também configura a IA pelo app, em Assistente → Configurar IA                              |
 | `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite, a foto do Eagles Awards para quem não tem cadastro e as fotos e vídeos dos eventos (§2.8) |
 
 Sem `JWT_SECRET`, `POSTGRES_PASSWORD`, `FRONTEND_URL`, `PUBLIC_API_URL` ou
@@ -214,11 +220,15 @@ Quem já tem acesso não recebe convite: se esqueceu a senha, usa
 A arte do convite, as imagens dos anexos, a foto de quem não tem cadastro no
 Eagles Awards e as fotos e vídeos dos **Momentos** de cada evento passam por
 um container próprio, o `midias` (código em
-`src/midias/`, imagem em `deploy/midias/Dockerfile`). É o único serviço que
-abre arquivo enviado: tira localização e os demais metadados, converte foto
-para JPEG/WebP e vídeo para MP4 (H.264, lado menor até 720 px) e guarda o
-resultado no volume `eagles_midias`. Arquivo que não é foto ou vídeo de
-verdade é recusado.
+`src/midias/`, imagem em `deploy/midias/Dockerfile`). Ele tira a localização e
+os demais metadados e converte foto para JPEG/WebP e vídeo para MP4 (H.264,
+lado menor até 720 px). Arquivo que não é foto ou vídeo de verdade é recusado.
+As fotos e os vídeos dos Momentos ficam no volume `eagles_midias`; as outras
+imagens voltam limpas para a API, que guarda no banco.
+
+O resto não passa por ele: a foto de perfil, a do cadastro pelo link e as
+imagens dos troféus e do Eagles Awards são refeitas pela própria API, e os comprovantes e termos
+assinados são guardados como chegam (proposta B1 em `docs/07` §6).
 
 Como ele fica isolado no compose:
 
@@ -319,8 +329,17 @@ Corrija no Easypanel e faça **Deploy** de novo (a lista é lida na subida).
 - **Os dois juntos** quando a mudança mexe no contrato da API: suba a API
   primeiro, depois o frontend.
 
-Antes de qualquer deploy: `npm run check && npm test && npm run build && npm run build:api`
-(é o que o CI roda).
+Antes de qualquer deploy, rode o que o CI roda:
+
+```bash
+npm run format:check && npm run check && npm test && npm run build && npm run build:api && node deploy/peso-inicial.mjs
+```
+
+E os testes de ponta a ponta, que não rodam no CI:
+
+```bash
+npm run test:e2e
+```
 
 ---
 
@@ -430,6 +449,8 @@ npx cap open android     # Android Studio → Build → Build APK(s)
 ```
 
 O APK `debug` é para instalar em aparelhos próprios; para distribuir, gere um `release` assinado.
+Antes de gerar o primeiro, desligue `cleartext` em `capacitor.config.ts`: hoje ele permite conexão
+sem criptografia (proposta B5 em `docs/07` §6).
 
 ---
 
@@ -437,7 +458,8 @@ O APK `debug` é para instalar em aparelhos próprios; para distribuir, gere um 
 
 `perfil`, `sessoes` e `inicio` ficam em cache no aparelho (5 min) para
 funcionar em rede fraca, e sincronizam quando a conexão volta. O cache é limpo
-no logout. Código em `src/lib/cache/`.
+no logout. As outras telas não têm cópia: precisam da rede. Código em
+`src/lib/cache/`.
 
 ---
 
@@ -449,7 +471,9 @@ no logout. Código em `src/lib/cache/`.
 - Atrás do proxy reverso (Caddy ou Traefik), a API usa o IP real do cliente (`X-Forwarded-For`,
   `XFF_DEPTH=1`) para o limite de tentativas. Se um dia houver outro proxy na
   frente (ex.: Cloudflare), aumente `XFF_DEPTH` para 2.
-- Links de redefinição de senha valem 15 minutos, são de uso único e o banco guarda só o hash.
+- Links de redefinição de senha pedidos por e-mail valem 15 minutos; o link gerado pela
+  liderança (Administração → Contas) e a senha provisória valem 24 horas. Os links são de uso
+  único e o banco guarda só o hash.
 - Sessão e token valem 30 dias. Senha errada 5 vezes bloqueia a conta por 15 min,
   depois 30 min, 1 h… (até 24 h) — gravado no banco. Login, logout, falhas e
   bloqueios ficam na auditoria.

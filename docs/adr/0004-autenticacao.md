@@ -50,3 +50,10 @@ Com a separação entre SPA estático (Firebase Hosting / Capacitor) e API Node 
 - **Duração e proteção de senha:** sessão de 30 dias, hash Argon2id com parâmetros OWASP, rate limit pré-hash por IP (`X-Forwarded-For`, `XFF_DEPTH=1`) e bloqueio progressivo por conta persistido no banco (5 tentativas → 15 min, dobrando até 24 h).
 - **Convites e recuperação:** convites de uso único (7 dias) via WhatsApp funcionam em `/pessoas` e `/convite`; "Esqueci minha senha" via SMTP (token de 15 minutos, apenas hash no banco) funciona em `/esqueci-senha` e `/resetar-senha`.
 - **Lacunas mantidas abertas:** TOTP (2FA), reautenticação obrigatória para ações sensíveis (financeiro/RBAC/exclusões) e emissão em massa de convites via importação de planilha ainda não foram implementados.
+
+## Atualização de implementação (22/12/2026)
+
+- **Regra da senha (10/12/2026):** pelo menos 6 caracteres, com uma letra maiúscula e uma minúscula. Senha muito comum ou com o nome da pessoa é recusada.
+- **Ajuda da liderança:** em Administração → Contas, dá para gerar uma senha provisória ou um link de nova senha. Os dois valem 24 horas.
+- **Reautenticação:** a janela de 15 minutos só é usada para trocar a senha provisória. Nenhuma ação sensível pede a senha de novo.
+- **Continuam em aberto:** segundo fator (TOTP), reautenticação nas ações sensíveis e convites em lote, propostas B3 e D7 do [roteiro](../07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades).

@@ -91,8 +91,8 @@ Cenário **Arena** desde 04/12/2026 (DESIGN.md §1, §6 e §9; desenho em `docs/
 - `tests/integration/api-cadastro-link.test.ts` (20): link e troca, CEP só com link válido, envio de maior (foto comprimida) e de menor, recusas (sem foto, arquivo que não é imagem, HEIC), robô, fila sem foto e detalhe com foto, aprovação nova (foto de perfil e dois consentimentos; membro só por líder), juntar (a foto antiga fica), contato em uso, descarte (a foto sai), ficha antiga sem foto, CHECKs, regiões, desativar, edições do Outside do cadastro à ficha (sincronizar o ano, arquivar, recusar a arquivada).
 - `tests/e2e/04-cadastro-pelo-link.spec.ts`: o fluxo inteiro no navegador, com a etapa da foto, o aceite dos dois itens, a foto na revisão da liderança e a edição do Outside do link ao perfil, inclusive depois de arquivada.
 
-## Fica para depois
+## Fica para depois (situação em 22/12/2026: nada feito ainda)
 
 - Editar CEP, disponibilidade e talentos pela ficha da pessoa (hoje só vêm pelo link).
-- Usar disponibilidade e talentos nas sugestões de escala e de local do PG.
-- O antigo "Solicitar acesso" (`/solicitar-cadastro`) continua existindo; pode passar a apontar para o link ativo.
+- Usar disponibilidade e talentos nas sugestões de escala e de local do PG (proposta D2 do [roteiro](07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades)).
+- O antigo "Solicitar acesso" (`/solicitar-cadastro`) continua existindo; pode passar a apontar para o link ativo. **Hoje o pedido feito ali não chega à liderança** (proposta C1 do roteiro).
