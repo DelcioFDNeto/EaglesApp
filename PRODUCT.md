@@ -2,50 +2,55 @@
 
 <!-- impeccable:product-schema 1 -->
 
+> **Atualizado em 22/12/2026.** Para uma apresentação curta, veja o [`README.md`](README.md). O que foi entregue, com datas, e o que pode vir estão em [`docs/07`](docs/07-roadmap-proximas-ondas.md).
+
 ## Platform
 
 web (PWA instalável + empacotamento Android via Capacitor)
 
 ## Users
 
-- **Conselheiros (operadores centrais, escopo `global` abaixo dos líderes):** rotina operacional dos Eagles e dos PGs, chamada completa e frequência, movimentações simples, avisos no WhatsApp.
-- **Membros Eagles (maior volume, escopo `self`):** celular, 1–3×/semana, sinal móvel fraco. Próximo PG, RSVP em 1 toque, responsabilidades próprias, subgrupos, contribuições financeiras.
-- **Líderes (no máximo 2, mandato de 2 anos, escopo `global`):** panorama da comunidade, frequência, criação/arquivamento de subgrupos, transparência financeira, chaves de funcionalidade, auditoria.
-- **Master (desenvolvedor, invisível à equipe):** instalação inicial, nomeação, manutenção técnica.
-- **Visitantes e Participantes Recorrentes:** primeiro contato rápido, sem obrigatoriedade de conta ou app.
+- **Conselheiros (operadores centrais, escopo `global` abaixo dos líderes):** a rotina dos Eagles e dos PGs: cadastrar e convidar, montar eventos e escalas, chamada e frequência, lançamentos no financeiro, avisos e o Hall da Fama.
+- **Membros Eagles (maior volume, escopo `self`):** celular, 1–3×/semana, sinal móvel fraco. Próximo PG, resposta em um toque na página do evento, responsabilidades e tarefas próprias, subgrupos, contribuições, assistente e Hall da Fama.
+- **Líderes (no máximo 2, mandato de 2 anos, escopo `global`):** panorama da comunidade, frequência, criação e arquivamento de subgrupos, transparência financeira e aprovação de despesas, contas de acesso, papéis, chaves de funcionalidade e auditoria.
+- **Master (desenvolvedor, invisível à equipe):** instalação inicial, nomeação dos líderes, integrações (IA, WhatsApp e alertas) e manutenção técnica.
+- **Visitantes e Participantes Recorrentes:** primeiro contato rápido, sem obrigatoriedade de conta ou app. Com conta, o visitante vê e responde só os eventos abertos a ele.
 
 ## Product Purpose
 
-Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs, eventos, presença, responsabilidades/escalas, comunicação integrada ao WhatsApp, livro-caixa e apoio de IA (desligado por padrão). Fonte única de verdade que substitui WhatsApp disperso, cadernos e planilhas.
+Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs e eventos, presença, escalas e tarefas, comunicação integrada ao WhatsApp, livro-caixa, a memória da equipe (Momentos dos eventos, Hall da Fama e Eagles Awards) e apoio de IA, desligado por padrão. Fonte única de verdade no lugar de WhatsApp disperso, cadernos e planilhas.
 
 ## Positioning
 
 - Ferramenta de apoio à liderança, nunca substituta de decisão humana (fluxo sugerir → revisar → confirmar → aplicar).
-- Convivência nativa com WhatsApp, sem competir com ele (mensagens formatadas para `wa.me`, prévia Open Graph).
+- Convivência nativa com o WhatsApp, sem competir com ele: mensagens formatadas para `wa.me`, convite com arte e texto, prévia Open Graph e, se o Master configurar um provedor, envio direto.
 - Anti-burocracia por padrão: funcionalidades de controle nascem desligadas.
-- Fronteira clara: rotina anual dos Eagles; não organiza Outside nem outras equipes.
+- Fronteira clara: rotina anual dos Eagles; não organiza o Outside nem outras equipes.
 
 ## Operating Context
 
-- Encontros presenciais semanais em salões/residências com rede móvel instável.
-- Mobile-first como PWA na tela de início (Android e iPhone): barra inferior + grade de módulos ("Menu") no celular, menu lateral de 256 px no desktop (recolhível em trilho de 76 px). Cada módulo tem um tom de ícone para ser reconhecido de relance.
+- Encontros presenciais semanais em salões e residências, com rede móvel instável.
+- Mobile-first como PWA na tela de início (Android e iPhone): barra inferior com quatro atalhos + grade de módulos ("Menu") no celular, menu lateral de 256 px no desktop (recolhível em trilho de 76 px). Cada módulo tem um tom de ícone para ser reconhecido de relance.
+- Uma vez por ano, a cerimônia do Eagles Awards roda num telão, em tela cheia, comandada por teclado ou passador de slides.
 - Três eixos independentes: estágio na caminhada, autoridade, pertencimento (máximo um subgrupo ativo por pessoa).
 
 ## Capabilities and Constraints
 
-- **Arquitetura em produção:** SPA estático (adapter-static) no Firebase Hosting + API Node (adapter-node) na VPS Oracle + PostgreSQL 16. SvelteKit 2 / Svelte 5 / TypeScript estrito.
-- **Módulos M01–M11 implementados:** fundação, pessoas/draft, RBAC, subgrupos, eventos/PGs, presença/frequência, responsabilidades, comunicação, financeiro, assistente de IA, administração.
-- **Qualidade:** testes automatizados passando, verificação de tipos, formatação no CI.
-- **Orçamento de JS de entrada < 100 KB comprimido** (RNF do M01).
-- **Cache local IndexedDB** para rede fraca, limpo no logout.
+- **Arquitetura:** SPA estático (adapter-static) no Firebase Hosting + API Node (adapter-node) na VPS Oracle + PostgreSQL 16 + serviço de mídias isolado. SvelteKit 2 / Svelte 5 / TypeScript estrito.
+- **Módulos prontos no código:** M01 a M11 (fundação, pessoas e Draft, papéis e permissões, subgrupos, eventos e PGs, presença e frequência, escalas e tarefas, comunicação, financeiro, assistente de IA, administração) e o Hall da Fama com o Eagles Awards. O que está publicado fica registrado no [`DEPLOY.md`](DEPLOY.md).
+- **Cinco funcionalidades nascem desligadas:** check-in por QR Code, aprovação de despesas, notificações, assistente de IA e campos personalizados.
+- **Qualidade:** 1.347 testes de unidade e integração, 83 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
+- **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 91,4 KB.
+- **Uso sem internet: limitado.** O app abre, mas só o Início, o perfil e os aparelhos conectados têm cópia no aparelho, e ela vale por 5 minutos. As outras telas precisam da rede. A cópia é apagada ao sair da conta. Melhorar isso está nas propostas de [`docs/07`](docs/07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades), §6.
 - **Negação por padrão no servidor**; toda rota declara permissão.
-- **WCAG 2.1 AA** obrigatório nas telas do produto.
+- **Privacidade:** mínimo de 16 anos, cadastro reduzido para menores sem consentimento do responsável, consentimentos registrados e revogáveis, e exclusão definitiva que tira o nome da pessoa dos registros, menos de textos escritos à mão e do termo assinado ([ADR 0003](docs/adr/0003-dados-de-menores.md)).
+- **WCAG 2.2 AA** é a meta em todas as telas do produto.
 
 ## Brand Commitments
 
 - Identificação: _Eagles_ na interface, manifesto PWA, prévia Open Graph; _Eagles App_ na documentação.
 - Voz e tom (pt-BR): humana, clara, acolhedora e direta — nunca jargão técnico, tom policialesco ou mensagens genéricas de sistema.
-- Ativos de marca: emblema da águia da logo sobre `#A91825`; águias ilustradas nas telas de entrada (`static/arte/`); ícones PWA, `apple-touch-icon`, `favicon`, imagem Open Graph.
+- Ativos de marca: emblema da águia da logo sobre `#A91825`; águias ilustradas nas telas de entrada, nas telas vazias e no Hall da Fama (`static/arte/`); ícones PWA, `apple-touch-icon`, `favicon`, imagem Open Graph.
 
 ## Product Principles
 
@@ -57,79 +62,114 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs, eventos, p
 
 ## Accessibility & Inclusion
 
-- WCAG 2.1 AA: contraste 4,5:1 texto, 3:1 bordas/controles, tema claro e escuro.
+- Meta WCAG 2.2 AA: contraste 4,5:1 no texto, 3:1 em bordas e controles, tema claro e escuro.
 - Navegação integral por teclado, foco visível, rótulos explícitos.
 - Sem dependência exclusiva de cor (ícone + texto em todo estado).
-- Alvos de toque ≥ 44 × 44 px, cache local para rede fraca, 360/390/1440 px verificados.
+- Alvos de toque ≥ 44 × 44 px e respeito a movimento reduzido.
+- **O que é conferido por teste:** a estrutura (títulos, rótulos, foco, menus) de Início, Perfil, Menu, Eventos, Hall da Fama e Administração. **O que falta:** auditar o contraste de todas as telas.
+- Larguras de referência: 360, 390, 768, 1024 e 1440 px, nos temas claro e escuro.
 
 ---
 
-## Mapa de telas por modo de operação
+## Mapa de telas
 
-As telas do SPA são **modo Operate** (sistema, dashboard, formulários, admin), menos as telas de entrada, que usam o cenário **Arena** (ver DESIGN.md §1 e §9). Nunca aplicar ritmo ou estética de landing page dentro de fluxos operacionais.
+São 47. Quase todas são **modo Operate** (sistema, painel, formulário), dentro da Moldura: menu lateral no desktop, barra inferior no celular. As telas de entrada usam o cenário **Arena**; a estante do Hall da Fama e a cerimônia são cenas escuras próprias (ver [`DESIGN.md`](DESIGN.md) §1 e §9). Nunca aplicar ritmo ou estética de landing page dentro de fluxos operacionais.
 
-### Autenticadas — dentro da Moldura (menu lateral desktop / barra inferior mobile)
+"Quem abre" é o que vale de fábrica; a liderança pode mudar as permissões de cada papel, e o Master abre todas. O servidor confere sempre.
 
-| Rota                   | Modo    | Função                                                                                     | Nota visual                                                              |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `/inicio`              | Operate | Dashboard por papel (líder/conselheiro/membro)                                             | KPIs, próximos passos, pendências, responsabilidades                     |
-| `/eventos`             | Operate | Agenda (Lista / Mês / Semana) + filtros por tipo                                           | Calendário, cards de evento, navegação de período                        |
-| `/eventos/novo`        | Operate | Criar evento                                                                               | Formulário, datas, local, tipo, público-alvo                             |
-| `/eventos/[id]`        | Operate | Detalhe do evento + chamada/RSVP                                                           | Informações, presença, comprovantes                                      |
-| `/eventos/[id]/editar` | Operate | Editar evento                                                                              | Formulário pré-preenchido, motivo de cancelamento                        |
-| `/eventos/tipos`       | Operate | Tipos de evento configuráveis                                                              | Lista, criação, edição                                                   |
-| `/frequencia`          | Operate | Relatórios de frequência                                                                   | Filtros, tabelas, exportação                                             |
-| `/draft`               | Operate | Draft de equipes (atributos 0–10)                                                          | Gráfico radar, balanceamento de times                                    |
-| `/grupos`              | Operate | Subgrupos                                                                                  | Lista, criação, arquivamento                                             |
-| `/grupos/[id]`         | Operate | Detalhe do subgrupo + integrantes                                                          | Transferência de pessoas                                                 |
-| `/pessoas`             | Operate | Cadastro e lista de pessoas                                                                | Busca, convite, cadastro rápido                                          |
-| `/pessoas/[id]`        | Operate | Ficha da pessoa                                                                            | Histórico, frequência, atributos, consentimentos                         |
-| `/responsabilidades`   | Operate | Escalas e tarefas                                                                          | Criação, edição, confirmação                                             |
-| `/comunicacao`         | Operate | Avisos, modelos WhatsApp, preferências                                                     | Abas: avisos / modelos / preferências                                    |
-| `/financeiro`          | Operate | Livro-caixa, categorias, aprovação de despesas                                             | Filtros, lançamentos, comprovantes, CSV                                  |
-| `/assistente`          | Operate | Assistente de IA (desligado por padrão)                                                    | Redação, atas, sugestões pendentes                                       |
-| `/lideranca`           | Operate | Gestão de líderes e mandatos                                                               | Apenas líderes/Master                                                    |
-| `/admin`               | Operate | Administração: **Contas** (suporte), funcionalidades, jornada, cadastro, papéis, auditoria | Apenas Master/líderes. `?aba=contas&pessoa=<id>` abre o painel da pessoa |
-| `/perfil`              | Operate | Meu perfil + edição                                                                        | Foto, dados, atributos Draft, frequência                                 |
-| `/conta/sessoes`       | Operate | Aparelhos conectados + sair                                                                | Revogação de sessões                                                     |
-| `/conta/senha`         | Operate | Alterar a própria senha / criar após provisória                                            | Medidor de força, desconectar outros aparelhos                           |
-| `/menu`                | Operate | "Menu" da barra inferior mobile                                                            | Grade de módulos, recentes, conta, aparência, sair                       |
-| `/tarefas`             | Operate | Itens de ação extraídos de atas                                                            | Prazo, responsável, status                                               |
+### Dia a dia
 
-### Sem sessão — fora da Moldura (PainelEntrada, cenário Arena)
+| Rota                   | Quem abre                         | O que faz                                                                                                                   |
+| ---------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `/inicio`              | Todos                             | Resumo conforme o papel: próximo encontro, indicadores, pendências, responsabilidades e último aviso                        |
+| `/eventos`             | Todos                             | Agenda em lista, mês e semana, com filtro por tipo e aniversariantes no calendário                                          |
+| `/eventos/[id]`        | Público do evento e quem gerencia | Resposta, convite, categorias do PG, chamada, check-in por QR Code (se ligado), Momentos, anexos, mapa e "Salvar na agenda" |
+| `/eventos/novo`        | Líder, Conselheiro                | Criar evento, com repetição e público, ou duplicar um existente                                                             |
+| `/eventos/[id]/editar` | Líder, Conselheiro                | Editar ou cancelar; na série, "só este" ou "este e os próximos"                                                             |
+| `/eventos/tipos`       | Líder, Conselheiro                | Tipos de evento                                                                                                             |
+| `/grupos`              | Líder, Conselheiro, Membro        | Subgrupos; criar é só do líder                                                                                              |
+| `/grupos/[id]`         | Líder, Conselheiro, Membro        | Integrantes; para quem cuida, edição, transferência e chegadas e saídas                                                     |
+| `/responsabilidades`   | Líder, Conselheiro, Membro        | Escala por encontro, "Minhas" e tipos de responsabilidade                                                                   |
+| `/tarefas`             | Líder, Conselheiro, Membro        | O que ficou combinado: abertas, concluídas e todas                                                                          |
+| `/comunicacao`         | Todos                             | Avisos, modelos prontos para o WhatsApp e preferências de notificação                                                       |
+| `/notificacoes`        | Todos                             | Caixa de notificações por tipo e alertas neste aparelho                                                                     |
+| `/draft`               | Líder, Conselheiro, Membro        | Perfis de atributos (0 a 10), montagem de times e sorteios salvos                                                           |
+| `/aniversariantes`     | Líder, Conselheiro, Membro        | Aniversariantes de hoje e do mês; idade e contato só para quem vê dados sensíveis                                           |
 
-| Rota                  | Modo  | Função                          | Nota visual                           |
-| --------------------- | ----- | ------------------------------- | ------------------------------------- |
-| `/entrar`             | Arena | Login (e-mail/telefone + senha) | Painel da marca à esquerda no desktop |
-| `/convite/[token]`    | Arena | Aceite de convite de uso único  | Definir senha, entrar                 |
-| `/esqueci-senha`      | Arena | Recuperação de senha            | Solicitar redefinição                 |
-| `/resetar-senha`      | Arena | Redefinir senha com token       | Nova senha                            |
-| `/solicitar-cadastro` | Arena | Pedir acesso                    | Nome, telefone/e-mail, justificativa  |
+### Hall da Fama
 
-### Sem sessão, layout próprio (cadastro público pelo link, cenário Arena)
+| Rota                              | Quem abre                  | O que faz                                                                       |
+| --------------------------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| `/hall-da-fama`                   | Líder, Conselheiro, Membro | Troféus (estante por ano e visão detalhada em 3D) e resultados do Eagles Awards |
+| `/hall-da-fama/trofeus/novo`      | Líder, Conselheiro         | Cadastrar troféu                                                                |
+| `/hall-da-fama/trofeus/[id]`      | Líder, Conselheiro         | Editar troféu                                                                   |
+| `/hall-da-fama/premiacoes`        | Líder, Conselheiro         | Edições do Eagles Awards                                                        |
+| `/hall-da-fama/premiacoes/[ano]`  | Líder, Conselheiro         | Categorias, indicados e vencedores de um ano; publicar os resultados            |
+| `/hall-da-fama/premiacoes/audios` | Líder, Conselheiro         | Áudios e trilha da cerimônia                                                    |
+| `/hall-da-fama/cerimonia/[ano]`   | Líder, Conselheiro         | A cerimônia em tela cheia, fora da Moldura                                      |
 
-| Rota                | Modo  | Função                                  | Nota visual                       |
-| ------------------- | ----- | --------------------------------------- | --------------------------------- |
-| `/`                 | —     | Redireciona para `/inicio` ou `/entrar` | Marca centralizada                |
-| `/cadastro/[token]` | Arena | Cadastro pelo link (8 etapas públicas)  | Ficha + cartão de jogador ao vivo |
-| `/cadastro`         | Arena | Link de cadastro da equipe              | Público, sem sessão               |
+### Cuidar
 
-### Read — documentação estática
+| Rota                        | Quem abre                                    | O que faz                                                                                                  |
+| --------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `/pessoas`                  | Líder, Conselheiro                           | Lista, busca, cadastro rápido e convite                                                                    |
+| `/pessoas/[id]`             | Quem pode ver a pessoa                       | Ficha: caminhada, Draft, subgrupo, frequência, dados do cadastro, consentimentos, histórico e cargo        |
+| `/pessoas/cadastros`        | Líder, Conselheiro                           | Link da equipe, fichas para revisar, onde as pessoas moram e edições do Outside                            |
+| `/pessoas/cadastros/[id]`   | Líder, Conselheiro                           | Uma ficha recebida: possíveis duplicados, aprovar, juntar ou descartar                                     |
+| `/frequencia`               | Líder, Conselheiro                           | Frequência da equipe, por subgrupo e por mês                                                               |
+| `/financeiro`               | Todos menos o visitante                      | Painel; o membro vê só a própria contribuição e os próprios lançamentos                                    |
+| `/financeiro/lancamentos`   | Todos menos o visitante                      | Lançamentos mês a mês, estorno, comprovante e resumo para o WhatsApp                                       |
+| `/financeiro/contribuicoes` | Todos menos o visitante                      | Contribuição mensal; para quem vê tudo, a situação de cada pessoa                                          |
+| `/financeiro/eventos`       | Líder, Conselheiro                           | Resultado de cada evento                                                                                   |
+| `/financeiro/eventos/[id]`  | Líder, Conselheiro                           | O que entrou, o que saiu e o resultado de um evento                                                        |
+| `/financeiro/aprovacoes`    | Líder, Conselheiro                           | Despesas esperando decisão                                                                                 |
+| `/financeiro/ajustes`       | Líder                                        | Saldo inicial, contas, contribuição mensal, categorias e etapas da aprovação                               |
+| `/assistente`               | Todos menos o visitante, com a função ligada | Chat com IA e atalhos: redigir aviso, resumir ata, análises e sugestões pendentes. O Master configura a IA |
 
-| Rota               | Modo | Função                                       |
-| ------------------ | ---- | -------------------------------------------- |
-| `docs/site/*.html` | Read | Conteúdo estático de documentação do projeto |
+### Administrar
+
+| Rota         | Quem abre | O que faz                                                                                                                                                      |
+| ------------ | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/lideranca` | Líder     | Líderes, mandatos e sucessão                                                                                                                                   |
+| `/admin`     | Líder     | Contas, funcionalidades, jornada, cadastro, papéis e permissões, integrações (só o Master) e auditoria. `?aba=contas&pessoa=<id>` abre o painel daquela pessoa |
+
+### Conta
+
+| Rota             | Quem abre | O que faz                                                                                                |
+| ---------------- | --------- | -------------------------------------------------------------------------------------------------------- |
+| `/perfil`        | Todos     | Cartão de jogador, foto, dados, atributos do Draft, "Minha frequência" e consentimentos                  |
+| `/conta/sessoes` | Todos     | Aparelhos conectados: desconectar um ou todos os outros                                                  |
+| `/conta/senha`   | Todos     | Trocar a senha ou criar a própria depois de uma provisória; um guia marca o que a senha já cumpre        |
+| `/menu`          | Todos     | "Menu" da barra inferior do celular: grade de módulos, visitados há pouco, conta, aparência, tour e sair |
+
+### Sem sessão (cenário Arena)
+
+| Rota                  | O que faz                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `/`                   | Leva para `/inicio` ou `/entrar`                                                                           |
+| `/entrar`             | Entrar com e-mail ou telefone e senha                                                                      |
+| `/convite/[token]`    | Aceitar o convite de uso único e criar a senha                                                             |
+| `/cadastro/[token]`   | Cadastro pelo link da equipe, em 9 etapas (3 para quem tem 16 ou 17 anos), com o cartão de jogador ao vivo |
+| `/esqueci-senha`      | Pedir o link de nova senha por e-mail                                                                      |
+| `/resetar-senha`      | Criar a nova senha pelo link                                                                               |
+| `/solicitar-cadastro` | Pedir acesso à equipe. Hoje o pedido não chega à liderança (`docs/07` §6, C1)                              |
+
+### Fora do app
+
+`docs/site/00-descoberta-e-arquitetura.html` é uma cópia da versão 0.1 do documento de arquitetura (18/08/2026), com um aviso de que está desatualizada. Vale o arquivo `.md`.
 
 ### Não existem (por escopo deliberado)
 
-- **Persuade / landing / marketing:** nenhuma. O app é ferramenta interna; não há página de vendas, pricing, hero com gradientes ou copy de marketing.
-- **Experiência / portfólio / galeria:** nenhuma.
+- **Landing, marketing ou preço:** o app é ferramenta interna; não há página de vendas, hero com gradientes ou texto de marketing.
+- **Vitrine pública:** o Hall da Fama e os Momentos são só para quem é da equipe e tem acesso. Nada disso abre sem entrar na conta.
+- **Ranking de presença, pontos ou níveis:** o destaque do Eagles Awards é escolhido por pessoas, uma vez por ano.
 
 ---
 
 ## Orçamento de peso (RNF)
 
-- JS de entrada < 100 KB comprimido.
-- Sem bibliotecas de animação pesadas: CSS transitions, `@starting-style`, WAAPI (`transform`/`opacity`) somente.
-- Orçamento de frame ≤ 8 ms (120 Hz): zero `setState` por `pointermove`/`scroll`, nada de `will-change` espalhado, `blur()` animado abaixo de 20 px.
-- Telas verificadas em 1440px, 1024px, 768px, 390px (claro e escuro).
+- JS de entrada < 100 KB comprimido, conferido no CI (`deploy/peso-inicial.mjs`).
+- Nas telas de operação, só CSS transitions, `@starting-style` e WAAPI (`transform`/`opacity`), sem biblioteca de animação.
+- Three.js e GSAP existem só no Hall da Fama e na cerimônia e ficam fora do JS de entrada.
+- Depois de abrir, o service worker guarda o app inteiro em segundo plano: cerca de 3,2 MB no aparelho, ou 1,2 MB pela rede (medido em 22/12/2026). As artes grandes ficam de fora.
+- Orçamento de frame ≤ 8 ms (120 Hz) nas telas de operação: zero `setState` por `pointermove`/`scroll`, nada de `will-change` espalhado, `blur()` animado abaixo de 20 px.
