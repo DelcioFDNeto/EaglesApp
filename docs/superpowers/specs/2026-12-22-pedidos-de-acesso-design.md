@@ -35,7 +35,7 @@ O objetivo: líderes e conselheiros verem quem pediu e responderem em um toque.
 - **Pedido repetido** (mesmo e-mail): atualiza nome, telefone e data. Antes, o segundo envio era ignorado.
 - **Aviso:** um por dia para líderes e conselheiros, sem o nome, como o das fichas (C-16). Só sai com as notificações ligadas, que vêm desligadas; os contadores não dependem disso.
 - **Proteções da rota pública:** as que já existem (limite por IP), mais a armadilha para robôs e o teto de 300 pedidos, como na ficha.
-- **Quem vê e tira:** `person.create`, a mesma permissão da fila de fichas.
+- **Quem vê e tira:** `person.create`, a mesma permissão da fila de fichas, inclusive quem tem o papel só num subgrupo. O Início dessa pessoa é o de membro, e ganha só essa pendência.
 - **`WHATSAPP_CONSELHEIRO` sai:** montava um link com o número do conselheiro que nenhuma tela mostrava, mas que a rota pública devolvia a qualquer um.
 - **"Abrir cadastro" abre a lista de Pessoas** já na pessoa, e não a ficha dela: é na lista que fica o botão do convite. O endereço leva o identificador, e não o nome.
 - **No celular, o que espera resposta vem primeiro:** pedidos, depois fichas, depois o link e as edições do Outside. No computador, o link continua à esquerda.

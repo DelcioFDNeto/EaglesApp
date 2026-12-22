@@ -69,7 +69,7 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Rotas da API                   | **155** arquivos                                                                     |
 | Banco                          | **68** tabelas, **48** migrações (`0000`–`0047`)                                     |
 | Testes de unidade e integração | **1.399**, em **139** arquivos (**65** de integração com PGlite e **74** de unidade) |
-| Testes de ponta a ponta        | **85**, em **19** arquivos (Playwright, sem Docker)                                  |
+| Testes de ponta a ponta        | **86**, em **19** arquivos (Playwright, sem Docker)                                  |
 | JavaScript inicial             | **91,7 KB** comprimido (limite de 100 KB)                                            |
 
 **Produção:** o app no ar é o da `main` de 21/12/2026 (`efe450a`), conferido em 22/12. As correções de 22/12 ainda não foram publicadas. A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.

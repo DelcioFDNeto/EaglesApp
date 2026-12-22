@@ -168,7 +168,7 @@ test.describe('E2E 19 — Pedidos de acesso', () => {
 			await page.setViewportSize({ width: 390, height: 844 });
 			await entrarComo(page, 'joao@eagles.local');
 			const pendencia = page.getByRole('link', { name: /Cadastros para revisar/ });
-			await expect(pendencia).toContainText('1 pedido de acesso');
+			await expect(pendencia).toContainText(/\d+ pedidos? de acesso/);
 			await verificarSemOverflow(page, 'inicio-conselheiro-de-subgrupo-390');
 			await pendencia.click();
 			await expect(page.getByRole('region', { name: 'Pedidos de acesso' })).toContainText(

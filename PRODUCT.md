@@ -39,7 +39,7 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs e eventos, 
 - **Arquitetura:** SPA estático (adapter-static) no Firebase Hosting + API Node (adapter-node) na VPS Oracle + PostgreSQL 16 + serviço de mídias isolado. SvelteKit 2 / Svelte 5 / TypeScript estrito.
 - **Módulos prontos no código:** M01 a M11 (fundação, pessoas e Draft, papéis e permissões, subgrupos, eventos e PGs, presença e frequência, escalas e tarefas, comunicação, financeiro, assistente de IA, administração) e o Hall da Fama com o Eagles Awards. O que está publicado fica registrado no [`DEPLOY.md`](DEPLOY.md).
 - **Cinco funcionalidades nascem desligadas:** check-in por QR Code, aprovação de despesas, notificações, assistente de IA e campos personalizados.
-- **Qualidade:** 1.399 testes de unidade e integração, 85 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
+- **Qualidade:** 1.399 testes de unidade e integração, 86 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
 - **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 91,7 KB.
 - **Uso sem internet: limitado.** O app abre, mas só o Início, o perfil e os aparelhos conectados têm cópia no aparelho, e ela vale por 5 minutos. As outras telas precisam da rede. A cópia é apagada ao sair da conta. Melhorar isso está nas propostas de [`docs/07`](docs/07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades), §6.
 - **Negação por padrão no servidor**; toda rota declara permissão.
