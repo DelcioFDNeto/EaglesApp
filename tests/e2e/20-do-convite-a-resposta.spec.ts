@@ -38,6 +38,18 @@ async function idsDe(page: Page, nomes: string[]): Promise<string[]> {
 	return nomes.map((nome) => pessoas.find((p: { nome: string }) => p.nome === nome).id);
 }
 
+/**
+ * Início para um encontro ser o próximo de todo mundo: antes de qualquer outro já marcado. Depois
+ * do login de quem lidera, que vê todos.
+ */
+async function antesDosOutros(page: Page): Promise<string> {
+	const headers = await autorizacao(page);
+	const { proximoEvento } = await (await page.request.get('/api/inicio', { headers })).json();
+	const agora = Date.now();
+	const outro = proximoEvento ? new Date(proximoEvento.startsAt).getTime() : Infinity;
+	return new Date(Math.min(agora + 40 * 60_000, (agora + outro) / 2)).toISOString();
+}
+
 async function cancelarPelaApi(page: Page, id: string): Promise<void> {
 	const cancelado = await page.request.patch(`/api/eventos/${id}`, {
 		headers: await autorizacao(page),
@@ -151,10 +163,10 @@ test.describe('E2E 20 — Do convite à resposta', () => {
 
 	test('responder no Início, sem abrir o encontro', async ({ page, browser }) => {
 		await entrarComo(page, 'ana@eagles.local');
-		// O Início mostra o encontro mais próximo: este começa antes de qualquer outro da suíte.
+		// O Início mostra o encontro mais próximo.
 		const id = await criarPelaApi(page, {
 			title: 'Encontro de agora há pouco (E2E)',
-			startsAt: new Date(Date.now() + 40 * 60_000).toISOString()
+			startsAt: await antesDosOutros(page)
 		});
 
 		const celular = await browser.newContext({ viewport: CELULAR });
@@ -283,7 +295,7 @@ test.describe('E2E 20 — Do convite à resposta', () => {
 		await entrarComo(page, 'ana@eagles.local');
 		const id = await criarPelaApi(page, {
 			title: 'Encontro cancelado (E2E)',
-			startsAt: new Date(Date.now() + 50 * 60_000).toISOString(),
+			startsAt: await antesDosOutros(page),
 			location: 'Rua Exemplo, 100'
 		});
 		await page.goto(`/eventos/${id}`, { waitUntil: 'networkidle' });
