@@ -142,14 +142,8 @@
 	};
 
 	const pendenciasLista = $derived.by((): ItemPendencia[] => {
-		if (
-			!dashboard ||
-			(dashboard.perfil !== 'lider' && dashboard.perfil !== 'conselheiro') ||
-			!dashboard.pendencias
-		) {
-			return [];
-		}
-		const p = dashboard.pendencias;
+		const p = dashboard?.pendencias;
+		if (!p) return [];
 		const itens: ItemPendencia[] = [];
 		const pedidos = p.pedidosDeAcesso ?? 0;
 		const fichas = p.fichasParaRevisar ?? 0;

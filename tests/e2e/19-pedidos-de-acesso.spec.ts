@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
+import { autorizacao, entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
 
 test.describe('E2E 19 — Pedidos de acesso', () => {
 	test('quem pede acesso vê o que falta, corrige, envia e recebe a confirmação', async ({
@@ -134,5 +134,52 @@ test.describe('E2E 19 — Pedidos de acesso', () => {
 		await page.goto('/inicio', { waitUntil: 'networkidle' });
 		await expect(page.getByText(/pedidos? de acesso/)).toHaveCount(0);
 		erros.verificar();
+	});
+
+	test('quem é conselheiro de um subgrupo só também vê os pedidos no Início', async ({ page }) => {
+		const erros = monitorarErros(page);
+		const pedido = await page.request.post('/api/auth/solicitar-cadastro', {
+			data: { nome: 'Beltrana Lima', email: 'beltrana.e2e@exemplo.com', maior: true }
+		});
+		expect(pedido.ok()).toBe(true);
+
+		// A liderança dá a João, que é membro, o papel de conselheiro do subgrupo dele.
+		await entrarComo(page, 'joao@eagles.local');
+		const joao = await (
+			await page.request.get('/api/inicio', { headers: await autorizacao(page) })
+		).json();
+		await expect(page.getByText('Cadastros para revisar')).toHaveCount(0);
+		await entrarComo(page, 'ana@eagles.local');
+		const headers = await autorizacao(page);
+		const { papeis } = await (await page.request.get('/api/admin/papeis', { headers })).json();
+		const dada = await page.request.post('/api/admin/atribuicoes', {
+			headers,
+			data: {
+				personId: joao.pessoaId,
+				roleId: papeis.find((p: { key: string }) => p.key === 'conselheiro').id,
+				scopeType: 'group',
+				scopeId: joao.dashboard.meuSubgrupo.id
+			}
+		});
+		expect(dada.status()).toBe(201);
+		const { atribuicao } = await dada.json();
+
+		try {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await entrarComo(page, 'joao@eagles.local');
+			const pendencia = page.getByRole('link', { name: /Cadastros para revisar/ });
+			await expect(pendencia).toContainText('1 pedido de acesso');
+			await verificarSemOverflow(page, 'inicio-conselheiro-de-subgrupo-390');
+			await pendencia.click();
+			await expect(page.getByRole('region', { name: 'Pedidos de acesso' })).toContainText(
+				'Beltrana Lima'
+			);
+		} finally {
+			// João volta a ser só membro para os outros testes.
+			await page.request.delete(`/api/admin/atribuicoes/${atribuicao.id}`, { headers });
+		}
+		// "Onde as pessoas moram" é só de quem vê a equipe toda: o servidor recusa, e a seção some.
+		expect(erros.consoleErrors.filter((e) => !/status of 403/.test(e))).toEqual([]);
+		expect([...erros.pageErrors, ...erros.serverErrors]).toEqual([]);
 	});
 });

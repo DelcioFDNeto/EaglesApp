@@ -13,6 +13,7 @@ import {
 	cadastroPendente,
 	cadastroRecebido,
 	featureFlag,
+	group,
 	notification,
 	person,
 	personProfile,
@@ -56,7 +57,12 @@ function chamar(
 	} as any;
 }
 
-async function criar(nome: string, papel: string, escopo: 'global' | 'self' = 'self') {
+/** `{ grupo }`: o papel vale só nesse subgrupo, como a liderança pode dar ao conselheiro. */
+async function criar(
+	nome: string,
+	papel: string,
+	escopo: 'global' | 'self' | { grupo: string } = 'self'
+) {
 	const [p] = await ctx.db
 		.insert(person)
 		.values({ teamId: ctx.teamId, fullName: nome })
@@ -65,9 +71,13 @@ async function criar(nome: string, papel: string, escopo: 'global' | 'self' = 's
 		personId: p!.id,
 		email: `${nome.toLowerCase().replace(/\s+/g, '.')}@eagles.test`
 	});
-	await ctx.db
-		.insert(personRole)
-		.values({ personId: p!.id, roleId: ctx.papeis[papel]!, scopeType: escopo, scopeId: null });
+	await ctx.db.insert(personRole).values({
+		personId: p!.id,
+		roleId: ctx.papeis[papel]!,
+		...(typeof escopo === 'string'
+			? { scopeType: escopo, scopeId: null }
+			: { scopeType: 'group' as const, scopeId: escopo.grupo })
+	});
 	await ctx.db.insert(personProfile).values({ personId: p!.id, status: 'membro' });
 	return p!.id;
 }
@@ -121,7 +131,20 @@ describe('pedidos de acesso', () => {
 		id.lider = await criar('Lider Ana', 'lider', 'global');
 		id.conselheiro = await criar('Conselheiro Pedro', 'conselheiro', 'global');
 		id.membro = await criar('Membro Joao', 'membro');
-		for (const k of ['lider', 'conselheiro', 'membro']) tk[k] = await tokenPara(ctx.db, id[k]!);
+		const [grupo] = await ctx.db
+			.insert(group)
+			.values({ teamId: ctx.teamId, name: 'PG Azul', slug: 'pg-azul' })
+			.returning({ id: group.id });
+		id.doSubgrupo = await criar('Conselheira Marta', 'conselheiro', { grupo: grupo!.id });
+		await ctx.db.insert(personRole).values({
+			personId: id.doSubgrupo,
+			roleId: ctx.papeis.membro!,
+			scopeType: 'self',
+			scopeId: null
+		});
+		for (const k of ['lider', 'conselheiro', 'membro', 'doSubgrupo']) {
+			tk[k] = await tokenPara(ctx.db, id[k]!);
+		}
 	});
 
 	afterAll(async () => {
@@ -243,8 +266,10 @@ describe('pedidos de acesso', () => {
 			const avisos = await ctx.db
 				.select()
 				.from(notification)
-				.where(inArray(notification.personId, [id.lider!, id.conselheiro!, id.membro!]));
-			expect(avisos.map((a) => a.personId).sort()).toEqual([id.lider, id.conselheiro].sort());
+				.where(inArray(notification.personId, Object.values(id)));
+			expect(avisos.map((a) => a.personId).sort()).toEqual(
+				[id.lider, id.conselheiro, id.doSubgrupo].sort()
+			);
 			for (const a of avisos) {
 				expect(a.href).toBe('/pessoas/cadastros');
 				expect(a.title).toBe('Pedidos de acesso ao app');
@@ -266,7 +291,7 @@ describe('pedidos de acesso', () => {
 				criadoEm: new Date(Date.now() - 60 * DIA_MS)
 			});
 
-			for (const token of [tk.lider, tk.conselheiro]) {
+			for (const token of [tk.lider, tk.conselheiro, tk.doSubgrupo]) {
 				const pedidos = await listar(token);
 				expect(pedidos.map((p) => p.nome)).toEqual(['Beltrana Lima', 'Ciclano Souza']);
 				expect(pedidos[0]).toMatchObject({
@@ -381,7 +406,7 @@ describe('pedidos de acesso', () => {
 				{ teamId: ctx.teamId, nome: 'Ficha decidida', status: 'aprovado', decididoEm: new Date() }
 			]);
 
-			for (const token of [tk.lider, tk.conselheiro]) {
+			for (const token of [tk.lider, tk.conselheiro, tk.doSubgrupo]) {
 				const atalho = await (await linkRoute.GET(chamar({ token }))).json();
 				expect(atalho).toMatchObject({ pedidos: 1, pendentes: 2 });
 				const inicio = await (await inicioRoute.GET(chamar({ token }))).json();
@@ -390,8 +415,15 @@ describe('pedidos de acesso', () => {
 					fichasParaRevisar: 2
 				});
 			}
+			// A conselheira de um subgrupo só tem o painel de membro, com essa pendência e mais nenhuma.
+			const dela = await (await inicioRoute.GET(chamar({ token: tk.doSubgrupo }))).json();
+			expect(dela.dashboard.perfil).toBe('membro');
+			expect(Object.keys(dela.dashboard.pendencias)).toEqual([
+				'pedidosDeAcesso',
+				'fichasParaRevisar'
+			]);
 			const doMembro = await (await inicioRoute.GET(chamar({ token: tk.membro }))).json();
-			expect(JSON.stringify(doMembro)).not.toContain('pedidosDeAcesso');
+			expect(doMembro.dashboard.pendencias).toBeUndefined();
 		});
 	});
 

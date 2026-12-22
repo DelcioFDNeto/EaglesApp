@@ -250,6 +250,26 @@ type DashboardPendencias = {
 };
 
 /**
+ * O que espera resposta em Pessoas › Cadastros. Vale também para quem cuida de um subgrupo só:
+ * essa pessoa tem o painel de membro, mas responde aos mesmos pedidos e fichas.
+ */
+async function pendenciasDeCadastro(
+	banco: Database,
+	actor: Actor
+): Promise<DashboardPendencias | undefined> {
+	if (!can(actor, 'person.create') && groupsWhere(actor, 'person.create').length === 0) return;
+	try {
+		const [pedidosDeAcesso, fichasParaRevisar] = await Promise.all([
+			contarPedidos(banco),
+			contarFichasPendentes(banco, actor.teamId)
+		]);
+		return { pedidosDeAcesso, fichasParaRevisar };
+	} catch {
+		return { pedidosDeAcesso: 0, fichasParaRevisar: 0 };
+	}
+}
+
+/**
  * Monta o resumo do dashboard por perfil (§22), filtrando cada indicador
  * individualmente via `can(...)` para nunca vazar métricas financeiras ou
  * pastorais a papéis sem permissão. O Master nunca entra nas contagens da equipe.
@@ -266,11 +286,14 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 					: 'visitante';
 
 	if (perfil === 'visitante') {
-		return { perfil: 'visitante' as const };
+		const cadastros = await pendenciasDeCadastro(banco, actor);
+		return { perfil: 'visitante' as const, ...(cadastros ? { pendencias: cadastros } : {}) };
 	}
 
 	if (perfil === 'membro') {
-		const [meuSubgrupo, minhaFrequencia90d, minhasContribuicoes] = await Promise.all([
+		const [cadastros, meuSubgrupo, minhaFrequencia90d, minhasContribuicoes] = await Promise.all([
+			pendenciasDeCadastro(banco, actor),
+
 			can(actor, 'group.view', { personId: actor.personId })
 				? (async () => {
 						try {
@@ -340,6 +363,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 		return {
 			perfil: 'membro' as const,
 			meuSubgrupo,
+			...(cadastros ? { pendencias: cadastros } : {}),
 			...(minhaFrequencia90d !== undefined ? { minhaFrequencia90d } : {}),
 			...(minhasContribuicoes !== undefined ? { minhasContribuicoes } : {})
 		};
@@ -350,8 +374,6 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 	const podeFrequencia = can(actor, 'attendance.report');
 	const podePessoas = can(actor, 'person.view');
 	const podeSubgrupos = can(actor, 'group.view');
-	const podeCadastros =
-		can(actor, 'person.create') || groupsWhere(actor, 'person.create').length > 0;
 	const podeConvites = can(actor, 'person.invite');
 	const podeEscalas = can(actor, 'responsibility.manage');
 	const podeFinanceiroTotal = can(actor, 'finance.view_all');
@@ -486,19 +508,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 				})()
 			: Promise.resolve(undefined),
 
-		podeCadastros
-			? (async () => {
-					try {
-						const [pedidos, fichas] = await Promise.all([
-							contarPedidos(banco),
-							contarFichasPendentes(banco, actor.teamId)
-						]);
-						return { pedidos, fichas };
-					} catch {
-						return { pedidos: 0, fichas: 0 };
-					}
-				})()
-			: Promise.resolve(undefined),
+		pendenciasDeCadastro(banco, actor),
 
 		podeConvites
 			? (async () => {
@@ -613,11 +623,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 			: Promise.resolve(undefined)
 	]);
 
-	const pendencias: DashboardPendencias = {};
-	if (cadastros !== undefined) {
-		pendencias.pedidosDeAcesso = cadastros.pedidos;
-		pendencias.fichasParaRevisar = cadastros.fichas;
-	}
+	const pendencias: DashboardPendencias = { ...cadastros };
 	if (convitesAbertos !== undefined) pendencias.convitesAbertos = convitesAbertos;
 	if (escalasPropostas !== undefined) pendencias.escalasPropostas = escalasPropostas;
 	if (despesasPendentes !== undefined) pendencias.despesasPendentes = despesasPendentes;

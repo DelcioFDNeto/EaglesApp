@@ -243,6 +243,8 @@ export type DashboardInicio =
 	  }
 	| {
 			perfil: 'membro';
+			/** Só para quem cuida de um subgrupo e responde aos cadastros. */
+			pendencias?: DashboardPendencias;
 			meuSubgrupo: { id: string; nome: string } | null;
 			minhaFrequencia90d?: {
 				taxa: number | null;
@@ -256,6 +258,7 @@ export type DashboardInicio =
 	  }
 	| {
 			perfil: 'visitante';
+			pendencias?: DashboardPendencias;
 	  };
 
 export type Inicio = {
