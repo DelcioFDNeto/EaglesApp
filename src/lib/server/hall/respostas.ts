@@ -22,7 +22,7 @@ export function responderFalha(f: Falha): Response {
 }
 
 /** O corpo JSON validado, ou a resposta 400 pronta. */
-export async function lerCorpo<E extends z.ZodTypeAny>(
+export async function lerCorpo<E extends z.ZodType>(
 	request: Request,
 	esquema: E
 ): Promise<{ ok: true; dados: z.infer<E> } | { ok: false; resposta: Response }> {

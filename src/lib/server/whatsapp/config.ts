@@ -66,6 +66,17 @@ export const salvarConfigWhatsappSchema = z.object({
 	enviarModelos: z.boolean().default(true)
 });
 
+/**
+ * Testar aceita só uma parte da configuração; o que falta vem do que está salvo.
+ * O `partial()` sozinho não serve: o campo que falta ganharia o padrão de quem salva.
+ */
+export const testarConfigWhatsappSchema = salvarConfigWhatsappSchema.partial().extend({
+	enviarLembretes: z.boolean().optional(),
+	enviarAvisos: z.boolean().optional(),
+	enviarConvitesESenha: z.boolean().optional(),
+	enviarModelos: z.boolean().optional()
+});
+
 export type EntradaConfigWhatsapp = z.infer<typeof salvarConfigWhatsappSchema>;
 
 function whatsappEstaPronto(cfg: {

@@ -183,6 +183,17 @@ describe('esquemas', () => {
 		);
 		expect(trofeuEntrada.safeParse({ ...base, forma: 'coroa' }).success).toBe(false);
 	});
+	it('troféu: escolha fora da coleção e ano que não é número avisam em português', () => {
+		for (const [campo, aviso] of [
+			['forma', 'Escolha a forma.'],
+			['emblema', 'Escolha o emblema.'],
+			['metal', 'Escolha o metal.'],
+			['ano', 'Ano inválido.']
+		] as const) {
+			const recusa = trofeuEntrada.safeParse({ ...base, [campo]: 'coroa' });
+			expect(mensagens(recusa), campo).toEqual([aviso]);
+		}
+	});
 	it('registro: nome em branco, membro vazio e grupo de 5', () => {
 		const r = (membros: unknown[]) =>
 			registroEntrada.safeParse({ nomeGrupo: null, venceu: false, membros });

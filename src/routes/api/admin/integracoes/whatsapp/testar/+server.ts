@@ -6,7 +6,7 @@ import { can } from '$server/policy/policy';
 import { ehMaster } from '$server/lideranca/regras';
 import {
 	resolverConfigWhatsappParaTeste,
-	salvarConfigWhatsappSchema
+	testarConfigWhatsappSchema
 } from '$server/whatsapp/config';
 import {
 	enviarMensagemWhatsapp,
@@ -18,15 +18,15 @@ import {
 const acaoWhatsappSchema = z.discriminatedUnion('acao', [
 	z.object({
 		acao: z.literal('status'),
-		config: salvarConfigWhatsappSchema.partial().optional()
+		config: testarConfigWhatsappSchema.optional()
 	}),
 	z.object({
 		acao: z.literal('qr'),
-		config: salvarConfigWhatsappSchema.partial().optional()
+		config: testarConfigWhatsappSchema.optional()
 	}),
 	z.object({
 		acao: z.literal('grupos'),
-		config: salvarConfigWhatsappSchema.partial().optional()
+		config: testarConfigWhatsappSchema.optional()
 	}),
 	z.object({
 		acao: z.literal('enviar_teste'),
@@ -36,7 +36,7 @@ const acaoWhatsappSchema = z.discriminatedUnion('acao', [
 			.min(8, 'Informe o número (DDD + telefone) ou JID do grupo.')
 			.max(160),
 		mensagem: z.string().trim().max(1000).optional(),
-		config: salvarConfigWhatsappSchema.partial().optional()
+		config: testarConfigWhatsappSchema.optional()
 	})
 ]);
 
