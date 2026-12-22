@@ -67,9 +67,9 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | ------------------------------ | ------------------------------------------------------------------------------------ |
 | Telas                          | **47**                                                                               |
 | Rotas da API                   | **155** arquivos                                                                     |
-| Banco                          | **68** tabelas, **48** migrações (`0000`–`0047`)                                     |
-| Testes de unidade e integração | **1.399**, em **139** arquivos (**65** de integração com PGlite e **74** de unidade) |
-| Testes de ponta a ponta        | **86**, em **19** arquivos (Playwright, sem Docker)                                  |
+| Banco                          | **68** tabelas, **49** migrações (`0000`–`0048`)                                     |
+| Testes de unidade e integração | **1.460**, em **142** arquivos (**67** de integração com PGlite e **75** de unidade) |
+| Testes de ponta a ponta        | **87**, em **19** arquivos (Playwright, sem Docker)                                  |
 | JavaScript inicial             | **91,7 KB** comprimido (limite de 100 KB)                                            |
 
 **Produção:** o app no ar é o da `main` de 21/12/2026 (`efe450a`), conferido em 22/12. As correções de 22/12 ainda não foram publicadas. A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
@@ -81,7 +81,7 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 **O que falta para operar** (detalhes em [`docs/07`](docs/07-roadmap-proximas-ondas.md#4-infraestrutura-operação-design-e-qualidade-contínua-externos--pós-onda), §4):
 
 - **Cópia externa do backup.** Sem ela, o banco, as fotos e os vídeos existem só na VPS ([`DEPLOY.md`](DEPLOY.md#71-configurar-a-cópia-externa-backblaze-b2-10-gb-grátis) §7.1).
-- **Serviço de mídias no ar.** Ele liga a arte do convite, os Momentos e a foto de quem não tem cadastro no Eagles Awards. Precisa de duas chaves, e não há registro de que já tenha sido publicado ([`DEPLOY.md`](DEPLOY.md#28-serviço-de-mídias-fotos-e-vídeos-dos-eventos) §2.8).
+- **Serviço de mídias no ar.** Ele liga a arte do convite, as imagens dos anexos, os Momentos e a foto de quem não tem cadastro no Eagles Awards. Precisa de duas chaves, e não há registro de que já tenha sido publicado ([`DEPLOY.md`](DEPLOY.md#28-serviço-de-mídias-fotos-e-vídeos-dos-eventos) §2.8).
 - **Piloto com um PG** e conferência das telas em celulares de verdade.
 - **Opcionais:** domínio próprio no lugar do `sslip.io`, um provedor de IA e o logo em vetor.
 
@@ -137,10 +137,11 @@ auditoria é tirar o nome de quem foi excluído em definitivo.
 aprovação de despesas, notificações, assistente de IA e campos personalizados:
 todas `false` na instalação.
 
-**Fotos e vídeos dos eventos são limpos antes de guardar.** O serviço de mídias
-tira a localização e os demais metadados, converte o arquivo e recusa o que não é
-foto nem vídeo de verdade. Ele roda num container à parte, sem internet e sem
-acesso ao banco.
+**Fotos e vídeos são limpos antes de guardar.** Saem a localização e os demais
+dados que o celular põe no arquivo, e o que não é foto nem vídeo de verdade é
+recusado. Quem limpa é o serviço de mídias, num container à parte, sem internet e
+sem acesso ao banco. A própria API refaz as fotos de perfil, do cadastro e dos
+troféus e, se o serviço estiver desligado, as de comprovantes e termos.
 
 **Rate limit antes do hash, bloqueio no banco.** O Argon2id custa ~610 ms de
 CPU, então o limite por IP e por conta roda antes. Senha errada 5 vezes
@@ -163,7 +164,7 @@ cp .env.example .env                                   # já vem pronto para o b
 
 docker compose -f deploy/docker-compose.dev.yml up -d  # PostgreSQL 16 em localhost:5432
 
-npm run db:migrate                                     # aplica as migrações (0000–0047)
+npm run db:migrate                                     # aplica as migrações (0000–0048)
 npm run db:seed                                        # dados de exemplo (pode repetir)
 npm run dev                                            # http://localhost:5173
 ```
@@ -235,7 +236,7 @@ firebase.json            hosting SPA, cache do Service Worker e cabeçalhos de s
 src/
 ├── lib/
 │   ├── server/          código que NUNCA vai para o navegador
-│   │   ├── db/          schema (68 tabelas), migrações (0000–0047), conexão
+│   │   ├── db/          schema (68 tabelas), migrações (0000–0048), conexão
 │   │   ├── auth/        senha, sessão, JWT, convite, bloqueio, rate limit, e-mail
 │   │   ├── policy/      autorização — o ponto único de decisão
 │   │   ├── http/        CORS e a regra de que a API responde só /api
@@ -249,7 +250,7 @@ src/
 │   │   ├── grupos/      transferência de subgrupo com histórico imutável
 │   │   ├── eventos/     regras de criação, edição, cancelamento, séries recorrentes, convite e tipos
 │   │   ├── midias/      conversa com o serviço de mídias e links assinados
-│   │   ├── arquivos/    anexos, comprovantes e fotos (conferência pelo conteúdo)
+│   │   ├── arquivos/    anexos, comprovantes e fotos (conferência pelo conteúdo e limpeza)
 │   │   ├── presenca/    cálculo de frequência (PGs da equipe, subgrupos, pessoa e mês)
 │   │   ├── responsabilidades/ gerador determinístico de escalas
 │   │   ├── tarefas/     itens de ação extraídos de atas e lembretes de prazo

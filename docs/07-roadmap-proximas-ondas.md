@@ -1,8 +1,8 @@
 # Roteiro do Eagles App: o que foi entregue e o que pode vir
 
-> **Baseline atual:** 22/12/2026 (`89e8449`) — **155** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **48** migrações SQL (`0000`–`0047`), **68** tabelas no schema e **139** suítes de testes automatizados (**65** de integração com PGlite + **74** de unidade, **1.399** testes), além de **19** arquivos de testes de ponta a ponta (Playwright, **86** testes). JS inicial do Início: **91,7 KB** comprimido (limite de 100 KB, RNF-03).
+> **Baseline atual:** 22/12/2026 (`361dbdd`) — **155** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **49** migrações SQL (`0000`–`0048`), **68** tabelas no schema e **142** suítes de testes automatizados (**67** de integração com PGlite + **75** de unidade, **1.460** testes), além de **19** arquivos de testes de ponta a ponta (Playwright, **87** testes). JS inicial do Início: **91,7 KB** comprimido (limite de 100 KB, RNF-03).
 >
-> Baselines anteriores: 22/12/2026 (`a5fbe50`, antes dos pedidos de acesso) — 153 rotas, 135 suítes, 1.356 testes, 18 arquivos E2E (83 testes); 22/12/2026 (`48d7891`, antes das bibliotecas) — 134 suítes, 1.347 testes; 16/12/2026 (`ac3c3b3`) — 151 rotas, 47 telas, 45 migrações, 66 tabelas, 130 suítes, 1.310 testes, 18 arquivos E2E (69 testes); 14/12/2026 (`06619dd`) — 150 rotas, 47 telas, 42 migrações, 66 tabelas, 128 suítes, 1.275 testes, 17 arquivos E2E (61 testes); Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
+> Baselines anteriores: 22/12/2026 (`89e8449`, antes das fotos sem localização) — 48 migrações, 139 suítes, 1.399 testes, 19 arquivos E2E (86 testes); 22/12/2026 (`a5fbe50`, antes dos pedidos de acesso) — 153 rotas, 135 suítes, 1.356 testes, 18 arquivos E2E (83 testes); 22/12/2026 (`48d7891`, antes das bibliotecas) — 134 suítes, 1.347 testes; 16/12/2026 (`ac3c3b3`) — 151 rotas, 47 telas, 45 migrações, 66 tabelas, 130 suítes, 1.310 testes, 18 arquivos E2E (69 testes); 14/12/2026 (`06619dd`) — 150 rotas, 47 telas, 42 migrações, 66 tabelas, 128 suítes, 1.275 testes, 17 arquivos E2E (61 testes); Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
 Este documento tem três partes:
 
@@ -166,7 +166,7 @@ Desenho em `docs/superpowers/specs/2026-12-10-eventos-convite-categorias-momento
 - **Quem está na escala abre o evento (E-19, 14/12/2026):** a pessoa do app escalada num evento (item não trocado) vê o evento na lista, no Início e nos dados do Assistente, e abre a página, mesmo fora do público e de outro grupo. Confirmar presença e fazer o próprio check-in continuam só para o público e para quem gerencia o evento: no lugar do bloco de presença, a página diz "A confirmação de presença é só para o público do evento." Os lembretes do evento seguem só para o público.
 - **Convite:** uma arte por evento (quem gerencia envia, troca ou remove) e um texto pronto com data, horário e local, que dá para editar. "Enviar convite" (no lugar de "Compartilhar no WhatsApp") abre o compartilhamento do celular com a arte e o texto juntos; sem isso, aparecem "Baixar arte" e "Abrir WhatsApp"; "Copiar texto" está sempre lá. O texto da escala com o link, que o botão antigo mandava, virou "Enviar escala no WhatsApp", nos eventos sem categorias.
 - **Momentos:** fotos e vídeos do evento numa grade, com tela cheia, "Baixar" e "Remover". Adiciona quem gerencia o evento ou participou dele; remove quem enviou ou quem gerencia. A foto é reduzida no aparelho; o vídeo sobe em partes de 5 MB, com barra de progresso e novas tentativas. Limites: foto até 25 MB, vídeo até 300 MB e 3 minutos, 10 GB por equipe (os três últimos ajustáveis no servidor).
-- **Serviço de mídias isolado (`src/midias/`, `deploy/midias/Dockerfile`, `DEPLOY.md` §2.8):** limpa as fotos e os vídeos dos eventos. Tira localização e metadados, confere o tipo pelos bytes, converte vídeo para MP4 H.264 (lado menor até 720 px) e recusa o que não é foto ou vídeo de verdade. Roda numa rede interna, sem internet e sem banco, sem porta publicada, com disco só leitura e limites de CPU, memória e processos. A arte do convite e as imagens dos anexos também passam por ele (PDF segue como antes). Os links das fotos e dos vídeos são assinados e valem 30 minutos.
+- **Serviço de mídias isolado (`src/midias/`, `deploy/midias/Dockerfile`, `DEPLOY.md` §2.8):** limpa as fotos e os vídeos dos eventos. Tira localização e metadados, confere o tipo pelos bytes, converte vídeo para MP4 H.264 (lado menor até 720 px) e recusa o que não é foto ou vídeo de verdade. Roda numa rede interna, sem internet e sem banco, sem porta publicada, com disco só leitura e limites de CPU, memória e processos. A arte do convite e as imagens dos anexos também passam por ele (PDF segue como antes), e desde 22/12/2026 as fotos de comprovantes e termos. Os links das fotos e dos vídeos são assinados e valem 30 minutos.
 - **Backup das mídias (`deploy/backup/midias.sh`, `DEPLOY.md` §7):** com destino externo configurado, o backup diário copia as fotos e os vídeos depois do banco, criptografados com a `BACKUP_SENHA` e enviando só o que mudou; o que foi removido no app fica 90 dias no destino. `RESTAURAR_MIDIAS=1` no `restaurar.sh` traz o acervo de volta.
 - **Menores:** sem regra extra nas fotos e nos vídeos (D6, nota no ADR 0003).
 - **Sem as chaves do serviço** (`MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO`), o resto do app funciona e a arte, as imagens dos anexos e os Momentos avisam "Fotos e vídeos ainda não estão configurados no servidor."
@@ -219,6 +219,21 @@ Era a proposta C1 deste roteiro. Quem tocava em "Solicitar acesso", na tela de e
   - Nas fichas, o que chegou ontem à noite aparecia como "hoje" na manhã seguinte.
   - Em três telas (o ano de entrada na ficha pública, as edições do Outside e as integrações do Master), a setinha das listas de escolha se repetia por cima do texto no tema escuro e sumia no claro.
 - **Fica de fora:** registrar que a ficha já foi mandada e o app mandar a mensagem sozinho.
+
+### Fotos de comprovantes e termos sem localização (22/12/2026, `0048_fotos_limpas.sql`)
+
+Era a proposta B1 deste roteiro. Uma foto tirada no celular pode levar junto o lugar, a data e o aparelho, e as de comprovantes e termos eram guardadas como chegavam. Desenho em `docs/superpowers/specs/2026-12-22-fotos-sem-localizacao-design.md`.
+
+- **Foto nova de comprovante ou termo:** é refeita antes de ser guardada e sai sem esses dados. Quem faz é o serviço de mídias, como nas imagens dos anexos. Se ele estiver desligado ou fora do ar, a própria API faz, e o envio não para.
+- **Fotos já guardadas** (comprovantes, termos e imagens dos anexos): a API limpa sozinha, um minuto depois de subir e a cada 6 horas. Só troca a que tem dados escondidos, no mesmo endereço, e a troca não tem volta. A imagem de anexo espera o serviço de mídias. O log diz quantas foram limpas, quantas não abriram (ficam como estavam) e quantas esperam. A troca foi ensaiada com o build da API e um PostgreSQL 16, com e sem o serviço de mídias, só com fotos de teste.
+- **Perfil, Hall e ficha do cadastro:** já eram refeitas, menos a que chegava em WebP pequeno, que passava com a localização. Agora todas são.
+- **Foto que não abre é recusada, com aviso.** Antes era guardada assim mesmo, com o que tivesse dentro.
+- **Imagem comprida, como a captura de tela com rolagem:** mantém a largura, para a letra não borrar. Vale também para os anexos dos eventos, que encolhiam até 4096 px de altura.
+- **PDF continua como vem.**
+- **Fica de fora:**
+  - As fotos de perfil, do Hall e das fichas já guardadas (proposta B8).
+  - Os backups feitos antes da limpeza: guardam as fotos como eram, até vencerem.
+  - A captura comprida com mais de 3 MB: o aparelho ainda a encolhe antes de enviar.
 
 ---
 
@@ -296,6 +311,7 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 4. **Serviço de mídias no primeiro deploy (`DEPLOY.md` §2.8):**
    - Gerar `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (`openssl rand -hex 32` cada uma, diferentes) e cadastrar no Easypanel.
    - Conferir o build de `deploy/midias/Dockerfile` (não há registro de que a imagem já tenha sido construída; o ambiente onde ela foi escrita não tinha Docker) e se a API continua respondendo no domínio: não verificamos como o Easypanel trata a rede `internal` do serviço.
+   - Enquanto ele não estiver no ar, as imagens de anexos já guardadas continuam com os dados do celular. Os comprovantes e termos não dependem dele.
 5. **Auditoria WCAG automatizada e piloto real (`README.md` / `docs/adr/0002-escopo-mvp.md`):**
    - A suíte E2E de fluxos críticos (`npm run test:e2e`, `playwright.config.ts` + `tests/e2e/`) já roda ponta a ponta contra Vite + PGlite sem Docker, e o E2E `13-acessibilidade-wcag` confere a estrutura WCAG das rotas centrais; resta auditar o contraste WCAG AA de todas as telas (hoje ele é medido só nos dias fora do mês do calendário).
    - Validar calibração de regras e usabilidade com dados reais durante o piloto de 3 semanas em um PG.
@@ -304,14 +320,16 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 
 ## 5. Lembrete operacional para publicar
 
-O app no ar é o da `main` de 21/12/2026 (`efe450a`), conferido em 22/12. A versão da API não foi conferida, e o último registro dela é de 01/12/2026, com as migrações `0000` a `0020`; o [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir. Se ela ainda for essa, o próximo deploy aplica as migrações de `0021` a `0047`, que rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
+O app no ar é o da `main` de 21/12/2026 (`efe450a`), conferido em 22/12. A versão da API não foi conferida, e o último registro dela é de 01/12/2026, com as migrações `0000` a `0020`; o [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir. Se ela ainda for essa, o próximo deploy aplica as migrações de `0021` a `0048`, que rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
 
 Nenhuma delas apaga tabela, coluna ou linha. Duas escrevem em dados que já existem: a `0039` liga ao PG as responsabilidades que já tinham o nome de uma das categorias, e a `0046` guarda o tema Star Wars na edição de 2026 do Eagles Awards, se a equipe já usava esse tema.
+
+Depois da `0048`, a própria API troca as fotos guardadas de comprovantes, termos e anexos pelas versões sem localização (§1). **Essa troca não tem volta**, a não ser por um backup: por isso o passo 1 vem antes de tudo.
 
 A ordem (detalhes no [`DEPLOY.md`](../DEPLOY.md)):
 
 1. Conferir no log do backup a mensagem `restauração conferida` do dia (§7).
-2. Cadastrar no Easypanel as duas chaves novas, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (§2.8). Sem elas, o resto do app funciona; ficam desligados os Momentos, a arte do convite, as imagens dos anexos e a foto de quem não tem cadastro no Eagles Awards.
+2. Cadastrar no Easypanel as duas chaves novas, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (§2.8). Sem elas, o resto do app funciona; ficam desligados os Momentos, a arte do convite, as imagens dos anexos e a foto de quem não tem cadastro no Eagles Awards, e as imagens de anexos já guardadas não são limpas.
 3. Subir primeiro a **API na VPS**, que aplica as migrações.
 4. Publicar em seguida o **app no Firebase Hosting** (`npm run deploy:firebase`). Entre um passo e outro, "Solicitar acesso" no app antigo é recusado com "Confirme que você tem 18 anos ou mais.", porque ele ainda não tem essa pergunta.
 5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha" e o envio de uma foto nos Momentos de um evento. O e-mail merece atenção: a biblioteca que envia mudou em 22/12/2026 e só foi testada com um servidor de e-mail simulado.
@@ -324,9 +342,8 @@ Levantados em 22/12/2026, lendo o código e os requisitos. **São propostas: nad
 
 ### 6.1 Por onde começar
 
-1. **Tirar a localização das fotos de comprovantes e termos (B1).** Elas são guardadas como chegam.
-2. **Rodar os testes de ponta a ponta no CI (B2), fazer a `main` exigir o CI verde (B6) e ligar um monitor externo da API (C3).** São pequenos e avisam cedo quando algo quebra.
-3. **Uso sem internet de verdade (C2).** É o maior ganho para quem abre o app num salão com sinal fraco, e também um dos maiores trabalhos.
+1. **Rodar os testes de ponta a ponta no CI (B2), fazer a `main` exigir o CI verde (B6) e ligar um monitor externo da API (C3).** São pequenos e avisam cedo quando algo quebra.
+2. **Uso sem internet de verdade (C2).** É o maior ganho para quem abre o app num salão com sinal fraco, e também um dos maiores trabalhos.
 
 ### 6.2 Atualização das bibliotecas
 
@@ -345,15 +362,17 @@ A1 a A3 foram feitas em 22/12/2026 (§1, "Bibliotecas atualizadas"). O `npm audi
 
 ### 6.3 Segurança e privacidade
 
-| Nº  | Proposta                                         | Por quê                                                                                                                                                                                                                                                                                                                                                                          | Tamanho |
-| --- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| B1  | Limpar as fotos de comprovantes e termos         | Uma foto tirada no celular pode levar junto o lugar onde foi tirada, e esses arquivos são guardados como chegam (`/api/arquivos`). Passariam pelo serviço de mídias, como as imagens dos anexos de evento. Depende do primeiro deploy desse serviço (§4)                                                                                                                         | Pequeno |
-| B2  | Testes de ponta a ponta no CI                    | Os 86 testes de navegador só rodam na máquina de quem lembra de rodar. Já aconteceu de uma tela mudar na `main` e o teste dela ficar para trás sem ninguém ver (o do Estúdio 3D, corrigido em 22/12)                                                                                                                                                                             | Pequeno |
-| B3  | Segundo fator e senha de novo em ações sensíveis | RF-01.5. O banco tem a coluna do segundo fator (TOTP), sem uso. Estornar um lançamento, mudar um papel ou excluir alguém não pede a senha outra vez; a confirmação de 15 minutos existe, mas só vale para trocar a senha provisória                                                                                                                                              | Médio   |
-| B4  | Arquivos fora do banco                           | Fotos de perfil, comprovantes, termos, anexos e imagens do Hall ficam dentro do Postgres em base64, que ocupa um terço a mais, e entram em todo backup diário. O serviço de mídias já guarda em disco e tem backup próprio, que só envia o que mudou                                                                                                                             | Grande  |
-| B5  | Exigir HTTPS no APK                              | `capacitor.config.ts` permite conexão sem criptografia (`cleartext: true`). Desligar antes de gerar o primeiro APK                                                                                                                                                                                                                                                               | Pequeno |
-| B6  | Fazer a `main` exigir o CI verde                 | A `main` aceita envio direto, e o CI não barra nada. De 16/12 a 21/12, os 7 envios seguidos falharam na formatação, uma das primeiras etapas, e por isso tipos, testes e build não rodaram ali. Resolve com uma regra de proteção no GitHub, gratuita em repositório público                                                                                                     | Pequeno |
-| B7  | Decidir se o repositório fica público            | Hoje qualquer pessoa pode ler o código, esta documentação e o endereço do servidor. Em 22/12, uma busca pelos formatos mais comuns de chave e senha não achou nada nos arquivos nem no histórico. Se a ideia é ser só da equipe, basta mudar para privado: o Easypanel passa a precisar da conta GitHub conectada (`DEPLOY.md` §2), e a regra do B6 passa a exigir um plano pago | Pequeno |
+A B1 foi feita em 22/12/2026 (§1, "Fotos de comprovantes e termos sem localização").
+
+| Nº  | Proposta                                                | Por quê                                                                                                                                                                                                                                                                                                                                                                          | Tamanho |
+| --- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| B2  | Testes de ponta a ponta no CI                           | Os 87 testes de navegador só rodam na máquina de quem lembra de rodar. Já aconteceu de uma tela mudar na `main` e o teste dela ficar para trás sem ninguém ver (o do Estúdio 3D, corrigido em 22/12)                                                                                                                                                                             | Pequeno |
+| B3  | Segundo fator e senha de novo em ações sensíveis        | RF-01.5. O banco tem a coluna do segundo fator (TOTP), sem uso. Estornar um lançamento, mudar um papel ou excluir alguém não pede a senha outra vez; a confirmação de 15 minutos existe, mas só vale para trocar a senha provisória                                                                                                                                              | Médio   |
+| B4  | Arquivos fora do banco                                  | Fotos de perfil, comprovantes, termos, anexos e imagens do Hall ficam dentro do Postgres em base64, que ocupa um terço a mais, e entram em todo backup diário. O serviço de mídias já guarda em disco e tem backup próprio, que só envia o que mudou                                                                                                                             | Grande  |
+| B5  | Exigir HTTPS no APK                                     | `capacitor.config.ts` permite conexão sem criptografia (`cleartext: true`). Desligar antes de gerar o primeiro APK                                                                                                                                                                                                                                                               | Pequeno |
+| B6  | Fazer a `main` exigir o CI verde                        | A `main` aceita envio direto, e o CI não barra nada. De 16/12 a 21/12, os 7 envios seguidos falharam na formatação, uma das primeiras etapas, e por isso tipos, testes e build não rodaram ali. Resolve com uma regra de proteção no GitHub, gratuita em repositório público                                                                                                     | Pequeno |
+| B7  | Decidir se o repositório fica público                   | Hoje qualquer pessoa pode ler o código, esta documentação e o endereço do servidor. Em 22/12, uma busca pelos formatos mais comuns de chave e senha não achou nada nos arquivos nem no histórico. Se a ideia é ser só da equipe, basta mudar para privado: o Easypanel passa a precisar da conta GitHub conectada (`DEPLOY.md` §2), e a regra do B6 passa a exigir um plano pago | Pequeno |
+| B8  | Limpar as fotos antigas de perfil, do Hall e das fichas | Até 22/12/2026, a foto que já chegava em WebP pequeno era guardada com a localização, se tivesse. Agora toda foto nova é refeita, mas a limpeza das guardadas (§1) não olha esses três lugares                                                                                                                                                                                   | Pequeno |
 
 ### 6.4 Correções, confiabilidade e uso no celular
 

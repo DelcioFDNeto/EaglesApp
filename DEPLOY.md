@@ -219,9 +219,9 @@ Quem já tem acesso não recebe convite: se esqueceu a senha, usa
 
 ### 2.8 Serviço de mídias (fotos e vídeos dos eventos)
 
-A arte do convite, as imagens dos anexos, a foto de quem não tem cadastro no
-Eagles Awards e as fotos e vídeos dos **Momentos** de cada evento passam por
-um container próprio, o `midias` (código em
+A arte do convite, as imagens dos anexos, as fotos de comprovantes e termos
+assinados, a foto de quem não tem cadastro no Eagles Awards e as fotos e vídeos
+dos **Momentos** de cada evento passam por um container próprio, o `midias` (código em
 `src/midias/`, imagem em `deploy/midias/Dockerfile`). Ele tira a localização e
 os demais metadados e converte foto para JPEG/WebP e vídeo para MP4 (H.264,
 lado menor até 720 px). Arquivo que não é foto ou vídeo de verdade é recusado.
@@ -229,8 +229,8 @@ As fotos e os vídeos dos Momentos ficam no volume `eagles_midias`; as outras
 imagens voltam limpas para a API, que guarda no banco.
 
 O resto não passa por ele: a foto de perfil, a do cadastro pelo link e as
-imagens dos troféus e do Eagles Awards são refeitas pela própria API, e os comprovantes e termos
-assinados são guardados como chegam (proposta B1 em `docs/07` §6).
+imagens dos troféus e do Eagles Awards são refeitas pela própria API. PDF é
+guardado como chega.
 
 Como ele fica isolado no compose:
 
@@ -254,7 +254,23 @@ Como ele fica isolado no compose:
 
 Sem `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO`, o resto do app funciona como
 antes: essas funções avisam "Fotos e vídeos ainda não estão configurados no
-servidor." e o serviço `midias` fica parado, com o motivo no log.
+servidor." e o serviço `midias` fica parado, com o motivo no log. A exceção são
+os comprovantes e termos: sem o serviço, a própria API limpa a foto, e o envio
+não para.
+
+**Fotos guardadas antes da limpeza.** Os comprovantes, os termos e as imagens
+de anexos enviados antes da migração `0048` são limpos pela própria API, sem
+ninguém pedir: um minuto depois de ela subir e a cada 6 horas. Só muda a foto
+que tem dados escondidos, e **a troca não tem volta**. As imagens de anexos só o
+serviço `midias` abre; sem ele, esperam. Quando há o que fazer, o log da API mostra uma
+linha assim (os números são só exemplo):
+
+```
+[MANUTENÇÃO] fotos guardadas: 12 limpas dos dados do celular, 0 que não abriram e ficaram como estavam e 3 de anexos esperando o serviço de mídias
+```
+
+Os backups feitos antes disso guardam as fotos como eram, até saírem: os 7
+últimos na VPS e 90 dias no remoto (§7).
 
 Depois do deploy:
 

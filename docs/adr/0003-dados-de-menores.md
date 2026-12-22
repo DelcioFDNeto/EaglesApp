@@ -160,3 +160,13 @@ Decisão do usuário (D6 em `docs/superpowers/specs/2026-12-10-eventos-convite-c
 - **Por quê:** a galeria é interna. Só vê as fotos e os vídeos de um evento quem pode ver o evento; os links são assinados e valem 30 minutos.
 - **O que isso quer dizer:** a galeria não confere o consentimento `foto`. A RN-31 continua valendo para a foto de perfil do menor.
 - **O que vale para todos:** todo arquivo enviado chega sem localização nem metadados (D5), e quem enviou ou quem gerencia o evento pode remover a mídia a qualquer momento. Remover apaga o arquivo do servidor na hora; a cópia criptografada no destino externo do backup sai depois de 90 dias.
+
+---
+
+## Nota de 22/12/2026 — foto do termo assinado
+
+Decisão do usuário (`docs/superpowers/specs/2026-12-22-fotos-sem-localizacao-design.md`): a foto do termo não guarda mais o lugar, a data nem o aparelho em que foi tirada. O lugar podia ser a casa da família.
+
+- **Termo novo:** a foto é refeita antes de ser guardada, e a que não abre é recusada.
+- **Termos já guardados:** a API limpa sozinha depois do deploy, e só os que têm esses dados. A imagem continua legível, a troca não tem volta e o registro na tabela `consent` não muda.
+- **Termo em PDF** continua como veio.
