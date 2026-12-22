@@ -803,10 +803,10 @@
 
 	.campo-select select {
 		min-height: var(--toque-min);
-		padding: 0 var(--esp-3);
+		padding: 0 2.5rem 0 var(--esp-3);
 		border: 1px solid var(--cor-linha-forte);
 		border-radius: var(--raio);
-		background: var(--cor-superficie);
+		background-color: var(--cor-superficie);
 		color: var(--cor-texto);
 		font-size: 16px;
 		font-family: inherit;
