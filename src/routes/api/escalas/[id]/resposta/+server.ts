@@ -12,16 +12,12 @@ import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import {
 	atualizarAvisosDaEscala,
+	comoMinhaFuncao,
 	gravarResposta,
 	porQueNaoResponde,
 	presencaDeQuemEstaNaEscala
 } from '$server/responsabilidades/resposta';
-import {
-	MAX_MOTIVO,
-	RESPOSTAS_DA_ESCALA,
-	situacaoNaEscala,
-	type MinhaFuncao
-} from '$shared/escala';
+import { MAX_MOTIVO, RESPOSTAS_DA_ESCALA } from '$shared/escala';
 
 const respostaSchema = z.object({
 	resposta: z.enum(RESPOSTAS_DA_ESCALA),
@@ -64,7 +60,7 @@ export const POST = async ({ request, params, locals }) => {
 	const [registro] = await banco
 		.select({
 			escala,
-			evento: {
+			encontro: {
 				status: eventTable.status,
 				startsAt: eventTable.startsAt,
 				endsAt: eventTable.endsAt
@@ -92,27 +88,18 @@ export const POST = async ({ request, params, locals }) => {
 	}
 
 	const agora = new Date();
-	const impedimento = porQueNaoResponde(registro.escala.status, registro.evento, agora);
+	const impedimento = porQueNaoResponde(registro.escala.status, registro.encontro, agora);
 	if (impedimento) {
 		return json({ erro: impedimento }, { status: 400 });
 	}
 
-	const { resposta } = resultado.data;
-	const motivo = await gravarResposta(banco, registro.escala, resultado.data, agora);
+	const motivoResposta = await gravarResposta(banco, registro.escala, resultado.data, agora);
 	await atualizarAvisosDaEscala(banco, {
 		teamId: actor.teamId,
 		eventId: registro.escala.eventId,
 		personId: actor.personId
 	});
 
-	const funcao: MinhaFuncao = {
-		escalaId,
-		funcao: registro.funcao,
-		status: registro.escala.status,
-		resposta,
-		motivo,
-		situacao: situacaoNaEscala({ ...registro.escala, resposta }, registro.presenca),
-		podeResponder: true
-	};
-	return json({ ok: true, funcao });
+	const respondido = { ...registro.escala, resposta: resultado.data.resposta, motivoResposta };
+	return json({ ok: true, funcao: comoMinhaFuncao(respondido, registro, agora) });
 };

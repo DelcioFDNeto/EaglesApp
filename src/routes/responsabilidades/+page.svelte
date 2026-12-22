@@ -3,14 +3,17 @@
 	import { onMount } from 'svelte';
 	import Abas from '$ui/Abas.svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import BadgeStatus from '$ui/BadgeStatus.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
+	import RespostaDaEscala from '$lib/eventos/RespostaDaEscala.svelte';
+	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
-	import { linhasDaEscala, precisaDeOutraPessoa } from '$shared/escala';
+	import { linhasDaEscala, precisaDeOutraPessoa, type MinhaFuncao } from '$shared/escala';
 
 	type Aba = 'minhas' | 'escala' | 'tipos';
 
@@ -167,6 +170,26 @@
 		}
 	}
 
+	/** A escala mudou aqui: o encontro escolhido, as funções da própria pessoa e o número do menu. */
+	async function recarregarEscala() {
+		void sessao.atualizar();
+		const [, resMinhas] = await Promise.all([
+			carregarEscalaDoEvento(eventoSelecionadoId),
+			api.get('/api/escalas/minhas').catch(() => null)
+		]);
+		if (resMinhas?.ok) {
+			const d = await resMinhas.json();
+			minhasEscalas = d.escalas ?? [];
+		}
+	}
+
+	function guardarFuncao(funcao: MinhaFuncao) {
+		minhasEscalas = minhasEscalas.map((e) =>
+			e.id === funcao.escalaId ? { ...e, minha: funcao } : e
+		);
+		void recarregarEscala();
+	}
+
 	async function criarTipo() {
 		if (!novoTipoNome.trim()) return;
 		salvandoTipo = true;
@@ -261,7 +284,7 @@
 				mensagem = 'Pessoa atribuída à escala.';
 				toasts.sucesso('Pessoa atribuída à escala.');
 				obsEscala = '';
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				erro = d.erro ?? 'Não foi possível atribuir na escala.';
 			}
@@ -284,7 +307,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = d.mensagem ?? 'Proposta gerada para revisão.';
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				erro = d.erro ?? 'Não foi possível gerar proposta de escala.';
 			}
@@ -310,7 +333,7 @@
 					d.mensagem ?? (descartarTodos ? 'Proposta descartada.' : 'Proposta confirmada.');
 				mensagem = okMsg;
 				toasts.sucesso(okMsg);
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				erro = d.erro ?? 'Não foi possível atualizar a proposta.';
 			}
@@ -330,7 +353,7 @@
 				const okMsg = acao === 'confirmar' ? 'Atribuição confirmada.' : 'Marcada como cumprida.';
 				mensagem = okMsg;
 				toasts.sucesso(okMsg);
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				const d = await res.json().catch(() => ({}));
 				erro = d.erro ?? 'Não foi possível atualizar.';
@@ -348,7 +371,8 @@
 			return;
 		}
 		trocandoId = item.id;
-		substitutoId = pessoas.find((p) => p.id !== item.personId)?.id ?? '';
+		const inicial = pessoas.find((p) => p.id !== item.personId)?.id ?? '';
+		substitutoId = inicial;
 		motivoTroca = '';
 		substitutosSugeridos = [];
 		carregandoSubstitutos = true;
@@ -357,7 +381,8 @@
 			if (res.ok && trocandoId === item.id) {
 				const d = await res.json();
 				substitutosSugeridos = d.substitutos ?? [];
-				if (substitutosSugeridos.length > 0) {
+				// Quem já escolheu alguém enquanto as sugestões carregavam fica com a própria escolha.
+				if (substitutosSugeridos.length > 0 && substitutoId === inicial) {
 					substitutoId = substitutosSugeridos[0]!.personId;
 				}
 			}
@@ -392,7 +417,7 @@
 				substitutoId = '';
 				motivoTroca = '';
 				substitutosSugeridos = [];
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				erro = d.erro ?? 'Não foi possível registrar a troca.';
 			}
@@ -410,7 +435,7 @@
 			const res = await api.delete(`/api/escalas/${id}`);
 			if (res.ok) {
 				mensagem = 'Atribuição removida.';
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				const d = await res.json().catch(() => ({}));
 				erro = d.erro ?? 'Não foi possível remover.';
@@ -486,22 +511,37 @@
 				{:else}
 					<ul class="lista">
 						{#each minhasEscalas as item (item.id)}
-							<li class="item">
-								<div class="item-info">
-									<strong>{item.responsabilidadeNome}</strong>
-									<a href={`/eventos/${item.eventId}`} class="link-evento">
-										{item.eventoTitulo}
-									</a>
-									<span class="meta">
-										{formatarData(item.eventoInicio)}
-										{#if item.eventoLocal}
-											· {item.eventoLocal}{/if}
-									</span>
-									{#if item.observacoes}
-										<span class="meta">{item.observacoes}</span>
+							<li class="item item-vertical">
+								<div class="item-topo">
+									<div class="item-info">
+										<strong>{item.responsabilidadeNome}</strong>
+										<a href={`/eventos/${item.eventId}`} class="link-evento">
+											{item.eventoTitulo}
+										</a>
+										<span class="meta">
+											{formatarData(item.eventoInicio)}
+											{#if item.eventoLocal}
+												· {item.eventoLocal}{/if}
+										</span>
+										{#if item.observacoes}
+											<span class="meta">{item.observacoes}</span>
+										{/if}
+									</div>
+									{#if item.cancelado}
+										<BadgeStatus texto="Cancelado" tom="neutro" />
+									{:else if !item.minha?.podeResponder}
+										<div class="chips-item">
+											<ChipDaEscala status={item.status} situacao={item.minha?.situacao} minha />
+										</div>
 									{/if}
 								</div>
-								<ChipDaEscala status={item.status} situacao={item.situacao} />
+								{#if item.minha?.podeResponder}
+									<RespostaDaEscala
+										funcao={item.minha}
+										comNome={false}
+										aoResponder={guardarFuncao}
+									/>
+								{/if}
 							</li>
 						{/each}
 					</ul>

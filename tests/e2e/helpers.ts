@@ -161,6 +161,54 @@ export async function autorizacao(page: Page) {
 	return { Authorization: `Bearer ${token}` };
 }
 
+/** Cria pela API um encontro que o formulário não faria tão direto, e devolve o identificador. */
+export async function criarPelaApi(page: Page, dados: Record<string, unknown>): Promise<string> {
+	const headers = await autorizacao(page);
+	const { tipos } = await (await page.request.get('/api/eventos/opcoes', { headers })).json();
+	const criado = await page.request.post('/api/eventos', {
+		headers,
+		data: { eventTypeId: tipos[0].id, ...dados }
+	});
+	expect(criado.ok(), await criado.text()).toBe(true);
+	return (await criado.json()).evento.id;
+}
+
+/** Os identificadores das pessoas de exemplo, pelo nome. */
+export async function idsDe(page: Page, nomes: string[]): Promise<string[]> {
+	const headers = await autorizacao(page);
+	const { pessoas } = await (await page.request.get('/api/pessoas', { headers })).json();
+	return nomes.map((nome) => pessoas.find((p: { nome: string }) => p.nome === nome).id);
+}
+
+/**
+ * Início para um encontro ser o próximo de todo mundo: antes de qualquer outro já marcado. Depois
+ * do login de quem lidera, que vê todos.
+ */
+export async function antesDosOutros(page: Page): Promise<string> {
+	const headers = await autorizacao(page);
+	const { proximoEvento } = await (await page.request.get('/api/inicio', { headers })).json();
+	const agora = Date.now();
+	const outro = proximoEvento ? new Date(proximoEvento.startsAt).getTime() : Infinity;
+	return new Date(Math.min(agora + 40 * 60_000, (agora + outro) / 2)).toISOString();
+}
+
+export async function cancelarPelaApi(page: Page, id: string): Promise<void> {
+	const cancelado = await page.request.patch(`/api/eventos/${id}`, {
+		headers: await autorizacao(page),
+		data: { status: 'cancelled' }
+	});
+	expect(cancelado.ok()).toBe(true);
+}
+
+/** Liga ou desliga as notificações da equipe, que nascem desligadas. */
+export async function definirNotificacoes(page: Page, enabled: boolean): Promise<void> {
+	const salvo = await page.request.put('/api/admin/flags', {
+		headers: await autorizacao(page),
+		data: { key: 'notificacoes_ativas', enabled }
+	});
+	expect(salvo.ok(), await salvo.text()).toBe(true);
+}
+
 /** Envia pela API uma imagem (do troféu ou a foto de um papel) e devolve o id do arquivo. */
 export async function enviarImagemPelaApi(
 	page: Page,

@@ -26,18 +26,20 @@ export type MinhaFuncao = {
 
 /**
  * O que se sabe de quem está num item da escala. Vale o que a pessoa disse da função; sem isso, o
- * "Não vou" ao encontro já diz que ela não vai fazer. Em proposta, que ninguém respondeu ainda,
- * só esse "Não vou" conta. `null` quando não há o que esperar da pessoa.
+ * "Não vou" ao encontro já diz que ela não vai fazer. Em proposta, que ninguém respondeu ainda, e
+ * no encontro que não recebe mais resposta (`aberto` falso), só importa quem não pode ou não vai.
+ * `null` quando não há o que esperar da pessoa.
  */
 export function situacaoNaEscala(
 	item: { status: string; personId: string | null; resposta: string | null },
-	presenca: string | null | undefined
+	presenca: string | null | undefined,
+	aberto = true
 ): SituacaoNaEscala | null {
 	if (!item.personId || item.status === 'cumprida' || item.status === 'trocada') return null;
-	if (item.resposta === 'posso') return 'pode';
 	if (item.resposta === 'nao_posso') return 'nao_pode';
-	if (presenca === 'nao_vou') return 'nao_vai';
-	return item.status === 'proposta' ? null : 'sem_resposta';
+	if (item.resposta !== 'posso' && presenca === 'nao_vou') return 'nao_vai';
+	if (!aberto || item.status === 'proposta') return null;
+	return item.resposta === 'posso' ? 'pode' : 'sem_resposta';
 }
 
 /** A função precisa de outra pessoa? */

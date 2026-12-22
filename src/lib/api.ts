@@ -13,6 +13,7 @@ import { buscarComCache, limparCacheLocal } from '$lib/cache/sync';
 import { rotaDeEntrada } from '$lib/destino';
 import { recentes } from '$lib/recentes.svelte';
 import type { AtributosPessoa } from '$shared/atributos';
+import type { MinhaFuncao, SituacaoNaEscala } from '$shared/escala';
 import type { MinhaResposta, OpcaoRsvp } from '$shared/rsvp';
 
 /**
@@ -281,6 +282,8 @@ export type Inicio = {
 		tipoNome: string | null;
 		/** `null` para quem só vê o encontro; ausente enquanto a API publicada for a antiga. */
 		resposta?: { opcoes: OpcaoRsvp[]; minha: MinhaResposta | null } | null;
+		/** Funções da própria pessoa neste encontro. */
+		funcoes?: MinhaFuncao[];
 	} | null;
 	proximasResponsabilidades: Array<{
 		id: string;
@@ -289,6 +292,7 @@ export type Inicio = {
 		eventoInicio: string;
 		responsabilidadeNome: string;
 		status: string;
+		situacao?: SituacaoNaEscala | null;
 	}>;
 	ultimoAviso?: {
 		id: string;

@@ -43,6 +43,15 @@ describe('situação de quem está na escala', () => {
 		}
 	});
 
+	it('encontro que já foi ou foi cancelado: só fica quem não podia', () => {
+		const depois = (resposta: string | null, presenca: string | null) =>
+			situacaoNaEscala(item({ resposta }), presenca, false);
+		expect(depois('nao_posso', null)).toBe('nao_pode');
+		expect(depois(null, 'nao_vou')).toBe('nao_vai');
+		expect(depois('posso', null)).toBeNull();
+		expect(depois(null, null)).toBeNull();
+	});
+
 	it('só quem não pode ou não vai pede outra pessoa', () => {
 		expect(precisaDeOutraPessoa('nao_pode')).toBe(true);
 		expect(precisaDeOutraPessoa('nao_vai')).toBe(true);

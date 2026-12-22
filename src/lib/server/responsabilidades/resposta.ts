@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { flagAtiva } from '$lib/server/auth/middleware';
 import type { Database } from '$server/db';
 import {
@@ -20,6 +20,7 @@ import {
 	PEDE_RESPOSTA,
 	precisaDeOutraPessoa,
 	situacaoNaEscala,
+	type MinhaFuncao,
 	type RespostaDaEscala
 } from '$shared/escala';
 
@@ -39,10 +40,17 @@ const REGISTRO: Record<RespostaDaEscala, string> = {
 	nao_posso: 'Disse que não pode'
 };
 
+type Encontro = { status: string; startsAt: Date; endsAt: Date | null };
+
+/** O encontro ainda recebe resposta: não foi cancelado nem terminou. */
+export function encontroAberto(encontro: Encontro, agora: Date = new Date()): boolean {
+	return encontro.status !== 'cancelled' && !eventoEncerrado(encontro, agora);
+}
+
 /** Por que o item não recebe resposta agora; `null` quando recebe. */
 export function porQueNaoResponde(
 	status: string,
-	encontro: { status: string; startsAt: Date; endsAt: Date | null },
+	encontro: Encontro,
 	agora: Date = new Date()
 ): string | null {
 	if (encontro.status === 'cancelled') return 'Este encontro foi cancelado.';
@@ -54,8 +62,58 @@ export function porQueNaoResponde(
 }
 
 /** O pedido que vai no aviso de uma função nova, se ainda dá para responder. */
-export function pedidoDeResposta(encontro: Parameters<typeof porQueNaoResponde>[1]): string {
-	return porQueNaoResponde('confirmada', encontro) ? '' : ` ${PEDE_RESPOSTA}`;
+export function pedidoDeResposta(encontro: Encontro): string {
+	return encontroAberto(encontro) ? ` ${PEDE_RESPOSTA}` : '';
+}
+
+/** O item da escala como a própria pessoa o vê. */
+export function comoMinhaFuncao(
+	item: Pick<
+		typeof escala.$inferSelect,
+		'id' | 'personId' | 'status' | 'resposta' | 'motivoResposta'
+	>,
+	de: { funcao: string; presenca: string | null; encontro: Encontro },
+	agora: Date = new Date()
+): MinhaFuncao {
+	return {
+		escalaId: item.id,
+		funcao: de.funcao,
+		status: item.status,
+		resposta: item.resposta,
+		motivo: item.motivoResposta,
+		situacao: situacaoNaEscala(item, de.presenca, encontroAberto(de.encontro, agora)),
+		podeResponder: porQueNaoResponde(item.status, de.encontro, agora) === null
+	};
+}
+
+/** As funções da pessoa num encontro, na ordem da escala. */
+export async function minhasFuncoesNoEncontro(
+	banco: Database,
+	personId: string,
+	encontro: Encontro & { id: string }
+): Promise<MinhaFuncao[]> {
+	const itens = await banco
+		.select({
+			id: escala.id,
+			personId: escala.personId,
+			status: escala.status,
+			resposta: escala.resposta,
+			motivoResposta: escala.motivoResposta,
+			funcao: responsabilidadeTable.nome,
+			presenca: eventRegistration.option
+		})
+		.from(escala)
+		.innerJoin(responsabilidadeTable, eq(responsabilidadeTable.id, escala.responsabilidadeId))
+		.leftJoin(eventRegistration, presencaDeQuemEstaNaEscala)
+		.where(
+			and(
+				eq(escala.eventId, encontro.id),
+				eq(escala.personId, personId),
+				ne(escala.status, 'trocada')
+			)
+		)
+		.orderBy(asc(escala.ordem), asc(responsabilidadeTable.nome));
+	return itens.map((i) => comoMinhaFuncao(i, { funcao: i.funcao, presenca: i.presenca, encontro }));
 }
 
 /** Quem se coloca na escala, ou confirma a proposta em que está, já respondeu. */

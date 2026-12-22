@@ -1,7 +1,14 @@
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Database } from '../db';
-import { escala, eventRegistration, eventType, person, responsabilidade } from '../db/schema';
-import { presencaDeQuemEstaNaEscala } from '../responsabilidades/resposta';
+import {
+	escala,
+	eventRegistration,
+	eventType,
+	person,
+	responsabilidade,
+	type event
+} from '../db/schema';
+import { encontroAberto, presencaDeQuemEstaNaEscala } from '../responsabilidades/resposta';
 import type { CategoriaDoEvento } from '$shared/categorias';
 import { situacaoNaEscala } from '$shared/escala';
 
@@ -86,7 +93,7 @@ export async function tipoUsaCategorias(
 export async function categoriasDoEvento(
 	banco: Database,
 	teamId: string,
-	evento: { id: string; eventTypeId: string },
+	evento: Pick<typeof event.$inferSelect, 'id' | 'eventTypeId' | 'status' | 'startsAt' | 'endsAt'>,
 	veResposta: (personId: string | null) => boolean
 ): Promise<CategoriaDoEvento[] | null> {
 	const categorias = await banco
@@ -128,6 +135,7 @@ export async function categoriasDoEvento(
 		)
 		.orderBy(asc(escala.ordem), asc(escala.createdAt));
 
+	const aberto = encontroAberto(evento);
 	return categorias.map((c) => ({
 		responsabilidadeId: c.id,
 		nome: c.nome,
@@ -137,7 +145,7 @@ export async function categoriasDoEvento(
 				const { escalaId, personId, nome, motivoResposta } = i;
 				const item = { escalaId, personId, nome };
 				return veResposta(personId)
-					? { ...item, situacao: situacaoNaEscala(i, i.presenca), motivoResposta }
+					? { ...item, situacao: situacaoNaEscala(i, i.presenca, aberto), motivoResposta }
 					: item;
 			})
 	}));

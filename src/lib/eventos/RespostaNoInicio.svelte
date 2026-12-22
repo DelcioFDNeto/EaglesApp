@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import VistoDesenhado from '$ui/VistoDesenhado.svelte';
 	import { api } from '$lib/api';
 	import { conquista } from '$lib/conquistas/estado.svelte';
+	import type { MinhaFuncao } from '$shared/escala';
 	import {
 		opcaoConfirma,
 		respostaRapida,
@@ -18,13 +19,16 @@
 		eventoId,
 		opcoes,
 		minha,
-		aoResponder
+		aoResponder,
+		children
 	}: {
 		eventoId: string;
 		opcoes: OpcaoRsvp[];
 		minha: MinhaResposta | null;
-		/** Chamado depois que o servidor guardou a resposta. */
-		aoResponder: (resposta: MinhaResposta) => void;
+		/** Chamado depois que o servidor guardou a resposta, com as funções da pessoa como ficaram. */
+		aoResponder: (resposta: MinhaResposta, funcoes?: MinhaFuncao[]) => void;
+		/** O que mais a pessoa responde neste encontro, entre a presença e os links. */
+		children?: Snippet;
 	} = $props();
 
 	let raiz = $state<HTMLElement>();
@@ -57,12 +61,12 @@
 		try {
 			// Sem falar da observação: a que a pessoa escreveu antes continua valendo.
 			const res = await api.post(`/api/eventos/${eventoId}/inscricoes`, { option: chave });
+			const data = await res.json().catch(() => ({}));
 			if (!res.ok) {
-				const data = await res.json().catch(() => ({}));
 				erro = data.erro ?? 'Não foi possível enviar sua resposta.';
 				return;
 			}
-			aoResponder({ option: chave, guests: 0 });
+			aoResponder({ option: chave, guests: 0 }, data.minhasFuncoes);
 			await perguntar(false);
 			recemRespondida = true;
 			if (opcoes.some((o) => o.key === chave && opcaoConfirma(o))) conquista.celebrar('presenca');
@@ -134,6 +138,8 @@
 	{#if erro}
 		<p class="erro" role="alert">{erro}</p>
 	{/if}
+
+	{@render children?.()}
 
 	<div class="links">
 		<a href={pagina}>{perguntando && temOutras ? 'Outras respostas' : 'Ver encontro'}</a>

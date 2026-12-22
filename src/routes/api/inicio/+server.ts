@@ -44,7 +44,12 @@ import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
 import { contarAprovacoesPendentes } from '$server/financeiro/aprovacao';
 import { contarFichasPendentes } from '$server/cadastro/fila';
 import { contarPedidos } from '$server/cadastro/pedidos';
-import { naoVaiFazer, presencaDeQuemEstaNaEscala } from '$server/responsabilidades/resposta';
+import {
+	minhasFuncoesNoEncontro,
+	naoVaiFazer,
+	presencaDeQuemEstaNaEscala
+} from '$server/responsabilidades/resposta';
+import { situacaoNaEscala, type SituacaoNaEscala } from '$shared/escala';
 
 const DIA_MS = 86_400_000;
 
@@ -122,6 +127,7 @@ export const GET = async ({ request, locals }) => {
 			id: event.id,
 			title: event.title,
 			startsAt: event.startsAt,
+			endsAt: event.endsAt,
 			location: event.location,
 			status: event.status,
 			tipoNome: eventType.name,
@@ -149,7 +155,8 @@ export const GET = async ({ request, locals }) => {
 		location: proximo.location,
 		status: proximo.status,
 		tipoNome: proximo.tipoNome,
-		resposta: await respostaAoEncontro(banco, actor, proximo)
+		resposta: await respostaAoEncontro(banco, actor, proximo),
+		funcoes: await minhasFuncoesNoEncontro(banco, actor.personId, proximo)
 	};
 
 	let proximasResponsabilidades: Array<{
@@ -159,32 +166,42 @@ export const GET = async ({ request, locals }) => {
 		eventoInicio: Date;
 		responsabilidadeNome: string;
 		status: string;
+		situacao: SituacaoNaEscala | null;
 	}> = [];
 
 	if (can(actor, 'responsibility.view', { personId: actor.personId })) {
 		try {
-			proximasResponsabilidades = await banco
+			const itens = await banco
 				.select({
 					id: escala.id,
 					eventId: escala.eventId,
 					eventoTitulo: event.title,
 					eventoInicio: event.startsAt,
 					responsabilidadeNome: responsabilidade.nome,
-					status: escala.status
+					status: escala.status,
+					personId: escala.personId,
+					resposta: escala.resposta,
+					presenca: eventRegistration.option
 				})
 				.from(escala)
 				.innerJoin(event, eq(event.id, escala.eventId))
 				.innerJoin(responsabilidade, eq(responsabilidade.id, escala.responsabilidadeId))
+				.leftJoin(eventRegistration, presencaDeQuemEstaNaEscala)
 				.where(
 					and(
 						eq(escala.personId, actor.personId),
 						eq(event.teamId, actor.teamId),
+						ne(event.status, 'cancelled'),
 						ne(escala.status, 'trocada'),
 						gte(event.startsAt, agora)
 					)
 				)
 				.orderBy(asc(event.startsAt))
 				.limit(3);
+			proximasResponsabilidades = itens.map(({ personId, resposta, presenca, ...item }) => ({
+				...item,
+				situacao: situacaoNaEscala({ status: item.status, personId, resposta }, presenca)
+			}));
 		} catch {
 			// Tabela M07 ainda não migrada em ambiente legado: degrada com segurança
 			proximasResponsabilidades = [];

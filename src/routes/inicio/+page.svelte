@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
+	import BadgeStatus from '$ui/BadgeStatus.svelte';
 	import BarraProgresso from '$ui/BarraProgresso.svelte';
 	import BlocoData from '$ui/BlocoData.svelte';
 	import Botao from '$ui/Botao.svelte';
@@ -16,9 +16,11 @@
 	import { apiCache, type Inicio } from '$lib/api';
 	import { resumoDeCadastros } from '$lib/cadastro/resumo';
 	import { conquista } from '$lib/conquistas/estado.svelte';
+	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import RespostaNoInicio from '$lib/eventos/RespostaNoInicio.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
+	import type { MinhaFuncao } from '$shared/escala';
 	import type { MinhaResposta } from '$shared/rsvp';
 
 	const boasVindas = $derived(page.url.searchParams.get('boas-vindas') === '1');
@@ -257,11 +259,24 @@
 	const usarLarguraAmpla = $derived(temLateral || kpisLideranca.length > 0);
 	const proximoPasso = $derived(passos.find((p) => !p.feito));
 
+	/** Só quem está na escala do próximo encontro baixa: fica fora do peso inicial. */
+	let RespostaDaEscala =
+		$state.raw<typeof import('$lib/eventos/RespostaDaEscala.svelte').default>();
+
 	async function carregarInicio() {
 		carregando = true;
 		erro = undefined;
 		try {
-			inicio = await apiCache.inicio();
+			const dados = await apiCache.inicio();
+			// Antes de mostrar o cartão, para ele não crescer na frente da pessoa. Se não baixar, a
+			// página do encontro continua recebendo a resposta.
+			if (dados.proximoEvento?.funcoes?.length) {
+				RespostaDaEscala ??= await import('$lib/eventos/RespostaDaEscala.svelte').then(
+					(m) => m.default,
+					() => undefined
+				);
+			}
+			inicio = dados;
 			sessao.definir(inicio);
 		} catch (e: any) {
 			erro =
@@ -277,34 +292,38 @@
 		carregarInicio();
 	});
 
-	/** A resposta já está no servidor: mostra na tela e renova a cópia que abre sem internet. */
-	function guardarResposta(minha: MinhaResposta) {
+	/** A resposta já está no servidor: mostra na tela, com as funções como ficaram. */
+	function guardarResposta(minha: MinhaResposta, funcoes: MinhaFuncao[] = []) {
 		if (inicio?.proximoEvento?.resposta) inicio.proximoEvento.resposta.minha = minha;
-		void apiCache.inicio().catch(() => {});
+		funcoes.forEach(trocarFuncao);
+		void renovar();
 	}
 
-	function rotuloStatusEscala(status: string) {
-		switch (status) {
-			case 'proposta':
-				return 'Proposta';
-			case 'confirmada':
-				return 'Confirmada';
-			case 'cumprida':
-				return 'Cumprida';
-			default:
-				return status;
+	function guardarFuncao(funcao: MinhaFuncao) {
+		trocarFuncao(funcao);
+		void renovar();
+	}
+
+	function trocarFuncao(funcao: MinhaFuncao) {
+		const proximo = inicio?.proximoEvento;
+		if (proximo?.funcoes) {
+			proximo.funcoes = proximo.funcoes.map((f) => (f.escalaId === funcao.escalaId ? funcao : f));
 		}
+		const naLista = inicio?.proximasResponsabilidades?.find((r) => r.id === funcao.escalaId);
+		if (naLista) naLista.situacao = funcao.situacao;
 	}
 
-	function tomStatusEscala(status: string): TomBadge {
-		switch (status) {
-			case 'confirmada':
-			case 'cumprida':
-				return 'sucesso';
-			case 'proposta':
-				return 'aviso';
-			default:
-				return 'neutro';
+	/**
+	 * Renova a cópia que abre sem internet e, para quem cuida da escala, o que falta fazer. Sem rede,
+	 * o que volta é a cópia antiga: por isso a resposta que está na tela não sai daqui.
+	 */
+	async function renovar() {
+		try {
+			const novo = await apiCache.inicio();
+			if (inicio) inicio.dashboard = novo.dashboard;
+			sessao.definir(novo);
+		} catch {
+			// Sem conexão e sem cópia: fica o que já estava na tela.
 		}
 	}
 </script>
@@ -422,6 +441,15 @@
 								</div>
 							</div>
 							<div class="picote" aria-hidden="true"></div>
+							{#snippet funcoes()}
+								{#if RespostaDaEscala}
+									{#each inicio?.proximoEvento?.funcoes ?? [] as funcao (funcao.escalaId)}
+										<div class="funcao-no-encontro">
+											<RespostaDaEscala {funcao} aoResponder={guardarFuncao} />
+										</div>
+									{/each}
+								{/if}
+							{/snippet}
 							{#if inicio.proximoEvento.resposta}
 								{#key inicio.proximoEvento.id}
 									<RespostaNoInicio
@@ -429,9 +457,12 @@
 										opcoes={inicio.proximoEvento.resposta.opcoes}
 										minha={inicio.proximoEvento.resposta.minha}
 										aoResponder={guardarResposta}
-									/>
+									>
+										{@render funcoes()}
+									</RespostaNoInicio>
 								{/key}
 							{:else}
+								{@render funcoes()}
 								<!-- Quem só vê o encontro; sem o campo, a API publicada ainda é a antiga. -->
 								<div class="ingresso-rodape">
 									<a href="/eventos" class="link-agenda">Ver agenda completa</a>
@@ -620,10 +651,7 @@
 													{r.eventoTitulo} · {formatadorData.format(new Date(r.eventoInicio))}
 												</span>
 											</div>
-											<BadgeStatus
-												texto={rotuloStatusEscala(r.status)}
-												tom={tomStatusEscala(r.status)}
-											/>
+											<ChipDaEscala status={r.status} situacao={r.situacao} minha />
 										</a>
 									</li>
 								{/each}
@@ -904,6 +932,12 @@
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		line-height: 1.4;
+	}
+
+	.funcao-no-encontro {
+		margin-top: var(--esp-1);
+		padding-top: var(--esp-3);
+		border-top: 1px solid var(--cor-linha);
 	}
 
 	.ingresso-rodape {

@@ -201,7 +201,7 @@ export function montarRoteiroTour(
 			capitulo: 'Escalas',
 			titulo: 'Suas escalas de serviço',
 			descricao:
-				'Na aba Minhas você enxerga rapidamente em quais encontros está escalado e confirma sua disponibilidade.',
+				'Na aba Minhas você vê em quais encontros está na escala e diz, num toque, se pode ou não pode.',
 			icone: 'escalas',
 			tom: 'escalas',
 			rota: '/responsabilidades',

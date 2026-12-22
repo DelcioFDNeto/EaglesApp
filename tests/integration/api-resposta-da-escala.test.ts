@@ -16,6 +16,7 @@ import {
 import { gerarLembretesAutomaticos } from '../../src/lib/server/notificacoes/motor';
 import { anonimizarPessoaDefinitivamente } from '../../src/lib/server/pessoas/remocao';
 import { loadActor } from '../../src/lib/server/policy/actor';
+import type { MinhaFuncao } from '../../src/lib/shared/escala';
 import type { MudancaDoEncontro } from '../../src/lib/shared/recados-do-encontro';
 import {
 	escala,
@@ -38,6 +39,7 @@ import * as escalaRoute from '../../src/routes/api/escalas/[id]/+server';
 import * as escalasRoute from '../../src/routes/api/escalas/+server';
 import * as confirmarRoute from '../../src/routes/api/escalas/confirmar/+server';
 import * as gerarRoute from '../../src/routes/api/escalas/gerar/+server';
+import * as minhasRoute from '../../src/routes/api/escalas/minhas/+server';
 import * as substitutosRoute from '../../src/routes/api/escalas/[id]/substitutos/+server';
 import * as detalheRoute from '../../src/routes/api/eventos/[id]/+server';
 import * as inscricoesRoute from '../../src/routes/api/eventos/[id]/inscricoes/+server';
@@ -115,6 +117,7 @@ const presenca = async (eventId: string, quem: Pessoa, option: string) => {
 		locals: {}
 	} as never);
 	expect(res.status).toBe(200);
+	return res.json();
 };
 
 beforeAll(async () => {
@@ -418,6 +421,16 @@ describe('o que cada um vê da resposta', () => {
 		});
 	});
 
+	it('no encontro que já foi, ninguém está "sem resposta"', async () => {
+		const eventId = await criarEvento({ startsAt: daqui(-2 * DIA) });
+		await escalar(eventId, fulano);
+		await escalar(eventId, ciclano, { resposta: 'nao_posso' });
+		expect(await naEscala(eventId, lider)).toEqual({
+			'Fulano de Tal': [null, null],
+			'Ciclano Souza': ['nao_pode', null]
+		});
+	});
+
 	it('quem cuida de um subgrupo vê só as respostas dos encontros dele', async () => {
 		const [azul, verde] = await ctx.db
 			.insert(group)
@@ -479,14 +492,120 @@ describe('o que cada um vê da resposta', () => {
 	});
 });
 
-const pendencias = async (quem: Pessoa) => {
+const inicio = async (quem: Pessoa) => {
 	const res = await inicioRoute.GET({
 		request: req('GET', '/api/inicio', quem.token),
 		locals: {}
 	} as never);
 	expect(res.status).toBe(200);
-	return (await res.json()).dashboard.pendencias;
+	return res.json();
 };
+const pendencias = async (quem: Pessoa) => (await inicio(quem)).dashboard.pendencias;
+
+describe('onde a pessoa vê a própria função', () => {
+	const base = (escalaId: string, dados: Partial<MinhaFuncao> = {}): MinhaFuncao => ({
+		escalaId,
+		funcao: 'Louvor',
+		status: 'confirmada',
+		resposta: null,
+		motivo: null,
+		situacao: 'sem_resposta',
+		podeResponder: true,
+		...dados
+	});
+	const naPagina = async (eventId: string, quem: Pessoa) => {
+		const res = await detalheRoute.GET({
+			request: req('GET', `/api/eventos/${eventId}`, quem.token),
+			params: { id: eventId },
+			locals: {}
+		} as never);
+		expect(res.status).toBe(200);
+		return (await res.json()).minhasFuncoes;
+	};
+
+	it('a página do encontro traz só as funções da própria pessoa, visitante também', async () => {
+		const eventId = await criarEvento();
+		const dele = await escalar(eventId, fulano);
+		const doVisitante = await escalar(eventId, visitante);
+		await escalar(eventId, ciclano, { status: 'trocada' });
+		await responder(dele, fulano, { resposta: 'nao_posso', motivo: 'Vou viajar' });
+		expect(await naPagina(eventId, fulano)).toEqual([
+			base(dele, { resposta: 'nao_posso', motivo: 'Vou viajar', situacao: 'nao_pode' })
+		]);
+		expect(await naPagina(eventId, visitante)).toEqual([base(doVisitante)]);
+		expect(await naPagina(eventId, ciclano)).toEqual([]);
+		expect(await naPagina(eventId, lider)).toEqual([]);
+	});
+
+	it.each([
+		['proposta', {}, { status: 'proposta' }],
+		['função cumprida', {}, { status: 'cumprida' }],
+		['encontro cancelado', { status: 'cancelled', cancelledAt: new Date() }, {}],
+		['encontro que já foi', { startsAt: daqui(-2 * DIA) }, {}]
+	])('%s aparece, mas não pede resposta', async (_caso, dadosDoEvento, dadosDoItem) => {
+		const eventId = await criarEvento(dadosDoEvento);
+		await escalar(eventId, fulano, dadosDoItem);
+		expect((await naPagina(eventId, fulano))[0]).toMatchObject({
+			situacao: null,
+			podeResponder: false
+		});
+	});
+
+	it('a resposta ao encontro já devolve como as funções ficaram', async () => {
+		const eventId = await criarEvento();
+		const id = await escalar(eventId, fulano, { resposta: 'posso' });
+		expect((await presenca(eventId, fulano, 'confirmado')).minhasFuncoes).toEqual([
+			base(id, { resposta: 'posso', situacao: 'pode' })
+		]);
+		expect((await presenca(eventId, fulano, 'nao_vou')).minhasFuncoes).toEqual([
+			base(id, { situacao: 'nao_vai' })
+		]);
+		expect((await presenca(eventId, ciclano, 'nao_vou')).minhasFuncoes).toEqual([]);
+	});
+
+	it('o Início traz as funções do próximo encontro e a situação das próximas', async () => {
+		const depois = await criarEvento({ startsAt: daqui(9 * DIA) });
+		const proximo = await criarEvento({ startsAt: daqui(2 * DIA) });
+		const doProximo = await escalar(proximo, fulano);
+		const deDepois = await escalar(depois, fulano, { resposta: 'posso' });
+		await escalar(proximo, ciclano);
+		await presenca(proximo, fulano, 'nao_vou');
+
+		const d = await inicio(fulano);
+		expect(d.proximoEvento.funcoes).toEqual([base(doProximo, { situacao: 'nao_vai' })]);
+		expect(
+			d.proximasResponsabilidades.map((r: { id: string; situacao: string }) => [r.id, r.situacao])
+		).toEqual([
+			[doProximo, 'nao_vai'],
+			[deDepois, 'pode']
+		]);
+		expect((await inicio(lider)).proximoEvento.funcoes).toEqual([]);
+	});
+
+	it('encontro cancelado sai de "Suas responsabilidades" e aparece como cancelado em Minhas', async () => {
+		const cancelado = await escalar(
+			await criarEvento({ status: 'cancelled', cancelledAt: new Date() }),
+			fulano,
+			{ resposta: 'posso' }
+		);
+		const marcado = await escalar(await criarEvento({ startsAt: daqui(6 * DIA) }), fulano);
+		expect(
+			(await inicio(fulano)).proximasResponsabilidades.map((r: { id: string }) => r.id)
+		).toEqual([marcado]);
+
+		const res = await minhasRoute.GET({
+			request: req('GET', '/api/escalas/minhas', fulano.token),
+			locals: {}
+		} as never);
+		const { escalas } = await res.json();
+		expect(
+			escalas.map((e: { cancelado: boolean; minha: MinhaFuncao }) => [e.cancelado, e.minha])
+		).toEqual([
+			[true, base(cancelado, { resposta: 'posso', situacao: null, podeResponder: false })],
+			[false, base(marcado)]
+		]);
+	});
+});
 
 describe('pendência da liderança', () => {
 	it('conta as funções que precisam de outra pessoa e leva ao encontro mais perto', async () => {

@@ -14,6 +14,7 @@ import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { formatarDataHoraCurta, notificarPessoa } from '$server/notificacoes/motor';
 import {
+	encontroAberto,
 	pedidoDeResposta,
 	presencaDeQuemEstaNaEscala,
 	respostaDeQuemSeEscala
@@ -81,6 +82,11 @@ export const GET = async ({ request, url, locals }) => {
 			// Nome completo da pessoa do app ou o nome digitado.
 			pessoaNome: sql<string>`coalesce(${personTable.fullName}, ${escala.nomeLivre})`,
 			responsabilidadeNome: responsabilidadeTable.nome,
+			encontro: {
+				status: eventTable.status,
+				startsAt: eventTable.startsAt,
+				endsAt: eventTable.endsAt
+			},
 			groupId: eventTable.groupId,
 			resposta: escala.resposta,
 			motivoResposta: escala.motivoResposta,
@@ -94,11 +100,13 @@ export const GET = async ({ request, url, locals }) => {
 		.where(and(...filtros))
 		.orderBy(asc(eventTable.startsAt), asc(escala.ordem), asc(responsabilidadeTable.nome));
 
-	const escalas = linhas.map(({ groupId, resposta, motivoResposta, presenca, ...item }) => {
+	const escalas = linhas.map((linha) => {
+		const { encontro, groupId, resposta, motivoResposta, presenca, ...item } = linha;
 		const veResposta =
 			item.personId === actor.personId || can(actor, 'responsibility.manage', { groupId });
 		if (!veResposta) return item;
-		return { ...item, situacao: situacaoNaEscala({ ...item, resposta }, presenca), motivoResposta };
+		const situacao = situacaoNaEscala(linha, presenca, encontroAberto(encontro));
+		return { ...item, situacao, motivoResposta };
 	});
 	return json({ escalas });
 };

@@ -27,6 +27,7 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { RespostaDaEscala } from '../../../shared/escala';
 import { uuidv7 } from '../id';
 
 const pk = () =>
@@ -1153,7 +1154,7 @@ export const escala = pgTable(
 		confirmadoPorPersonId: uuid('confirmado_por_person_id').references(() => person.id),
 		confirmadoEm: timestamp('confirmado_em', { withTimezone: true }),
 		/** 'posso' | 'nao_posso', dito pela própria pessoa; nula enquanto ela não responde. */
-		resposta: text('resposta'),
+		resposta: text('resposta').$type<RespostaDaEscala>(),
 		/** Por que não pode (opcional). Só para a pessoa e para quem cuida da escala. */
 		motivoResposta: text('motivo_resposta'),
 		respondidoEm: timestamp('respondido_em', { withTimezone: true }),

@@ -23,9 +23,10 @@
 	import ConviteDoEvento from '$lib/eventos/ConviteDoEvento.svelte';
 	import MomentosDoEvento from '$lib/eventos/MomentosDoEvento.svelte';
 	import QuemFaltaResponder from '$lib/eventos/QuemFaltaResponder.svelte';
+	import RespostaDaEscala from '$lib/eventos/RespostaDaEscala.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import type { MudancaDoEncontro, PessoaSemResposta } from '$shared/recados-do-encontro';
-	import { linhasDaEscala } from '$shared/escala';
+	import { linhasDaEscala, type MinhaFuncao } from '$shared/escala';
 	import { linkWhatsapp } from '$shared/whatsapp';
 	import { urlAbrirNoMapa } from '$shared/local-evento';
 	import { gerarArquivoIcs, nomeArquivoIcs, urlGoogleAgenda } from '$shared/calendario-ics';
@@ -130,6 +131,7 @@
 	let erro = $state<string | undefined>(undefined);
 	let mensagem = $state<string | undefined>(undefined);
 	let minhaInscricao = $state<any>(null);
+	let minhasFuncoes = $state<MinhaFuncao[]>([]);
 	let editandoRsvp = $state(false);
 	/** Resposta salva nesta visita: o bloco faz o "pop" e o visto se desenha. */
 	let recemConfirmada = $state(false);
@@ -298,6 +300,7 @@
 				inscricoes = data.inscricoes ?? [];
 				semResposta = data.semResposta ?? null;
 				minhaInscricao = data.minhaInscricao ?? null;
+				minhasFuncoes = data.minhasFuncoes ?? [];
 				checkinQrAtivo = Boolean(data.checkinQrAtivo);
 				iaAtiva = Boolean(data.iaAtiva);
 				avisaMudancas = Boolean(data.avisaMudancas);
@@ -338,9 +341,10 @@
 		carregando = false;
 	}
 
-	/** Depois de atribuir ou remover numa categoria: só categorias e escala, sem recarregar a página. */
+	/** A escala mudou aqui: só categorias, escala e o número do menu, sem recarregar a página. */
 	async function recarregarCategorias() {
 		if (!evento) return;
+		void sessao.atualizar();
 		const [resEvento, resEscalas] = await Promise.allSettled([
 			api.get(`/api/eventos/${evento.id}`),
 			api.get(`/api/escalas?eventoId=${encodeURIComponent(evento.id)}`)
@@ -348,11 +352,18 @@
 		if (resEvento.status === 'fulfilled' && resEvento.value.ok) {
 			const data = await resEvento.value.json();
 			categorias = data.categorias ?? null;
+			minhasFuncoes = data.minhasFuncoes ?? [];
 		}
 		if (resEscalas.status === 'fulfilled' && resEscalas.value.ok) {
 			const dataEscalas = await resEscalas.value.json();
 			escalas = (dataEscalas.escalas ?? []).filter((e: any) => e.status !== 'trocada');
 		}
+	}
+
+	/** A pessoa respondeu por uma função dela: o nome dela na escala muda junto. */
+	function guardarFuncao(funcao: MinhaFuncao) {
+		minhasFuncoes = minhasFuncoes.map((f) => (f.escalaId === funcao.escalaId ? funcao : f));
+		void recarregarCategorias();
 	}
 
 	async function carregarQrAtivo(eventoId = evento?.id) {
@@ -1260,6 +1271,16 @@
 				</section>
 			{/if}
 
+			{#if minhasFuncoes.length > 0 && evento.status !== 'cancelled' && !evento.encerrado}
+				<section class="bloco-rsvp" aria-label="Suas funções neste encontro">
+					{#each minhasFuncoes as funcao (funcao.escalaId)}
+						<div class="minha-funcao">
+							<RespostaDaEscala {funcao} aoResponder={guardarFuncao} />
+						</div>
+					{/each}
+				</section>
+			{/if}
+
 			{#if checkinQrAtivo && evento.status !== 'cancelled' && (permissoesEvento.podeRegistrarPresenca || permissoesEvento.podeResponderPresenca)}
 				<section class="secao" aria-labelledby="titulo-checkin-qr">
 					<div class="cabecalho-checkin">
@@ -2091,6 +2112,11 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-3);
+	}
+
+	.minha-funcao + .minha-funcao {
+		padding-top: var(--esp-3);
+		border-top: 1px solid var(--cor-linha);
 	}
 
 	.rsvp-confirmado {

@@ -9,10 +9,13 @@
 	let {
 		status,
 		situacao = null,
+		minha = false,
 		tamanho = 'padrao'
 	}: {
 		status: string;
 		situacao?: SituacaoNaEscala | null;
+		/** A função é de quem está usando o app: o chip repete as palavras dos botões. */
+		minha?: boolean;
 		tamanho?: 'padrao' | 'compacto';
 	} = $props();
 
@@ -28,12 +31,18 @@
 		nao_vai: ['Não vai ao encontro', 'erro'],
 		sem_resposta: ['Sem resposta', 'neutro']
 	};
+	const MINHA: Record<SituacaoNaEscala, [texto: string, tom: TomBadge]> = {
+		pode: ['Posso', 'sucesso'],
+		nao_pode: ['Não posso', 'neutro'],
+		nao_vai: ['Não vou', 'neutro'],
+		sem_resposta: ['Falta responder', 'aviso']
+	};
 
 	const chips = $derived([
 		...(!situacao || status === 'proposta'
 			? [STATUS[status] ?? ([status, 'neutro'] as const)]
 			: []),
-		...(situacao ? [SITUACAO[situacao]] : [])
+		...(situacao ? [(minha ? MINHA : SITUACAO)[situacao]] : [])
 	]);
 </script>
 

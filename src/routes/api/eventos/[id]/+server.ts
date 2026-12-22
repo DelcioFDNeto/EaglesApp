@@ -14,6 +14,7 @@ import {
 } from '$server/db/schema';
 import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
 import { categoriasDoEvento } from '$server/eventos/categorias';
+import { minhasFuncoesNoEncontro } from '$server/responsabilidades/resposta';
 import { avisarMudanca } from '$server/eventos/aviso-mudanca';
 import { quemFaltaResponder } from '$server/eventos/convidados';
 import { MAX_LOCAL_URL, validarUrlLocal } from '$shared/local-evento';
@@ -146,6 +147,8 @@ export const GET = async ({ request, params, locals }) => {
 		evento,
 		(personId) => podeGerenciarEscala || personId === actor.personId
 	);
+
+	const minhasFuncoes = await minhasFuncoesNoEncontro(banco, actor.personId, evento);
 
 	const meuCheckin =
 		minhaPresenca && (minhaPresenca.status === 'present' || minhaPresenca.status === 'late')
@@ -283,6 +286,8 @@ export const GET = async ({ request, params, locals }) => {
 			createdAt: evento.createdAt
 		},
 		categorias,
+		// Só as da própria pessoa: quem está na escala responde por elas, mesmo visitante.
+		minhasFuncoes,
 		minhaInscricao: minha
 			? {
 					id: minha.id,

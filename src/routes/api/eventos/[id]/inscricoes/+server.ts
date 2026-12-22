@@ -8,7 +8,8 @@ import { can, groupsWhere } from '$server/policy/policy';
 import { eventoEncerrado } from '$server/eventos/regras';
 import {
 	atualizarAvisosDaEscala,
-	desfazerPossoDeQuemNaoVai
+	desfazerPossoDeQuemNaoVai,
+	minhasFuncoesNoEncontro
 } from '$server/responsabilidades/resposta';
 import {
 	carregarPublico,
@@ -165,5 +166,10 @@ export const POST = async ({ request, params, locals }) => {
 		});
 	}
 
-	return json({ ok: true, mensagem: 'Participação registrada com sucesso.' });
+	return json({
+		ok: true,
+		mensagem: 'Participação registrada com sucesso.',
+		// "Não vou" muda a situação das funções da pessoa neste encontro.
+		minhasFuncoes: await minhasFuncoesNoEncontro(banco, actor.personId, evento)
+	});
 };

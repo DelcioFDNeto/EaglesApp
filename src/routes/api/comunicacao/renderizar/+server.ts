@@ -20,7 +20,7 @@ import {
 	renderizarModelo,
 	type VariaveisMensagem
 } from '$server/comunicacao/mensagens';
-import { presencaDeQuemEstaNaEscala } from '$server/responsabilidades/resposta';
+import { encontroAberto, presencaDeQuemEstaNaEscala } from '$server/responsabilidades/resposta';
 import { situacaoNaEscala } from '$shared/escala';
 
 const renderizarSchema = z.object({
@@ -95,7 +95,9 @@ export const POST = async ({ request, locals }) => {
 			.select({
 				id: eventTable.id,
 				title: eventTable.title,
+				status: eventTable.status,
 				startsAt: eventTable.startsAt,
+				endsAt: eventTable.endsAt,
 				location: eventTable.location,
 				groupName: groupTable.name
 			})
@@ -143,7 +145,10 @@ export const POST = async ({ request, locals }) => {
 		// Texto vai para fora do app com o nome completo de todos (decisão de
 		// 10/12/2026); contato e foto nunca entram (RN-33).
 		variaveis.escala = formatarEscalaParaWhatsapp(
-			itensEscala.map((i) => ({ ...i, situacao: situacaoNaEscala(i, i.presenca) }))
+			itensEscala.map((i) => ({
+				...i,
+				situacao: situacaoNaEscala(i, i.presenca, encontroAberto(ev))
+			}))
 		);
 	}
 
