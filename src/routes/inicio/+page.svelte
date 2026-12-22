@@ -14,7 +14,7 @@
 	import Vazio from '$ui/Vazio.svelte';
 	import Saudacao from '$ui/nav/Saudacao.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
-	import { resumoDeCadastros } from '$lib/cadastro/pedidos';
+	import { resumoDeCadastros } from '$lib/cadastro/resumo';
 	import { conquista } from '$lib/conquistas/estado.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';

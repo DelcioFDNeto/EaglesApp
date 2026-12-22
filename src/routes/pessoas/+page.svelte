@@ -10,7 +10,7 @@
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api, type CargoPessoa } from '$lib/api';
-	import { resumoDeCadastros } from '$lib/cadastro/pedidos';
+	import { resumoDeCadastros } from '$lib/cadastro/resumo';
 	import { toasts } from '$lib/toasts.svelte';
 	import { formatarEntradaEquipe } from '$shared/cadastro';
 

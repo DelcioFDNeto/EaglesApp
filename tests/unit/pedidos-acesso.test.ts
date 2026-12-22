@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	errosDoPedido,
 	formaDeResponder,
-	resumoDeCadastros,
 	type DadosDoPedido
 } from '../../src/lib/cadastro/pedidos';
+import { resumoDeCadastros } from '../../src/lib/cadastro/resumo';
 
 const URL_FICHA = 'https://app.eagles.test/cadastro/abc123';
 
