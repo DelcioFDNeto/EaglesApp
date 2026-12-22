@@ -81,7 +81,7 @@
 				responsiblePersonId: ev.responsiblePersonId ?? '',
 				description: ev.description ?? '',
 				rsvpEnabled: ev.rsvpEnabled,
-				rsvpOptions: (ev.rsvpOptions ?? []).map((op: any) => ({ key: op.key, label: op.label })),
+				rsvpOptions: ev.rsvpOptions ?? [],
 				audienceScope: ev.publico?.escopo ?? 'all',
 				audienceGroupIds: (ev.publico?.grupos ?? []).map((g: any) => g.id),
 				audiencePersonIds: (ev.publico?.pessoas ?? []).map((p: any) => p.id)

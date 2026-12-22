@@ -732,7 +732,8 @@
 			const res = await api.post(`/api/eventos/${evento?.id}/inscricoes`, {
 				option: selecionandoOpcao,
 				guests: selecionandoOpcao === 'convidado' ? qtdConvidados : 0,
-				notes: notasInscricao.trim() || undefined
+				// Vazia também vai: é assim que se apaga a observação anterior.
+				notes: notasInscricao.trim()
 			});
 			const data = await res.json().catch(() => ({}));
 			if (res.ok) {

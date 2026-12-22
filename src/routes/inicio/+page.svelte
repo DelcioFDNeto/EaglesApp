@@ -16,8 +16,10 @@
 	import { apiCache, type Inicio } from '$lib/api';
 	import { resumoDeCadastros } from '$lib/cadastro/resumo';
 	import { conquista } from '$lib/conquistas/estado.svelte';
+	import RespostaNoInicio from '$lib/eventos/RespostaNoInicio.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
+	import type { MinhaResposta } from '$shared/rsvp';
 
 	const boasVindas = $derived(page.url.searchParams.get('boas-vindas') === '1');
 
@@ -267,6 +269,12 @@
 		carregarInicio();
 	});
 
+	/** A resposta já está no servidor: mostra na tela e renova a cópia que abre sem internet. */
+	function guardarResposta(minha: MinhaResposta) {
+		if (inicio?.proximoEvento?.resposta) inicio.proximoEvento.resposta.minha = minha;
+		void apiCache.inicio().catch(() => {});
+	}
+
 	function rotuloStatusEscala(status: string) {
 		switch (status) {
 			case 'proposta':
@@ -406,16 +414,28 @@
 								</div>
 							</div>
 							<div class="picote" aria-hidden="true"></div>
-							<div class="ingresso-rodape">
-								<a href="/eventos" class="link-agenda">Ver agenda completa</a>
-								<Botao
-									href={`/eventos/${inicio.proximoEvento.id}`}
-									largura="cheia"
-									class="cta-ingresso"
-								>
-									Confirmar presença
-								</Botao>
-							</div>
+							{#if inicio.proximoEvento.resposta}
+								{#key inicio.proximoEvento.id}
+									<RespostaNoInicio
+										eventoId={inicio.proximoEvento.id}
+										opcoes={inicio.proximoEvento.resposta.opcoes}
+										minha={inicio.proximoEvento.resposta.minha}
+										aoResponder={guardarResposta}
+									/>
+								{/key}
+							{:else}
+								<!-- Quem só vê o encontro; sem o campo, a API publicada ainda é a antiga. -->
+								<div class="ingresso-rodape">
+									<a href="/eventos" class="link-agenda">Ver agenda completa</a>
+									<Botao
+										href={`/eventos/${inicio.proximoEvento.id}`}
+										largura="cheia"
+										class="cta-ingresso"
+									>
+										{inicio.proximoEvento.resposta === null ? 'Ver encontro' : 'Confirmar presença'}
+									</Botao>
+								</div>
+							{/if}
 						</section>
 					{:else}
 						<section class="destaque sem-evento" aria-labelledby="titulo-sem-evento">

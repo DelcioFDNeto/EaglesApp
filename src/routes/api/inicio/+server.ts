@@ -8,6 +8,7 @@ import {
 	announcement,
 	escala,
 	event,
+	eventRegistration,
 	eventType,
 	financeCategory,
 	financeTransaction,
@@ -27,7 +28,12 @@ import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import type { Database } from '$server/db';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { avisoDeLideranca } from '$server/lideranca/mandatos';
-import { filtroVisibilidadeEventos } from '$server/eventos/publico';
+import {
+	carregarPublico,
+	filtroVisibilidadeEventos,
+	grupoAtualDaPessoa,
+	podeResponderPresenca
+} from '$server/eventos/publico';
 import {
 	estagiosQueSaoMembro,
 	carregarDados,
@@ -40,6 +46,37 @@ import { contarFichasPendentes } from '$server/cadastro/fila';
 import { contarPedidos } from '$server/cadastro/pedidos';
 
 const DIA_MS = 86_400_000;
+
+/** As opções e a resposta da própria pessoa; `null` para quem só vê o encontro. */
+async function respostaAoEncontro(
+	banco: Database,
+	actor: Actor,
+	evento: {
+		id: string;
+		groupId: string | null;
+		audienceScope: string;
+		rsvpEnabled: boolean;
+		rsvpOptions: unknown;
+	}
+) {
+	if (!evento.rsvpEnabled) return null;
+	const [publico, meuGrupoId, [minha]] = await Promise.all([
+		carregarPublico(banco, evento),
+		grupoAtualDaPessoa(banco, actor.personId),
+		banco
+			.select({ option: eventRegistration.option, guests: eventRegistration.guests })
+			.from(eventRegistration)
+			.where(
+				and(
+					eq(eventRegistration.eventId, evento.id),
+					eq(eventRegistration.personId, actor.personId)
+				)
+			)
+			.limit(1)
+	]);
+	if (!podeResponderPresenca(actor, evento, publico, meuGrupoId)) return null;
+	return { opcoes: evento.rsvpOptions, minha: minha ?? null };
+}
 
 /**
  * Dados iniciais da tela /inicio para a pessoa autenticada.
@@ -79,14 +116,18 @@ export const GET = async ({ request, locals }) => {
 
 	const agora = new Date();
 	const visibilidade = await filtroVisibilidadeEventos(banco, actor);
-	const [proximoEvento] = await banco
+	const [proximo] = await banco
 		.select({
 			id: event.id,
 			title: event.title,
 			startsAt: event.startsAt,
 			location: event.location,
 			status: event.status,
-			tipoNome: eventType.name
+			tipoNome: eventType.name,
+			groupId: event.groupId,
+			audienceScope: event.audienceScope,
+			rsvpEnabled: event.rsvpEnabled,
+			rsvpOptions: event.rsvpOptions
 		})
 		.from(event)
 		.leftJoin(eventType, eq(eventType.id, event.eventTypeId))
@@ -100,6 +141,15 @@ export const GET = async ({ request, locals }) => {
 		)
 		.orderBy(asc(event.startsAt))
 		.limit(1);
+	const proximoEvento = proximo && {
+		id: proximo.id,
+		title: proximo.title,
+		startsAt: proximo.startsAt,
+		location: proximo.location,
+		status: proximo.status,
+		tipoNome: proximo.tipoNome,
+		resposta: await respostaAoEncontro(banco, actor, proximo)
+	};
 
 	let proximasResponsabilidades: Array<{
 		id: string;

@@ -231,7 +231,9 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 		await page.goto('/inicio', { waitUntil: 'networkidle' });
 		await expect(page.locator('.destaque .bloco-data .dia')).toHaveText(/^\d{2}$/);
 		await expect(page.locator('.destaque .bloco-data .mes')).toHaveText(/^[A-Z]{3}$/);
-		await expect(page.getByRole('link', { name: 'Confirmar presença' })).toBeVisible();
+		await expect(
+			page.locator('.destaque').getByRole('button', { name: /^(Vou|Mudar resposta)$/ })
+		).toBeVisible();
 
 		erros.verificar();
 	});

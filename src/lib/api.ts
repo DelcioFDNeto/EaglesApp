@@ -13,6 +13,7 @@ import { buscarComCache, limparCacheLocal } from '$lib/cache/sync';
 import { rotaDeEntrada } from '$lib/destino';
 import { recentes } from '$lib/recentes.svelte';
 import type { AtributosPessoa } from '$shared/atributos';
+import type { MinhaResposta, OpcaoRsvp } from '$shared/rsvp';
 
 /**
  * Endereço da API, fixado no build a partir de `PUBLIC_API_URL`
@@ -276,6 +277,8 @@ export type Inicio = {
 		location: string | null;
 		status: string;
 		tipoNome: string | null;
+		/** `null` para quem só vê o encontro; ausente enquanto a API publicada for a antiga. */
+		resposta?: { opcoes: OpcaoRsvp[]; minha: MinhaResposta | null } | null;
 	} | null;
 	proximasResponsabilidades: Array<{
 		id: string;

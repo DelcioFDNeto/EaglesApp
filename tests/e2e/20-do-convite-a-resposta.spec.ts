@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+	autorizacao,
 	criarEvento,
 	daquiADias,
 	entrarComo,
@@ -16,6 +17,26 @@ async function preencherEntrada(page: Page, identificador: string): Promise<void
 	await page.locator('#identificador').fill(identificador);
 	await page.locator('#senha').fill(SENHA_DEV);
 	await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+}
+
+/** Cria pela API um encontro que o formulário não faria tão direto, e devolve o identificador. */
+async function criarPelaApi(page: Page, dados: Record<string, unknown>): Promise<string> {
+	const headers = await autorizacao(page);
+	const { tipos } = await (await page.request.get('/api/eventos/opcoes', { headers })).json();
+	const criado = await page.request.post('/api/eventos', {
+		headers,
+		data: { eventTypeId: tipos[0].id, ...dados }
+	});
+	expect(criado.ok(), await criado.text()).toBe(true);
+	return (await criado.json()).evento.id;
+}
+
+async function cancelarPelaApi(page: Page, id: string): Promise<void> {
+	const cancelado = await page.request.patch(`/api/eventos/${id}`, {
+		headers: await autorizacao(page),
+		data: { status: 'cancelled' }
+	});
+	expect(cancelado.ok()).toBe(true);
 }
 
 test.describe('E2E 20 — Do convite à resposta', () => {
@@ -105,5 +126,81 @@ test.describe('E2E 20 — Do convite à resposta', () => {
 
 		erros.verificar();
 		await celular.close();
+	});
+
+	test('responder no Início, sem abrir o encontro', async ({ page, browser }) => {
+		await entrarComo(page, 'ana@eagles.local');
+		// O Início mostra o encontro mais próximo: este começa antes de qualquer outro da suíte.
+		const id = await criarPelaApi(page, {
+			title: 'Encontro de agora há pouco (E2E)',
+			startsAt: new Date(Date.now() + 40 * 60_000).toISOString()
+		});
+
+		const celular = await browser.newContext({ viewport: CELULAR });
+		const membro = await celular.newPage();
+		const erros = monitorarErros(membro);
+		await entrarComo(membro, 'joao@eagles.local');
+		const cartao = membro.getByRole('region', { name: 'Encontro de agora há pouco (E2E)' });
+		const vou = cartao.getByRole('button', { name: 'Vou', exact: true });
+		const naoVou = cartao.getByRole('button', { name: 'Não vou', exact: true });
+		const mudar = cartao.getByRole('button', { name: 'Mudar resposta' });
+		await expect(naoVou).toBeVisible();
+		await expect(cartao.getByRole('link', { name: 'Outras respostas' })).toHaveAttribute(
+			'href',
+			`/eventos/${id}`
+		);
+		await verificarSemOverflow(membro, 'inicio com a pergunta');
+
+		await vou.click();
+		await expect(cartao.getByText('Você vai', { exact: true })).toBeVisible();
+		await expect(vou).toHaveCount(0);
+		await expect(mudar).toBeFocused();
+		await expect(membro.locator('.conquista', { hasText: 'Presença confirmada' })).toBeVisible();
+		await expect(membro).toHaveURL(/\/inicio$/);
+		await verificarSemOverflow(membro, 'inicio com a resposta');
+
+		// A resposta é do servidor: continua lá ao reabrir, e dá para mudar de ideia ali mesmo.
+		await membro.reload({ waitUntil: 'networkidle' });
+		await expect(cartao.getByText('Você vai', { exact: true })).toBeVisible();
+		await mudar.click();
+		await cartao.getByRole('button', { name: 'Cancelar' }).click();
+		await expect(cartao.getByText('Você vai', { exact: true })).toBeVisible();
+		await mudar.click();
+		await naoVou.click();
+		await expect(cartao.getByText('Você não vai', { exact: true })).toBeVisible();
+		await cartao.getByRole('link', { name: 'Ver encontro' }).click();
+		await expect(membro.locator('.rsvp-confirmado')).toContainText('Não vou');
+		erros.verificar();
+
+		// Sem internet, a resposta anterior fica e a tela diz que nada foi enviado.
+		await membro.goto('/inicio', { waitUntil: 'networkidle' });
+		await mudar.click();
+		await celular.setOffline(true);
+		await vou.click();
+		await expect(cartao.getByRole('alert')).toHaveText(
+			'Sem conexão. Sua resposta não foi enviada; tente de novo.'
+		);
+		await cartao.getByRole('button', { name: 'Cancelar' }).click();
+		await expect(cartao.getByText('Você não vai', { exact: true })).toBeVisible();
+
+		await celular.close();
+		await cancelarPelaApi(page, id);
+	});
+
+	test('editar o encontro mantém o que conta como "vou"', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		const id = await criarPelaApi(page, {
+			title: 'Encontro com lista de espera (E2E)',
+			startsAt: daquiADias(20, 19, 0).toISOString(),
+			rsvpOptions: [
+				{ key: 'confirmado', label: 'Confirmado', confirma: true },
+				{ key: 'lista_de_espera', label: 'Lista de espera', confirma: false }
+			]
+		});
+		await page.goto(`/eventos/${id}/editar`, { waitUntil: 'networkidle' });
+		const espera = page.locator('.opcao', { has: page.locator('#opcao-1') });
+		await expect(espera.getByLabel('Conta como “vou”')).not.toBeChecked();
+		erros.verificar();
 	});
 });

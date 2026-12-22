@@ -16,7 +16,8 @@ import {
 const fazerInscricaoSchema = z.object({
 	option: z.string().trim().min(1).max(50),
 	guests: z.number().int().min(0).max(50).default(0),
-	notes: z.string().trim().max(500).optional()
+	/** Ausente: fica a observação que havia (resposta num toque). Vazia ou nula: apaga. */
+	notes: z.string().trim().max(500).nullish()
 });
 
 /**
@@ -122,7 +123,12 @@ export const POST = async ({ request, params, locals }) => {
 		if (inscricaoExistente) {
 			await tx
 				.update(eventRegistration)
-				.set({ option, guests, notes: notes ?? null, updatedAt: new Date() })
+				.set({
+					option,
+					guests,
+					...(notes !== undefined && { notes: notes || null }),
+					updatedAt: new Date()
+				})
 				.where(eq(eventRegistration.id, inscricaoExistente.id));
 		} else {
 			await tx.insert(eventRegistration).values({
@@ -130,7 +136,7 @@ export const POST = async ({ request, params, locals }) => {
 				personId: actor.personId,
 				option,
 				guests,
-				notes: notes ?? null
+				notes: notes || null
 			});
 		}
 
