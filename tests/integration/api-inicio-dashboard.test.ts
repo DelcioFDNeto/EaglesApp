@@ -545,6 +545,8 @@ describe('§22 — Dashboard por papel em GET /api/inicio', () => {
 
 		// Pendências (IA ainda desligada por padrão RN-29 → sugestoesIaPendentes ausente)
 		expect(d.dashboard.pendencias).toEqual({
+			pedidosDeAcesso: 0,
+			fichasParaRevisar: 0,
 			convitesAbertos: 1,
 			escalasPropostas: 1,
 			despesasPendentes: 1

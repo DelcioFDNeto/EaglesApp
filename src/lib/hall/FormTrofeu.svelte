@@ -60,7 +60,9 @@
 	let forma = $state<string | null>(ini?.forma ?? null);
 	let emblema = $state<string | null>(ini?.emblema ?? null);
 	let metal = $state<string | null>(ini?.metal ?? 'ouro');
-	let ultimaFormaGenerica: string | null = ehFormaExclusiva(ini?.forma) ? null : (ini?.forma ?? null);
+	let ultimaFormaGenerica: string | null = ehFormaExclusiva(ini?.forma)
+		? null
+		: (ini?.forma ?? null);
 	let previa3D = $state(false);
 	let arte = $state<(Imagem & { formato: FormatoArte }) | null>(
 		ini?.arte

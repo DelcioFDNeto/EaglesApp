@@ -2,7 +2,7 @@
 
 **Versão:** 0.2
 **Data:** 18/08/2026
-**Status:** **arquitetura aprovada** em 18/08/2026 — decisões D-01 a D-04 confirmadas pelo usuário e registradas em [`adr/`](adr/). D-05 a D-07 continuam pendentes (não bloqueiam o M01 local).
+**Status:** **arquitetura aprovada** em 18/08/2026 — decisões D-01 a D-04 confirmadas pelo usuário e registradas em [`adr/`](adr/). D-05 a D-07 estavam pendentes nessa data; a situação atual está logo abaixo.
 
 | Decisão                   | Escolha aprovada                                                                                                                   |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -12,6 +12,24 @@
 | **D-04** Acesso           | Convite por link do WhatsApp + senha definida pela pessoa                                                                          |
 
 > ⚠️ **D-03 alterou a arquitetura descrita neste documento.** O impacto está detalhado na seção 12.6 e em [`adr/0003-dados-de-menores.md`](adr/0003-dados-de-menores.md).
+
+### O que mudou desde então (22/12/2026)
+
+Este é o documento de partida, de 18/08/2026, e fica como registro. O sistema de hoje está no [`README`](../README.md) e no [`PRODUCT.md`](../PRODUCT.md); o que foi entregue, no [roteiro](07-roadmap-proximas-ondas.md). Onde este texto e o código discordam, vale o código. As diferenças principais:
+
+| Neste documento                                                     | Como ficou                                                                                                                                                               |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PG é um grupo de pessoas (§5, §12.2)                                | PG é o **encontro**, um tipo de evento. A divisão de pessoas se chama **subgrupo**. Mudou em 27/11/2026 (migração `0012`)                                                |
+| O conselheiro cuida só do próprio grupo (§5.2, §11.3)               | O conselheiro atua na equipe toda, abaixo dos líderes. A liderança ainda pode dar o papel restrito a um subgrupo                                                         |
+| Páginas geradas no servidor, com form actions e cookie (§13, §16.1) | App estático no Firebase Hosting e API separada na VPS (ADR 0001 e 0004). Entrar exige JavaScript                                                                        |
+| Tailwind e pg-boss (§14)                                            | CSS próprio com tokens, e uma fila de envio no Postgres                                                                                                                  |
+| MVP de 6 módulos, com financeiro e IA depois (D-02)                 | Os 11 módulos foram entregues, e vieram outros: Draft, Hall da Fama e Eagles Awards, Momentos e aniversariantes                                                          |
+| Sem mural de fotos nem gamificação (§12.5)                          | Os Momentos guardam fotos e vídeos de cada evento, e o app comemora conquistas e mostra o selo do Awards. Chat interno e ranking de presença continuam fora, por decisão |
+| Permissões da §11.1                                                 | Entraram `person.invite`, `group.update`, `finance.review`, `finance.request` e `account.manage`                                                                         |
+| Aviso na terceira visita (F1, §10)                                  | O sinal existe nas Análises do Assistente, para quem pede. O aviso automático é a proposta D3 do roteiro                                                                 |
+| IA (D-05)                                                           | A base determinística ficou. O Assistente ganhou uma conversa e um provedor externo opcional, que o Master configura no app                                              |
+| Domínio (D-06)                                                      | Não há domínio próprio: o app usa o endereço do Firebase, e a API, um endereço `sslip.io`                                                                                |
+| Contexto (D-07)                                                     | A VPS foi definida (`DEPLOY.md`). As outras respostas não estão registradas nos documentos                                                                               |
 
 **Convenção de origem da informação, usada em todo o documento:**
 

@@ -106,7 +106,8 @@
 				{#each prateleiras as prateleira, p (prateleira.ano)}
 					{@const visualSalvoAno = visuaisPorAno[String(prateleira.ano)] ?? null}
 					{@const temRascunho = rascunhoAno?.ano === prateleira.ano}
-					{@const cfgAno = (temRascunho ? rascunhoAno!.config : visualSalvoAno) ?? visualHall.config}
+					{@const cfgAno =
+						(temRascunho ? rascunhoAno!.config : visualSalvoAno) ?? visualHall.config}
 					{@const temaProprio = visualSalvoAno !== null || temRascunho}
 					{@const swAno =
 						cfgAno.efeitos3d.cenarioTema === 'star-wars' && cfgAno.efeitos3d.usarAssetsTematicos}

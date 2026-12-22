@@ -1,17 +1,17 @@
 import { json } from '@sveltejs/kit';
-import { and, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
-import { cadastroRecebido } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
+import { contarFichasPendentes } from '$server/cadastro/fila';
 import { desativarLink, linkAtivo, trocarLink } from '$server/cadastro/link';
+import { contarPedidos } from '$server/cadastro/pedidos';
 
 /**
  * O link de cadastro da equipe.
  *
- * GET    — o link vigente (se houver) e quantas fichas esperam revisão.
+ * GET    — o link vigente (se houver) e quantas fichas e pedidos de acesso esperam.
  * POST   — cria um link novo; o anterior para de funcionar na hora.
  * DELETE — desativa o link: ninguém mais consegue enviar ficha.
  *
@@ -36,19 +36,16 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Sem permissão para ver o link de cadastro.' }, { status: 403 });
 	}
 
-	const [link, [{ total } = { total: 0 }]] = await Promise.all([
+	const [link, pendentes, pedidos] = await Promise.all([
 		linkAtivo(banco, actor.teamId),
-		banco
-			.select({ total: count() })
-			.from(cadastroRecebido)
-			.where(
-				and(eq(cadastroRecebido.teamId, actor.teamId), eq(cadastroRecebido.status, 'pendente'))
-			)
+		contarFichasPendentes(banco, actor.teamId),
+		contarPedidos(banco)
 	]);
 
 	return json({
 		link: link ? { token: link.token, criadoEm: link.criadoEm, expiraEm: link.expiraEm } : null,
-		pendentes: Number(total),
+		pendentes,
+		pedidos,
 		podeGerenciarLink: can(actor, 'person.create')
 	});
 };

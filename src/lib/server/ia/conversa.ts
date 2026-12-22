@@ -49,7 +49,7 @@ export const esquemaConversa = z
 					: tamanho > MAX_MENSAGEM
 						? 'Mensagem longa demais.'
 						: null;
-		if (erro) ctx.addIssue({ code: z.ZodIssueCode.custom, message: erro });
+		if (erro) ctx.addIssue({ code: 'custom', message: erro });
 	});
 
 export type EntradaConversa = z.infer<typeof esquemaConversa>;

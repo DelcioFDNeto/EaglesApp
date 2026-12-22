@@ -46,3 +46,11 @@ A decisão central (**SvelteKit 2 + Svelte 5 + TypeScript + PostgreSQL 16 + Driz
 2. **Dois alvos de build a partir do mesmo repositório:** `@sveltejs/adapter-static` gera o SPA/PWA (`build/`, publicado no Firebase Hosting e empacotável via Capacitor 6 para Android), enquanto `@sveltejs/adapter-node` gera o servidor da API (`build-api/`, rodando na VPS via `docker-compose.yml`). Por ser SPA separado da API, as telas falam com `/api/*` via cliente tipado (`src/lib/api.ts`) em vez de SvelteKit form actions SSR.
 3. **Sem `pg-boss`:** tarefas periódicas de manutenção (limpeza de sessões e tokens expirados, rotação de memória do rate limit) rodam em processo no servidor da API (`src/lib/server/manutencao.ts`), e os backups diários criptografados rodam em um serviço Docker dedicado (`deploy/backup/`). Desde 04/12/2026, Web Push e WhatsApp automáticos saem por uma fila própria no Postgres (tabela `fila_envio`, `src/lib/server/notificacoes/fila.ts`), processada nesse mesmo servidor.
 4. **Testes com PGlite:** os testes de integração usam Vitest + `@electric-sql/pglite` em memória rodando as migrações reais do Drizzle (`tests/integration/`), dispensando Postgres externo no CI; testes E2E com Playwright ainda não estão configurados no repositório.
+
+## Atualização de implementação (22/12/2026)
+
+- **Android:** o projeto usa Capacitor 7. A pasta `android/` e o APK ainda não foram gerados.
+- **Testes de ponta a ponta:** o Playwright está configurado, com 18 arquivos e 83 testes no Chromium. Rodam com `npm run test:e2e`, fora do CI.
+- **Terceiro programa:** o mesmo repositório gera também o serviço de mídias (`src/midias/`), que limpa fotos e vídeos num container sem internet e sem banco.
+- **Bibliotecas de cena:** Three.js e GSAP, só no Hall da Fama e na cerimônia do Eagles Awards, fora do JS de entrada.
+- **Versões maiores disponíveis:** o que mudaria e o resultado dos testes estão no [roteiro, §6](../07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades).

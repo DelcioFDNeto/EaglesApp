@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { ehFormaExclusiva, type Emblema, type Forma, type FormaGenerica, type Metal } from '$shared/hall/colecao';
+	import {
+		ehFormaExclusiva,
+		type Emblema,
+		type Forma,
+		type FormaGenerica,
+		type Metal
+	} from '$shared/hall/colecao';
 	import {
 		CAMINHO_DO_EMBLEMA,
 		CORES_DO_METAL,
@@ -169,13 +175,50 @@
 
 		<!-- Base arquitetônica em obsidiana, cromo e friso verde-petróleo -->
 		<path d="M21 57 Q32 63 43 57 L45 68 H19 Z" fill="url(#{idEnigmaPedestal})" />
-		<path d="M16 68 H48 L51 78 H13 Z" fill="url(#{idEnigmaPedestal})" stroke="#434b55" stroke-width="0.9" />
-		<line x1="17" y1="68.5" x2="47" y2="68.5" stroke="url(#{idEnigmaPrata})" stroke-width="1.5" stroke-linecap="round" />
-		<line x1="15.5" y1="73" x2="48.5" y2="73" stroke="#189c8d" stroke-width="1.3" stroke-linecap="round" opacity="0.9" />
-		<line x1="13.5" y1="77.5" x2="50.5" y2="77.5" stroke="url(#{idEnigmaPrata})" stroke-width="1.3" stroke-linecap="round" />
+		<path
+			d="M16 68 H48 L51 78 H13 Z"
+			fill="url(#{idEnigmaPedestal})"
+			stroke="#434b55"
+			stroke-width="0.9"
+		/>
+		<line
+			x1="17"
+			y1="68.5"
+			x2="47"
+			y2="68.5"
+			stroke="url(#{idEnigmaPrata})"
+			stroke-width="1.5"
+			stroke-linecap="round"
+		/>
+		<line
+			x1="15.5"
+			y1="73"
+			x2="48.5"
+			y2="73"
+			stroke="#189c8d"
+			stroke-width="1.3"
+			stroke-linecap="round"
+			opacity="0.9"
+		/>
+		<line
+			x1="13.5"
+			y1="77.5"
+			x2="50.5"
+			y2="77.5"
+			stroke="url(#{idEnigmaPrata})"
+			stroke-width="1.3"
+			stroke-linecap="round"
+		/>
 
 		<!-- Aro externo prateado chanfrado -->
-		<circle cx="32" cy="34" r="26" fill="url(#{idEnigmaPrata})" stroke="#525861" stroke-width="0.8" />
+		<circle
+			cx="32"
+			cy="34"
+			r="26"
+			fill="url(#{idEnigmaPrata})"
+			stroke="#525861"
+			stroke-width="0.8"
+		/>
 		<circle cx="32" cy="34" r="24.5" fill="#181c20" />
 
 		<!-- Facetas geométricas internas (esmalte verde-petróleo à esquerda; grafite, titânio e platina à direita) -->
@@ -185,7 +228,10 @@
 			<rect x="6" y="8" width="26" height="52" fill="url(#{idEnigmaTealBrilho})" />
 
 			<!-- Metade direita superior (triângulo topo + losango superior): grafite escovado -->
-			<polygon points="32,8 58,8 58,20.2 45.42,32.78 33.95,21.31 32,23.26" fill="url(#{idEnigmaGrafite})" />
+			<polygon
+				points="32,8 58,8 58,20.2 45.42,32.78 33.95,21.31 32,23.26"
+				fill="url(#{idEnigmaGrafite})"
+			/>
 			<!-- Metade direita centro: cunha de titânio escovado radial -->
 			<polygon points="32,23.26 33.95,21.31 45.42,32.78 32,46.2" fill="url(#{idEnigmaRadial})" />
 			<!-- Metade direita inferior: platina prateada clara -->
@@ -230,19 +276,27 @@
 		</g>
 
 		<!-- Friso interno metálico do aro -->
-		<circle cx="32" cy="34" r="24.2" fill="none" stroke="url(#{idEnigmaPrata})" stroke-width="0.9" />
-		<circle cx="32" cy="34" r="24.2" fill="none" stroke="#ffffff" stroke-width="0.45" opacity="0.5" />
+		<circle
+			cx="32"
+			cy="34"
+			r="24.2"
+			fill="none"
+			stroke="url(#{idEnigmaPrata})"
+			stroke-width="0.9"
+		/>
+		<circle
+			cx="32"
+			cy="34"
+			r="24.2"
+			fill="none"
+			stroke="#ffffff"
+			stroke-width="0.45"
+			opacity="0.5"
+		/>
 	{:else if ehBibleGames}
 		<!-- Modelo 2D exclusivo do Bible Games: medalhão prata, esmalte turquesa, raios, Bíblia aberta e cruz 3D -->
 		<defs>
-			<linearGradient
-				id={idBgPrata}
-				gradientUnits="userSpaceOnUse"
-				x1="8"
-				y1="10"
-				x2="56"
-				y2="58"
-			>
+			<linearGradient id={idBgPrata} gradientUnits="userSpaceOnUse" x1="8" y1="10" x2="56" y2="58">
 				<stop offset="0" stop-color="#ffffff" />
 				<stop offset="0.32" stop-color="#dde2e7" />
 				<stop offset="0.68" stop-color="#9aa2ab" />
@@ -271,10 +325,40 @@
 
 		<!-- Base arquitetônica em obsidiana, cromo e friso turquesa -->
 		<path d="M21 57 Q32 63 43 57 L45 68 H19 Z" fill="url(#{idBgPedestal})" />
-		<path d="M16 68 H48 L51 78 H13 Z" fill="url(#{idBgPedestal})" stroke="#434b55" stroke-width="0.9" />
-		<line x1="17" y1="68.5" x2="47" y2="68.5" stroke="url(#{idBgPrata})" stroke-width="1.5" stroke-linecap="round" />
-		<line x1="15.5" y1="73" x2="48.5" y2="73" stroke="#45b8c4" stroke-width="1.3" stroke-linecap="round" opacity="0.95" />
-		<line x1="13.5" y1="77.5" x2="50.5" y2="77.5" stroke="url(#{idBgPrata})" stroke-width="1.3" stroke-linecap="round" />
+		<path
+			d="M16 68 H48 L51 78 H13 Z"
+			fill="url(#{idBgPedestal})"
+			stroke="#434b55"
+			stroke-width="0.9"
+		/>
+		<line
+			x1="17"
+			y1="68.5"
+			x2="47"
+			y2="68.5"
+			stroke="url(#{idBgPrata})"
+			stroke-width="1.5"
+			stroke-linecap="round"
+		/>
+		<line
+			x1="15.5"
+			y1="73"
+			x2="48.5"
+			y2="73"
+			stroke="#45b8c4"
+			stroke-width="1.3"
+			stroke-linecap="round"
+			opacity="0.95"
+		/>
+		<line
+			x1="13.5"
+			y1="77.5"
+			x2="50.5"
+			y2="77.5"
+			stroke="url(#{idBgPrata})"
+			stroke-width="1.3"
+			stroke-linecap="round"
+		/>
 
 		<!-- Aro externo prateado chanfrado -->
 		<circle cx="32" cy="34" r="26" fill="url(#{idBgPrata})" stroke="#525861" stroke-width="0.8" />
@@ -291,7 +375,13 @@
 					{@const len = raio.r1 - raio.r0}
 					{@const yArco = -(raio.r1 - raio.w)}
 					<path
-						d="M0 {-raio.r0} Q{raio.w * 0.72} {-(raio.r0 + len * 0.56)} {raio.w} {yArco} A{raio.w} {raio.w} 0 0 0 {-raio.w} {yArco} Q{-raio.w * 0.72} {-(raio.r0 + len * 0.56)} 0 {-raio.r0} Z"
+						d="M0 {-raio.r0} Q{raio.w * 0.72} {-(
+							raio.r0 +
+							len * 0.56
+						)} {raio.w} {yArco} A{raio.w} {raio.w} 0 0 0 {-raio.w} {yArco} Q{-raio.w * 0.72} {-(
+							raio.r0 +
+							len * 0.56
+						)} 0 {-raio.r0} Z"
 						transform="rotate({raio.ang})"
 						fill="#eef8fa"
 						stroke="#1e2428"
@@ -325,8 +415,24 @@
 				stroke-width="0.45"
 				stroke-linejoin="round"
 			/>
-			<line x1="17.3" y1="39.8" x2="19.1" y2="33.4" stroke="#1e2327" stroke-width="0.55" stroke-linecap="round" />
-			<line x1="46.7" y1="39.8" x2="44.9" y2="33.4" stroke="#1e2327" stroke-width="0.55" stroke-linecap="round" />
+			<line
+				x1="17.3"
+				y1="39.8"
+				x2="19.1"
+				y2="33.4"
+				stroke="#1e2327"
+				stroke-width="0.55"
+				stroke-linecap="round"
+			/>
+			<line
+				x1="46.7"
+				y1="39.8"
+				x2="44.9"
+				y2="33.4"
+				stroke="#1e2327"
+				stroke-width="0.55"
+				stroke-linecap="round"
+			/>
 			<!-- Páginas abertas -->
 			<path
 				d="M31.3 38.9 Q26.6 37.9 21.0 39.2 L22.9 30.5 Q27.2 29.7 31.3 31.4 Z"
@@ -343,10 +449,31 @@
 				stroke-linejoin="round"
 			/>
 			<!-- Folhas empilhadas na base -->
-			<path d="M31.4 40.1 Q26.2 39.0 19.8 40.4" fill="none" stroke="#dceff2" stroke-width="0.72" stroke-linecap="round" />
-			<path d="M32.6 40.1 Q37.8 39.0 44.2 40.4" fill="none" stroke="#dceff2" stroke-width="0.72" stroke-linecap="round" />
+			<path
+				d="M31.4 40.1 Q26.2 39.0 19.8 40.4"
+				fill="none"
+				stroke="#dceff2"
+				stroke-width="0.72"
+				stroke-linecap="round"
+			/>
+			<path
+				d="M32.6 40.1 Q37.8 39.0 44.2 40.4"
+				fill="none"
+				stroke="#dceff2"
+				stroke-width="0.72"
+				stroke-linecap="round"
+			/>
 			<!-- Capitular turquesa na página esquerda -->
-			<rect x="23.5" y="31.3" width="2.2" height="2.2" rx="0.25" fill="#3da3b0" stroke="#1e2327" stroke-width="0.35" />
+			<rect
+				x="23.5"
+				y="31.3"
+				width="2.2"
+				height="2.2"
+				rx="0.25"
+				fill="#3da3b0"
+				stroke="#1e2327"
+				stroke-width="0.35"
+			/>
 			<!-- Linhas de escrita nas duas páginas -->
 			<g fill="none" stroke="#22282d" stroke-width="0.48" stroke-linecap="round">
 				<path d="M26.6 31.8 Q28.6 31.5 30.2 32.0" />
@@ -395,20 +522,34 @@
 				<path d="M40.9 43.3 H45.3 V44.7 H42.7 V46.0 H44.9 V47.4 H42.7 V48.8 H45.4 V50.2 H40.9 Z" />
 			</g>
 			<!-- Mini Bíblia aberta dentro da alça superior do primeiro B -->
-			<path d="M21.0 44.7 L21.95 44.9 V45.95 L21.0 45.75 Z M23.0 44.7 L22.05 44.9 V45.95 L23.0 45.75 Z" fill="#f3fbfc" />
+			<path
+				d="M21.0 44.7 L21.95 44.9 V45.95 L21.0 45.75 Z M23.0 44.7 L22.05 44.9 V45.95 L23.0 45.75 Z"
+				fill="#f3fbfc"
+			/>
 
 			<!-- Tipografia vetorial oficial: G A M E S -->
 			<g fill="#202428">
 				<!-- G -->
-				<path d="M25.6 52.0 C25.4 51.6 25.0 51.4 24.5 51.4 C23.7 51.4 23.2 51.9 23.2 52.6 C23.2 53.3 23.7 53.8 24.5 53.8 C25.2 53.8 25.7 53.4 25.7 52.7 V52.4 H24.5 V52.9 H25.1 C25.0 53.2 24.8 53.3 24.5 53.3 C24.0 53.3 23.7 53.0 23.7 52.6 C23.7 52.2 24.0 51.9 24.5 51.9 C24.8 51.9 25.0 52.0 25.1 52.2 Z" />
+				<path
+					d="M25.6 52.0 C25.4 51.6 25.0 51.4 24.5 51.4 C23.7 51.4 23.2 51.9 23.2 52.6 C23.2 53.3 23.7 53.8 24.5 53.8 C25.2 53.8 25.7 53.4 25.7 52.7 V52.4 H24.5 V52.9 H25.1 C25.0 53.2 24.8 53.3 24.5 53.3 C24.0 53.3 23.7 53.0 23.7 52.6 C23.7 52.2 24.0 51.9 24.5 51.9 C24.8 51.9 25.0 52.0 25.1 52.2 Z"
+				/>
 				<!-- A -->
-				<path fill-rule="evenodd" d="M27.3 53.8 H27.9 L28.1 53.2 H29.1 L29.3 53.8 H29.9 L28.9 51.4 H28.3 Z M28.3 52.7 L28.6 51.9 L28.9 52.7 Z" />
+				<path
+					fill-rule="evenodd"
+					d="M27.3 53.8 H27.9 L28.1 53.2 H29.1 L29.3 53.8 H29.9 L28.9 51.4 H28.3 Z M28.3 52.7 L28.6 51.9 L28.9 52.7 Z"
+				/>
 				<!-- M -->
-				<path d="M31.3 53.8 V51.4 H31.9 L32.6 52.8 L33.3 51.4 H33.9 V53.8 H33.35 V52.3 L32.8 53.4 H32.4 L31.85 52.3 V53.8 Z" />
+				<path
+					d="M31.3 53.8 V51.4 H31.9 L32.6 52.8 L33.3 51.4 H33.9 V53.8 H33.35 V52.3 L32.8 53.4 H32.4 L31.85 52.3 V53.8 Z"
+				/>
 				<!-- E -->
-				<path d="M35.5 53.8 V51.4 H37.3 V51.9 H36.05 V52.35 H37.1 V52.85 H36.05 V53.3 H37.35 V53.8 Z" />
+				<path
+					d="M35.5 53.8 V51.4 H37.3 V51.9 H36.05 V52.35 H37.1 V52.85 H36.05 V53.3 H37.35 V53.8 Z"
+				/>
 				<!-- S -->
-				<path d="M38.8 53.3 C39.0 53.6 39.4 53.8 39.9 53.8 C40.5 53.8 40.9 53.5 40.9 53.05 C40.9 52.6 40.6 52.4 40.0 52.3 C39.5 52.2 39.4 52.15 39.4 52.0 C39.4 51.9 39.55 51.8 39.8 51.8 C40.1 51.8 40.3 51.9 40.45 52.1 L40.85 51.75 C40.6 51.5 40.3 51.4 39.8 51.4 C39.25 51.4 38.85 51.7 38.85 52.1 C38.85 52.55 39.2 52.7 39.75 52.8 C40.2 52.9 40.35 52.95 40.35 53.1 C40.35 53.25 40.2 53.35 39.9 53.35 C39.55 53.35 39.3 53.2 39.15 53.0 Z" />
+				<path
+					d="M38.8 53.3 C39.0 53.6 39.4 53.8 39.9 53.8 C40.5 53.8 40.9 53.5 40.9 53.05 C40.9 52.6 40.6 52.4 40.0 52.3 C39.5 52.2 39.4 52.15 39.4 52.0 C39.4 51.9 39.55 51.8 39.8 51.8 C40.1 51.8 40.3 51.9 40.45 52.1 L40.85 51.75 C40.6 51.5 40.3 51.4 39.8 51.4 C39.25 51.4 38.85 51.7 38.85 52.1 C38.85 52.55 39.2 52.7 39.75 52.8 C40.2 52.9 40.35 52.95 40.35 53.1 C40.35 53.25 40.2 53.35 39.9 53.35 C39.55 53.35 39.3 53.2 39.15 53.0 Z"
+				/>
 			</g>
 
 			<!-- Brilho especular suave animado na estante -->
@@ -417,7 +558,15 @@
 
 		<!-- Friso interno metálico do aro -->
 		<circle cx="32" cy="34" r="24.2" fill="none" stroke="url(#{idBgPrata})" stroke-width="0.9" />
-		<circle cx="32" cy="34" r="24.2" fill="none" stroke="#ffffff" stroke-width="0.45" opacity="0.5" />
+		<circle
+			cx="32"
+			cy="34"
+			r="24.2"
+			fill="none"
+			stroke="#ffffff"
+			stroke-width="0.45"
+			opacity="0.5"
+		/>
 	{:else}
 		<defs>
 			<linearGradient id={idMetal} x1="0" y1="0" x2="1" y2="1">

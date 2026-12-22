@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import type { Database } from '../db';
+import { erroDoBanco } from '../db/erro';
 import { mandatoLider, person, personRole, role } from '../db/schema';
 import type { Actor } from '../policy/policy';
 import { PAPEL_LIDER } from '../policy/roles';
@@ -292,8 +293,7 @@ async function retirarPapelDeLider(tx: Tx, teamId: string, personId: string) {
 
 /** O gatilho do banco recusou por excesso de líderes (corrida entre dois pedidos). */
 function ehLimiteDoBanco(erro: unknown): boolean {
-	const texto = String((erro as { message?: string })?.message ?? erro);
-	return texto.includes('2 líderes com mandato aberto');
+	return erroDoBanco(erro)?.mensagem.includes('2 líderes com mandato aberto') ?? false;
 }
 
 /**

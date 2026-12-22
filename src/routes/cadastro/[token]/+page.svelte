@@ -652,8 +652,7 @@
 														opcoes={opcoesOutside}
 														formato="pilulas"
 														bind:selecionada={
-															() => ficha.entradaOutsideId,
-															(v) => selecionarEdicaoOutside(v)
+															() => ficha.entradaOutsideId, (v) => selecionarEdicaoOutside(v)
 														}
 													/>
 												{:else}
@@ -1334,7 +1333,7 @@
 	.campo-select-arena select,
 	textarea {
 		padding: 0 var(--esp-3);
-		background: var(--cor-superficie);
+		background-color: var(--cor-superficie);
 		color: var(--cor-texto);
 		border: 1px solid var(--cor-linha-forte);
 		border-radius: var(--raio);
@@ -1345,6 +1344,8 @@
 
 	.campo-select-arena select {
 		min-height: var(--toque-min);
+		/* Espaço da setinha. */
+		padding-right: 2.5rem;
 		color-scheme: dark;
 	}
 

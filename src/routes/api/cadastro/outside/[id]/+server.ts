@@ -43,10 +43,7 @@ export const PATCH = async ({ request, params, locals, getClientAddress }) => {
 	const { actor } = auth;
 
 	if (!podeGerenciarOutside(actor)) {
-		return json(
-			{ erro: 'Só a liderança pode gerenciar as edições do Outside.' },
-			{ status: 403 }
-		);
+		return json({ erro: 'Só a liderança pode gerenciar as edições do Outside.' }, { status: 403 });
 	}
 	if (!isUuid(params.id)) return json({ erro: 'Identificador inválido.' }, { status: 400 });
 
@@ -123,10 +120,7 @@ export const DELETE = async ({ request, params, locals, getClientAddress }) => {
 	const { actor } = auth;
 
 	if (!podeGerenciarOutside(actor)) {
-		return json(
-			{ erro: 'Só a liderança pode gerenciar as edições do Outside.' },
-			{ status: 403 }
-		);
+		return json({ erro: 'Só a liderança pode gerenciar as edições do Outside.' }, { status: 403 });
 	}
 	if (!isUuid(params.id)) return json({ erro: 'Identificador inválido.' }, { status: 400 });
 

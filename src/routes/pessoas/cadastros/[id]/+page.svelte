@@ -11,6 +11,7 @@
 	import {
 		COMO_CONHECEU,
 		DIAS,
+		MOTIVO_SEMELHANTE,
 		TALENTOS,
 		TURNOS,
 		formatarCep,
@@ -23,9 +24,14 @@
 	const id = page.params.id ?? '';
 
 	let ficha = $state<any>(null);
-	let duplicados = $state<Array<{ id: string; nome: string; motivo: string; removida?: boolean }>>(
-		[]
-	);
+	let duplicados = $state<
+		Array<{
+			id: string;
+			nome: string;
+			motivo: keyof typeof MOTIVO_SEMELHANTE;
+			removida?: boolean;
+		}>
+	>([]);
 	let podeRestaurar = $state(false);
 	let estagios = $state<Array<{ key: string; label: string }>>([]);
 	let grupos = $state<Array<{ id: string; nome: string }>>([]);
@@ -42,12 +48,6 @@
 	let aprovada = $state<{ personId: string; mensagem: string; podeConvidar: boolean } | null>(null);
 	let convite = $state<{ whatsapp: string; url: string } | null>(null);
 	let convidando = $state(false);
-
-	const MOTIVO_DUPLICADO: Record<string, string> = {
-		telefone: 'mesmo telefone',
-		email: 'mesmo e-mail',
-		nome: 'mesmo nome'
-	};
 
 	onMount(async () => {
 		try {
@@ -332,7 +332,7 @@
 										{:else}
 											<a href={`/pessoas/${d.id}`} target="_blank" rel="noopener">{d.nome}</a>
 										{/if}
-										<span class="detalhe">{MOTIVO_DUPLICADO[d.motivo] ?? d.motivo}</span>
+										<span class="detalhe">{MOTIVO_SEMELHANTE[d.motivo]}</span>
 									</span>
 									{#if d.removida && !podeRestaurar}
 										<span class="detalhe">Restaurar requer liderança</span>

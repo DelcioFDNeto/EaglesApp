@@ -5,10 +5,12 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
+import { setTestDatabase } from '../../src/lib/server/db';
 import { featureFlag, financeTransaction } from '../../src/lib/server/db/schema';
 import * as movimentacoesRoute from '../../src/routes/api/financeiro/movimentacoes/+server';
 import * as aprovarRoute from '../../src/routes/api/financeiro/movimentacoes/[id]/aprovar/+server';
 import * as contasRoute from '../../src/routes/api/financeiro/contas/+server';
+import { comCorrida, motivoDaRecusa } from './helpers/banco';
 import { montarCenarioFinanceiro, req, type CenarioFinanceiro } from './helpers/financeiro';
 
 let c: CenarioFinanceiro;
@@ -94,6 +96,20 @@ describe('reembolso aprovado entra na conta da forma de pagamento', () => {
 		});
 	});
 
+	it('duas pessoas decidem ao mesmo tempo: a segunda recebe o aviso, não um erro', async () => {
+		const id = await pedirReembolso(4000);
+		setTestDatabase(comCorrida(c.ctx.db, async () => expect((await aprovar(id)).status).toBe(200)));
+		try {
+			const segunda = await aprovar(id, { decisao: 'rejeitar', motivo: 'Sem nota fiscal' });
+			expect(segunda).toEqual({
+				status: 409,
+				corpo: { erro: 'Esta etapa já foi decidida por outra pessoa.' }
+			});
+		} finally {
+			setTestDatabase(c.ctx.db);
+		}
+	});
+
 	it('o gatilho não deixa a aprovação trocar uma conta que já existe', async () => {
 		const [pendente] = await c.ctx.db
 			.insert(financeTransaction)
@@ -110,11 +126,12 @@ describe('reembolso aprovado entra na conta da forma de pagamento', () => {
 				status: 'pendente_aprovacao'
 			})
 			.returning({ id: financeTransaction.id });
-		await expect(
+		const recusa = await motivoDaRecusa(
 			c.ctx.db.execute(
 				sql`UPDATE finance_transaction SET status = 'confirmada', account_id = ${c.contas['Espécie']} WHERE id = ${pendente!.id}`
 			)
-		).rejects.toThrow(/imutável/);
+		);
+		expect(recusa).toMatch(/imutável/);
 	});
 
 	it('com duas contas de banco, aprovar pede a conta e aceita a escolhida', async () => {

@@ -29,6 +29,14 @@ export function tempoRelativo(
 	return fmt.format(sinal * Math.round(d / (365 * DIA)), 'year');
 }
 
+/** "hoje", "ontem", "há 5 dias": pelo calendário de quem olha, e não por 24 horas corridas. */
+export function haQuantosDias(quando: string | Date, agora: Date = new Date()): string {
+	const dia = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DIA;
+	const dias = dia(agora) - dia(new Date(quando));
+	if (dias <= 0) return 'hoje';
+	return dias === 1 ? 'ontem' : `há ${dias} dias`;
+}
+
 export function dataHoraCurta(quando: string | Date | null | undefined): string | null {
 	if (!quando) return null;
 	const data = typeof quando === 'string' ? new Date(quando) : quando;

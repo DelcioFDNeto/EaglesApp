@@ -3,6 +3,13 @@
  * compartilham. Mudar um rótulo aqui muda os dois lados.
  */
 
+/** Por que alguém do cadastro pode ser a mesma pessoa da ficha ou do pedido de acesso. */
+export const MOTIVO_SEMELHANTE = {
+	telefone: 'mesmo telefone',
+	email: 'mesmo e-mail',
+	nome: 'mesmo nome'
+} as const;
+
 export const COMO_CONHECEU = [
 	{ chave: 'amigo', rotulo: 'Um amigo ou alguém da família me convidou' },
 	{ chave: 'redes', rotulo: 'Pelas redes sociais' },
@@ -153,7 +160,9 @@ export function formatarEntradaEquipe(
 	const ano = entrada.ano ?? null;
 	const outsideNome = entrada.outsideNome?.trim() || null;
 	const semOutside = entrada.aindaSemOutside === true;
-	const textoSem = opcoes.primeiraPessoa ? 'Ainda não fui a um Outside' : 'Ainda não foi a um Outside';
+	const textoSem = opcoes.primeiraPessoa
+		? 'Ainda não fui a um Outside'
+		: 'Ainda não foi a um Outside';
 	const sufixoTempo = opcoes.comTempo && ano ? ` (${tempoNaEquipe(ano, opcoes.hoje)})` : '';
 
 	if (outsideNome && ano) {
@@ -172,6 +181,21 @@ export function formatarEntradaEquipe(
 		return `Desde ${ano}${sufixoTempo}`;
 	}
 	return null;
+}
+
+/**
+ * As edições do Outside que o seletor oferece: as ativas e a da pessoa, mesmo arquivada. A API só
+ * manda as arquivadas para quem gerencia as edições; para os demais, a da pessoa vem dos dados dela.
+ */
+export function edicoesParaEscolher(
+	edicoes: EdicaoOutside[],
+	atual: EntradaEquipe | null | undefined
+): EdicaoOutside[] {
+	const id = atual?.outsideId;
+	const lista = edicoes.filter((e) => !e.arquivada || e.id === id);
+	if (!atual || !id || atual.ano === null || lista.some((e) => e.id === id)) return lista;
+	const dela = { id, ano: atual.ano, nome: atual.outsideNome ?? '' };
+	return [...lista, dela].sort((a, b) => b.ano - a.ano);
 }
 
 /** Deduz o modo selecionado na UI a partir dos valores persistidos. */

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Database } from '../db';
 import {
 	cadastroRecebido,
@@ -14,6 +14,7 @@ import {
 } from '../db/schema';
 import { naoEhMaster } from '../lideranca/regras';
 import { pesoParaDecimos } from '../draft/atributos';
+import { notificarPessoa } from '../notificacoes/motor';
 import type { RespostasFicha } from './ficha';
 
 /**
@@ -37,18 +38,13 @@ export type PossivelDuplicado = {
 };
 
 /**
- * Quem já está no cadastro (inclusive em "Pessoas removidas", exceto
- * anonimizados) e pode ser a mesma pessoa: mesmo telefone, mesmo e-mail
- * (login ou contato) ou o mesmo nome escrito de outro jeito.
+ * Quem já está no cadastro (inclusive em "Pessoas removidas", exceto anonimizados), com os
+ * contatos que servem para reconhecer a mesma pessoa. O nome escrito de outro jeito (acento,
+ * maiúscula) só se compara em memória; a equipe inteira cabe folgado nisso (uma comunidade,
+ * não um censo).
  */
-export async function possiveisDuplicados(
-	banco: Database,
-	teamId: string,
-	ficha: { nome: string; email: string | null; telefone: string | null }
-): Promise<PossivelDuplicado[]> {
-	// O nome escrito de outro jeito (acento, maiúscula) só se compara em memória;
-	// a equipe inteira cabe folgado nisso (uma comunidade, não um censo).
-	const candidatos = await banco
+export async function pessoasDoCadastro(banco: Database, teamId: string) {
+	return banco
 		.select({
 			id: person.id,
 			nome: person.fullName,
@@ -63,11 +59,20 @@ export async function possiveisDuplicados(
 		.leftJoin(personProfile, eq(personProfile.personId, person.id))
 		.leftJoin(userAccount, eq(userAccount.personId, person.id))
 		.where(and(eq(person.teamId, teamId), isNull(person.anonymizedAt), naoEhMaster(person.id)));
+}
 
+/**
+ * Quem pode ser a mesma pessoa: mesmo telefone, mesmo e-mail (login ou contato) ou o mesmo
+ * nome escrito de outro jeito.
+ */
+export function semelhantes(
+	pessoas: Awaited<ReturnType<typeof pessoasDoCadastro>>,
+	ficha: { nome: string; email: string | null; telefone: string | null }
+): PossivelDuplicado[] {
 	const alvo = nomeComparavel(ficha.nome);
 	const emailAlvo = ficha.email?.toLowerCase() ?? null;
 	const vistos = new Map<string, PossivelDuplicado>();
-	for (const c of candidatos) {
+	for (const c of pessoas) {
 		let motivo: PossivelDuplicado['motivo'] | null = null;
 		if (ficha.telefone && [c.telefone, c.whatsapp, c.loginTelefone].includes(ficha.telefone)) {
 			motivo = 'telefone';
@@ -84,6 +89,14 @@ export async function possiveisDuplicados(
 	return [...vistos.values()]
 		.sort((a, b) => ordem[a.motivo] - ordem[b.motivo] || Number(a.removida) - Number(b.removida))
 		.slice(0, 5);
+}
+
+export async function possiveisDuplicados(
+	banco: Database,
+	teamId: string,
+	ficha: { nome: string; email: string | null; telefone: string | null }
+): Promise<PossivelDuplicado[]> {
+	return semelhantes(await pessoasDoCadastro(banco, teamId), ficha);
 }
 
 export type RemovidaSemelhante = {
@@ -258,9 +271,9 @@ export async function gravarFicha(
 		r.entradaOutsideId != null || r.entradaAno != null || r.aindaSemOutside === true;
 	const perfilJaTemEntrada = Boolean(
 		perfil &&
-			(perfil.entradaOutsideId !== null ||
-				perfil.entradaAno !== null ||
-				perfil.aindaSemOutside !== null)
+		(perfil.entradaOutsideId !== null ||
+			perfil.entradaAno !== null ||
+			perfil.aindaSemOutside !== null)
 	);
 	if (fichaTemEntrada && (args.pessoaNova || !perfilJaTemEntrada)) {
 		let outsideId = r.entradaOutsideId ?? null;
@@ -432,7 +445,16 @@ export async function fecharRecebido(
 		.where(eq(cadastroRecebido.id, id));
 }
 
-/** Quem revisa a fila e recebe o aviso de ficha nova: líderes e conselheiros da equipe. */
+/** Fichas da equipe que esperam revisão. */
+export async function contarFichasPendentes(banco: Database, teamId: string): Promise<number> {
+	const [linha] = await banco
+		.select({ total: count() })
+		.from(cadastroRecebido)
+		.where(and(eq(cadastroRecebido.teamId, teamId), eq(cadastroRecebido.status, 'pendente')));
+	return Number(linha?.total ?? 0);
+}
+
+/** Quem revisa a fila e recebe os avisos dela: líderes e conselheiros da equipe. */
 export async function revisoresDaEquipe(banco: Database, teamId: string): Promise<string[]> {
 	const linhas = await banco
 		.selectDistinct({ id: person.id })
@@ -448,4 +470,27 @@ export async function revisoresDaEquipe(banco: Database, teamId: string): Promis
 			)
 		);
 	return linhas.map((l) => l.id);
+}
+
+/**
+ * Avisa quem revisa: um aviso por dia, não um por envio. Sem nomes no texto, porque a
+ * notificação pode aparecer na tela bloqueada do celular (C-16).
+ */
+export async function avisarRevisores(
+	banco: Database,
+	teamId: string,
+	aviso: { chave: string; titulo: string; texto: string }
+): Promise<void> {
+	const hoje = new Date().toISOString().slice(0, 10);
+	for (const personId of await revisoresDaEquipe(banco, teamId)) {
+		await notificarPessoa(banco, {
+			teamId,
+			personId,
+			kind: 'sistema',
+			title: aviso.titulo,
+			body: aviso.texto,
+			href: '/pessoas/cadastros',
+			dedupeKey: `${aviso.chave}:${hoje}`
+		});
+	}
 }

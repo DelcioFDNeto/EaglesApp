@@ -1,17 +1,15 @@
 import { and, eq, isNotNull, isNull, like, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
+import { tirarPedidosDaPessoa } from '../cadastro/pedidos';
 import type { Database } from '../db';
 import {
 	aiSuggestion,
 	auditLog,
-	cadastroPendente,
 	cadastroRecebido,
 	draftSession,
 	filaEnvio,
 	notification,
-	person,
-	personProfile,
-	userAccount
+	person
 } from '../db/schema';
 
 /**
@@ -37,14 +35,7 @@ export async function apagarCopias(tx: Database, personId: string): Promise<void
 			)
 		);
 
-	// O pedido feito em "Solicitar acesso" só se liga à pessoa pelo e-mail.
-	await tx.delete(cadastroPendente).where(
-		sql`${cadastroPendente.email} in (
-			select lower(${userAccount.email}) from ${userAccount} where ${userAccount.personId} = ${personId}
-			union
-			select lower(${personProfile.email}) from ${personProfile} where ${personProfile.personId} = ${personId}
-		)`
-	);
+	await tirarPedidosDaPessoa(tx, personId);
 
 	// Avisos de aniversário: os que os colegas receberam e os que ainda não saíram.
 	const aniversario = `aniversario:%:${personId}`;

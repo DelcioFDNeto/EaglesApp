@@ -22,9 +22,9 @@ import {
 	erroDoAno
 } from './regras';
 
-const ano = z.number({ invalid_type_error: 'Ano inválido.' }).superRefine((valor, ctx) => {
+const ano = z.number('Ano inválido.').superRefine((valor, ctx) => {
 	const erro = erroDoAno(valor);
-	if (erro) ctx.addIssue({ code: z.ZodIssueCode.custom, message: erro });
+	if (erro) ctx.addIssue({ code: 'custom', message: erro });
 });
 
 /** Texto opcional: em branco vira `null`. */
@@ -42,9 +42,9 @@ export const trofeuEntrada = z
 		ano,
 		eventoId: z.string().uuid('Evento inválido.').nullable(),
 		eventoNome: textoOpcional(120),
-		forma: z.enum(FORMAS, { errorMap: () => ({ message: 'Escolha a forma.' }) }),
-		emblema: z.enum(EMBLEMAS, { errorMap: () => ({ message: 'Escolha o emblema.' }) }),
-		metal: z.enum(METAIS, { errorMap: () => ({ message: 'Escolha o metal.' }) }),
+		forma: z.enum(FORMAS, 'Escolha a forma.'),
+		emblema: z.enum(EMBLEMAS, 'Escolha o emblema.'),
+		metal: z.enum(METAIS, 'Escolha o metal.'),
 		arte: z
 			.object({
 				arquivoId: z.string().uuid('Imagem inválida.'),
@@ -86,7 +86,7 @@ const efeitoSomEntrada = z
 		z.enum(CHAVES_EFEITO_SOM_AWARD),
 		z.string().regex(AUDIO_CUSTOM_RE, 'Áudio personalizado inválido.')
 	])
-	.default(EFEITO_SOM_PADRAO) as z.ZodType<EfeitoSomCategoria, z.ZodTypeDef, unknown>;
+	.default(EFEITO_SOM_PADRAO) as z.ZodType<EfeitoSomCategoria>;
 
 export const categoriaEntrada = z.object({
 	nome: z.string().trim().min(1, 'Dê um nome à categoria.').max(60, 'Use no máximo 60 caracteres.'),

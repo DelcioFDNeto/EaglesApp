@@ -22,7 +22,11 @@ import {
 	obterQrCodeWhatsapp,
 	verificarConexaoWhatsapp
 } from '../../src/lib/server/whatsapp/servico';
-import type { ConfigWhatsapp } from '../../src/lib/server/whatsapp/config';
+import {
+	salvarConfigWhatsappSchema,
+	testarConfigWhatsappSchema,
+	type ConfigWhatsapp
+} from '../../src/lib/server/whatsapp/config';
 
 describe('segredos (AES-256-GCM e validação de URL)', () => {
 	it('cifra e decifra segredos com IV aleatório por chamada e rejeita adulteração', () => {
@@ -343,6 +347,17 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 });
 
 describe('WhatsApp direto (normalização, mascaramento e diagnóstico)', () => {
+	it('testar com parte da configuração não preenche o resto; salvar preenche', () => {
+		const parte = { provedor: 'evolution', enviarAvisos: false };
+		expect(testarConfigWhatsappSchema.parse(parte)).toEqual(parte);
+		expect(salvarConfigWhatsappSchema.parse(parte)).toEqual({
+			...parte,
+			enviarLembretes: true,
+			enviarConvitesESenha: true,
+			enviarModelos: true
+		});
+	});
+
 	it('normaliza números brasileiros e preserva JIDs de grupo', () => {
 		expect(normalizarDestinoWhatsapp('(91) 98492-8535')).toEqual({
 			ok: true,

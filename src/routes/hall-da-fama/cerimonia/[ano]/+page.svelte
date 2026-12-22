@@ -32,6 +32,7 @@
 	import { prepararArte } from '$lib/hall/cerimonia/arte';
 	import type { DisparoPalco, TipoExplosaoPalco } from '$lib/hall/cerimonia/particulas';
 	import { prepararImagens } from '$lib/hall/cerimonia/preparar';
+	import { carregarModeloExclusivo } from '$lib/hall/three/modelo-exclusivo';
 	import {
 		VOLUME_TRILHA_PADRAO,
 		criarSomCerimonia,
@@ -218,17 +219,14 @@
 			...e.categorias.flatMap((c) =>
 				c.registros.flatMap((r) => r.membros.flatMap((m) => (m.fotoUrl ? [m.fotoUrl] : [])))
 			),
-			...doAno.flatMap((t) => [
-				...(t.arte ? [t.arte.url] : []),
-				...t.fotos.map((f) => f.url)
-			])
+			...doAno.flatMap((t) => [...(t.arte ? [t.arte.url] : []), ...t.fotos.map((f) => f.url)])
 		];
 		feitas = 0;
 		total = new Set(urls).size;
 		falhas = 0;
 		falhasAudio = 0;
 		fase = 'preparando';
-		const glbsExclusivos = [
+		const modelosExclusivos = [
 			...new Set(
 				doAno
 					.map((t) => modeloExclusivoDaForma(t.forma)?.glbUrl)
@@ -243,7 +241,7 @@
 			}),
 			prepararAudios(listaAudios),
 			prepararArte(PRAZO_IMAGEM_MS),
-			Promise.all(glbsExclusivos.map((u) => fetch(u).catch(() => undefined)))
+			Promise.all(modelosExclusivos.map(carregarModeloExclusivo))
 		]);
 		if (meu !== pedido) return;
 		imagens = pronto.mapa;
@@ -304,9 +302,16 @@
 	let seq = $state.raw<Etapa[]>([]);
 	let estado = $state.raw<EstadoCerimonia>({ indice: 0, bloqueadoAte: 0 });
 	let calmo = $state(false);
-	/** A etapa que o palco mostra. Ao entrar numa categoria, ela troca só depois de a cortina fechar. */
-	let cena = $state<{ indice: number; animar: boolean; versao: number } | null>(null);
+	/**
+	 * A etapa que o palco mostra, montada na hora `desde`. Ao entrar numa categoria, ela troca só
+	 * depois de a cortina fechar.
+	 */
+	let cena = $state<{ indice: number; animar: boolean; versao: number; desde: number } | null>(
+		null
+	);
 	let cenaSeq = 0;
+	/** A última cena que já apareceu na tela, e quanto ela demorou para isso. */
+	let naTela = { versao: 0, demora: 0 };
 	let saltoDireto = false;
 	let ignorarProximaCena = false;
 	let ultimoModoTrofeus: ModoTrofeusCerimonia | null = null;
@@ -871,17 +876,32 @@
 			// cortina reabre.
 			aberta = false;
 			const timer = setTimeout(() => {
-				cena = { indice: alvo, animar: true, versao: ++cenaSeq };
+				montarCena(alvo, true);
 				aberta = !fechada;
 				if (somAtivo && !fechada) som.cortina(slotCortina);
 			}, trocaMs);
 			return () => clearTimeout(timer);
 		}
-		if (cena?.indice !== alvo || foiSalto) {
-			cena = { indice: alvo, animar: frente, versao: ++cenaSeq };
-		}
+		if (cena?.indice !== alvo || foiSalto) montarCena(alvo, frente);
 		aberta = !fechada;
 	}
+
+	function montarCena(indice: number, animar: boolean) {
+		cena = { indice, animar, versao: ++cenaSeq, desde: performance.now() };
+	}
+
+	// Montar um troféu em 3D pode prender a página por mais tempo que o bloqueio da etapa, e é no
+	// primeiro quadro que ela mais demora: a cena só conta como vista a partir do segundo.
+	$effect(() => {
+		if (!cena || cena.versao === naTela.versao) return;
+		const { versao, desde } = cena;
+		let quadro = requestAnimationFrame(() => {
+			quadro = requestAnimationFrame(() => {
+				naTela = { versao, demora: performance.now() - desde };
+			});
+		});
+		return () => cancelAnimationFrame(quadro);
+	});
 
 	// O suspense termina sozinho no fim do bloqueio.
 	$effect(() => {
@@ -913,10 +933,26 @@
 		};
 	}
 
-	function executar(comando: Comando) {
+	/**
+	 * `dadoEm` é a hora em que o toque foi dado. Com a página presa, os toques esperam e são tratados
+	 * todos depois: pela hora deles, o segundo não pula a etapa que ninguém viu.
+	 */
+	function executar(comando: Comando, dadoEm: number) {
 		if (comando === 'tela_cheia') alternarTelaCheia();
 		else if (comando === 'sair') sair();
-		else estado = aplicarComando(seq, estado, comando, performance.now(), calmo, contextoDaEtapa);
+		else {
+			// O tempo da etapa conta de quando ela aparece: o que ela demorou para isso é descontado.
+			const apareceu = cena?.indice === estado.indice && cena.versao === naTela.versao;
+			estado = aplicarComando(
+				seq,
+				estado,
+				comando,
+				performance.now(),
+				calmo,
+				contextoDaEtapa,
+				dadoEm - (apareceu ? naTela.demora : Infinity)
+			);
+		}
 	}
 
 	function aoTeclar(e: KeyboardEvent) {
@@ -974,7 +1010,7 @@
 		if (!comando) return;
 		e.preventDefault();
 		if (e.repeat) return;
-		executar(comando);
+		executar(comando, e.timeStamp);
 	}
 
 	/**
@@ -1351,7 +1387,7 @@
 							type="button"
 							class="secundario"
 							disabled={indiceAnterior(seq, estado.indice) === estado.indice}
-							onclick={() => executar('voltar')}
+							onclick={(e) => executar('voltar', e.timeStamp)}
 						>
 							Voltar
 						</button>
@@ -1360,7 +1396,7 @@
 								type="button"
 								class="principal"
 								disabled={etapaAtual.tipo === 'suspense'}
-								onclick={() => executar('avancar')}
+								onclick={(e) => executar('avancar', e.timeStamp)}
 							>
 								{rotuloAvancar}
 							</button>
@@ -1523,7 +1559,7 @@
 					{#if fase === 'pronta' && falhas > 0}
 						<Aviso tom="aviso">
 							{falhas === 1 ? '1 imagem não carregou.' : `${falhas} imagens não carregaram.`}
-							Os retratos aparecem com as iniciais.
+							Os retratos aparecem com as iniciais, e os troféus, sem a imagem.
 						</Aviso>
 					{/if}
 					{#if fase === 'pronta' && falhasAudio > 0}
@@ -1756,8 +1792,7 @@
 											aria-pressed={cfgVisual.efeitos3d.exibicaoTrofeus === modoTrofeu}
 											onclick={() =>
 												visualEdicao.atualizar(
-													(c) =>
-														(c.efeitos3d.exibicaoTrofeus = modoTrofeu as ModoTrofeusCerimonia),
+													(c) => (c.efeitos3d.exibicaoTrofeus = modoTrofeu as ModoTrofeusCerimonia),
 													false
 												)}
 										>
@@ -1772,8 +1807,8 @@
 					<p class="nota">
 						Na apresentação, a seta para a direita, o espaço e o Page Down avançam; a seta para a
 						esquerda e o Page Up voltam; F alterna a tela cheia, H oculta ou mostra a barra, G abre
-						o roteiro de cenas, C abre o Estúdio 3D, M pausa ou retoma a trilha sonora, Esc sai,
-						1–8 disparam reações e 0 para o efeito atual quando o som está ligado.
+						o roteiro de cenas, C abre o Estúdio 3D, M pausa ou retoma a trilha sonora, Esc sai, 1–8
+						disparam reações e 0 para o efeito atual quando o som está ligado.
 					</p>
 				{/if}
 			</div>

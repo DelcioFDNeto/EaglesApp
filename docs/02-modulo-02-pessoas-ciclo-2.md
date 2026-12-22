@@ -1,7 +1,8 @@
 # M02 Pessoas — Ciclo 2: editar pessoa e caminhada (jornada), com histórico
 
 **Data:** 26/11/2026
-**Status:** implementado e testado (API + telas). Falta conferir as telas no navegador.
+**Status:** implementado e testado (API + telas). Telas conferidas com a API simulada; falta conferir com o banco real.
+**Nomes:** o que aqui se chama PG hoje se chama **subgrupo** (desde 27/11/2026), e o conselheiro atua na equipe toda.
 **Por quê agora:** segundo bloqueio do PG piloto. Sem isso, ninguém leva um visitante a recorrente nem a membro (seção 10 do briefing).
 
 ## Decisões do usuário (26/11/2026)
@@ -43,11 +44,11 @@
 
 Antes deste ciclo, todo perfil nascia "visitante", inclusive o de quem foi cadastrado com acesso de membro. Com J-01 ligado sem alinhar os dados, o primeiro conselheiro que marcasse um desses membros como "recorrente" tiraria o acesso dele. A migração põe no estágio "membro" quem já tem papel `membro`, `conselheiro`, `lider` ou `master`. Ninguém perde nem ganha acesso com ela.
 
-## Fica para depois
+## Fica para depois (situação em 22/12/2026)
 
-- **Anúncios "para conselheiros" e "para líderes"** ainda usam o campo de estágio, que não guarda mais esses valores. O certo é direcionar pelo papel de acesso: ajustar no M08.
-- **Registro de consentimento** do responsável (ADR 0003): até lá, menores ficam no cadastro mínimo.
-- **Transferir de PG**: é o próximo bloqueio do piloto (M04).
+- ✅ **Anúncios "para conselheiros" e "para líderes"** usavam o campo de estágio, que não guarda mais esses valores. Feito na Onda 3: o aviso é direcionado pelo papel de acesso.
+- ✅ **Registro de consentimento** do responsável (ADR 0003). Feito na Onda 3 e revisto em 10/12/2026: só dados cadastrais e foto.
+- ✅ **Transferir de PG**. Feito no Ciclo 3 ([`docs/04`](04-modulo-04-grupos-ciclo-3.md)).
 
 ## Testes
 

@@ -2,6 +2,8 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import postgres from 'postgres';
 import { env } from '../env';
+// Liga o filtro do log: erro do banco não leva os valores da consulta.
+import './erro';
 import * as schema from './schema';
 
 /**

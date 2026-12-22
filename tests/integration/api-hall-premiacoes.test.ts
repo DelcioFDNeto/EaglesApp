@@ -4,7 +4,7 @@
  * apagar e a lista de pessoas para indicar. Tudo só para quem gerencia o Hall.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import {
 	auditLog,
 	fileAsset,
@@ -161,6 +161,31 @@ describe('API de gestão do Eagles Awards', () => {
 			status: 404,
 			corpo: { erro: 'Premiação não encontrada.' }
 		});
+	});
+
+	it('duas pessoas criando o mesmo ano ao mesmo tempo: a segunda recebe o aviso', async () => {
+		const ano = anoAtual() - 14;
+		// A outra gravação entra depois de o app conferir o ano e antes de ele gravar.
+		await c.ctx.db.execute(sql`
+			CREATE FUNCTION outra_premiacao() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				IF pg_trigger_depth() = 1 THEN
+					INSERT INTO award_edition (id, team_id, year)
+					VALUES (gen_random_uuid(), NEW.team_id, NEW.year);
+				END IF;
+				RETURN NEW;
+			END $$`);
+		await c.ctx.db.execute(sql`
+			CREATE TRIGGER outra_premiacao BEFORE INSERT ON award_edition
+			FOR EACH ROW EXECUTE FUNCTION outra_premiacao()`);
+		try {
+			expect(await criar(ano)).toEqual({
+				status: 409,
+				corpo: { erro: `Já existe a premiação de ${ano}.` }
+			});
+		} finally {
+			await c.ctx.db.execute(sql`DROP FUNCTION outra_premiacao() CASCADE`);
+		}
 	});
 
 	it('copiar as categorias da premiação anterior', async () => {

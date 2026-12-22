@@ -47,6 +47,7 @@ const ROTULOS: Record<string, { rotulo: string; tom: TomAuditoria }> = {
 	'cadastro.link_desativado': { rotulo: 'Link de cadastro desativado', tom: 'neutro' },
 	'cadastro.aprovado': { rotulo: 'Ficha de cadastro aprovada', tom: 'bom' },
 	'cadastro.descartado': { rotulo: 'Ficha de cadastro descartada', tom: 'neutro' },
+	'cadastro.pedido_removido': { rotulo: 'Pedido de acesso tirado da lista', tom: 'neutro' },
 	'cadastro.outside_criada': { rotulo: 'Edição do Outside criada', tom: 'bom' },
 	'cadastro.outside_atualizada': { rotulo: 'Edição do Outside atualizada', tom: 'neutro' },
 	'cadastro.outside_arquivada': { rotulo: 'Edição do Outside arquivada', tom: 'atencao' },

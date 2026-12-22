@@ -36,6 +36,8 @@ import {
 } from '$server/presenca/frequencia';
 import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
 import { contarAprovacoesPendentes } from '$server/financeiro/aprovacao';
+import { contarFichasPendentes } from '$server/cadastro/fila';
+import { contarPedidos } from '$server/cadastro/pedidos';
 
 const DIA_MS = 86_400_000;
 
@@ -239,11 +241,33 @@ export const GET = async ({ request, locals }) => {
 };
 
 type DashboardPendencias = {
+	pedidosDeAcesso?: number;
+	fichasParaRevisar?: number;
 	convitesAbertos?: number;
 	escalasPropostas?: number;
 	despesasPendentes?: number;
 	sugestoesIaPendentes?: number;
 };
+
+/**
+ * O que espera resposta em Pessoas › Cadastros. Vale também para quem cuida de um subgrupo só:
+ * essa pessoa tem o painel de membro, mas responde aos mesmos pedidos e fichas.
+ */
+async function pendenciasDeCadastro(
+	banco: Database,
+	actor: Actor
+): Promise<DashboardPendencias | undefined> {
+	if (!can(actor, 'person.create') && groupsWhere(actor, 'person.create').length === 0) return;
+	try {
+		const [pedidosDeAcesso, fichasParaRevisar] = await Promise.all([
+			contarPedidos(banco),
+			contarFichasPendentes(banco, actor.teamId)
+		]);
+		return { pedidosDeAcesso, fichasParaRevisar };
+	} catch {
+		return { pedidosDeAcesso: 0, fichasParaRevisar: 0 };
+	}
+}
 
 /**
  * Monta o resumo do dashboard por perfil (§22), filtrando cada indicador
@@ -262,11 +286,14 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 					: 'visitante';
 
 	if (perfil === 'visitante') {
-		return { perfil: 'visitante' as const };
+		const cadastros = await pendenciasDeCadastro(banco, actor);
+		return { perfil: 'visitante' as const, ...(cadastros ? { pendencias: cadastros } : {}) };
 	}
 
 	if (perfil === 'membro') {
-		const [meuSubgrupo, minhaFrequencia90d, minhasContribuicoes] = await Promise.all([
+		const [cadastros, meuSubgrupo, minhaFrequencia90d, minhasContribuicoes] = await Promise.all([
+			pendenciasDeCadastro(banco, actor),
+
 			can(actor, 'group.view', { personId: actor.personId })
 				? (async () => {
 						try {
@@ -336,6 +363,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 		return {
 			perfil: 'membro' as const,
 			meuSubgrupo,
+			...(cadastros ? { pendencias: cadastros } : {}),
 			...(minhaFrequencia90d !== undefined ? { minhaFrequencia90d } : {}),
 			...(minhasContribuicoes !== undefined ? { minhasContribuicoes } : {})
 		};
@@ -357,6 +385,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 		frequenciaPg30d,
 		pessoasNovas30d,
 		subgrupos,
+		cadastros,
 		convitesAbertos,
 		escalasPropostas,
 		despesasPendentes,
@@ -479,6 +508,8 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 				})()
 			: Promise.resolve(undefined),
 
+		pendenciasDeCadastro(banco, actor),
+
 		podeConvites
 			? (async () => {
 					try {
@@ -592,7 +623,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 			: Promise.resolve(undefined)
 	]);
 
-	const pendencias: DashboardPendencias = {};
+	const pendencias: DashboardPendencias = { ...cadastros };
 	if (convitesAbertos !== undefined) pendencias.convitesAbertos = convitesAbertos;
 	if (escalasPropostas !== undefined) pendencias.escalasPropostas = escalasPropostas;
 	if (despesasPendentes !== undefined) pendencias.despesasPendentes = despesasPendentes;

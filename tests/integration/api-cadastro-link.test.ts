@@ -10,9 +10,12 @@ import sharp from 'sharp';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
+	cadastroPendente,
 	cadastroRecebido,
 	consent,
+	featureFlag,
 	fileAsset,
+	notification,
 	person as personTable,
 	personAttribute,
 	personProfile,
@@ -733,6 +736,68 @@ describe('cadastro pelo link', () => {
 			);
 			expect(delLivre.status).toBe(200);
 			expect(await delLivre.json()).toMatchObject({ ok: true, arquivada: false });
+		});
+	});
+
+	describe('a ficha e quem pediu acesso', () => {
+		const pedidos = async () =>
+			(await ctx.db.select().from(cadastroPendente).orderBy(cadastroPendente.nome)).map(
+				(p) => p.nome
+			);
+
+		beforeEach(async () => {
+			await ctx.db.delete(cadastroPendente);
+			await ctx.db.insert(cadastroPendente).values([
+				{ nome: 'Pelo e-mail', email: 'fulano@exemplo.com', telefone: '91955550001' },
+				// Pedidos antigos guardam o telefone como a pessoa digitou.
+				{ nome: 'Pelo telefone', email: 'outro@exemplo.com', telefone: '+55 (91) 95555-0002' },
+				{ nome: 'Responsável', email: 'marta@exemplo.com', telefone: '91955550003' },
+				{ nome: 'Sem telefone', email: 'ciclano@exemplo.com' }
+			]);
+		});
+
+		it('a ficha que chega tira o pedido da pessoa, e só o dela', async () => {
+			const res = await enviar(
+				ficha({ nome: 'Fulano de Tal', email: 'Fulano@Exemplo.com', telefone: '91 95555-0002' })
+			);
+			expect(res.status).toBe(201);
+			expect(await pedidos()).toEqual(['Responsável', 'Sem telefone']);
+		});
+
+		it('a ficha de 16 ou 17 anos tira o pedido que o responsável fez', async () => {
+			const res = await enviar(
+				ficha({
+					nome: 'Lucas Teen',
+					nascimento: `${ano - 17}-01-01`,
+					responsavel: { nome: 'Marta Teen', telefone: '(91) 95555-0003' }
+				})
+			);
+			expect(res.status).toBe(201);
+			expect(await pedidos()).toEqual(['Pelo e-mail', 'Pelo telefone', 'Sem telefone']);
+		});
+
+		it('ficha recusada não tira pedido nenhum', async () => {
+			const res = await enviar(ficha({ email: 'fulano@exemplo.com', cep: '99999-999' }));
+			expect(res.status).toBe(400);
+			expect(await pedidos()).toHaveLength(4);
+		});
+
+		it('quem revisa recebe um aviso de ficha por dia, sem o nome (C-16)', async () => {
+			await ctx.db
+				.insert(featureFlag)
+				.values({ teamId: ctx.teamId, key: 'notificacoes_ativas', enabled: true });
+			await enviar(ficha({ nome: 'Fulano de Tal' }));
+			await enviar(ficha({ nome: 'Ciclano Souza' }));
+
+			const avisos = await ctx.db.select().from(notification);
+			expect(avisos.map((a) => a.personId).sort()).toEqual([id.lider, id.conselheiro].sort());
+			for (const a of avisos) {
+				expect(a).toMatchObject({
+					title: 'Fichas novas pelo link de cadastro',
+					body: 'Há fichas esperando revisão em Pessoas.',
+					href: '/pessoas/cadastros'
+				});
+			}
 		});
 	});
 

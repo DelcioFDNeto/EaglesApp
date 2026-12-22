@@ -20,6 +20,7 @@ import {
 	senhaReset,
 	userAccount
 } from '../db/schema';
+import { erroDoBanco } from '../db/erro';
 import { naoEhMaster } from '../lideranca/regras';
 import { PAPEL_LIDER, PAPEL_MASTER } from '../policy/roles';
 import { encerrarAcessos } from '../contas/suporte';
@@ -356,12 +357,6 @@ export async function verificarImpedimentosExclusaoPermanente(
 	return impedimentos;
 }
 
-function ehViolacaoFk(erro: unknown): boolean {
-	if (!erro || typeof erro !== 'object') return false;
-	const e = erro as { code?: unknown; cause?: { code?: unknown } };
-	return e.code === '23503' || e.cause?.code === '23503';
-}
-
 export type ResultadoExclusaoPermanente =
 	{ ok: true } | { ok: false; codigo: 'possui_historico'; impedimentos: string[]; erro: string };
 
@@ -411,7 +406,7 @@ export async function excluirPessoaPermanentemente(
 		});
 		return { ok: true };
 	} catch (erro) {
-		if (ehViolacaoFk(erro)) {
+		if (erroDoBanco(erro)?.codigo === '23503') {
 			return {
 				ok: false,
 				codigo: 'possui_historico',

@@ -8,7 +8,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
-import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
+import { criarBancoDeTeste, motivoDaRecusa, type BancoDeTeste } from './helpers/banco';
 import { auditLog, person, personRole } from '../../src/lib/server/db/schema';
 
 let ctx: BancoDeTeste;
@@ -68,13 +68,13 @@ describe('auditoria é append-only (RN-28)', () => {
 	});
 
 	it('RECUSA update — mesmo vindo do dono da tabela', async () => {
-		await expect(ctx.db.execute(sql`update audit_log set action = 'adulterado'`)).rejects.toThrow(
-			/append-only/i
-		);
+		const adulterar = ctx.db.execute(sql`update audit_log set action = 'adulterado'`);
+		expect(await motivoDaRecusa(adulterar)).toMatch(/append-only/i);
 	});
 
 	it('RECUSA delete', async () => {
-		await expect(ctx.db.execute(sql`delete from audit_log`)).rejects.toThrow(/append-only/i);
+		const apagar = ctx.db.execute(sql`delete from audit_log`);
+		expect(await motivoDaRecusa(apagar)).toMatch(/append-only/i);
 	});
 
 	it('só aceita tirar o nome de quem não tem mais cadastro, e nada além do nome', async () => {
@@ -102,7 +102,7 @@ describe('auditoria é append-only (RN-28)', () => {
 		const comCadastro = await registrar('person', null);
 		const deOutraCoisa = await registrar('group', new Date());
 		for (const id of [comCadastro, deOutraCoisa]) {
-			await expect(mudar(id, `before = before - 'nome'`)).rejects.toThrow(/append-only/i);
+			expect(await motivoDaRecusa(mudar(id, `before = before - 'nome'`))).toMatch(/append-only/i);
 		}
 
 		const excluida = await registrar('person', new Date());
@@ -112,7 +112,7 @@ describe('auditoria é append-only (RN-28)', () => {
 			`before = before - 'nome', action = 'person.restaurada'`,
 			`before = '{"nome": "Outra"}'`
 		]) {
-			await expect(mudar(excluida, outraMudanca)).rejects.toThrow(/append-only/i);
+			expect(await motivoDaRecusa(mudar(excluida, outraMudanca))).toMatch(/append-only/i);
 		}
 
 		await mudar(excluida, `before = before - 'nome'`);
@@ -166,7 +166,8 @@ describe('person_view — menoridade derivada (ADR 0003)', () => {
 
 	it('recusa data de nascimento no futuro', async () => {
 		const amanha = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-		await expect(criarPessoa('Viajante do tempo', amanha)).rejects.toThrow(/plausivel|check/i);
+		const recusa = await motivoDaRecusa(criarPessoa('Viajante do tempo', amanha));
+		expect(recusa).toMatch(/plausivel|check/i);
 	});
 });
 
@@ -193,37 +194,40 @@ describe('coerência do escopo de papel', () => {
 
 	it('RECUSA papel global COM escopo de grupo', async () => {
 		const personId = await pessoaQualquer();
-		await expect(
+		const recusa = await motivoDaRecusa(
 			ctx.db.insert(personRole).values({
 				personId,
 				roleId: ctx.papeis.lider!,
 				scopeType: 'global',
 				scopeId: '018f0000-0000-7000-8000-000000000001'
 			})
-		).rejects.toThrow(/coerente|check/i);
+		);
+		expect(recusa).toMatch(/coerente|check/i);
 	});
 
 	it('RECUSA papel de grupo SEM escopo — o dado corrompido que a política ignora', async () => {
 		const personId = await pessoaQualquer();
-		await expect(
+		const recusa = await motivoDaRecusa(
 			ctx.db.insert(personRole).values({
 				personId,
 				roleId: ctx.papeis.conselheiro!,
 				scopeType: 'group',
 				scopeId: null
 			})
-		).rejects.toThrow(/coerente|check/i);
+		);
+		expect(recusa).toMatch(/coerente|check/i);
 	});
 
 	it('RECUSA tipo de escopo inventado', async () => {
 		const personId = await pessoaQualquer();
-		await expect(
+		const recusa = await motivoDaRecusa(
 			ctx.db.insert(personRole).values({
 				personId,
 				roleId: ctx.papeis.membro!,
 				scopeType: 'superusuario',
 				scopeId: null
 			})
-		).rejects.toThrow(/valido|check/i);
+		);
+		expect(recusa).toMatch(/valido|check/i);
 	});
 });

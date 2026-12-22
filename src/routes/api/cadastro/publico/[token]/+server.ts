@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, count, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '$server/db';
 import { cadastroRecebido, team } from '$server/db/schema';
 import { checkRateLimit, RULES } from '$server/auth/ratelimit';
@@ -8,9 +8,9 @@ import { fichaSchema, lerFotoDataUrl, normalizarFicha } from '$server/cadastro/f
 import { validarArquivo } from '$server/arquivos/validacao';
 import { comprimirParaWebP } from '$server/arquivos/comprimir-webp';
 import { consultarCep } from '$server/cadastro/cep';
-import { revisoresDaEquipe } from '$server/cadastro/fila';
+import { avisarRevisores, contarFichasPendentes } from '$server/cadastro/fila';
+import { contatosDaFicha, tirarPedidosDe } from '$server/cadastro/pedidos';
 import { listarEdicoesOutside, resolverEntradaEquipe } from '$server/cadastro/outside';
-import { notificarPessoa } from '$server/notificacoes/motor';
 import { ANO_ENTRADA_MINIMO, anoEntradaMaximo } from '$shared/cadastro';
 
 /**
@@ -38,11 +38,7 @@ export const GET = async ({ params, getClientAddress }) => {
 	if (!link) return json(LINK_INVALIDO, { status: 404 });
 
 	const [[equipe], edicoesOutside] = await Promise.all([
-		banco
-			.select({ nome: team.name })
-			.from(team)
-			.where(eq(team.id, link.teamId))
-			.limit(1),
+		banco.select({ nome: team.name }).from(team).where(eq(team.id, link.teamId)).limit(1),
 		listarEdicoesOutside(banco, link.teamId)
 	]);
 
@@ -83,11 +79,7 @@ export const POST = async ({ params, request, getClientAddress }) => {
 	const ficha = normalizarFicha(parsed.data);
 	if ('erro' in ficha) return json(ficha, { status: 400 });
 
-	const [{ total } = { total: 0 }] = await banco
-		.select({ total: count() })
-		.from(cadastroRecebido)
-		.where(and(eq(cadastroRecebido.teamId, link.teamId), eq(cadastroRecebido.status, 'pendente')));
-	if (Number(total) >= MAX_PENDENTES) {
+	if ((await contarFichasPendentes(banco, link.teamId)) >= MAX_PENDENTES) {
 		return json(
 			{ erro: 'O cadastro está temporariamente cheio. Avise quem enviou o link.' },
 			{ status: 429 }
@@ -153,34 +145,29 @@ export const POST = async ({ params, request, getClientAddress }) => {
 			: { base64: valida.dataBase64, mime: valida.mimeType };
 	}
 
-	await banco.insert(cadastroRecebido).values({
-		teamId: link.teamId,
-		linkId: link.id,
-		nome: ficha.nome,
-		nascimento: ficha.nascimento,
-		menor: ficha.menor,
-		email: ficha.email,
-		telefone: ficha.telefone,
-		respostas: ficha.respostas,
-		aceiteEm: ficha.aceite ? new Date() : null,
-		fotoBase64: foto?.base64 ?? null,
-		fotoMime: foto?.mime ?? null
+	await banco.transaction(async (tx) => {
+		await tx.insert(cadastroRecebido).values({
+			teamId: link.teamId,
+			linkId: link.id,
+			nome: ficha.nome,
+			nascimento: ficha.nascimento,
+			menor: ficha.menor,
+			email: ficha.email,
+			telefone: ficha.telefone,
+			respostas: ficha.respostas,
+			aceiteEm: ficha.aceite ? new Date() : null,
+			fotoBase64: foto?.base64 ?? null,
+			fotoMime: foto?.mime ?? null
+		});
+		// A ficha responde ao pedido que a pessoa fez em "Solicitar acesso".
+		await tirarPedidosDe(tx, contatosDaFicha(ficha));
 	});
 
-	// Um aviso por dia para quem revisa, não um por ficha. O nome não vai no
-	// aviso: a notificação pode aparecer na tela bloqueada do celular.
-	const hoje = new Date().toISOString().slice(0, 10);
-	for (const personId of await revisoresDaEquipe(banco, link.teamId)) {
-		await notificarPessoa(banco, {
-			teamId: link.teamId,
-			personId,
-			kind: 'sistema',
-			title: 'Fichas novas pelo link de cadastro',
-			body: 'Há fichas esperando revisão em Pessoas.',
-			href: '/pessoas/cadastros',
-			dedupeKey: `cadastro-link:${hoje}`
-		});
-	}
+	await avisarRevisores(banco, link.teamId, {
+		chave: 'cadastro-link',
+		titulo: 'Fichas novas pelo link de cadastro',
+		texto: 'Há fichas esperando revisão em Pessoas.'
+	});
 
 	return json({ ok: true, menor: ficha.menor }, { status: 201 });
 };

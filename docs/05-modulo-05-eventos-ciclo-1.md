@@ -1,7 +1,7 @@
 # M05 Eventos — Ciclo 1: criar, editar e cancelar pela tela
 
 **Data:** 26/11/2026
-**Status:** implementado e testado (API + telas). Falta conferir as telas no navegador.
+**Status:** implementado e testado (API + telas). Telas conferidas com a API simulada; falta conferir com o banco real.
 **Por quê agora:** primeiro dos bloqueios do PG piloto. Sem criar evento pela tela, ninguém tem o que confirmar.
 
 ## O que entrou
@@ -13,7 +13,7 @@
 | API    | `POST /api/eventos` passa a validar o responsável e a auditar; `POST /api/eventos/tipos` passa a auditar                               |
 | Telas  | `/eventos/novo` · `/eventos/[id]/editar` · `/eventos/tipos` · botões Editar/Cancelar/Reativar no evento · "Novo evento" na lista       |
 
-Fora deste ciclo: **eventos recorrentes** (o PG de toda quinta). Fica para o ciclo 2.
+Fora deste ciclo: **eventos recorrentes** (o PG de toda quinta). ✅ Feito depois, na Onda 4: séries semanais, quinzenais ou mensais.
 
 ## Regras de negócio
 

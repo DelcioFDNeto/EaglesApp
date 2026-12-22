@@ -180,9 +180,7 @@
 
 	// Na cerimônia ou em edições do Eagles Awards, as abas de cerimônia ficam sempre visíveis.
 	// Na aba Troféus, ficam recolhidas num atalho discreto para manter o menu enxuto em 1 linha.
-	const emFluxoCerimonia = $derived(
-		contexto === 'cerimonia' || escopoDoControlador === 'awards'
-	);
+	const emFluxoCerimonia = $derived(contexto === 'cerimonia' || escopoDoControlador === 'awards');
 	const exibirTrilhaCerimonia = $derived(
 		emFluxoCerimonia ||
 			mostrarCerimoniaNoHall ||
@@ -419,11 +417,11 @@
 										muda com o Hall global.
 									{/if}
 								{:else if ehTrofeusAno}
-									Troféus de <strong>{anoEdicaoAtiva}</strong> aderem ao padrão global · salve para
-									fixar um tema deste ano.
+									Troféus de <strong>{anoEdicaoAtiva}</strong> aderem ao padrão global · salve para fixar
+									um tema deste ano.
 								{:else}
-									<strong>{anoEdicaoAtiva}</strong> herda o Hall global · salve para fixar um tema
-									próprio deste ano.
+									<strong>{anoEdicaoAtiva}</strong> herda o Hall global · salve para fixar um tema próprio
+									deste ano.
 								{/if}
 							</span>
 							{#if edicaoTemTemaFixo && podeGerenciar}
@@ -971,7 +969,9 @@
 							<div class="secao-card-topo">
 								<span class="secao-card-titulo">Holofotes &amp; feixes 3D</span>
 								<span class="secao-card-tag">
-									{cfg.luzes.feixesVolumetricos ? `${cfg.luzes.quantidadeFeixes} feixes` : 'Sem feixes'}
+									{cfg.luzes.feixesVolumetricos
+										? `${cfg.luzes.quantidadeFeixes} feixes`
+										: 'Sem feixes'}
 								</span>
 							</div>
 							<div class="grupo-sliders">
@@ -1224,7 +1224,8 @@
 											type="button"
 											class="pill"
 											class:ativa={cfg.efeitos3d.qualidade === q}
-											onclick={() => visualHall.atualizar((c) => (c.efeitos3d.qualidade = q), false)}
+											onclick={() =>
+												visualHall.atualizar((c) => (c.efeitos3d.qualidade = q), false)}
 										>
 											{ROTULO_QUALIDADE[q]}
 										</button>

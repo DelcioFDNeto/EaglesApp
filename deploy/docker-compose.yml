@@ -60,7 +60,6 @@ services:
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      WHATSAPP_CONSELHEIRO: ${WHATSAPP_CONSELHEIRO:-}
       # Assistente de IA (opcional — também configurável pelo Master em Administração → Integrações).
       # Sem provedor configurado no banco ou aqui, roda só o motor determinístico local.
       IA_PROVEDOR: ${IA_PROVEDOR:-deterministico}

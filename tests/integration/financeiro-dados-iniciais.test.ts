@@ -16,6 +16,7 @@ import {
 } from '../../src/lib/server/db/schema';
 import { garantirDadosFinanceiros } from '../../src/lib/server/financeiro/categorias-iniciais';
 import * as categoriaRoute from '../../src/routes/api/financeiro/categorias/[id]/+server';
+import { motivoDaRecusa } from './helpers/banco';
 import { montarCenarioFinanceiro, req, type CenarioFinanceiro } from './helpers/financeiro';
 
 let c: CenarioFinanceiro;
@@ -140,12 +141,13 @@ describe('dados iniciais do financeiro com painel', () => {
 			})
 			.returning({ id: financeTransaction.id });
 
-		await expect(
+		const recusa = await motivoDaRecusa(
 			c.ctx.db
 				.update(financeTransaction)
 				.set({ status: 'confirmada', referenceMonth: '2026-11' })
 				.where(eq(financeTransaction.id, mov!.id))
-		).rejects.toThrow(/imutável/);
+		);
+		expect(recusa).toMatch(/imutável/);
 
 		await c.ctx.db
 			.update(financeTransaction)

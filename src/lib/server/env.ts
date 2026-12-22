@@ -8,7 +8,7 @@ import { z } from 'zod';
  * `.env.example` para a lista completa.
  */
 /** O compose manda `VAR=` (vazio) quando a variável não foi preenchida: conta como ausente. */
-const opcional = <T extends z.ZodTypeAny>(tipo: T) =>
+const opcional = <T extends z.ZodType>(tipo: T) =>
 	z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), tipo.optional());
 
 const schema = z.object({

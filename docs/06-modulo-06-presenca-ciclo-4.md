@@ -43,11 +43,11 @@
 
 O histórico de PG (`group_member_history`) bloqueava qualquer exclusão, até a cascata. Isso impediria apagar uma pessoa (por exemplo, num pedido de exclusão pela LGPD). Os dois históricos passam a recusar a exclusão **direta**, mas deixam a cascata apagar junto com a pessoa ou o evento.
 
-## Fica para depois
+## Fica para depois (situação em 22/12/2026)
 
-- "Sua frequência" no perfil do membro: a API já permite (P-06), falta a tela.
-- Chamada de evento da equipe toda: hoje lista só quem respondeu; falta buscar e acrescentar qualquer pessoa.
-- Comparar períodos (este trimestre × o anterior).
+- ✅ "Sua frequência" no perfil do membro. Feito: "Minha frequência", no Meu perfil.
+- ✅ Chamada de evento da equipe toda: buscar e acrescentar qualquer pessoa. Feito na Onda 4.
+- Comparar períodos (este trimestre × o anterior). Ainda não: é a proposta D4 do [roteiro](07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades).
 
 ## Testes
 

@@ -14,23 +14,28 @@ import type { EstiloParticulas } from '$shared/hall/visual';
 export type ThreeLib = typeof ThreeNS;
 
 let promessaThree: Promise<ThreeLib> | null = null;
-let promessaGltf: Promise<typeof import('three/examples/jsm/loaders/GLTFLoader.js').GLTFLoader> | null =
-	null;
+let promessaGltf: Promise<
+	typeof import('three/examples/jsm/loaders/GLTFLoader.js').GLTFLoader
+> | null = null;
 let webglCache: boolean | null = null;
 
-/** Carrega Three.js sob demanda (apenas no navegador). */
+/** Carrega Three.js sob demanda (apenas no navegador). Se falhar, a próxima vez tenta de novo. */
 export function carregarThree(): Promise<ThreeLib> {
-	if (!promessaThree) {
-		promessaThree = import('three');
-	}
+	promessaThree ??= import('three').catch((erro) => {
+		promessaThree = null;
+		throw erro;
+	});
 	return promessaThree;
 }
 
 /** Carrega GLTFLoader sob demanda (apenas quando um troféu exclusivo 3D `.glb` é exibido). */
 export function carregarGLTFLoader() {
-	if (!promessaGltf) {
-		promessaGltf = import('three/examples/jsm/loaders/GLTFLoader.js').then((m) => m.GLTFLoader);
-	}
+	promessaGltf ??= import('three/examples/jsm/loaders/GLTFLoader.js')
+		.then((m) => m.GLTFLoader)
+		.catch((erro) => {
+			promessaGltf = null;
+			throw erro;
+		});
 	return promessaGltf;
 }
 

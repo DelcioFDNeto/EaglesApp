@@ -3,7 +3,8 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import { api, buscarBlobUrl } from '$lib/api';
+	import { abrirArquivo } from '$lib/abrir-arquivo';
+	import { api } from '$lib/api';
 	import { reduzirFoto } from '$lib/imagem';
 
 	/**
@@ -106,11 +107,6 @@
 		if (a.concedidoPor === 'titular') return 'pelo próprio titular';
 		const parentesco = a.responsavelParentesco ? ` (${a.responsavelParentesco})` : '';
 		return a.responsavelNome ? `por ${a.responsavelNome}${parentesco}` : 'pelo responsável';
-	}
-
-	async function abrirTermo(url: string) {
-		const blob = await buscarBlobUrl(url);
-		if (blob) window.open(blob, '_blank', 'noopener');
 	}
 
 	function iniciarConcessao(tipo: string) {
@@ -230,7 +226,8 @@
 									<button
 										type="button"
 										class="link"
-										onclick={() => abrirTermo(e.ultimo!.evidenciaUrl!)}>Ver termo assinado</button
+										onclick={() => abrirArquivo(e.ultimo!.evidenciaUrl!, 'termo assinado')}
+										>Ver termo assinado</button
 									>
 								{/if}
 							{/if}

@@ -11,10 +11,7 @@ import {
 
 export type LinhaOutside = typeof outsideEdition.$inferSelect;
 
-export function edicaoParaApi(
-	d: LinhaOutside,
-	pessoas?: number
-): EdicaoOutside {
+export function edicaoParaApi(d: LinhaOutside, pessoas?: number): EdicaoOutside {
 	return {
 		id: d.id,
 		ano: d.year,
@@ -52,13 +49,7 @@ export async function listarEdicoesOutside(
 		})
 		.from(personProfile)
 		.innerJoin(person, eq(person.id, personProfile.personId))
-		.where(
-			and(
-				eq(person.teamId, teamId),
-				isNull(person.deletedAt),
-				naoEhMaster(person.id)
-			)
-		)
+		.where(and(eq(person.teamId, teamId), isNull(person.deletedAt), naoEhMaster(person.id)))
 		.groupBy(personProfile.entradaOutsideId);
 
 	const mapaContagem = new Map<string, number>();
@@ -90,8 +81,7 @@ export type EntradaResolvida = {
 };
 
 export type ResultadoEntrada =
-	| { ok: true; valor: EntradaResolvida }
-	| { ok: false; erro: string; campo: string };
+	{ ok: true; valor: EntradaResolvida } | { ok: false; erro: string; campo: string };
 
 /**
  * Valida e normaliza a escolha de entrada na equipe (edição do Outside,

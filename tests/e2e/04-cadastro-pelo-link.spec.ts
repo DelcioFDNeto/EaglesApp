@@ -279,7 +279,16 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 			'#FBF7F6'
 		);
 
-		// 6. Em Meu Perfil, a pessoa vê a entrada do Outside e consegue atualizar para outro ano
+		// 6. A liderança arquiva a edição do Outside, que já tem gente ligada a ela
+		await page.goto('/pessoas/cadastros', { waitUntil: 'networkidle' });
+		await page
+			.getByRole('listitem')
+			.filter({ hasText: 'Outside 2025 · Legado E2E' })
+			.getByRole('button', { name: 'Arquivar' })
+			.click();
+		await expect(page.getByText(/Edição arquivada/)).toBeVisible();
+
+		// 7. Em Meu Perfil, a pessoa vê a entrada do Outside e consegue atualizar para outro ano
 		await pc.goto('/perfil', { waitUntil: 'networkidle' });
 		await expect(pc.getByText(/Outside 2025 · Legado E2E/i)).toBeVisible();
 		// A foto retrato (600×800) no Cartão Eagles precisa ficar redonda (1:1), sem esticar nem vazar do anel.
@@ -292,6 +301,10 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		expect(Math.abs(caixaFoto!.width - caixaFoto!.height)).toBeLessThanOrEqual(1);
 		expect(caixaFoto!.height).toBeLessThanOrEqual(caixaAnel!.height);
 		await pc.getByRole('button', { name: /Editar perfil/i }).click();
+		// Mesmo arquivada, a edição dela aparece escolhida no campo (ele não abre em branco).
+		await expect(pc.locator('#perfil-entrada-outside option:checked')).toHaveText(
+			'Outside 2025 · Legado E2E'
+		);
 		await pc.locator('#perfil-entrada-modo').selectOption('ano');
 		await pc.locator('#perfil-entrada-ano').selectOption('2022');
 		await pc.getByRole('button', { name: /Salvar alterações/i }).click();
@@ -300,7 +313,7 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		errosConvite.verificar();
 		await ctxConvite.close();
 
-		// 7. Líder confere a entrada atualizada na ficha da pessoa e na lista de Pessoas
+		// 8. Líder confere a entrada atualizada na ficha da pessoa e na lista de Pessoas
 		await page.goto(hrefFicha!, { waitUntil: 'networkidle' });
 		await expect(page.getByText(/Desde 2022/i).first()).toBeVisible();
 		await page.goto('/pessoas', { waitUntil: 'networkidle' });

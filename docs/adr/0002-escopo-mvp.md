@@ -46,3 +46,9 @@ Na implementação (revisão `b9ee85d`), todos os **11 módulos (M01–M11)** j�
 **Sobre M09 (Financeiro) e M10 (IA):** ambos foram entregues atrás de feature flags desligadas por padrão na tabela `feature_flag` (`financeiro` e `ia_assistente`). O motor de IA atual (`src/lib/server/ia/motor.ts`) é determinístico (heurísticas sobre dados reais, custo zero de LLM) e respeita a pseudonimização de menores.
 
 A estratégia de **lançamento gradual com 1 PG piloto** definida neste ADR continua válida e em vigor para a entrada em uso real.
+
+## Atualização de implementação (22/12/2026)
+
+- **Correção da nota acima:** não existe uma chave `financeiro`. O acesso ao módulo é pelas permissões `finance.*`, e a única chave dele é `aprovacao_despesas`. A chave `ia_assistente` existe e continua valendo.
+- **IA:** a base determinística ficou. O Assistente ganhou uma conversa e um provedor externo opcional, que o Master configura no app.
+- **Além dos 11 módulos:** cadastro pelo link, Hall da Fama e Eagles Awards, convite e Momentos dos eventos, categorias do PG e aniversariantes. A lista completa está no [roteiro](../07-roadmap-proximas-ondas.md).

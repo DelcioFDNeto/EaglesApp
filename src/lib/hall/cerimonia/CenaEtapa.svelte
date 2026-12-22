@@ -342,9 +342,7 @@
 	});
 
 	const indice = $derived('indice' in etapa ? etapa.indice : -1);
-	const trofeuAtual = $derived(
-		etapa.tipo === 'trofeu' ? trofeus[etapa.indiceTrofeu] : undefined
-	);
+	const trofeuAtual = $derived(etapa.tipo === 'trofeu' ? trofeus[etapa.indiceTrofeu] : undefined);
 	const modeloExclusivoTrofeu = $derived(modeloExclusivoDaForma(trofeuAtual?.forma));
 	type MidiaTrofeu = {
 		chave: string;
@@ -357,22 +355,22 @@
 		const t = trofeuAtual;
 		if (!t) return [];
 		const itens: MidiaTrofeu[] = [];
-		t.fotos.forEach((f, idx) => {
-			const src = imagens.get(f.url) ?? f.url;
-			if (!src) return;
+		// Só o que chegou no preparo: o endereço original pede o login, que o `<img>` não envia.
+		const fotos = t.fotos.filter((f) => imagens.has(f.url));
+		fotos.forEach((f, idx) => {
 			itens.push({
 				chave: `foto-${f.arquivoId}`,
 				tipo: 'foto',
-				src,
-				rotulo: t.fotos.length > 1 ? `Foto ${idx + 1} de ${t.fotos.length}` : 'Foto da conquista',
+				src: imagens.get(f.url)!,
+				rotulo: fotos.length > 1 ? `Foto ${idx + 1} de ${fotos.length}` : 'Foto da conquista',
 				alt:
-					t.fotos.length > 1
+					fotos.length > 1
 						? `Foto ${idx + 1} da conquista ${t.nome}`
 						: `Foto da conquista ${t.nome}`
 			});
 		});
 		if (t.arte) {
-			const srcArte = imagens.get(t.arte.url) ?? t.arte.url;
+			const srcArte = imagens.get(t.arte.url);
 			if (srcArte) {
 				itens.push({
 					chave: `arte-${t.arte.arquivoId}`,
@@ -841,7 +839,11 @@
 					<div
 						class="crawl-trilho"
 						onanimationend={(e) => {
-							if (!calmo && e.target === e.currentTarget && e.animationName.includes('subir-crawl')) {
+							if (
+								!calmo &&
+								e.target === e.currentTarget &&
+								e.animationName.includes('subir-crawl')
+							) {
 								aoConcluirIntro?.();
 							}
 						}}
@@ -1046,10 +1048,7 @@
 						<span class="chip-trofeu-ind evento">{trofeuAtual.evento.titulo.trim()}</span>
 					{/if}
 				</div>
-				<h2
-					class="titulo-trofeu-ind"
-					style="font-size: {tamanhoDoTexto(trofeuAtual.nome, 44)}px"
-				>
+				<h2 class="titulo-trofeu-ind" style="font-size: {tamanhoDoTexto(trofeuAtual.nome, 44)}px">
 					<TextoOuro texto={trofeuAtual.nome} atraso={1.1} brilhar={!calmo} sombra />
 				</h2>
 			</header>
@@ -1115,7 +1114,11 @@
 								>
 									›
 								</button>
-								<div class="abas-midia-trofeu" role="tablist" aria-label="Fotos e arte da conquista">
+								<div
+									class="abas-midia-trofeu"
+									role="tablist"
+									aria-label="Fotos e arte da conquista"
+								>
 									{#each midiasTrofeu as item, mIdx (item.chave)}
 										<button
 											type="button"
@@ -1510,7 +1513,7 @@
 		animation: surgir 0.9s ease-out 1s both;
 	}
 
-	/* Abaixo do bandô (145 px) e acima da barra de controles (a partir de 648 px). */
+	/* Abaixo do bandô (145 px) e acima da barra de controles (a partir de 644 px). */
 	.encerramento {
 		position: absolute;
 		left: 0;
@@ -1690,12 +1693,14 @@
 	}
 
 	/* ---- Troféu / conquista individual em 3D com foto e descrição abaixo ---- */
+	/* A franja do bandô desce até y 145; as etiquetas começam 8 px depois, o vão que há entre elas.
+	   A barra de controles começa em y 644: a descrição termina 8 px antes. */
 	.trofeu-individual {
 		position: absolute;
 		left: 72px;
 		right: 72px;
-		top: 142px;
-		bottom: 52px;
+		top: 153px;
+		bottom: 84px;
 		z-index: 4;
 		display: flex;
 		flex-direction: column;
@@ -1707,7 +1712,6 @@
 
 	.cena.star-wars .trofeu-individual {
 		top: 108px;
-		bottom: 52px;
 	}
 
 	.cabeca-trofeu-ind {
@@ -1798,9 +1802,12 @@
 		max-width: 1060px;
 	}
 
+	/* A linha fica com a altura livre: com textos compridos, o troféu e a foto encolhem em vez de
+	   entrar por baixo da descrição. */
 	.vitrine-trofeu-ind.com-midia {
 		display: grid;
 		grid-template-columns: 390px minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
 		align-items: center;
 		gap: 28px;
 	}
@@ -2974,8 +2981,8 @@
 		);
 		transform: translateX(-130%);
 		pointer-events: none;
-		animation: brilho-cat-varrer 1.05s cubic-bezier(0.22, 1, 0.36, 1)
-			var(--atraso-brilho-cat, 1.4s) both;
+		animation: brilho-cat-varrer 1.05s cubic-bezier(0.22, 1, 0.36, 1) var(--atraso-brilho-cat, 1.4s)
+			both;
 	}
 
 	.cena.calmo .item-cat-anuncio::after {

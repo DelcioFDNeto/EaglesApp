@@ -93,28 +93,28 @@ export const lancamentoSchema = z
 	.superRefine((d, ctx) => {
 		if ((d.amountCents === undefined) === (d.partes === undefined)) {
 			ctx.addIssue({
-				code: z.ZodIssueCode.custom,
+				code: 'custom',
 				path: ['amountCents'],
 				message: 'Informe o valor ou as partes da venda, um dos dois.'
 			});
 		}
 		if (d.partes && d.kind !== 'entrada') {
 			ctx.addIssue({
-				code: z.ZodIssueCode.custom,
+				code: 'custom',
 				path: ['partes'],
 				message: 'Só entradas se dividem em partes.'
 			});
 		}
 		if (d.partes && new Set(d.partes.map((p) => p.paymentMethod)).size !== d.partes.length) {
 			ctx.addIssue({
-				code: z.ZodIssueCode.custom,
+				code: 'custom',
 				path: ['partes'],
 				message: 'Cada parte vai numa forma de pagamento diferente.'
 			});
 		}
 		if (d.referenceMonths && new Set(d.referenceMonths).size !== d.referenceMonths.length) {
 			ctx.addIssue({
-				code: z.ZodIssueCode.custom,
+				code: 'custom',
 				path: ['referenceMonths'],
 				message: 'Há mês repetido.'
 			});

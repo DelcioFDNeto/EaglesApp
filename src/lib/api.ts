@@ -76,12 +76,19 @@ export async function buscarBlobUrl(path: string): Promise<string | null> {
 	return URL.createObjectURL(blob);
 }
 
-/** Baixa um arquivo autenticado como `ArrayBuffer` (usado para decodificar áudios na Web Audio API). */
+/**
+ * Baixa um arquivo autenticado como `ArrayBuffer` (usado para decodificar áudios na Web Audio API).
+ * O que não vem é `null`, por recusa do servidor ou queda da rede: um áudio a menos não derruba a
+ * tela.
+ */
 export async function buscarArrayBuffer(path: string): Promise<ArrayBuffer | null> {
 	if (!path) return null;
-	const res = await apiFetch(path, { method: 'GET' });
-	if (!res.ok) return null;
-	return res.arrayBuffer();
+	try {
+		const res = await apiFetch(path, { method: 'GET' });
+		return res.ok ? await res.arrayBuffer() : null;
+	} catch {
+		return null;
+	}
 }
 
 const cacheFotos = new Map<string, Promise<string | null>>();
@@ -205,6 +212,8 @@ export type Perfil = {
 export type Sessao = { id: string; aparelho: string; criadaEm: string; atual: boolean };
 
 export type DashboardPendencias = {
+	pedidosDeAcesso?: number;
+	fichasParaRevisar?: number;
 	convitesAbertos?: number;
 	escalasPropostas?: number;
 	despesasPendentes?: number;
@@ -234,6 +243,8 @@ export type DashboardInicio =
 	  }
 	| {
 			perfil: 'membro';
+			/** Só para quem cuida de um subgrupo e responde aos cadastros. */
+			pendencias?: DashboardPendencias;
 			meuSubgrupo: { id: string; nome: string } | null;
 			minhaFrequencia90d?: {
 				taxa: number | null;
@@ -247,6 +258,7 @@ export type DashboardInicio =
 	  }
 	| {
 			perfil: 'visitante';
+			pendencias?: DashboardPendencias;
 	  };
 
 export type Inicio = {

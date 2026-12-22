@@ -188,15 +188,16 @@ export const temposHallSchema = z.object({
 	encerramentoMs: z.number().int().min(600).max(3500).default(1600)
 });
 
+/** `prefault`, não `default`: o grupo que falta (tema salvo antes dele existir) ganha os padrões de dentro. */
 export const configVisualHallSchema = z.object({
 	preset: z.enum(PRESETS_VISUAIS_IDS).default('gala-eagles'),
-	cores: coresHallSchema.default({}),
-	luzes: luzesHallSchema.default({}),
-	efeitos3d: efeitos3dHallSchema.default({}),
-	particulas: particulasHallSchema.default({}),
-	tempos: temposHallSchema.default({}),
-	introducao: introducaoHallSchema.default({}),
-	encerramento: encerramentoHallSchema.default({})
+	cores: coresHallSchema.prefault({}),
+	luzes: luzesHallSchema.prefault({}),
+	efeitos3d: efeitos3dHallSchema.prefault({}),
+	particulas: particulasHallSchema.prefault({}),
+	tempos: temposHallSchema.prefault({}),
+	introducao: introducaoHallSchema.prefault({}),
+	encerramento: encerramentoHallSchema.prefault({})
 });
 
 export type ConfigVisualHall = z.infer<typeof configVisualHallSchema>;

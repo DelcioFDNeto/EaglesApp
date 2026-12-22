@@ -293,7 +293,11 @@ export const PUT = async ({ request, locals, getClientAddress }) => {
 		);
 		if (!resolvida.ok) {
 			return json(
-				{ erro: resolvida.erro, campo: resolvida.campo, detalhes: { [resolvida.campo]: [resolvida.erro] } },
+				{
+					erro: resolvida.erro,
+					campo: resolvida.campo,
+					detalhes: { [resolvida.campo]: [resolvida.erro] }
+				},
 				{ status: 400 }
 			);
 		}

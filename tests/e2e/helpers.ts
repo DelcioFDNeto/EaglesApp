@@ -1,4 +1,5 @@
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import sharp from 'sharp';
 
 export const SENHA_DEV = 'Eagles-desenvolvimento';
 export const MINOR_ID = '018f0000-0000-7000-8000-000000000999';
@@ -152,4 +153,93 @@ export async function criarEvento(page: Page, titulo: string, quando: Date): Pro
 	await page.getByRole('button', { name: /Criar evento/i }).click();
 	await page.waitForURL(/\/eventos\/[0-9a-f-]+$/i, { timeout: 15_000 });
 	await page.waitForLoadState('networkidle');
+}
+
+/** O cabeçalho de quem entrou na página, para preparar dados direto pela API. */
+export async function autorizacao(page: Page) {
+	const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
+	return { Authorization: `Bearer ${token}` };
+}
+
+/** Envia pela API uma imagem (do troféu ou a foto de um papel) e devolve o id do arquivo. */
+export async function enviarImagemPelaApi(
+	page: Page,
+	scope: 'trofeu_foto' | 'trofeu_arte' | 'comprovante' | 'consentimento'
+): Promise<string> {
+	const png = await pngDeTeste();
+	const enviada = await page.request.post('/api/arquivos', {
+		headers: await autorizacao(page),
+		data: { scope, filename: 'imagem.png', dataBase64: png.toString('base64') }
+	});
+	expect(enviada.ok()).toBe(true);
+	return (await enviada.json()).arquivo.id;
+}
+
+/** Uma imagem PNG pequena, de uma cor só, para os envios de foto. */
+export function pngDeTeste() {
+	return sharp({ create: { width: 300, height: 300, channels: 3, background: '#335577' } })
+		.png()
+		.toBuffer();
+}
+
+/** O navegador passa a bloquear as abas da página, como faz quando o arquivo demora a chegar. */
+export async function bloquearAbas(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		window.open = () => null;
+	});
+}
+
+/**
+ * O botão abre o arquivo em outra aba; se o navegador bloqueia a aba, baixa; sem conexão, avisa.
+ * `nome` é o que o arquivo é ("comprovante"). Pede `test.use({ serviceWorkers: 'block' })`: com o
+ * service worker no meio, o `page.route` não vê o pedido.
+ */
+export async function abreOuAvisa(page: Page, botao: Locator, nome: string): Promise<void> {
+	const outraAba = page.context().waitForEvent('page');
+	await botao.click();
+	const aba = await outraAba;
+	await aba.waitForURL(/^blob:/);
+	await aba.close();
+
+	await bloquearAbas(page);
+	const baixado = page.waitForEvent('download');
+	await botao.click();
+	expect((await baixado).suggestedFilename()).toBe(`${nome}.png`);
+
+	const arquivos = '**/api/arquivos/*';
+	await page.route(arquivos, (rota) => rota.abort());
+	await botao.click();
+	await expect(page.getByText(`Sem conexão. Não foi possível abrir o ${nome}.`)).toBeVisible();
+	await page.unroute(arquivos);
+}
+
+/** Toca até a cerimônia anunciar `texto` (o anúncio para leitor de tela, que toda etapa tem). */
+export async function avancarAte(page: Page, texto: string | RegExp): Promise<void> {
+	const anuncio = page.locator('p.anuncio');
+	await tocarAte(page, () => expect(anuncio).toHaveText(texto, { timeout: 300 }));
+}
+
+/** Toca até a última etapa da cerimônia, a que mostra o botão de publicar. */
+export async function avancarAteOFim(page: Page): Promise<void> {
+	const publicar = page.getByRole('button', { name: 'Publicar resultados' });
+	await tocarAte(page, () => expect(publicar).toBeVisible({ timeout: 300 }));
+}
+
+/**
+ * Cada etapa segura o toque enquanto entra, e por mais tempo numa máquina lenta: por isso o limite é
+ * de tempo, não de toques. Volta com a etapa já desenhada.
+ */
+async function tocarAte(page: Page, chegou: () => Promise<void>): Promise<void> {
+	let tocar = false;
+	await expect(async () => {
+		if (tocar) await page.keyboard.press('ArrowRight');
+		tocar = true;
+		await chegou();
+	}).toPass({ timeout: 30_000, intervals: [0] });
+	await page.evaluate(
+		() =>
+			new Promise<void>((pronto) => {
+				requestAnimationFrame(() => requestAnimationFrame(() => pronto()));
+			})
+	);
 }

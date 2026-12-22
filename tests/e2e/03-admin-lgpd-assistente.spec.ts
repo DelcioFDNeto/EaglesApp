@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
 import {
 	MINOR_ID,
+	abreOuAvisa,
+	autorizacao,
 	entrarComo,
+	enviarImagemPelaApi,
 	garantirFlagLigada,
 	monitorarErros,
 	verificarSemOverflow
@@ -93,5 +96,27 @@ test.describe('E2E 03 — Admin (catálogo, jornada, cadastro), LGPD, anúncios 
 		await verificarSemOverflow(page, 'assistente-conversa');
 
 		erros.verificar();
+	});
+
+	test.describe('com a rede ruim', () => {
+		test.use({ serviceWorkers: 'block' });
+
+		test('termo assinado: abre em outra aba ou, se ela é bloqueada, baixa; sem conexão, avisa', async ({
+			page
+		}) => {
+			await entrarComo(page, 'ana@eagles.local');
+			const registro = await page.request.post(`/api/pessoas/${MINOR_ID}/consentimentos`, {
+				headers: await autorizacao(page),
+				data: {
+					tipo: 'foto',
+					acao: 'conceder',
+					responsavelNome: 'Fulano de Tal',
+					evidenciaArquivoId: await enviarImagemPelaApi(page, 'consentimento')
+				}
+			});
+			expect(registro.ok()).toBe(true);
+			await page.goto(`/pessoas/${MINOR_ID}`, { waitUntil: 'networkidle' });
+			await abreOuAvisa(page, page.getByText('Ver termo assinado'), 'termo assinado');
+		});
 	});
 });
