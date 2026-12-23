@@ -113,6 +113,11 @@ test.describe('E2E 24 — Telas de quem lidera', () => {
 		soltar();
 		await expect(secoes(page)).toHaveText(['Chamada', 'Presença efetiva']);
 		await expect(page.getByRole('heading', { name: 'Chamada' })).toBeInViewport({ ratio: 1 });
+		// O nome de cada botão tem a palavra que aparece nele: é por ela que o comando de voz acha.
+		for (const palavra of ['Veio', 'Atrasou', 'Faltou']) {
+			const nome = new RegExp(`^João Vitor Cavalcanti ${palavra}$`, 'i');
+			await expect(page.getByRole('button', { name: nome })).toHaveText(palavra);
+		}
 		await expect(page.getByLabel('Buscar pelo nome')).toBeInViewport({ ratio: 1 });
 
 		await page.getByRole('button', { name: 'João Vitor Cavalcanti veio' }).click();

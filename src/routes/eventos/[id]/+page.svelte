@@ -1535,7 +1535,7 @@
 								variante="secundario"
 								desabilitado={salvandoPresencaId === p.id}
 								onclick={() => registrarPresenca(p.id, 'late')}
-								aria-label={`${p.nome} chegou atrasado(a)`}
+								aria-label={`${p.nome} atrasou`}
 							>
 								Atrasou
 							</Botao>
@@ -1574,7 +1574,7 @@
 									variante="secundario"
 									desabilitado={salvandoPresencaId === p.id}
 									onclick={() => registrarPresenca(p.id, 'late')}
-									aria-label={`${p.nome} chegou atrasado(a)`}
+									aria-label={`${p.nome} atrasou`}
 								>
 									Atrasou
 								</Botao>
