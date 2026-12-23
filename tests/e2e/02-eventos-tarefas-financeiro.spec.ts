@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { entrarComo, garantirFlagLigada, monitorarErros, verificarSemOverflow } from './helpers';
+import {
+	entrarComo,
+	garantirFlagLigada,
+	maisOpcoes,
+	monitorarErros,
+	verificarSemOverflow
+} from './helpers';
 
 test.describe('E2E 02 — Eventos recorrentes, chamada rápida, tarefas e aprovação financeira', () => {
 	test('cria PG recorrente semanal, faz chamada rápida, gerencia tarefa e valida fila financeira', async ({
@@ -15,6 +21,7 @@ test.describe('E2E 02 — Eventos recorrentes, chamada rápida, tarefas e aprova
 
 		await page.locator('input[placeholder*="PG de quinta-feira"]').fill('PG E2E Semanal');
 		await page.locator('input[type="datetime-local"]').first().fill(inicioIso);
+		await maisOpcoes(page).click();
 		const selectRecorrencia = page
 			.locator('select')
 			.filter({ has: page.locator('option[value="semanal"]') })
