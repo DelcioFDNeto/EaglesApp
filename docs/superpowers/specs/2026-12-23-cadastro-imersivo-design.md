@@ -1,7 +1,7 @@
 # Cadastro que a pessoa termina — design
 
 **Data:** 23/12/2026
-**Situação:** aprovado em 23/12/2026 ("não removendo nenhuma etapa pode construir tudo")
+**Situação:** aprovado e construído em 23/12/2026 ("não removendo nenhuma etapa pode construir tudo"). O que mudou no caminho está em §7
 
 ## 1. Por quê
 
@@ -33,9 +33,9 @@ O objetivo: terminar a ficha sem dúvida de como preencher, sabendo quem guarda 
 - **Na abertura,** logo abaixo do título, acima da dobra em qualquer celular. "Quem vê o quê" abre no lugar e diz só o que o código garante:
   - a liderança vê a ficha inteira; contato, CEP, nascimento completo, horários e talentos só ela vê;
   - os membros veem nome, foto, dia do aniversário e os dados do Draft (altura, peso, camiseta, pontos fortes e notas);
-  - os visitantes veem só os encontros, com o nome de quem confirmou presença.
+  - os visitantes veem só os encontros, com o nome de quem respondeu e de quem vai servir.
 - **No envio,** a caixa obrigatória passa a dizer que a pessoa está ciente do uso interno e autoriza. Continuam os dois consentimentos (C-06 e C-18).
-- **De 16 e 17 anos** vê o mesmo aviso. A autorização continua com o responsável.
+- **De 16 e 17 anos** vê o mesmo aviso, com a lista dele: a liderança vê a ficha e o contato do responsável; os membros, o nome e o dia do aniversário. A autorização continua com o responsável.
 
 ### Etapas
 
@@ -119,3 +119,38 @@ Método das skills de Emil Kowalski: cada animação tem motivo, e o que se vê 
 7. **Fechamento:** teste de navegador, documentos, verificação completa.
 
 Cada parte começa pelo teste que falha.
+
+## 7. O que mudou na construção
+
+### Decisões que o caminho pediu
+
+- **"Como você chegou?"** ficou como título da etapa, e "Quem te convidou?" aparece para toda resposta, menos "Pelas redes sociais".
+- **Link vencido:** o botão se chama "Solicitar acesso", o mesmo nome da tela de entrada e da página que ele abre.
+- **Enter** vai ao campo seguinte; no último, continua; antes de escolhas, só fecha o teclado.
+- **A mensagem de erro acompanha o campo:** se o que falta muda enquanto a pessoa corrige, o texto muda junto.
+- **O brilho da parte terminada** passa também na carta inteira, no computador.
+- **A carta no fim da trilha** fica ao lado da águia. Atrás dela, sobrava um pedaço vermelho.
+- **No convite,** o erro da senha leva ao campo que falta corrigir.
+
+### Defeitos que os testes no navegador mostraram
+
+- Quem voltava uma etapa logo depois de avançar encontrava a tela certa, mas invisível para o leitor de tela. O Svelte reaproveita a etapa que ainda estava saindo, e a marca de "saindo" ficava nela.
+- A tela final não estava no conteúdo principal da página. Já era assim antes.
+- "Preencher a de outra pessoa", na tela final, mostrava por um instante a conferência vazia por cima da abertura. E "Apagar e começar" deixava o foco perdido.
+- Fora da ficha: no tour, "Concluir" com o Perfil ainda abrindo deixava a pessoa no Perfil. Já era assim antes.
+
+### Medidas
+
+Num celular de 390 × 844. A abertura foi medida nas duas versões compiladas, lado a lado, quatro vezes cada, com 4G lento e processador quatro vezes mais lento.
+
+| Medida                                              | Antes     | Depois                    |
+| --------------------------------------------------- | --------- | ------------------------- |
+| Etapas maiores que a tela ao abrir                  | 4 de 9    | 1 de 10 (a conferência)   |
+| "Como você chegou?" com as perguntas extras abertas | 1,51 tela | 1,11 tela                 |
+| Conferência                                         | 1,73 tela | 2,37 telas                |
+| Abertura: dados baixados                            | 357 KB    | 264 KB                    |
+| Abertura: tela completa                             | 3,44 s    | 2,98 s                    |
+| Abertura: "Começar" na tela                         | 2,61 s    | 2,68 s (igual, na margem) |
+| Fonte dos títulos                                   | 222 KB    | 56 KB                     |
+
+A conferência cresceu de propósito: mostra tudo o que a pessoa preencheu, com "Mudar" em cada parte, e repete o aviso de uso interno. Num celular menor (360 × 740), a abertura, "Sua foto" e "Como você se avalia?" também passam um pouco da tela (até 1,22), com o botão sempre à vista.

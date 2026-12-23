@@ -35,6 +35,7 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 - Primeira semana (migração `0050`): muda o app e a API. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra. Com só o app, a senha continua sendo pedida a cada 30 dias, a recuperação continua só por e-mail e os primeiros passos não aparecem.
 - Vontade de voltar (migração `0051`): muda o app e a API. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra, mas as fotos novas, o obrigado e as listas do perfil não aparecem. Com só a API no ar, o aviso de obrigado já sai para quem serviu, se as notificações estiverem ligadas.
 - Telas de quem lidera: só o app, sem migração. Vai junto quando o app for publicado.
+- Cadastro que a pessoa termina: muda o app e a API, sem migração. Publique junto com os itens acima, a API primeiro. Com só o app no ar, a ficha nova funciona inteira, mas os limites continuam os antigos: 15 fichas por hora na mesma rede, e abrir o link conta como tentativa.
 
 Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
 
