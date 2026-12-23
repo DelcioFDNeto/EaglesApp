@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
+	import CampoLogin from '$ui/CampoLogin.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import BrasaoAguia from '$lib/arena/BrasaoAguia.svelte';
 	import GuiaSenha from '$ui/GuiaSenha.svelte';
@@ -52,8 +53,7 @@
 			const corpo = await res.json().catch(() => ({}));
 
 			if (res.ok && corpo.token) {
-				await sessao.limpar();
-				localStorage.setItem('eagles_token', corpo.token);
+				await sessao.entrar(corpo.token);
 				await goto('/inicio?boas-vindas=1', { replaceState: true });
 				return;
 			}
@@ -79,12 +79,6 @@
 			{#if data.estado === 'valido'}
 				<h1>Oi, {data.nome.split(' ')[0]}!</h1>
 				<p class="sub">Escolha uma senha para entrar no Eagles.</p>
-				{#if data.login}
-					<p class="login">
-						Depois, para entrar, use o {data.login.tipo === 'telefone' ? 'telefone' : 'e-mail'}
-						<strong>{data.login.valor}</strong> e esta senha.
-					</p>
-				{/if}
 			{:else}
 				<h1>Eagles</h1>
 			{/if}
@@ -101,6 +95,10 @@
 			{/if}
 
 			<form onsubmit={enviar}>
+				{#if data.login}
+					<CampoLogin login={data.login} />
+				{/if}
+
 				<Campo
 					id="senha"
 					rotulo="Sua senha"
@@ -172,16 +170,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-4);
-	}
-
-	.login {
-		font-size: var(--texto-sm);
-		color: var(--cor-texto-2);
-		background: var(--cor-superficie-2);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio);
-		padding: var(--esp-2) var(--esp-3);
-		text-wrap: pretty;
 	}
 
 	.rodape {

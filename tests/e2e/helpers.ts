@@ -1,4 +1,10 @@
-import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import {
+	expect,
+	type Browser,
+	type BrowserContext,
+	type Locator,
+	type Page
+} from '@playwright/test';
 import sharp from 'sharp';
 
 export const SENHA_DEV = 'Eagles-desenvolvimento';
@@ -45,6 +51,27 @@ export function monitorarErros(
 			expect(consoleErrors, 'Não deve haver console.error').toEqual([]);
 			expect(pageErrors, 'Não deve haver exceções de página').toEqual([]);
 			expect(serverErrors, 'Não deve haver respostas HTTP 5xx').toEqual([]);
+		}
+	};
+}
+
+/**
+ * O celular de alguém: nada guardado, e nenhum erro inesperado até fechar. Com `alertas`, o navegador
+ * dele recebe alertas, com esse nome.
+ */
+export async function abrirCelular(browser: Browser, alertas?: string) {
+	const contexto = await browser.newContext({ viewport: { width: 390, height: 844 } });
+	if (alertas) await simularAlertas(contexto, alertas);
+	const tela = await contexto.newPage();
+	const erros = monitorarErros(tela);
+	return {
+		tela,
+		fechar: async () => {
+			// Fora o corte de rede que o próprio teste faz.
+			expect(erros.consoleErrors.filter((e) => !/ERR_FAILED/.test(e))).toEqual([]);
+			expect(erros.pageErrors).toEqual([]);
+			expect(erros.serverErrors).toEqual([]);
+			await contexto.close();
 		}
 	};
 }
@@ -104,6 +131,19 @@ export async function entrarComo(
 	if (senha === SENHA_DEV) sessoes.set(identificador, await page.context().storageState());
 }
 
+/**
+ * Preenche a entrada que já está aberta, como a pessoa faz. O `entrarComo` abre o `/entrar` limpo e
+ * reaproveita a sessão da pessoa entre os aparelhos.
+ */
+export async function preencherEntrada(page: Page, identificador: string): Promise<void> {
+	// Aqui a página chega montada do servidor e só responde quando o código dela carrega. Antes disso,
+	// o toque em Entrar mandaria o formulário pelo endereço. No app publicado ela já nasce pronta.
+	await page.waitForLoadState('networkidle');
+	await page.locator('#identificador').fill(identificador);
+	await page.locator('#senha').fill(SENHA_DEV);
+	await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+}
+
 export async function verificarSemOverflow(page: Page, contexto: string): Promise<void> {
 	const { scrollWidth, clientWidth } = await page.evaluate(() => ({
 		scrollWidth: document.documentElement.scrollWidth,
@@ -155,10 +195,171 @@ export async function criarEvento(page: Page, titulo: string, quando: Date): Pro
 	await page.waitForLoadState('networkidle');
 }
 
+/** No formulário de evento, o tipo, o término, o público e o resto ficam em "Mais opções". */
+export const maisOpcoes = (page: Page) => page.locator('summary', { hasText: 'Mais opções' });
+
 /** O cabeçalho de quem entrou na página, para preparar dados direto pela API. */
 export async function autorizacao(page: Page) {
 	const token = await page.evaluate(() => localStorage.getItem('eagles_token'));
 	return { Authorization: `Bearer ${token}` };
+}
+
+/** Cria pela API um encontro que o formulário não faria tão direto, e devolve o identificador. */
+export async function criarPelaApi(page: Page, dados: Record<string, unknown>): Promise<string> {
+	const headers = await autorizacao(page);
+	const { tipos } = await (await page.request.get('/api/eventos/opcoes', { headers })).json();
+	const criado = await page.request.post('/api/eventos', {
+		headers,
+		data: { eventTypeId: tipos[0].id, ...dados }
+	});
+	expect(criado.ok(), await criado.text()).toBe(true);
+	return (await criado.json()).evento.id;
+}
+
+/** Os identificadores das pessoas de exemplo, pelo nome. */
+export async function idsDe(page: Page, nomes: string[]): Promise<string[]> {
+	const headers = await autorizacao(page);
+	const { pessoas } = await (await page.request.get('/api/pessoas', { headers })).json();
+	return nomes.map((nome) => pessoas.find((p: { nome: string }) => p.nome === nome).id);
+}
+
+/** Coloca a pessoa na escala do encontro, nas primeiras funções da equipe, e devolve o nome delas. */
+export async function escalarPelaApi(
+	page: Page,
+	eventoId: string,
+	nome: string,
+	quantas = 1
+): Promise<string[]> {
+	const headers = await autorizacao(page);
+	const { responsabilidades } = await (
+		await page.request.get('/api/responsabilidades', { headers })
+	).json();
+	const [personId] = await idsDe(page, [nome]);
+	const funcoes: Array<{ id: string; nome: string }> = responsabilidades.slice(0, quantas);
+	for (const [ordem, { id: responsabilidadeId }] of funcoes.entries()) {
+		const criada = await page.request.post('/api/escalas', {
+			headers,
+			data: { eventoId, responsabilidadeId, personId, ordem }
+		});
+		expect(criada.ok(), await criada.text()).toBe(true);
+	}
+	return funcoes.map((f) => f.nome);
+}
+
+/**
+ * Início para um encontro ser o próximo de todo mundo: antes de qualquer outro já marcado. Depois
+ * do login de quem lidera, que vê todos.
+ */
+export async function antesDosOutros(page: Page): Promise<string> {
+	const headers = await autorizacao(page);
+	const { proximoEvento } = await (await page.request.get('/api/inicio', { headers })).json();
+	const agora = Date.now();
+	const outro = proximoEvento ? new Date(proximoEvento.startsAt).getTime() : Infinity;
+	return new Date(Math.min(agora + 40 * 60_000, (agora + outro) / 2)).toISOString();
+}
+
+export async function cancelarPelaApi(page: Page, id: string): Promise<void> {
+	const cancelado = await page.request.patch(`/api/eventos/${id}`, {
+		headers: await autorizacao(page),
+		data: { status: 'cancelled' }
+	});
+	expect(cancelado.ok()).toBe(true);
+}
+
+/** Liga ou desliga as notificações da equipe, que nascem desligadas. */
+export async function definirNotificacoes(page: Page, enabled: boolean): Promise<void> {
+	const salvo = await page.request.put('/api/admin/flags', {
+		headers: await autorizacao(page),
+		data: { key: 'notificacoes_ativas', enabled }
+	});
+	expect(salvo.ok(), await salvo.text()).toBe(true);
+}
+
+/**
+ * Um aparelho que recebe alertas. O navegador do teste não tem serviço de envio nem o service
+ * worker, então a assinatura é simulada e fica guardada no aparelho, como a de verdade.
+ */
+export async function simularAlertas(aparelho: BrowserContext, nome: string): Promise<void> {
+	await aparelho.addInitScript((endpoint) => {
+		const CHAVE = 'e2e:assinatura';
+		const assinatura = () => {
+			const guardada = localStorage.getItem(CHAVE);
+			if (!guardada) return null;
+			return {
+				endpoint,
+				options: { applicationServerKey: Uint8Array.from(JSON.parse(guardada)).buffer },
+				toJSON: () => ({ endpoint, keys: { p256dh: 'p'.repeat(40), auth: 'a'.repeat(20) } }),
+				unsubscribe: async () => {
+					localStorage.removeItem(CHAVE);
+					return true;
+				}
+			};
+		};
+		const registro = {
+			pushManager: {
+				getSubscription: async () => assinatura(),
+				subscribe: async (o: { applicationServerKey: Uint8Array }) => {
+					localStorage.setItem(CHAVE, JSON.stringify([...o.applicationServerKey]));
+					return assinatura();
+				}
+			}
+		};
+		Object.defineProperty(ServiceWorkerContainer.prototype, 'ready', {
+			get: () => Promise.resolve(registro)
+		});
+		Object.defineProperty(ServiceWorkerContainer.prototype, 'getRegistration', {
+			value: async () => registro
+		});
+		Object.defineProperty(Notification, 'permission', {
+			get: () => localStorage.getItem('e2e:permissao') ?? 'default'
+		});
+		Notification.requestPermission = async () => {
+			localStorage.setItem('e2e:permissao', 'granted');
+			return 'granted';
+		};
+	}, `https://push.exemplo.test/${nome}`);
+}
+
+/** Deixa o sistema pronto para enviar alertas: a chave de envio, que é do Master, e a chave geral. */
+export async function configurarAlertas(master: Page): Promise<void> {
+	const chaves = await master.request.post('/api/admin/integracoes/push', {
+		headers: await autorizacao(master),
+		data: { acao: 'gerar' }
+	});
+	expect(chaves.ok(), await chaves.text()).toBe(true);
+	await definirNotificacoes(master, true);
+}
+
+/** Os aparelhos em que a pessoa da página recebe alertas, pelo nome dado em `simularAlertas`. */
+export async function aparelhosComAlertas(page: Page): Promise<string[]> {
+	const status = await page.request.get('/api/notificacoes/push', {
+		headers: await autorizacao(page)
+	});
+	expect(status.ok(), await status.text()).toBe(true);
+	const { assinaturas } = await status.json();
+	return assinaturas.map((a: { endpoint: string }) => a.endpoint.split('/').pop()).sort();
+}
+
+/** O navegador avisa que dá para instalar o app. `resposta`: o que a pessoa toca na pergunta dele. */
+export async function convidarAInstalar(
+	page: Page,
+	resposta: 'accepted' | 'dismissed'
+): Promise<void> {
+	await page.evaluate((outcome) => {
+		const convite = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+			prompt: async () => {
+				const vezes = Number(sessionStorage.getItem('e2e:instalar')) + 1;
+				sessionStorage.setItem('e2e:instalar', String(vezes));
+			},
+			userChoice: Promise.resolve({ outcome })
+		});
+		window.dispatchEvent(convite);
+	}, resposta);
+}
+
+/** Quantas vezes o navegador perguntou se a pessoa quer instalar. */
+export function perguntasDeInstalar(page: Page): Promise<number> {
+	return page.evaluate(() => Number(sessionStorage.getItem('e2e:instalar')));
 }
 
 /** Envia pela API uma imagem (do troféu ou a foto de um papel) e devolve o id do arquivo. */
@@ -174,6 +375,41 @@ export async function enviarImagemPelaApi(
 	expect(enviada.ok()).toBe(true);
 	return (await enviada.json()).arquivo.id;
 }
+
+/** Envia pela API uma foto aos momentos do encontro e espera ela ficar pronta. */
+export async function enviarFotoPelaApi(page: Page, eventoId: string, foto: Buffer): Promise<void> {
+	const headers = await autorizacao(page);
+	const midias = `/api/eventos/${eventoId}/midias`;
+	const criada = await page.request.post(midias, {
+		headers,
+		data: { tipo: 'foto', bytes: foto.byteLength }
+	});
+	expect(criada.ok(), await criada.text()).toBe(true);
+	const { id } = await criada.json();
+	const parte = await page.request.put(`${midias}/${id}/partes/0`, { headers, data: foto });
+	expect(parte.ok(), await parte.text()).toBe(true);
+	const concluida = await page.request.post(`${midias}/${id}/concluir`, { headers });
+	expect(concluida.ok(), await concluida.text()).toBe(true);
+	await expect
+		.poll(async () => {
+			const { itens } = await (await page.request.get(midias, { headers })).json();
+			return itens.find((m: { id: string }) => m.id === id)?.situacao;
+		})
+		.toBe('pronta');
+}
+
+/** A imagem chegou de verdade (link assinado, CSP e serviço de mídias funcionando). */
+export async function esperarImagemCarregada(imagem: Locator): Promise<void> {
+	// As miniaturas têm loading="lazy": o Chromium só as busca a até 1250 px da tela,
+	// e a grade dos Momentos fica perto desse limite (em 14/12/2026, medida a 1251 px).
+	// Quem usa rola até lá; o teste também.
+	await imagem.scrollIntoViewIfNeeded();
+	await expect.poll(() => larguraCarregada(imagem), { timeout: 15_000 }).toBeGreaterThan(0);
+}
+
+/** A largura da imagem que chegou, ou 0. Não mexe na rolagem. */
+export const larguraCarregada = (imagem: Locator) =>
+	imagem.evaluate((i: HTMLImageElement) => (i.complete ? i.naturalWidth : 0));
 
 /** Uma imagem PNG pequena, de uma cor só, para os envios de foto. */
 export function pngDeTeste() {

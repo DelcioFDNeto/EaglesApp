@@ -16,6 +16,7 @@ export const ROTAS_LIBERADAS_TROCA_SENHA = new Set([
 	'/api/conta/senha',
 	'/api/auth/logout',
 	'/api/auth/me',
+	'/api/auth/renovar',
 	'/api/inicio',
 	'/api/health'
 ]);

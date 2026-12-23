@@ -30,6 +30,8 @@ const ROTAS_PUBLICAS: Record<string, string> = {
 		'Autenticação: recebe credenciais e emite JWT + sessão; não expõe dado privado.',
 	'api/auth/me/+server.ts':
 		'Ping de identidade: confere a sessão do JWT e devolve só id e email da própria pessoa.',
+	'api/auth/renovar/+server.ts':
+		'Própria sessão: exige sessão viva e só estende a do próprio token; visitante também renova.',
 	'api/auth/esqueci-senha/+server.ts':
 		'Redefinição de senha: gera token de uso único sem revelar se o e-mail existe.',
 	'api/auth/resetar-senha/+server.ts':

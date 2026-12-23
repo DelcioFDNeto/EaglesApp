@@ -136,6 +136,36 @@ describe('tour guiado — roteiro, RBAC e plataforma', () => {
 	});
 });
 
+describe('tour curto, de quem está chegando', () => {
+	it('são as mesmas cinco paradas para todos os papéis', () => {
+		for (const role of ROLE_SEEDS) {
+			for (const plataforma of ['mobile', 'desktop'] as const) {
+				const ids = montarRoteiroTour(role.permissions, plataforma, { curto: true }).map(
+					(p) => p.id
+				);
+				expect(ids, `${role.key}/${plataforma}`).toEqual([
+					'inicio-painel',
+					plataforma === 'desktop' ? 'nav-desktop-menu' : 'nav-mobile-gaveta',
+					'eventos-lista',
+					'notificacoes',
+					'perfil-fim'
+				]);
+			}
+		}
+	});
+
+	it('termina dizendo onde está o completo', () => {
+		const ultimo = (plataforma: 'mobile' | 'desktop') =>
+			montarRoteiroTour(permissoesDe('membro'), plataforma, { curto: true }).at(-1)?.dica;
+		expect(ultimo('mobile')).toBe(
+			'O tour completo, com todos os módulos, fica em Menu → Tour guiado.'
+		);
+		expect(ultimo('desktop')).toBe(
+			'O tour completo, com todos os módulos, fica no rodapé do menu lateral.'
+		);
+	});
+});
+
 describe('tour guiado — posicionamento responsivo do cartão', () => {
 	it('no celular, posiciona em cima quando alvo está embaixo (ou preferência cima) e respeita margens', () => {
 		const posBarra = calcularPosicaoCartao({

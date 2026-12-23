@@ -13,7 +13,12 @@ import {
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { naoEhMaster } from '$server/lideranca/regras';
-import { classificarRsvpParaEscala, sugerirSubstitutos } from '$server/responsabilidades/gerador';
+import {
+	chaveDaRecusa,
+	classificarRsvpParaEscala,
+	sugerirSubstitutos
+} from '$server/responsabilidades/gerador';
+import { quemJaServiu, recusasDoEncontro } from '$server/responsabilidades/historico';
 import { chavesQueConfirmam, type OpcaoRsvp } from '$shared/rsvp';
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
@@ -123,8 +128,13 @@ export const GET = async ({ request, params, locals }) => {
 			.flatMap((e) => (e.personId ? [e.personId] : []))
 	);
 
+	// Quem já disse que não pode fazer esta função neste encontro também não volta.
+	const recusas = await recusasDoEncontro(banco, registro.eventId);
 	const candidatosFiltrados = candidatosBase.filter(
-		(c) => c.personId === registro.personId || !jaNaMesmaResp.has(c.personId)
+		(c) =>
+			c.personId === registro.personId ||
+			(!jaNaMesmaResp.has(c.personId) &&
+				!recusas.has(chaveDaRecusa(c.personId, registro.responsabilidadeId)))
 	);
 
 	const candidatoIds = candidatosFiltrados.map((c) => c.personId);
@@ -174,19 +184,6 @@ export const GET = async ({ request, params, locals }) => {
 		mapaFrequencia90d.set(p.personId, (mapaFrequencia90d.get(p.personId) ?? 0) + 1);
 	}
 
-	// Histórico oficial (confirmadas ou cumpridas)
-	const historico = await banco
-		.select({
-			personId: escala.personId,
-			responsabilidadeId: escala.responsabilidadeId,
-			eventoInicio: eventTable.startsAt
-		})
-		.from(escala)
-		.innerJoin(eventTable, eq(eventTable.id, escala.eventId))
-		.where(
-			and(eq(eventTable.teamId, actor.teamId), inArray(escala.status, ['confirmada', 'cumprida']))
-		);
-
 	const substitutos = sugerirSubstitutos({
 		dataEvento,
 		responsabilidade: {
@@ -201,18 +198,7 @@ export const GET = async ({ request, params, locals }) => {
 			rsvp: mapaRsvp.get(c.personId) ?? null,
 			frequencia90d: mapaFrequencia90d.get(c.personId) ?? 0
 		})),
-		// Nome digitado não entra no intervalo mínimo (RN-19): só pessoas do app.
-		historico: historico.flatMap((h) =>
-			h.personId
-				? [
-						{
-							personId: h.personId,
-							responsabilidadeId: h.responsabilidadeId,
-							eventoInicio: new Date(h.eventoInicio)
-						}
-					]
-				: []
-		),
+		historico: await quemJaServiu(banco, actor.teamId),
 		pessoaAtualId,
 		jaEscaladosNoEvento,
 		limite: 3

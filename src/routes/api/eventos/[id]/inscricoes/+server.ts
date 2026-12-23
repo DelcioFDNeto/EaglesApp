@@ -7,6 +7,11 @@ import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { eventoEncerrado } from '$server/eventos/regras';
 import {
+	atualizarAvisosDaEscala,
+	desfazerPossoDeQuemNaoVai,
+	minhasFuncoesNoEncontro
+} from '$server/responsabilidades/resposta';
+import {
 	carregarPublico,
 	estaNoPublico,
 	grupoAtualDaPessoa,
@@ -16,7 +21,8 @@ import {
 const fazerInscricaoSchema = z.object({
 	option: z.string().trim().min(1).max(50),
 	guests: z.number().int().min(0).max(50).default(0),
-	notes: z.string().trim().max(500).optional()
+	/** Ausente: fica a observação que havia (resposta num toque). Vazia ou nula: apaga. */
+	notes: z.string().trim().max(500).nullish()
 });
 
 /**
@@ -122,7 +128,12 @@ export const POST = async ({ request, params, locals }) => {
 		if (inscricaoExistente) {
 			await tx
 				.update(eventRegistration)
-				.set({ option, guests, notes: notes ?? null, updatedAt: new Date() })
+				.set({
+					option,
+					guests,
+					...(notes !== undefined && { notes: notes || null }),
+					updatedAt: new Date()
+				})
 				.where(eq(eventRegistration.id, inscricaoExistente.id));
 		} else {
 			await tx.insert(eventRegistration).values({
@@ -130,7 +141,7 @@ export const POST = async ({ request, params, locals }) => {
 				personId: actor.personId,
 				option,
 				guests,
-				notes: notes ?? null
+				notes: notes || null
 			});
 		}
 
@@ -143,8 +154,22 @@ export const POST = async ({ request, params, locals }) => {
 				guests,
 				answeredByPersonId: actor.personId
 			});
+			if (option === 'nao_vou') await desfazerPossoDeQuemNaoVai(tx, eventoId, actor.personId);
 		}
 	});
 
-	return json({ ok: true, mensagem: 'Participação registrada com sucesso.' });
+	if (mudouResposta) {
+		await atualizarAvisosDaEscala(banco, {
+			teamId: actor.teamId,
+			eventId: eventoId,
+			personId: actor.personId
+		});
+	}
+
+	return json({
+		ok: true,
+		mensagem: 'Participação registrada com sucesso.',
+		// "Não vou" muda a situação das funções da pessoa neste encontro.
+		minhasFuncoes: await minhasFuncoesNoEncontro(banco, actor.personId, evento)
+	});
 };

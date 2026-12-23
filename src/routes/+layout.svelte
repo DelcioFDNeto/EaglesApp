@@ -9,6 +9,7 @@
 	import PainelEntrada from '$lib/ui/PainelEntrada.svelte';
 	import SplashScreen from '$lib/ui/SplashScreen.svelte';
 	import Toaster from '$lib/ui/Toaster.svelte';
+	import { instalacao } from '$lib/alertas/instalacao.svelte';
 	import Conquista from '$lib/conquistas/Conquista.svelte';
 	import { itensNavegacao, telaCheia, usaMoldura } from '$lib/navegacao';
 	import { sessao } from '$lib/sessao.svelte';
@@ -48,6 +49,7 @@
 
 	onMount(() => {
 		tema.iniciar();
+		instalacao.ouvir();
 		if ('serviceWorker' in navigator) {
 			navigator.serviceWorker
 				.register('/service-worker.js')
@@ -69,7 +71,13 @@
 
 {#if comMoldura}
 	<Moldura>
-		{@render children()}
+		<!--
+			De um encontro direto para outro (o "Próximo encontro" do menu), o SvelteKit reaproveita a
+			página e só troca o endereço. Com a chave, cada um abre a sua, sem nada do anterior.
+		-->
+		{#key page.params.id}
+			{@render children()}
+		{/key}
 	</Moldura>
 {:else if page.url.pathname === '/' || page.url.pathname.startsWith('/cadastro/') || telaCheia(page.url.pathname)}
 	{@render children()}

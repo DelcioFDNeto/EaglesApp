@@ -19,10 +19,15 @@ export const SESSION_COOKIE = 'eagles_sessao';
 /** Janela em que uma reautenticação recente ainda vale para ação sensível. */
 export const REAUTH_WINDOW_MINUTES = 15;
 
+/** Mesmo com uso diário, a senha volta a ser pedida um ano depois da entrada. */
+export const MAX_SESSION_DAYS = 365;
+
 export type SessionRecord = typeof session.$inferSelect;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 function ttlMs(): number {
-	return env().SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
+	return env().SESSION_TTL_DAYS * DAY_MS;
 }
 
 export async function createSession(
@@ -86,6 +91,45 @@ export async function validateSession(
 	};
 }
 
+/**
+ * Estende a sessão de quem está usando o app, sem passar de `MAX_SESSION_DAYS`
+ * desde a entrada. Só vale para sessão viva: encerrada ou vencida devolve
+ * `null` e continua como está.
+ */
+export async function renewSession(db: Database, sessionId: string): Promise<SessionRecord | null> {
+	const now = new Date();
+	const viva = and(
+		eq(session.id, sessionId),
+		isNull(session.revokedAt),
+		gt(session.expiresAt, now)
+	);
+
+	const [atual] = await db.select().from(session).where(viva).limit(1);
+	if (!atual) return null;
+
+	const limite = atual.createdAt.getTime() + MAX_SESSION_DAYS * DAY_MS;
+	const prazo = Math.min(now.getTime() + ttlMs(), limite);
+
+	return db.transaction(async (tx) => {
+		// `viva` de novo: "sair" ou "desconectar" pode ter chegado no meio.
+		const [renovada] = await tx
+			.update(session)
+			.set({
+				renewedAt: now,
+				expiresAt: new Date(Math.max(atual.expiresAt.getTime(), prazo))
+			})
+			.where(viva)
+			.returning();
+		if (!renovada) return null;
+
+		await tx
+			.update(userAccount)
+			.set({ lastLoginAt: now })
+			.where(eq(userAccount.id, renovada.accountId));
+		return renovada;
+	});
+}
+
 export async function revokeSession(db: Database, sessionId: string): Promise<void> {
 	await db
 		.update(session)
@@ -127,7 +171,7 @@ export async function markReauthenticated(db: Database, sessionId: string): Prom
 
 /** Remove sessões expiradas ou revogadas há mais de 30 dias. Roda na fila. */
 export async function pruneSessions(db: Database): Promise<number> {
-	const corte = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+	const corte = new Date(Date.now() - 30 * DAY_MS);
 	const removidas = await db
 		.delete(session)
 		.where(or(lt(session.expiresAt, corte), lt(session.revokedAt, corte)))

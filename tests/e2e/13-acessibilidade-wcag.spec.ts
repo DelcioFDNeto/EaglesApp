@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
+import {
+	criarPelaApi,
+	daquiADias,
+	entrarComo,
+	monitorarErros,
+	verificarSemOverflow
+} from './helpers';
 
 async function definirTema(page: Page, modo: 'claro' | 'escuro') {
 	await page.evaluate((m) => {
@@ -233,7 +239,15 @@ test.describe('E2E 13 — Acessibilidade WCAG 2.2 AA (regressões críticas)', (
 		await expect(botaoTour).toBeFocused();
 
 		// 3. Estrutura WCAG nas rotas centrais (modo escuro + claro)
-		const rotas = ['/inicio', '/perfil', '/menu', '/eventos', '/hall-da-fama', '/admin'];
+		const encontro = await criarPelaApi(page, {
+			title: 'Encontro da auditoria (E2E)',
+			startsAt: daquiADias(9, 19, 0).toISOString()
+		});
+		const abas = ['encontro', 'escala', 'respostas', 'chamada'];
+		const rotas = [
+			...['/inicio', '/perfil', '/menu', '/eventos', '/eventos/novo', '/hall-da-fama', '/admin'],
+			...abas.map((aba) => `/eventos/${encontro}?aba=${aba}`)
+		];
 		for (const rota of rotas) {
 			await page.goto(rota, { waitUntil: 'networkidle' });
 			await auditarEstruturaWcag(page, `${rota} (escuro)`);

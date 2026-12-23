@@ -53,7 +53,7 @@ export function validarUrlLocal(bruta: string | null | undefined): string | null
 
 /**
  * Extrai um nome ou endereço legível quando a pessoa cola um link completo do
- * Google Maps (ex.: `/maps/place/Rua+Bai%C3%A3o,+154/@-1.4,-48.4` ou `?q=...`).
+ * Google Maps (ex.: `/maps/place/Rua+das+Ac%C3%A1cias,+100/@-1.45,-48.50` ou `?q=...`).
  * Links encurtados (`maps.app.goo.gl`) ou coordenadas puras devolvem `null`.
  */
 export function extrairLocalDeUrlMaps(bruta: string): string | null {

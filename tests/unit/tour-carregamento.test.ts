@@ -51,10 +51,12 @@ describe('tour guiado fora do JS inicial', () => {
 describe('abrir o tour', () => {
 	const TELA = () => {};
 	const erro = vi.fn();
+	const sucesso = vi.fn();
 
 	beforeEach(() => {
 		vi.resetModules();
 		erro.mockReset();
+		sucesso.mockReset();
 		vi.stubGlobal('window', { innerWidth: 1280, location: { pathname: '/inicio' } });
 		vi.doMock('$app/navigation', () => ({ goto: vi.fn() }));
 		vi.doMock('$lib/sessao.svelte', () => ({
@@ -65,7 +67,7 @@ describe('abrir o tour', () => {
 				}
 			}
 		}));
-		vi.doMock('$lib/toasts.svelte', () => ({ toasts: { sucesso: vi.fn(), erro } }));
+		vi.doMock('$lib/toasts.svelte', () => ({ toasts: { sucesso, erro } }));
 		vi.doMock(TELA_TOUR, () => ({ default: TELA }));
 	});
 
@@ -85,6 +87,23 @@ describe('abrir o tour', () => {
 		expect(tour.tela).toBe(TELA);
 		expect(tour.ativo).toBe(true);
 		expect(tour.total).toBeGreaterThan(0);
+	});
+
+	it('o curto continua curto ao virar o aparelho, e não conta como o completo', async () => {
+		const guardar = vi.fn();
+		vi.stubGlobal('localStorage', { getItem: () => null, setItem: guardar });
+		const { tour } = await import(ESTADO);
+
+		await tour.iniciar({ curto: true });
+		expect(tour.total).toBe(5);
+		tour.atualizarPlataforma(390);
+		expect(tour.total).toBe(5);
+
+		await tour.encerrar({ concluido: true });
+		expect(guardar).not.toHaveBeenCalled();
+		expect(sucesso).toHaveBeenCalledWith(
+			'Tour concluído! O completo, com todos os módulos, fica no topo do Início.'
+		);
 	});
 
 	it('se o download falhar, avisa e o tour não abre', async () => {

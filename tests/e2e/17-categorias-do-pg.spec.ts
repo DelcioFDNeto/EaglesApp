@@ -3,6 +3,7 @@ import {
 	criarEvento,
 	daquiADias,
 	entrarComo,
+	maisOpcoes,
 	monitorarErros,
 	valorLocal,
 	verificarSemOverflow
@@ -21,6 +22,7 @@ test.describe('E2E 17 — Categorias do PG', () => {
 		await criarEvento(page, 'PG Categorias E2E', daquiADias(3, 19, 30));
 		const urlEvento = page.url();
 
+		await page.getByRole('tab', { name: 'Escala', exact: true }).click();
 		const secao = page.getByRole('region', { name: 'Categorias do encontro' });
 		await expect(secao).toBeVisible();
 		const linhas = secao.locator('li.categoria');
@@ -75,6 +77,7 @@ test.describe('E2E 17 — Categorias do PG', () => {
 		// Na edição do PG, Responsável é opcional e começa como "Sem responsável".
 		await page.goto(`${urlEvento}/editar`, { waitUntil: 'networkidle' });
 		await expect(page.getByLabel('Nome do evento')).toBeVisible();
+		await maisOpcoes(page).click();
 		const selectResponsavel = page.getByLabel('Responsável', { exact: true });
 		await expect(selectResponsavel).toBeVisible();
 		await expect(selectResponsavel).toHaveValue('');
@@ -82,6 +85,7 @@ test.describe('E2E 17 — Categorias do PG', () => {
 
 		// Em outro tipo de evento (sem categorias), Responsável também nasce como "Sem responsável".
 		await page.goto('/eventos/novo', { waitUntil: 'networkidle' });
+		await maisOpcoes(page).click();
 		const selectTipo = page.getByLabel(/^Tipo/);
 		const outroTipo = await selectTipo.evaluate((el: HTMLSelectElement) => {
 			const opt = [...el.options].find((o) => o.value && !/PG/i.test(o.textContent ?? ''));
@@ -123,6 +127,7 @@ test.describe('E2E 17 — Categorias do PG', () => {
 			.locator('input[type="datetime-local"]')
 			.first()
 			.fill(valorLocal(daquiADias(4, 19, 30)));
+		await maisOpcoes(page).click();
 		await page.getByRole('radio', { name: 'Subgrupos específicos' }).check();
 		await page.getByRole('checkbox', { name: 'Subgrupo A' }).check();
 		await page.getByRole('button', { name: /Criar evento/i }).click();
@@ -131,6 +136,7 @@ test.describe('E2E 17 — Categorias do PG', () => {
 		const urlEvento = page.url();
 
 		// A Letícia é do Subgrupo B: fora do público, mas cuida do convite.
+		await page.getByRole('tab', { name: 'Escala', exact: true }).click();
 		const convite = page
 			.getByRole('region', { name: 'Categorias do encontro' })
 			.locator('li.categoria')

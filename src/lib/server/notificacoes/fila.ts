@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, like, lte, sql } from 'drizzle-orm';
 import type { Database } from '$server/db';
 import { filaEnvio, notificationPreference } from '$server/db/schema';
 import { carregarConfigWhatsapp } from '$server/whatsapp/config';
@@ -72,6 +72,17 @@ export async function cancelarEnvios(
 	await banco
 		.delete(filaEnvio)
 		.where(and(eq(filaEnvio.teamId, teamId), eq(filaEnvio.referencia, referencia)));
+}
+
+/** O mesmo, para um grupo de referências (ex.: todos os avisos de mudança de um encontro). */
+export async function cancelarEnviosQueComecamCom(
+	banco: Database,
+	teamId: string,
+	prefixo: string
+): Promise<void> {
+	await banco
+		.delete(filaEnvio)
+		.where(and(eq(filaEnvio.teamId, teamId), like(filaEnvio.referencia, `${prefixo}%`)));
 }
 
 /** Envia o próximo lote vencido do canal. Devolve quantos itens pegou (0 = fila vazia). */

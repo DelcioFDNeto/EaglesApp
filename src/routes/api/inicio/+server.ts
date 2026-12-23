@@ -1,13 +1,15 @@
 import { json } from '@sveltejs/kit';
 import { temPapel } from '$server/comunicacao/publico';
+import { chegadaDaPessoa } from '$server/pessoas/chegada';
 import { listarEstagios } from '$server/pessoas/jornada';
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, or } from 'drizzle-orm';
 import { db } from '$server/db';
 import {
 	aiSuggestion,
 	announcement,
 	escala,
 	event,
+	eventRegistration,
 	eventType,
 	financeCategory,
 	financeTransaction,
@@ -27,19 +29,64 @@ import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import type { Database } from '$server/db';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { avisoDeLideranca } from '$server/lideranca/mandatos';
-import { filtroVisibilidadeEventos } from '$server/eventos/publico';
+import {
+	carregarPublico,
+	filtroVisibilidadeEventos,
+	grupoAtualDaPessoa,
+	podeResponderPresenca
+} from '$server/eventos/publico';
 import {
 	estagiosQueSaoMembro,
 	carregarDados,
 	frequenciaDaEquipe,
 	frequenciaDaPessoa
 } from '$server/presenca/frequencia';
+import { momentosNovos } from '$server/midias/novos';
 import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
 import { contarAprovacoesPendentes } from '$server/financeiro/aprovacao';
 import { contarFichasPendentes } from '$server/cadastro/fila';
 import { contarPedidos } from '$server/cadastro/pedidos';
+import { pedidosDeSenha } from '$server/contas/recuperacao';
+import {
+	minhasFuncoesNoEncontro,
+	naoVaiFazer,
+	presencaDeQuemEstaNaEscala
+} from '$server/responsabilidades/resposta';
+import { obrigadoDaPessoa } from '$server/responsabilidades/servico';
+import { situacaoNaEscala, type SituacaoNaEscala } from '$shared/escala';
 
 const DIA_MS = 86_400_000;
+
+/** As opções e a resposta da própria pessoa; `null` para quem só vê o encontro. */
+async function respostaAoEncontro(
+	banco: Database,
+	actor: Actor,
+	evento: {
+		id: string;
+		groupId: string | null;
+		audienceScope: string;
+		rsvpEnabled: boolean;
+		rsvpOptions: unknown;
+	}
+) {
+	if (!evento.rsvpEnabled) return null;
+	const [publico, meuGrupoId, [minha]] = await Promise.all([
+		carregarPublico(banco, evento),
+		grupoAtualDaPessoa(banco, actor.personId),
+		banco
+			.select({ option: eventRegistration.option, guests: eventRegistration.guests })
+			.from(eventRegistration)
+			.where(
+				and(
+					eq(eventRegistration.eventId, evento.id),
+					eq(eventRegistration.personId, actor.personId)
+				)
+			)
+			.limit(1)
+	]);
+	if (!podeResponderPresenca(actor, evento, publico, meuGrupoId)) return null;
+	return { opcoes: evento.rsvpOptions, minha: minha ?? null };
+}
 
 /**
  * Dados iniciais da tela /inicio para a pessoa autenticada.
@@ -79,14 +126,19 @@ export const GET = async ({ request, locals }) => {
 
 	const agora = new Date();
 	const visibilidade = await filtroVisibilidadeEventos(banco, actor);
-	const [proximoEvento] = await banco
+	const [proximo] = await banco
 		.select({
 			id: event.id,
 			title: event.title,
 			startsAt: event.startsAt,
+			endsAt: event.endsAt,
 			location: event.location,
 			status: event.status,
-			tipoNome: eventType.name
+			tipoNome: eventType.name,
+			groupId: event.groupId,
+			audienceScope: event.audienceScope,
+			rsvpEnabled: event.rsvpEnabled,
+			rsvpOptions: event.rsvpOptions
 		})
 		.from(event)
 		.leftJoin(eventType, eq(eventType.id, event.eventTypeId))
@@ -100,6 +152,16 @@ export const GET = async ({ request, locals }) => {
 		)
 		.orderBy(asc(event.startsAt))
 		.limit(1);
+	const proximoEvento = proximo && {
+		id: proximo.id,
+		title: proximo.title,
+		startsAt: proximo.startsAt,
+		location: proximo.location,
+		status: proximo.status,
+		tipoNome: proximo.tipoNome,
+		resposta: await respostaAoEncontro(banco, actor, proximo),
+		funcoes: await minhasFuncoesNoEncontro(banco, actor.personId, proximo)
+	};
 
 	let proximasResponsabilidades: Array<{
 		id: string;
@@ -108,32 +170,42 @@ export const GET = async ({ request, locals }) => {
 		eventoInicio: Date;
 		responsabilidadeNome: string;
 		status: string;
+		situacao: SituacaoNaEscala | null;
 	}> = [];
 
 	if (can(actor, 'responsibility.view', { personId: actor.personId })) {
 		try {
-			proximasResponsabilidades = await banco
+			const itens = await banco
 				.select({
 					id: escala.id,
 					eventId: escala.eventId,
 					eventoTitulo: event.title,
 					eventoInicio: event.startsAt,
 					responsabilidadeNome: responsabilidade.nome,
-					status: escala.status
+					status: escala.status,
+					personId: escala.personId,
+					resposta: escala.resposta,
+					presenca: eventRegistration.option
 				})
 				.from(escala)
 				.innerJoin(event, eq(event.id, escala.eventId))
 				.innerJoin(responsabilidade, eq(responsabilidade.id, escala.responsabilidadeId))
+				.leftJoin(eventRegistration, presencaDeQuemEstaNaEscala)
 				.where(
 					and(
 						eq(escala.personId, actor.personId),
 						eq(event.teamId, actor.teamId),
+						ne(event.status, 'cancelled'),
 						ne(escala.status, 'trocada'),
 						gte(event.startsAt, agora)
 					)
 				)
 				.orderBy(asc(event.startsAt))
 				.limit(3);
+			proximasResponsabilidades = itens.map(({ personId, resposta, presenca, ...item }) => ({
+				...item,
+				situacao: situacaoNaEscala({ status: item.status, personId, resposta }, presenca)
+			}));
 		} catch {
 			// Tabela M07 ainda não migrada em ambiente legado: degrada com segurança
 			proximasResponsabilidades = [];
@@ -216,9 +288,12 @@ export const GET = async ({ request, locals }) => {
 	const papeis = [...new Set(actor.assignments.map((a) => a.roleKey))];
 	const permissoes = [...new Set(actor.assignments.flatMap((a) => [...a.permissions]))];
 
-	const [avisoLideranca, passos, dashboard] = await Promise.all([
+	const [avisoLideranca, passos, chegada, obrigado, novos, dashboard] = await Promise.all([
 		avisoDeLideranca(banco, actor),
 		primeirosPassos(banco, actor),
+		chegadaDaPessoa(banco, actor, agora, Boolean(proximoEvento?.resposta)),
+		obrigadoDaPessoa(banco, actor, agora),
+		momentosNovos(banco, actor, visibilidade, agora),
 		montarDashboard(banco, actor, agora)
 	]);
 
@@ -234,25 +309,41 @@ export const GET = async ({ request, locals }) => {
 		// Só para Master e líderes: mandato vencendo/vencido ou vaga aberta.
 		avisoLideranca,
 		primeirosPassos: passos,
+		chegada,
+		obrigado,
+		momentosNovos: novos,
 		dashboard,
 		// Senha provisória do suporte: a moldura lembra de criar a própria.
 		trocarSenha: contaPropria?.trocarSenha ?? false
 	});
 };
 
-type DashboardPendencias = {
+type DashboardPendencias = PendenciasDaEscala & {
+	pedidosDeSenha?: number;
 	pedidosDeAcesso?: number;
 	fichasParaRevisar?: number;
 	convitesAbertos?: number;
-	escalasPropostas?: number;
 	despesasPendentes?: number;
 	sugestoesIaPendentes?: number;
 };
 
 /**
- * O que espera resposta em Pessoas › Cadastros. Vale também para quem cuida de um subgrupo só:
- * essa pessoa tem o painel de membro, mas responde aos mesmos pedidos e fichas.
+ * Pendências de quem cuida de pessoas e de escalas, na equipe toda ou num subgrupo só: quem cuida
+ * de um subgrupo tem o painel de membro, mas responde por elas.
  */
+async function pendenciasDeQuemCuida(
+	banco: Database,
+	actor: Actor,
+	agora: Date
+): Promise<DashboardPendencias | undefined> {
+	const [cadastros, daEscala] = await Promise.all([
+		pendenciasDeCadastro(banco, actor),
+		pendenciasDaEscala(banco, actor, agora)
+	]);
+	return cadastros || daEscala ? { ...cadastros, ...daEscala } : undefined;
+}
+
+/** O que espera resposta em Pessoas › Cadastros: os mesmos pedidos e fichas para todos. */
 async function pendenciasDeCadastro(
 	banco: Database,
 	actor: Actor
@@ -266,6 +357,57 @@ async function pendenciasDeCadastro(
 		return { pedidosDeAcesso, fichasParaRevisar };
 	} catch {
 		return { pedidosDeAcesso: 0, fichasParaRevisar: 0 };
+	}
+}
+
+type PendenciasDaEscala = {
+	escalasPropostas?: number;
+	/** Funções confirmadas que ficaram sem ninguém, e o encontro mais perto entre elas. */
+	escalasParaTrocar?: { total: number; eventoId: string };
+};
+
+/**
+ * O que a escala dos próximos encontros espera de quem cuida dela, na equipe toda ou no próprio
+ * subgrupo. `escalasParaTrocar` só aparece quando existe: ao contrário das propostas, cada uma tem
+ * alguém contando com a troca.
+ */
+async function pendenciasDaEscala(
+	banco: Database,
+	actor: Actor,
+	agora: Date
+): Promise<PendenciasDaEscala | undefined> {
+	const todas = can(actor, 'responsibility.manage');
+	const grupos = groupsWhere(actor, 'responsibility.manage');
+	if (!todas && grupos.length === 0) return;
+	try {
+		const itens = await banco
+			.select({ status: escala.status, eventoId: escala.eventId })
+			.from(escala)
+			.innerJoin(event, eq(event.id, escala.eventId))
+			.innerJoin(
+				person,
+				and(eq(person.id, escala.personId), isNull(person.deletedAt), naoEhMaster(person.id))
+			)
+			.leftJoin(eventRegistration, presencaDeQuemEstaNaEscala)
+			.where(
+				and(
+					eq(event.teamId, actor.teamId),
+					ne(event.status, 'cancelled'),
+					gte(event.startsAt, agora),
+					todas ? undefined : inArray(event.groupId, grupos),
+					or(eq(escala.status, 'proposta'), and(eq(escala.status, 'confirmada'), naoVaiFazer))
+				)
+			)
+			.orderBy(asc(event.startsAt), asc(event.id));
+		const trocar = itens.filter((i) => i.status === 'confirmada');
+		return {
+			escalasPropostas: itens.length - trocar.length,
+			...(trocar[0]
+				? { escalasParaTrocar: { total: trocar.length, eventoId: trocar[0].eventoId } }
+				: {})
+		};
+	} catch {
+		return { escalasPropostas: 0 };
 	}
 }
 
@@ -286,13 +428,13 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 					: 'visitante';
 
 	if (perfil === 'visitante') {
-		const cadastros = await pendenciasDeCadastro(banco, actor);
-		return { perfil: 'visitante' as const, ...(cadastros ? { pendencias: cadastros } : {}) };
+		const pendencias = await pendenciasDeQuemCuida(banco, actor, agora);
+		return { perfil: 'visitante' as const, ...(pendencias ? { pendencias } : {}) };
 	}
 
 	if (perfil === 'membro') {
-		const [cadastros, meuSubgrupo, minhaFrequencia90d, minhasContribuicoes] = await Promise.all([
-			pendenciasDeCadastro(banco, actor),
+		const [pendencias, meuSubgrupo, minhaFrequencia90d, minhasContribuicoes] = await Promise.all([
+			pendenciasDeQuemCuida(banco, actor, agora),
 
 			can(actor, 'group.view', { personId: actor.personId })
 				? (async () => {
@@ -363,7 +505,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 		return {
 			perfil: 'membro' as const,
 			meuSubgrupo,
-			...(cadastros ? { pendencias: cadastros } : {}),
+			...(pendencias ? { pendencias } : {}),
 			...(minhaFrequencia90d !== undefined ? { minhaFrequencia90d } : {}),
 			...(minhasContribuicoes !== undefined ? { minhasContribuicoes } : {})
 		};
@@ -375,7 +517,6 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 	const podePessoas = can(actor, 'person.view');
 	const podeSubgrupos = can(actor, 'group.view');
 	const podeConvites = can(actor, 'person.invite');
-	const podeEscalas = can(actor, 'responsibility.manage');
 	const podeFinanceiroTotal = can(actor, 'finance.view_all');
 	const podeDespesasPendentes = can(actor, 'finance.approve') || podeFinanceiroTotal;
 	const podeIaAnalise = can(actor, 'ai.use_analytics');
@@ -385,9 +526,9 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 		frequenciaPg30d,
 		pessoasNovas30d,
 		subgrupos,
-		cadastros,
+		deQuemCuida,
+		pediramSenha,
 		convitesAbertos,
-		escalasPropostas,
 		despesasPendentes,
 		sugestoesIaPendentes,
 		financeiro
@@ -508,7 +649,14 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 				})()
 			: Promise.resolve(undefined),
 
-		pendenciasDeCadastro(banco, actor),
+		pendenciasDeQuemCuida(banco, actor, agora),
+
+		can(actor, 'account.manage')
+			? pedidosDeSenha(banco, actor).then(
+					(pedidos) => pedidos.size,
+					() => 0
+				)
+			: Promise.resolve(undefined),
 
 		podeConvites
 			? (async () => {
@@ -525,36 +673,6 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 									gt(invite.expiresAt, agora),
 									isNull(person.deletedAt),
 									naoEhMaster(person.id)
-								)
-							);
-						return Number(row?.total ?? 0);
-					} catch {
-						return 0;
-					}
-				})()
-			: Promise.resolve(undefined),
-
-		podeEscalas
-			? (async () => {
-					try {
-						const [row] = await banco
-							.select({ total: count() })
-							.from(escala)
-							.innerJoin(event, eq(event.id, escala.eventId))
-							.innerJoin(
-								person,
-								and(
-									eq(person.id, escala.personId),
-									isNull(person.deletedAt),
-									naoEhMaster(person.id)
-								)
-							)
-							.where(
-								and(
-									eq(event.teamId, actor.teamId),
-									ne(event.status, 'cancelled'),
-									gte(event.startsAt, agora),
-									eq(escala.status, 'proposta')
 								)
 							);
 						return Number(row?.total ?? 0);
@@ -623,9 +741,9 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 			: Promise.resolve(undefined)
 	]);
 
-	const pendencias: DashboardPendencias = { ...cadastros };
+	const pendencias: DashboardPendencias = { ...deQuemCuida };
+	if (pediramSenha !== undefined) pendencias.pedidosDeSenha = pediramSenha;
 	if (convitesAbertos !== undefined) pendencias.convitesAbertos = convitesAbertos;
-	if (escalasPropostas !== undefined) pendencias.escalasPropostas = escalasPropostas;
 	if (despesasPendentes !== undefined) pendencias.despesasPendentes = despesasPendentes;
 	if (sugestoesIaPendentes !== undefined) pendencias.sugestoesIaPendentes = sugestoesIaPendentes;
 

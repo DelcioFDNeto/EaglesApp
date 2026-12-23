@@ -19,6 +19,7 @@ import {
 	group as groupTable,
 	groupMember,
 	notification,
+	notificationPreference,
 	person as personTable,
 	personProfile,
 	personRole as personRoleTable,
@@ -51,6 +52,14 @@ import * as escalaIdRoute from '../../src/routes/api/escalas/[id]/+server';
 import * as conviteRoute from '../../src/routes/api/pessoas/[id]/convite/+server';
 import { enviarWebPushParaPessoa } from '../../src/lib/server/notificacoes/push';
 import { notificarAprovadoresDespesa } from '../../src/lib/server/notificacoes/motor';
+
+/** O envio de verdade sairia para a internet: aqui só se anota para onde ele iria. */
+const enviarPush = vi.hoisted(() => vi.fn(async (_aparelho: { endpoint: string }) => ({})));
+vi.mock('web-push', async (carregar) => ({
+	...(await carregar<object>()),
+	default: undefined,
+	sendNotification: enviarPush
+}));
 
 const hashDeTeste = hashPassword('senha12345');
 let ctx: BancoDeTeste;
@@ -442,6 +451,89 @@ describe('integrações (exclusivo Master), WhatsApp direto e notificações', (
 
 		// Limpa assinatura fictícia antes dos próximos testes
 		await ctx.db.delete(pushSubscription).where(eq(pushSubscription.personId, id.membro!));
+	});
+
+	it('alertas por aparelho: testar e desativar um não mexe nos outros', async () => {
+		const aparelho = (personId: string, nome: string) => ({
+			personId,
+			endpoint: `https://push.test/${nome}`,
+			p256dh: 'B'.repeat(40),
+			auth: 'A'.repeat(20)
+		});
+		await ctx.db
+			.insert(pushSubscription)
+			.values([
+				aparelho(id.membro!, 'celular'),
+				aparelho(id.membro!, 'computador'),
+				aparelho(id.membro2!, 'celular-do-pedro')
+			]);
+		const testar = async (corpo: unknown) => {
+			enviarPush.mockClear();
+			const res = await pushUserRoute.PUT(req('/api/notificacoes/push', tk.membro!, 'PUT', corpo));
+			return {
+				status: res.status,
+				corpo: await res.json(),
+				destinos: enviarPush.mock.calls.map(([aparelho]) => aparelho.endpoint).sort()
+			};
+		};
+		const desativar = async (consulta = '') =>
+			(
+				await pushUserRoute.DELETE(req(`/api/notificacoes/push${consulta}`, tk.membro!, 'DELETE'))
+			).json();
+		const registrados = async () =>
+			(await ctx.db.select().from(pushSubscription)).map((a) => a.endpoint).sort();
+		const consultar = async () =>
+			(await pushUserRoute.GET(req('/api/notificacoes/push', tk.membro!))).json();
+
+		// Quem desligou os alertas em Preferências não recebe em aparelho nenhum: a tela precisa saber.
+		expect(await consultar()).toMatchObject({
+			totalAssinaturas: 2,
+			desligadosNasPreferencias: false
+		});
+		await ctx.db
+			.insert(notificationPreference)
+			.values({ personId: id.membro!, pushEnabled: false })
+			.onConflictDoUpdate({
+				target: notificationPreference.personId,
+				set: { pushEnabled: false }
+			});
+		expect(await consultar()).toMatchObject({ desligadosNasPreferencias: true });
+		await ctx.db
+			.delete(notificationPreference)
+			.where(eq(notificationPreference.personId, id.membro!));
+
+		// O teste sai só para o aparelho que pediu, e nunca para o de outra pessoa.
+		expect(await testar({ endpoint: 'https://push.test/celular' })).toMatchObject({
+			status: 200,
+			corpo: { mensagem: 'Alerta de teste enviado para este aparelho.' },
+			destinos: ['https://push.test/celular']
+		});
+		expect(await testar({ endpoint: 'https://push.test/celular-do-pedro' })).toMatchObject({
+			status: 400,
+			destinos: []
+		});
+		// O app de antes não diz qual aparelho é: continua valendo para todos os da pessoa.
+		expect((await testar({})).destinos).toEqual([
+			'https://push.test/celular',
+			'https://push.test/computador'
+		]);
+
+		const daqui = encodeURIComponent('https://push.test/celular');
+		expect(await desativar(`?endpoint=${daqui}`)).toMatchObject({
+			removidas: 1,
+			mensagem: 'Alertas desativados neste aparelho.'
+		});
+		expect(await registrados()).toEqual([
+			'https://push.test/celular-do-pedro',
+			'https://push.test/computador'
+		]);
+		expect(await desativar()).toMatchObject({
+			removidas: 1,
+			mensagem: 'Alertas desativados em todos os seus aparelhos.'
+		});
+		expect(await registrados()).toEqual(['https://push.test/celular-do-pedro']);
+
+		await ctx.db.delete(pushSubscription);
 	});
 
 	it('notificações: preferências por canal, DELETE individual/limpar lidas e novos gatilhos', async () => {

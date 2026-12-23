@@ -6,7 +6,8 @@ import { isUuid } from '$lib/server/auth/middleware';
 import type { Actor } from '$server/policy/policy';
 import { podeVerEvento } from '$server/eventos/publico';
 import { variantesDe, type MidiaApi, type SituacaoMidia, type TipoMidia } from '$shared/midias';
-import { MidiasForaDoAr, type ClienteMidias } from './cliente';
+import { clienteMidias, MidiasForaDoAr, type ClienteMidias } from './cliente';
+import { configMidias } from './config';
 import { urlDaMidia } from './link';
 import { podeRemoverMidia } from './regras';
 
@@ -127,6 +128,8 @@ export type LinhaDaLista = {
 	duracaoSegundos: number | null;
 	enviadoPorPersonId: string | null;
 	enviadoPorNome: string | null;
+	/** Numa mídia pronta, quando ela ficou pronta: depois disso, nada mais muda nela. */
+	updatedAt: Date;
 };
 
 /**
@@ -136,7 +139,7 @@ export type LinhaDaLista = {
 export async function atualizarProcessando(
 	banco: Database,
 	cliente: ClienteMidias,
-	linhas: LinhaDaLista[]
+	linhas: Pick<LinhaDaLista, 'id' | 'situacao'>[]
 ): Promise<void> {
 	for (const linha of linhas) {
 		if (linha.situacao !== 'processando') continue;
@@ -152,9 +155,11 @@ export async function atualizarProcessando(
 		}
 		if (agora.situacao === 'processando') continue;
 
+		const updatedAt = new Date();
 		const mudanca =
 			agora.situacao === 'pronta'
 				? {
+						updatedAt,
 						situacao: 'pronta' as const,
 						largura: agora.largura ?? null,
 						altura: agora.altura ?? null,
@@ -163,16 +168,32 @@ export async function atualizarProcessando(
 						bytes: agora.bytes ?? null
 					}
 				: {
+						updatedAt,
 						situacao: 'recusada' as const,
 						motivoRecusa:
 							agora.situacao === 'recusada' && agora.motivo ? agora.motivo : MOTIVO_DESCONHECIDA
 					};
 		await banco
 			.update(eventoMidia)
-			.set({ ...mudanca, updatedAt: new Date() })
+			.set(mudanca)
 			.where(and(eq(eventoMidia.id, linha.id), eq(eventoMidia.situacao, 'processando')));
 		Object.assign(linha, mudanca);
 	}
+}
+
+/**
+ * O mesmo para as que ficaram em preparo quando a última tela dos momentos foi fechada, em qualquer
+ * encontro. Devolve quantas mudaram.
+ */
+export async function conferirMidiasEmPreparo(banco: Database): Promise<number> {
+	const cfg = configMidias();
+	if (!cfg) return 0;
+	const linhas: Pick<LinhaDaLista, 'id' | 'situacao'>[] = await banco
+		.select({ id: eventoMidia.id, situacao: eventoMidia.situacao })
+		.from(eventoMidia)
+		.where(eq(eventoMidia.situacao, 'processando'));
+	await atualizarProcessando(banco, clienteMidias(cfg), linhas);
+	return linhas.filter((l) => l.situacao !== 'processando').length;
 }
 
 /** A mídia como a tela recebe; links assinados só para as prontas. */

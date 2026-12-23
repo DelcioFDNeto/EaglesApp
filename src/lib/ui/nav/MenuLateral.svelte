@@ -3,6 +3,7 @@
 	import Icone from '../Icone.svelte';
 	import Marca from '../Marca.svelte';
 	import Saudacao from './Saudacao.svelte';
+	import { instalacao } from '$lib/alertas/instalacao.svelte';
 	import {
 		TITULO_SECAO,
 		contagemPendente,
@@ -374,6 +375,26 @@
 				<Icone nome="bussola" tamanho={16} />
 				<span class="rotulo" aria-hidden="true">Tour guiado</span>
 			</button>
+		{/if}
+		{#snippet instalar()}
+			<Icone nome="baixar" tamanho={16} />
+			<span class="rotulo" aria-hidden="true">Instalar o app</span>
+		{/snippet}
+		{#if instalacao.comUmToque}
+			<button
+				type="button"
+				class="acao-tour"
+				aria-label="Instalar o app"
+				data-dica="Instalar o app"
+				onclick={() => instalacao.instalar()}
+			>
+				{@render instalar()}
+			</button>
+		{:else if instalacao.porPassos}
+			<!-- iPad deitado: os passos abrem na tela Menu. -->
+			<a href="/menu" class="acao-tour" aria-label="Instalar o app" data-dica="Instalar o app">
+				{@render instalar()}
+			</a>
 		{/if}
 		<ul class="acoes-conta">
 			{#each conta as item (item.href)}

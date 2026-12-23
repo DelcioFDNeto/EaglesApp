@@ -8,6 +8,7 @@
  */
 
 import { validarUrlLocal } from '$shared/local-evento';
+import { mudouLocal } from '$shared/recados-do-encontro';
 
 /** `confirma`: a resposta conta como "vou"? (ver `$shared/rsvp`). */
 export type OpcaoRsvp = { key: string; label: string; confirma?: boolean };
@@ -38,6 +39,8 @@ export type DadosFormulario = {
 };
 
 export type ErrosFormulario = Partial<Record<keyof DadosFormulario | 'audience', string>>;
+
+export type Repeticao = 'nao' | 'semanal' | 'quinzenal' | 'mensal';
 
 /** As mesmas opções que o banco põe quando o evento é criado sem nenhuma. */
 export const OPCOES_PADRAO: OpcaoRsvp[] = [
@@ -74,6 +77,93 @@ export function somarMinutosLocal(inicioLocal: string, minutos: number): string 
 	const d = new Date(inicioLocal);
 	if (Number.isNaN(d.getTime())) return '';
 	return paraInputLocal(new Date(d.getTime() + minutos * 60_000));
+}
+
+/**
+ * Minutos entre dois `datetime-local`; `null` sem um deles, ou com o término antes do começo.
+ * Com o término guardado em "Mais opções", é o que o leva junto quando o começo muda.
+ */
+export function duracaoEmMinutos(inicio: string, fim: string): number | null {
+	const [de, ate] = [deInputLocal(inicio), deInputLocal(fim)];
+	if (!de || !ate || ate <= de) return null;
+	return (new Date(ate).getTime() - new Date(de).getTime()) / 60_000;
+}
+
+type LugarDoEvento = Pick<DadosFormulario, 'location' | 'locationUrl'>;
+
+/** O texto do local mudou e o link do mapa, que fica guardado, continua o do lugar de antes. */
+export function linkFicouParaTras(antes: LugarDoEvento, agora: LugarDoEvento): boolean {
+	const link = agora.locationUrl?.trim();
+	if (!link || link !== antes.locationUrl?.trim() || !antes.location.trim()) return false;
+	const soTexto = (l: LugarDoEvento) => ({ local: l.location, mapa: null });
+	return mudouLocal(soTexto(antes), soTexto(agora));
+}
+
+const ROTULO_REPETICAO: Record<Repeticao, string> = {
+	nao: 'não se repete',
+	semanal: 'toda semana',
+	quinzenal: 'a cada 15 dias',
+	mensal: 'todo mês'
+};
+
+function resumoDoTermino(inicio: string, fim: string): string {
+	const [dia, hora] = fim.split('T');
+	if (!dia || !hora) return '';
+	if (inicio.startsWith(dia)) return `termina às ${hora}`;
+	const [, mes, diaDoMes] = dia.split('-');
+	return `termina em ${diaDoMes}/${mes} às ${hora}`;
+}
+
+/**
+ * O que está valendo em "Mais opções", numa linha. Com esses campos guardados, ninguém cria um
+ * encontro com uma escolha que não viu.
+ */
+export function resumoDasOpcoes(
+	dados: DadosFormulario,
+	contexto: {
+		tipos: ReadonlyArray<{ id: string; name: string }>;
+		grupos: ReadonlyArray<{ id: string; name: string }>;
+		pessoas: ReadonlyArray<{ id: string; nome: string }>;
+		/** Obrigatórios sem sugestão ficam fora de "Mais opções", e o resumo não os repete. */
+		aVista: { tipo: boolean; subgrupo: boolean };
+		/** Só ao criar. */
+		repetir?: Repeticao;
+		repetirAte?: string;
+	}
+): string {
+	const { aVista, repetir, repetirAte } = contexto;
+	const tipo = contexto.tipos.find((t) => t.id === dados.eventTypeId)?.name;
+	const grupo = (id: string) => contexto.grupos.find((g) => g.id === id)?.name;
+	const pessoa = (id: string) => contexto.pessoas.find((p) => p.id === id)?.nome;
+
+	const soPara = (ids: string[], nome: (id: string) => string | undefined, varios: string) =>
+		ids.length === 0
+			? 'público a escolher'
+			: `só para ${(ids.length === 1 && nome(ids[0]!)) || `${ids.length} ${varios}`}`;
+	const publico = {
+		all: () => 'para toda a equipe',
+		groups: () => soPara(dados.audienceGroupIds, grupo, 'subgrupos'),
+		people: () => soPara(dados.audiencePersonIds, pessoa, 'pessoas')
+	}[dados.audienceScope]();
+
+	const responsavel = pessoa(dados.responsiblePersonId);
+	const [ano, mes, dia] = (repetirAte ?? '').split('-');
+	const ate = dia && repetir !== 'nao' ? ` até ${dia}/${mes}/${ano}` : '';
+
+	const resumo = [
+		!aVista.tipo && tipo,
+		!aVista.subgrupo && grupo(dados.groupId),
+		resumoDoTermino(dados.inicio, dados.fim),
+		dados.locationUrl?.trim() && 'com link do mapa',
+		responsavel && `responsável ${responsavel}`,
+		dados.description.trim() && 'com descrição',
+		publico,
+		dados.rsvpEnabled ? 'com confirmação de presença' : 'sem confirmação de presença',
+		repetir && ROTULO_REPETICAO[repetir] + ate
+	]
+		.filter(Boolean)
+		.join(', ');
+	return resumo.charAt(0).toUpperCase() + resumo.slice(1);
 }
 
 /**

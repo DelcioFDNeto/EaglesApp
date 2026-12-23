@@ -17,7 +17,7 @@ import {
  * propósito: elimina compilação nativa no Windows de quem desenvolve e no
  * contêiner Linux de produção. Custo medido nesta máquina: ~610 ms por hash.
  *
- * Esses 610 ms são aceitáveis num login que acontece uma vez a cada 30 dias,
+ * Esses 610 ms são aceitáveis num login raro (a sessão se renova com o uso),
  * MAS são um vetor de consumo de CPU: quem dispara mil tentativas ocupa o
  * servidor. Por isso o rate limit em `ratelimit.ts` roda ANTES de qualquer
  * chamada a esta função — nunca depois. Ver `routes/(auth)/entrar`.

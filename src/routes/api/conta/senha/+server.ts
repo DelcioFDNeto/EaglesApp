@@ -13,6 +13,7 @@ import {
 } from '$server/auth/password';
 import { checkRateLimit, RULES } from '$server/auth/ratelimit';
 import { hasFreshReauth, revokeOtherSessions } from '$server/auth/session';
+import { encerrarPedidoDeSenha } from '$server/contas/recuperacao';
 
 /**
  * A própria senha: ver o estado (GET) e trocar (POST).
@@ -165,6 +166,7 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 
 		return revogarOutras && sessaoId ? await revokeOtherSessions(tx, conta.id, sessaoId) : 0;
 	});
+	await encerrarPedidoDeSenha(banco, { teamId, personId });
 
 	await audit(banco, {
 		teamId,

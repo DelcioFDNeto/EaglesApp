@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
 	import Abas from '$ui/Abas.svelte';
 	import Aviso from '$ui/Aviso.svelte';
@@ -8,11 +9,15 @@
 	import Interruptor from '$ui/Interruptor.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { enderecoDoApp } from '$lib/endereco';
 	import { toasts } from '$lib/toasts.svelte';
 
 	type Aba = 'avisos' | 'modelos' | 'preferencias';
 
-	let aba = $state<Aba>('avisos');
+	// `?aba=preferencias` (atalho de Notificações) já abre nela.
+	let aba = $state<Aba>(
+		page.url.searchParams.get('aba') === 'preferencias' ? 'preferencias' : 'avisos'
+	);
 	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
 	let mensagem = $state<string | undefined>(undefined);
@@ -321,7 +326,7 @@
 		erro = undefined;
 		try {
 			const payload: Record<string, unknown> = {
-				linkBase: window.location.origin
+				linkBase: enderecoDoApp()
 			};
 			if (eventoParaTextoId) payload.eventoId = eventoParaTextoId;
 
@@ -936,14 +941,17 @@
 							bind:ligado={prefAnuncios}
 							rotulo="Avisos publicados para a comunidade ou meu subgrupo"
 						/>
-						<Interruptor bind:ligado={prefEventos} rotulo="Lembretes de próximos encontros" />
+						<Interruptor
+							bind:ligado={prefEventos}
+							rotulo="Lembretes, mudanças e cancelamentos dos encontros"
+						/>
 						<Interruptor
 							bind:ligado={prefRsvp}
 							rotulo="Lembretes quando ainda não confirmei presença"
 						/>
 						<Interruptor
 							bind:ligado={prefResponsabilidades}
-							rotulo="Lembretes quando estou escalado em uma responsabilidade"
+							rotulo="Lembretes e mudanças das minhas escalas e, se eu cuido delas, quando alguém não pode"
 						/>
 					</fieldset>
 
@@ -952,8 +960,8 @@
 						<Interruptor
 							bind:ligado={prefPush}
 							rotulo={pushDisponivel
-								? 'Alertas em segundo plano no aparelho (Web Push)'
-								: 'Alertas em segundo plano no aparelho (Web Push — ative em Notificações)'}
+								? 'Alertas com o app fechado, nos aparelhos em que eu ativar'
+								: 'Alertas com o app fechado (quando ativados na equipe)'}
 						/>
 						<Interruptor
 							bind:ligado={prefWhatsapp}

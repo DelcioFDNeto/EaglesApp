@@ -9,8 +9,9 @@ import { createSession } from '$server/auth/session';
 import { checkRateLimit, RULES } from '$server/auth/ratelimit';
 import { audit } from '$server/audit/log';
 import { tirarPedidosDaPessoa } from '$server/cadastro/pedidos';
+import { encerrarPedidoDeSenha } from '$server/contas/recuperacao';
+import { contatoParaEntrar } from '$server/pessoas/contato';
 import { gerarToken } from '$lib/server/auth/jwt';
-import { formatarTelefone } from '$shared/telefone';
 
 /**
  * Aceite de convite — a porta de entrada de todo usuário (ADR 0004).
@@ -59,13 +60,7 @@ export const GET = async ({ params, getClientAddress }) => {
 		.where(eq(userAccount.personId, resultado.personId))
 		.limit(1);
 
-	const login = conta?.telefone
-		? { tipo: 'telefone', valor: formatarTelefone(conta.telefone) }
-		: conta?.email
-			? { tipo: 'email', valor: conta.email }
-			: null;
-
-	return json({ estado: 'valido', nome: resultado.fullName, login });
+	return json({ estado: 'valido', nome: resultado.fullName, login: contatoParaEntrar(conta) });
 };
 
 export const POST = async ({ params, request, getClientAddress }) => {
@@ -118,6 +113,7 @@ export const POST = async ({ params, request, getClientAddress }) => {
 	}
 
 	const passwordHash = await hashPassword(parsed.data.senha);
+	const agora = new Date();
 
 	const [existente] = await banco
 		.select({ id: userAccount.id, email: userAccount.email })
@@ -136,14 +132,20 @@ export const POST = async ({ params, request, getClientAddress }) => {
 			.set({
 				passwordHash,
 				mustChangePassword: false,
-				passwordChangedAt: new Date(),
-				updatedAt: new Date()
+				passwordChangedAt: agora,
+				lastLoginAt: agora,
+				updatedAt: agora
 			})
 			.where(eq(userAccount.id, contaId));
 	} else {
 		const [criada] = await banco
 			.insert(userAccount)
-			.values({ personId: convite.personId, passwordHash, passwordChangedAt: new Date() })
+			.values({
+				personId: convite.personId,
+				passwordHash,
+				passwordChangedAt: agora,
+				lastLoginAt: agora
+			})
 			.returning({ id: userAccount.id });
 		if (!criada) {
 			return json({ erro: 'Não foi possível criar seu acesso. Tente de novo.' }, { status: 500 });
@@ -153,6 +155,7 @@ export const POST = async ({ params, request, getClientAddress }) => {
 
 	// Quem já entrou não espera mais resposta do "Solicitar acesso".
 	await tirarPedidosDaPessoa(banco, convite.personId);
+	await encerrarPedidoDeSenha(banco, { teamId: convite.teamId, personId: convite.personId });
 
 	const { record } = await createSession(banco, contaId, { ip, userAgent });
 

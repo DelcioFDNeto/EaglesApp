@@ -3,12 +3,17 @@
 	import { onMount } from 'svelte';
 	import Abas from '$ui/Abas.svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import BadgeStatus from '$ui/BadgeStatus.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
+	import RespostaDaEscala from '$lib/eventos/RespostaDaEscala.svelte';
+	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
+	import { linhasDaEscala, precisaDeOutraPessoa, type MinhaFuncao } from '$shared/escala';
 
 	type Aba = 'minhas' | 'escala' | 'tipos';
 
@@ -66,13 +71,6 @@
 	let salvandoTroca = $state(false);
 	let substitutosSugeridos = $state<SugestaoSubstituto[]>([]);
 	let carregandoSubstitutos = $state(false);
-
-	const STATUS_ROTULO: Record<string, string> = {
-		proposta: 'Proposta (pendente)',
-		confirmada: 'Confirmada',
-		trocada: 'Trocada',
-		cumprida: 'Cumprida'
-	};
 
 	const propostasPendentes = $derived(escalaEvento.filter((item) => item.status === 'proposta'));
 
@@ -172,6 +170,26 @@
 		}
 	}
 
+	/** A escala mudou aqui: o encontro escolhido, as funções da própria pessoa e o número do menu. */
+	async function recarregarEscala() {
+		void sessao.atualizar();
+		const [, resMinhas] = await Promise.all([
+			carregarEscalaDoEvento(eventoSelecionadoId),
+			api.get('/api/escalas/minhas').catch(() => null)
+		]);
+		if (resMinhas?.ok) {
+			const d = await resMinhas.json();
+			minhasEscalas = d.escalas ?? [];
+		}
+	}
+
+	function guardarFuncao(funcao: MinhaFuncao) {
+		minhasEscalas = minhasEscalas.map((e) =>
+			e.id === funcao.escalaId ? { ...e, minha: funcao } : e
+		);
+		void recarregarEscala();
+	}
+
 	async function criarTipo() {
 		if (!novoTipoNome.trim()) return;
 		salvandoTipo = true;
@@ -266,7 +284,7 @@
 				mensagem = 'Pessoa atribuída à escala.';
 				toasts.sucesso('Pessoa atribuída à escala.');
 				obsEscala = '';
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				erro = d.erro ?? 'Não foi possível atribuir na escala.';
 			}
@@ -289,7 +307,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = d.mensagem ?? 'Proposta gerada para revisão.';
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				erro = d.erro ?? 'Não foi possível gerar proposta de escala.';
 			}
@@ -315,7 +333,7 @@
 					d.mensagem ?? (descartarTodos ? 'Proposta descartada.' : 'Proposta confirmada.');
 				mensagem = okMsg;
 				toasts.sucesso(okMsg);
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				erro = d.erro ?? 'Não foi possível atualizar a proposta.';
 			}
@@ -335,7 +353,7 @@
 				const okMsg = acao === 'confirmar' ? 'Atribuição confirmada.' : 'Marcada como cumprida.';
 				mensagem = okMsg;
 				toasts.sucesso(okMsg);
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				const d = await res.json().catch(() => ({}));
 				erro = d.erro ?? 'Não foi possível atualizar.';
@@ -353,7 +371,8 @@
 			return;
 		}
 		trocandoId = item.id;
-		substitutoId = pessoas.find((p) => p.id !== item.personId)?.id ?? '';
+		const inicial = pessoas.find((p) => p.id !== item.personId)?.id ?? '';
+		substitutoId = inicial;
 		motivoTroca = '';
 		substitutosSugeridos = [];
 		carregandoSubstitutos = true;
@@ -362,7 +381,8 @@
 			if (res.ok && trocandoId === item.id) {
 				const d = await res.json();
 				substitutosSugeridos = d.substitutos ?? [];
-				if (substitutosSugeridos.length > 0) {
+				// Quem já escolheu alguém enquanto as sugestões carregavam fica com a própria escolha.
+				if (substitutosSugeridos.length > 0 && substitutoId === inicial) {
 					substitutoId = substitutosSugeridos[0]!.personId;
 				}
 			}
@@ -397,7 +417,7 @@
 				substitutoId = '';
 				motivoTroca = '';
 				substitutosSugeridos = [];
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				erro = d.erro ?? 'Não foi possível registrar a troca.';
 			}
@@ -415,7 +435,7 @@
 			const res = await api.delete(`/api/escalas/${id}`);
 			if (res.ok) {
 				mensagem = 'Atribuição removida.';
-				await carregarEscalaDoEvento(eventoSelecionadoId);
+				await recarregarEscala();
 			} else {
 				const d = await res.json().catch(() => ({}));
 				erro = d.erro ?? 'Não foi possível remover.';
@@ -432,10 +452,7 @@
 			`Data: ${formatarData(eventoAtual.startsAt)}`,
 			eventoAtual.location ? `Local: ${eventoAtual.location}` : null,
 			'',
-			...escalaAtiva.map(
-				(e) =>
-					`• ${e.responsabilidadeNome}: ${e.pessoaNome}${e.status === 'proposta' ? ' (proposta)' : ''}`
-			)
+			...linhasDaEscala(escalaAtiva)
 		].filter((l) => l !== null);
 
 		window.open(
@@ -494,24 +511,37 @@
 				{:else}
 					<ul class="lista">
 						{#each minhasEscalas as item (item.id)}
-							<li class="item">
-								<div class="item-info">
-									<strong>{item.responsabilidadeNome}</strong>
-									<a href={`/eventos/${item.eventId}`} class="link-evento">
-										{item.eventoTitulo}
-									</a>
-									<span class="meta">
-										{formatarData(item.eventoInicio)}
-										{#if item.eventoLocal}
-											· {item.eventoLocal}{/if}
-									</span>
-									{#if item.observacoes}
-										<span class="meta">{item.observacoes}</span>
+							<li class="item item-vertical">
+								<div class="item-topo">
+									<div class="item-info">
+										<strong>{item.responsabilidadeNome}</strong>
+										<a href={`/eventos/${item.eventId}`} class="link-evento">
+											{item.eventoTitulo}
+										</a>
+										<span class="meta">
+											{formatarData(item.eventoInicio)}
+											{#if item.eventoLocal}
+												· {item.eventoLocal}{/if}
+										</span>
+										{#if item.observacoes}
+											<span class="meta">{item.observacoes}</span>
+										{/if}
+									</div>
+									{#if item.cancelado}
+										<BadgeStatus texto="Cancelado" tom="neutro" />
+									{:else if !item.minha?.podeResponder}
+										<div class="chips-item">
+											<ChipDaEscala status={item.status} situacao={item.minha?.situacao} minha />
+										</div>
 									{/if}
 								</div>
-								<span class="chip chip-{item.status}">
-									{STATUS_ROTULO[item.status] ?? item.status}
-								</span>
+								{#if item.minha?.podeResponder}
+									<RespostaDaEscala
+										funcao={item.minha}
+										comNome={false}
+										aoResponder={guardarFuncao}
+									/>
+								{/if}
 							</li>
 						{/each}
 					</ul>
@@ -594,22 +624,29 @@
 					{:else}
 						<ul class="lista">
 							{#each escalaAtiva as item (item.id)}
-								<li class="item item-vertical">
+								{@const precisaTrocar = precisaDeOutraPessoa(item.situacao)}
+								<li class="item item-vertical" class:precisa-trocar={precisaTrocar}>
 									<div class="item-topo">
 										<div class="item-info">
 											<strong>{item.responsabilidadeNome}</strong>
 											<span class="pessoa">{item.pessoaNome}</span>
+											{#if item.motivoResposta}
+												<span class="meta">Motivo: {item.motivoResposta}</span>
+											{/if}
 											{#if item.observacoes}
 												<span class="meta">{item.observacoes}</span>
 											{/if}
 										</div>
-										<span class="chip chip-{item.status}">
-											{STATUS_ROTULO[item.status] ?? item.status}
-										</span>
+										<div class="chips-item">
+											<ChipDaEscala status={item.status} situacao={item.situacao} />
+										</div>
 									</div>
 
 									{#if podeGerenciar}
 										<div class="acoes-item">
+											{#if precisaTrocar}
+												<Botao variante="secundario" onclick={() => abrirTroca(item)}>Trocar</Botao>
+											{/if}
 											<!-- Nome digitado (sem cadastro) não tem confirmação nem troca. -->
 											{#if item.personId && item.status === 'proposta'}
 												<Botao
@@ -627,7 +664,7 @@
 													Marcar cumprida
 												</Botao>
 											{/if}
-											{#if item.personId}
+											{#if item.personId && !precisaTrocar}
 												<Botao variante="texto" onclick={() => abrirTroca(item)}>Trocar</Botao>
 											{/if}
 											<Botao variante="destrutivo" onclick={() => removerItemEscala(item.id)}>
@@ -924,6 +961,17 @@
 		gap: var(--esp-3);
 	}
 
+	.precisa-trocar {
+		border-color: var(--cor-erro);
+	}
+
+	.chips-item {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: var(--esp-1);
+	}
+
 	.item-info {
 		flex: 1;
 		display: flex;
@@ -1041,8 +1089,7 @@
 		color: var(--cor-aviso);
 	}
 
-	.chip-confirmada,
-	.chip-cumprida {
+	.chip-confirmada {
 		background: var(--cor-sucesso-suave);
 		color: var(--cor-sucesso);
 	}

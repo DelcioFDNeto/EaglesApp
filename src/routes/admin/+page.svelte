@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Abas from '$ui/Abas.svelte';
 	import Aviso from '$ui/Aviso.svelte';
@@ -30,10 +31,10 @@
 	];
 
 	// Suporte a contas é a tarefa mais comum da administração: abre nela.
-	// `?aba=contas&pessoa=<id>` (atalho da ficha da pessoa) já abre o painel dela.
+	// `?aba=contas&pessoa=<id>` (atalho da ficha da pessoa e avisos) já abre o painel dela, e
+	// `&filtro=pediu_senha` (pendência do Início) mostra só quem pediu senha nova.
 	const podeContas = $derived((sessao.dados?.permissoes ?? []).includes('account.manage'));
 	const abaPedida = page.url.searchParams.get('aba') as Aba | null;
-	const pessoaPedida = page.url.searchParams.get('pessoa');
 	let aba = $state<Aba>(
 		abaPedida && ABAS.includes(abaPedida)
 			? abaPedida
@@ -54,6 +55,11 @@
 		if (abaDecidida) return;
 		abaDecidida = true;
 		if (podeContas && aba === 'flags') aba = 'contas';
+	});
+	// Aviso tocado com a Administração já aberta: só o endereço muda.
+	afterNavigate(({ from, to }) => {
+		const pedida = to?.url.searchParams.get('aba') as Aba | null;
+		if (from?.route.id === to?.route.id && pedida && ABAS.includes(pedida)) aba = pedida;
 	});
 	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
@@ -458,7 +464,12 @@
 		{/if}
 
 		{#if aba === 'contas'}
-			<ContasSuporte pessoaInicial={pessoaPedida} />
+			{#key page.url.search}
+				<ContasSuporte
+					pessoaInicial={page.url.searchParams.get('pessoa')}
+					filtroInicial={page.url.searchParams.get('filtro')}
+				/>
+			{/key}
 		{:else if carregando}
 			<Esqueleto variante="lista" linhas={5} rotulo="Carregando administração" />
 		{:else if aba === 'flags'}

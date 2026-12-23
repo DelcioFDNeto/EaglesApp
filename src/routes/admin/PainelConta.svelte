@@ -18,7 +18,7 @@
 		type AcaoConta,
 		type EstadoConta
 	} from '$shared/contas';
-	import { dataHoraCurta, tempoRelativo } from '$shared/tempo';
+	import { dataHoraCurta, tempoRelativo, ultimoUso } from '$shared/tempo';
 	import { faltaNaSenha, PASSWORD_PROBLEM_MESSAGE } from '$shared/senha';
 	import GuiaSenha from '$ui/GuiaSenha.svelte';
 
@@ -49,6 +49,8 @@
 			tentativasFalhas: number;
 			bloqueadaAte: string | null;
 			desativadaEm: string | null;
+			/** Só vem para quem pode mandar o link. A API anterior não manda. */
+			pediuSenhaEm?: string | null;
 		} | null;
 		sessoes: Array<{ id: string; aparelho: string; criadaEm: string }>;
 		eventos: Array<{ id: string; acao: string; em: string; por: string | null }>;
@@ -396,6 +398,31 @@
 		<Aviso tom="erro">{erro}</Aviso>
 		<Botao variante="texto" onclick={carregar}>Tentar de novo</Botao>
 	{:else}
+		{#if c?.pediuSenhaEm}
+			<div class="pedido">
+				<Aviso tom="aviso" titulo="Pediu senha nova {tempoRelativo(c.pediuSenhaEm)}">
+					{#if c.temSenha}
+						Gere o link abaixo e mande para {primeiroNome}. Se não foi {primeiroNome} que pediu, dispense:
+						a senha continua a mesma.
+					{:else}
+						{primeiroNome} ainda não criou a primeira senha:
+						<a href="/pessoas/{conta.personId}">reenvie o convite pela ficha</a>.
+					{/if}
+				</Aviso>
+				<Botao
+					variante="texto"
+					tamanho="compacto"
+					carregando={ocupado === 'dispensar_pedido'}
+					desabilitado={ocupado !== null && ocupado !== 'dispensar_pedido'}
+					onclick={async () => {
+						const r = await executar('dispensar_pedido');
+						if (!r.ok) toasts.erro(r.erro);
+					}}
+				>
+					Dispensar pedido
+				</Botao>
+			</div>
+		{/if}
 		<p class="ajuda-estado">{AJUDA_ESTADO_CONTA[conta.estado]}</p>
 
 		{#if c}
@@ -406,9 +433,7 @@
 				</div>
 				<div>
 					<dt>Último acesso</dt>
-					<dd title={dataHoraCurta(c.ultimoAcesso) ?? undefined}>
-						{tempoRelativo(c.ultimoAcesso) ?? 'Nunca entrou'}
-					</dd>
+					<dd>{ultimoUso(c.ultimoAcesso) ?? 'Nunca entrou'}</dd>
 				</div>
 				<div>
 					<dt>Senha criada</dt>
@@ -904,10 +929,15 @@
 		overflow-wrap: anywhere;
 	}
 
-	.bloco {
+	.bloco,
+	.pedido {
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-2);
+	}
+
+	.pedido {
+		align-items: flex-start;
 	}
 
 	h3 {

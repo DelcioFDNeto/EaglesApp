@@ -6,6 +6,7 @@ import {
 	announcement,
 	escala,
 	event as eventTable,
+	eventRegistration,
 	group as groupTable,
 	messageTemplate,
 	person as personTable,
@@ -19,6 +20,8 @@ import {
 	renderizarModelo,
 	type VariaveisMensagem
 } from '$server/comunicacao/mensagens';
+import { encontroAberto, presencaDeQuemEstaNaEscala } from '$server/responsabilidades/resposta';
+import { situacaoNaEscala } from '$shared/escala';
 
 const renderizarSchema = z.object({
 	templateId: z.string().uuid().optional(),
@@ -92,7 +95,9 @@ export const POST = async ({ request, locals }) => {
 			.select({
 				id: eventTable.id,
 				title: eventTable.title,
+				status: eventTable.status,
 				startsAt: eventTable.startsAt,
+				endsAt: eventTable.endsAt,
 				location: eventTable.location,
 				groupName: groupTable.name
 			})
@@ -125,17 +130,26 @@ export const POST = async ({ request, locals }) => {
 				responsabilidadeNome: responsabilidadeTable.nome,
 				// Pessoa do app ou nome digitado (quem não tem cadastro, ou "todos").
 				pessoaNome: sql<string>`coalesce(${personTable.fullName}, ${escala.nomeLivre})`,
-				status: escala.status
+				status: escala.status,
+				personId: escala.personId,
+				resposta: escala.resposta,
+				presenca: eventRegistration.option
 			})
 			.from(escala)
 			.leftJoin(personTable, eq(personTable.id, escala.personId))
+			.leftJoin(eventRegistration, presencaDeQuemEstaNaEscala)
 			.innerJoin(responsabilidadeTable, eq(responsabilidadeTable.id, escala.responsabilidadeId))
 			.where(and(eq(escala.eventId, ev.id), ne(escala.status, 'trocada')))
 			.orderBy(asc(escala.ordem), asc(responsabilidadeTable.nome));
 
 		// Texto vai para fora do app com o nome completo de todos (decisão de
 		// 10/12/2026); contato e foto nunca entram (RN-33).
-		variaveis.escala = formatarEscalaParaWhatsapp(itensEscala);
+		variaveis.escala = formatarEscalaParaWhatsapp(
+			itensEscala.map((i) => ({
+				...i,
+				situacao: situacaoNaEscala(i, i.presenca, encontroAberto(ev))
+			}))
+		);
 	}
 
 	if (dados.anuncioId) {

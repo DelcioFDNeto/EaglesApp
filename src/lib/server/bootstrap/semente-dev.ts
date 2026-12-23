@@ -249,6 +249,9 @@ export async function semearDesenvolvimento(db: Database) {
 
 	// --- Pessoas ---------------------------------------------------------------
 	const senhaHash = await hashPassword(SENHA_DEV);
+	// Contas de quem já usa o app. Os primeiros passos de quem chega aparecem para quem aceita um
+	// convite, como o de exemplo.
+	const haUmAno = new Date(Date.now() - 365 * 86_400_000);
 	const ids: Record<string, string> = {};
 	let criadas = 0;
 
@@ -300,7 +303,7 @@ export async function semearDesenvolvimento(db: Database) {
 		if (p.email) {
 			await db
 				.insert(userAccount)
-				.values({ personId: id, email: p.email, passwordHash: senhaHash });
+				.values({ personId: id, email: p.email, passwordHash: senhaHash, createdAt: haUmAno });
 		} else if (p.telefone) {
 			// Conta sem senha, com o telefone de login: pronta para o convite.
 			await db.insert(userAccount).values({ personId: id, phone: p.telefone });

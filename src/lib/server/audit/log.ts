@@ -22,9 +22,12 @@ export type AuditAction =
 	| 'auth.senha_alterada'
 	| 'auth.senha_alterada_falhou'
 	| 'auth.senha_redefinida'
+	| 'auth.senha_pedida'
+	| 'auth.link_senha_enviado'
 	| 'auth.sessoes_revogadas'
 	// Suporte a contas (Administração → Contas)
 	| 'auth.link_senha_emitido'
+	| 'auth.pedido_senha_dispensado'
 	| 'auth.senha_provisoria'
 	| 'auth.conta_desbloqueada'
 	| 'auth.acesso_desativado'

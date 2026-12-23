@@ -17,6 +17,7 @@ import { resetEnvCache } from '../../src/lib/server/env';
 import { resetRateLimits } from '../../src/lib/server/auth/ratelimit';
 import * as loginRoute from '../../src/routes/api/auth/login/+server';
 import * as grupoRoute from '../../src/routes/api/grupos/[id]/+server';
+import * as inicioRoute from '../../src/routes/api/inicio/+server';
 import * as pessoasRoute from '../../src/routes/api/pessoas/+server';
 
 const { eventType, group, groupMember, mandatoLider, person } = schema;
@@ -137,5 +138,12 @@ describe('semente de desenvolvimento', () => {
 		).json();
 		expect(pessoas.pessoas.some((p: any) => p.nome === 'Dev Master')).toBe(false);
 		expect(pessoas.pessoas).toHaveLength(11);
+	});
+
+	it('só quem aceitar o convite de exemplo está chegando: as contas prontas são de quem já usa', async () => {
+		const inicio = await inicioRoute.GET(
+			evento('GET', '/api/inicio', { token: await entrar('joao@eagles.local') })
+		);
+		expect((await inicio.json()).chegada).toBeNull();
 	});
 });

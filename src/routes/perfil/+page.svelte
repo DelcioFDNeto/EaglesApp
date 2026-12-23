@@ -10,6 +10,7 @@
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { conquista } from '$lib/conquistas/estado.svelte';
+	import MinhasConquistas from '$lib/conquistas/MinhasConquistas.svelte';
 	import { fichaDraftCompleta } from '$lib/conquistas/regras';
 	import CartaoEagles from '$lib/cadastro/CartaoEagles.svelte';
 	import { ehMenor as fichaDeMenor } from '$lib/cadastro/estado';
@@ -19,6 +20,7 @@
 	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
 	import CamposPersonalizados from '$lib/pessoas/CamposPersonalizados.svelte';
 	import ConsentimentosPessoa from '$lib/pessoas/ConsentimentosPessoa.svelte';
+	import OndeServiu from '$lib/pessoas/OndeServiu.svelte';
 	import SeletorEntradaEquipe from '$lib/pessoas/SeletorEntradaEquipe.svelte';
 	import {
 		formatarEntradaEquipe,
@@ -41,9 +43,7 @@
 	} from '$shared/atributos';
 	import { MAIORIDADE, idadeEm } from '$shared/idade';
 	import { api, apiCache, buscarBlobUrl, type Perfil } from '$lib/api';
-	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
-
-	const MIMES_FOTO = ['image/jpeg', 'image/png', 'image/webp'];
+	import { enviarFotoDePerfil, FORMATOS_DA_FOTO } from '$lib/foto-de-perfil';
 
 	const ehMaster = $derived((sessao.dados?.papeis ?? []).includes('master'));
 	let perfil = $state<Perfil | null>(null);
@@ -163,50 +163,14 @@
 		erro = undefined;
 		mensagem = undefined;
 
-		if (arquivo.size === 0) {
-			erroFoto = 'O arquivo selecionado está vazio.';
-			return;
-		}
-		if (arquivo.type && !MIMES_FOTO.includes(arquivo.type)) {
-			erroFoto = 'Escolha uma imagem nos formatos JPEG, PNG ou WebP.';
-			return;
-		}
-
 		enviandoFoto = true;
 		try {
-			const foto = await reduzirFoto(arquivo);
-			if (foto.size > LIMITE_ARQUIVO) {
-				erroFoto = 'A imagem excede o limite máximo de 3 MB.';
-				return;
-			}
-			const formData = new FormData();
-			formData.append('scope', 'perfil_foto');
-			formData.append('file', foto);
-
-			const res = await api.upload('/api/arquivos', formData);
-			const dados = await res.json().catch(() => ({}));
-			if (res.ok && typeof dados.arquivo?.url === 'string') {
-				// Salva a foto automaticamente no perfil (fluxo de uma etapa)
-				const salvou = await api.put('/api/pessoas/me', {
-					fotoUrl: dados.arquivo.url
-				});
-				if (salvou.ok) {
-					formFotoUrl = dados.arquivo.url;
-					mensagem = 'Foto atualizada no seu perfil.';
-					toasts.sucesso('Foto atualizada.');
-					await carregarPerfil(true);
-				} else {
-					const falha = await salvou.json().catch(() => ({}));
-					erroFoto = falha.erro ?? 'A foto foi enviada, mas não foi possível salvá-la no perfil.';
-				}
-			} else {
-				erroFoto = dados.erro ?? 'Não foi possível enviar a foto.';
-			}
+			formFotoUrl = await enviarFotoDePerfil(arquivo);
+			mensagem = 'Foto atualizada no seu perfil.';
+			toasts.sucesso('Foto atualizada.');
+			await carregarPerfil(true);
 		} catch (err: unknown) {
-			erroFoto =
-				err instanceof Error && err.message === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando a conexão voltar.'
-					: 'Erro ao enviar a foto.';
+			erroFoto = err instanceof Error ? err.message : 'Não foi possível enviar a foto.';
 		} finally {
 			enviandoFoto = false;
 		}
@@ -499,7 +463,7 @@
 										<input
 											id="fotoArquivo"
 											type="file"
-											accept="image/jpeg,image/png,image/webp"
+											accept={FORMATOS_DA_FOTO}
 											onchange={enviarFotoPerfil}
 											disabled={enviandoFoto}
 										/>
@@ -774,6 +738,14 @@
 
 					{#if sessao.dados && !ehMaster}
 						<ResumoFrequencia pessoaId={perfil.id} titulo="Minha frequência" />
+
+						{#if perfil.ondeServiu?.length}
+							<OndeServiu servicos={perfil.ondeServiu} />
+						{/if}
+
+						{#if perfil.conquistas}
+							<MinhasConquistas pessoaId={perfil.id} guardadas={perfil.conquistas} />
+						{/if}
 
 						<CamposPersonalizados pessoaId={perfil.id} proprio aoSalvar={(m) => (mensagem = m)} />
 

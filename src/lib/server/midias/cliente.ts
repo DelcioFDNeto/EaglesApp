@@ -47,8 +47,11 @@ export type SituacaoNoServico = {
 const PRAZO_MS = 60_000;
 
 /** Troca a extensão do nome pela do formato limpo (`mapa.webp` → `mapa.jpg`). */
-export function trocarExtensao(nome: string, mime: 'image/jpeg' | 'image/png'): string {
-	const extensao = mime === 'image/png' ? 'png' : 'jpg';
+export function trocarExtensao(
+	nome: string,
+	mime: 'image/jpeg' | 'image/png' | 'image/webp'
+): string {
+	const extensao = mime === 'image/jpeg' ? 'jpg' : mime.slice('image/'.length);
 	const ponto = nome.lastIndexOf('.');
 	const base = ponto > 0 ? nome.slice(0, ponto) : nome;
 	return `${base || 'imagem'}.${extensao}`;

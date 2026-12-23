@@ -10,6 +10,7 @@
 	import MenuLateral from './nav/MenuLateral.svelte';
 	import BarraInferior from './nav/BarraInferior.svelte';
 	import MapaModulos from './nav/MapaModulos.svelte';
+	import { rotaDaTrocaDeSenha } from '$lib/destino';
 	import { estaAtivo, itensBarraInferior, itensNavegacao } from '$lib/navegacao';
 	import { recentes } from '$lib/recentes.svelte';
 	import { sessao } from '$lib/sessao.svelte';
@@ -86,7 +87,7 @@
 
 	$effect(() => {
 		if (trocarSenha) {
-			goto('/conta/senha', { replaceState: true });
+			goto(rotaDaTrocaDeSenha(caminho + page.url.search), { replaceState: true });
 		}
 	});
 

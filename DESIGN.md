@@ -194,27 +194,30 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 6. **Cores nunca como único sinal.** Todo estado (erro, sucesso, aviso) tem ícone + texto.
 7. **Microcopy direto.** Sem travessão decorativo, sem negrito de efeito, sem jargão técnico vazando para o usuário.
 8. **Estados completos:** vazio útil, carregamento sem layout shift, erro acionável, offline com botão de recarregar, sucesso, permissão negada.
+9. **Formulário comprido mostra só o essencial.** O resto fica num bloco que abre no lugar (`<details>`), diz numa linha o que está valendo e se abre sozinho quando o erro está lá dentro.
+10. **Página com trabalhos de momentos diferentes usa abas,** com a aba no endereço (`?aba=`) e os painéis montados, para trocar de aba não perder nada.
 
 ## 8. Primitivas de interface (`src/lib/ui/`)
 
-| Componente                 | Responsabilidade                                                                                                                                                                 |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Botao.svelte`             | Variantes `primario`, `secundario`, `fantasma`, `perigo`; `tamanho="compacto"`; spinner sem shift.                                                                               |
-| `Campo.svelte`             | Input 16px, busca limpa (`limpavel`), alternador de senha, erro/ajuda acessíveis.                                                                                                |
-| `Abas.svelte`              | Abas com indicador inferior deslizante em `transform`, rolagem horizontal limpa e `role="tablist"`.                                                                              |
-| `Segmentos.svelte`         | Controle segmentado com pílula deslizante em `transform` (`tablist` ou `radiogroup`).                                                                                            |
-| `Interruptor.svelte`       | Switch `role="switch"` acessível com pino deslizante em `transform` e alvo de toque ≥ 44 px.                                                                                     |
-| `Gaveta.svelte`            | Bottom sheet interrompível por arraste (`--ease-gaveta`, zero `@keyframes` durante o arraste).                                                                                   |
-| `PaletaComandos.svelte`    | Busca rápida `Ctrl+K` / `⌘K` com abertura instantânea (`0 ms`), filtragem por teclado e rotas/ações.                                                                             |
-| `Toaster.svelte`           | Notificações efêmeras (`src/lib/toasts.svelte.ts`) no canto/topo, sem travar a leitura.                                                                                          |
-| `Esqueleto.svelte`         | Skeletons leves combinados ao layout (`inicio`, `lista`, `grade`, `perfil`, `detalhe`), sem shimmer.                                                                             |
-| `Vazio.svelte`             | Empty state limpo e acionável com ícone discreto, título, orientação e botão opcional.                                                                                           |
-| `Moldura.svelte`           | Orquestra a navegação: `MenuLateral` (desktop), faixa da marca + `BarraInferior` + `Gaveta` com `MapaModulos` (celular), lembrete de senha provisória, "visitados recentemente". |
-| `nav/MenuLateral.svelte`   | Ícones com tom do módulo, indicador deslizante que muda de cor, pendências por módulo, cartão de saudação, recolhível em trilho de 76 px (tecla `[`) com dica flutuante.         |
-| `nav/BarraInferior.svelte` | 4 atalhos + "Menu"; pílula que desliza por `translateX(i × 100%)` (nada a medir).                                                                                                |
-| `nav/MapaModulos.svelte`   | Grade de ladrilhos coloridos por seção, recentes, conta, aparência e saída. Usada na gaveta e em `/menu`.                                                                        |
-| `nav/Saudacao.svelte`      | "Boa tarde, Ana", a data e o próximo encontro a um toque. Parado.                                                                                                                |
-| `Confirmacao.svelte`       | `<dialog>` nativo para ações importantes; `exigirTexto` pede que se digite o nome antes de remover. Entra em 200 ms (escala 0,96 + opacidade).                                   |
+| Componente                 | Responsabilidade                                                                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Botao.svelte`             | Variantes `primario`, `secundario`, `fantasma`, `perigo`; `tamanho="compacto"`; spinner sem shift.                                                                                                |
+| `Campo.svelte`             | Input 16px, busca limpa (`limpavel`), alternador de senha, erro/ajuda acessíveis.                                                                                                                 |
+| `CampoLogin.svelte`        | O e-mail ou telefone de entrar, à vista e só para leitura, no mesmo formulário em que a senha é criada: o gerenciador de senhas do aparelho guarda os dois.                                       |
+| `Abas.svelte`              | Abas com indicador inferior deslizante em `transform`, rolagem horizontal limpa e `role="tablist"`. Com `cheia`, dividem a largura toda, para poucas abas caberem num celular estreito.           |
+| `Segmentos.svelte`         | Controle segmentado com pílula deslizante em `transform` (`tablist` ou `radiogroup`).                                                                                                             |
+| `Interruptor.svelte`       | Switch `role="switch"` acessível com pino deslizante em `transform` e alvo de toque ≥ 44 px.                                                                                                      |
+| `Gaveta.svelte`            | Bottom sheet interrompível por arraste (`--ease-gaveta`, zero `@keyframes` durante o arraste).                                                                                                    |
+| `PaletaComandos.svelte`    | Busca rápida `Ctrl+K` / `⌘K` com abertura instantânea (`0 ms`), filtragem por teclado e rotas/ações.                                                                                              |
+| `Toaster.svelte`           | Notificações efêmeras (`src/lib/toasts.svelte.ts`) no canto/topo, sem travar a leitura.                                                                                                           |
+| `Esqueleto.svelte`         | Skeletons leves combinados ao layout (`inicio`, `lista`, `cartoes`, `perfil`, `blocos`), sem shimmer.                                                                                             |
+| `Vazio.svelte`             | Empty state limpo e acionável com ícone discreto, título, orientação e botão opcional.                                                                                                            |
+| `Moldura.svelte`           | Orquestra a navegação: `MenuLateral` (desktop), faixa da marca + `BarraInferior` + `Gaveta` com `MapaModulos` (celular), lembrete de senha provisória, "visitados recentemente".                  |
+| `nav/MenuLateral.svelte`   | Ícones com tom do módulo, indicador deslizante que muda de cor, pendências por módulo, cartão de saudação, recolhível em trilho de 76 px (tecla `[`) com dica flutuante.                          |
+| `nav/BarraInferior.svelte` | 4 atalhos + "Menu"; pílula que desliza por `translateX(i × 100%)` (nada a medir).                                                                                                                 |
+| `nav/MapaModulos.svelte`   | Grade de ladrilhos coloridos por seção, recentes, conta, aparência e saída. Usada na gaveta e em `/menu`. A letra do nome acompanha a largura do ladrilho, para o mais comprido caber numa linha. |
+| `nav/Saudacao.svelte`      | "Boa tarde, Ana", a data e o próximo encontro a um toque. Parado.                                                                                                                                 |
+| `Confirmacao.svelte`       | `<dialog>` nativo para ações importantes; `exigirTexto` pede que se digite o nome antes de remover. Entra em 200 ms (escala 0,96 + opacidade).                                                    |
 
 Lista de escolha (`select`): a setinha vem do `app.css`. Para mudar a cor do fundo numa tela, usar `background-color`; `background` apaga a posição da setinha (`tests/unit/listas-de-escolha.test.ts`).
 
@@ -238,17 +241,17 @@ Lista de escolha (`select`): a setinha vem do `app.css`. Para mudar a cor do fun
 
 Recortes com fundo transparente das imagens da equipe (04/12/2026; as águias com estrelas foram trocadas em 18/12/2026, com o mesmo nome de arquivo). Fica fora da instalação do app (`src/service-worker.ts`). Ao exportar de novo: o dobro do tamanho em que aparece, e WebP com transparência em qualidade 100 (menos que isso, o brilho vira degraus).
 
-| Arquivo                                | O que é                                                          | Onde aparece                                                             |
-| -------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `aguia-logo.webp`                      | Cabeça da logo                                                   | Abertura do cadastro, trilha de voo, faixa do cartão                     |
-| `aguia-marca-dagua.svg`                | A mesma cabeça em vetor, numa cor só                             | Fundo da Arena, marca-d'água do cartão                                   |
-| `aguia-tres-estrelas.webp`             | Águia com brilho e quatro estrelas, duas de ouro e duas de prata | Telas de entrada no desktop; em 640 px, `/entrar` no celular             |
-| `aguia-asas-abertas.webp`              | Águia de asas abertas, com brilho                                | Encerramento da cerimônia do Eagles Awards                               |
-| `aguia-mergulho.webp`                  | Águia em mergulho                                                | Voo no fundo da abertura do cadastro                                     |
-| `aguia-com-estrela.webp`               | Águia segurando duas estrelas                                    | Cartão revelado no fim do cadastro, vencedor da cerimônia                |
-| `brasao-asa.webp`, `brasao-corpo.webp` | Águia de frente em partes; a asa direita é a mesma, espelhada    | `BrasaoAguia`: convite no celular, verso do cartão                       |
-| `pena.webp`, `pena-clara.webp`         | Penas com a textura das águias                                   | Fundo da Arena e chuva de penas do final                                 |
-| `p/`                                   | As mesmas águias, pequenas (`node deploy/arte-pequena.mjs`)      | Telas vazias, carta de jogador, catálogo de águias, `/entrar` no celular |
-| `awards/`, `awards/p/`                 | As 18 águias das categorias do Eagles Awards e as miniaturas     | Cerimônia, cards de resultados, cadastro da premiação                    |
-| `temas/star-wars/`                     | Fundo, brasão e portas da cortina do tema Star Wars              | Hall da Fama e cerimônia, quando o tema está em uso                      |
-| `trofeus/*.glb`                        | Modelos 3D dos troféus Enigma e Bible Games                      | Visão Detalhe, cerimônia e cadastro do troféu                            |
+| Arquivo                                | O que é                                                          | Onde aparece                                                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `aguia-logo.webp`                      | Cabeça da logo                                                   | Abertura do cadastro, trilha de voo, faixa do cartão                                                         |
+| `aguia-marca-dagua.svg`                | A mesma cabeça em vetor, numa cor só                             | Fundo da Arena, marca-d'água do cartão                                                                       |
+| `aguia-tres-estrelas.webp`             | Águia com brilho e quatro estrelas, duas de ouro e duas de prata | Telas de entrada no desktop; em 640 px, `/entrar` no celular                                                 |
+| `aguia-asas-abertas.webp`              | Águia de asas abertas, com brilho                                | Encerramento da cerimônia do Eagles Awards                                                                   |
+| `aguia-mergulho.webp`                  | Águia em mergulho                                                | Voo no fundo da abertura do cadastro                                                                         |
+| `aguia-com-estrela.webp`               | Águia segurando duas estrelas                                    | Cartão revelado no fim do cadastro, vencedor da cerimônia                                                    |
+| `brasao-asa.webp`, `brasao-corpo.webp` | Águia de frente em partes; a asa direita é a mesma, espelhada    | `BrasaoAguia`: convite no celular, verso do cartão                                                           |
+| `pena.webp`, `pena-clara.webp`         | Penas com a textura das águias                                   | Fundo da Arena e chuva de penas do final                                                                     |
+| `p/`                                   | As mesmas águias, pequenas (`node deploy/arte-pequena.mjs`)      | Telas vazias, conquistas, obrigado a quem serviu, carta de jogador, catálogo de águias, `/entrar` no celular |
+| `awards/`, `awards/p/`                 | As 18 águias das categorias do Eagles Awards e as miniaturas     | Cerimônia, cards de resultados, cadastro da premiação                                                        |
+| `temas/star-wars/`                     | Fundo, brasão e portas da cortina do tema Star Wars              | Hall da Fama e cerimônia, quando o tema está em uso                                                          |
+| `trofeus/*.glb`                        | Modelos 3D dos troféus Enigma e Bible Games                      | Visão Detalhe, cerimônia e cadastro do troféu                                                                |

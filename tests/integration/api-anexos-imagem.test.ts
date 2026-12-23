@@ -112,6 +112,8 @@ describe('imagens nos anexos do evento', () => {
 		expect(salvo.sizeBytes).toBe(salvo.bytes.length);
 		expect(corpo.anexo.sizeBytes).toBe(salvo.bytes.length);
 		expect((await sharp(salvo.bytes).metadata()).width).toBe(64);
+		// Já entra limpa: a rotina das fotos guardadas não lê de novo.
+		expect(salvo.limpaEm).toBeInstanceOf(Date);
 	});
 
 	it('WebP vira JPEG e o nome troca de extensão', async () => {

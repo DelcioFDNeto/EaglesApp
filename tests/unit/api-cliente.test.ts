@@ -3,7 +3,7 @@
  * porque o servidor recusou, seja porque a rede caiu: é o que essas telas sabem tratar.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buscarArrayBuffer } from '../../src/lib/api';
+import { api, buscarArrayBuffer } from '../../src/lib/api';
 
 const audio = '/api/arquivos/aplausos';
 const responder = (resposta: () => Promise<Response>) => vi.stubGlobal('fetch', vi.fn(resposta));
@@ -30,5 +30,32 @@ describe('baixar um arquivo da equipe para tocar', () => {
 	])('quando %s, volta null em vez de estourar', async (_caso, resposta) => {
 		responder(resposta);
 		expect(await buscarArrayBuffer(audio)).toBeNull();
+	});
+});
+
+describe('sessão encerrada (401)', () => {
+	const abrir = async (pathname: string, search = '') => {
+		const location = { pathname, search, hash: '', href: `${pathname}${search}` };
+		vi.stubGlobal('window', { location });
+		vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
+		responder(async () => new Response(null, { status: 401 }));
+		await api.get('/api/eventos/abc');
+		return location.href;
+	};
+
+	it('manda para a entrada, que sabe para onde a pessoa ia', async () => {
+		expect(await abrir('/eventos/abc', '?checkin=1')).toBe(
+			`/entrar?destino=${encodeURIComponent('/eventos/abc?checkin=1')}`
+		);
+	});
+
+	it('do Início, a entrada de sempre', async () => {
+		expect(await abrir('/inicio')).toBe('/entrar');
+	});
+
+	it('na própria entrada, fica onde está', async () => {
+		expect(await abrir('/entrar', '?destino=%2Feventos%2Fabc')).toBe(
+			'/entrar?destino=%2Feventos%2Fabc'
+		);
 	});
 });

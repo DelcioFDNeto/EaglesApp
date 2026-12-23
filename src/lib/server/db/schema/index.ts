@@ -27,6 +27,8 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { ChaveConquista } from '../../../shared/conquistas';
+import type { RespostaDaEscala } from '../../../shared/escala';
 import { uuidv7 } from '../id';
 
 const pk = () =>
@@ -109,6 +111,7 @@ export const userAccount = pgTable(
 
 		failedAttempts: integer('failed_attempts').notNull().default(0),
 		lockedUntil: timestamp('locked_until', { withTimezone: true }),
+		/** Último acesso: entrada, convite aceito ou app aberto (a renovação conta uma vez por dia). */
 		lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
 
 		/**
@@ -119,6 +122,8 @@ export const userAccount = pgTable(
 		mustChangePassword: boolean('must_change_password').notNull().default(false),
 		/** Última vez que a senha foi definida (convite, redefinição, troca ou suporte). */
 		passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
+		/** "Esqueci minha senha" que o app não conseguiu enviar sozinho: a liderança manda o link. */
+		passwordRequestedAt: timestamp('password_requested_at', { withTimezone: true }),
 
 		disabledAt: timestamp('disabled_at', { withTimezone: true }),
 		createdAt: createdAt(),
@@ -149,6 +154,8 @@ export const session = pgTable(
 		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 		/** Marca temporal da última reautenticação, para operações sensíveis. */
 		reauthenticatedAt: timestamp('reauthenticated_at', { withTimezone: true }),
+		/** Última renovação pelo uso (`renewSession`). Nula: só foi usada no dia da entrada. */
+		renewedAt: timestamp('renewed_at', { withTimezone: true }),
 
 		ip: text('ip'),
 		userAgent: text('user_agent'),
@@ -1152,6 +1159,11 @@ export const escala = pgTable(
 		substituidoPorPersonId: uuid('substituido_por_person_id').references(() => person.id),
 		confirmadoPorPersonId: uuid('confirmado_por_person_id').references(() => person.id),
 		confirmadoEm: timestamp('confirmado_em', { withTimezone: true }),
+		/** 'posso' | 'nao_posso', dito pela própria pessoa; nula enquanto ela não responde. */
+		resposta: text('resposta').$type<RespostaDaEscala>(),
+		/** Por que não pode (opcional). Só para a pessoa e para quem cuida da escala. */
+		motivoResposta: text('motivo_resposta'),
+		respondidoEm: timestamp('respondido_em', { withTimezone: true }),
 		ordem: integer('ordem').notNull().default(0),
 		observacoes: text('observacoes'),
 		createdAt: createdAt(),
@@ -1939,6 +1951,12 @@ export const fileAsset = pgTable(
 		uploadedByPersonId: uuid('uploaded_by_person_id')
 			.notNull()
 			.references(() => person.id),
+		/**
+		 * Quando a imagem foi limpa, ou conferida, dos dados do celular (lugar, data, aparelho).
+		 * Nos comprovantes, termos e anexos, null é a que a rotina periódica ainda vai limpar; nos
+		 * outros escopos, não quer dizer nada.
+		 */
+		limpaEm: timestamp('limpa_em', { withTimezone: true }),
 		createdAt: createdAt()
 	},
 	(t) => [index('file_asset_team_scope_idx').on(t.teamId, t.scope)]
@@ -2511,3 +2529,19 @@ export const awardEntryMemberRelations = relations(awardEntryMember, ({ one }) =
 	person: one(person, { fields: [awardEntryMember.personId], references: [person.id] }),
 	photo: one(fileAsset, { fields: [awardEntryMember.photoFileId], references: [fileAsset.id] })
 }));
+
+/** Conquistas de cada pessoa, com o dia da primeira vez. Só ela vê, no próprio perfil. */
+export const conquista = pgTable(
+	'conquista',
+	{
+		id: pk(),
+		personId: uuid('person_id')
+			.notNull()
+			.references(() => person.id, { onDelete: 'cascade' }),
+		chave: text('chave').$type<ChaveConquista>().notNull(),
+		/** Nula nas que o aparelho já tinha antes de guardar o dia. */
+		conquistadaEm: timestamp('conquistada_em', { withTimezone: true }),
+		createdAt: createdAt()
+	},
+	(t) => [uniqueIndex('conquista_person_chave_idx').on(t.personId, t.chave)]
+);

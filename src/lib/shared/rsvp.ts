@@ -13,6 +13,9 @@ export type OpcaoRsvp = {
 	confirma?: boolean;
 };
 
+/** A resposta de quem está usando o app a um encontro. */
+export type MinhaResposta = { option: string; guests: number };
+
 /** Respostas que, sem marcação explícita, contam como "vou". */
 const CHAVES_QUE_CONFIRMAM = new Set(['confirmado', 'atrasado', 'convidado']);
 
@@ -40,4 +43,37 @@ export function chavesQueConfirmam(opcoes: readonly OpcaoRsvp[]): Set<string> {
 		if (!opcoes.some((o) => o.key === k)) chaves.add(k);
 	}
 	return chaves;
+}
+
+/** Botão que responde num toque: a opção que ele grava e o texto que mostra. */
+export type BotaoDeResposta = { key: string; texto: string };
+
+/**
+ * "Vou" e "Não vou" para responder num toque, quando a escolha é clara.
+ *
+ * Sem o Confirmado, "vou" é a única opção que conta como "vou". Se houver mais de uma, ou se ela
+ * for levar convidado (falta dizer quantos), `null`: a pessoa escolhe na página do encontro. Texto
+ * trocado pela liderança aparece como ela escreveu.
+ */
+export function respostaRapida(opcoes: readonly OpcaoRsvp[]): {
+	vou: BotaoDeResposta | null;
+	naoVou: BotaoDeResposta | null;
+} {
+	const queConfirmam = opcoes.filter(opcaoConfirma);
+	const vou =
+		queConfirmam.find((o) => o.key === 'confirmado') ??
+		(queConfirmam.length === 1 ? queConfirmam.find((o) => o.key !== 'convidado') : undefined);
+	const naoVou = opcoes.find((o) => o.key === 'nao_vou' && !opcaoConfirma(o));
+	return {
+		vou: vou ? { key: vou.key, texto: vou.label === 'Confirmado' ? 'Vou' : vou.label } : null,
+		naoVou: naoVou ? { key: naoVou.key, texto: naoVou.label } : null
+	};
+}
+
+/** A resposta dita à própria pessoa: "Você vai", "Você não vai" ou o texto da opção. */
+export function textoDaResposta(opcoes: readonly OpcaoRsvp[], key: string): string {
+	const texto = opcoes.find((o) => o.key === key)?.label ?? key;
+	if (key === 'confirmado' && texto === 'Confirmado') return 'Você vai';
+	if (key === 'nao_vou' && texto === 'Não vou') return 'Você não vai';
+	return texto;
 }

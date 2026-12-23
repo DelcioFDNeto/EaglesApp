@@ -69,5 +69,6 @@ describe('conquistas', () => {
 		expect(CONQUISTAS.presenca.titulo).toBe('Presença confirmada');
 		expect(CONQUISTAS['primeiros-passos'].titulo).toBe('Primeiros passos completos');
 		expect(CONQUISTAS['ficha-draft'].titulo).toBe('Ficha do Draft completa');
+		expect(CONQUISTAS.chegada.titulo).toBe('Tudo pronto');
 	});
 });

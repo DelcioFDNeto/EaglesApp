@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
+import { entrarComo, maisOpcoes, monitorarErros, verificarSemOverflow } from './helpers';
 
 test.describe('E2E 05 — Agenda em lista, mês e semana e público-alvo', () => {
 	test('cria evento restrito por pessoa, confere o público e navega pela agenda no desktop e no celular', async ({
@@ -19,10 +19,11 @@ test.describe('E2E 05 — Agenda em lista, mês e semana e público-alvo', () =>
 		await page.locator('input[placeholder*="PG de quinta-feira"]').fill(titulo);
 		await page.locator('input[type="datetime-local"]').first().fill(inicioHoje);
 
+		await maisOpcoes(page).click();
 		await page.getByRole('radio', { name: 'Pessoas específicas' }).check();
 		await page.getByLabel('Buscar pessoa').fill('Pedro');
 		await page.getByRole('checkbox', { name: /Pedro Henrique Vasconcelos/i }).check();
-		// O formulário tem outros avisos ao vivo (ex.: o do CEP); este é o do público.
+		// O formulário tem outros avisos ao vivo (ex.: o do local); este é o do público.
 		await expect(
 			page.locator('p[aria-live="polite"]').filter({ hasText: 'pessoa escolhida' })
 		).toContainText('1 pessoa escolhida');

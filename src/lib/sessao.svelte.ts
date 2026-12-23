@@ -4,6 +4,7 @@ import { limparCacheLocal } from '$lib/cache/sync';
 import type { Pendencias } from '$lib/navegacao';
 import { conversa } from '$lib/assistente/conversa.svelte';
 import { recentes } from '$lib/recentes.svelte';
+import { renovarSessao } from '$lib/renovar-sessao';
 
 /**
  * Quem está usando o app: nome, permissões e contagem de notificações não lidas,
@@ -100,6 +101,7 @@ function aplicarInicio(inicio: CamposInicio) {
 	if (typeof inicio.notificacoesNaoLidas !== 'number') {
 		sincronizarNaoLidasSilencioso();
 	}
+	void renovarSessao();
 }
 
 export const sessao = {
@@ -136,6 +138,8 @@ export const sessao = {
 		const atualizarSeVisivel = () => {
 			if (document.visibilityState === 'visible' && dados) {
 				void buscarNaoLidas();
+				// Quem deixa o app aberto de um dia para o outro também está usando.
+				void renovarSessao();
 			}
 		};
 
@@ -198,6 +202,22 @@ export const sessao = {
 		return pendente;
 	},
 
+	/** Busca de novo: quem acabou de mudar um encontro vê o próximo certo no menu. */
+	async atualizar(): Promise<void> {
+		try {
+			aplicarInicio(await apiCache.inicio());
+		} catch {
+			// Sem conexão: o menu continua com o que já mostrava.
+		}
+	},
+
+	/** Começa a sessão de quem acabou de entrar neste aparelho. */
+	async entrar(token: string) {
+		await this.limpar();
+		localStorage.setItem('eagles_token', token);
+		void import('$lib/alertas/aparelho').then((m) => m.conferirDono()).catch(() => {});
+	},
+
 	/** Limpa dados da sessão anterior (troca de conta ou expiração em aparelho compartilhado). */
 	async limpar() {
 		recentes.limpar();
@@ -210,6 +230,13 @@ export const sessao = {
 	},
 
 	async sair() {
+		try {
+			// Antes do logout, que é quando o servidor ainda sabe de quem é o aparelho.
+			const { desligarAoSair } = await import('$lib/alertas/aparelho');
+			await desligarAoSair();
+		} catch {
+			// Sem o módulo (rede caiu no meio de uma atualização), a saída segue.
+		}
 		try {
 			await api.post('/api/auth/logout');
 		} catch {

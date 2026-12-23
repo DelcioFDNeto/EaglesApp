@@ -1,7 +1,13 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database } from '$server/db';
-import { eventRegistration, eventType, group, person } from '$server/db/schema';
+import {
+	event as eventTable,
+	eventRegistration,
+	eventType,
+	group,
+	person
+} from '$server/db/schema';
 import { naoEhMaster } from '$server/lideranca/regras';
 
 /**
@@ -118,6 +124,10 @@ export function eventoEncerrado(
 	const fim = evento.endsAt ?? new Date(evento.startsAt.getTime() + DURACAO_SEM_TERMINO_MS);
 	return fim < agora;
 }
+
+/** `eventoEncerrado` em SQL. Nunca é nula, para poder ser negada. */
+export const terminouAntesDe = (quando: Date) =>
+	sql<boolean>`coalesce(${eventTable.endsAt}, ${eventTable.startsAt} + ${`${DURACAO_SEM_TERMINO_MS} milliseconds`}::interval) < ${quando.toISOString()}::timestamptz`;
 
 /**
  * Ordem de agenda, a partir de uma lista em ordem de início: primeiro o que

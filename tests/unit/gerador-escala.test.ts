@@ -69,6 +69,31 @@ describe('gerador determinístico de escala (RN-18, RN-19, RF-07.6)', () => {
 		expect(itens[0]?.justificativa).toContain('14 dias');
 	});
 
+	it('não propõe quem já recusou a função, só naquela função', () => {
+		const itens = gerarPropostaDeEscala({
+			dataEvento,
+			responsabilidades,
+			candidatos: candidatos.slice(0, 2),
+			historico: [],
+			recusas: new Set(['p1:r1'])
+		});
+		expect(itens.map((i) => [i.responsabilidadeId, i.personId])).toEqual([
+			['r1', 'p2'],
+			['r2', 'p1']
+		]);
+	});
+
+	it('quando todos recusaram a função, ela fica sem proposta', () => {
+		const itens = gerarPropostaDeEscala({
+			dataEvento,
+			responsabilidades,
+			candidatos: [candidatos[0]!],
+			historico: [],
+			recusas: new Set(['p1:r1'])
+		});
+		expect(itens.map((i) => i.responsabilidadeId)).toEqual(['r2']);
+	});
+
 	it('pula responsabilidades já preenchidas no evento', () => {
 		const itens = gerarPropostaDeEscala({
 			dataEvento,

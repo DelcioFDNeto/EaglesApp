@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '$server/db';
 import { session, userAccount } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
@@ -35,7 +35,8 @@ export const GET = async ({ request, locals }) => {
 		.select({
 			id: session.id,
 			userAgent: session.userAgent,
-			createdAt: session.createdAt
+			createdAt: session.createdAt,
+			renewedAt: session.renewedAt
 		})
 		.from(session)
 		.where(
@@ -45,7 +46,7 @@ export const GET = async ({ request, locals }) => {
 				gt(session.expiresAt, new Date())
 			)
 		)
-		.orderBy(desc(session.createdAt));
+		.orderBy(desc(sql`coalesce(${session.renewedAt}, ${session.createdAt})`));
 
 	const atualId = payload.sessionId ?? locals?.session?.id ?? sessoes[0]?.id;
 
@@ -54,6 +55,8 @@ export const GET = async ({ request, locals }) => {
 			id: s.id,
 			aparelho: descreverAparelho(s.userAgent),
 			criadaEm: s.createdAt,
+			/** Último dia de uso: a sessão se renova no máximo uma vez por dia. */
+			usadaEm: s.renewedAt ?? s.createdAt,
 			atual: s.id === atualId
 		}))
 	);

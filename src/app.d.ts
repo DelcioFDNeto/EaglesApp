@@ -1,5 +1,6 @@
 import type { Actor } from '$server/policy/policy';
 import type { SessionRecord } from '$server/auth/session';
+import type { MudancaDoEncontro } from '$shared/recados-do-encontro';
 
 declare global {
 	/** `true` só no build da API (vite.config.ts): o servidor responde apenas /api/*. */
@@ -22,6 +23,12 @@ declare global {
 				personId: string;
 				nome: string;
 			} | null;
+		}
+
+		/** O que uma tela entrega à próxima, sem passar pelo endereço. */
+		interface PageState {
+			/** Da edição para a página do encontro: a mudança que o grupo ainda precisa saber. */
+			mudanca?: MudancaDoEncontro;
 		}
 
 		interface Error {

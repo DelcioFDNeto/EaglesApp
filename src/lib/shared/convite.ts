@@ -66,6 +66,26 @@ function emBrasilia(d: Date): Partes {
 
 const doisDigitos = (n: number) => String(n).padStart(2, '0');
 
+/** "sexta-feira, 11/12" */
+const dia = (p: Partes) =>
+	`${DIAS[p.diaDaSemana] ?? ''}, ${doisDigitos(p.dia)}/${doisDigitos(p.mes)}`;
+
+/** "19h" ou "19h30" */
+const hora = (p: Partes) => `${p.hora}h${p.minuto ? doisDigitos(p.minuto) : ''}`;
+
+/** "sexta-feira, 11/12", no fuso de Brasília. */
+export const diaDoEncontro = (inicio: string | Date) => dia(emBrasilia(new Date(inicio)));
+
+/** "19h30", no fuso de Brasília. */
+export const horaDoEncontro = (inicio: string | Date) => hora(emBrasilia(new Date(inicio)));
+
+/** "sexta-feira, 11/12, às 19h30", no fuso de Brasília. */
+export const diaEHora = (inicio: string | Date) =>
+	`${diaDoEncontro(inicio)}, às ${horaDoEncontro(inicio)}`;
+
+/** Primeira letra maiúscula, para abrir uma linha. */
+export const comMaiuscula = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`;
+
 function saudacao(hora: number): string {
 	if (hora < 12) return 'Bom dia';
 	if (hora < 18) return 'Boa tarde';
@@ -86,9 +106,35 @@ function quando(evento: Partes, agora: Partes): string {
 	return `No dia ${doisDigitos(evento.dia)}/${doisDigitos(evento.mes)}`;
 }
 
+/** A linha que leva à confirmação: sempre a última do convite. */
+export const linhaDoLink = (link: string) => `✅ Confirme sua presença: ${link}`;
+
+/** O texto já leva a este encontro? Link de outro encontro não conta. */
+export function temLink(texto: string, link: string): boolean {
+	return texto
+		.split(link)
+		.slice(1)
+		.some((depois) => !/^[\w-]/.test(depois));
+}
+
+/** O texto com a linha do link no fim; se já leva ao encontro, fica como está. */
+export function incluirLink(texto: string, link: string): string {
+	if (temLink(texto, link)) return texto;
+	return [texto.trimEnd(), linhaDoLink(link)].filter(Boolean).join('\n');
+}
+
+/** O texto sem as linhas que levam ao encontro, para mandar à IA. */
+export function semLink(texto: string, link: string): string {
+	return texto
+		.split('\n')
+		.filter((linha) => !temLink(linha, link))
+		.join('\n');
+}
+
 /**
  * O texto padrão do convite, no formato que a liderança manda no grupo.
- * Saudação pela hora de `agora` e datas no fuso de Brasília.
+ * Saudação pela hora de `agora` e datas no fuso de Brasília. `link` só vem
+ * quando o encontro ainda recebe respostas.
  */
 export function textoPadraoConvite(e: {
 	titulo: string;
@@ -96,6 +142,7 @@ export function textoPadraoConvite(e: {
 	local: string | null;
 	localUrl?: string | null;
 	ehPg: boolean;
+	link?: string | null;
 	agora?: Date;
 }): string {
 	const inicio = emBrasilia(new Date(e.inicio));
@@ -106,15 +153,15 @@ export function textoPadraoConvite(e: {
 		? `${ola} minhas águias! ${quando(inicio, agora)} temos mais um encontro especial do nosso PG! Vai ser um tempo leve e muito abençoado de comunhão, conversa boa e reflexão na Palavra. Tem um lugar esperando por você — e se quiser convidar um amigo, será super bem-vindo! 💛`
 		: `${ola}! Fica o convite para ${e.titulo.trim()}.`;
 
-	const dia = DIAS[inicio.diaDaSemana] ?? '';
 	const local = e.local?.trim();
 	const localUrl = e.localUrl?.trim();
 	return [
 		abertura,
-		`📅 Data: ${dia.charAt(0).toUpperCase()}${dia.slice(1)}, ${doisDigitos(inicio.dia)}/${doisDigitos(inicio.mes)}`,
-		`⏰ Horário: ${inicio.hora}h${inicio.minuto ? doisDigitos(inicio.minuto) : ''}`,
+		`📅 Data: ${comMaiuscula(dia(inicio))}`,
+		`⏰ Horário: ${hora(inicio)}`,
 		local ? `📍 Local: ${local}` : null,
-		localUrl ? `🗺️ Mapa: ${localUrl}` : null
+		localUrl ? `🗺️ Mapa: ${localUrl}` : null,
+		e.link ? linhaDoLink(e.link) : null
 	]
 		.filter((linha) => linha !== null)
 		.join('\n');

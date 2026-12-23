@@ -12,6 +12,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
+import sharp from 'sharp';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
@@ -57,11 +58,11 @@ import * as draftPerfisRoute from '../../src/routes/api/draft/perfis/+server';
 
 const hashDeTeste = hashPassword('senha12345');
 
-const PNG = new Uint8Array([
-	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-	0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
-	0x89
-]);
+const PNG = new Uint8Array(
+	await sharp({ create: { width: 4, height: 4, channels: 3, background: '#a91825' } })
+		.png()
+		.toBuffer()
+);
 
 let ctx: BancoDeTeste;
 let pgA: string;

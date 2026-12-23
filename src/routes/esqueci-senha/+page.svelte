@@ -1,33 +1,48 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Marca from '$ui/Marca.svelte';
 	import { api } from '$lib/api';
+	import { entrada } from '$lib/entrada.svelte';
 
-	let mensagem = $state<string | undefined>(undefined);
+	/** O que aconteceu com o pedido; preenchido, a tela troca o formulário por ele. */
+	let resposta = $state<string | undefined>(undefined);
 	let erro = $state<string | undefined>(undefined);
 	let enviando = $state(false);
+	let titulo: HTMLElement | undefined = $state();
 
-	async function handleSubmit(e: SubmitEvent) {
+	/** O formulário e a resposta trocam de lugar: o foco vai para o título. */
+	async function mostrar(nova: string | undefined) {
+		resposta = nova;
+		await tick();
+		titulo?.focus();
+	}
+
+	async function pedir(e: SubmitEvent) {
 		e.preventDefault();
 		erro = undefined;
-		mensagem = undefined;
 		enviando = true;
 
-		const form = e.target as HTMLFormElement;
-		const email = (form.elements.namedItem('email') as HTMLInputElement).value;
-
-		const res = await api.post('/api/auth/esqueci-senha', { email });
-		const data = await res.json();
-
-		if (res.ok) {
-			mensagem = data.mensagem ?? 'Instruções enviadas, se a conta existir.';
-		} else {
-			erro = data.erro ?? 'Não foi possível processar a solicitação.';
+		const identificador = entrada.identificador.trim();
+		try {
+			// A API anterior só conhece `email`.
+			const res = await api.post('/api/auth/esqueci-senha', {
+				identificador,
+				email: identificador
+			});
+			const corpo = await res.json().catch(() => ({}));
+			if (res.ok) {
+				await mostrar(corpo.mensagem ?? 'Se esse contato tiver uma conta, você recebe o link.');
+			} else {
+				erro = corpo.erro ?? 'Não foi possível fazer o pedido. Tente de novo.';
+			}
+		} catch {
+			erro = 'Não foi possível conectar ao servidor. Verifique sua internet e tente novamente.';
+		} finally {
+			enviando = false;
 		}
-
-		enviando = false;
 	}
 </script>
 
@@ -39,31 +54,41 @@
 	<div class="cartao">
 		<header>
 			<Marca tamanho={56} comNome />
-			<h1>Esqueci minha senha</h1>
+			<h1 tabindex="-1" bind:this={titulo}>
+				{resposta ? 'Pedido enviado' : 'Esqueci minha senha'}
+			</h1>
 			<p class="sub">
-				Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos instruções para
-				redefinir sua senha.
+				{resposta ??
+					'Digite o e-mail ou o telefone que você usa para entrar. Você recebe um link para criar outra senha.'}
 			</p>
 		</header>
 
-		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if resposta}
+			<div class="acoes">
+				<Botao largura="cheia" href="/entrar">Voltar para a entrada</Botao>
+				<Botao variante="texto" largura="cheia" onclick={() => mostrar(undefined)}>
+					Não chegou? Tentar de novo
+				</Botao>
+			</div>
+		{:else}
+			{#if erro}
+				<Aviso tom="erro">{erro}</Aviso>
+			{/if}
+
+			<form onsubmit={pedir}>
+				<Campo
+					id="identificador"
+					rotulo="E-mail ou telefone"
+					bind:valor={entrada.identificador}
+					autocomplete="username"
+					obrigatorio
+				/>
+
+				<Botao tipo="submit" largura="cheia" carregando={enviando}>Pedir o link</Botao>
+			</form>
+
+			<Botao variante="texto" href="/entrar">Voltar para a entrada</Botao>
 		{/if}
-		{#if mensagem}
-			<Aviso tom="sucesso">{mensagem}</Aviso>
-		{/if}
-
-		<form onsubmit={handleSubmit}>
-			<Campo id="email" rotulo="E-mail" tipo="email" autocomplete="email" obrigatorio />
-
-			<Botao tipo="submit" largura="cheia" carregando={enviando}>Enviar instruções</Botao>
-		</form>
-
-		<footer>
-			<p class="link">
-				<Botao variante="texto" href="/entrar">Voltar para a entrada</Botao>
-			</p>
-		</footer>
 	</div>
 </main>
 
@@ -97,10 +122,15 @@
 		letter-spacing: -0.04em;
 	}
 
+	h1:focus {
+		outline: none;
+	}
+
 	.sub {
 		color: var(--cor-texto-2);
 		font-size: var(--texto-sm);
-		max-width: 26ch;
+		max-width: 38ch;
+		text-wrap: pretty;
 	}
 
 	form {
@@ -109,14 +139,9 @@
 		gap: var(--esp-4);
 	}
 
-	footer {
+	.acoes {
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-2);
-	}
-
-	.link {
-		margin: 0;
-		text-align: center;
 	}
 </style>

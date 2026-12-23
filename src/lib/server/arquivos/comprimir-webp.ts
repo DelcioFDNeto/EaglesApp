@@ -1,67 +1,58 @@
-import sharp from 'sharp';
+import sharp, { type SharpOptions } from 'sharp';
 
 /**
- * Comprime uma imagem para WebP, reduzindo o tamanho sem perda perceptível
- * de qualidade. Usado para fotos de perfil (economia de banda e armazenamento
- * em base64 no banco).
+ * As mesmas regras do serviço de mídias: um arquivo pequeno pode abrir enorme, e um aviso do
+ * JPEG que os programas toleram não impede de abrir a foto.
+ */
+const LEITURA: SharpOptions = { limitInputPixels: 50_000_000, failOn: 'error' };
+
+/** As medidas da imagem, ou `null` quando ela não abre. */
+export async function medirImagem(
+	bytes: Uint8Array
+): Promise<{ largura: number; altura: number } | null> {
+	try {
+		const { width, height } = await sharp(bytes, LEITURA).metadata();
+		return { largura: width, altura: height };
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Refaz uma imagem em WebP, menor e sem os dados que o celular põe nela (lugar, data,
+ * aparelho). Refaz sempre, mesmo a que já é um WebP pequeno: os dados iriam junto.
  *
  * @param bytes - bytes da imagem original (JPEG, PNG ou WebP)
  * @param qualidade - qualidade do WebP (0–100), padrão 85
- * @param larguraMaxima - largura máxima em px (redimensiona se exceder), padrão 800
- * @returns { ok: true; bytes; mimeType: 'image/webp'; sizeBytes; nomeOriginal } ou { ok: false; erro }
+ * @param larguraMaxima - lado maior em px (redimensiona se exceder), padrão 800
+ * @param esforco - quanto o WebP se esforça para ficar menor (0–6), padrão 6, o mais lento
+ * @returns { ok: true; bytes; mimeType: 'image/webp'; sizeBytes } ou { ok: false; erro }
  */
 export async function comprimirParaWebP(params: {
 	bytes: Uint8Array;
 	qualidade?: number;
 	larguraMaxima?: number;
+	esforco?: number;
 }): Promise<
-	| { ok: true; bytes: Uint8Array; mimeType: 'image/webp'; sizeBytes: number; nomeOriginal: string }
+	| { ok: true; bytes: Uint8Array; mimeType: 'image/webp'; sizeBytes: number }
 	| { ok: false; erro: string }
 > {
-	const { bytes, qualidade = 85, larguraMaxima = 800 } = params;
+	const { bytes, qualidade = 85, larguraMaxima = 800, esforco = 6 } = params;
 
 	try {
-		const imagem = sharp(bytes);
-
-		// Obtém metadados para saber se já é WebP e as dimensões atuais
-		const meta = await imagem.metadata();
-
-		// Se já é WebP, de pé e dentro dos limites, não comprime novamente
-		// (evita perda acumulativa de qualidade)
-		if (
-			meta.format === 'webp' &&
-			(meta.width ?? 0) <= larguraMaxima &&
-			(meta.orientation ?? 1) === 1
-		) {
-			const tamanhoAtual = bytes.length;
-			if (tamanhoAtual <= 3 * 1024 * 1024) {
-				return {
-					ok: true,
-					bytes,
-					mimeType: 'image/webp',
-					sizeBytes: tamanhoAtual,
-					nomeOriginal: 'webp'
-				};
-			}
-		}
-
-		// O WebP sai sem metadados: sem girar aqui, a foto tirada com o celular
-		// em pé ficaria deitada para sempre.
-		let pipeline = imagem.autoOrient().resize(larguraMaxima, larguraMaxima, {
-			fit: 'inside',
-			withoutEnlargement: true
-		});
-
-		pipeline = pipeline.webp({ quality: qualidade, effort: 6 });
-
-		const resultado = await pipeline.toBuffer();
+		const resultado = await sharp(bytes, LEITURA)
+			// O WebP sai sem metadados: sem girar aqui, a foto tirada com o celular
+			// em pé ficaria deitada para sempre.
+			.autoOrient()
+			.resize(larguraMaxima, larguraMaxima, { fit: 'inside', withoutEnlargement: true })
+			.webp({ quality: qualidade, effort: esforco })
+			.toBuffer();
 
 		return {
 			ok: true,
 			bytes: new Uint8Array(resultado),
 			mimeType: 'image/webp',
-			sizeBytes: resultado.length,
-			nomeOriginal: meta.format ?? 'imagem'
+			sizeBytes: resultado.length
 		};
 	} catch (erro) {
 		return {

@@ -3,12 +3,13 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
 import {
 	criarEvento,
 	daquiADias,
 	entrarComo,
+	esperarImagemCarregada,
 	monitorarErros,
 	verificarSemOverflow
 } from './helpers';
@@ -53,19 +54,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
 	if (pasta) await rm(pasta, { recursive: true, force: true });
 });
-
-/** A imagem chegou de verdade (link assinado, CSP e serviço de mídias funcionando). */
-async function esperarImagemCarregada(imagem: Locator): Promise<void> {
-	// As miniaturas têm loading="lazy": o Chromium só as busca a até 1250 px da tela,
-	// e a grade dos Momentos fica perto desse limite (em 14/12/2026, medida a 1251 px).
-	// Quem usa rola até lá; o teste também.
-	await imagem.scrollIntoViewIfNeeded();
-	await expect
-		.poll(() => imagem.evaluate((i: HTMLImageElement) => (i.complete ? i.naturalWidth : 0)), {
-			timeout: 15_000
-		})
-		.toBeGreaterThan(0);
-}
 
 test.describe('E2E 15 — Momentos do evento', () => {
 	test('foto e vídeo sobem, ficam prontos, abrem em tela cheia e a foto é removida', async ({

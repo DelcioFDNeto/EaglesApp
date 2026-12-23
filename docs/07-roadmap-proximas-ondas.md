@@ -1,8 +1,8 @@
 # Roteiro do Eagles App: o que foi entregue e o que pode vir
 
-> **Baseline atual:** 22/12/2026 (`89e8449`) — **155** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **48** migrações SQL (`0000`–`0047`), **68** tabelas no schema e **139** suítes de testes automatizados (**65** de integração com PGlite + **74** de unidade, **1.399** testes), além de **19** arquivos de testes de ponta a ponta (Playwright, **86** testes). JS inicial do Início: **91,7 KB** comprimido (limite de 100 KB, RNF-03).
+> **Baseline atual:** 23/12/2026 (`6461cf8`) — **158** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **52** migrações SQL (`0000`–`0051`), **69** tabelas no schema e **165** suítes de testes automatizados (**75** de integração com PGlite + **90** de unidade, **1.896** testes), além de **24** arquivos de testes de ponta a ponta (Playwright, **113** testes). JS inicial do Início: **98,1 KB** comprimido (limite de 100 KB, RNF-03).
 >
-> Baselines anteriores: 22/12/2026 (`a5fbe50`, antes dos pedidos de acesso) — 153 rotas, 135 suítes, 1.356 testes, 18 arquivos E2E (83 testes); 22/12/2026 (`48d7891`, antes das bibliotecas) — 134 suítes, 1.347 testes; 16/12/2026 (`ac3c3b3`) — 151 rotas, 47 telas, 45 migrações, 66 tabelas, 130 suítes, 1.310 testes, 18 arquivos E2E (69 testes); 14/12/2026 (`06619dd`) — 150 rotas, 47 telas, 42 migrações, 66 tabelas, 128 suítes, 1.275 testes, 17 arquivos E2E (61 testes); Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
+> Baselines anteriores: 23/12/2026 (`07a7bc9`, antes das telas de quem lidera) — 158 rotas, 52 migrações, 69 tabelas, 164 suítes, 1.878 testes, 23 arquivos E2E (107 testes), JS inicial de 98,1 KB; 23/12/2026 (`401659b`, antes da vontade de voltar) — 157 rotas, 51 migrações, 68 tabelas, 158 suítes, 1.819 testes, 22 arquivos E2E (104 testes), JS inicial de 97,7 KB; 22/12/2026 (`fe91632`, antes da primeira semana) — 156 rotas, 50 migrações, 151 suítes, 1.713 testes, 21 arquivos E2E (100 testes), JS inicial de 96,5 KB; 22/12/2026 (`07eedc0`, antes do pacote ninguém esquece) — 155 rotas, 49 migrações, 147 suítes, 1.581 testes, 20 arquivos E2E (94 testes), JS inicial de 94,1 KB; 22/12/2026 (`361dbdd`, antes do convite à resposta) — 142 suítes, 1.460 testes, 19 arquivos E2E (87 testes), JS inicial de 91,7 KB; 22/12/2026 (`89e8449`, antes das fotos sem localização) — 48 migrações, 139 suítes, 1.399 testes, 19 arquivos E2E (86 testes); 22/12/2026 (`a5fbe50`, antes dos pedidos de acesso) — 153 rotas, 135 suítes, 1.356 testes, 18 arquivos E2E (83 testes); 22/12/2026 (`48d7891`, antes das bibliotecas) — 134 suítes, 1.347 testes; 16/12/2026 (`ac3c3b3`) — 151 rotas, 47 telas, 45 migrações, 66 tabelas, 130 suítes, 1.310 testes, 18 arquivos E2E (69 testes); 14/12/2026 (`06619dd`) — 150 rotas, 47 telas, 42 migrações, 66 tabelas, 128 suítes, 1.275 testes, 17 arquivos E2E (61 testes); Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
 Este documento tem três partes:
 
@@ -166,7 +166,7 @@ Desenho em `docs/superpowers/specs/2026-12-10-eventos-convite-categorias-momento
 - **Quem está na escala abre o evento (E-19, 14/12/2026):** a pessoa do app escalada num evento (item não trocado) vê o evento na lista, no Início e nos dados do Assistente, e abre a página, mesmo fora do público e de outro grupo. Confirmar presença e fazer o próprio check-in continuam só para o público e para quem gerencia o evento: no lugar do bloco de presença, a página diz "A confirmação de presença é só para o público do evento." Os lembretes do evento seguem só para o público.
 - **Convite:** uma arte por evento (quem gerencia envia, troca ou remove) e um texto pronto com data, horário e local, que dá para editar. "Enviar convite" (no lugar de "Compartilhar no WhatsApp") abre o compartilhamento do celular com a arte e o texto juntos; sem isso, aparecem "Baixar arte" e "Abrir WhatsApp"; "Copiar texto" está sempre lá. O texto da escala com o link, que o botão antigo mandava, virou "Enviar escala no WhatsApp", nos eventos sem categorias.
 - **Momentos:** fotos e vídeos do evento numa grade, com tela cheia, "Baixar" e "Remover". Adiciona quem gerencia o evento ou participou dele; remove quem enviou ou quem gerencia. A foto é reduzida no aparelho; o vídeo sobe em partes de 5 MB, com barra de progresso e novas tentativas. Limites: foto até 25 MB, vídeo até 300 MB e 3 minutos, 10 GB por equipe (os três últimos ajustáveis no servidor).
-- **Serviço de mídias isolado (`src/midias/`, `deploy/midias/Dockerfile`, `DEPLOY.md` §2.8):** limpa as fotos e os vídeos dos eventos. Tira localização e metadados, confere o tipo pelos bytes, converte vídeo para MP4 H.264 (lado menor até 720 px) e recusa o que não é foto ou vídeo de verdade. Roda numa rede interna, sem internet e sem banco, sem porta publicada, com disco só leitura e limites de CPU, memória e processos. A arte do convite e as imagens dos anexos também passam por ele (PDF segue como antes). Os links das fotos e dos vídeos são assinados e valem 30 minutos.
+- **Serviço de mídias isolado (`src/midias/`, `deploy/midias/Dockerfile`, `DEPLOY.md` §2.8):** limpa as fotos e os vídeos dos eventos. Tira localização e metadados, confere o tipo pelos bytes, converte vídeo para MP4 H.264 (lado menor até 720 px) e recusa o que não é foto ou vídeo de verdade. Roda numa rede interna, sem internet e sem banco, sem porta publicada, com disco só leitura e limites de CPU, memória e processos. A arte do convite e as imagens dos anexos também passam por ele (PDF segue como antes), e desde 22/12/2026 as fotos de comprovantes e termos. Os links das fotos e dos vídeos são assinados e valem 30 minutos.
 - **Backup das mídias (`deploy/backup/midias.sh`, `DEPLOY.md` §7):** com destino externo configurado, o backup diário copia as fotos e os vídeos depois do banco, criptografados com a `BACKUP_SENHA` e enviando só o que mudou; o que foi removido no app fica 90 dias no destino. `RESTAURAR_MIDIAS=1` no `restaurar.sh` traz o acervo de volta.
 - **Menores:** sem regra extra nas fotos e nos vídeos (D6, nota no ADR 0003).
 - **Sem as chaves do serviço** (`MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO`), o resto do app funciona e a arte, as imagens dos anexos e os Momentos avisam "Fotos e vídeos ainda não estão configurados no servidor."
@@ -219,6 +219,102 @@ Era a proposta C1 deste roteiro. Quem tocava em "Solicitar acesso", na tela de e
   - Nas fichas, o que chegou ontem à noite aparecia como "hoje" na manhã seguinte.
   - Em três telas (o ano de entrada na ficha pública, as edições do Outside e as integrações do Master), a setinha das listas de escolha se repetia por cima do texto no tema escuro e sumia no claro.
 - **Fica de fora:** registrar que a ficha já foi mandada e o app mandar a mensagem sozinho.
+
+### Fotos de comprovantes e termos sem localização (22/12/2026, `0048_fotos_limpas.sql`)
+
+Era a proposta B1 deste roteiro. Uma foto tirada no celular pode levar junto o lugar, a data e o aparelho, e as de comprovantes e termos eram guardadas como chegavam. Desenho em `docs/superpowers/specs/2026-12-22-fotos-sem-localizacao-design.md`.
+
+- **Foto nova de comprovante ou termo:** é refeita antes de ser guardada e sai sem esses dados. Quem faz é o serviço de mídias, como nas imagens dos anexos. Se ele estiver desligado ou fora do ar, a própria API faz, e o envio não para.
+- **Fotos já guardadas** (comprovantes, termos e imagens dos anexos): a API limpa sozinha, um minuto depois de subir e a cada 6 horas. Só troca a que tem dados escondidos, no mesmo endereço, e a troca não tem volta. A imagem de anexo espera o serviço de mídias. O log diz quantas foram limpas, quantas não abriram (ficam como estavam) e quantas esperam. A troca foi ensaiada com o build da API e um PostgreSQL 16, com e sem o serviço de mídias, só com fotos de teste.
+- **Perfil, Hall e ficha do cadastro:** já eram refeitas, menos a que chegava em WebP pequeno, que passava com a localização. Agora todas são.
+- **Foto que não abre é recusada, com aviso.** Antes era guardada assim mesmo, com o que tivesse dentro.
+- **Imagem comprida, como a captura de tela com rolagem:** mantém a largura, para a letra não borrar. Vale também para os anexos dos eventos, que encolhiam até 4096 px de altura.
+- **PDF continua como vem.**
+- **Fica de fora:**
+  - As fotos de perfil, do Hall e das fichas já guardadas (proposta B8).
+  - Os backups feitos antes da limpeza: guardam as fotos como eram, até vencerem.
+  - A captura comprida com mais de 3 MB: o aparelho ainda a encolhe antes de enviar.
+
+### Do convite à resposta (22/12/2026, sem migração)
+
+O caminho entre o grupo do WhatsApp e o app perdia gente: o convite não dizia onde responder, e quem abria o link sem estar conectado caía no Início. Inclui a proposta D1 deste roteiro. Regras E-20 a E-27 em [`docs/05`](05-modulo-05-eventos-ciclo-1.md); desenho em `docs/superpowers/specs/2026-12-22-do-convite-a-resposta-design.md`.
+
+- **O convite termina com "Confirme sua presença" e o link do encontro.** O texto que a liderança já tinha salvo não muda; a seção Convite oferece "Incluir o link".
+- **O link leva ao encontro, mesmo de quem precisa entrar antes.** Vale para qualquer página do app.
+- **"Vou" e "Não vou" no próprio Início,** que depois mostra a resposta e deixa mudar. Eram três toques.
+- **"Quem falta responder", na página do encontro:** a lista, um recado pronto para o grupo (sem nomes) e o "Chamar" no WhatsApp de cada pessoa.
+- **Aviso de mudança:** cancelar, reativar ou mudar dia, hora ou local avisa pelo app quem precisa saber e deixa pronto o recado do grupo, com o que era antes. O aviso pelo app depende das notificações, que nascem desligadas; o recado, não.
+- **Corrigido no caminho:**
+  - Editar um evento apagava a marca "Conta como vou" das opções de resposta.
+  - A mensagem da escala copiava o endereço inteiro da página, às vezes com o código do check-in.
+  - No menu, um encontro cancelado continuava como o próximo até a pessoa passar pelo Início.
+  - Encontro adiado para outra semana ficava sem lembrete na nova data para quem já tinha recebido o da antiga.
+  - Dois testes de navegador falhavam conforme a hora do dia ou a rapidez da resposta; o defeito era deles, não do app.
+- **Fica de fora:** avisar encontro novo, responder por outra pessoa e mostrar a própria resposta na lista de Eventos.
+
+### Ninguém esquece (22/12/2026, `0049_escala_resposta.sql`)
+
+Quem estava na escala via a função, mas não tinha como dizer se podia: a liderança descobria no dia ou pelo WhatsApp. E os alertas, que levam o lembrete até a pessoa, ficavam no fim de Notificações. Eram as propostas D15 e D16 deste roteiro. Regras E-28 a E-36 em [`docs/05`](05-modulo-05-eventos-ciclo-1.md); desenho em `docs/superpowers/specs/2026-12-22-ninguem-esquece-design.md`.
+
+- **"Posso" e "Não posso" num toque,** no cartão do próximo encontro (Início), na página dele e em Escalas › Minhas. O motivo é opcional. Confirmar, trocar e remover continuam com a liderança.
+- **Quem responde "Não vou" ao encontro** já aparece como quem não faz a função, e pode dizer que consegue fazer mesmo assim.
+- **A liderança vê onde falta gente:** na escala, nas Pendências do Início e no número do menu. Com as notificações ligadas, também recebe um aviso. Só ela e a própria pessoa veem a resposta e o motivo.
+- **Quem não pode sai do texto do grupo** e não volta como sugestão para aquela função.
+- **Alertas e instalação na hora certa:** depois do "Vou" ou do "Posso", o app oferece o que falta naquele aparelho, uma coisa por vez. "Agora não" vale 30 dias, e não para sempre. "Instalar o app" fica no Menu.
+- **Os alertas passaram a ser de cada aparelho:** o estado, o teste e o "Desativar" valem para aquele em que a pessoa está, e sair da conta desliga os dele.
+- **Corrigido no caminho:**
+  - O lembrete de 48 horas ia para quem só estava numa proposta de escala, ainda sem confirmação.
+  - Encontro cancelado continuava em "Suas responsabilidades".
+  - Na troca, a pessoa escolhida podia virar a primeira sugestão, se as sugestões demorassem a carregar.
+  - "Alertas neste aparelho" dizia "Ativo" quando só outro aparelho recebia, e quem saía da conta deixava o aparelho recebendo os avisos dela.
+  - Na página de um encontro, "Próximo encontro" no menu trocava o endereço, mas a tela continuava no anterior.
+  - Um teste de navegador falhava quando a página demorava a responder; o defeito era dele, não do app.
+- **Fica de fora:** a liderança responder pela pessoa, passar a função direto para outra, cobrar quem não respondeu além do lembrete de 48 horas e desligar os alertas de um aparelho ao encerrar a sessão dele em Aparelhos conectados.
+
+### Primeira semana (23/12/2026, `0050_sessao_e_pedido_de_senha.sql`)
+
+Quem acabava de criar o acesso encontrava um aviso, cartões vazios e um tour de 20 passos, sem nada dizer por onde começar. E a senha era pedida a cada 30 dias, mesmo de quem abria o app todo dia. Eram as propostas D17 e D18 deste roteiro. Desenho em `docs/superpowers/specs/2026-12-23-primeira-semana-design.md`; o que muda no acesso, no [ADR 0004](adr/0004-autenticacao.md).
+
+- **Primeiros passos no Início,** nos 30 dias depois do convite aceito: responder ao próximo encontro, colocar a foto, instalar o app e receber os lembretes. Só aparece o que dá para fazer naquele aparelho, e cada linha é o próprio botão. "Agora não" guarda o cartão de vez ali.
+- **Tour rápido, de 5 paradas,** a partir do cartão. O completo continua no topo do Início e no Menu.
+- **"Seu resumo" só com o que tem o que mostrar.** Vazio, some.
+- **A senha quase não é mais pedida:** quem abre o app ao menos uma vez a cada 30 dias continua dentro, por até 1 ano. Sair, desconectar, trocar a senha e desativar a conta continuam valendo na hora.
+- **"Esqueci minha senha" aceita e-mail ou telefone.** O link vai por e-mail ou pelo WhatsApp, se o envio direto estiver ligado em Integrações. Se o app não consegue enviar, a liderança vê o pedido no Início, no número ao lado de Administração e em Contas, de onde manda o link. Criada a senha, a pessoa já entra.
+- **O login aparece junto da senha** no convite e na senha nova, para o celular oferecer guardar os dois.
+- **Aparelhos conectados e Contas** mostram o último dia de uso, e não só quando a pessoa digitou a senha.
+- **Corrigido no caminho:**
+  - Quem entra pelo telefone e não tem e-mail na conta pedia o link de senha e nunca recebia nada.
+  - A demora da resposta dizia quais contatos tinham conta no app.
+  - O link vencido só avisava depois de a pessoa escolher e repetir a senha.
+  - Quem errava a senha demais continuava barrado por até 15 minutos, mesmo depois de criar outra.
+  - Quem aceitava o convite e usava o app todo dia aparecia em Contas como "Nunca entrou".
+  - No Menu do celular, "Administração" e "Aniversariantes" quebravam no meio da palavra (proposta C8).
+- **Fica de fora:** entrar com a digital ou o rosto sem senha, código por SMS e link de senha mandado por conselheiro.
+
+### Vontade de voltar (23/12/2026, `0051_conquistas.sql`)
+
+O app lembrava a pessoa do que faltava fazer e quase não devolvia nada do que ela viveu: as fotos ficavam dentro da página de cada encontro, quem serviu não recebia uma palavra, e a conquista aparecia por seis segundos e sumia. Eram as propostas D19 a D21 deste roteiro. Regras E-37 a E-43 em [`docs/05`](05-modulo-05-eventos-ciclo-1.md); desenho em `docs/superpowers/specs/2026-12-23-vontade-de-voltar-design.md`.
+
+- **Fotos novas no Início:** um cartão com as últimas fotos e vídeos do encontro que os recebeu há menos de 14 dias. O toque abre o encontro direto nelas. Vistas, o cartão sai; se chegarem outras, volta.
+- **"Obrigado por servir",** no Início de quem fez alguma função num encontro dos últimos 7 dias. Fica um dia e não pede para ser fechado. Com as notificações ligadas, a pessoa também recebe um aviso na manhã seguinte.
+- **"Onde você serviu", no perfil:** as funções, os encontros e as datas, só para a própria pessoa, sem total nem comparação.
+- **Conquistas no perfil:** as que a pessoa tem, com o dia. Ficam no servidor e sobrevivem à troca de celular. As de antes desta versão aparecem sem o dia, que o aparelho não guardava.
+- **Conta como quem serviu** quem estava confirmado na escala e não disse que não podia nem que não ia. Se houve chamada, só quem veio.
+- **Corrigido no caminho:**
+  - Foto que terminava de ser preparada depois de fechada a tela de quem enviou só ficava pronta quando alguém abria aquele encontro. Agora o servidor confere sozinho a cada 10 minutos.
+  - Um teste de navegador podia falhar porque o servidor de teste encerrava uma conexão parada; o defeito era dele, não do app. A produção tem um caso parecido e raro, que virou a proposta C9.
+- **Fica de fora:** alerta no celular quando chegam fotos, curtidas e comentários, conquistas novas e uma lista de quem serviu para a liderança.
+
+### Telas de quem lidera (23/12/2026, sem migração)
+
+A chamada é feita em pé, na porta, com gente chegando, e no celular ela só começava depois de quatro telas de rolagem. Criar um evento pedia para rolar três telas, passando por público, respostas e repetição, mesmo para quem só queria nome, data e local. Era a proposta D22 deste roteiro. Regras E-44 a E-51 em [`docs/05`](05-modulo-05-eventos-ciclo-1.md); desenho em `docs/superpowers/specs/2026-12-23-telas-de-quem-lidera-design.md`. Só o app mudou.
+
+- **Página do encontro em abas,** para quem lidera: Encontro, Escala, Respostas e Chamada. Quem só participa continua com a página de antes.
+- **Na hora, a chamada abre primeiro:** de 1 hora antes do começo em diante, para quem faz a chamada. Num celular de 390 × 844, ela começa em 526 px, na primeira tela; começava em 3.683 px.
+- **Em "Respostas", quem falta vem antes** de quem já respondeu.
+- **Formulário curto:** nome, começo e local à vista, com os locais recentes, e "Criar evento" na primeira tela, em 597 px (era 2.570 px). O resto fica em "Mais opções", que diz numa linha o que está valendo. Se há erro num campo guardado, a tela abre as opções e vai até ele. Vale também para editar e duplicar.
+- **O término acompanha o começo** quando a data ou a hora muda, e a tela avisa quando o endereço mudou e o link do mapa continua o de antes.
+- **Fica de fora:** atalho para a chamada no Início, número de pendências nas abas e data sugerida num evento novo.
 
 ---
 
@@ -296,6 +392,7 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 4. **Serviço de mídias no primeiro deploy (`DEPLOY.md` §2.8):**
    - Gerar `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (`openssl rand -hex 32` cada uma, diferentes) e cadastrar no Easypanel.
    - Conferir o build de `deploy/midias/Dockerfile` (não há registro de que a imagem já tenha sido construída; o ambiente onde ela foi escrita não tinha Docker) e se a API continua respondendo no domínio: não verificamos como o Easypanel trata a rede `internal` do serviço.
+   - Enquanto ele não estiver no ar, as imagens de anexos já guardadas continuam com os dados do celular. Os comprovantes e termos não dependem dele.
 5. **Auditoria WCAG automatizada e piloto real (`README.md` / `docs/adr/0002-escopo-mvp.md`):**
    - A suíte E2E de fluxos críticos (`npm run test:e2e`, `playwright.config.ts` + `tests/e2e/`) já roda ponta a ponta contra Vite + PGlite sem Docker, e o E2E `13-acessibilidade-wcag` confere a estrutura WCAG das rotas centrais; resta auditar o contraste WCAG AA de todas as telas (hoje ele é medido só nos dias fora do mês do calendário).
    - Validar calibração de regras e usabilidade com dados reais durante o piloto de 3 semanas em um PG.
@@ -304,17 +401,20 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 
 ## 5. Lembrete operacional para publicar
 
-O app no ar é o da `main` de 21/12/2026 (`efe450a`), conferido em 22/12. A versão da API não foi conferida, e o último registro dela é de 01/12/2026, com as migrações `0000` a `0020`; o [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir. Se ela ainda for essa, o próximo deploy aplica as migrações de `0021` a `0047`, que rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
+O app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. A versão da API não foi conferida, e o último registro dela é de 01/12/2026, com as migrações `0000` a `0020`; o [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir. Se ela ainda for essa, o próximo deploy aplica as migrações de `0021` a `0051`; se já for a de 22/12, só da `0048` à `0051`. Elas rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
 
-Nenhuma delas apaga tabela, coluna ou linha. Duas escrevem em dados que já existem: a `0039` liga ao PG as responsabilidades que já tinham o nome de uma das categorias, e a `0046` guarda o tema Star Wars na edição de 2026 do Eagles Awards, se a equipe já usava esse tema.
+Nenhuma delas apaga tabela, coluna ou linha. Três escrevem em dados que já existem: a `0039` liga ao PG as responsabilidades que já tinham o nome de uma das categorias; a `0046` guarda o tema Star Wars na edição de 2026 do Eagles Awards, se a equipe já usava esse tema; e a `0050` preenche o último acesso de quem aceitou o convite e aparecia como "Nunca entrou".
+
+Depois da `0048`, a própria API troca as fotos guardadas de comprovantes, termos e anexos pelas versões sem localização (§1). **Essa troca não tem volta**, a não ser por um backup: por isso o passo 1 vem antes de tudo.
 
 A ordem (detalhes no [`DEPLOY.md`](../DEPLOY.md)):
 
 1. Conferir no log do backup a mensagem `restauração conferida` do dia (§7).
-2. Cadastrar no Easypanel as duas chaves novas, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (§2.8). Sem elas, o resto do app funciona; ficam desligados os Momentos, a arte do convite, as imagens dos anexos e a foto de quem não tem cadastro no Eagles Awards.
+2. Cadastrar no Easypanel as duas chaves novas, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (§2.8). Sem elas, o resto do app funciona; ficam desligados os Momentos, a arte do convite, as imagens dos anexos e a foto de quem não tem cadastro no Eagles Awards, e as imagens de anexos já guardadas não são limpas.
 3. Subir primeiro a **API na VPS**, que aplica as migrações.
-4. Publicar em seguida o **app no Firebase Hosting** (`npm run deploy:firebase`). Entre um passo e outro, "Solicitar acesso" no app antigo é recusado com "Confirme que você tem 18 anos ou mais.", porque ele ainda não tem essa pergunta.
-5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha" e o envio de uma foto nos Momentos de um evento. O e-mail merece atenção: a biblioteca que envia mudou em 22/12/2026 e só foi testada com um servidor de e-mail simulado.
+4. Publicar o **app no Firebase Hosting** (`npm run deploy:firebase`), no mesmo dia: o que mudou do convite à resposta, na escala, na primeira semana e depois do encontro está nos dois. As telas de quem lidera mudam só o app e vão junto. Com só um no ar nada quebra, mas as novidades não aparecem, e com só a API mudar um encontro já avisa as pessoas (se as notificações estiverem ligadas) sem a tela dizer.
+5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha", o envio de uma foto nos Momentos de um evento e, se havia fotos para limpar, a linha `fotos guardadas` no log da API (`DEPLOY.md` §2.8). O e-mail merece atenção: a biblioteca que envia mudou em 22/12/2026 e só foi testada com um servidor de e-mail simulado. Sem e-mail configurado nem envio direto pelo WhatsApp, o pedido aparece para a liderança em Administração → Contas.
+6. Para os lembretes e alertas chegarem, conferir em Administração se "Notificações e lembretes" está ligada (Funcionalidades) e se há chaves em "Alertas Web Push (VAPID)" (Integrações, só o Master). Sem isso, o app não oferece os alertas a ninguém.
 
 ---
 
@@ -324,9 +424,8 @@ Levantados em 22/12/2026, lendo o código e os requisitos. **São propostas: nad
 
 ### 6.1 Por onde começar
 
-1. **Tirar a localização das fotos de comprovantes e termos (B1).** Elas são guardadas como chegam.
-2. **Rodar os testes de ponta a ponta no CI (B2), fazer a `main` exigir o CI verde (B6) e ligar um monitor externo da API (C3).** São pequenos e avisam cedo quando algo quebra.
-3. **Uso sem internet de verdade (C2).** É o maior ganho para quem abre o app num salão com sinal fraco, e também um dos maiores trabalhos.
+1. **Rodar os testes de ponta a ponta no CI (B2), fazer a `main` exigir o CI verde (B6) e ligar um monitor externo da API (C3).** São pequenos e avisam cedo quando algo quebra.
+2. **Uso sem internet de verdade (C2).** É o maior ganho para quem abre o app num salão com sinal fraco, e também um dos maiores trabalhos.
 
 ### 6.2 Atualização das bibliotecas
 
@@ -345,34 +444,41 @@ A1 a A3 foram feitas em 22/12/2026 (§1, "Bibliotecas atualizadas"). O `npm audi
 
 ### 6.3 Segurança e privacidade
 
-| Nº  | Proposta                                         | Por quê                                                                                                                                                                                                                                                                                                                                                                          | Tamanho |
-| --- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| B1  | Limpar as fotos de comprovantes e termos         | Uma foto tirada no celular pode levar junto o lugar onde foi tirada, e esses arquivos são guardados como chegam (`/api/arquivos`). Passariam pelo serviço de mídias, como as imagens dos anexos de evento. Depende do primeiro deploy desse serviço (§4)                                                                                                                         | Pequeno |
-| B2  | Testes de ponta a ponta no CI                    | Os 86 testes de navegador só rodam na máquina de quem lembra de rodar. Já aconteceu de uma tela mudar na `main` e o teste dela ficar para trás sem ninguém ver (o do Estúdio 3D, corrigido em 22/12)                                                                                                                                                                             | Pequeno |
-| B3  | Segundo fator e senha de novo em ações sensíveis | RF-01.5. O banco tem a coluna do segundo fator (TOTP), sem uso. Estornar um lançamento, mudar um papel ou excluir alguém não pede a senha outra vez; a confirmação de 15 minutos existe, mas só vale para trocar a senha provisória                                                                                                                                              | Médio   |
-| B4  | Arquivos fora do banco                           | Fotos de perfil, comprovantes, termos, anexos e imagens do Hall ficam dentro do Postgres em base64, que ocupa um terço a mais, e entram em todo backup diário. O serviço de mídias já guarda em disco e tem backup próprio, que só envia o que mudou                                                                                                                             | Grande  |
-| B5  | Exigir HTTPS no APK                              | `capacitor.config.ts` permite conexão sem criptografia (`cleartext: true`). Desligar antes de gerar o primeiro APK                                                                                                                                                                                                                                                               | Pequeno |
-| B6  | Fazer a `main` exigir o CI verde                 | A `main` aceita envio direto, e o CI não barra nada. De 16/12 a 21/12, os 7 envios seguidos falharam na formatação, uma das primeiras etapas, e por isso tipos, testes e build não rodaram ali. Resolve com uma regra de proteção no GitHub, gratuita em repositório público                                                                                                     | Pequeno |
-| B7  | Decidir se o repositório fica público            | Hoje qualquer pessoa pode ler o código, esta documentação e o endereço do servidor. Em 22/12, uma busca pelos formatos mais comuns de chave e senha não achou nada nos arquivos nem no histórico. Se a ideia é ser só da equipe, basta mudar para privado: o Easypanel passa a precisar da conta GitHub conectada (`DEPLOY.md` §2), e a regra do B6 passa a exigir um plano pago | Pequeno |
+A B1 foi feita em 22/12/2026 (§1, "Fotos de comprovantes e termos sem localização").
+
+| Nº  | Proposta                                                | Por quê                                                                                                                                                                                                                                                                                                                                                                          | Tamanho |
+| --- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| B2  | Testes de ponta a ponta no CI                           | Os 113 testes de navegador só rodam na máquina de quem lembra de rodar. Já aconteceu de uma tela mudar na `main` e o teste dela ficar para trás sem ninguém ver (o do Estúdio 3D, corrigido em 22/12)                                                                                                                                                                            | Pequeno |
+| B3  | Segundo fator e senha de novo em ações sensíveis        | RF-01.5. O banco tem a coluna do segundo fator (TOTP), sem uso. Estornar um lançamento, mudar um papel ou excluir alguém não pede a senha outra vez; a confirmação de 15 minutos existe, mas só vale para trocar a senha provisória                                                                                                                                              | Médio   |
+| B4  | Arquivos fora do banco                                  | Fotos de perfil, comprovantes, termos, anexos e imagens do Hall ficam dentro do Postgres em base64, que ocupa um terço a mais, e entram em todo backup diário. O serviço de mídias já guarda em disco e tem backup próprio, que só envia o que mudou                                                                                                                             | Grande  |
+| B5  | Exigir HTTPS no APK                                     | `capacitor.config.ts` permite conexão sem criptografia (`cleartext: true`). Desligar antes de gerar o primeiro APK                                                                                                                                                                                                                                                               | Pequeno |
+| B6  | Fazer a `main` exigir o CI verde                        | A `main` aceita envio direto, e o CI não barra nada. De 16/12 a 21/12, os 7 envios seguidos falharam na formatação, uma das primeiras etapas, e por isso tipos, testes e build não rodaram ali. Resolve com uma regra de proteção no GitHub, gratuita em repositório público                                                                                                     | Pequeno |
+| B7  | Decidir se o repositório fica público                   | Hoje qualquer pessoa pode ler o código, esta documentação e o endereço do servidor. Em 22/12, uma busca pelos formatos mais comuns de chave e senha não achou nada nos arquivos nem no histórico. Se a ideia é ser só da equipe, basta mudar para privado: o Easypanel passa a precisar da conta GitHub conectada (`DEPLOY.md` §2), e a regra do B6 passa a exigir um plano pago | Pequeno |
+| B8  | Limpar as fotos antigas de perfil, do Hall e das fichas | Até 22/12/2026, a foto que já chegava em WebP pequeno era guardada com a localização, se tivesse. Agora toda foto nova é refeita, mas a limpeza das guardadas (§1) não olha esses três lugares                                                                                                                                                                                   | Pequeno |
+| B9  | Apagar a observação da presença na anonimização         | Quem tem histórico não é apagado, é anonimizado: o nome e o contato saem. A observação que a pessoa escreveu ao responder a um encontro continua guardada                                                                                                                                                                                                                        | Pequeno |
+| B10 | Decidir se a auditoria mostra o Master                  | O app esconde o Master das listas da equipe, mas Administração → Auditoria mostra aos líderes o nome dele, por exemplo quando ele entra no app                                                                                                                                                                                                                                   | Pequeno |
 
 ### 6.4 Correções, confiabilidade e uso no celular
 
-A C1 foi feita em 22/12/2026 (§1, "Pedidos de acesso chegam à liderança").
+A C1 foi feita em 22/12/2026 (§1, "Pedidos de acesso chegam à liderança"), e a C8, em 23/12/2026 (§1, "Primeira semana").
 
-| Nº  | Proposta                         | Por quê                                                                                                                                                                                                                                                                                                                 | Tamanho         |
-| --- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| C2  | Uso sem internet                 | RNF-04 pede telas de leitura com cópia e fila de reenvio. Hoje só o Início, o perfil e os aparelhos conectados têm cópia, que vale 5 minutos. A proposta é guardar a última versão da agenda, das escalas e das tarefas, com a hora da cópia à vista, e pôr na fila a resposta de presença e a chamada feitas sem sinal | Grande          |
-| C3  | Aviso quando algo quebra         | RNF-15. Os erros ficam só no log do container, e não há registro de um monitor externo. Um monitor em `/api/health` é pequeno; um registro de erros com alerta é médio e precisa sair sem dados pessoais                                                                                                                | Pequeno a médio |
-| C4  | Estado do sistema para o Master  | Nenhuma tela mostra quando foi o último backup, o que está parado na fila de envio ou quanto espaço as fotos e os vídeos ocupam. Hoje é preciso abrir os logs da VPS                                                                                                                                                    | Médio           |
-| C5  | iPhone e Safari                  | Os testes automáticos abrem só o Chromium. O Playwright também roda o WebKit, a base do Safari. O check-in pela câmera depende do leitor de QR do navegador (`BarcodeDetector`), e o botão só aparece onde ele existe                                                                                                   | Médio           |
-| C6  | WhatsApp com a aba bloqueada     | Os botões que abrem o WhatsApp em outra aba não avisam quando o navegador bloqueia a aba. Visto no código, sem teste num aparelho                                                                                                                                                                                       | Pequeno         |
-| C7  | Cerimônia no computador do telão | No ambiente de teste, sem placa de vídeo, a montagem do troféu 3D travou a tela por mais de 2 segundos, e o feixe de luz termina numa linha reta no alto. Conferir no computador que vai ser usado antes de mexer                                                                                                       | Pequeno         |
+| Nº  | Proposta                                | Por quê                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Tamanho         |
+| --- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| C2  | Uso sem internet                        | RNF-04 pede telas de leitura com cópia e fila de reenvio. Hoje só o Início, o perfil e os aparelhos conectados têm cópia, que vale 5 minutos. A proposta é guardar a última versão da agenda, das escalas e das tarefas, com a hora da cópia à vista, e pôr na fila a resposta de presença e a chamada feitas sem sinal                                                                                                                                                                                                                                           | Grande          |
+| C3  | Aviso quando algo quebra                | RNF-15. Os erros ficam só no log do container, e não há registro de um monitor externo. Um monitor em `/api/health` é pequeno; um registro de erros com alerta é médio e precisa sair sem dados pessoais                                                                                                                                                                                                                                                                                                                                                          | Pequeno a médio |
+| C4  | Estado do sistema para o Master         | Nenhuma tela mostra quando foi o último backup, o que está parado na fila de envio ou quanto espaço as fotos e os vídeos ocupam. Hoje é preciso abrir os logs da VPS                                                                                                                                                                                                                                                                                                                                                                                              | Médio           |
+| C5  | iPhone e Safari                         | Os testes automáticos abrem só o Chromium. O Playwright também roda o WebKit, a base do Safari. O check-in pela câmera depende do leitor de QR do navegador (`BarcodeDetector`), e o botão só aparece onde ele existe                                                                                                                                                                                                                                                                                                                                             | Médio           |
+| C6  | WhatsApp com a aba bloqueada            | Os botões que abrem o WhatsApp em outra aba não avisam quando o navegador bloqueia a aba. Visto no código, sem teste num aparelho                                                                                                                                                                                                                                                                                                                                                                                                                                 | Pequeno         |
+| C7  | Cerimônia no computador do telão        | No ambiente de teste, sem placa de vídeo, a montagem do troféu 3D travou a tela por mais de 2 segundos, e o feixe de luz termina numa linha reta no alto. Conferir no computador que vai ser usado antes de mexer                                                                                                                                                                                                                                                                                                                                                 | Pequeno         |
+| C9  | Erro raro ao salvar                     | A API encerra a conexão parada com o Caddy depois de poucos segundos. Se o prazo vence com ela ocupada, e cada login a ocupa por cerca de 0,6 segundo, quem está salvando algo naquele instante recebe um erro 502 e precisa tentar de novo. Reproduzido em 23/12/2026 com o Caddy na frente de um servidor Node com o mesmo prazo, forçando a coincidência: 6 erros em 6 tentativas; com o prazo maior que o do Caddy, nenhum. Não há medida de quantas vezes isso acontece na produção. Resolve com uma variável no `docker-compose.yml` (`KEEP_ALIVE_TIMEOUT`) | Pequeno         |
+| C10 | Voltar no instante em que uma tela abre | Quem volta antes de a tela nova aparecer fica com ela à vista e com o endereço da anterior. O endereço muda um instante antes do conteúdo, que espera a transição animada. Medido em 23/12/2026: esse instante dura de 11 a 83 ms, conforme a velocidade do processador. Só apareceu em teste automático, que volta mais rápido do que uma pessoa                                                                                                                                                                                                                 | Pequeno         |
 
 ### 6.5 Novas funções
 
+D1, D15 e D16 foram feitas em 22/12/2026, e D17 a D22, em 23/12/2026 (§1, "Do convite à resposta", "Ninguém esquece", "Primeira semana", "Vontade de voltar" e "Telas de quem lidera").
+
 | Nº  | Proposta                                    | Por quê                                                                                                                                                                                                               | Tamanho |
 | --- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| D1  | Responder presença direto no Início         | O próximo encontro aparece no Início, mas a resposta fica na página do evento                                                                                                                                         | Pequeno |
 | D2  | Escala que usa disponibilidade e talentos   | O cadastro pergunta dias, turnos e talentos, mas a sugestão de escala não usa essas respostas. A ficha mostra e ninguém consegue corrigir depois                                                                      | Médio   |
 | D3  | Aviso automático de acompanhamento          | As Análises do Assistente já apontam o visitante que veio 3 vezes em 60 dias e quem sumiu, mas só para quem abre e pede. Viraria um aviso para os conselheiros                                                        | Pequeno |
 | D4  | Frequência: comparar períodos e exportar    | Pendente desde o Ciclo 4 (`docs/06`). A tela mostra um período por vez e não exporta                                                                                                                                  | Médio   |

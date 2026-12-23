@@ -3,10 +3,11 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
-	import { api, apiCache } from '$lib/api';
+	import { api, apiCache, type Sessao } from '$lib/api';
+	import { ultimoUso } from '$shared/tempo';
 	import { toasts } from '$lib/toasts.svelte';
 
-	let sessoes: any[] = $state([]);
+	let sessoes = $state<Sessao[]>([]);
 	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
 	let confirmando = $state(false);
@@ -33,12 +34,13 @@
 
 	onMount(async () => {
 		try {
-			sessoes = await apiCache.sessoes();
+			// Este aparelho primeiro; os outros já vêm do usado há menos tempo para o mais parado.
+			sessoes = (await apiCache.sessoes()).sort((a, b) => Number(b.atual) - Number(a.atual));
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
-					? 'Você está offline. Os dispositivos conectados estão indisponíveis sem conexão.'
-					: 'Não foi possível carregar os dispositivos. Tente novamente.';
+					? 'Você está offline. A lista de aparelhos precisa de conexão.'
+					: 'Não foi possível carregar os aparelhos. Tente novamente.';
 		} finally {
 			carregando = false;
 		}
@@ -61,8 +63,8 @@
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
-					? 'Você está offline. Não é possível desconectar dispositivos sem conexão.'
-					: 'Erro ao desconectar dispositivos.';
+					? 'Você está offline. Não é possível desconectar aparelhos sem conexão.'
+					: 'Erro ao desconectar os aparelhos.';
 		} finally {
 			revogando = false;
 		}
@@ -70,20 +72,21 @@
 </script>
 
 <svelte:head>
-	<title>Dispositivos conectados · Eagles</title>
+	<title>Aparelhos conectados · Eagles</title>
 </svelte:head>
 
 <main class="conteudo">
 	<div class="pilha">
 		<header>
-			<h1>Dispositivos conectados</h1>
+			<h1>Aparelhos conectados</h1>
 			<p class="legenda">
-				Cada aparelho em que você entrou aparece aqui. Se algum não for seu, desconecte.
+				Cada aparelho em que você entrou aparece aqui. Se algum não for seu, ou você não usa mais,
+				desconecte.
 			</p>
 		</header>
 
 		{#if carregando}
-			<Esqueleto variante="lista" linhas={3} rotulo="Carregando dispositivos" />
+			<Esqueleto variante="lista" linhas={3} rotulo="Carregando aparelhos" />
 		{:else if erro}
 			<Aviso tom="erro">{erro}</Aviso>
 			<Botao onclick={() => location.reload()} variante="texto">Tentar novamente</Botao>
@@ -93,6 +96,7 @@
 					<li class:atual={s.atual}>
 						<div>
 							<strong>{s.aparelho}</strong>
+							{#if s.usadaEm && !s.atual}<span>Usado {ultimoUso(s.usadaEm)}</span>{/if}
 							<span>Entrou em {formatador.format(new Date(s.criadaEm))}</span>
 						</div>
 						{#if s.atual}<span class="marcador">este aparelho</span>{/if}

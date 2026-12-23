@@ -23,9 +23,18 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 ## Estado da produção (conferido em 22/12/2026)
 
-- **App (Firebase Hosting):** está no ar a versão gerada em 21/12/2026, às 18h44 (horário de Brasília), a partir da `main` em `efe450a`. Conferido comparando o código publicado com um build dessa revisão. As correções de 22/12 ainda não estão no ar, entre elas a imagem da prévia de links: a publicada tem 1,6 MB, e a corrigida, 82 KB.
-- **API na VPS:** a versão **não foi conferida**. O último registro é de 01/12/2026 (`6e587db`), com as migrações `0000` a `0020`. Para saber se ela acompanha o app, abra este endereço no navegador, sem entrar na conta: <https://api.164-152-195-199.sslip.io/api/cadastro/outside>. Se aparecer "Não autenticado", a API é de 18/12/2026 ou mais nova. Se aparecer erro 404, ela é mais antiga que o app: publique a API (§5).
+- **App (Firebase Hosting):** está no ar a versão gerada em 22/12/2026, às 12h08 (horário de Brasília), a partir da `main` em `0352a76`. Conferido comparando o código publicado com um build dessa revisão.
+- **API na VPS:** a versão **não foi conferida**. O último registro é de 01/12/2026 (`6e587db`), com as migrações `0000` a `0020`. Para saber se ela acompanha o app, abra este endereço no navegador, sem entrar na conta: <https://api.164-152-195-199.sslip.io/api/cadastro/pedidos>. Se aparecer "Não autenticado", a API é de 22/12/2026 ou mais nova. Se aparecer erro 404, ela é mais antiga que o app: publique a API (§5).
 - **Serviço de mídias (§2.8):** também não conferido. Para testar, envie uma foto nos Momentos de um evento.
+
+**Falta publicar,** feito depois disso:
+
+- As fotos sem localização (migração `0048`): só mudam a API.
+- Do convite à resposta: muda o app e a API, sem migração. Publique os dois no mesmo dia, a API primeiro. Com só um no ar nada quebra, mas a resposta no Início e a lista de quem falta não aparecem. Com só a API no ar, mudar ou cancelar um encontro já avisa as pessoas, se as notificações estiverem ligadas, e a tela ainda não diz isso a quem muda.
+- Ninguém esquece (migração `0049`): muda o app e a API. Publique junto com o item acima, a API primeiro. Com só um no ar nada quebra, mas ninguém consegue responder à escala. Com só a API no ar, quem está escalado e responde "Não vou" já gera o aviso a quem cuida da escala, se as notificações estiverem ligadas.
+- Primeira semana (migração `0050`): muda o app e a API. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra. Com só o app, a senha continua sendo pedida a cada 30 dias, a recuperação continua só por e-mail e os primeiros passos não aparecem.
+- Vontade de voltar (migração `0051`): muda o app e a API. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra, mas as fotos novas, o obrigado e as listas do perfil não aparecem. Com só a API no ar, o aviso de obrigado já sai para quem serviu, se as notificações estiverem ligadas.
+- Telas de quem lidera: só o app, sem migração. Vai junto quando o app for publicado.
 
 Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
 
@@ -94,18 +103,18 @@ tráfego entra só pelo domínio, em HTTPS.
 
 Cole o conteúdo de [`deploy/.env.example`](deploy/.env.example) e preencha:
 
-| Variável                                                   | Valor                                                                                                                                                           |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                                                                                                                          |
-| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)                                                                                                  |
-| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                                                                                                                          |
-| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK)                                                                                            |
-| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                                                                                                                          |
-| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha")                                                                                                  |
-| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                                                                                 |
-| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                                                                                |
-| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude. O Master também configura a IA pelo app, em Assistente → Configurar IA                              |
-| `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite, a foto do Eagles Awards para quem não tem cadastro e as fotos e vídeos dos eventos (§2.8) |
+| Variável                                                   | Valor                                                                                                                                                                  |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                                                                                                                                 |
+| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)                                                                                                         |
+| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                                                                                                                                 |
+| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK)                                                                                                   |
+| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                                                                                                                                 |
+| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha"). Sem elas, o link vai pelo WhatsApp, se o envio direto estiver ligado, ou o pedido fica com a liderança |
+| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                                                                                        |
+| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                                                                                       |
+| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude. O Master também configura a IA pelo app, em Assistente → Configurar IA                                     |
+| `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite, a foto do Eagles Awards para quem não tem cadastro e as fotos e vídeos dos eventos (§2.8)        |
 
 Sem `JWT_SECRET`, `POSTGRES_PASSWORD`, `FRONTEND_URL`, `PUBLIC_API_URL` ou
 `BACKUP_SENHA`, o compose se recusa a subir e diz qual falta.
@@ -215,13 +224,16 @@ Líderes e conselheiros cadastram e convidam pessoas em
    já entra. **Reenviar convite** invalida o link anterior.
 
 Quem já tem acesso não recebe convite: se esqueceu a senha, usa
-"Esqueci minha senha" (precisa de e-mail cadastrado).
+"Esqueci minha senha", com o e-mail ou o telefone de entrar. O link vai por
+e-mail ou pelo WhatsApp (com o envio direto ligado em Integrações). Se o app não
+conseguir enviar, o pedido aparece para os líderes em Administração → Contas, de
+onde sai um link de 24 horas.
 
 ### 2.8 Serviço de mídias (fotos e vídeos dos eventos)
 
-A arte do convite, as imagens dos anexos, a foto de quem não tem cadastro no
-Eagles Awards e as fotos e vídeos dos **Momentos** de cada evento passam por
-um container próprio, o `midias` (código em
+A arte do convite, as imagens dos anexos, as fotos de comprovantes e termos
+assinados, a foto de quem não tem cadastro no Eagles Awards e as fotos e vídeos
+dos **Momentos** de cada evento passam por um container próprio, o `midias` (código em
 `src/midias/`, imagem em `deploy/midias/Dockerfile`). Ele tira a localização e
 os demais metadados e converte foto para JPEG/WebP e vídeo para MP4 (H.264,
 lado menor até 720 px). Arquivo que não é foto ou vídeo de verdade é recusado.
@@ -229,8 +241,8 @@ As fotos e os vídeos dos Momentos ficam no volume `eagles_midias`; as outras
 imagens voltam limpas para a API, que guarda no banco.
 
 O resto não passa por ele: a foto de perfil, a do cadastro pelo link e as
-imagens dos troféus e do Eagles Awards são refeitas pela própria API, e os comprovantes e termos
-assinados são guardados como chegam (proposta B1 em `docs/07` §6).
+imagens dos troféus e do Eagles Awards são refeitas pela própria API. PDF é
+guardado como chega.
 
 Como ele fica isolado no compose:
 
@@ -254,7 +266,23 @@ Como ele fica isolado no compose:
 
 Sem `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO`, o resto do app funciona como
 antes: essas funções avisam "Fotos e vídeos ainda não estão configurados no
-servidor." e o serviço `midias` fica parado, com o motivo no log.
+servidor." e o serviço `midias` fica parado, com o motivo no log. A exceção são
+os comprovantes e termos: sem o serviço, a própria API limpa a foto, e o envio
+não para.
+
+**Fotos guardadas antes da limpeza.** Os comprovantes, os termos e as imagens
+de anexos enviados antes da migração `0048` são limpos pela própria API, sem
+ninguém pedir: um minuto depois de ela subir e a cada 6 horas. Só muda a foto
+que tem dados escondidos, e **a troca não tem volta**. As imagens de anexos só o
+serviço `midias` abre; sem ele, esperam. Quando há o que fazer, o log da API mostra uma
+linha assim (os números são só exemplo):
+
+```
+[MANUTENÇÃO] fotos guardadas: 12 limpas dos dados do celular, 0 que não abriram e ficaram como estavam e 3 de anexos esperando o serviço de mídias
+```
+
+Os backups feitos antes disso guardam as fotos como eram, até saírem: os 7
+últimos na VPS e 90 dias no remoto (§7).
 
 Depois do deploy:
 
@@ -274,10 +302,10 @@ Depois do deploy:
 Dois endereços vão **dentro do build**, vindos de [`.env.production`](.env.production)
 (versionado; só tem URLs públicas). O build se recusa a sair sem os dois em `https://`:
 
-| Variável          | Para quê                                                                      |
-| ----------------- | ----------------------------------------------------------------------------- |
-| `PUBLIC_API_URL`  | Para onde o app manda as chamadas                                             |
-| `PUBLIC_SITE_URL` | Endereço do próprio app, para a prévia de links do WhatsApp (imagem e título) |
+| Variável          | Para quê                                                                                                                                                        |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_API_URL`  | Para onde o app manda as chamadas                                                                                                                               |
+| `PUBLIC_SITE_URL` | Endereço do próprio app: vai nos links que saem dele (convite, escala, avisos, agenda e QR Code do check-in) e na prévia de links do WhatsApp (imagem e título) |
 
 O WhatsApp guarda a prévia por endereço: um link já enviado antes de uma
 mudança continua com a prévia antiga. Para conferir a nova, envie um endereço
@@ -435,10 +463,10 @@ O acervo volta como estava no último backup, com o dono da pasta do volume.
 
 O mesmo `build/` serve às três frentes:
 
-| Plataforma         | Entrega                                                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------- |
-| PWA (iOS, desktop) | O próprio site do Firebase. No iPhone: Safari → Compartilhar → Adicionar à Tela de Início |
-| APK Android        | Capacitor embrulha o `build/` num WebView (`capacitor.config.ts`)                         |
+| Plataforma         | Entrega                                                                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| PWA (iOS, desktop) | O próprio site do Firebase. No iPhone: Safari → Compartilhar (às vezes dentro do botão de três pontos) → Adicionar à Tela de Início |
+| APK Android        | Capacitor embrulha o `build/` num WebView (`capacitor.config.ts`)                                                                   |
 
 O APK chama a mesma API em HTTPS; a origem dele é `https://localhost`, por
 isso ela está em `CORS_ORIGINS`.
@@ -473,10 +501,10 @@ no logout. As outras telas não têm cópia: precisam da rede. Código em
 - Atrás do proxy reverso (Caddy ou Traefik), a API usa o IP real do cliente (`X-Forwarded-For`,
   `XFF_DEPTH=1`) para o limite de tentativas. Se um dia houver outro proxy na
   frente (ex.: Cloudflare), aumente `XFF_DEPTH` para 2.
-- Links de redefinição de senha pedidos por e-mail valem 15 minutos; o link gerado pela
+- O link de nova senha que o app manda vale 15 minutos; o gerado pela
   liderança (Administração → Contas) e a senha provisória valem 24 horas. Os links são de uso
   único e o banco guarda só o hash.
-- Sessão e token valem 30 dias. Senha errada 5 vezes bloqueia a conta por 15 min,
+- A sessão vale 30 dias a partir do último uso, até 1 ano depois da entrada. Senha errada 5 vezes bloqueia a conta por 15 min,
   depois 30 min, 1 h… (até 24 h) — gravado no banco. Login, logout, falhas e
   bloqueios ficam na auditoria.
 - Quando o banco recusa uma gravação, o log da API mostra "Erro do banco:", o motivo, a consulta

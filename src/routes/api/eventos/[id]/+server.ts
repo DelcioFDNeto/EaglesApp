@@ -14,6 +14,9 @@ import {
 } from '$server/db/schema';
 import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
 import { categoriasDoEvento } from '$server/eventos/categorias';
+import { minhasFuncoesNoEncontro } from '$server/responsabilidades/resposta';
+import { avisarMudanca } from '$server/eventos/aviso-mudanca';
+import { quemFaltaResponder } from '$server/eventos/convidados';
 import { MAX_LOCAL_URL, validarUrlLocal } from '$shared/local-evento';
 import { can } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
@@ -101,41 +104,51 @@ export const GET = async ({ request, params, locals }) => {
 		return json({ erro: 'Sem permissão para ver este evento.' }, { status: 403 });
 	}
 
-	const [[tipo], grupoRow, checkinQrAtivo, iaAtiva, [minhaPresenca]] = await Promise.all([
-		banco
-			.select({
-				id: eventType.id,
-				name: eventType.name,
-				slug: eventType.slug,
-				color: eventType.color
-			})
-			.from(eventType)
-			.where(eq(eventType.id, evento.eventTypeId))
-			.limit(1),
-		evento.groupId
-			? banco
-					.select({ id: group.id, name: group.name })
-					.from(group)
-					.where(eq(group.id, evento.groupId))
-					.limit(1)
-					.then((rows) => rows[0] ?? null)
-			: Promise.resolve(null),
-		flagAtiva(banco, actor.teamId, 'checkin_qrcode'),
-		flagAtiva(banco, actor.teamId, 'ia_assistente'),
-		banco
-			.select({
-				id: presence.id,
-				status: presence.status,
-				registrationMethod: presence.registrationMethod,
-				registeredAt: presence.registeredAt
-			})
-			.from(presence)
-			.where(and(eq(presence.eventId, eventoId), eq(presence.personId, actor.personId)))
-			.limit(1)
-	]);
+	const [[tipo], grupoRow, checkinQrAtivo, iaAtiva, avisaMudancas, [minhaPresenca]] =
+		await Promise.all([
+			banco
+				.select({
+					id: eventType.id,
+					name: eventType.name,
+					slug: eventType.slug,
+					color: eventType.color
+				})
+				.from(eventType)
+				.where(eq(eventType.id, evento.eventTypeId))
+				.limit(1),
+			evento.groupId
+				? banco
+						.select({ id: group.id, name: group.name })
+						.from(group)
+						.where(eq(group.id, evento.groupId))
+						.limit(1)
+						.then((rows) => rows[0] ?? null)
+				: Promise.resolve(null),
+			flagAtiva(banco, actor.teamId, 'checkin_qrcode'),
+			flagAtiva(banco, actor.teamId, 'ia_assistente'),
+			flagAtiva(banco, actor.teamId, 'notificacoes_ativas'),
+			banco
+				.select({
+					id: presence.id,
+					status: presence.status,
+					registrationMethod: presence.registrationMethod,
+					registeredAt: presence.registeredAt
+				})
+				.from(presence)
+				.where(and(eq(presence.eventId, eventoId), eq(presence.personId, actor.personId)))
+				.limit(1)
+		]);
 
 	// Tipos com categorias (ex.: PG): cada categoria com quem foi atribuído.
-	const categorias = await categoriasDoEvento(banco, actor.teamId, evento);
+	const podeGerenciarEscala = can(actor, 'responsibility.manage', { groupId: evento.groupId });
+	const categorias = await categoriasDoEvento(
+		banco,
+		actor.teamId,
+		evento,
+		(personId) => podeGerenciarEscala || personId === actor.personId
+	);
+
+	const minhasFuncoes = await minhasFuncoesNoEncontro(banco, actor.personId, evento);
 
 	const meuCheckin =
 		minhaPresenca && (minhaPresenca.status === 'present' || minhaPresenca.status === 'late')
@@ -195,6 +208,18 @@ export const GET = async ({ request, params, locals }) => {
 
 	const minha = inscricoes.find((i) => i.personId === actor.personId) ?? null;
 
+	// Quem falta responder: só para quem organiza, e só enquanto ainda dá para responder.
+	const encerrado = eventoEncerrado(evento);
+	const semResposta =
+		podeGerenciar && evento.rsvpEnabled && evento.status !== 'cancelled' && !encerrado
+			? await quemFaltaResponder(banco, {
+					teamId: actor.teamId,
+					publico,
+					responderam: inscricoes.map((i) => i.personId),
+					verContatos: podeVerSensivel
+				})
+			: null;
+
 	// Série recorrente (Onda 4): a tela oferece "só esta" ou "esta e as próximas".
 	let serie = null;
 	if (evento.seriesId) {
@@ -226,7 +251,7 @@ export const GET = async ({ request, params, locals }) => {
 			location: evento.location,
 			locationUrl: evento.locationUrl,
 			status: evento.status,
-			encerrado: eventoEncerrado(evento),
+			encerrado,
 			cancelamento: evento.cancelledAt
 				? {
 						em: evento.cancelledAt,
@@ -261,6 +286,8 @@ export const GET = async ({ request, params, locals }) => {
 			createdAt: evento.createdAt
 		},
 		categorias,
+		// Só as da própria pessoa: quem está na escala responde por elas, mesmo visitante.
+		minhasFuncoes,
 		minhaInscricao: minha
 			? {
 					id: minha.id,
@@ -272,12 +299,14 @@ export const GET = async ({ request, params, locals }) => {
 			: null,
 		checkinQrAtivo,
 		iaAtiva,
+		// Mudar dia, hora ou local, ou cancelar, avisa as pessoas: a tela diz antes de salvar.
+		avisaMudancas,
 		meuCheckin,
 		permissoesEvento: {
 			podeGerenciarEvento: podeGerenciar,
 			podeRegistrarPresenca: can(actor, 'attendance.record', { groupId: evento.groupId }),
 			podeVerRelatorio: can(actor, 'attendance.report', { groupId: evento.groupId }),
-			podeGerenciarEscala: can(actor, 'responsibility.manage', { groupId: evento.groupId }),
+			podeGerenciarEscala,
 			podeResponderPresenca: responde
 		},
 		inscricoes: inscricoes.map((i) => ({
@@ -293,7 +322,8 @@ export const GET = async ({ request, params, locals }) => {
 				whatsapp: podeVerSensivel || i.personId === actor.personId ? i.whatsapp : null,
 				status: i.status
 			}
-		}))
+		})),
+		semResposta
 	});
 };
 
@@ -615,6 +645,16 @@ export const PATCH = async ({ request, params, locals }) => {
 		}
 	});
 
+	const mudanca = await avisarMudanca(banco, {
+		teamId: actor.teamId,
+		autorId: actor.personId,
+		alteracoes: [
+			{ antes: atual, depois: atualizado },
+			...seguintes.map((o) => ({ antes: o, depois: { ...o, ...mudancasPara(o) } }))
+		],
+		agora: agoraEdicao
+	});
+
 	const extra = seguintes.length > 0 ? ` (e mais ${seguintes.length} ocorrência(s) seguintes)` : '';
 	return json({
 		ok: true,
@@ -632,6 +672,7 @@ export const PATCH = async ({ request, params, locals }) => {
 			endsAt: atualizado.endsAt,
 			status: atualizado.status,
 			cancelReason: atualizado.cancelReason
-		}
+		},
+		mudanca
 	});
 };

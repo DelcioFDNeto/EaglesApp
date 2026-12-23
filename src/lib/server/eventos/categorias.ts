@@ -1,7 +1,16 @@
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Database } from '../db';
-import { escala, eventType, person, responsabilidade } from '../db/schema';
+import {
+	escala,
+	eventRegistration,
+	eventType,
+	person,
+	responsabilidade,
+	type event
+} from '../db/schema';
+import { encontroAberto, presencaDeQuemEstaNaEscala } from '../responsabilidades/resposta';
 import type { CategoriaDoEvento } from '$shared/categorias';
+import { situacaoNaEscala } from '$shared/escala';
 
 /**
  * Categorias iniciais do PG, na ordem da lista "precisamos providenciar" que a
@@ -79,12 +88,13 @@ export async function tipoUsaCategorias(
 /**
  * As categorias do evento (as responsabilidades ativas do tipo, por `ordem` e
  * nome), cada uma com quem foi atribuído. `null` quando o tipo não usa
- * categorias.
+ * categorias. `veResposta` diz de quem o leitor pode saber se pode ou não.
  */
 export async function categoriasDoEvento(
 	banco: Database,
 	teamId: string,
-	evento: { id: string; eventTypeId: string }
+	evento: Pick<typeof event.$inferSelect, 'id' | 'eventTypeId' | 'status' | 'startsAt' | 'endsAt'>,
+	veResposta: (personId: string | null) => boolean
 ): Promise<CategoriaDoEvento[] | null> {
 	const categorias = await banco
 		.select({ id: responsabilidade.id, nome: responsabilidade.nome })
@@ -104,10 +114,15 @@ export async function categoriasDoEvento(
 			escalaId: escala.id,
 			responsabilidadeId: escala.responsabilidadeId,
 			personId: escala.personId,
-			nome: sql<string>`coalesce(${person.fullName}, ${escala.nomeLivre})`
+			nome: sql<string>`coalesce(${person.fullName}, ${escala.nomeLivre})`,
+			status: escala.status,
+			resposta: escala.resposta,
+			motivoResposta: escala.motivoResposta,
+			presenca: eventRegistration.option
 		})
 		.from(escala)
 		.leftJoin(person, eq(person.id, escala.personId))
+		.leftJoin(eventRegistration, presencaDeQuemEstaNaEscala)
 		.where(
 			and(
 				eq(escala.eventId, evento.id),
@@ -120,12 +135,19 @@ export async function categoriasDoEvento(
 		)
 		.orderBy(asc(escala.ordem), asc(escala.createdAt));
 
+	const aberto = encontroAberto(evento);
 	return categorias.map((c) => ({
 		responsabilidadeId: c.id,
 		nome: c.nome,
 		itens: itens
 			.filter((i) => i.responsabilidadeId === c.id)
-			.map(({ escalaId, personId, nome }) => ({ escalaId, personId, nome }))
+			.map((i) => {
+				const { escalaId, personId, nome, motivoResposta } = i;
+				const item = { escalaId, personId, nome };
+				return veResposta(personId)
+					? { ...item, situacao: situacaoNaEscala(i, i.presenca, aberto), motivoResposta }
+					: item;
+			})
 	}));
 }
 

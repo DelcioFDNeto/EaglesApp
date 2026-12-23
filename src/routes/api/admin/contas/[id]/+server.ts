@@ -7,10 +7,11 @@ import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, type Actor } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { hashPassword, PASSWORD_PROBLEM_MESSAGE, validatePassword } from '$server/auth/password';
-import { checkRateLimit, clearRateLimit, RULES } from '$server/auth/ratelimit';
+import { checkRateLimit, limparLimitesDeLogin, RULES } from '$server/auth/ratelimit';
 import { ehMaster } from '$server/lideranca/regras';
 import { carregarAlvo, type Alvo } from '$server/pessoas/alvo';
 import { buscarContatoEmUso, contatoSchema, mensagemContatoEmUso } from '$server/pessoas/contato';
+import { encerrarPedidoDeSenha, pedidosDeSenha } from '$server/contas/recuperacao';
 import {
 	contaDaPessoa,
 	detalheDeAcesso,
@@ -30,11 +31,12 @@ import { enviarMensagemWhatsapp } from '$server/whatsapp/servico';
  * GET  — estado, aparelhos conectados e os últimos eventos de acesso.
  * POST — uma ação de suporte por chamada (`acao`), cada uma auditada:
  *        link de nova senha, senha provisória, desbloquear, desconectar
- *        aparelhos, desativar/reativar, trocar o contato de login e remover
- *        o acesso (a pessoa continua no cadastro).
+ *        aparelhos, desativar/reativar, trocar o contato de login, remover
+ *        o acesso (a pessoa continua no cadastro) e dispensar o pedido de
+ *        senha nova que não era para ter vindo.
  *
  * PERMISSÃO: `account.manage` (reservada a líderes e Master). Sobre a conta
- * de outro líder, um líder só ajuda (link, desbloqueio, desconectar); o resto
+ * de outro líder, um líder só ajuda (desbloquear, desconectar); o resto
  * fica com o Master. A própria conta se cuida em "Meu perfil".
  */
 
@@ -79,11 +81,14 @@ async function preparar(
 export const GET = async ({ request, params, locals, getClientAddress }) => {
 	const preparo = await preparar(request, params, locals, getClientAddress);
 	if (!preparo.ok) return preparo.resposta;
-	const { alvo } = preparo.ctx;
+	const { actor, alvo } = preparo.ctx;
 
 	const banco = db();
 	const conta = await contaDaPessoa(banco, alvo.id);
-	const detalhe = await detalheDeAcesso(banco, { personId: alvo.id, contaId: conta?.id ?? null });
+	const [detalhe, pedidos] = await Promise.all([
+		detalheDeAcesso(banco, { personId: alvo.id, contaId: conta?.id ?? null }),
+		pedidosDeSenha(banco, actor)
+	]);
 
 	return json({
 		pessoa: { id: alvo.id, nome: alvo.nome, grupo: alvo.grupoNome, topo: alvo.topo },
@@ -98,7 +103,8 @@ export const GET = async ({ request, params, locals, getClientAddress }) => {
 					tentativasFalhas: conta.failedAttempts,
 					bloqueadaAte: conta.lockedUntil,
 					desativadaEm: conta.disabledAt,
-					criadaEm: conta.createdAt
+					criadaEm: conta.createdAt,
+					pediuSenhaEm: pedidos.get(alvo.id) ?? null
 				}
 			: null,
 		...detalhe
@@ -113,7 +119,8 @@ const acaoSchema = z.discriminatedUnion('acao', [
 	z.object({ acao: z.literal('desativar') }),
 	z.object({ acao: z.literal('reativar') }),
 	contatoSchema.extend({ acao: z.literal('contato') }),
-	z.object({ acao: z.literal('remover_acesso') })
+	z.object({ acao: z.literal('remover_acesso') }),
+	z.object({ acao: z.literal('dispensar_pedido') })
 ]);
 
 type Acao = z.infer<typeof acaoSchema>;
@@ -205,6 +212,7 @@ async function executar(
 	const { alvo } = ctx;
 	const agora = new Date();
 	const acao: AcaoConta = dados.acao;
+	const pedido = { teamId: ctx.actor.teamId, personId: alvo.id };
 
 	switch (dados.acao) {
 		case 'link_senha': {
@@ -236,6 +244,7 @@ async function executar(
 				nome: alvo.nome,
 				telefoneContato: telefone
 			});
+			await encerrarPedidoDeSenha(banco, pedido);
 			let whatsappEnviado = false;
 			let whatsappErro: string | null = null;
 			if (dados.enviarWhatsappDireto && telefone) {
@@ -311,6 +320,7 @@ async function executar(
 				}));
 			});
 			limparLimitesDeLogin(conta);
+			await encerrarPedidoDeSenha(banco, pedido);
 			await registrar(banco, ctx, conta, 'auth.senha_provisoria', {
 				sessoesEncerradas: encerradas
 			});
@@ -377,6 +387,7 @@ async function executar(
 					contaId: conta.id
 				}));
 			});
+			await encerrarPedidoDeSenha(banco, pedido);
 			await registrar(banco, ctx, conta, 'auth.acesso_desativado', {
 				sessoesEncerradas: encerradas
 			});
@@ -457,6 +468,7 @@ async function executar(
 		case 'remover_acesso': {
 			await banco.transaction(async (tx) => {
 				await encerrarAcessos(tx, { personId: alvo.id, contaId: conta.id });
+				await encerrarPedidoDeSenha(tx, pedido);
 				// As sessões caem junto (ON DELETE CASCADE).
 				await tx.delete(userAccount).where(eq(userAccount.id, conta.id));
 			});
@@ -471,14 +483,19 @@ async function executar(
 				estado: 'sem_acesso'
 			});
 		}
-	}
-}
 
-/**
- * O limite em memória do login fica por 15 min mesmo depois do desbloqueio.
- * Zera as chaves conhecidas (e-mail e telefone como o login normaliza).
- */
-function limparLimitesDeLogin(conta: ContaCompleta) {
-	if (conta.email) clearRateLimit(`login:conta:${conta.email.toLowerCase()}`);
-	if (conta.phone) clearRateLimit(`login:conta:${conta.phone}`);
+		case 'dispensar_pedido': {
+			if (!conta.passwordRequestedAt) {
+				return json({ ok: true, acao, mensagem: 'O pedido já tinha sido resolvido.' });
+			}
+			await encerrarPedidoDeSenha(banco, pedido);
+			await registrar(banco, ctx, conta, 'auth.pedido_senha_dispensado');
+			return json({
+				ok: true,
+				acao,
+				mensagem: 'Pedido dispensado. A senha da pessoa continua a mesma.',
+				estado: await estadoAtual(banco, alvo.id)
+			});
+		}
+	}
 }

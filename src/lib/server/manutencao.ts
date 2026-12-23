@@ -8,12 +8,15 @@ import {
 	senhaReset
 } from './db/schema';
 import { apagarArquivosOrfaos, apagarFotosSemUso } from './arquivos/fotos';
+import { limparFotosGuardadas } from './arquivos/limpar-foto';
 import { NOME_CADASTRO_ANONIMIZADO, apagarCopiasAntigas } from './pessoas/copias';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
+import { conferirMidiasEmPreparo } from './midias/momentos';
 import { iniciarFila, pararFila } from './notificacoes/fila';
 import { gerarLembretesAniversario, gerarLembretesAutomaticos } from './notificacoes/motor';
 import { horaEmSaoPaulo } from './notificacoes/silencio';
+import { agradecerQuemServiu } from './responsabilidades/servico';
 import { estenderSeriesAtivas } from './eventos/recorrencia';
 
 /**
@@ -28,7 +31,8 @@ import { estenderSeriesAtivas } from './eventos/recorrencia';
  *     com mais de 90 dias (LGPD: minimização e retenção limitada).
  *
  * Ela também apaga o nome que ficou nos registros de quem foi excluído
- * definitivamente antes da migração 0028.
+ * definitivamente antes da migração 0028, e tira o lugar, a data e o aparelho
+ * das fotos de comprovantes, termos e anexos guardadas antes da 0048.
  *
  * Roda dentro do próprio processo da API (iniciado em `hooks.server.ts`): para
  * uma VPS com uma instância, uma fila externa (pg-boss) seria peça a mais para
@@ -133,6 +137,18 @@ export function iniciarManutencao(banco: () => Database): void {
 			console.log(`[MANUTENÇÃO] rate limit: ${removidos} entradas ociosas removidas`);
 	}, A_CADA_10_MIN);
 
+	// Foto que ficou pronta depois de fechada a tela de quem enviou: sem isto, só apareceria no
+	// Início dos outros quando alguém abrisse aquele encontro.
+	const midias10m = setInterval(async () => {
+		try {
+			const mudaram = await conferirMidiasEmPreparo(banco());
+			if (mudaram > 0)
+				console.log(`[MANUTENÇÃO] ${mudaram} fotos e vídeos terminaram de ser preparados`);
+		} catch (erro) {
+			console.error('[MANUTENÇÃO] falha ao conferir as fotos e os vídeos em preparo', erro);
+		}
+	}, A_CADA_10_MIN);
+
 	const rodarBanco = async () => {
 		try {
 			const r = await limparBanco(banco());
@@ -165,6 +181,17 @@ export function iniciarManutencao(banco: () => Database): void {
 		} catch (erro) {
 			console.error('[MANUTENÇÃO] falha ao estender séries recorrentes', erro);
 		}
+		// Por último: na primeira rodada depois da 0048 pode levar alguns minutos.
+		try {
+			const r = await limparFotosGuardadas(banco());
+			if (r.limpas + r.naoAbriram + r.esperando > 0) {
+				console.log(
+					`[MANUTENÇÃO] fotos guardadas: ${r.limpas} limpas dos dados do celular, ${r.naoAbriram} que não abriram e ficaram como estavam e ${r.esperando} de anexos esperando o serviço de mídias`
+				);
+			}
+		} catch (erro) {
+			console.error('[MANUTENÇÃO] falha ao limpar as fotos guardadas', erro);
+		}
 	};
 
 	// Primeira rodada um minuto depois de subir: não disputa com as migrações
@@ -183,7 +210,7 @@ export function iniciarManutencao(banco: () => Database): void {
 		} catch (erro) {
 			console.error('[MANUTENÇÃO] falha ao gerar lembretes automáticos', erro);
 		}
-		// Aniversariantes do dia: dispara automaticamente a partir das 8h (BRT), idempotente por dia.
+		// Aniversariantes do dia e obrigado a quem serviu ontem: a partir das 8h (BRT), uma vez só.
 		if (horaEmSaoPaulo() >= 8) {
 			try {
 				const totalAniv = await gerarLembretesAniversario(banco());
@@ -193,6 +220,12 @@ export function iniciarManutencao(banco: () => Database): void {
 			} catch (erro) {
 				console.error('[MANUTENÇÃO] falha ao gerar lembretes de aniversário', erro);
 			}
+			try {
+				const obrigados = await agradecerQuemServiu(banco());
+				if (obrigados > 0) console.log(`[MANUTENÇÃO] ${obrigados} obrigado(s) a quem serviu`);
+			} catch (erro) {
+				console.error('[MANUTENÇÃO] falha ao agradecer quem serviu', erro);
+			}
 		}
 	};
 
@@ -200,9 +233,11 @@ export function iniciarManutencao(banco: () => Database): void {
 	const primeiroLembrete = setTimeout(rodarLembretes, 90_000);
 	const lembretes30m = setInterval(rodarLembretes, A_CADA_30_MIN);
 
-	for (const t of [memoria, primeira, banco6h, primeiroLembrete, lembretes30m]) t.unref?.();
+	for (const t of [memoria, midias10m, primeira, banco6h, primeiroLembrete, lembretes30m])
+		t.unref?.();
 	timers = [
 		memoria,
+		midias10m,
 		primeira as unknown as ReturnType<typeof setInterval>,
 		banco6h,
 		primeiroLembrete as unknown as ReturnType<typeof setInterval>,

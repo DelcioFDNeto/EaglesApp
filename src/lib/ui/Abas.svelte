@@ -14,7 +14,8 @@
 		ativa = $bindable<T>(),
 		rotuloLista,
 		aoTrocar = undefined,
-		idBase
+		idBase,
+		cheia = false
 	}: {
 		itens: ReadonlyArray<ItemAba<T>>;
 		ativa: T;
@@ -22,6 +23,8 @@
 		aoTrocar?: (valor: T) => void;
 		/** Base para gerar ids estáveis de `aria-controls`/`tabpanel`. */
 		idBase?: string;
+		/** As abas dividem a largura toda, para caberem num celular estreito. */
+		cheia?: boolean;
 	} = $props();
 
 	let listaEl: HTMLElement | undefined = $state();
@@ -88,7 +91,7 @@
 	}
 </script>
 
-<div class="abas" role="tablist" aria-label={rotuloLista} bind:this={listaEl}>
+<div class="abas" class:cheia role="tablist" aria-label={rotuloLista} bind:this={listaEl}>
 	{#each itens as item, idx (item.valor)}
 		{@const selecionada = ativa === item.valor}
 		<button
@@ -156,6 +159,11 @@
 			color var(--transicao),
 			background-color var(--transicao),
 			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	.cheia .aba {
+		flex: 1 0 auto;
+		padding: 0 var(--esp-1);
 	}
 
 	.aba:active {

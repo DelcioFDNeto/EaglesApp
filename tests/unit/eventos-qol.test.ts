@@ -29,7 +29,7 @@ const formBase = (extra: Partial<DadosFormulario> = {}): DadosFormulario => ({
 	groupId: '',
 	inicio: '2026-12-18T19:00',
 	fim: '',
-	location: 'Rua Baião, 154 - Marambaia',
+	location: 'Rua das Acácias, 100 - Centro',
 	locationUrl: '',
 	responsiblePersonId: '',
 	description: '',
@@ -43,20 +43,20 @@ const formBase = (extra: Partial<DadosFormulario> = {}): DadosFormulario => ({
 
 describe('local-evento (CEP e Google Maps)', () => {
 	it('normaliza e formata CEP', () => {
-		expect(normalizarCep('66.615-210')).toBe('66615210');
-		expect(formatarCep('66615210')).toBe('66615-210');
-		expect(formatarCep('6661')).toBe('6661');
+		expect(normalizarCep('12.345-678')).toBe('12345678');
+		expect(formatarCep('12345678')).toBe('12345-678');
+		expect(formatarCep('1234')).toBe('1234');
 	});
 
 	it('monta endereço legível a partir do ViaCEP', () => {
 		expect(
 			formatarEnderecoCep({
-				logradouro: 'Rua Baião',
-				bairro: 'Marambaia',
+				logradouro: 'Rua das Acácias',
+				bairro: 'Centro',
 				cidade: 'Belém',
 				uf: 'pa'
 			})
-		).toBe('Rua Baião - Marambaia, Belém/PA');
+		).toBe('Rua das Acácias - Centro, Belém/PA');
 		expect(formatarEnderecoCep({ logradouro: null, bairro: null, cidade: 'Belém', uf: 'PA' })).toBe(
 			'Belém/PA'
 		);
@@ -75,9 +75,9 @@ describe('local-evento (CEP e Google Maps)', () => {
 	it('extrai endereço de link completo do Google Maps e ignora coordenadas/links curtos', () => {
 		expect(
 			extrairLocalDeUrlMaps(
-				'https://www.google.com/maps/place/Rua+Bai%C3%A3o,+154+-+Marambaia/@-1.41,-48.44,17z'
+				'https://www.google.com/maps/place/Rua+das+Ac%C3%A1cias,+100+-+Centro/@-1.45,-48.50,17z'
 			)
-		).toBe('Rua Baião, 154 - Marambaia');
+		).toBe('Rua das Acácias, 100 - Centro');
 		expect(extrairLocalDeUrlMaps('https://maps.google.com/?q=Av+Nazare+500')).toBe('Av Nazare 500');
 		expect(extrairLocalDeUrlMaps('https://maps.google.com/?q=-1.45,-48.50')).toBeNull();
 		expect(extrairLocalDeUrlMaps('https://maps.app.goo.gl/abc123')).toBeNull();
@@ -87,8 +87,8 @@ describe('local-evento (CEP e Google Maps)', () => {
 		expect(urlAbrirNoMapa('Rua X', 'https://maps.app.goo.gl/abc')).toBe(
 			'https://maps.app.goo.gl/abc'
 		);
-		expect(urlAbrirNoMapa('Rua Baião, 154', null)).toBe(
-			'https://www.google.com/maps/search/?api=1&query=Rua%20Bai%C3%A3o%2C%20154'
+		expect(urlAbrirNoMapa('Rua das Acácias, 100', null)).toBe(
+			'https://www.google.com/maps/search/?api=1&query=Rua%20das%20Ac%C3%A1cias%2C%20100'
 		);
 		expect(urlAbrirNoMapa('', null)).toBeNull();
 	});
@@ -101,7 +101,7 @@ describe('calendario-ics e convite com mapa', () => {
 				id: 'ev-1',
 				titulo: 'PG, Comunhão; Oração',
 				inicio: '2026-12-18T22:00:00.000Z',
-				local: 'Rua Baião, 154',
+				local: 'Rua das Acácias, 100',
 				localUrl: 'https://maps.app.goo.gl/abc',
 				descricao: 'Linha 1\nLinha 2'
 			},
@@ -111,7 +111,7 @@ describe('calendario-ics e convite com mapa', () => {
 		expect(ics).toContain('DTSTART:20261218T220000Z\r\n');
 		expect(ics).toContain('DTEND:20261219T000000Z\r\n');
 		expect(ics).toContain('SUMMARY:PG\\, Comunhão\\; Oração\r\n');
-		expect(ics).toContain('LOCATION:Rua Baião\\, 154\r\n');
+		expect(ics).toContain('LOCATION:Rua das Acácias\\, 100\r\n');
 		expect(ics).toContain('Mapa: https://maps.app.goo.gl/abc');
 		expect(ics).toContain('END:VCALENDAR\r\n');
 	});
@@ -135,7 +135,7 @@ describe('calendario-ics e convite com mapa', () => {
 		const semMapa = textoPadraoConvite({
 			titulo: 'PG',
 			inicio: '2026-12-18T22:00:00.000Z',
-			local: 'Casa do Yago',
+			local: 'Casa do Fulano',
 			ehPg: true,
 			agora: new Date('2026-12-11T18:00:00.000Z')
 		});
@@ -144,7 +144,7 @@ describe('calendario-ics e convite com mapa', () => {
 		const comMapa = textoPadraoConvite({
 			titulo: 'PG',
 			inicio: '2026-12-18T22:00:00.000Z',
-			local: 'Casa do Yago',
+			local: 'Casa do Fulano',
 			localUrl: 'https://maps.app.goo.gl/xyz',
 			ehPg: true,
 			agora: new Date('2026-12-11T18:00:00.000Z')
@@ -193,8 +193,8 @@ describe('gerarTextoEventoLocal (variações sempre diferentes)', () => {
 			titulo: 'PG de Sexta',
 			ehPg: true,
 			inicio: '2026-12-18T22:00:00.000Z',
-			local: 'Rua Baião, 154 - Marambaia (Casa do Yago)',
-			localUrl: 'https://maps.app.goo.gl/casa-yago',
+			local: 'Rua das Acácias, 100 - Centro (Casa do Fulano)',
+			localUrl: 'https://maps.app.goo.gl/casa-exemplo',
 			tom: 'acolhedor' as const,
 			agora: new Date('2026-12-11T18:00:00.000Z')
 		};
@@ -212,8 +212,8 @@ describe('gerarTextoEventoLocal (variações sempre diferentes)', () => {
 		for (const v of [v1, v2, v3]) {
 			expect(v).toContain('📅 Data: Sexta-feira, 18/12');
 			expect(v).toContain('⏰ Horário: 19h');
-			expect(v).toContain('📍 Local: Rua Baião, 154 - Marambaia (Casa do Yago)');
-			expect(v).toContain('🗺️ Mapa: https://maps.app.goo.gl/casa-yago');
+			expect(v).toContain('📍 Local: Rua das Acácias, 100 - Centro (Casa do Fulano)');
+			expect(v).toContain('🗺️ Mapa: https://maps.app.goo.gl/casa-exemplo');
 		}
 	});
 

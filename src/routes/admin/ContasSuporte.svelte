@@ -7,9 +7,10 @@
 	import Icone, { type NomeIcone } from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { sessao } from '$lib/sessao.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { ROTULO_ESTADO_CONTA, type EstadoConta } from '$shared/contas';
-	import { tempoRelativo } from '$shared/tempo';
+	import { ultimoUso } from '$shared/tempo';
 	import PainelConta from './PainelConta.svelte';
 	import PessoasRemovidas from './PessoasRemovidas.svelte';
 
@@ -17,9 +18,9 @@
 	 * Administração → Contas: suporte a quem usa o app.
 	 *
 	 * Uma lista de todo mundo da equipe com o estado do acesso (com acesso,
-	 * convite enviado, bloqueada, desativada, sem acesso), filtros por estado
-	 * que já dizem quantos são, busca por nome/telefone/e-mail e, ao tocar numa
-	 * pessoa, o painel com o que dá para fazer por ela.
+	 * convite enviado, bloqueada, desativada, sem acesso) e quem pediu senha
+	 * nova, filtros que já dizem quantos são, busca por nome/telefone/e-mail e,
+	 * ao tocar numa pessoa, o painel com o que dá para fazer por ela.
 	 */
 	type Conta = {
 		personId: string;
@@ -32,7 +33,11 @@
 		login: { email: string | null; telefone: string | null } | null;
 		ultimoAcesso: string | null;
 		trocaObrigatoria: boolean;
+		/** Só vem para quem pode mandar o link. A API anterior não manda. */
+		pediuSenhaEm?: string | null;
 	};
+
+	type Filtro = 'todas' | 'pediu_senha' | EstadoConta;
 
 	type Resposta = {
 		contas: Conta[];
@@ -42,12 +47,15 @@
 		ehMaster: boolean;
 	};
 
-	let { pessoaInicial = null }: { pessoaInicial?: string | null } = $props();
+	let {
+		pessoaInicial = null,
+		filtroInicial = null
+	}: { pessoaInicial?: string | null; filtroInicial?: string | null } = $props();
 
 	let dados = $state<Resposta | null>(null);
 	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
-	let filtro = $state<'todas' | EstadoConta>('todas');
+	let filtro = $state<Filtro>('todas');
 	let busca = $state('');
 	let aberta = $state<string | null>(null);
 	let versaoRemovidas = $state(0);
@@ -71,12 +79,19 @@
 			.normalize('NFD')
 			.replace(/\p{Diacritic}/gu, '');
 
+	const pediramSenha = $derived((dados?.contas ?? []).filter((c) => c.pediuSenhaEm));
+
+	const passaNoFiltro = (c: Conta) =>
+		filtro === 'todas' ||
+		(filtro === 'pediu_senha' ? Boolean(c.pediuSenhaEm) : c.estado === filtro);
+
 	const filtradas = $derived.by(() => {
 		const lista = dados?.contas ?? [];
 		const termo = normalizar(busca.trim());
 		const digitos = busca.replace(/\D/g, '');
 		return lista.filter((c) => {
-			if (filtro !== 'todas' && c.estado !== filtro) return false;
+			// A conta aberta fica: resolver o pedido a tira do filtro, e o link gerado sumiria junto.
+			if (!passaNoFiltro(c) && c.personId !== aberta) return false;
 			if (!termo) return true;
 			return (
 				normalizar(c.nome).includes(termo) ||
@@ -89,10 +104,15 @@
 
 	onMount(async () => {
 		await carregar();
-		if (pessoaInicial && dados?.contas.some((c) => c.personId === pessoaInicial)) {
-			aberta = pessoaInicial;
+		let abrir = pessoaInicial;
+		if (filtroInicial === 'pediu_senha' && pediramSenha.length > 0) {
+			filtro = 'pediu_senha';
+			if (pediramSenha.length === 1) abrir = pediramSenha[0]!.personId;
+		}
+		if (abrir && dados?.contas.some((c) => c.personId === abrir)) {
+			aberta = abrir;
 			await tick();
-			document.getElementById(`conta-${pessoaInicial}`)?.scrollIntoView({
+			document.getElementById(`conta-${abrir}`)?.scrollIntoView({
 				block: 'start',
 				behavior: movimentoReduzido() ? 'auto' : 'smooth'
 			});
@@ -141,10 +161,22 @@
 		aberta = aberta === id ? null : id;
 	}
 
+	function filtrar(novo: Filtro) {
+		filtro = filtro === novo ? 'todas' : novo;
+		aberta = null;
+	}
+
+	async function recarregar() {
+		const antes = pediramSenha.length;
+		await carregar(false);
+		// O número ao lado de Administração acompanha.
+		if (pediramSenha.length !== antes) void sessao.atualizar();
+	}
+
 	async function aposRemover() {
 		aberta = null;
 		versaoRemovidas++;
-		await carregar(false);
+		await recarregar();
 	}
 </script>
 
@@ -165,18 +197,30 @@
 				type="button"
 				class="filtro"
 				aria-pressed={filtro === 'todas'}
-				onclick={() => (filtro = 'todas')}
+				onclick={() => filtrar('todas')}
 			>
 				<span>Todas</span>
 				<span class="numero">{dados.total}</span>
 			</button>
+			{#if pediramSenha.length > 0 || filtro === 'pediu_senha'}
+				<button
+					type="button"
+					class="filtro"
+					aria-pressed={filtro === 'pediu_senha'}
+					onclick={() => filtrar('pediu_senha')}
+				>
+					<Icone nome="chave" tamanho={14} />
+					<span>Pediram senha</span>
+					<span class="numero">{pediramSenha.length}</span>
+				</button>
+			{/if}
 			{#each ESTADOS as e (e.chave)}
 				{#if dados.resumo[e.chave] > 0 || filtro === e.chave}
 					<button
 						type="button"
 						class="filtro estado-{e.chave}"
 						aria-pressed={filtro === e.chave}
-						onclick={() => (filtro = filtro === e.chave ? 'todas' : e.chave)}
+						onclick={() => filtrar(e.chave)}
 					>
 						<Icone nome={e.icone} tamanho={14} />
 						<span>{ROTULO_ESTADO_CONTA[e.chave]}</span>
@@ -229,6 +273,7 @@
 									{#if !c.topo && c.papeis.includes('Conselheiro')}
 										<span class="marcador marcador-conselheiro">conselheiro</span>
 									{/if}
+									{#if c.pediuSenhaEm}<span class="marcador marcador-pedido">pediu senha</span>{/if}
 								</strong>
 								<span class="meta">
 									{c.login?.telefone ?? c.login?.email ?? 'Sem login'}{c.grupo
@@ -242,7 +287,7 @@
 									{ROTULO_ESTADO_CONTA[c.estado]}
 								</span>
 								<span class="quando">
-									{c.ultimoAcesso ? `Entrou ${tempoRelativo(c.ultimoAcesso)}` : 'Nunca entrou'}
+									{c.ultimoAcesso ? `Usou o app ${ultimoUso(c.ultimoAcesso)}` : 'Nunca entrou'}
 								</span>
 							</span>
 							<Icone nome="chevron_direita" tamanho={16} class="seta-conta" />
@@ -253,7 +298,7 @@
 								ehMaster={dados.ehMaster}
 								podeRemoverPessoas={dados.podeRemoverPessoas}
 								{whatsappDiretoAtivo}
-								aoMudar={() => carregar(false)}
+								aoMudar={recarregar}
 								aoRemover={aposRemover}
 							/>
 						{/if}
@@ -463,6 +508,11 @@
 	.marcador-conselheiro {
 		background: var(--cor-marca-suave);
 		color: var(--cor-marca);
+	}
+
+	.marcador-pedido {
+		background: var(--cor-aviso-suave);
+		color: var(--cor-aviso);
 	}
 
 	.meta,

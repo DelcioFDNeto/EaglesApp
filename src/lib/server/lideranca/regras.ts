@@ -28,9 +28,17 @@ export function ehLider(actor: Actor | null): boolean {
  * relatórios — só na auditoria, que registra o que ele fez.
  */
 export function naoEhMaster(colunaPersonId: AnyPgColumn): SQL {
+	return semPapel(colunaPersonId, PAPEL_MASTER);
+}
+
+export function naoEhLider(colunaPersonId: AnyPgColumn): SQL {
+	return semPapel(colunaPersonId, PAPEL_LIDER);
+}
+
+function semPapel(colunaPersonId: AnyPgColumn, papel: string): SQL {
 	return sql`not exists (
 		select 1 from "person_role" pr_m
 		join "role" r_m on r_m."id" = pr_m."role_id"
-		where pr_m."person_id" = ${colunaPersonId} and r_m."key" = ${PAPEL_MASTER}
+		where pr_m."person_id" = ${colunaPersonId} and r_m."key" = ${papel}
 	)`;
 }

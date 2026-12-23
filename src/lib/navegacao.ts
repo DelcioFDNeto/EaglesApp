@@ -261,21 +261,23 @@ export function itensBarraInferior(itens: ItemNav[]): ItemNav[] {
  * Vêm do resumo da tela inicial (`dashboard.pendencias`), sem chamada a mais.
  */
 export type Pendencias = {
+	pedidosDeSenha?: number;
 	escalasPropostas?: number;
+	escalasParaTrocar?: { total: number; eventoId: string };
 	despesasPendentes?: number;
 	sugestoesIaPendentes?: number;
 };
 
-const PENDENCIA_POR_ROTA: Record<string, keyof Pendencias> = {
-	'/responsabilidades': 'escalasPropostas',
-	'/financeiro': 'despesasPendentes',
-	'/assistente': 'sugestoesIaPendentes'
+const PENDENCIA_POR_ROTA: Record<string, (p: Pendencias) => number> = {
+	'/responsabilidades': (p) => (p.escalasPropostas ?? 0) + (p.escalasParaTrocar?.total ?? 0),
+	'/financeiro': (p) => p.despesasPendentes ?? 0,
+	'/assistente': (p) => p.sugestoesIaPendentes ?? 0,
+	'/admin': (p) => p.pedidosDeSenha ?? 0
 };
 
 export function contagemPendente(href: string, pendencias: Pendencias | null | undefined): number {
-	const chave = PENDENCIA_POR_ROTA[href];
-	const valor = chave ? pendencias?.[chave] : undefined;
-	return typeof valor === 'number' && valor > 0 ? Math.floor(valor) : 0;
+	const valor = pendencias ? PENDENCIA_POR_ROTA[href]?.(pendencias) : undefined;
+	return valor && valor > 0 ? Math.floor(valor) : 0;
 }
 
 /** O item de navegação que contém a rota (para tom, ícone e direção da transição). */
@@ -313,7 +315,11 @@ export function telaCheia(pathname: string): boolean {
 	return dentroDe(pathname, ROTAS_TELA_CHEIA);
 }
 
+/** Página que pede sessão: toda a parte de dentro do app. */
+export function paginaComSessao(pathname: string): boolean {
+	return pathname !== '/' && !dentroDe(pathname, ROTAS_SEM_MOLDURA);
+}
+
 export function usaMoldura(pathname: string): boolean {
-	if (pathname === '/') return false;
-	return !dentroDe(pathname, ROTAS_SEM_MOLDURA) && !telaCheia(pathname);
+	return paginaComSessao(pathname) && !telaCheia(pathname);
 }

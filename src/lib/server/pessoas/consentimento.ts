@@ -5,11 +5,12 @@ import {
 	customFieldValue,
 	fileAsset,
 	invite,
+	person,
 	personAttribute,
 	personProfile,
 	userAccount
 } from '../db/schema';
-import { MAIORIDADE, idadeEm } from './menores';
+import { MAIORIDADE, idadeEm, validarIdade } from './menores';
 
 /**
  * Consentimento LGPD (ADR 0003, RN-30 a RN-35) — Onda 3.
@@ -140,6 +141,42 @@ export async function consentimentosVigentesDe(
 		);
 	}
 	return resultado;
+}
+
+/**
+ * O que vale para a foto de perfil da pessoa: menor de 18 anos só guarda foto com `dados_cadastrais`
+ * e `foto` do responsável (RN-31). `erro` diz o que a impede, ou `null`.
+ */
+export async function regraDaFoto(banco: Database, personId: string, hoje: Date = new Date()) {
+	const [linha] = await banco
+		.select({ daPessoa: person.birthDate, doPerfil: personProfile.birthDate })
+		.from(person)
+		.leftJoin(personProfile, eq(personProfile.personId, person.id))
+		.where(eq(person.id, personId))
+		.limit(1);
+	const nascimento = linha?.daPessoa ?? linha?.doPerfil ?? null;
+	const consentimentos = await consentimentosVigentes(banco, personId, nascimento, hoje);
+	return {
+		nascimento,
+		consentimentos,
+		erro: validarIdade(nascimento, ['foto'], false, hoje, consentimentos)
+	};
+}
+
+/**
+ * RN-30, para quem vai usar o contato de várias pessoas: quem tem 16 ou 17 anos sem o consentimento
+ * de dados cadastrais dado pelo responsável.
+ */
+export async function menoresSemContato(
+	banco: Database,
+	pessoas: ReadonlyArray<{ id: string; birthDate: string | null }>,
+	hoje: Date = new Date()
+): Promise<Set<string>> {
+	const menores = pessoas.filter((p) => p.birthDate !== null && !ehMaior(p.birthDate, hoje));
+	const consentimentos = await consentimentosVigentesDe(banco, menores, hoje);
+	return new Set(
+		menores.filter((m) => !consentimentos.get(m.id)?.has('dados_cadastrais')).map((m) => m.id)
+	);
 }
 
 export type DadosRemovidos = {

@@ -31,6 +31,21 @@ export const CONTENT_TYPE_DA_VARIANTE: Record<VarianteMidia, string> = {
 	capa: 'image/webp'
 };
 
+/** O WebP não guarda imagem com um lado maior que este. */
+const LADO_MAXIMO_WEBP = 16_383;
+
+/**
+ * O lado maior com que se guarda a foto de um documento (comprovante, termo, anexo): até
+ * 4096 px. A comprida, como a captura de tela com rolagem, passa disso para a letra não borrar:
+ * só encolhe se o lado menor, onde a linha de texto cabe, tiver mais de 2048 px.
+ */
+export function ladoMaiorDoDocumento(largura: number, altura: number): number {
+	const maior = Math.max(largura, altura);
+	const menor = Math.min(largura, altura);
+	const escala = Math.min(1, Math.max(4096 / maior, 2048 / menor));
+	return Math.min(LADO_MAXIMO_WEBP, Math.round(maior * escala));
+}
+
 /** Limite de duração em português: "3 minutos", "1 minuto", "40 segundos", "1 segundo". */
 export function formatarLimite(segundos: number): string {
 	if (segundos >= 60 && segundos % 60 === 0) {
@@ -38,6 +53,17 @@ export function formatarLimite(segundos: number): string {
 		return minutos === 1 ? '1 minuto' : `${minutos} minutos`;
 	}
 	return segundos === 1 ? '1 segundo' : `${segundos} segundos`;
+}
+
+/** Por quantos dias o que chegou aos momentos de um encontro é novidade no Início. */
+export const DIAS_DE_NOVIDADE = 14;
+
+/** "13 fotos e 1 vídeo", ou vazio. */
+export function contarMidias(fotos: number, videos: number): string {
+	const partes: string[] = [];
+	if (fotos > 0) partes.push(`${fotos} ${fotos === 1 ? 'foto' : 'fotos'}`);
+	if (videos > 0) partes.push(`${videos} ${videos === 1 ? 'vídeo' : 'vídeos'}`);
+	return partes.join(' e ');
 }
 
 /** Uma foto ou um vídeo dos momentos, como a API entrega à tela. */
@@ -60,5 +86,21 @@ export type MidiaApi = {
 export type ListaMidiasApi = {
 	podeAdicionar: boolean;
 	limites: { videoMaxSegundos: number; videoMaxMb: number };
+	/** Quando a última ficou pronta. A API anterior não manda. */
+	ultimaEm?: string | null;
 	itens: MidiaApi[];
+};
+
+/** O que chegou há pouco aos momentos de um encontro, para o Início. */
+export type MomentosNovos = {
+	eventoId: string;
+	titulo: string;
+	inicio: string;
+	/** Tudo o que o encontro tem, e não só o que é novo. */
+	fotos: number;
+	videos: number;
+	/** Quando a última ficou pronta. */
+	ultimaEm: string;
+	/** As últimas, da mais nova à mais antiga. `url`: a miniatura, com link assinado. */
+	itens: Array<{ id: string; tipo: TipoMidia; url: string }>;
 };

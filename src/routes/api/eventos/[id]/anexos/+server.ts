@@ -165,6 +165,7 @@ export const POST = async ({ request, params, locals }) => {
 				mimeType: guardar.mimeType,
 				sizeBytes: guardar.sizeBytes,
 				dataBase64: guardar.dataBase64,
+				limpaEm: guardar.mimeType.startsWith('image/') ? new Date() : null,
 				uploadedByPersonId: actor.personId
 			})
 			.returning({

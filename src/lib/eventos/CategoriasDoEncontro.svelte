@@ -12,7 +12,9 @@
 		normalizarNomeLivre,
 		type CategoriaDoEvento
 	} from '$shared/categorias';
+	import { precisaDeOutraPessoa } from '$shared/escala';
 	import { linkWhatsapp } from '$shared/whatsapp';
+	import ChipDaEscala from './ChipDaEscala.svelte';
 
 	let {
 		eventoId,
@@ -49,7 +51,11 @@
 			titulo,
 			inicio,
 			ehPg,
-			categorias: categorias.map((c) => ({ nome: c.nome, nomes: c.itens.map((i) => i.nome) }))
+			// Quem não pode fica de fora: a linha vazia mostra que falta alguém.
+			categorias: categorias.map((c) => ({
+				nome: c.nome,
+				nomes: c.itens.filter((i) => !precisaDeOutraPessoa(i.situacao)).map((i) => i.nome)
+			}))
 		})
 	);
 
@@ -191,6 +197,9 @@
 							{#each c.itens as item (item.escalaId)}
 								<li class="atribuido">
 									<span>{item.nome}</span>
+									{#if item.situacao}
+										<ChipDaEscala status="confirmada" situacao={item.situacao} tamanho="compacto" />
+									{/if}
 									{#if podeGerenciar}
 										<button
 											type="button"
@@ -200,6 +209,9 @@
 										>
 											<Icone nome="fechar" tamanho={14} />
 										</button>
+									{/if}
+									{#if item.motivoResposta}
+										<span class="motivo">Motivo: {item.motivoResposta}</span>
 									{/if}
 								</li>
 							{/each}
@@ -373,9 +385,17 @@
 
 	.atribuido {
 		display: inline-flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 2px;
+		gap: 2px var(--esp-1);
 		font-size: var(--texto-sm);
+	}
+
+	.motivo {
+		flex-basis: 100%;
+		font-size: var(--texto-xs);
+		color: var(--cor-texto-2);
+		overflow-wrap: anywhere;
 	}
 
 	.remover {

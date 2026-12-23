@@ -3,7 +3,6 @@ import type { Database } from '$server/db';
 import {
 	escala,
 	event as eventTable,
-	eventAudience,
 	eventRegistration,
 	featureFlag,
 	groupMember,
@@ -19,7 +18,12 @@ import {
 	userAccount
 } from '$server/db/schema';
 import { flagAtiva } from '$lib/server/auth/middleware';
+import { carregarEquipeAtiva, convidadosDoEncontro } from '$server/eventos/convidados';
+import { carregarPublicos } from '$server/eventos/publico';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { carregarPessoasAtivasDaEquipe } from '$server/pessoas/ativas';
+import type { Permission } from '$server/policy/permissions';
+import { PEDE_RESPOSTA, precisaDeOutraPessoa, situacaoNaEscala } from '$shared/escala';
 import { enfileirar, type NovoEnvio } from './fila';
 import { estaEmSilencio } from './silencio';
 
@@ -81,7 +85,7 @@ export function formatarDataHoraCurta(data: Date): string {
 	}).format(data);
 }
 
-function intervaloDoDiaSaoPaulo(agora: Date): { inicio: Date; fim: Date } {
+export function intervaloDoDiaSaoPaulo(agora: Date): { inicio: Date; fim: Date } {
 	const diaIso = new Intl.DateTimeFormat('en-CA', {
 		timeZone: FUSO_BR,
 		year: 'numeric',
@@ -261,60 +265,6 @@ export async function notificarPessoa(
 }
 
 /**
- * Carrega IDs de pessoas ativas (não excluídas, não Master, conta não desabilitada)
- * de uma equipe, informando quais são apenas visitantes.
- */
-async function carregarPessoasAtivasDaEquipe(
-	banco: Database,
-	teamId: string
-): Promise<{ todosIds: string[]; membrosAtivosIds: string[] }> {
-	const pessoas = await banco
-		.select({
-			id: personTable.id,
-			disabledAt: userAccount.disabledAt
-		})
-		.from(personTable)
-		.leftJoin(userAccount, eq(userAccount.personId, personTable.id))
-		.where(
-			and(
-				eq(personTable.teamId, teamId),
-				isNull(personTable.deletedAt),
-				naoEhMaster(personTable.id)
-			)
-		);
-
-	const ativas = pessoas.filter((p) => p.disabledAt === null).map((p) => p.id);
-	if (ativas.length === 0) {
-		return { todosIds: [], membrosAtivosIds: [] };
-	}
-
-	const papeis = await banco
-		.select({
-			personId: personRole.personId,
-			roleKey: roleTable.key
-		})
-		.from(personRole)
-		.innerJoin(roleTable, eq(roleTable.id, personRole.roleId))
-		.where(inArray(personRole.personId, ativas));
-
-	const papeisPorPessoa = new Map<string, Set<string>>();
-	for (const p of papeis) {
-		const conj = papeisPorPessoa.get(p.personId) ?? new Set<string>();
-		conj.add(p.roleKey);
-		papeisPorPessoa.set(p.personId, conj);
-	}
-
-	const membrosAtivosIds = ativas.filter((id) => {
-		const conj = papeisPorPessoa.get(id);
-		if (!conj || conj.size === 0) return true;
-		// Exclui apenas quem tem exclusivamente o papel visitante
-		return !(conj.size === 1 && conj.has('visitante'));
-	});
-
-	return { todosIds: ativas, membrosAtivosIds };
-}
-
-/**
  * Notifica o público-alvo correspondente quando um anúncio é publicado.
  */
 export async function notificarAnuncioPublicado(
@@ -414,13 +364,51 @@ export async function notificarAnuncioPublicado(
 	}
 }
 
+/** Os lembretes de um encontro alcançam até 48 horas à frente. */
+const ALCANCE_DOS_LEMBRETES_MS = 48 * 3_600_000;
+
+/** Cada lembrete sai uma vez por pessoa em cada encontro: é a chave que impede a repetição. */
+const CHAVE_DO_LEMBRETE = {
+	evento: (eventId: string) => `lembrete:evento:${eventId}:24h`,
+	rsvp: (eventId: string) => `lembrete:rsvp:${eventId}`,
+	escala: (escalaId: string) => `lembrete:escala:${escalaId}`
+};
+
+/**
+ * Encontros que mudaram de início: os que foram para além do alcance dos lembretes voltam a ter
+ * os seus na nova data. Nos mais próximos, o aviso de mudança já disse a nova hora.
+ */
+export async function refazerLembretes(
+	banco: Database,
+	encontros: { id: string; startsAt: Date }[],
+	agora: Date
+): Promise<void> {
+	const longe = encontros
+		.filter((e) => e.startsAt.getTime() - agora.getTime() > ALCANCE_DOS_LEMBRETES_MS)
+		.map((e) => e.id);
+	if (longe.length === 0) return;
+	const itens = await banco
+		.select({ id: escala.id })
+		.from(escala)
+		.where(inArray(escala.eventId, longe));
+	await banco
+		.update(notification)
+		.set({ dedupeKey: null })
+		.where(
+			inArray(notification.dedupeKey, [
+				...longe.flatMap((id) => [CHAVE_DO_LEMBRETE.evento(id), CHAVE_DO_LEMBRETE.rsvp(id)]),
+				...itens.map((item) => CHAVE_DO_LEMBRETE.escala(item.id))
+			])
+		);
+}
+
 /**
  * Gera lembretes automáticos idempotentes para equipes com `notificacoes_ativas = true`:
  *   1. Encontros não cancelados nas próximas 24h (`kind: 'evento'`);
  *   2. Confirmações de presença (RSVP) pendentes para encontros com `rsvpEnabled = true`
  *      entre 12h e 48h à frente (`kind: 'rsvp'`);
- *   3. Responsabilidades atribuídas (`escala.status !== 'trocada'`) em encontros nas
- *      próximas 48h (`kind: 'escala'`).
+ *   3. Responsabilidades confirmadas em encontros nas próximas 48h (`kind: 'escala'`), menos
+ *      as de quem disse que não pode ou que não vai. Proposta ainda não é escala (RN-18).
  */
 export async function gerarLembretesAutomaticos(
 	banco: Database,
@@ -443,7 +431,7 @@ export async function gerarLembretesAutomaticos(
 
 	const em12h = new Date(agora.getTime() + 12 * 3_600_000);
 	const em24h = new Date(agora.getTime() + 24 * 3_600_000);
-	const em48h = new Date(agora.getTime() + 48 * 3_600_000);
+	const em48h = new Date(agora.getTime() + ALCANCE_DOS_LEMBRETES_MS);
 
 	let eventosCount = 0;
 	let rsvpCount = 0;
@@ -459,21 +447,10 @@ export async function gerarLembretesAutomaticos(
 	const amanhaLocal = fmtData.format(new Date(agora.getTime() + 86_400_000));
 
 	for (const { teamId } of equipesAtivas) {
-		const { todosIds, membrosAtivosIds } = await carregarPessoasAtivasDaEquipe(banco, teamId);
+		const equipe = await carregarEquipeAtiva(banco, teamId);
+		const { todosIds } = equipe;
 		const todosSet = new Set(todosIds);
 		if (todosIds.length === 0) continue;
-
-		// Carrega membros por subgrupo uma vez por equipe
-		const todosVinculos = await banco
-			.select({ groupId: groupMember.groupId, personId: groupMember.personId })
-			.from(groupMember)
-			.where(inArray(groupMember.personId, todosIds));
-		const membrosPorGrupo = new Map<string, string[]>();
-		for (const v of todosVinculos) {
-			const lista = membrosPorGrupo.get(v.groupId) ?? [];
-			lista.push(v.personId);
-			membrosPorGrupo.set(v.groupId, lista);
-		}
 
 		// Busca encontros não cancelados nas próximas 48h (cobre 24h de evento e 12h–48h de RSVP)
 		const encontros = await banco
@@ -498,24 +475,7 @@ export async function gerarLembretesAutomaticos(
 
 		if (encontros.length > 0) {
 			const encontroIds = encontros.map((e) => e.id);
-			const alvos = await banco
-				.select({
-					eventId: eventAudience.eventId,
-					groupId: eventAudience.groupId,
-					personId: eventAudience.personId
-				})
-				.from(eventAudience)
-				.where(inArray(eventAudience.eventId, encontroIds));
-			const alvosPorEvento = new Map<string, { grupos: Set<string>; pessoas: Set<string> }>();
-			for (const alvo of alvos) {
-				const atual = alvosPorEvento.get(alvo.eventId) ?? {
-					grupos: new Set<string>(),
-					pessoas: new Set<string>()
-				};
-				if (alvo.groupId) atual.grupos.add(alvo.groupId);
-				if (alvo.personId) atual.pessoas.add(alvo.personId);
-				alvosPorEvento.set(alvo.eventId, atual);
-			}
+			const publicoPorEvento = await carregarPublicos(banco, encontros);
 
 			const respostas = await banco
 				.select({
@@ -535,21 +495,7 @@ export async function gerarLembretesAutomaticos(
 
 			for (const ev of encontros) {
 				const rsvpMapa = respostasPorEvento.get(ev.id) ?? new Map<string, string>();
-				const alvosDoEvento = alvosPorEvento.get(ev.id);
-				const publicoBase = new Set<string>();
-				if (ev.audienceScope === 'all') {
-					for (const personId of membrosAtivosIds) publicoBase.add(personId);
-				} else if (ev.audienceScope === 'groups') {
-					for (const grupoId of alvosDoEvento?.grupos ?? []) {
-						for (const personId of membrosPorGrupo.get(grupoId) ?? []) {
-							publicoBase.add(personId);
-						}
-					}
-				} else {
-					for (const personId of alvosDoEvento?.pessoas ?? []) {
-						if (todosSet.has(personId)) publicoBase.add(personId);
-					}
-				}
+				const publicoBase = convidadosDoEncontro(equipe, publicoPorEvento.get(ev.id)!);
 				const dataHora = formatarDataHoraCurta(ev.startsAt);
 
 				// 1. Lembrete de encontro nas próximas 24h
@@ -574,7 +520,7 @@ export async function gerarLembretesAutomaticos(
 							title: `Lembrete: ${ev.title}`,
 							body: `Começa em ${dataHora}${ev.location ? ` · ${ev.location}` : ''}.`,
 							href: `/eventos/${ev.id}`,
-							dedupeKey: `lembrete:evento:${ev.id}:24h`,
+							dedupeKey: CHAVE_DO_LEMBRETE.evento(ev.id),
 							recalculado: true,
 							ignorarSilencio: options?.ignorarSilencio,
 							agora,
@@ -595,7 +541,7 @@ export async function gerarLembretesAutomaticos(
 							title: `Confirme sua presença: ${ev.title}`,
 							body: `O encontro será em ${dataHora}. Responda se você vai participar.`,
 							href: `/eventos/${ev.id}`,
-							dedupeKey: `lembrete:rsvp:${ev.id}`,
+							dedupeKey: CHAVE_DO_LEMBRETE.rsvp(ev.id),
 							recalculado: true,
 							ignorarSilencio: options?.ignorarSilencio,
 							agora,
@@ -612,6 +558,8 @@ export async function gerarLembretesAutomaticos(
 					escalaId: escala.id,
 					eventId: escala.eventId,
 					personId: escala.personId,
+					status: escala.status,
+					resposta: escala.resposta,
 					responsabilidadeNome: responsabilidade.nome,
 					eventoTitulo: eventTable.title,
 					eventoInicio: eventTable.startsAt,
@@ -623,7 +571,7 @@ export async function gerarLembretesAutomaticos(
 				.where(
 					and(
 						inArray(escala.eventId, encontroIds),
-						ne(escala.status, 'trocada'),
+						eq(escala.status, 'confirmada'),
 						inArray(escala.personId, todosIds)
 					)
 				);
@@ -631,15 +579,19 @@ export async function gerarLembretesAutomaticos(
 			for (const item of escalasProximas) {
 				// Item com nome digitado não tem pessoa do app para avisar.
 				if (!item.personId) continue;
+				const presenca = respostasPorEvento.get(item.eventId)?.get(item.personId);
+				const situacao = situacaoNaEscala(item, presenca);
+				if (precisaDeOutraPessoa(situacao)) continue;
+				const pedido = situacao === 'sem_resposta' ? ` ${PEDE_RESPOSTA}` : '';
 				const dataHora = formatarDataHoraCurta(item.eventoInicio);
 				const res = await notificarPessoa(banco, {
 					teamId,
 					personId: item.personId,
 					kind: 'escala',
 					title: `Você está na escala: ${item.responsabilidadeNome}`,
-					body: `${item.eventoTitulo} em ${dataHora}${item.eventoLocal ? ` · ${item.eventoLocal}` : ''}.`,
+					body: `${item.eventoTitulo} em ${dataHora}${item.eventoLocal ? ` · ${item.eventoLocal}` : ''}.${pedido}`,
 					href: `/eventos/${item.eventId}`,
-					dedupeKey: `lembrete:escala:${item.escalaId}`,
+					dedupeKey: CHAVE_DO_LEMBRETE.escala(item.escalaId),
 					recalculado: true,
 					ignorarSilencio: options?.ignorarSilencio,
 					agora,
@@ -695,6 +647,47 @@ export async function gerarLembretesAutomaticos(
 }
 
 /**
+ * Quem tem alguma das permissões, na equipe toda ou no subgrupo dado: fora o Master, pessoas
+ * removidas, contas desativadas e papéis vencidos.
+ */
+export async function pessoasComPermissao(
+	banco: Database,
+	args: { teamId: string; permissoes: Permission[]; groupId: string | null },
+	agora: Date = new Date()
+): Promise<Set<string>> {
+	const candidatos = await banco
+		.select({
+			personId: personRole.personId,
+			scopeType: personRole.scopeType,
+			scopeId: personRole.scopeId,
+			expiresAt: personRole.expiresAt,
+			disabledAt: userAccount.disabledAt
+		})
+		.from(personRole)
+		.innerJoin(roleTable, eq(roleTable.id, personRole.roleId))
+		.innerJoin(rolePermission, eq(rolePermission.roleId, roleTable.id))
+		.innerJoin(personTable, eq(personTable.id, personRole.personId))
+		.leftJoin(userAccount, eq(userAccount.personId, personTable.id))
+		.where(
+			and(
+				eq(roleTable.teamId, args.teamId),
+				inArray(rolePermission.permissionKey, args.permissoes),
+				isNull(personTable.deletedAt),
+				naoEhMaster(personTable.id)
+			)
+		);
+	const pessoas = new Set<string>();
+	for (const c of candidatos) {
+		if (c.disabledAt !== null) continue;
+		if (c.expiresAt && c.expiresAt <= agora) continue;
+		const noSubgrupo =
+			c.scopeType === 'group' && args.groupId !== null && c.scopeId === args.groupId;
+		if (c.scopeType === 'global' || noSubgrupo) pessoas.add(c.personId);
+	}
+	return pessoas;
+}
+
+/**
  * Notifica revisores/aprovadores (não Master) quando uma nova despesa entra
  * em `pendente_aprovacao` (etapa de conselheiro ou líder).
  */
@@ -717,40 +710,17 @@ export async function notificarAprovadoresDespesa(
 		const permissaoAlvo =
 			args.primeiraEtapa === 'conselheiro' ? 'finance.review' : 'finance.approve';
 
-		const candidatos = await banco
-			.select({
-				personId: personRole.personId,
-				scopeType: personRole.scopeType,
-				scopeId: personRole.scopeId,
-				expiresAt: personRole.expiresAt,
-				disabledAt: userAccount.disabledAt
-			})
-			.from(personRole)
-			.innerJoin(roleTable, eq(roleTable.id, personRole.roleId))
-			.innerJoin(rolePermission, eq(rolePermission.roleId, roleTable.id))
-			.innerJoin(personTable, eq(personTable.id, personRole.personId))
-			.leftJoin(userAccount, eq(userAccount.personId, personTable.id))
-			.where(
-				and(
-					eq(roleTable.teamId, args.teamId),
-					inArray(rolePermission.permissionKey, [permissaoAlvo, 'finance.approve']),
-					isNull(personTable.deletedAt),
-					naoEhMaster(personTable.id)
-				)
-			);
-
 		const agora = new Date();
-		const destinatarios = new Set<string>();
-		for (const c of candidatos) {
-			if (c.disabledAt !== null) continue;
-			if (c.expiresAt && c.expiresAt <= agora) continue;
-			if (c.personId === args.solicitantePersonId) continue;
-			if (c.scopeType === 'global') {
-				destinatarios.add(c.personId);
-			} else if (c.scopeType === 'group' && args.groupId && c.scopeId === args.groupId) {
-				destinatarios.add(c.personId);
-			}
-		}
+		const destinatarios = await pessoasComPermissao(
+			banco,
+			{
+				teamId: args.teamId,
+				permissoes: [permissaoAlvo, 'finance.approve'],
+				groupId: args.groupId
+			},
+			agora
+		);
+		destinatarios.delete(args.solicitantePersonId);
 
 		let enviadas = 0;
 		for (const personId of destinatarios) {

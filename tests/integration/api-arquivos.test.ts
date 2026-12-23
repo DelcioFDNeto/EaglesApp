@@ -41,12 +41,14 @@ import * as perfilMeRoute from '../../src/routes/api/pessoas/me/+server';
 
 const hashDeTeste = hashPassword('senha12345');
 
+// Uma imagem de verdade: toda foto é aberta e refeita antes de ser guardada.
+const PNG_VALIDO = new Uint8Array(
+	await sharp({ create: { width: 4, height: 4, channels: 3, background: '#a91825' } })
+		.png()
+		.toBuffer()
+);
+
 // Payloads binários mínimos com magic bytes reais.
-const PNG_VALIDO = new Uint8Array([
-	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-	0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
-	0x89
-]);
 
 const JPEG_VALIDO = new Uint8Array([
 	0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9
@@ -381,7 +383,7 @@ describe('§8 / §11 / §25 — Uploads seguros, foto de perfil e anexos de even
 		expect(resPdfPerfil.status).toBe(400);
 	});
 
-	it('envia PNG válido de perfil_foto, salva /api/arquivos/<id> em PUT /api/pessoas/me e baixa bytes brutos com nosniff', async () => {
+	it('envia PNG válido de perfil_foto, salva /api/arquivos/<id> em PUT /api/pessoas/me e baixa os bytes guardados com nosniff', async () => {
 		const fd = new FormData();
 		fd.append('scope', 'perfil_foto');
 		fd.append('file', new File([PNG_VALIDO], '../minha foto.png', { type: 'image/png' }));
@@ -393,9 +395,9 @@ describe('§8 / §11 / §25 — Uploads seguros, foto de perfil e anexos de even
 		expect(resUpload.status).toBe(201);
 		const dadosUpload = await resUpload.json();
 		expect(dadosUpload.ok).toBe(true);
-		expect(dadosUpload.arquivo.mimeType).toBe('image/png');
-		expect(dadosUpload.arquivo.sizeBytes).toBe(PNG_VALIDO.byteLength);
-		expect(dadosUpload.arquivo.filename).toBe('minha foto.png');
+		// A foto de perfil é refeita em WebP; a resposta descreve o que ficou guardado.
+		expect(dadosUpload.arquivo.mimeType).toBe('image/webp');
+		expect(dadosUpload.arquivo.filename).toBe('minha foto.webp');
 		expect(dadosUpload.arquivo.url).toBe(`/api/arquivos/${dadosUpload.arquivo.id}`);
 
 		const arquivoId = dadosUpload.arquivo.id as string;
@@ -450,13 +452,19 @@ describe('§8 / §11 / §25 — Uploads seguros, foto de perfil e anexos de even
 			locals: {}
 		} as any);
 		expect(resDownload.status).toBe(200);
-		expect(resDownload.headers.get('content-type')).toBe('image/png');
+		expect(resDownload.headers.get('content-type')).toBe('image/webp');
 		expect(resDownload.headers.get('x-content-type-options')).toBe('nosniff');
 		expect(resDownload.headers.get('content-disposition')).toContain('inline; filename=');
 		expect(resDownload.headers.get('cache-control')).toBe('private, max-age=3600');
 
 		const baixado = new Uint8Array(await resDownload.arrayBuffer());
-		expect(baixado).toEqual(PNG_VALIDO);
+		const [guardado] = await ctx.db
+			.select({ dataBase64: fileAsset.dataBase64 })
+			.from(fileAsset)
+			.where(eq(fileAsset.id, arquivoId));
+		expect(toBase64(baixado)).toBe(guardado!.dataBase64);
+		expect(baixado.byteLength).toBe(dadosUpload.arquivo.sizeBytes);
+		expect(detectarMimePorMagicBytes(baixado)).toBe('image/webp');
 
 		// Outra equipe não acessa o arquivo (404)
 		const resOutraEquipe = await arquivoRoute.GET({

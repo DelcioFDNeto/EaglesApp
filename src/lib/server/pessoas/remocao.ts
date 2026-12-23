@@ -2,7 +2,9 @@ import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../db';
 import {
 	auditLog,
+	conquista,
 	customFieldValue,
+	escala,
 	eventAudience,
 	fileAsset,
 	filaEnvio,
@@ -23,6 +25,7 @@ import {
 import { erroDoBanco } from '../db/erro';
 import { naoEhMaster } from '../lideranca/regras';
 import { PAPEL_LIDER, PAPEL_MASTER } from '../policy/roles';
+import { encerrarPedidoDeSenha } from '../contas/recuperacao';
 import { encerrarAcessos } from '../contas/suporte';
 import { moverPessoa } from '../grupos/transferencia';
 import type { Alvo } from './alvo';
@@ -74,6 +77,7 @@ export async function removerPessoa(
 				.where(eq(userAccount.id, conta.id));
 		}
 		await encerrarAcessos(tx, { personId: alvo.id, contaId: conta?.id ?? null });
+		await encerrarPedidoDeSenha(tx, { teamId: args.teamId, personId: alvo.id });
 		await tx.delete(filaEnvio).where(eq(filaEnvio.personId, alvo.id));
 
 		let saiuDoGrupo: string | null = null;
@@ -386,6 +390,7 @@ export async function excluirPessoaPermanentemente(
 				.set({ anonymizedAt: new Date() })
 				.where(and(eq(person.id, args.personId), eq(person.teamId, args.teamId)));
 			await apagarCopias(tx, args.personId);
+			await encerrarPedidoDeSenha(tx, args);
 
 			// Remove fotos de perfil órfãs desta pessoa (sem tocar em comprovantes/anexos/consentimentos).
 			await tx
@@ -422,8 +427,9 @@ export async function excluirPessoaPermanentemente(
  * Anonimização definitiva (LGPD): mantém apenas a linha anônima em `person`
  * para preservar integridade referencial de financeiro (RN-21) e auditoria
  * (RN-28), apagando conta de login (libera e-mail e telefone para reuso),
- * perfil, fotos, atributos, campos extras, papéis, notificações e as cópias do
- * nome em outros registros, e tirando a pessoa de "Pessoas removidas". Irreversível.
+ * perfil, fotos, atributos, campos extras, conquistas, papéis, notificações, os
+ * motivos que a pessoa deu para não poder na escala e as cópias do nome em outros
+ * registros, e tirando a pessoa de "Pessoas removidas". Irreversível.
  */
 export async function anonimizarPessoaDefinitivamente(
 	banco: Database,
@@ -450,6 +456,7 @@ export async function anonimizarPessoaDefinitivamente(
 			.limit(1);
 
 		await encerrarAcessos(tx, { personId: args.personId, contaId: conta?.id ?? null });
+		await encerrarPedidoDeSenha(tx, args);
 
 		if (membroGrupo) {
 			await moverPessoa(tx, {
@@ -492,6 +499,7 @@ export async function anonimizarPessoaDefinitivamente(
 			);
 		await tx.delete(personAttribute).where(eq(personAttribute.personId, args.personId));
 		await tx.delete(customFieldValue).where(eq(customFieldValue.personId, args.personId));
+		await tx.delete(conquista).where(eq(conquista.personId, args.personId));
 		await tx.delete(personRole).where(eq(personRole.personId, args.personId));
 		await tx.delete(invite).where(eq(invite.personId, args.personId));
 		await tx.delete(senhaReset).where(eq(senhaReset.personId, args.personId));
@@ -502,6 +510,7 @@ export async function anonimizarPessoaDefinitivamente(
 			.delete(notificationPreference)
 			.where(eq(notificationPreference.personId, args.personId));
 		await tx.delete(eventAudience).where(eq(eventAudience.personId, args.personId));
+		await tx.update(escala).set({ motivoResposta: null }).where(eq(escala.personId, args.personId));
 
 		return { liberouContato: Boolean(conta?.email || conta?.phone) };
 	});

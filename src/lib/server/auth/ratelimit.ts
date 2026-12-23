@@ -40,10 +40,10 @@ export const RULES = {
 	loginPorIp: { limit: 20, windowSeconds: 300, blockSeconds: 900 },
 	/** Tentativas de resgatar convite: evita adivinhação de token. */
 	convitePorIp: { limit: 10, windowSeconds: 600, blockSeconds: 1800 },
-	/** Pedidos de redefinição por IP: cada um dispara um e-mail. */
+	/** Pedidos de redefinição por IP: cada um dispara um e-mail ou uma mensagem. */
 	resetPorIp: { limit: 5, windowSeconds: 900, blockSeconds: 1800 },
-	/** Pedidos de redefinição por e-mail: impede encher a caixa de alguém. */
-	resetPorEmail: { limit: 3, windowSeconds: 3600, blockSeconds: 3600 },
+	/** Pedidos de redefinição por conta: impede encher a caixa ou o WhatsApp de alguém. */
+	resetPorConta: { limit: 3, windowSeconds: 3600, blockSeconds: 3600 },
 	/** Uso do token de redefinição por IP: evita adivinhação. */
 	resetarPorIp: { limit: 10, windowSeconds: 600, blockSeconds: 1800 },
 	/** Solicitações de cadastro por IP: a rota é pública e grava no banco. */
@@ -95,6 +95,15 @@ export function checkRateLimit(key: string, rule: RateLimitRule): RateLimitResul
 /** Zera o contador após sucesso — quem acertou a senha não deve ficar penalizado. */
 export function clearRateLimit(key: string): void {
 	buckets.delete(key);
+}
+
+/**
+ * Zera o limite de login da conta, que dura 15 min mesmo depois de a senha ser
+ * trocada ou a conta desbloqueada. As chaves são as que o login monta.
+ */
+export function limparLimitesDeLogin(conta: { email: string | null; phone: string | null }): void {
+	if (conta.email) clearRateLimit(`login:conta:${conta.email.toLowerCase()}`);
+	if (conta.phone) clearRateLimit(`login:conta:${conta.phone}`);
 }
 
 /** Remove baldes ociosos. Chamado periodicamente para não vazar memória. */

@@ -1,25 +1,28 @@
 import { json } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
 import { db } from '$server/db';
-import { consent, fileAsset, person, personProfile } from '$server/db/schema';
+import { consent, fileAsset } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
-import { MAIORIDADE, idadeEm, validarIdade } from '$server/pessoas/menores';
-import { consentimentosVigentes } from '$server/pessoas/consentimento';
+import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
+import { regraDaFoto } from '$server/pessoas/consentimento';
 import {
 	ehEscopoArquivo,
 	ehEscopoAudioHall,
 	ehEscopoDoHall,
 	lerEntradaUpload,
+	sanitizarNomeArquivo,
 	validarArquivo
 } from '$server/arquivos/validacao';
-import { comprimirParaWebP, ehImagem } from '$server/arquivos/comprimir-webp';
+import { ehImagem } from '$server/arquivos/comprimir-webp';
+import { limparFoto, limparNaApi } from '$server/arquivos/limpar-foto';
+import { trocarExtensao } from '$server/midias/cliente';
+import { respostaDeFalhaDasMidias } from '$server/midias/resposta';
 import { escopoDoHall } from '$server/hall/acesso';
 
 /**
- * Upload seguro de arquivos (fotos de perfil, comprovantes, anexos de eventos, termos de
- * consentimento e as imagens do Hall da Fama).
+ * Upload seguro de arquivos (fotos de perfil, comprovantes, termos de consentimento e as
+ * imagens e áudios do Hall da Fama). Toda imagem é refeita antes de ser guardada.
  *
  * Aceita tanto `multipart/form-data` (`file`, `scope`) quanto JSON
  * (`{ scope, filename, mimeType?, dataBase64 }`).
@@ -40,15 +43,19 @@ export const POST = async ({ request, locals }) => {
 	if (!ehEscopoArquivo(entrada.scope)) {
 		return json(
 			{
-				erro: 'Escopo de arquivo inválido. Use perfil_foto, comprovante, evento_anexo, consentimento, trofeu_arte, trofeu_foto ou award_audio.'
+				erro: 'Escopo de arquivo inválido. Use perfil_foto, comprovante, consentimento, trofeu_arte, trofeu_foto ou award_audio.'
 			},
 			{ status: 400 }
 		);
 	}
 
-	// A arte do convite só entra pela rota do evento, depois de limpa pelo serviço de mídias.
+	// A arte do convite e o anexo só entram pelas rotas do evento: só o serviço de mídias abre
+	// as imagens deles.
 	if (entrada.scope === 'evento_convite') {
 		return json({ erro: 'A arte do convite se envia na página do evento.' }, { status: 400 });
+	}
+	if (entrada.scope === 'evento_anexo') {
+		return json({ erro: 'O anexo se envia na página do evento.' }, { status: 400 });
 	}
 
 	// A foto de quem não tem cadastro no Eagles Awards só entra por /api/hall/fotos, limpa
@@ -70,26 +77,12 @@ export const POST = async ({ request, locals }) => {
 			return json({ erro: 'Sem permissão para enviar foto de perfil.' }, { status: 403 });
 		}
 
-		// Regra de idade (ADR 0003 / LGPD): menor de 18 anos só guarda foto com
-		// os consentimentos `dados_cadastrais` e `foto` do responsável (RN-31).
-		const [[pessoa], [perfil]] = await Promise.all([
-			banco
-				.select({ birthDate: person.birthDate })
-				.from(person)
-				.where(eq(person.id, actor.personId))
-				.limit(1),
-			banco
-				.select({ birthDate: personProfile.birthDate })
-				.from(personProfile)
-				.where(eq(personProfile.personId, actor.personId))
-				.limit(1)
-		]);
-
-		dataNascimento = pessoa?.birthDate ?? perfil?.birthDate ?? null;
-		consentimentosFoto = await consentimentosVigentes(banco, actor.personId, dataNascimento);
-		const erroIdade = validarIdade(dataNascimento, ['foto'], false, new Date(), consentimentosFoto);
-		if (erroIdade) {
-			return json({ erro: erroIdade }, { status: 400 });
+		// Regra de idade (ADR 0003 / LGPD).
+		const regra = await regraDaFoto(banco, actor.personId);
+		dataNascimento = regra.nascimento;
+		consentimentosFoto = regra.consentimentos;
+		if (regra.erro) {
+			return json({ erro: regra.erro }, { status: 400 });
 		}
 	} else if (scope === 'consentimento') {
 		// Termo de consentimento: quem cuida do cadastro de alguém (ADR 0003).
@@ -120,10 +113,7 @@ export const POST = async ({ request, locals }) => {
 			return json({ erro: 'Sem permissão para enviar comprovantes financeiros.' }, { status: 403 });
 		}
 	} else {
-		const podeEvento = can(actor, 'event.manage') || groupsWhere(actor, 'event.manage').length > 0;
-		if (!podeEvento) {
-			return json({ erro: 'Sem permissão para enviar anexos de evento.' }, { status: 403 });
-		}
+		return json({ erro: 'Sem permissão para enviar este arquivo.' }, { status: 403 });
 	}
 
 	const validado = validarArquivo({
@@ -137,27 +127,31 @@ export const POST = async ({ request, locals }) => {
 		return json({ erro: validado.erro }, { status: 400 });
 	}
 
-	// Comprime fotos de perfil (800 px) e as imagens do Hall (1200 px) para WebP
-	// antes de salvar (economia de banda e armazenamento em base64 no banco).
-	// Outros escopos (comprovante, evento_anexo, consentimento) são salvos como recebidos.
+	// Toda imagem é refeita, sem o lugar, a data e o aparelho que o celular põe nela. A de perfil
+	// (800 px) e as do Hall (1200 px) encolhem; comprovante e termo continuam grandes para ler.
+	// PDF e áudio são salvos como recebidos.
 	let bytesParaSalvar = validado.bytes;
 	let mimeParaSalvar = validado.mimeType;
-	let tamanhoParaSalvar = validado.sizeBytes;
 	let nomeParaSalvar = validado.filename;
-	const larguraMaxima = scope === 'perfil_foto' ? 800 : ehEscopoDoHall(scope) ? 1200 : null;
-
-	if (larguraMaxima !== null && ehImagem(validado.bytes)) {
-		const comprimido = await comprimirParaWebP({
-			bytes: validado.bytes,
-			qualidade: 85,
-			larguraMaxima
-		});
-		if (comprimido.ok) {
-			bytesParaSalvar = comprimido.bytes;
-			mimeParaSalvar = comprimido.mimeType;
-			tamanhoParaSalvar = comprimido.sizeBytes;
-			const nomeBase = validado.filename.replace(/\.[^/.]+$/, '');
-			nomeParaSalvar = `${nomeBase}.webp`;
+	let limpaEm: Date | null = null;
+	if (ehImagem(validado.bytes)) {
+		const larguraMaxima = scope === 'perfil_foto' ? 800 : ehEscopoDoHall(scope) ? 1200 : null;
+		try {
+			const limpa =
+				larguraMaxima === null
+					? await limparFoto(validado.bytes)
+					: await limparNaApi(validado.bytes, { larguraMaxima });
+			bytesParaSalvar = limpa.bytes;
+			mimeParaSalvar = limpa.mime;
+			nomeParaSalvar = sanitizarNomeArquivo(
+				trocarExtensao(validado.filename, limpa.mime),
+				limpa.mime
+			);
+			limpaEm = new Date();
+		} catch (e) {
+			const resposta = respostaDeFalhaDasMidias(e, 'a foto');
+			if (resposta) return resposta;
+			throw e;
 		}
 	}
 
@@ -169,12 +163,13 @@ export const POST = async ({ request, locals }) => {
 			ownerPersonId: scope === 'perfil_foto' ? actor.personId : null,
 			filename: nomeParaSalvar,
 			mimeType: mimeParaSalvar,
-			sizeBytes: tamanhoParaSalvar,
+			sizeBytes: bytesParaSalvar.byteLength,
 			dataBase64: Buffer.from(
 				bytesParaSalvar.buffer,
 				bytesParaSalvar.byteOffset,
 				bytesParaSalvar.byteLength
 			).toString('base64'),
+			limpaEm,
 			uploadedByPersonId: actor.personId
 		})
 		.returning({
@@ -231,7 +226,7 @@ export const POST = async ({ request, locals }) => {
 				url: `/api/arquivos/${criado.id}`,
 				filename: nomeParaSalvar,
 				mimeType: mimeParaSalvar,
-				sizeBytes: tamanhoParaSalvar,
+				sizeBytes: bytesParaSalvar.byteLength,
 				scope: criado.scope
 			}
 		},

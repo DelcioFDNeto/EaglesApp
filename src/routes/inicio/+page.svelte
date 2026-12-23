@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
+	import BadgeStatus from '$ui/BadgeStatus.svelte';
 	import BarraProgresso from '$ui/BarraProgresso.svelte';
 	import BlocoData from '$ui/BlocoData.svelte';
 	import Botao from '$ui/Botao.svelte';
@@ -10,14 +10,19 @@
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import { holofote } from '$ui/holofote';
 	import Icone, { type NomeIcone } from '$ui/Icone.svelte';
-	import InstalarPwa from '$ui/InstalarPwa.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import Saudacao from '$ui/nav/Saudacao.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
 	import { resumoDeCadastros } from '$lib/cadastro/resumo';
 	import { conquista } from '$lib/conquistas/estado.svelte';
+	import type { Preparo } from '$lib/chegada/preparo';
+	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
+	import RespostaNoInicio from '$lib/eventos/RespostaNoInicio.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
+	import type { MinhaFuncao, Servico } from '$shared/escala';
+	import type { MomentosNovos } from '$shared/midias';
+	import { opcaoConfirma, type MinhaResposta } from '$shared/rsvp';
 
 	const boasVindas = $derived(page.url.searchParams.get('boas-vindas') === '1');
 
@@ -134,6 +139,49 @@
 		return lista;
 	});
 
+	/** Só o que já tem o que mostrar: quem acabou de chegar não começa por cartões vazios. */
+	const kpisMembro = $derived.by((): KpiCard[] => {
+		if (dashboard?.perfil !== 'membro') return [];
+		const {
+			meuSubgrupo: grupo,
+			minhaFrequencia90d: freq,
+			minhasContribuicoes: contrib
+		} = dashboard;
+		const lista: KpiCard[] = [];
+		if (grupo) {
+			lista.push({
+				href: `/grupos/${grupo.id}`,
+				rotulo: 'Meu subgrupo',
+				valor: grupo.nome,
+				detalhe: 'Ver integrantes e encontros',
+				icone: 'grupos'
+			});
+		}
+		if (freq?.taxa != null) {
+			lista.push({
+				href: '/perfil',
+				rotulo: 'Minha frequência (90d)',
+				valor: `${freq.taxa}%`,
+				detalhe: `${freq.presencas} de ${freq.esperados} ${freq.esperados === 1 ? 'encontro' : 'encontros'}`,
+				icone: 'frequencia',
+				tom: freq.taxa >= 75 ? 'sucesso' : 'padrao'
+			});
+		}
+		if (contrib?.quantidade) {
+			lista.push({
+				href: '/financeiro',
+				rotulo: 'Minhas contribuições',
+				valor: formatarCentavos(contrib.totalCents),
+				detalhe:
+					contrib.quantidade === 1
+						? '1 registro confirmado'
+						: `${contrib.quantidade} registros confirmados`,
+				icone: 'financeiro'
+			});
+		}
+		return lista;
+	});
+
 	type ItemPendencia = {
 		href: string;
 		titulo: string;
@@ -145,6 +193,14 @@
 		const p = dashboard?.pendencias;
 		if (!p) return [];
 		const itens: ItemPendencia[] = [];
+		if (p.pedidosDeSenha) {
+			itens.push({
+				href: '/admin?aba=contas&filtro=pediu_senha',
+				titulo: 'Pedidos de senha',
+				subtitulo: 'Quem não consegue entrar no app',
+				total: p.pedidosDeSenha
+			});
+		}
 		const pedidos = p.pedidosDeAcesso ?? 0;
 		const fichas = p.fichasParaRevisar ?? 0;
 		if (pedidos + fichas > 0) {
@@ -161,6 +217,14 @@
 				titulo: 'Convites abertos',
 				subtitulo: 'Aguardando aceite de acesso',
 				total: p.convitesAbertos
+			});
+		}
+		if (p.escalasParaTrocar) {
+			itens.push({
+				href: `/responsabilidades?eventoId=${p.escalasParaTrocar.eventoId}`,
+				titulo: 'Escalas para trocar',
+				subtitulo: 'Quem estava na função não pode',
+				total: p.escalasParaTrocar.total
 			});
 		}
 		if (p.escalasPropostas && p.escalasPropostas > 0) {
@@ -247,11 +311,83 @@
 	const usarLarguraAmpla = $derived(temLateral || kpisLideranca.length > 0);
 	const proximoPasso = $derived(passos.find((p) => !p.feito));
 
+	/** Só quem está na escala do próximo encontro baixa: fica fora do peso inicial. */
+	let RespostaDaEscala =
+		$state.raw<typeof import('$lib/eventos/RespostaDaEscala.svelte').default>();
+
+	/** Só quem criou o acesso há pouco baixa. O cartão de quem organiza vem antes, e nunca os dois. */
+	let chegando = $state.raw<{
+		Cartao: typeof import('$lib/chegada/PrimeirosPassos.svelte').default;
+		preparo: Preparo;
+	}>();
+	const comPrimeirosPassos = $derived(chegando !== undefined && !faltaAlgumPasso);
+	let encontro = $state<HTMLElement>();
+
+	/** Depois do "Vou" ou do "Posso", a hora em que um lembrete faz sentido. Também fica de fora. */
+	let OfertaDoApp = $state.raw<typeof import('$lib/alertas/OfertaDoApp.svelte').default>();
+
+	async function oferecer() {
+		// Os primeiros passos já oferecem o mesmo.
+		if (comPrimeirosPassos) return;
+		OfertaDoApp ??= await import('$lib/alertas/OfertaDoApp.svelte').then(
+			(m) => m.default,
+			() => undefined
+		);
+	}
+
+	/** Se não baixar, a página do encontro continua recebendo a resposta. */
+	async function baixarResposta(dados: Inicio) {
+		if (!dados.proximoEvento?.funcoes?.length) return;
+		RespostaDaEscala ??= await import('$lib/eventos/RespostaDaEscala.svelte').then(
+			(m) => m.default,
+			() => undefined
+		);
+	}
+
+	async function prepararPrimeirosPassos({ chegada, pessoaId }: Inicio) {
+		if (!chegada || !pessoaId) return;
+		try {
+			const modulo = await import('$lib/chegada/PrimeirosPassos.svelte');
+			const preparo = await modulo.prepararChegada(chegada, pessoaId);
+			chegando = preparo ? { Cartao: modulo.default, preparo } : undefined;
+		} catch {
+			// Sem o cartão, o Início fica como o de todo mundo.
+		}
+	}
+
+	/** Só quem serviu ou tem fotos novas para ver baixa. */
+	let depois = $state.raw<{
+		Cartao: typeof import('$lib/inicio/DepoisDoEncontro.svelte').default;
+		obrigado?: Servico;
+		momentos?: MomentosNovos;
+	}>();
+
+	async function prepararDepoisDoEncontro({ pessoaId, obrigado, momentosNovos = [] }: Inicio) {
+		if (!pessoaId || (!obrigado && momentosNovos.length === 0)) return;
+		try {
+			const modulo = await import('$lib/inicio/DepoisDoEncontro.svelte');
+			depois = {
+				Cartao: modulo.default,
+				obrigado: modulo.porAgradecer(localStorage, pessoaId, obrigado),
+				momentos: modulo.porVer(localStorage, pessoaId, momentosNovos)
+			};
+		} catch {
+			// Sem os cartões, as fotos continuam na página do encontro, e o que a pessoa fez, no perfil.
+		}
+	}
+
 	async function carregarInicio() {
 		carregando = true;
 		erro = undefined;
 		try {
-			inicio = await apiCache.inicio();
+			const dados = await apiCache.inicio();
+			// Antes de mostrar a tela, para nada crescer na frente da pessoa.
+			await Promise.all([
+				baixarResposta(dados),
+				prepararPrimeirosPassos(dados),
+				prepararDepoisDoEncontro(dados)
+			]);
+			inicio = dados;
 			sessao.definir(inicio);
 		} catch (e: any) {
 			erro =
@@ -267,28 +403,43 @@
 		carregarInicio();
 	});
 
-	function rotuloStatusEscala(status: string) {
-		switch (status) {
-			case 'proposta':
-				return 'Proposta';
-			case 'confirmada':
-				return 'Confirmada';
-			case 'cumprida':
-				return 'Cumprida';
-			default:
-				return status;
-		}
+	/** A resposta já está no servidor: mostra na tela, com as funções como ficaram. */
+	function guardarResposta(minha: MinhaResposta, funcoes: MinhaFuncao[] = []) {
+		const resposta = inicio?.proximoEvento?.resposta;
+		if (resposta) resposta.minha = minha;
+		funcoes.forEach(trocarFuncao);
+		void renovar();
+		const vai = resposta?.opcoes.some((o) => o.key === minha.option && opcaoConfirma(o));
+		if (vai) void oferecer();
+		else OfertaDoApp = undefined;
 	}
 
-	function tomStatusEscala(status: string): TomBadge {
-		switch (status) {
-			case 'confirmada':
-			case 'cumprida':
-				return 'sucesso';
-			case 'proposta':
-				return 'aviso';
-			default:
-				return 'neutro';
+	function guardarFuncao(funcao: MinhaFuncao) {
+		trocarFuncao(funcao);
+		void renovar();
+		if (funcao.situacao === 'pode') void oferecer();
+	}
+
+	function trocarFuncao(funcao: MinhaFuncao) {
+		const proximo = inicio?.proximoEvento;
+		if (proximo?.funcoes) {
+			proximo.funcoes = proximo.funcoes.map((f) => (f.escalaId === funcao.escalaId ? funcao : f));
+		}
+		const naLista = inicio?.proximasResponsabilidades?.find((r) => r.id === funcao.escalaId);
+		if (naLista) naLista.situacao = funcao.situacao;
+	}
+
+	/**
+	 * Renova a cópia que abre sem internet e, para quem cuida da escala, o que falta fazer. Sem rede,
+	 * o que volta é a cópia antiga: por isso a resposta que está na tela não sai daqui.
+	 */
+	async function renovar() {
+		try {
+			const novo = await apiCache.inicio();
+			if (inicio) inicio.dashboard = novo.dashboard;
+			sessao.definir(novo);
+		} catch {
+			// Sem conexão e sem cópia: fica o que já estava na tela.
 		}
 	}
 </script>
@@ -306,7 +457,7 @@
 		</Vazio>
 	{:else}
 		<div class="pilha entrada-inicio">
-			{#if boasVindas}
+			{#if boasVindas && !comPrimeirosPassos}
 				<Aviso tom="sucesso">
 					Acesso criado, {primeiroNome}. Você já pode ver os encontros e confirmar presença.
 				</Aviso>
@@ -350,19 +501,10 @@
 				</Aviso>
 			{/if}
 
-			<InstalarPwa />
-
 			{#if kpisLideranca.length > 0}
 				<section class="indicadores" aria-label="Indicadores da equipe">
 					{#each kpisLideranca as kpi (kpi.href)}
-						<CardKpi
-							href={kpi.href}
-							rotulo={kpi.rotulo}
-							valor={kpi.valor}
-							detalhe={kpi.detalhe}
-							icone={kpi.icone}
-							tom={kpi.tom}
-						/>
+						<CardKpi {...kpi} />
 					{/each}
 				</section>
 			{/if}
@@ -374,6 +516,7 @@
 						<section
 							class="destaque ingresso"
 							aria-labelledby="titulo-proximo-evento"
+							bind:this={encontro}
 							use:holofote={{ ativo: true }}
 						>
 							<span class="camada-holofote" aria-hidden="true">
@@ -406,16 +549,40 @@
 								</div>
 							</div>
 							<div class="picote" aria-hidden="true"></div>
-							<div class="ingresso-rodape">
-								<a href="/eventos" class="link-agenda">Ver agenda completa</a>
-								<Botao
-									href={`/eventos/${inicio.proximoEvento.id}`}
-									largura="cheia"
-									class="cta-ingresso"
-								>
-									Confirmar presença
-								</Botao>
-							</div>
+							{#snippet funcoes()}
+								{#if RespostaDaEscala}
+									{#each inicio?.proximoEvento?.funcoes ?? [] as funcao (funcao.escalaId)}
+										<div class="funcao-no-encontro">
+											<RespostaDaEscala {funcao} aoResponder={guardarFuncao} />
+										</div>
+									{/each}
+								{/if}
+							{/snippet}
+							{#if inicio.proximoEvento.resposta}
+								{#key inicio.proximoEvento.id}
+									<RespostaNoInicio
+										eventoId={inicio.proximoEvento.id}
+										opcoes={inicio.proximoEvento.resposta.opcoes}
+										minha={inicio.proximoEvento.resposta.minha}
+										aoResponder={guardarResposta}
+									>
+										{@render funcoes()}
+									</RespostaNoInicio>
+								{/key}
+							{:else}
+								{@render funcoes()}
+								<!-- Quem só vê o encontro; sem o campo, a API publicada ainda é a antiga. -->
+								<div class="ingresso-rodape">
+									<a href="/eventos" class="link-agenda">Ver agenda completa</a>
+									<Botao
+										href={`/eventos/${inicio.proximoEvento.id}`}
+										largura="cheia"
+										class="cta-ingresso"
+									>
+										{inicio.proximoEvento.resposta === null ? 'Ver encontro' : 'Confirmar presença'}
+									</Botao>
+								</div>
+							{/if}
 						</section>
 					{:else}
 						<section class="destaque sem-evento" aria-labelledby="titulo-sem-evento">
@@ -436,6 +603,10 @@
 								<Botao href="/eventos/novo">Marcar encontro</Botao>
 							{/if}
 						</section>
+					{/if}
+
+					{#if OfertaDoApp}
+						<OfertaDoApp />
 					{/if}
 
 					{#if faltaAlgumPasso}
@@ -480,60 +651,39 @@
 								{/each}
 							</ol>
 						</section>
+					{:else if chegando && inicio?.chegada && inicio.pessoaId}
+						<chegando.Cartao
+							chegada={{
+								...inicio.chegada,
+								// Respondeu agora, no cartão acima.
+								resposta: inicio.proximoEvento?.resposta?.minha ? true : inicio.chegada.resposta
+							}}
+							preparo={chegando.preparo}
+							pessoaId={inicio.pessoaId}
+							nome={primeiroNome}
+							acessoCriado={boasVindas}
+							{encontro}
+							aoColocarFoto={renovar}
+						/>
 					{/if}
 
-					{#if dashboard?.perfil === 'membro'}
+					{#if depois}
+						<depois.Cartao
+							nome={primeiroNome}
+							obrigado={depois.obrigado}
+							momentos={depois.momentos}
+						/>
+					{/if}
+
+					{#if kpisMembro.length > 0}
 						<section class="bloco" aria-labelledby="titulo-seu-resumo">
 							<div class="cabecalho-bloco">
 								<h2 id="titulo-seu-resumo">Seu resumo</h2>
 							</div>
 							<div class="resumo-membro">
-								{#if dashboard.meuSubgrupo}
-									<CardKpi
-										href={`/grupos/${dashboard.meuSubgrupo.id}`}
-										rotulo="Meu subgrupo"
-										valor={dashboard.meuSubgrupo.nome}
-										detalhe="Ver integrantes e encontros"
-										icone="grupos"
-									/>
-								{:else}
-									<CardKpi
-										href="/grupos"
-										rotulo="Meu subgrupo"
-										valor="Sem subgrupo"
-										detalhe="Ver subgrupos dos Eagles"
-										icone="grupos"
-									/>
-								{/if}
-
-								{#if dashboard.minhaFrequencia90d}
-									{@const freq = dashboard.minhaFrequencia90d}
-									<CardKpi
-										href="/perfil"
-										rotulo="Minha frequência (90d)"
-										valor={freq.taxa !== null ? `${freq.taxa}%` : '—'}
-										detalhe={freq.esperados > 0
-											? `${freq.presencas} de ${freq.esperados} ${freq.esperados === 1 ? 'encontro' : 'encontros'}`
-											: 'Sem chamadas no período'}
-										icone="frequencia"
-										tom={freq.taxa !== null && freq.taxa >= 75 ? 'sucesso' : 'padrao'}
-									/>
-								{/if}
-
-								{#if dashboard.minhasContribuicoes}
-									{@const contrib = dashboard.minhasContribuicoes}
-									<CardKpi
-										href="/financeiro"
-										rotulo="Minhas contribuições"
-										valor={formatarCentavos(contrib.totalCents)}
-										detalhe={contrib.quantidade === 0
-											? 'Nenhum registro'
-											: contrib.quantidade === 1
-												? '1 registro confirmado'
-												: `${contrib.quantidade} registros confirmados`}
-										icone="financeiro"
-									/>
-								{/if}
+								{#each kpisMembro as kpi (kpi.href)}
+									<CardKpi {...kpi} />
+								{/each}
 							</div>
 
 							{#if podeVerDraft}
@@ -592,10 +742,7 @@
 													{r.eventoTitulo} · {formatadorData.format(new Date(r.eventoInicio))}
 												</span>
 											</div>
-											<BadgeStatus
-												texto={rotuloStatusEscala(r.status)}
-												tom={tomStatusEscala(r.status)}
-											/>
+											<ChipDaEscala status={r.status} situacao={r.situacao} minha />
 										</a>
 									</li>
 								{/each}
@@ -876,6 +1023,12 @@
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		line-height: 1.4;
+	}
+
+	.funcao-no-encontro {
+		margin-top: var(--esp-1);
+		padding-top: var(--esp-3);
+		border-top: 1px solid var(--cor-linha);
 	}
 
 	.ingresso-rodape {

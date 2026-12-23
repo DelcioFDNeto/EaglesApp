@@ -41,7 +41,8 @@ test.describe('E2E 03 — Admin (catálogo, jornada, cadastro), LGPD, anúncios 
 		await expect(page.getByText('Visitante', { exact: true }).first()).toBeVisible();
 		await page.getByRole('textbox', { name: /^Nome$/i }).fill('Participou do Outside');
 		await page.getByRole('button', { name: /Criar estágio/i }).click();
-		await expect(page.getByText('Participou do Outside')).toBeVisible();
+		// O nome exato é só o do item da lista: o exemplo da ajuda e o aviso trazem mais texto.
+		await expect(page.getByText('Participou do Outside', { exact: true })).toBeVisible();
 		await verificarSemOverflow(page, 'admin-jornada');
 
 		// Ligar campos_personalizados e criar campo extra na aba Cadastro

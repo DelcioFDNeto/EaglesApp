@@ -1,13 +1,19 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import { api } from '$lib/api';
+	import { destinoSeguro, rotaDaTrocaDeSenha } from '$lib/destino';
+	import { entrada } from '$lib/entrada.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 
-	let identificador = $state('');
+	/** A página que a pessoa queria abrir, ou o Início. */
+	const destino = $derived(destinoSeguro(page.url.searchParams.get('destino')));
+	const vaiAoEncontro = $derived(/^\/eventos\/[0-9a-f-]{36}/i.test(destino));
+
 	let senha = $state('');
 	let erro = $state<string | undefined>(undefined);
 	let enviando = $state(false);
@@ -20,16 +26,16 @@
 
 		try {
 			const res = await api.post('/api/auth/login', {
-				identificador: identificador.trim(),
+				identificador: entrada.identificador.trim(),
 				senha
 			});
 			const data = await res.json().catch(() => ({}));
 
 			if (res.ok && data.token) {
-				await sessao.limpar();
-				localStorage.setItem('eagles_token', data.token);
+				await sessao.entrar(data.token);
+				entrada.identificador = '';
 				// Senha provisória do suporte: primeiro, criar a própria.
-				await goto(data.trocarSenha ? '/conta/senha' : '/inicio');
+				await goto(data.trocarSenha ? rotaDaTrocaDeSenha(destino) : destino);
 			} else {
 				erro = data.erro ?? 'Não foi possível entrar. Confira os dados e tente novamente.';
 				void tick().then(() => document.getElementById('identificador')?.focus());
@@ -60,7 +66,11 @@
 				decoding="async"
 			/>
 			<h1>Entrar</h1>
-			<p class="sub">Digite seu e-mail ou telefone e senha para acessar o Eagles.</p>
+			<p class="sub">
+				Digite seu e-mail ou telefone e senha para {vaiAoEncontro
+					? 'abrir o encontro'
+					: 'acessar o Eagles'}.
+			</p>
 		</header>
 
 		{#if erro}
@@ -71,7 +81,7 @@
 			<Campo
 				id="identificador"
 				rotulo="E-mail ou telefone"
-				bind:valor={identificador}
+				bind:valor={entrada.identificador}
 				autocomplete="username"
 				obrigatorio
 				aria-invalid={erro ? 'true' : undefined}

@@ -10,6 +10,7 @@ import { verifyPassword } from '$server/auth/password';
 import { createSession } from '$server/auth/session';
 import { checkRateLimit, clearRateLimit, RULES } from '$server/auth/ratelimit';
 import { gerarToken } from '$lib/server/auth/jwt';
+import { encerrarPedidoDeSenha } from '$server/contas/recuperacao';
 import { VALIDADE_SENHA_PROVISORIA_HORAS } from '$shared/contas';
 import { normalizarTelefone } from '$shared/telefone';
 
@@ -125,6 +126,7 @@ export const POST = async ({ request, getClientAddress }) => {
 		.update(userAccount)
 		.set({ lastLoginAt: new Date(), failedAttempts: 0, lockedUntil: null, updatedAt: new Date() })
 		.where(eq(userAccount.id, conta.id));
+	await encerrarPedidoDeSenha(banco, { teamId: linha.teamId, personId: conta.personId });
 
 	await audit(banco, {
 		teamId: linha.teamId,

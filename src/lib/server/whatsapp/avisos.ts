@@ -11,8 +11,7 @@ import {
 } from '$server/db/schema';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { enfileirar } from '$server/notificacoes/fila';
-import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
-import { consentimentosVigentesDe } from '$server/pessoas/consentimento';
+import { menoresSemContato } from '$server/pessoas/consentimento';
 import { metadadoProvedorWhatsapp } from '$shared/integracoes';
 import { carregarConfigWhatsapp } from './config';
 
@@ -146,12 +145,9 @@ export async function enfileirarAvisoNoWhatsapp(
 	}
 
 	// Filtra menores sem consentimento `dados_cadastrais` (ADR 0003).
-	const menores = elegiveis
-		.map((p) => ({ id: p.id, birthDate: p.birthDate ?? p.profileBirthDate }))
-		.filter((p) => p.birthDate !== null && idadeEm(p.birthDate) < MAIORIDADE);
-	const consentimentos = await consentimentosVigentesDe(banco, menores);
-	const bloqueadosLgpd = new Set(
-		menores.filter((m) => !consentimentos.get(m.id)?.has('dados_cadastrais')).map((m) => m.id)
+	const bloqueadosLgpd = await menoresSemContato(
+		banco,
+		elegiveis.map((p) => ({ id: p.id, birthDate: p.birthDate ?? p.profileBirthDate }))
 	);
 	const alvos = elegiveis.filter((p) => !bloqueadosLgpd.has(p.id));
 	if (alvos.length === 0) {

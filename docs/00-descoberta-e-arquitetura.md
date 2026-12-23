@@ -13,7 +13,7 @@
 
 > ⚠️ **D-03 alterou a arquitetura descrita neste documento.** O impacto está detalhado na seção 12.6 e em [`adr/0003-dados-de-menores.md`](adr/0003-dados-de-menores.md).
 
-### O que mudou desde então (22/12/2026)
+### O que mudou desde então (23/12/2026)
 
 Este é o documento de partida, de 18/08/2026, e fica como registro. O sistema de hoje está no [`README`](../README.md) e no [`PRODUCT.md`](../PRODUCT.md); o que foi entregue, no [roteiro](07-roadmap-proximas-ondas.md). Onde este texto e o código discordam, vale o código. As diferenças principais:
 
@@ -22,6 +22,7 @@ Este é o documento de partida, de 18/08/2026, e fica como registro. O sistema d
 | PG é um grupo de pessoas (§5, §12.2)                                | PG é o **encontro**, um tipo de evento. A divisão de pessoas se chama **subgrupo**. Mudou em 27/11/2026 (migração `0012`)                                                |
 | O conselheiro cuida só do próprio grupo (§5.2, §11.3)               | O conselheiro atua na equipe toda, abaixo dos líderes. A liderança ainda pode dar o papel restrito a um subgrupo                                                         |
 | Páginas geradas no servidor, com form actions e cookie (§13, §16.1) | App estático no Firebase Hosting e API separada na VPS (ADR 0001 e 0004). Entrar exige JavaScript                                                                        |
+| Sessão de 30 dias e senha de novo nas ações sensíveis (§16.1)       | A sessão se renova com o uso, até 1 ano (ADR 0004). A senha de novo é a proposta B3 do roteiro                                                                           |
 | Tailwind e pg-boss (§14)                                            | CSS próprio com tokens, e uma fila de envio no Postgres                                                                                                                  |
 | MVP de 6 módulos, com financeiro e IA depois (D-02)                 | Os 11 módulos foram entregues, e vieram outros: Draft, Hall da Fama e Eagles Awards, Momentos e aniversariantes                                                          |
 | Sem mural de fotos nem gamificação (§12.5)                          | Os Momentos guardam fotos e vídeos de cada evento, e o app comemora conquistas e mostra o selo do Awards. Chat interno e ranking de presença continuam fora, por decisão |

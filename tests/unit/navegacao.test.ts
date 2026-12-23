@@ -119,6 +119,21 @@ describe('navegação', () => {
 		expect(contagemPendente('/financeiro', null)).toBe(0);
 	});
 
+	it('Responsabilidades soma as propostas e as funções que ficaram sem ninguém', () => {
+		const contar = (p: Parameters<typeof contagemPendente>[1]) =>
+			contagemPendente('/responsabilidades', p);
+		expect(contar({ escalasPropostas: 3, escalasParaTrocar: { total: 2, eventoId: 'e1' } })).toBe(
+			5
+		);
+		expect(contar({ escalasParaTrocar: { total: 1, eventoId: 'e1' } })).toBe(1);
+		expect(contar({})).toBe(0);
+	});
+
+	it('Administração mostra quantas pessoas pediram senha nova', () => {
+		expect(contagemPendente('/admin', { pedidosDeSenha: 2 })).toBe(2);
+		expect(contagemPendente('/admin', {})).toBe(0);
+	});
+
 	it('acha o módulo de uma subpágina (para o tom e a direção da transição)', () => {
 		const itens = itensNavegacao(permissoesDe('lider'));
 		expect(itemDaRota(itens, '/eventos/123/editar')?.href).toBe('/eventos');

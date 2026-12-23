@@ -26,6 +26,13 @@ export default defineConfig({
 					return PGLITE_DB;
 				}
 				return null;
+			},
+			/**
+			 * O Node encerra a conexão parada depois de poucos segundos. Se isso acontece com o servidor
+			 * ocupado, montando uma tela, o próximo pedido do teste (`page.request`) falha com ECONNRESET.
+			 */
+			configureServer({ httpServer }) {
+				if (httpServer) httpServer.keepAliveTimeout = 10 * 60_000;
 			}
 		},
 		sveltekit()

@@ -10,8 +10,13 @@
 
 import * as envPublico from '$env/static/public';
 import { buscarComCache, limparCacheLocal } from '$lib/cache/sync';
+import { rotaDeEntrada } from '$lib/destino';
 import { recentes } from '$lib/recentes.svelte';
 import type { AtributosPessoa } from '$shared/atributos';
+import type { ConquistaGuardada } from '$shared/conquistas';
+import type { MinhaFuncao, Servico, SituacaoNaEscala } from '$shared/escala';
+import type { MomentosNovos } from '$shared/midias';
+import type { MinhaResposta, OpcaoRsvp } from '$shared/rsvp';
 
 /**
  * Endereço da API, fixado no build a partir de `PUBLIC_API_URL`
@@ -58,8 +63,9 @@ export async function apiFetch(path: string, opts: RequestInit = {}): Promise<Re
 		recentes.limpar();
 		limparCacheFotos();
 		await limparCacheLocal().catch(() => {});
-		if (!window.location.pathname.startsWith('/entrar')) {
-			window.location.href = '/entrar';
+		const { pathname, search, hash } = window.location;
+		if (!pathname.startsWith('/entrar')) {
+			window.location.href = rotaDeEntrada(pathname + search + hash);
 		}
 	}
 
@@ -174,6 +180,9 @@ export type Perfil = {
 	premio?: { categoria: string; ano: number } | null;
 	/** Cargos ativos na equipe (ex.: Líder, Conselheiro), além do estágio base. */
 	cargos?: CargoPessoa[];
+	/** Os últimos encontros em que a pessoa serviu. */
+	ondeServiu?: Servico[];
+	conquistas?: ConquistaGuardada[];
 	perfil: {
 		telefone: string | null;
 		whatsapp: string | null;
@@ -209,13 +218,24 @@ export type Perfil = {
 	}>;
 };
 
-export type Sessao = { id: string; aparelho: string; criadaEm: string; atual: boolean };
+export type Sessao = {
+	id: string;
+	aparelho: string;
+	criadaEm: string;
+	/** Último dia de uso. A API anterior não manda. */
+	usadaEm?: string;
+	atual: boolean;
+};
 
 export type DashboardPendencias = {
+	/** Quem pediu senha nova e espera esta pessoa mandar o link. */
+	pedidosDeSenha?: number;
 	pedidosDeAcesso?: number;
 	fichasParaRevisar?: number;
 	convitesAbertos?: number;
 	escalasPropostas?: number;
+	/** Funções que ficaram sem ninguém, e o encontro mais perto entre elas. */
+	escalasParaTrocar?: { total: number; eventoId: string };
 	despesasPendentes?: number;
 	sugestoesIaPendentes?: number;
 };
@@ -274,6 +294,10 @@ export type Inicio = {
 		location: string | null;
 		status: string;
 		tipoNome: string | null;
+		/** `null` para quem só vê o encontro; ausente enquanto a API publicada for a antiga. */
+		resposta?: { opcoes: OpcaoRsvp[]; minha: MinhaResposta | null } | null;
+		/** Funções da própria pessoa neste encontro. */
+		funcoes?: MinhaFuncao[];
 	} | null;
 	proximasResponsabilidades: Array<{
 		id: string;
@@ -282,6 +306,7 @@ export type Inicio = {
 		eventoInicio: string;
 		responsabilidadeNome: string;
 		status: string;
+		situacao?: SituacaoNaEscala | null;
 	}>;
 	ultimoAviso?: {
 		id: string;
@@ -299,6 +324,12 @@ export type Inicio = {
 		pessoas: boolean | null;
 		evento: boolean | null;
 	};
+	/** Nos primeiros 30 dias de acesso: o que a pessoa já fez (`null` = não se aplica a ela). */
+	chegada?: { resposta: boolean | null; foto: boolean | null } | null;
+	/** O último encontro em que a pessoa serviu, nos 7 dias depois dele. */
+	obrigado?: Servico | null;
+	/** Encontros que receberam fotos ou vídeos há pouco, a começar pelo último. */
+	momentosNovos?: MomentosNovos[];
 	/** Visão resumida da tela inicial, ajustada às permissões da pessoa (§22). */
 	dashboard?: DashboardInicio;
 	/** Entrou com senha provisória do suporte e ainda não criou a própria. */

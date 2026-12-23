@@ -38,6 +38,10 @@ const transporter = nodemailer.createTransport({
 	host: process.env.SMTP_HOST ?? 'smtp.gmail.com',
 	port: Number(process.env.SMTP_PORT ?? 587),
 	secure: process.env.SMTP_SECURE === 'true',
+	// Servidor que não responde falha logo, e o link segue por outro caminho.
+	connectionTimeout: 15_000,
+	greetingTimeout: 15_000,
+	socketTimeout: 30_000,
 	auth: {
 		user: process.env.SMTP_USER,
 		pass: process.env.SMTP_PASS // senha de app, não a senha normal
@@ -45,6 +49,7 @@ const transporter = nodemailer.createTransport({
 });
 
 export async function enviarEmailReset(destinatario: string, linkReset: string) {
+	if (!process.env.SMTP_USER) throw new Error('E-mail não configurado (SMTP_USER).');
 	await transporter.sendMail({
 		from: `"Eagles App" <${process.env.SMTP_USER}>`,
 		to: [destinatario],
