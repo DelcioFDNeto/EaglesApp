@@ -36,12 +36,12 @@ test.describe('E2E 16 — Eventos: IA variada, Google Maps, duração, agenda e 
 
 		// 2. Colar link do Google Maps preenche o Local automaticamente e mostra "Testar no Maps".
 		const mapsUrl =
-			'https://www.google.com/maps/place/Rua+Bai%C3%A3o,+154+-+Marambaia/@-1.41,-48.44,17z';
+			'https://www.google.com/maps/place/Rua+das+Ac%C3%A1cias,+100+-+Centro/@-1.45,-48.50,17z';
 		const campoUrl = page.getByLabel('Link do Google Maps');
 		await campoUrl.fill(mapsUrl);
 		await campoUrl.blur();
 		await expect(page.getByLabel('Local', { exact: true })).toHaveValue(
-			'Rua Baião, 154 - Marambaia'
+			'Rua das Acácias, 100 - Centro'
 		);
 		await expect(page.getByRole('link', { name: /Testar no Maps/i })).toBeVisible();
 
@@ -95,13 +95,13 @@ test.describe('E2E 16 — Eventos: IA variada, Google Maps, duração, agenda e 
 		await expect(page.getByRole('heading', { name: 'Duplicar evento' })).toBeVisible();
 		await expect(page.getByLabel(/^Nome do evento/)).toHaveValue(titulo);
 		await expect(page.getByLabel('Local', { exact: true })).toHaveValue(
-			'Rua Baião, 154 - Marambaia'
+			'Rua das Acácias, 100 - Centro'
 		);
 		await maisOpcoes(page).click();
 		await expect(page.getByLabel('Link do Google Maps')).toHaveValue(mapsUrl);
 		await expect(
 			page.getByRole('group', { name: 'Locais recentes' }).getByRole('button', {
-				name: /Rua Baião, 154 - Marambaia/i
+				name: /Rua das Acácias, 100 - Centro/i
 			})
 		).toBeVisible();
 

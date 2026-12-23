@@ -490,7 +490,7 @@
 				rotulo="Local"
 				bind:valor={() => dados.location, mudarLocal}
 				maxlength="200"
-				placeholder="Ex.: Rua Baião, 154 - Marambaia (Casa do Yago)"
+				placeholder="Ex.: Rua das Acácias, 100 - Centro (Casa do Fulano)"
 			/>
 			<div class="recado-local" class:preenchido={recadoLocal}>
 				<p bind:this={recadoLocalEl} class="ajuda" role="status" tabindex="-1">

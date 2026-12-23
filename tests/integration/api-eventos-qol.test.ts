@@ -115,10 +115,10 @@ describe('API de Eventos — Maps, locais recentes, CEP e textos com IA', () => 
 		const resCriado = await eventosRoute.POST({
 			request: req('POST', '/api/eventos', liderToken, {
 				eventTypeId: tipoPgId,
-				title: 'PG Casa do Yago',
+				title: 'PG Casa do Fulano',
 				startsAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
-				location: 'Rua Baião, 154 - Marambaia (Casa do Yago)',
-				locationUrl: 'https://maps.app.goo.gl/yago123',
+				location: 'Rua das Acácias, 100 - Centro (Casa do Fulano)',
+				locationUrl: 'https://maps.app.goo.gl/exemplo123',
 				recorrencia: { frequencia: 'semanal' }
 			}),
 			locals: {}
@@ -126,7 +126,7 @@ describe('API de Eventos — Maps, locais recentes, CEP e textos com IA', () => 
 		expect(resCriado.status).toBe(201);
 		const criado = await resCriado.json();
 		const id = criado.evento.id as string;
-		expect(criado.evento.locationUrl).toBe('https://maps.app.goo.gl/yago123');
+		expect(criado.evento.locationUrl).toBe('https://maps.app.goo.gl/exemplo123');
 
 		// Ocorrências da série herdam o link do mapa.
 		const serieEventos = await ctx.db
@@ -134,7 +134,7 @@ describe('API de Eventos — Maps, locais recentes, CEP e textos com IA', () => 
 			.from(eventTable)
 			.where(eq(eventTable.seriesId, criado.serie.id));
 		expect(serieEventos.length).toBeGreaterThan(1);
-		expect(serieEventos.every((e) => e.url === 'https://maps.app.goo.gl/yago123')).toBe(true);
+		expect(serieEventos.every((e) => e.url === 'https://maps.app.goo.gl/exemplo123')).toBe(true);
 
 		// GET /api/eventos/opcoes devolve locaisRecentes deduplicados com o link.
 		const resOpcoes = await opcoesRoute.GET({
@@ -145,8 +145,8 @@ describe('API de Eventos — Maps, locais recentes, CEP e textos com IA', () => 
 		const opcoes = await resOpcoes.json();
 		expect(opcoes.locaisRecentes).toEqual([
 			{
-				local: 'Rua Baião, 154 - Marambaia (Casa do Yago)',
-				localUrl: 'https://maps.app.goo.gl/yago123'
+				local: 'Rua das Acácias, 100 - Centro (Casa do Fulano)',
+				localUrl: 'https://maps.app.goo.gl/exemplo123'
 			}
 		]);
 		expect(opcoes.iaAtiva).toBe(false);
@@ -171,8 +171,8 @@ describe('API de Eventos — Maps, locais recentes, CEP e textos com IA', () => 
 
 	it('GET /api/eventos/cep/[cep] protege por permissão e valida formato', async () => {
 		const resMembro = await cepRoute.GET({
-			request: req('GET', '/api/eventos/cep/66615210', membroToken),
-			params: { cep: '66615210' },
+			request: req('GET', '/api/eventos/cep/12345678', membroToken),
+			params: { cep: '12345678' },
 			locals: {}
 		} as never);
 		expect(resMembro.status).toBe(403);
@@ -222,8 +222,8 @@ describe('API de Eventos — Maps, locais recentes, CEP e textos com IA', () => 
 			titulo: 'PG de Sexta',
 			ehPg: true,
 			inicio: '2026-12-18T22:00:00.000Z',
-			local: 'Rua Baião, 154 - Marambaia (Casa do Yago)',
-			localUrl: 'https://maps.app.goo.gl/yago123',
+			local: 'Rua das Acácias, 100 - Centro (Casa do Fulano)',
+			localUrl: 'https://maps.app.goo.gl/exemplo123',
 			tom: 'acolhedor'
 		};
 
@@ -233,7 +233,7 @@ describe('API de Eventos — Maps, locais recentes, CEP e textos com IA', () => 
 		} as never);
 		expect(r1.status).toBe(200);
 		const d1 = await r1.json();
-		expect(d1.texto).toContain('🗺️ Mapa: https://maps.app.goo.gl/yago123');
+		expect(d1.texto).toContain('🗺️ Mapa: https://maps.app.goo.gl/exemplo123');
 
 		const r2 = await iaTextoRoute.POST({
 			request: req('POST', '/api/eventos/ia-texto', liderToken, {
@@ -247,7 +247,7 @@ describe('API de Eventos — Maps, locais recentes, CEP e textos com IA', () => 
 		expect(r2.status).toBe(200);
 		const d2 = await r2.json();
 		expect(d2.texto).not.toBe(d1.texto);
-		expect(d2.texto).toContain('📍 Local: Rua Baião, 154 - Marambaia (Casa do Yago)');
+		expect(d2.texto).toContain('📍 Local: Rua das Acácias, 100 - Centro (Casa do Fulano)');
 
 		const rDesc = await iaTextoRoute.POST({
 			request: req('POST', '/api/eventos/ia-texto', liderToken, {
