@@ -278,6 +278,52 @@ test.describe('E2E 25 — Ficha até o fim', () => {
 		await fechar();
 	});
 
+	test('recomeçar abre a ficha limpa, na abertura, e o foco vai para o título', async ({
+		browser
+	}) => {
+		const { p, erros, fechar } = await abrirFicha(browser);
+		await seguir(p, 'Quem é você?', 'Começar');
+		await p.locator('#nome').fill('Beltrana de Tal');
+		await p.locator('#nascimento').fill(`02/01/${new Date().getFullYear() - 16}`);
+		await seguir(p, 'Quem é o seu responsável?');
+		await p.locator('#responsavelNome').fill('Ciclano Souza');
+		await p.locator('#responsavelTelefone').fill('91988887766');
+		await seguir(p, 'Confira e envie');
+		await respirar(p);
+		await p.getByRole('button', { name: 'Enviar minha ficha' }).tap();
+		await expect(titulo(p, 'Ficha enviada!')).toBeVisible();
+
+		// Da tela final: a conferência não pisca, vazia, por cima da abertura.
+		const abertas = await p.evaluateHandle(() => {
+			const titulos: string[] = [];
+			new MutationObserver((mudancas) => {
+				for (const no of mudancas.flatMap((m) => [...m.addedNodes])) {
+					if (!(no instanceof Element)) continue;
+					for (const h1 of no.querySelectorAll('.etapa h1')) titulos.push(h1.textContent!.trim());
+				}
+			}).observe(document.body, { childList: true, subtree: true });
+			return titulos;
+		});
+		await p.getByRole('button', { name: 'Preencher a de outra pessoa' }).tap();
+		await expect(titulo(p, 'Sua ficha nos Eagles')).toBeFocused();
+		expect(await abertas.jsonValue()).toEqual(['Sua ficha nos Eagles']);
+
+		// Da abertura: apaga o que estava guardado.
+		await seguir(p, 'Quem é você?', 'Começar');
+		await expect(p.locator('#nome')).toHaveValue('');
+		await p.locator('#nome').fill('Fulano de Tal');
+		await p.goBack();
+		await p.getByRole('button', { name: 'Começar de novo' }).tap();
+		await p.getByRole('button', { name: 'Apagar e começar' }).tap();
+		await expect(titulo(p, 'Sua ficha nos Eagles')).toBeFocused();
+		await expect(botao(p)).toHaveText('Começar');
+		// Nada ficou no aparelho: quem reabre o link vê só que a primeira já foi.
+		await p.reload({ waitUntil: 'networkidle' });
+		await expect(titulo(p, 'Sua ficha já foi enviada')).toBeVisible();
+		erros.verificar();
+		await fechar();
+	});
+
 	test('os erros dizem o que falta, somem ao corrigir, e o Enter leva ao próximo campo', async ({
 		browser
 	}) => {

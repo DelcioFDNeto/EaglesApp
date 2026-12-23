@@ -216,14 +216,14 @@
 		erros = errosAoAbrir ?? {};
 		errosAoAbrir = null;
 		erroEnvio = '';
-		abertaEm = performance.now();
-		fichaAoAbrir = JSON.stringify(ficha);
 		trocando = assentar(eraMudar && nova === 'revisar' ? anterior : null);
 		eraMudar = Boolean(caminho.volta);
 	}
 
-	/** Topo da tela e foco: quem usa leitor de tela ou teclado começa pelo título. */
+	/** A etapa abriu: topo da tela e foco no título, de onde começa o leitor de tela. */
 	async function assentar(mudada: Etapa | null) {
+		abertaEm = performance.now();
+		fichaAoAbrir = JSON.stringify(ficha);
 		await tick();
 		window.scrollTo({ top: 0, behavior: 'instant' });
 		// De volta de "Mudar": ao mesmo ponto da conferência.
@@ -408,7 +408,10 @@
 		partesProntas = 0;
 		brilhos = 0;
 		confirmarRecomeco = false;
+		// Quem enviou estava na conferência: sem isto, ela piscaria, vazia.
+		etapa = 'inicio';
 		situacao = 'preenchendo';
+		trocando = assentar(null);
 	}
 
 	// ---------------------------------------------------------------------------
