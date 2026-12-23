@@ -26,7 +26,7 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 
 1. **Antes do encontro.** O PG pode se repetir toda semana, a cada quinze dias ou todo mês. O convite sai pronto para o WhatsApp, com arte e o link do encontro. Cada pessoa responde num toque, no Início, e quem lidera vê quem falta responder. O app sugere a escala, quem cuida confirma, e quem foi escalado diz se pode fazer. Se o encontro muda ou é cancelado, o recado para o grupo já sai escrito.
 2. **No dia.** A chamada é feita no celular, com busca pelo nome. Se a liderança ligar, também dá para fazer check-in por QR Code.
-3. **Depois.** As fotos e os vídeos vão para os Momentos do evento, o que entrou e saiu vai para o financeiro, que mostra o resultado daquele evento, e o que ficou combinado vira tarefa com responsável e prazo.
+3. **Depois.** As fotos e os vídeos vão para os Momentos do evento e aparecem no Início de quem pode vê-lo. Quem serviu recebe um obrigado. O que entrou e saiu vai para o financeiro, que mostra o resultado daquele evento, e o que ficou combinado vira tarefa com responsável e prazo.
 4. **Ao longo do ano.** A liderança acompanha a frequência dos PGs e a contribuição mensal, e o **Eagles Awards** premia os destaques do ano numa cerimônia em tela cheia.
 
 ### O que ele não faz, de propósito
@@ -46,9 +46,9 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 | **Pessoas e Draft** (M02)        | Cadastro pelo link da equipe em 9 etapas, com foto e fila de revisão; ficha com a caminhada (visitante, recorrente, membro ou os estágios que a liderança criar), histórico e consentimentos; campos personalizados; entrada por edição do Outside ou por ano; aniversariantes do mês; Draft que monta times equilibrados                       |
 | **Papéis e permissões** (M03)    | Cada papel tem permissões e alcance: a equipe toda, um subgrupo ou só a própria pessoa. A liderança cria papéis novos sem mexer em código                                                                                                                                                                                                       |
 | **Subgrupos** (M04)              | Criar, editar, arquivar e reativar; mover uma ou várias pessoas, com histórico que não se apaga                                                                                                                                                                                                                                                 |
-| **Eventos e PGs** (M05)          | Agenda em lista, mês e semana; eventos que se repetem; público (todos, subgrupos ou pessoas); respostas configuráveis; categorias do PG com quem cuida de cada uma; convite com arte e link; lista de quem falta responder; recado de mudança ou cancelamento; **Momentos** com fotos e vídeos; anexos                                          |
+| **Eventos e PGs** (M05)          | Agenda em lista, mês e semana; eventos que se repetem; público (todos, subgrupos ou pessoas); respostas configuráveis; categorias do PG com quem cuida de cada uma; convite com arte e link; lista de quem falta responder; recado de mudança ou cancelamento; **Momentos** com fotos e vídeos, que aparecem no Início quando chegam; anexos    |
 | **Presença e frequência** (M06)  | Chamada rápida, check-in por QR Code (opcional), frequência por equipe, subgrupo, pessoa e mês, e "Minha frequência" no perfil                                                                                                                                                                                                                  |
-| **Escalas e tarefas** (M07)      | Sugestão de escala que evita repetir as mesmas pessoas, "Posso" ou "Não posso" de quem foi escalado, sugestão de substitutos, histórico de trocas e tarefas com responsável e prazo                                                                                                                                                             |
+| **Escalas e tarefas** (M07)      | Sugestão de escala que evita repetir as mesmas pessoas, "Posso" ou "Não posso" de quem foi escalado, sugestão de substitutos, histórico de trocas, obrigado a quem serviu, com o histórico no perfil só para a própria pessoa, e tarefas com responsável e prazo                                                                                |
 | **Avisos e notificações** (M08)  | Avisos por público ou papel, textos prontos para o WhatsApp, notificações no app e alertas em cada aparelho, lembretes de encontro, escala, tarefa e aniversário e aviso de mudança do encontro e de função que ficou sem ninguém, com silêncio das 22h às 7h. Com um provedor configurado pelo Master, o app também envia direto pelo WhatsApp |
 | **Financeiro** (M09)             | Painel com o saldo de cada conta, contribuição mensal com a situação de cada pessoa, resultado por evento, lançamento rápido, comprovantes, estorno, exportação em CSV e, se a liderança ligar, pedido de reembolso e aprovação em etapas                                                                                                       |
 | **Assistente de IA** (M10)       | Chat sobre a equipe (só com o que a pessoa já pode ver), o app e a Bíblia; resumo de ata que vira tarefas; redação de avisos; sinais de atenção. Nasce desligado e responde o básico mesmo sem provedor externo                                                                                                                                 |
@@ -66,13 +66,13 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Medida                         | Valor                                                                                |
 | ------------------------------ | ------------------------------------------------------------------------------------ |
 | Telas                          | **47**                                                                               |
-| Rotas da API                   | **157** arquivos                                                                     |
-| Banco                          | **68** tabelas, **51** migrações (`0000`–`0050`)                                     |
-| Testes de unidade e integração | **1.819**, em **158** arquivos (**72** de integração com PGlite e **86** de unidade) |
-| Testes de ponta a ponta        | **104**, em **22** arquivos (Playwright, sem Docker)                                 |
-| JavaScript inicial             | **97,7 KB** comprimido (limite de 100 KB)                                            |
+| Rotas da API                   | **158** arquivos                                                                     |
+| Banco                          | **69** tabelas, **52** migrações (`0000`–`0051`)                                     |
+| Testes de unidade e integração | **1.878**, em **164** arquivos (**75** de integração com PGlite e **89** de unidade) |
+| Testes de ponta a ponta        | **107**, em **23** arquivos (Playwright, sem Docker)                                 |
+| JavaScript inicial             | **98,1 KB** comprimido (limite de 100 KB)                                            |
 
-**Produção:** o app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. Falta publicar o que veio depois: as fotos sem localização (`0048`, só na API) e, no app e na API, o que mudou do convite à resposta, na escala (`0049`) e na primeira semana (`0050`). A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. Falta publicar o que veio depois: as fotos sem localização (`0048`, só na API) e, no app e na API, o que mudou do convite à resposta, na escala (`0049`), na primeira semana (`0050`) e depois do encontro (`0051`). A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
@@ -164,7 +164,7 @@ cp .env.example .env                                   # já vem pronto para o b
 
 docker compose -f deploy/docker-compose.dev.yml up -d  # PostgreSQL 16 em localhost:5432
 
-npm run db:migrate                                     # aplica as migrações (0000–0050)
+npm run db:migrate                                     # aplica as migrações (0000–0051)
 npm run db:seed                                        # dados de exemplo (pode repetir)
 npm run dev                                            # http://localhost:5173
 ```
@@ -236,7 +236,7 @@ firebase.json            hosting SPA, cache do Service Worker e cabeçalhos de s
 src/
 ├── lib/
 │   ├── server/          código que NUNCA vai para o navegador
-│   │   ├── db/          schema (68 tabelas), migrações (0000–0050), conexão
+│   │   ├── db/          schema (69 tabelas), migrações (0000–0051), conexão
 │   │   ├── auth/        senha, sessão, JWT, convite, bloqueio, rate limit, e-mail
 │   │   ├── policy/      autorização — o ponto único de decisão
 │   │   ├── http/        CORS e a regra de que a API responde só /api
@@ -252,7 +252,7 @@ src/
 │   │   ├── midias/      conversa com o serviço de mídias e links assinados
 │   │   ├── arquivos/    anexos, comprovantes e fotos (conferência pelo conteúdo e limpeza)
 │   │   ├── presenca/    cálculo de frequência (PGs da equipe, subgrupos, pessoa e mês)
-│   │   ├── responsabilidades/ gerador determinístico de escalas e resposta de quem foi escalado
+│   │   ├── responsabilidades/ gerador determinístico de escalas, resposta de quem foi escalado e quem serviu
 │   │   ├── tarefas/     itens de ação extraídos de atas e lembretes de prazo
 │   │   ├── comunicacao/ renderização de modelos WhatsApp e público-alvo
 │   │   ├── notificacoes/ motor de notificações, Web Push, fila de envio e janela de silêncio
@@ -269,11 +269,12 @@ src/
 │   ├── cache/           cópia local de 5 minutos no IndexedDB (limpa no logout)
 │   ├── cadastro/        etapas do cadastro pelo link, cartão de jogador e pedidos de acesso
 │   ├── chegada/         primeiros passos de quem acabou de criar o acesso
-│   ├── conquistas/      comemorações que aparecem uma vez por pessoa
+│   ├── conquistas/      comemorações que aparecem uma vez e ficam no perfil
 │   ├── eventos/         formulário, categorias, convite e Momentos
 │   ├── financeiro/      folha de lançamento e peças do painel
 │   ├── hall/            estante de troféus, cerimônia do Eagles Awards e Estúdio 3D (Three.js)
-│   ├── pessoas/         perfil de atributos (Draft), frequência e consentimentos
+│   ├── inicio/          cartões do Início para depois do encontro (obrigado e fotos novas)
+│   ├── pessoas/         perfil de atributos (Draft), frequência, onde serviu e consentimentos
 │   ├── tour/            tour guiado pelos módulos que a pessoa pode usar
 │   ├── ui/              design system (Moldura, PainelEntrada, GraficoMensal, RadarAtributos, Botao, Campo, Marca…)
 │   ├── styles/          tokens WCAG AA, tema claro e escuro, fonte Archivo
@@ -283,11 +284,11 @@ src/
 │   └── api.ts           cliente da API usado pelas telas
 ├── midias/              serviço isolado que limpa fotos e vídeos enviados (imagem Docker própria)
 ├── routes/
-│   ├── api/             157 arquivos de rota da API (só no build da API e no dev)
+│   ├── api/             158 arquivos de rota da API (só no build da API e no dev)
 │   └── …                47 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, primeiro-master.ts, compose dev
-tests/                   158 suítes Vitest (72 integração PGlite + 86 unidade) + 22 arquivos E2E Playwright
+tests/                   164 suítes Vitest (75 integração PGlite + 89 unidade) + 23 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```

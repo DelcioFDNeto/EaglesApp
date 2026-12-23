@@ -33,6 +33,7 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 - Do convite à resposta: muda o app e a API, sem migração. Publique os dois no mesmo dia, a API primeiro. Com só um no ar nada quebra, mas a resposta no Início e a lista de quem falta não aparecem. Com só a API no ar, mudar ou cancelar um encontro já avisa as pessoas, se as notificações estiverem ligadas, e a tela ainda não diz isso a quem muda.
 - Ninguém esquece (migração `0049`): muda o app e a API. Publique junto com o item acima, a API primeiro. Com só um no ar nada quebra, mas ninguém consegue responder à escala. Com só a API no ar, quem está escalado e responde "Não vou" já gera o aviso a quem cuida da escala, se as notificações estiverem ligadas.
 - Primeira semana (migração `0050`): muda o app e a API. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra. Com só o app, a senha continua sendo pedida a cada 30 dias, a recuperação continua só por e-mail e os primeiros passos não aparecem.
+- Vontade de voltar (migração `0051`): muda o app e a API. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra, mas as fotos novas, o obrigado e as listas do perfil não aparecem. Com só a API no ar, o aviso de obrigado já sai para quem serviu, se as notificações estiverem ligadas.
 
 Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
 

@@ -192,3 +192,43 @@ Desenho em `docs/superpowers/specs/2026-12-22-ninguem-esquece-design.md`. Quem e
 - Integração: `api-resposta-da-escala` (50 casos); `api-integracoes-notificacoes` e `api-pedidos-acesso` ganharam casos.
 - Unidade: `resposta-da-escala`, `alertas-do-aparelho` e `oferta-do-app`; `gerador-escala` e `navegacao` ganharam casos.
 - Ponta a ponta: `21-ninguem-esquece`; `06-navegacao-e-senha` ganhou um caso.
+
+---
+
+## Atualização de 23/12/2026 — vontade de voltar
+
+Desenho em `docs/superpowers/specs/2026-12-23-vontade-de-voltar-design.md`. O app lembrava a pessoa do que faltava fazer e quase não devolvia nada do que ela viveu: as fotos ficavam dentro da página de cada encontro, quem serviu não recebia uma palavra, e a conquista aparecia por seis segundos e sumia.
+
+| Camada | Entrega                                                                                                                                                    |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Banco  | Migração `0051_conquistas`: tabela `conquista`, uma linha por pessoa e por tipo                                                                            |
+| API    | `GET /api/inicio`: `momentosNovos` e `obrigado` · `GET /api/pessoas/me`: `ondeServiu` e `conquistas` · `POST /api/conquistas`: guarda as da própria pessoa |
+| Rotina | A cada 10 minutos, confere as fotos e os vídeos em preparo · a partir das 8h, avisa quem serviu                                                            |
+| Telas  | `/inicio`: "Obrigado por servir" e "Fotos novas" · `/perfil`: "Onde você serviu" e "Conquistas" · `/eventos/[id]#momentos`: abre direto nas fotos          |
+
+| #    | Regra                                                                                                                                                                                                                                                                                                                    | Origem                               |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| E-37 | **Fotos novas no Início.** Um cartão mostra um encontro por vez: o que recebeu fotos ou vídeos por último, nos 14 dias anteriores, com até 4 miniaturas, o nome, a data e quantos ele tem. Aparece para quem já pode ver o encontro, e só com o serviço de mídias configurado. O toque abre o encontro direto nas fotos. | `[REQ]` usuário, 23/12/2026          |
+| E-38 | **O que a pessoa já viu fica no aparelho.** O cartão sai quando as fotos daquele encontro aparecem na tela dela e volta se chegarem outras. O servidor não registra quem viu o quê.                                                                                                                                      | `[DEC]`                              |
+| E-39 | **Quem serviu:** quem estava confirmado na escala de um encontro que terminou e não foi cancelado, menos quem disse "Não posso" ou "Não vou". Se houve chamada, só quem foi marcado como presente ou atrasado, como na Frequência. A função que a liderança marcou como cumprida vale por si. Nome digitado não conta.   | `[DEC]`                              |
+| E-40 | **"Obrigado por servir" no Início,** com as funções e o encontro, nos 7 dias depois dele. Fica 24 horas a partir da primeira vez que aparece naquele aparelho e não pede para ser fechado. Quem assina é o app: o texto não diz que a liderança escreveu.                                                                | `[REQ]` usuário, 23/12/2026, `[DEC]` |
+| E-41 | **O aviso de obrigado** sai uma vez por encontro, no dia seguinte, a partir das 8h, para dar tempo de a chamada ser feita. Depende das notificações ligadas (RN-29), segue a categoria "Escalas e tarefas" de Preferências e não vai por WhatsApp. Se o servidor ficou parado, quem serviu anteontem ainda recebe.       | `[DEC]`                              |
+| E-42 | **"Onde você serviu", no perfil,** lista os últimos 50 encontros, com as funções e a data. Só a própria pessoa vê, sem total e sem comparação.                                                                                                                                                                           | `[REQ]` usuário, 23/12/2026, `[DEC]` |
+| E-43 | **As conquistas ficam guardadas** no servidor, com o dia da primeira vez, e o perfil mostra à própria pessoa só as que ela tem. As que o aparelho já conhecia sobem quando ela abre o perfil, sem o dia, que ele não guardava. A exclusão definitiva apaga.                                                              | `[REQ]` usuário, 23/12/2026, `[DEC]` |
+
+### Contratos
+
+- `GET /api/inicio`: `momentosNovos` traz até 3 encontros, do que recebeu por último ao mais antigo: `{ eventoId, titulo, inicio, fotos, videos, ultimaEm, itens }`, com até 4 `itens`. O link de cada miniatura só muda a cada 15 minutos, para o aparelho aproveitar a que já baixou. `obrigado` é `{ eventoId, titulo, inicio, funcoes }` ou `null`.
+- `GET /api/pessoas/me`: `ondeServiu`, no mesmo formato do `obrigado`, do mais recente ao mais antigo, e `conquistas`, `{ chave, em }`, com `em: null` quando o dia não é conhecido.
+- `GET /api/eventos/[id]/midias`: ganha `ultimaEm`, quando a última ficou pronta.
+- `POST /api/conquistas` `{ conquistas: [{ chave, em }] }`: responde 204. Mandar de novo não muda o dia guardado, e um dia no futuro vira a hora do servidor. Recusas: 400 para tipo desconhecido ou lista vazia; 403 para visitante, que não tem perfil.
+
+### Defeito antigo corrigido no caminho
+
+- Foto ou vídeo que terminava de ser preparado depois de fechada a tela de quem enviou só ficava pronto quando alguém abria aquele encontro.
+
+### Testes
+
+- Integração: `momentos-no-inicio` (8 casos), `quem-serviu` (23) e `conquistas` (11); `api-momentos` ganhou um caso.
+- Unidade: `momentos-vistos`, `obrigado` e `conquistas-guardadas`.
+- Ponta a ponta: `23-vontade-de-voltar`.

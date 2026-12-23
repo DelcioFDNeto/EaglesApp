@@ -239,17 +239,17 @@ Lista de escolha (`select`): a setinha vem do `app.css`. Para mudar a cor do fun
 
 Recortes com fundo transparente das imagens da equipe (04/12/2026; as águias com estrelas foram trocadas em 18/12/2026, com o mesmo nome de arquivo). Fica fora da instalação do app (`src/service-worker.ts`). Ao exportar de novo: o dobro do tamanho em que aparece, e WebP com transparência em qualidade 100 (menos que isso, o brilho vira degraus).
 
-| Arquivo                                | O que é                                                          | Onde aparece                                                             |
-| -------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `aguia-logo.webp`                      | Cabeça da logo                                                   | Abertura do cadastro, trilha de voo, faixa do cartão                     |
-| `aguia-marca-dagua.svg`                | A mesma cabeça em vetor, numa cor só                             | Fundo da Arena, marca-d'água do cartão                                   |
-| `aguia-tres-estrelas.webp`             | Águia com brilho e quatro estrelas, duas de ouro e duas de prata | Telas de entrada no desktop; em 640 px, `/entrar` no celular             |
-| `aguia-asas-abertas.webp`              | Águia de asas abertas, com brilho                                | Encerramento da cerimônia do Eagles Awards                               |
-| `aguia-mergulho.webp`                  | Águia em mergulho                                                | Voo no fundo da abertura do cadastro                                     |
-| `aguia-com-estrela.webp`               | Águia segurando duas estrelas                                    | Cartão revelado no fim do cadastro, vencedor da cerimônia                |
-| `brasao-asa.webp`, `brasao-corpo.webp` | Águia de frente em partes; a asa direita é a mesma, espelhada    | `BrasaoAguia`: convite no celular, verso do cartão                       |
-| `pena.webp`, `pena-clara.webp`         | Penas com a textura das águias                                   | Fundo da Arena e chuva de penas do final                                 |
-| `p/`                                   | As mesmas águias, pequenas (`node deploy/arte-pequena.mjs`)      | Telas vazias, carta de jogador, catálogo de águias, `/entrar` no celular |
-| `awards/`, `awards/p/`                 | As 18 águias das categorias do Eagles Awards e as miniaturas     | Cerimônia, cards de resultados, cadastro da premiação                    |
-| `temas/star-wars/`                     | Fundo, brasão e portas da cortina do tema Star Wars              | Hall da Fama e cerimônia, quando o tema está em uso                      |
-| `trofeus/*.glb`                        | Modelos 3D dos troféus Enigma e Bible Games                      | Visão Detalhe, cerimônia e cadastro do troféu                            |
+| Arquivo                                | O que é                                                          | Onde aparece                                                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `aguia-logo.webp`                      | Cabeça da logo                                                   | Abertura do cadastro, trilha de voo, faixa do cartão                                                         |
+| `aguia-marca-dagua.svg`                | A mesma cabeça em vetor, numa cor só                             | Fundo da Arena, marca-d'água do cartão                                                                       |
+| `aguia-tres-estrelas.webp`             | Águia com brilho e quatro estrelas, duas de ouro e duas de prata | Telas de entrada no desktop; em 640 px, `/entrar` no celular                                                 |
+| `aguia-asas-abertas.webp`              | Águia de asas abertas, com brilho                                | Encerramento da cerimônia do Eagles Awards                                                                   |
+| `aguia-mergulho.webp`                  | Águia em mergulho                                                | Voo no fundo da abertura do cadastro                                                                         |
+| `aguia-com-estrela.webp`               | Águia segurando duas estrelas                                    | Cartão revelado no fim do cadastro, vencedor da cerimônia                                                    |
+| `brasao-asa.webp`, `brasao-corpo.webp` | Águia de frente em partes; a asa direita é a mesma, espelhada    | `BrasaoAguia`: convite no celular, verso do cartão                                                           |
+| `pena.webp`, `pena-clara.webp`         | Penas com a textura das águias                                   | Fundo da Arena e chuva de penas do final                                                                     |
+| `p/`                                   | As mesmas águias, pequenas (`node deploy/arte-pequena.mjs`)      | Telas vazias, conquistas, obrigado a quem serviu, carta de jogador, catálogo de águias, `/entrar` no celular |
+| `awards/`, `awards/p/`                 | As 18 águias das categorias do Eagles Awards e as miniaturas     | Cerimônia, cards de resultados, cadastro da premiação                                                        |
+| `temas/star-wars/`                     | Fundo, brasão e portas da cortina do tema Star Wars              | Hall da Fama e cerimônia, quando o tema está em uso                                                          |
+| `trofeus/*.glb`                        | Modelos 3D dos troféus Enigma e Bible Games                      | Visão Detalhe, cerimônia e cadastro do troféu                                                                |

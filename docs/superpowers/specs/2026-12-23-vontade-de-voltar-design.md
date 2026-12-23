@@ -1,7 +1,7 @@
 # Vontade de voltar — design
 
 **Data:** 23/12/2026
-**Situação:** aprovado em 23/12/2026 (propostas D19, D20 e D21 do roadmap), em construção
+**Situação:** aprovado em 23/12/2026 (propostas D19, D20 e D21 do roadmap) e implementado no mesmo dia. A §7 diz o que mudou em relação a este desenho
 
 ## 1. Por quê
 
@@ -78,3 +78,30 @@ O objetivo: quem abre o app depois de um encontro acha um motivo para ter aberto
 6. **Fechamento:** teste de navegador, documentos, verificação completa.
 
 Cada parte começa pelo teste que falha.
+
+## 7. Decidido durante a construção
+
+### Fotos novas
+
+- **O servidor manda até 3 encontros,** e o aparelho mostra o primeiro que a pessoa ainda não viu. Assim, vistas as fotos de um, aparecem as de outro.
+- **Ver é ter as fotos na tela.** Abrir o encontro sem chegar até elas não conta.
+- **Quem envia:** o app marca como vista quando a foto fica pronta com a pessoa naquela tela. Se ela sair antes, o cartão aparece também para ela.
+- **O título acompanha o que chegou:** "Fotos novas", "Vídeos novos" ou "Fotos e vídeos novos".
+- **O toque leva às fotos e segura a tela nelas** enquanto o que fica acima termina de carregar. Qualquer gesto da pessoa solta. O obrigado usa o mesmo caminho até "Onde você serviu".
+- **O link da miniatura só muda a cada 15 minutos,** para o aparelho não baixar a mesma imagem a cada abertura.
+- **Sem internet,** o cartão fica só com o texto.
+
+### Quem serviu
+
+- **Mudou da §4:** numa chamada já feita, quem não foi marcado também não conta, e não só quem foi marcado como ausente. É a regra da Frequência: sem marca, a pessoa não veio. Sem chamada nenhuma, vale a escala.
+- **A função que a liderança marcou como cumprida vale por si,** mesmo contra a chamada.
+- **O dia do aviso é o seguinte ao fim do encontro,** no horário de São Paulo. Quem serviu anteontem ainda recebe, para um dia de servidor parado não engolir o obrigado.
+- **"Um dia" no Início são 24 horas** a partir da primeira vez que o cartão apareceu naquele aparelho.
+- **"Mostrar mais" virou "Ver mais" e "Ver menos",** como no resto do app.
+
+### Conquistas
+
+- **Vale o primeiro dia que chegou ao servidor.** Se outro aparelho mandar a mesma conquista depois, nada muda.
+- **Relógio adiantado:** um dia no futuro vira a hora do servidor.
+- **As do visitante ficam no aparelho,** porque ele não tem perfil. Sobem se ele virar membro.
+- **Nenhuma das duas listas aparece no perfil do Master,** que não participa dos encontros.
