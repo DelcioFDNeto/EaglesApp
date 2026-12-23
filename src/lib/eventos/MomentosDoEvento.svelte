@@ -8,8 +8,11 @@
 	import { api, urlDaApi } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
 	import { ErroDeEnvio, enviarMidia, tipoDoArquivo } from '$lib/eventos/envio-midia';
+	import { marcarVisto } from '$lib/eventos/momentos-vistos';
 	import VisualizadorMidia from '$lib/eventos/VisualizadorMidia.svelte';
-	import type { ListaMidiasApi, MidiaApi, TipoMidia } from '$shared/midias';
+	import { irParaSecao } from '$lib/ir-para-secao';
+	import { sessao } from '$lib/sessao.svelte';
+	import { contarMidias, type ListaMidiasApi, type MidiaApi, type TipoMidia } from '$shared/midias';
 
 	let { eventoId }: { eventoId: string } = $props();
 
@@ -33,7 +36,11 @@
 	let confirmarAberta = $state(false);
 	let removendo = $state(false);
 	let erroRemover = $state<string | undefined>();
+	let secao = $state<HTMLElement>();
 	let titulo: HTMLElement | undefined = $state();
+	let quadros = $state<HTMLElement>();
+	/** A pessoa está vendo as fotos. */
+	let naTela = $state(false);
 
 	let consulta: Promise<void> | null = null;
 	let consultarDeNovo = false;
@@ -60,11 +67,7 @@
 	);
 	const contagem = $derived.by(() => {
 		const fotos = prontas.filter((m) => m.tipo === 'foto').length;
-		const videos = prontas.length - fotos;
-		const partes: string[] = [];
-		if (fotos > 0) partes.push(`${fotos} ${fotos === 1 ? 'foto' : 'fotos'}`);
-		if (videos > 0) partes.push(`${videos} ${videos === 1 ? 'vídeo' : 'vídeos'}`);
-		return partes.join(' e ');
+		return contarMidias(fotos, prontas.length - fotos);
 	});
 	const progresso = $derived(envio ? ((envio.atual - 1 + envio.fracao) / envio.total) * 100 : 0);
 
@@ -165,6 +168,35 @@
 		};
 	});
 
+	// Quem vem das fotos novas do Início cai direto nelas, a não ser que já tenha rolado a tela.
+	$effect(() => {
+		if (!secao || location.hash !== `#${secao.id}` || scrollY > 0) return;
+		titulo?.focus({ preventScroll: true });
+		return irParaSecao(secao);
+	});
+
+	$effect(() => {
+		if (!quadros) return;
+		const observador = new IntersectionObserver(
+			(entradas) => (naTela = entradas.at(-1)!.isIntersecting),
+			// Só a pontinha da primeira fileira, no pé da tela, ainda não é ver.
+			{ rootMargin: '0px 0px -15% 0px' }
+		);
+		observador.observe(quadros);
+		return () => {
+			observador.disconnect();
+			naTela = false;
+		};
+	});
+
+	// Já viu até esta: o Início não mostra mais as fotos deste encontro, até chegar outra.
+	$effect(() => {
+		const pessoaId = sessao.dados?.pessoaId;
+		if (naTela && lista?.ultimaEm && pessoaId) {
+			marcarVisto(localStorage, pessoaId, eventoId, lista.ultimaEm);
+		}
+	});
+
 	async function escolher(e: Event) {
 		const campo = e.currentTarget as HTMLInputElement;
 		const arquivos = Array.from(campo.files ?? []);
@@ -249,7 +281,7 @@
 </script>
 
 {#if mostrar}
-	<section class="momentos" aria-labelledby="titulo-momentos">
+	<section id="momentos" class="momentos" aria-labelledby="titulo-momentos" bind:this={secao}>
 		<div class="cabecalho">
 			<div class="titulo">
 				<h2 id="titulo-momentos" tabindex="-1" bind:this={titulo}>Momentos</h2>
@@ -338,7 +370,7 @@
 		{/if}
 
 		{#if grade.length > 0}
-			<ul class="grade">
+			<ul class="grade" bind:this={quadros}>
 				{#each grade as m (m.id)}
 					<li>
 						{#if m.situacao === 'pronta'}
@@ -414,6 +446,8 @@
 		gap: var(--esp-3);
 		padding-top: var(--esp-3);
 		border-top: 1px solid var(--cor-linha);
+		/* Abaixo da barra do topo, no celular. */
+		scroll-margin-top: calc(56px + var(--esp-2));
 	}
 
 	.cabecalho {

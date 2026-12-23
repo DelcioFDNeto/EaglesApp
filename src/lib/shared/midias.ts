@@ -55,6 +55,17 @@ export function formatarLimite(segundos: number): string {
 	return segundos === 1 ? '1 segundo' : `${segundos} segundos`;
 }
 
+/** Por quantos dias o que chegou aos momentos de um encontro é novidade no Início. */
+export const DIAS_DE_NOVIDADE = 14;
+
+/** "13 fotos e 1 vídeo", ou vazio. */
+export function contarMidias(fotos: number, videos: number): string {
+	const partes: string[] = [];
+	if (fotos > 0) partes.push(`${fotos} ${fotos === 1 ? 'foto' : 'fotos'}`);
+	if (videos > 0) partes.push(`${videos} ${videos === 1 ? 'vídeo' : 'vídeos'}`);
+	return partes.join(' e ');
+}
+
 /** Uma foto ou um vídeo dos momentos, como a API entrega à tela. */
 export type MidiaApi = {
 	id: string;

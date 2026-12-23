@@ -1,5 +1,6 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
+	abrirCelular,
 	antesDosOutros,
 	aparelhosComAlertas,
 	autorizacao,
@@ -29,27 +30,6 @@ async function convidar(lider: Page, nome: string, telefone: string) {
 	const convite = await lider.request.post(`/api/pessoas/${id}/convite`, { headers, data: {} });
 	expect(convite.ok(), await convite.text()).toBe(true);
 	return { id, convite: new URL((await convite.json()).url).pathname };
-}
-
-/**
- * O celular de alguém: nada guardado, e nenhum erro inesperado até fechar. Com `alertas`, o navegador
- * dele recebe alertas, com esse nome.
- */
-async function abrirCelular(browser: Browser, alertas?: string) {
-	const contexto = await browser.newContext({ viewport: { width: 390, height: 844 } });
-	if (alertas) await simularAlertas(contexto, alertas);
-	const tela = await contexto.newPage();
-	const erros = monitorarErros(tela);
-	return {
-		tela,
-		fechar: async () => {
-			// Fora o corte de rede que o próprio teste faz.
-			expect(erros.consoleErrors.filter((e) => !/ERR_FAILED/.test(e))).toEqual([]);
-			expect(erros.pageErrors).toEqual([]);
-			expect(erros.serverErrors).toEqual([]);
-			await contexto.close();
-		}
-	};
 }
 
 /** Cria a senha na tela do convite, que já está aberta, e entra. */

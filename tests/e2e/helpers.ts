@@ -1,4 +1,10 @@
-import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import {
+	expect,
+	type Browser,
+	type BrowserContext,
+	type Locator,
+	type Page
+} from '@playwright/test';
 import sharp from 'sharp';
 
 export const SENHA_DEV = 'Eagles-desenvolvimento';
@@ -45,6 +51,27 @@ export function monitorarErros(
 			expect(consoleErrors, 'Não deve haver console.error').toEqual([]);
 			expect(pageErrors, 'Não deve haver exceções de página').toEqual([]);
 			expect(serverErrors, 'Não deve haver respostas HTTP 5xx').toEqual([]);
+		}
+	};
+}
+
+/**
+ * O celular de alguém: nada guardado, e nenhum erro inesperado até fechar. Com `alertas`, o navegador
+ * dele recebe alertas, com esse nome.
+ */
+export async function abrirCelular(browser: Browser, alertas?: string) {
+	const contexto = await browser.newContext({ viewport: { width: 390, height: 844 } });
+	if (alertas) await simularAlertas(contexto, alertas);
+	const tela = await contexto.newPage();
+	const erros = monitorarErros(tela);
+	return {
+		tela,
+		fechar: async () => {
+			// Fora o corte de rede que o próprio teste faz.
+			expect(erros.consoleErrors.filter((e) => !/ERR_FAILED/.test(e))).toEqual([]);
+			expect(erros.pageErrors).toEqual([]);
+			expect(erros.serverErrors).toEqual([]);
+			await contexto.close();
 		}
 	};
 }
@@ -322,6 +349,41 @@ export async function enviarImagemPelaApi(
 	expect(enviada.ok()).toBe(true);
 	return (await enviada.json()).arquivo.id;
 }
+
+/** Envia pela API uma foto aos momentos do encontro e espera ela ficar pronta. */
+export async function enviarFotoPelaApi(page: Page, eventoId: string, foto: Buffer): Promise<void> {
+	const headers = await autorizacao(page);
+	const midias = `/api/eventos/${eventoId}/midias`;
+	const criada = await page.request.post(midias, {
+		headers,
+		data: { tipo: 'foto', bytes: foto.byteLength }
+	});
+	expect(criada.ok(), await criada.text()).toBe(true);
+	const { id } = await criada.json();
+	const parte = await page.request.put(`${midias}/${id}/partes/0`, { headers, data: foto });
+	expect(parte.ok(), await parte.text()).toBe(true);
+	const concluida = await page.request.post(`${midias}/${id}/concluir`, { headers });
+	expect(concluida.ok(), await concluida.text()).toBe(true);
+	await expect
+		.poll(async () => {
+			const { itens } = await (await page.request.get(midias, { headers })).json();
+			return itens.find((m: { id: string }) => m.id === id)?.situacao;
+		})
+		.toBe('pronta');
+}
+
+/** A imagem chegou de verdade (link assinado, CSP e serviço de mídias funcionando). */
+export async function esperarImagemCarregada(imagem: Locator): Promise<void> {
+	// As miniaturas têm loading="lazy": o Chromium só as busca a até 1250 px da tela,
+	// e a grade dos Momentos fica perto desse limite (em 14/12/2026, medida a 1251 px).
+	// Quem usa rola até lá; o teste também.
+	await imagem.scrollIntoViewIfNeeded();
+	await expect.poll(() => larguraCarregada(imagem), { timeout: 15_000 }).toBeGreaterThan(0);
+}
+
+/** A largura da imagem que chegou, ou 0. Não mexe na rolagem. */
+export const larguraCarregada = (imagem: Locator) =>
+	imagem.evaluate((i: HTMLImageElement) => (i.complete ? i.naturalWidth : 0));
 
 /** Uma imagem PNG pequena, de uma cor só, para os envios de foto. */
 export function pngDeTeste() {

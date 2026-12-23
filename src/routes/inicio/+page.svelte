@@ -21,6 +21,7 @@
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
 	import type { MinhaFuncao } from '$shared/escala';
+	import type { MomentosNovos } from '$shared/midias';
 	import { opcaoConfirma, type MinhaResposta } from '$shared/rsvp';
 
 	const boasVindas = $derived(page.url.searchParams.get('boas-vindas') === '1');
@@ -354,13 +355,34 @@
 		}
 	}
 
+	/** Só quem tem fotos novas para ver baixa. */
+	let depois = $state.raw<{
+		Cartao: typeof import('$lib/inicio/DepoisDoEncontro.svelte').default;
+		momentos?: MomentosNovos;
+	}>();
+
+	async function prepararDepoisDoEncontro({ pessoaId, momentosNovos }: Inicio) {
+		if (!pessoaId || !momentosNovos?.length) return;
+		try {
+			const modulo = await import('$lib/inicio/DepoisDoEncontro.svelte');
+			const momentos = modulo.porVer(localStorage, pessoaId, momentosNovos);
+			depois = { Cartao: modulo.default, momentos };
+		} catch {
+			// Sem o cartão, as fotos continuam na página do encontro.
+		}
+	}
+
 	async function carregarInicio() {
 		carregando = true;
 		erro = undefined;
 		try {
 			const dados = await apiCache.inicio();
 			// Antes de mostrar a tela, para nada crescer na frente da pessoa.
-			await Promise.all([baixarResposta(dados), prepararPrimeirosPassos(dados)]);
+			await Promise.all([
+				baixarResposta(dados),
+				prepararPrimeirosPassos(dados),
+				prepararDepoisDoEncontro(dados)
+			]);
 			inicio = dados;
 			sessao.definir(inicio);
 		} catch (e: any) {
@@ -639,6 +661,10 @@
 							{encontro}
 							aoColocarFoto={renovar}
 						/>
+					{/if}
+
+					{#if depois}
+						<depois.Cartao momentos={depois.momentos} />
 					{/if}
 
 					{#if kpisMembro.length > 0}

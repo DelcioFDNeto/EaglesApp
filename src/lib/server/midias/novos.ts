@@ -2,12 +2,10 @@ import { and, desc, eq, gte, inArray, max, ne, sql, type SQL } from 'drizzle-orm
 import type { Database } from '$server/db';
 import { event as eventTable, eventoMidia } from '$server/db/schema';
 import type { Actor } from '$server/policy/policy';
-import type { MomentosNovos } from '$shared/midias';
+import { DIAS_DE_NOVIDADE, type MomentosNovos } from '$shared/midias';
 import { configMidias } from './config';
 import { urlDaMidia } from './link';
 
-/** Por quantos dias a última foto de um encontro é novidade. */
-const DIAS_DE_NOVIDADE = 14;
 /** O Início mostra um; os outros ficam para quando a pessoa já viu esse. */
 const ENCONTROS = 3;
 const MINIATURAS = 4;
