@@ -122,6 +122,7 @@ test.describe('E2E 14 — Convite do evento', () => {
 		const endereco = page.url();
 		await page.goto(`${endereco}?checkin=eagles-checkin-teste`, { waitUntil: 'networkidle' });
 
+		await page.getByRole('tab', { name: 'Escala', exact: true }).click();
 		await expect(page.getByRole('heading', { name: 'Escala do encontro' })).toBeVisible();
 		const escala = page.getByRole('link', { name: 'Enviar escala no WhatsApp' });
 		await expect(escala).toHaveAttribute('href', /^https:\/\/wa\.me\/\?text=/);
@@ -132,6 +133,7 @@ test.describe('E2E 14 — Convite do evento', () => {
 		expect(texto.split('\n').at(-1)).toBe(`Confirme presença no Eagles App: ${endereco}`);
 
 		// O convite também existe fora do PG, com o texto dos outros tipos.
+		await page.getByRole('tab', { name: 'Encontro', exact: true }).click();
 		const secao = page.getByRole('region', { name: 'Convite', exact: true });
 		await expect(secao.getByLabel('Texto do convite')).toHaveValue(
 			/! Fica o convite para Culto Convite E2E\./

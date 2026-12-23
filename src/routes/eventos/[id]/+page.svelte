@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { afterNavigate, replaceState } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
+	import Abas, { type ItemAba } from '$ui/Abas.svelte';
 	import AvatarFoto from '$ui/AvatarFoto.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
@@ -11,6 +12,7 @@
 	import { abrirOuBaixar, baixar } from '$lib/abrir-arquivo';
 	import { api, buscarBlobUrl } from '$lib/api';
 	import { linkDoEvento } from '$lib/endereco';
+	import { abaAberta, chegouAHora, type AbaDoEncontro } from '$lib/eventos/abas-do-encontro';
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 	import { toasts } from '$lib/toasts.svelte';
@@ -170,6 +172,47 @@
 	const recebeRespostas = $derived(
 		Boolean(evento?.rsvpEnabled && evento.status !== 'cancelled' && !evento.encerrado)
 	);
+
+	/** Quem cuida de alguma parte do encontro vê a página em abas; para os outros, ela é uma só. */
+	const lidera = $derived(
+		permissoesEvento.podeGerenciarEvento ||
+			permissoesEvento.podeGerenciarEscala ||
+			permissoesEvento.podeRegistrarPresenca ||
+			permissoesEvento.podeVerRelatorio
+	);
+	const mostraCheckin = $derived(
+		checkinQrAtivo &&
+			evento?.status !== 'cancelled' &&
+			(permissoesEvento.podeRegistrarPresenca || permissoesEvento.podeResponderPresenca)
+	);
+	const mostraPresenca = $derived(permissoesEvento.podeVerRelatorio || presencas.length > 0);
+	const abas = $derived<ItemAba<AbaDoEncontro>[]>([
+		{ valor: 'encontro', rotulo: 'Encontro' },
+		{ valor: 'escala', rotulo: 'Escala' },
+		{ valor: 'respostas', rotulo: 'Respostas' },
+		...(mostraCheckin || mostraPresenca ? [{ valor: 'chamada' as const, rotulo: 'Chamada' }] : [])
+	]);
+	/** Vale a hora em que a página abriu: a aba não muda sozinha debaixo do dedo. */
+	const abertaEm = Date.now();
+	const naHora = $derived(
+		Boolean(evento) && evento.status !== 'cancelled' && chegouAHora(evento.startsAt, abertaEm)
+	);
+	const aba = $derived(
+		abaAberta(page.url, {
+			abas: abas.map((a) => a.valor),
+			checkin: mostraCheckin,
+			horaDaChamada: naHora && permissoesEvento.podeRegistrarPresenca
+		})
+	);
+
+	/** A aba fica no endereço: recarregar e voltar abrem na mesma. */
+	async function mostrarAba(nova: AbaDoEncontro) {
+		if (!lidera || nova === aba) return;
+		const url = new URL(page.url);
+		url.searchParams.set('aba', nova);
+		url.hash = '';
+		await goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+	}
 
 	const dadosAgenda = $derived.by(() => {
 		if (!evento) return null;
@@ -917,6 +960,773 @@
 	<title>{evento?.title || 'Evento'} · Eagles</title>
 </svelte:head>
 
+{#snippet participacao()}
+	{#if evento.rsvpEnabled && evento.status !== 'cancelled' && !permissoesEvento.podeResponderPresenca}
+		<!-- Quem abre o evento pela escala, fora do público, vê o evento mas não confirma. -->
+		<p class="nota-publico">A confirmação de presença é só para o público do evento.</p>
+	{:else if evento.rsvpEnabled && evento.status !== 'cancelled'}
+		<section class="bloco-rsvp">
+			{#if minhaInscricao && !editandoRsvp}
+				<div class="rsvp-confirmado" class:pop={recemConfirmada}>
+					<div class="resposta">
+						{#if recemConfirmada}
+							<VistoDesenhado />
+						{/if}
+						<div>
+							<span class="rotulo-pequeno">Sua resposta</span>
+							<strong>{rotuloOpcao(minhaInscricao.option)}</strong>
+							{#if minhaInscricao.guests > 0}
+								<span class="detalhe-rsvp">
+									+{minhaInscricao.guests}
+									{minhaInscricao.guests === 1 ? 'convidado' : 'convidados'}
+								</span>
+							{/if}
+						</div>
+					</div>
+					{#if !evento.encerrado}
+						<Botao
+							variante="texto"
+							onclick={() => {
+								editandoRsvp = true;
+								recemConfirmada = false;
+							}}
+						>
+							Alterar resposta
+						</Botao>
+					{/if}
+				</div>
+			{:else if evento.encerrado}
+				<p class="sub">Este encontro já aconteceu. As confirmações estão encerradas.</p>
+			{:else}
+				<h2>Sua participação</h2>
+				<form
+					onsubmit={(e) => {
+						e.preventDefault();
+						fazerInscricao();
+					}}
+				>
+					<div class="opcoes-rsvp" role="radiogroup" aria-label="Opções de participação">
+						{#each evento.rsvpOptions ?? [] as opcao (opcao.key)}
+							<label class="opcao-label" class:selecionada={selecionandoOpcao === opcao.key}>
+								<input
+									type="radio"
+									name="opcao"
+									value={opcao.key}
+									checked={selecionandoOpcao === opcao.key}
+									onchange={() => (selecionandoOpcao = opcao.key)}
+								/>
+								<span>{opcao.label}</span>
+							</label>
+						{/each}
+					</div>
+
+					{#if selecionandoOpcao === 'convidado'}
+						<div class="campo-extra">
+							<label for="convidados">Quantos convidados?</label>
+							<input id="convidados" type="number" min="0" max="50" bind:value={qtdConvidados} />
+						</div>
+					{/if}
+
+					<div class="campo-extra">
+						<label for="notas">Observações (opcional)</label>
+						<textarea
+							id="notas"
+							bind:value={notasInscricao}
+							placeholder="Ex.: chego 15 min depois, restrição alimentar…"
+							rows="2"
+						></textarea>
+					</div>
+
+					<div class="acoes-rsvp">
+						<Botao tipo="submit" largura="cheia" carregando={salvandoRsvp}>
+							{minhaInscricao ? 'Atualizar participação' : 'Confirmar participação'}
+						</Botao>
+						{#if minhaInscricao}
+							<Botao variante="texto" largura="cheia" onclick={() => (editandoRsvp = false)}>
+								Cancelar
+							</Botao>
+						{/if}
+					</div>
+				</form>
+			{/if}
+		</section>
+	{/if}
+
+	{#if minhasFuncoes.length > 0 && evento.status !== 'cancelled' && !evento.encerrado}
+		<section class="bloco-rsvp" aria-label="Suas funções neste encontro">
+			{#each minhasFuncoes as funcao (funcao.escalaId)}
+				<div class="minha-funcao">
+					<RespostaDaEscala {funcao} aoResponder={guardarFuncao} />
+				</div>
+			{/each}
+		</section>
+	{/if}
+
+	{#if oferecendo}
+		<OfertaDoApp />
+	{/if}
+{/snippet}
+
+{#snippet checkin()}
+	{#if mostraCheckin}
+		<section class="secao" aria-labelledby="titulo-checkin-qr">
+			<div class="cabecalho-checkin">
+				<h2 id="titulo-checkin-qr">Check-in por QR Code</h2>
+				<p class="sub">Opcional: quem não usar o app entra na chamada normalmente.</p>
+			</div>
+
+			{#if erroCheckin}
+				<Aviso tom="erro">{erroCheckin}</Aviso>
+			{/if}
+			{#if mensagemCheckin}
+				<Aviso tom="sucesso">{mensagemCheckin}</Aviso>
+			{/if}
+
+			{#if permissoesEvento.podeRegistrarPresenca}
+				<div class="bloco-checkin">
+					<div class="controles-qr">
+						<div class="campo-validade">
+							<label for="validade-qr">Validade do QR Code</label>
+							<select id="validade-qr" bind:value={validadeMinutos}>
+								{#each OPCOES_VALIDADE_QR as opcao (opcao.minutos)}
+									<option value={opcao.minutos}>{opcao.rotulo}</option>
+								{/each}
+							</select>
+						</div>
+						<Botao variante="primario" carregando={gerandoQr} onclick={gerarQrCode}>
+							{qrAtivo ? 'Gerar novo QR Code' : 'Gerar QR Code'}
+						</Botao>
+					</div>
+
+					{#if qrAtivo}
+						{#if qrExpirado}
+							<Aviso tom="aviso">
+								Este QR Code expirou. Gere um novo código para liberar novos check-ins.
+							</Aviso>
+						{/if}
+
+						<div class="qr-apresentacao">
+							<div class="qr-moldura">
+								{@html qrSvg}
+							</div>
+							<p class="qr-validade">
+								{qrExpirado ? 'Expirou em' : 'Válido até'}
+								{formatarData(qrAtivo.expiresAt)}
+							</p>
+						</div>
+
+						<div class="qr-codigo-linha">
+							<code class="qr-codigo-texto">{qrAtivo.qrCode}</code>
+							<Botao variante="secundario" onclick={copiarCodigoQr}>
+								{codigoCopiado ? 'Código copiado' : 'Copiar código'}
+							</Botao>
+						</div>
+					{/if}
+				</div>
+			{/if}
+
+			{#if permissoesEvento.podeResponderPresenca}
+				<div class="bloco-checkin">
+					{#if meuCheckin}
+						<Aviso
+							tom="sucesso"
+							titulo={meuCheckin.metodo === 'qr_code'
+								? 'Presença registrada por QR Code'
+								: 'Presença registrada'}
+						>
+							{#if meuCheckin.status === 'late'}
+								Presença registrada com atraso neste encontro.
+							{:else if meuCheckin.registradoEm}
+								Confirmado em {formatarData(meuCheckin.registradoEm)}.
+							{:else}
+								Sua presença neste encontro já está confirmada.
+							{/if}
+						</Aviso>
+					{:else}
+						{#if suportaCameraQr}
+							{#if escaneandoCamera}
+								<div class="camera-previa">
+									<video
+										bind:this={videoEl}
+										playsinline
+										muted
+										aria-label="Prévia da câmera para leitura do QR Code"
+									></video>
+									<Botao variante="texto" largura="cheia" onclick={pararCamera}>
+										Fechar câmera
+									</Botao>
+								</div>
+							{:else}
+								<Botao variante="secundario" largura="cheia" onclick={iniciarCamera}>
+									Escanear com a câmera
+								</Botao>
+							{/if}
+						{:else}
+							<p class="sub">
+								Aponte a câmera do celular para o QR Code do encontro ou informe o código abaixo.
+							</p>
+						{/if}
+
+						<form
+							class="form-checkin"
+							onsubmit={(e) => {
+								e.preventDefault();
+								confirmarCheckin();
+							}}
+						>
+							<div class="campo-extra">
+								<label for="codigo-checkin">Ou digite/cole o código do encontro</label>
+								<input
+									id="codigo-checkin"
+									type="text"
+									bind:value={codigoCheckin}
+									placeholder="eagles-checkin-..."
+									autocomplete="off"
+									autocapitalize="off"
+									spellcheck="false"
+								/>
+							</div>
+							<Botao
+								tipo="submit"
+								largura="cheia"
+								carregando={enviandoCheckin}
+								desabilitado={!codigoCheckin.trim()}
+							>
+								Confirmar check-in
+							</Botao>
+						</form>
+					{/if}
+				</div>
+			{/if}
+		</section>
+	{/if}
+{/snippet}
+
+{#snippet categoriasDoTipo()}
+	{#if categorias}
+		<CategoriasDoEncontro
+			eventoId={evento.id}
+			titulo={evento.title}
+			inicio={evento.startsAt}
+			ehPg={Boolean(evento.ehPg)}
+			{categorias}
+			podeGerenciar={Boolean(permissoesEvento.podeGerenciarEscala)}
+			aoMudar={recarregarCategorias}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet convite()}
+	{#if evento.status !== 'cancelled' && evento.convite}
+		<ConviteDoEvento
+			bind:this={conviteEl}
+			evento={{
+				id: evento.id,
+				title: evento.title,
+				startsAt: evento.startsAt,
+				location: evento.location ?? null,
+				locationUrl: evento.locationUrl ?? null,
+				description: evento.description ?? null,
+				tipoNome: evento.eventType?.name ?? null,
+				ehPg: Boolean(evento.ehPg)
+			}}
+			convite={evento.convite}
+			link={recebeRespostas ? linkDoEvento(evento.id) : null}
+			podeGerenciar={Boolean(permissoesEvento.podeGerenciarEvento)}
+			{iaAtiva}
+			aoMudar={(novo) => (evento.convite = novo)}
+			aoMostrar={() => mostrarAba('encontro')}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet escala()}
+	{#if !categorias || escalasForaDasCategorias.length > 0}
+		<section class="secao">
+			<div class="cabecalho-secao">
+				<h2>{categorias ? 'Outras responsabilidades' : 'Escala do encontro'}</h2>
+				{#if !categorias && evento.status !== 'cancelled'}
+					<Botao
+						variante="secundario"
+						tamanho="compacto"
+						href={linkWhatsapp(textoDaEscala())}
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						Enviar escala no WhatsApp
+					</Botao>
+				{/if}
+				{#if permissoesEvento.podeGerenciarEscala && !categorias}
+					<a href={`/responsabilidades?eventoId=${evento.id}`} class="link-acao">
+						Gerenciar escala
+					</a>
+				{/if}
+			</div>
+
+			{#if escalasForaDasCategorias.length === 0}
+				<p class="texto-vazio">Nenhuma responsabilidade atribuída ainda para este encontro.</p>
+			{:else}
+				<ul class="lista">
+					{#each escalasForaDasCategorias as esc (esc.id)}
+						<li class="item">
+							<div class="item-info">
+								<strong>{esc.responsabilidadeNome}</strong>
+								<span class="subitem">{esc.pessoaNome}</span>
+								{#if esc.motivoResposta}
+									<span class="subitem">Motivo: {esc.motivoResposta}</span>
+								{/if}
+								{#if esc.observacoes}
+									<span class="subitem">{esc.observacoes}</span>
+								{/if}
+							</div>
+							<ChipDaEscala status={esc.status} situacao={esc.situacao} />
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
+	{/if}
+{/snippet}
+
+{#snippet momentos()}
+	<MomentosDoEvento eventoId={evento.id} />
+{/snippet}
+
+{#snippet anexosDoEncontro()}
+	<section class="secao" aria-labelledby="titulo-anexos">
+		<div class="cabecalho-secao">
+			<h2 id="titulo-anexos">Anexos</h2>
+			{#if anexos.length > 0}
+				<span class="contador">
+					{anexos.length}
+					{anexos.length === 1 ? 'arquivo' : 'arquivos'}
+				</span>
+			{/if}
+		</div>
+
+		{#if erroAnexo}
+			<Aviso tom="erro">{erroAnexo}</Aviso>
+		{/if}
+		{#if mensagemAnexo}
+			<Aviso tom="sucesso">{mensagemAnexo}</Aviso>
+		{/if}
+
+		{#if permissoesEvento.podeGerenciarEvento}
+			<form
+				class="form-anexo"
+				onsubmit={(e) => {
+					e.preventDefault();
+					enviarAnexo();
+				}}
+			>
+				<div class="campo-extra">
+					<label for="anexo-titulo">Título do anexo (opcional)</label>
+					<input
+						id="anexo-titulo"
+						type="text"
+						maxlength="160"
+						bind:value={tituloAnexo}
+						placeholder="Ex.: Roteiro, mapa do local, orientação em PDF"
+					/>
+				</div>
+				<div class="campo-extra">
+					<label for="anexo-arquivo">Arquivo (imagem, ou PDF de até 3 MB)</label>
+					<input
+						id="anexo-arquivo"
+						bind:this={inputAnexoEl}
+						type="file"
+						accept="application/pdf,image/jpeg,image/png,image/webp"
+						onchange={selecionarArquivoAnexo}
+						disabled={enviandoAnexo}
+					/>
+				</div>
+				<Botao
+					tipo="submit"
+					variante="secundario"
+					carregando={enviandoAnexo}
+					desabilitado={!arquivoAnexo}
+				>
+					Adicionar anexo
+				</Botao>
+			</form>
+		{/if}
+
+		{#if anexos.length === 0}
+			<p class="texto-vazio">Nenhum anexo disponível para este evento.</p>
+		{:else}
+			<ul class="lista">
+				{#each anexos as anexo (anexo.id)}
+					<li class="item item-acoes">
+						<div class="item-info">
+							<strong>{anexo.titulo}</strong>
+							<span class="subitem">
+								{rotuloTipoArquivo(anexo.mimeType)} · {formatarTamanhoArquivo(anexo.sizeBytes)}
+								{#if anexo.filename !== anexo.titulo}
+									· {anexo.filename}
+								{/if}
+							</span>
+						</div>
+						<div class="acoes-anexo">
+							<Botao
+								variante="secundario"
+								carregando={abrindoAnexoId === anexo.id}
+								desabilitado={removendoAnexoId === anexo.id}
+								onclick={() => abrirAnexo(anexo, false)}
+								aria-label={`Abrir anexo ${anexo.titulo}`}
+							>
+								Abrir
+							</Botao>
+							<Botao
+								variante="texto"
+								desabilitado={abrindoAnexoId === anexo.id || removendoAnexoId === anexo.id}
+								onclick={() => abrirAnexo(anexo, true)}
+								aria-label={`Baixar anexo ${anexo.titulo}`}
+							>
+								Baixar
+							</Botao>
+							{#if permissoesEvento.podeGerenciarEvento}
+								<Botao
+									variante="destrutivo"
+									carregando={removendoAnexoId === anexo.id}
+									desabilitado={abrindoAnexoId === anexo.id}
+									onclick={() => removerAnexo(anexo.id)}
+									aria-label={`Remover anexo ${anexo.titulo}`}
+								>
+									Remover
+								</Botao>
+							{/if}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+{/snippet}
+
+{#snippet quemRespondeu()}
+	<section class="secao">
+		<div class="cabecalho-secao">
+			<h2>Quem respondeu</h2>
+			<span class="contador">
+				{inscricoes.length}
+				{inscricoes.length === 1 ? 'resposta' : 'respostas'}
+			</span>
+		</div>
+
+		{#if inscricoes.length === 0}
+			<p class="texto-vazio">Ninguém respondeu ainda.</p>
+		{:else}
+			<ul class="lista">
+				{#each inscricoes as i (i.id)}
+					<li class="item">
+						<div class="item-info">
+							<strong>{i.person.nome}</strong>
+							{#if i.person.whatsapp}
+								<span class="subitem">{i.person.whatsapp}</span>
+							{/if}
+							{#if i.guests > 0}
+								<span class="convidados">
+									+{i.guests}
+									{i.guests === 1 ? 'convidado' : 'convidados'}
+								</span>
+							{/if}
+						</div>
+						<span class="chip opcao-{i.option}">{rotuloOpcao(i.option)}</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+{/snippet}
+
+{#snippet quemFalta()}
+	<!-- Lista vazia sem nenhuma resposta: o encontro não convida ninguém ativo. -->
+	{#if semResposta && (semResposta.length > 0 || inscricoes.length > 0)}
+		<QuemFaltaResponder
+			titulo={evento.title}
+			inicio={evento.startsAt}
+			link={linkDoEvento(evento.id)}
+			pessoas={semResposta}
+			minhaPessoaId={sessao.dados?.pessoaId ?? null}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet chamada()}
+	{#if permissoesEvento.podeRegistrarPresenca && (paraChamada.length > 0 || outrosDaEquipe.length > 0)}
+		<section class="secao" aria-labelledby="titulo-chamada">
+			<h2 id="titulo-chamada">Chamada</h2>
+			<p class="subitem">
+				{#if evento.groupId}
+					Integrantes do subgrupo e quem respondeu. Marque quem veio: depois da chamada, quem é do
+					subgrupo e não foi marcado conta como falta neste encontro.
+				{:else}
+					Membros ativos dos Eagles e quem respondeu. Marque quem veio: depois da chamada, quem é
+					membro ativo e não foi marcado conta como falta neste encontro.
+				{/if}
+			</p>
+
+			<div class="busca-chamada">
+				<label for="busca-chamada">Buscar pelo nome</label>
+				<input
+					id="busca-chamada"
+					type="search"
+					bind:value={buscaChamada}
+					placeholder="Digite parte do nome"
+					autocomplete="off"
+					aria-describedby="busca-chamada-ajuda"
+				/>
+				<p id="busca-chamada-ajuda" class="subitem">
+					Também procura na equipe toda: quem veio de outro subgrupo pode ser marcado aqui.
+				</p>
+			</div>
+
+			{#if gruposNaChamada.length > 1}
+				<div class="filtro-grupos" role="group" aria-label="Filtrar por subgrupo">
+					<button
+						type="button"
+						class="filtro"
+						aria-pressed={filtroGrupoChamada === ''}
+						onclick={() => (filtroGrupoChamada = '')}>Todos</button
+					>
+					{#each gruposNaChamada as [gid, gnome] (gid)}
+						<button
+							type="button"
+							class="filtro"
+							aria-pressed={filtroGrupoChamada === gid}
+							onclick={() => (filtroGrupoChamada = gid)}>{gnome}</button
+						>
+					{/each}
+					<button
+						type="button"
+						class="filtro"
+						aria-pressed={filtroGrupoChamada === '__sem__'}
+						onclick={() => (filtroGrupoChamada = '__sem__')}>Sem subgrupo</button
+					>
+				</div>
+			{/if}
+
+			<p class="subitem" aria-live="polite">
+				{chamadaFiltrada.length} de {paraChamada.length} para marcar
+			</p>
+
+			<ul class="lista">
+				{#each chamadaFiltrada as p (p.id)}
+					<li class="item item-acoes">
+						<div class="item-info">
+							<strong>{p.nome}</strong>
+							<span class="subitem">
+								{p.rsvpOption
+									? `Respondeu: ${rotuloOpcao(p.rsvpOption)}`
+									: 'Não respondeu'}{#if p.grupo}
+									· {p.grupo.nome}{/if}
+							</span>
+						</div>
+						<div class="botoes-presenca">
+							<Botao
+								variante="primario"
+								carregando={salvandoPresencaId === p.id}
+								onclick={() => registrarPresenca(p.id, 'present')}
+								aria-label={`${p.nome} veio`}
+							>
+								Veio
+							</Botao>
+							<Botao
+								variante="secundario"
+								desabilitado={salvandoPresencaId === p.id}
+								onclick={() => registrarPresenca(p.id, 'late')}
+								aria-label={`${p.nome} chegou atrasado(a)`}
+							>
+								Atrasou
+							</Botao>
+							<Botao
+								variante="texto"
+								desabilitado={salvandoPresencaId === p.id}
+								onclick={() => registrarPresenca(p.id, 'absent')}
+								aria-label={`${p.nome} faltou`}
+							>
+								Faltou
+							</Botao>
+						</div>
+					</li>
+				{/each}
+			</ul>
+
+			{#if outrosFiltrados.length > 0}
+				<h3 class="titulo-outros">Na equipe toda</h3>
+				<ul class="lista">
+					{#each outrosFiltrados as p (p.id)}
+						<li class="item item-acoes">
+							<div class="item-info">
+								<strong>{p.nome}</strong>
+								<span class="subitem">{p.grupo ? p.grupo.nome : 'Sem subgrupo'}</span>
+							</div>
+							<div class="botoes-presenca">
+								<Botao
+									variante="primario"
+									carregando={salvandoPresencaId === p.id}
+									onclick={() => registrarPresenca(p.id, 'present')}
+									aria-label={`${p.nome} veio`}
+								>
+									Veio
+								</Botao>
+								<Botao
+									variante="secundario"
+									desabilitado={salvandoPresencaId === p.id}
+									onclick={() => registrarPresenca(p.id, 'late')}
+									aria-label={`${p.nome} chegou atrasado(a)`}
+								>
+									Atrasou
+								</Botao>
+								<Botao
+									variante="texto"
+									desabilitado={salvandoPresencaId === p.id}
+									onclick={() => registrarPresenca(p.id, 'absent')}
+									aria-label={`${p.nome} faltou`}
+								>
+									Faltou
+								</Botao>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{:else if buscaChamada.trim().length >= 2 && chamadaFiltrada.length === 0}
+				<p class="subitem">Ninguém com esse nome na equipe.</p>
+			{/if}
+		</section>
+	{/if}
+{/snippet}
+
+{#snippet presenca()}
+	{#if mostraPresenca}
+		<section class="secao">
+			<h2>{permissoesEvento.podeVerRelatorio ? 'Presença efetiva' : 'Sua presença'}</h2>
+
+			{#if resumoPresenca}
+				<div class="resumo-presenca">
+					<div class="stat">
+						<span class="stat-valor">{resumoPresenca.totalInscritos}</span>
+						<span class="stat-label">Confirmados</span>
+					</div>
+					<div class="stat">
+						<span class="stat-valor">{resumoPresenca.totalPresencas}</span>
+						<span class="stat-label">Presentes</span>
+					</div>
+					<div class="stat">
+						<span class="stat-valor">{resumoPresenca.totalAusentes}</span>
+						<span class="stat-label">Ausentes</span>
+					</div>
+					<div class="stat">
+						<span class="stat-valor">{resumoPresenca.taxaPresenca}%</span>
+						<span class="stat-label">Comparecimento</span>
+					</div>
+				</div>
+			{/if}
+
+			{#if presencas.length > 0}
+				<ul class="lista">
+					{#each presencas as p (p.id)}
+						<li class="item">
+							<div class="item-pessoa">
+								<AvatarFoto src={p.fotoUrl} nome={p.nome} tamanho={30} />
+								<div class="item-info">
+									<strong>{p.nome}</strong>
+									<span class="subitem">{METODO_PRESENCA[p.metodo] ?? p.metodo}</span>
+								</div>
+							</div>
+							<span class="chip status-presenca-{p.status}">
+								{STATUS_PRESENCA[p.status] ?? p.status}
+							</span>
+							{#if permissoesEvento.podeRegistrarPresenca}
+								<Botao
+									variante="texto"
+									desabilitado={salvandoPresencaId === p.personId}
+									onclick={() => desfazerPresenca(p.personId)}
+									aria-label={`Desfazer o registro de ${p.nome}`}
+								>
+									Desfazer
+								</Botao>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{:else if !carregando}
+				<p class="texto-vazio">Nenhuma presença registrada ainda.</p>
+			{/if}
+
+			{#if mudancasDeResposta.length > 0}
+				<details class="mudancas">
+					<summary>
+						{mudancasDeResposta.length}
+						{mudancasDeResposta.length === 1
+							? 'pessoa mudou de resposta'
+							: 'pessoas mudaram de resposta'}
+					</summary>
+					<ul class="lista">
+						{#each mudancasDeResposta as m (m.personId)}
+							<li class="item">
+								<div class="item-info">
+									<strong>{m.nome}</strong>
+									<span class="subitem">
+										{m.respostas
+											.map((r: any) => `${rotuloOpcao(r.option)} (${dataHora(r.em)})`)
+											.join(' → ')}
+									</span>
+								</div>
+							</li>
+						{/each}
+					</ul>
+				</details>
+			{/if}
+		</section>
+	{/if}
+{/snippet}
+
+{#snippet abaEncontro()}
+	{@render participacao()}
+	{#if naHora}
+		{@render momentos()}
+		{@render convite()}
+	{:else}
+		{@render convite()}
+		{@render momentos()}
+	{/if}
+	{@render anexosDoEncontro()}
+{/snippet}
+
+{#snippet abaEscala()}
+	{@render categoriasDoTipo()}
+	{@render escala()}
+{/snippet}
+
+{#snippet abaRespostas()}
+	{@render quemFalta()}
+	{@render quemRespondeu()}
+{/snippet}
+
+{#snippet abaChamada()}
+	{@render checkin()}
+	{#if carregando && !resumoPresenca}
+		<Esqueleto variante="lista" linhas={4} rotulo="Carregando a chamada" />
+	{:else}
+		{@render chamada()}
+		{@render presenca()}
+	{/if}
+{/snippet}
+
+<!-- Todas ficam montadas: trocar de aba não perde um texto nem interrompe um envio de fotos. -->
+{#snippet painel(valor: AbaDoEncontro, conteudo: Snippet)}
+	<div
+		id="encontro-painel-{valor}"
+		class="pilha painel"
+		role="tabpanel"
+		aria-labelledby="encontro-aba-{valor}"
+		hidden={aba !== valor}
+	>
+		{@render conteudo()}
+	</div>
+{/snippet}
+
 <main class="conteudo">
 	<div class="pilha">
 		<a href="/eventos" class="voltar">
@@ -1070,7 +1880,9 @@
 
 				<div class="acoes-topo">
 					{#if evento.status !== 'cancelled' && evento.convite}
-						<Botao variante="secundario" onclick={() => conviteEl?.enviar()}>Enviar convite</Botao>
+						<Botao variante="secundario" tamanho="compacto" onclick={() => conviteEl?.enviar()}>
+							Enviar convite
+						</Botao>
 					{/if}
 					{#if evento.status !== 'cancelled' && linkGoogleAgenda}
 						<details class="menu-agenda" bind:this={menuAgendaEl}>
@@ -1095,20 +1907,31 @@
 						</details>
 					{/if}
 					{#if permissoesEvento.podeGerenciarEvento}
-						<Botao variante="secundario" href={`/eventos/${evento.id}/editar`}>Editar</Botao>
-						<Botao variante="secundario" href={`/eventos/novo?duplicar=${evento.id}`}>
+						<Botao variante="secundario" tamanho="compacto" href={`/eventos/${evento.id}/editar`}
+							>Editar</Botao
+						>
+						<Botao
+							variante="secundario"
+							tamanho="compacto"
+							href={`/eventos/novo?duplicar=${evento.id}`}
+						>
 							Duplicar
 						</Botao>
 						{#if evento.status === 'cancelled'}
 							<Botao
 								variante="secundario"
+								tamanho="compacto"
 								carregando={mudandoStatus}
 								onclick={() => mudarStatus('scheduled')}
 							>
 								Reativar evento
 							</Botao>
 						{:else if !confirmandoCancelamento}
-							<Botao variante="texto" onclick={() => (confirmandoCancelamento = true)}>
+							<Botao
+								variante="texto"
+								tamanho="compacto"
+								onclick={() => (confirmandoCancelamento = true)}
+							>
 								Cancelar evento
 							</Botao>
 						{/if}
@@ -1180,710 +2003,29 @@
 				{/if}
 			</header>
 
-			{#if evento.rsvpEnabled && evento.status !== 'cancelled' && !permissoesEvento.podeResponderPresenca}
-				<!-- Quem abre o evento pela escala, fora do público, vê o evento mas não confirma. -->
-				<p class="nota-publico">A confirmação de presença é só para o público do evento.</p>
-			{:else if evento.rsvpEnabled && evento.status !== 'cancelled'}
-				<section class="bloco-rsvp">
-					{#if minhaInscricao && !editandoRsvp}
-						<div class="rsvp-confirmado" class:pop={recemConfirmada}>
-							<div class="resposta">
-								{#if recemConfirmada}
-									<VistoDesenhado />
-								{/if}
-								<div>
-									<span class="rotulo-pequeno">Sua resposta</span>
-									<strong>{rotuloOpcao(minhaInscricao.option)}</strong>
-									{#if minhaInscricao.guests > 0}
-										<span class="detalhe-rsvp">
-											+{minhaInscricao.guests}
-											{minhaInscricao.guests === 1 ? 'convidado' : 'convidados'}
-										</span>
-									{/if}
-								</div>
-							</div>
-							{#if !evento.encerrado}
-								<Botao
-									variante="texto"
-									onclick={() => {
-										editandoRsvp = true;
-										recemConfirmada = false;
-									}}
-								>
-									Alterar resposta
-								</Botao>
-							{/if}
-						</div>
-					{:else if evento.encerrado}
-						<p class="sub">Este encontro já aconteceu. As confirmações estão encerradas.</p>
-					{:else}
-						<h2>Sua participação</h2>
-						<form
-							onsubmit={(e) => {
-								e.preventDefault();
-								fazerInscricao();
-							}}
-						>
-							<div class="opcoes-rsvp" role="radiogroup" aria-label="Opções de participação">
-								{#each evento.rsvpOptions ?? [] as opcao (opcao.key)}
-									<label class="opcao-label" class:selecionada={selecionandoOpcao === opcao.key}>
-										<input
-											type="radio"
-											name="opcao"
-											value={opcao.key}
-											checked={selecionandoOpcao === opcao.key}
-											onchange={() => (selecionandoOpcao = opcao.key)}
-										/>
-										<span>{opcao.label}</span>
-									</label>
-								{/each}
-							</div>
-
-							{#if selecionandoOpcao === 'convidado'}
-								<div class="campo-extra">
-									<label for="convidados">Quantos convidados?</label>
-									<input
-										id="convidados"
-										type="number"
-										min="0"
-										max="50"
-										bind:value={qtdConvidados}
-									/>
-								</div>
-							{/if}
-
-							<div class="campo-extra">
-								<label for="notas">Observações (opcional)</label>
-								<textarea
-									id="notas"
-									bind:value={notasInscricao}
-									placeholder="Ex.: chego 15 min depois, restrição alimentar…"
-									rows="2"
-								></textarea>
-							</div>
-
-							<div class="acoes-rsvp">
-								<Botao tipo="submit" largura="cheia" carregando={salvandoRsvp}>
-									{minhaInscricao ? 'Atualizar participação' : 'Confirmar participação'}
-								</Botao>
-								{#if minhaInscricao}
-									<Botao variante="texto" largura="cheia" onclick={() => (editandoRsvp = false)}>
-										Cancelar
-									</Botao>
-								{/if}
-							</div>
-						</form>
-					{/if}
-				</section>
-			{/if}
-
-			{#if minhasFuncoes.length > 0 && evento.status !== 'cancelled' && !evento.encerrado}
-				<section class="bloco-rsvp" aria-label="Suas funções neste encontro">
-					{#each minhasFuncoes as funcao (funcao.escalaId)}
-						<div class="minha-funcao">
-							<RespostaDaEscala {funcao} aoResponder={guardarFuncao} />
-						</div>
-					{/each}
-				</section>
-			{/if}
-
-			{#if oferecendo}
-				<OfertaDoApp />
-			{/if}
-
-			{#if checkinQrAtivo && evento.status !== 'cancelled' && (permissoesEvento.podeRegistrarPresenca || permissoesEvento.podeResponderPresenca)}
-				<section class="secao" aria-labelledby="titulo-checkin-qr">
-					<div class="cabecalho-checkin">
-						<h2 id="titulo-checkin-qr">Check-in por QR Code</h2>
-						<p class="sub">Opcional: quem não usar o app entra na chamada normalmente.</p>
-					</div>
-
-					{#if erroCheckin}
-						<Aviso tom="erro">{erroCheckin}</Aviso>
-					{/if}
-					{#if mensagemCheckin}
-						<Aviso tom="sucesso">{mensagemCheckin}</Aviso>
-					{/if}
-
-					{#if permissoesEvento.podeRegistrarPresenca}
-						<div class="bloco-checkin">
-							<div class="controles-qr">
-								<div class="campo-validade">
-									<label for="validade-qr">Validade do QR Code</label>
-									<select id="validade-qr" bind:value={validadeMinutos}>
-										{#each OPCOES_VALIDADE_QR as opcao (opcao.minutos)}
-											<option value={opcao.minutos}>{opcao.rotulo}</option>
-										{/each}
-									</select>
-								</div>
-								<Botao variante="primario" carregando={gerandoQr} onclick={gerarQrCode}>
-									{qrAtivo ? 'Gerar novo QR Code' : 'Gerar QR Code'}
-								</Botao>
-							</div>
-
-							{#if qrAtivo}
-								{#if qrExpirado}
-									<Aviso tom="aviso">
-										Este QR Code expirou. Gere um novo código para liberar novos check-ins.
-									</Aviso>
-								{/if}
-
-								<div class="qr-apresentacao">
-									<div class="qr-moldura">
-										{@html qrSvg}
-									</div>
-									<p class="qr-validade">
-										{qrExpirado ? 'Expirou em' : 'Válido até'}
-										{formatarData(qrAtivo.expiresAt)}
-									</p>
-								</div>
-
-								<div class="qr-codigo-linha">
-									<code class="qr-codigo-texto">{qrAtivo.qrCode}</code>
-									<Botao variante="secundario" onclick={copiarCodigoQr}>
-										{codigoCopiado ? 'Código copiado' : 'Copiar código'}
-									</Botao>
-								</div>
-							{/if}
-						</div>
-					{/if}
-
-					{#if permissoesEvento.podeResponderPresenca}
-						<div class="bloco-checkin">
-							{#if meuCheckin}
-								<Aviso
-									tom="sucesso"
-									titulo={meuCheckin.metodo === 'qr_code'
-										? 'Presença registrada por QR Code'
-										: 'Presença registrada'}
-								>
-									{#if meuCheckin.status === 'late'}
-										Presença registrada com atraso neste encontro.
-									{:else if meuCheckin.registradoEm}
-										Confirmado em {formatarData(meuCheckin.registradoEm)}.
-									{:else}
-										Sua presença neste encontro já está confirmada.
-									{/if}
-								</Aviso>
-							{:else}
-								{#if suportaCameraQr}
-									{#if escaneandoCamera}
-										<div class="camera-previa">
-											<video
-												bind:this={videoEl}
-												playsinline
-												muted
-												aria-label="Prévia da câmera para leitura do QR Code"
-											></video>
-											<Botao variante="texto" largura="cheia" onclick={pararCamera}>
-												Fechar câmera
-											</Botao>
-										</div>
-									{:else}
-										<Botao variante="secundario" largura="cheia" onclick={iniciarCamera}>
-											Escanear com a câmera
-										</Botao>
-									{/if}
-								{:else}
-									<p class="sub">
-										Aponte a câmera do celular para o QR Code do encontro ou informe o código
-										abaixo.
-									</p>
-								{/if}
-
-								<form
-									class="form-checkin"
-									onsubmit={(e) => {
-										e.preventDefault();
-										confirmarCheckin();
-									}}
-								>
-									<div class="campo-extra">
-										<label for="codigo-checkin">Ou digite/cole o código do encontro</label>
-										<input
-											id="codigo-checkin"
-											type="text"
-											bind:value={codigoCheckin}
-											placeholder="eagles-checkin-..."
-											autocomplete="off"
-											autocapitalize="off"
-											spellcheck="false"
-										/>
-									</div>
-									<Botao
-										tipo="submit"
-										largura="cheia"
-										carregando={enviandoCheckin}
-										desabilitado={!codigoCheckin.trim()}
-									>
-										Confirmar check-in
-									</Botao>
-								</form>
-							{/if}
-						</div>
-					{/if}
-				</section>
-			{/if}
-
-			{#if categorias}
-				<CategoriasDoEncontro
-					eventoId={evento.id}
-					titulo={evento.title}
-					inicio={evento.startsAt}
-					ehPg={Boolean(evento.ehPg)}
-					{categorias}
-					podeGerenciar={Boolean(permissoesEvento.podeGerenciarEscala)}
-					aoMudar={recarregarCategorias}
+			{#if lidera}
+				<Abas
+					itens={abas}
+					ativa={aba}
+					rotuloLista="Partes do encontro"
+					idBase="encontro"
+					cheia
+					aoTrocar={mostrarAba}
 				/>
-			{/if}
-
-			{#if evento.status !== 'cancelled' && evento.convite}
-				<ConviteDoEvento
-					bind:this={conviteEl}
-					evento={{
-						id: evento.id,
-						title: evento.title,
-						startsAt: evento.startsAt,
-						location: evento.location ?? null,
-						locationUrl: evento.locationUrl ?? null,
-						description: evento.description ?? null,
-						tipoNome: evento.eventType?.name ?? null,
-						ehPg: Boolean(evento.ehPg)
-					}}
-					convite={evento.convite}
-					link={recebeRespostas ? linkDoEvento(evento.id) : null}
-					podeGerenciar={Boolean(permissoesEvento.podeGerenciarEvento)}
-					{iaAtiva}
-					aoMudar={(novo) => (evento.convite = novo)}
-				/>
-			{/if}
-
-			{#if !categorias || escalasForaDasCategorias.length > 0}
-				<section class="secao">
-					<div class="cabecalho-secao">
-						<h2>{categorias ? 'Outras responsabilidades' : 'Escala do encontro'}</h2>
-						{#if !categorias && evento.status !== 'cancelled'}
-							<Botao
-								variante="secundario"
-								tamanho="compacto"
-								href={linkWhatsapp(textoDaEscala())}
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								Enviar escala no WhatsApp
-							</Botao>
-						{/if}
-						{#if permissoesEvento.podeGerenciarEscala && !categorias}
-							<a href={`/responsabilidades?eventoId=${evento.id}`} class="link-acao">
-								Gerenciar escala
-							</a>
-						{/if}
-					</div>
-
-					{#if escalasForaDasCategorias.length === 0}
-						<p class="texto-vazio">Nenhuma responsabilidade atribuída ainda para este encontro.</p>
-					{:else}
-						<ul class="lista">
-							{#each escalasForaDasCategorias as esc (esc.id)}
-								<li class="item">
-									<div class="item-info">
-										<strong>{esc.responsabilidadeNome}</strong>
-										<span class="subitem">{esc.pessoaNome}</span>
-										{#if esc.motivoResposta}
-											<span class="subitem">Motivo: {esc.motivoResposta}</span>
-										{/if}
-										{#if esc.observacoes}
-											<span class="subitem">{esc.observacoes}</span>
-										{/if}
-									</div>
-									<ChipDaEscala status={esc.status} situacao={esc.situacao} />
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				</section>
-			{/if}
-
-			<MomentosDoEvento eventoId={evento.id} />
-
-			<section class="secao" aria-labelledby="titulo-anexos">
-				<div class="cabecalho-secao">
-					<h2 id="titulo-anexos">Anexos</h2>
-					{#if anexos.length > 0}
-						<span class="contador">
-							{anexos.length}
-							{anexos.length === 1 ? 'arquivo' : 'arquivos'}
-						</span>
-					{/if}
-				</div>
-
-				{#if erroAnexo}
-					<Aviso tom="erro">{erroAnexo}</Aviso>
-				{/if}
-				{#if mensagemAnexo}
-					<Aviso tom="sucesso">{mensagemAnexo}</Aviso>
-				{/if}
-
-				{#if permissoesEvento.podeGerenciarEvento}
-					<form
-						class="form-anexo"
-						onsubmit={(e) => {
-							e.preventDefault();
-							enviarAnexo();
-						}}
-					>
-						<div class="campo-extra">
-							<label for="anexo-titulo">Título do anexo (opcional)</label>
-							<input
-								id="anexo-titulo"
-								type="text"
-								maxlength="160"
-								bind:value={tituloAnexo}
-								placeholder="Ex.: Roteiro, mapa do local, orientação em PDF"
-							/>
-						</div>
-						<div class="campo-extra">
-							<label for="anexo-arquivo">Arquivo (imagem, ou PDF de até 3 MB)</label>
-							<input
-								id="anexo-arquivo"
-								bind:this={inputAnexoEl}
-								type="file"
-								accept="application/pdf,image/jpeg,image/png,image/webp"
-								onchange={selecionarArquivoAnexo}
-								disabled={enviandoAnexo}
-							/>
-						</div>
-						<Botao
-							tipo="submit"
-							variante="secundario"
-							carregando={enviandoAnexo}
-							desabilitado={!arquivoAnexo}
-						>
-							Adicionar anexo
-						</Botao>
-					</form>
-				{/if}
-
-				{#if anexos.length === 0}
-					<p class="texto-vazio">Nenhum anexo disponível para este evento.</p>
-				{:else}
-					<ul class="lista">
-						{#each anexos as anexo (anexo.id)}
-							<li class="item item-acoes">
-								<div class="item-info">
-									<strong>{anexo.titulo}</strong>
-									<span class="subitem">
-										{rotuloTipoArquivo(anexo.mimeType)} · {formatarTamanhoArquivo(anexo.sizeBytes)}
-										{#if anexo.filename !== anexo.titulo}
-											· {anexo.filename}
-										{/if}
-									</span>
-								</div>
-								<div class="acoes-anexo">
-									<Botao
-										variante="secundario"
-										carregando={abrindoAnexoId === anexo.id}
-										desabilitado={removendoAnexoId === anexo.id}
-										onclick={() => abrirAnexo(anexo, false)}
-										aria-label={`Abrir anexo ${anexo.titulo}`}
-									>
-										Abrir
-									</Botao>
-									<Botao
-										variante="texto"
-										desabilitado={abrindoAnexoId === anexo.id || removendoAnexoId === anexo.id}
-										onclick={() => abrirAnexo(anexo, true)}
-										aria-label={`Baixar anexo ${anexo.titulo}`}
-									>
-										Baixar
-									</Botao>
-									{#if permissoesEvento.podeGerenciarEvento}
-										<Botao
-											variante="destrutivo"
-											carregando={removendoAnexoId === anexo.id}
-											desabilitado={abrindoAnexoId === anexo.id}
-											onclick={() => removerAnexo(anexo.id)}
-											aria-label={`Remover anexo ${anexo.titulo}`}
-										>
-											Remover
-										</Botao>
-									{/if}
-								</div>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</section>
-
-			<section class="secao">
-				<div class="cabecalho-secao">
-					<h2>Quem respondeu</h2>
-					<span class="contador">
-						{inscricoes.length}
-						{inscricoes.length === 1 ? 'resposta' : 'respostas'}
-					</span>
-				</div>
-
-				{#if inscricoes.length === 0}
-					<p class="texto-vazio">Ninguém respondeu ainda.</p>
-				{:else}
-					<ul class="lista">
-						{#each inscricoes as i (i.id)}
-							<li class="item">
-								<div class="item-info">
-									<strong>{i.person.nome}</strong>
-									{#if i.person.whatsapp}
-										<span class="subitem">{i.person.whatsapp}</span>
-									{/if}
-									{#if i.guests > 0}
-										<span class="convidados">
-											+{i.guests}
-											{i.guests === 1 ? 'convidado' : 'convidados'}
-										</span>
-									{/if}
-								</div>
-								<span class="chip opcao-{i.option}">{rotuloOpcao(i.option)}</span>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</section>
-
-			<!-- Lista vazia sem nenhuma resposta: o encontro não convida ninguém ativo. -->
-			{#if semResposta && (semResposta.length > 0 || inscricoes.length > 0)}
-				<QuemFaltaResponder
-					titulo={evento.title}
-					inicio={evento.startsAt}
-					link={linkDoEvento(evento.id)}
-					pessoas={semResposta}
-					minhaPessoaId={sessao.dados?.pessoaId ?? null}
-				/>
-			{/if}
-
-			{#if permissoesEvento.podeVerRelatorio || presencas.length > 0}
-				<section class="secao">
-					<h2>{permissoesEvento.podeVerRelatorio ? 'Presença efetiva' : 'Sua presença'}</h2>
-
-					{#if resumoPresenca}
-						<div class="resumo-presenca">
-							<div class="stat">
-								<span class="stat-valor">{resumoPresenca.totalInscritos}</span>
-								<span class="stat-label">Confirmados</span>
-							</div>
-							<div class="stat">
-								<span class="stat-valor">{resumoPresenca.totalPresencas}</span>
-								<span class="stat-label">Presentes</span>
-							</div>
-							<div class="stat">
-								<span class="stat-valor">{resumoPresenca.totalAusentes}</span>
-								<span class="stat-label">Ausentes</span>
-							</div>
-							<div class="stat">
-								<span class="stat-valor">{resumoPresenca.taxaPresenca}%</span>
-								<span class="stat-label">Comparecimento</span>
-							</div>
-						</div>
-					{/if}
-
-					{#if permissoesEvento.podeRegistrarPresenca && (paraChamada.length > 0 || outrosDaEquipe.length > 0)}
-						<div class="subbloco">
-							<h3>Chamada</h3>
-							<p class="subitem">
-								{#if evento.groupId}
-									Integrantes do subgrupo e quem respondeu. Marque quem veio: depois da chamada,
-									quem é do subgrupo e não foi marcado conta como falta neste encontro.
-								{:else}
-									Membros ativos dos Eagles e quem respondeu. Marque quem veio: depois da chamada,
-									quem é membro ativo e não foi marcado conta como falta neste encontro.
-								{/if}
-							</p>
-
-							<div class="busca-chamada">
-								<label for="busca-chamada">Buscar pelo nome</label>
-								<input
-									id="busca-chamada"
-									type="search"
-									bind:value={buscaChamada}
-									placeholder="Digite parte do nome"
-									autocomplete="off"
-									aria-describedby="busca-chamada-ajuda"
-								/>
-								<p id="busca-chamada-ajuda" class="subitem">
-									Também procura na equipe toda: quem veio de outro subgrupo pode ser marcado aqui.
-								</p>
-							</div>
-
-							{#if gruposNaChamada.length > 1}
-								<div class="filtro-grupos" role="group" aria-label="Filtrar por subgrupo">
-									<button
-										type="button"
-										class="filtro"
-										aria-pressed={filtroGrupoChamada === ''}
-										onclick={() => (filtroGrupoChamada = '')}>Todos</button
-									>
-									{#each gruposNaChamada as [gid, gnome] (gid)}
-										<button
-											type="button"
-											class="filtro"
-											aria-pressed={filtroGrupoChamada === gid}
-											onclick={() => (filtroGrupoChamada = gid)}>{gnome}</button
-										>
-									{/each}
-									<button
-										type="button"
-										class="filtro"
-										aria-pressed={filtroGrupoChamada === '__sem__'}
-										onclick={() => (filtroGrupoChamada = '__sem__')}>Sem subgrupo</button
-									>
-								</div>
-							{/if}
-
-							<p class="subitem" aria-live="polite">
-								{chamadaFiltrada.length} de {paraChamada.length} para marcar
-							</p>
-
-							<ul class="lista">
-								{#each chamadaFiltrada as p (p.id)}
-									<li class="item item-acoes">
-										<div class="item-info">
-											<strong>{p.nome}</strong>
-											<span class="subitem">
-												{p.rsvpOption
-													? `Respondeu: ${rotuloOpcao(p.rsvpOption)}`
-													: 'Não respondeu'}{#if p.grupo}
-													· {p.grupo.nome}{/if}
-											</span>
-										</div>
-										<div class="botoes-presenca">
-											<Botao
-												variante="primario"
-												carregando={salvandoPresencaId === p.id}
-												onclick={() => registrarPresenca(p.id, 'present')}
-												aria-label={`${p.nome} veio`}
-											>
-												Veio
-											</Botao>
-											<Botao
-												variante="secundario"
-												desabilitado={salvandoPresencaId === p.id}
-												onclick={() => registrarPresenca(p.id, 'late')}
-												aria-label={`${p.nome} chegou atrasado(a)`}
-											>
-												Atrasou
-											</Botao>
-											<Botao
-												variante="texto"
-												desabilitado={salvandoPresencaId === p.id}
-												onclick={() => registrarPresenca(p.id, 'absent')}
-												aria-label={`${p.nome} faltou`}
-											>
-												Faltou
-											</Botao>
-										</div>
-									</li>
-								{/each}
-							</ul>
-
-							{#if outrosFiltrados.length > 0}
-								<h4 class="titulo-outros">Na equipe toda</h4>
-								<ul class="lista">
-									{#each outrosFiltrados as p (p.id)}
-										<li class="item item-acoes">
-											<div class="item-info">
-												<strong>{p.nome}</strong>
-												<span class="subitem">{p.grupo ? p.grupo.nome : 'Sem subgrupo'}</span>
-											</div>
-											<div class="botoes-presenca">
-												<Botao
-													variante="primario"
-													carregando={salvandoPresencaId === p.id}
-													onclick={() => registrarPresenca(p.id, 'present')}
-													aria-label={`${p.nome} veio`}
-												>
-													Veio
-												</Botao>
-												<Botao
-													variante="secundario"
-													desabilitado={salvandoPresencaId === p.id}
-													onclick={() => registrarPresenca(p.id, 'late')}
-													aria-label={`${p.nome} chegou atrasado(a)`}
-												>
-													Atrasou
-												</Botao>
-												<Botao
-													variante="texto"
-													desabilitado={salvandoPresencaId === p.id}
-													onclick={() => registrarPresenca(p.id, 'absent')}
-													aria-label={`${p.nome} faltou`}
-												>
-													Faltou
-												</Botao>
-											</div>
-										</li>
-									{/each}
-								</ul>
-							{:else if buscaChamada.trim().length >= 2 && chamadaFiltrada.length === 0}
-								<p class="subitem">Ninguém com esse nome na equipe.</p>
-							{/if}
-						</div>
-					{/if}
-
-					{#if presencas.length > 0}
-						<ul class="lista">
-							{#each presencas as p (p.id)}
-								<li class="item">
-									<div class="item-pessoa">
-										<AvatarFoto src={p.fotoUrl} nome={p.nome} tamanho={30} />
-										<div class="item-info">
-											<strong>{p.nome}</strong>
-											<span class="subitem">{METODO_PRESENCA[p.metodo] ?? p.metodo}</span>
-										</div>
-									</div>
-									<span class="chip status-presenca-{p.status}">
-										{STATUS_PRESENCA[p.status] ?? p.status}
-									</span>
-									{#if permissoesEvento.podeRegistrarPresenca}
-										<Botao
-											variante="texto"
-											desabilitado={salvandoPresencaId === p.personId}
-											onclick={() => desfazerPresenca(p.personId)}
-											aria-label={`Desfazer o registro de ${p.nome}`}
-										>
-											Desfazer
-										</Botao>
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					{:else if !carregando}
-						<p class="texto-vazio">Nenhuma presença registrada ainda.</p>
-					{/if}
-
-					{#if mudancasDeResposta.length > 0}
-						<details class="mudancas">
-							<summary>
-								{mudancasDeResposta.length}
-								{mudancasDeResposta.length === 1
-									? 'pessoa mudou de resposta'
-									: 'pessoas mudaram de resposta'}
-							</summary>
-							<ul class="lista">
-								{#each mudancasDeResposta as m (m.personId)}
-									<li class="item">
-										<div class="item-info">
-											<strong>{m.nome}</strong>
-											<span class="subitem">
-												{m.respostas
-													.map((r: any) => `${rotuloOpcao(r.option)} (${dataHora(r.em)})`)
-													.join(' → ')}
-											</span>
-										</div>
-									</li>
-								{/each}
-							</ul>
-						</details>
-					{/if}
-				</section>
+				{@render painel('encontro', abaEncontro)}
+				{@render painel('escala', abaEscala)}
+				{@render painel('respostas', abaRespostas)}
+				{@render painel('chamada', abaChamada)}
+			{:else}
+				{@render participacao()}
+				{@render checkin()}
+				{@render categoriasDoTipo()}
+				{@render convite()}
+				{@render escala()}
+				{@render momentos()}
+				{@render anexosDoEncontro()}
+				{@render quemRespondeu()}
+				{@render presenca()}
 			{/if}
 		{/if}
 	</div>
@@ -2500,15 +2642,14 @@
 		gap: var(--esp-2);
 	}
 
-	.subbloco {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-2);
+	.painel[hidden] {
+		display: none;
 	}
 
-	.subbloco h3 {
-		font-size: var(--texto-sm);
-		color: var(--cor-texto-2);
+	/* A linha das abas já separa a primeira seção do que vem antes. */
+	.painel > :global(section:first-child:not(.bloco-rsvp)) {
+		padding-top: 0;
+		border-top: 0;
 	}
 
 	.mudancas summary {

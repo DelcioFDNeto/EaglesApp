@@ -201,13 +201,15 @@ test.describe('E2E 20 — Do convite à resposta', () => {
 			}
 		});
 		await page.goto(`/eventos/${id}`, { waitUntil: 'networkidle' });
+		const endereco = page.url();
+		await page.getByRole('tab', { name: 'Respostas', exact: true }).click();
 		const secao = page.getByRole('region', { name: 'Quem falta responder' });
 		const noGrupo = secao.getByRole('link', { name: 'Lembrar no WhatsApp' });
 
 		// Ao grupo, só quantas faltam e o link: nenhum nome.
 		await expect(secao.getByText('2 pessoas')).toBeVisible();
 		expect(await recadoDo(noGrupo)).toContain('Ainda faltam 2 respostas para *Encontro com');
-		expect(await recadoDo(noGrupo)).toContain(`Responda por aqui: ${page.url()}`);
+		expect(await recadoDo(noGrupo)).toMatch(new RegExp(`Responda por aqui: ${endereco}$`));
 		expect(await recadoDo(noGrupo)).not.toMatch(/João|Rafael/);
 		await verificarSemOverflow(page, 'quem falta responder');
 

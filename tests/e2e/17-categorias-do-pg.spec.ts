@@ -21,6 +21,7 @@ test.describe('E2E 17 — Categorias do PG', () => {
 		await criarEvento(page, 'PG Categorias E2E', daquiADias(3, 19, 30));
 		const urlEvento = page.url();
 
+		await page.getByRole('tab', { name: 'Escala', exact: true }).click();
 		const secao = page.getByRole('region', { name: 'Categorias do encontro' });
 		await expect(secao).toBeVisible();
 		const linhas = secao.locator('li.categoria');
@@ -131,6 +132,7 @@ test.describe('E2E 17 — Categorias do PG', () => {
 		const urlEvento = page.url();
 
 		// A Letícia é do Subgrupo B: fora do público, mas cuida do convite.
+		await page.getByRole('tab', { name: 'Escala', exact: true }).click();
 		const convite = page
 			.getByRole('region', { name: 'Categorias do encontro' })
 			.locator('li.categoria')

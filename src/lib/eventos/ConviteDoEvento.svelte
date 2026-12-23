@@ -25,7 +25,8 @@
 		link,
 		podeGerenciar,
 		iaAtiva = false,
-		aoMudar
+		aoMudar,
+		aoMostrar = undefined
 	}: {
 		evento: {
 			id: string;
@@ -46,6 +47,8 @@
 		iaAtiva?: boolean;
 		/** Chamado com o convite novo depois de salvar. */
 		aoMudar: (convite: DadosConvite) => void;
+		/** Chamado antes de levar a tela até esta seção, que pode estar numa aba fechada. */
+		aoMostrar?: () => Promise<void>;
 	} = $props();
 
 	let secao: HTMLElement | undefined = $state();
@@ -136,6 +139,7 @@
 
 	async function mostrarAlternativas() {
 		alternativas = true;
+		await aoMostrar?.();
 		await tick();
 		const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		secao?.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'start' });
@@ -481,13 +485,17 @@
 	.moldura-vazia {
 		display: grid;
 		place-items: center;
-		aspect-ratio: 4 / 5;
 		padding: var(--esp-3);
 		border: 1px dashed var(--cor-linha-forte);
 		border-radius: var(--raio);
 		color: var(--cor-texto-3);
 		font-size: var(--texto-sm);
 		text-align: center;
+	}
+
+	/* Guarda o lugar da arte que está chegando. */
+	.moldura-vazia[aria-busy='true'] {
+		aspect-ratio: 4 / 5;
 	}
 
 	.acoes {
