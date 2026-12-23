@@ -52,6 +52,7 @@ import {
 	naoVaiFazer,
 	presencaDeQuemEstaNaEscala
 } from '$server/responsabilidades/resposta';
+import { obrigadoDaPessoa } from '$server/responsabilidades/servico';
 import { situacaoNaEscala, type SituacaoNaEscala } from '$shared/escala';
 
 const DIA_MS = 86_400_000;
@@ -287,10 +288,11 @@ export const GET = async ({ request, locals }) => {
 	const papeis = [...new Set(actor.assignments.map((a) => a.roleKey))];
 	const permissoes = [...new Set(actor.assignments.flatMap((a) => [...a.permissions]))];
 
-	const [avisoLideranca, passos, chegada, novos, dashboard] = await Promise.all([
+	const [avisoLideranca, passos, chegada, obrigado, novos, dashboard] = await Promise.all([
 		avisoDeLideranca(banco, actor),
 		primeirosPassos(banco, actor),
 		chegadaDaPessoa(banco, actor, agora, Boolean(proximoEvento?.resposta)),
+		obrigadoDaPessoa(banco, actor, agora),
 		momentosNovos(banco, actor, visibilidade, agora),
 		montarDashboard(banco, actor, agora)
 	]);
@@ -308,6 +310,7 @@ export const GET = async ({ request, locals }) => {
 		avisoLideranca,
 		primeirosPassos: passos,
 		chegada,
+		obrigado,
 		momentosNovos: novos,
 		dashboard,
 		// Senha provisória do suporte: a moldura lembra de criar a própria.

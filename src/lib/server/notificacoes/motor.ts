@@ -85,7 +85,7 @@ export function formatarDataHoraCurta(data: Date): string {
 	}).format(data);
 }
 
-function intervaloDoDiaSaoPaulo(agora: Date): { inicio: Date; fim: Date } {
+export function intervaloDoDiaSaoPaulo(agora: Date): { inicio: Date; fim: Date } {
 	const diaIso = new Intl.DateTimeFormat('en-CA', {
 		timeZone: FUSO_BR,
 		year: 'numeric',

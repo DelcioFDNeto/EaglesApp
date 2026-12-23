@@ -24,6 +24,14 @@ export type MinhaFuncao = {
 	podeResponder: boolean;
 };
 
+/** Um encontro em que a pessoa serviu, com o que ela fez nele. */
+export type Servico = {
+	eventoId: string;
+	titulo: string;
+	inicio: string;
+	funcoes: string[];
+};
+
 /**
  * O que se sabe de quem está num item da escala. Vale o que a pessoa disse da função; sem isso, o
  * "Não vou" ao encontro já diz que ela não vai fazer. Em proposta, que ninguém respondeu ainda, e

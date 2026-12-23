@@ -27,6 +27,7 @@ import { FLAG_CAMPOS, calcularPendencias, lerObrigatoriosPadrao } from '$server/
 import { buscarEdicaoOutside, resolverEntradaEquipe } from '$server/cadastro/outside';
 import { apagarFotosSemUso } from '$server/arquivos/fotos';
 import { cargosDaPessoa } from '$server/pessoas/cargos';
+import { ondeServiu } from '$server/responsabilidades/servico';
 import { seloDaPessoa } from '$server/hall/selo';
 import { ehUrlFotoValida } from '$server/arquivos/validacao';
 import {
@@ -109,7 +110,7 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Pessoa não encontrada.' }, { status: 404 });
 	}
 
-	const [[perfil], [linhaAtributo], historico, premio, cargos] = await Promise.all([
+	const [[perfil], [linhaAtributo], historico, premio, cargos, servicos] = await Promise.all([
 		banco.select().from(personProfile).where(eq(personProfile.personId, actor.personId)).limit(1),
 		banco
 			.select()
@@ -124,7 +125,8 @@ export const GET = async ({ request, locals }) => {
 			.limit(30),
 		// O selo do cartão: o prêmio mais recente no Eagles Awards (Hall da Fama).
 		seloDaPessoa(banco, actor.teamId, actor.personId),
-		cargosDaPessoa(banco, actor.personId)
+		cargosDaPessoa(banco, actor.personId),
+		ondeServiu(banco, actor)
 	]);
 
 	let avaliadoPorNome: string | null = null;
@@ -150,6 +152,7 @@ export const GET = async ({ request, locals }) => {
 		atributos: serializarAtributos(linhaAtributo, avaliadoPorNome),
 		premio,
 		cargos,
+		ondeServiu: servicos,
 		perfil: perfil
 			? {
 					telefone: perfil.phone,
