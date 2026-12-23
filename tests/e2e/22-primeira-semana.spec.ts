@@ -100,6 +100,9 @@ test.describe('E2E 22 — Primeira semana', () => {
 		await pessoa.getByRole('button', { name: 'Pedir o link' }).click();
 		await expect(pessoa.getByRole('heading', { name: 'Pedido enviado' })).toBeFocused();
 		await verificarSemOverflow(pessoa, 'pedido enviado');
+		await pessoa.getByRole('button', { name: /Tentar de novo/ }).click();
+		await expect(pessoa.getByRole('heading', { name: 'Esqueci minha senha' })).toBeFocused();
+		await expect(pessoa.getByLabel('E-mail ou telefone')).toHaveValue('91988771001');
 
 		// O app não tem como enviar aqui: o pedido fica com a liderança.
 		await page.goto('/inicio', { waitUntil: 'networkidle' });

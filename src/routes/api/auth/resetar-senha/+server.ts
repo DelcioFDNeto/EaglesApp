@@ -8,6 +8,7 @@ import { createSession } from '$server/auth/session';
 import { hashToken } from '$server/auth/token';
 import { checkRateLimit, limparLimitesDeLogin, RULES } from '$server/auth/ratelimit';
 import { audit } from '$server/audit/log';
+import { tirarPedidosDaPessoa } from '$server/cadastro/pedidos';
 import { encerrarPedidoDeSenha } from '$server/contas/recuperacao';
 import { contatoParaEntrar } from '$server/pessoas/contato';
 import { gerarToken } from '$lib/server/auth/jwt';
@@ -157,6 +158,8 @@ export const POST = async ({ request, getClientAddress }) => {
 
 	limparLimitesDeLogin({ email: registro.email, phone: registro.telefone });
 	await encerrarPedidoDeSenha(banco, registro);
+	// Como no convite: quem já entrou não espera mais resposta do "Solicitar acesso".
+	await tirarPedidosDaPessoa(banco, registro.personId);
 	const { record } = await createSession(banco, conta.id, { ip, userAgent });
 
 	await audit(banco, {

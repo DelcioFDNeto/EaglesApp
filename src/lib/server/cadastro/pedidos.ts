@@ -15,8 +15,8 @@ import { pessoasDoCadastro, semelhantes, type PossivelDuplicado } from './fila';
  * Pedidos de acesso: quem tocou em "Solicitar acesso" na tela de entrada e espera resposta.
  *
  * O pedido é da pessoa quando o e-mail ou o telefone é o dela. Ele sai da lista quando a ficha
- * dela chega, quando ela aceita o convite, quando alguém da liderança o tira, na exclusão
- * definitiva ou 90 dias depois (`manutencao.ts`).
+ * dela chega, quando ela aceita o convite ou cria a senha pelo link, quando alguém da liderança o
+ * tira, na exclusão definitiva ou 90 dias depois (`manutencao.ts`).
  */
 
 type Contatos = {

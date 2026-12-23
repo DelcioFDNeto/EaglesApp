@@ -14,6 +14,7 @@ import { emitirToken } from './helpers/token';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
 	auditLog,
+	cadastroPendente,
 	featureFlag,
 	notification,
 	person as personTable,
@@ -321,6 +322,21 @@ describe('recuperar a senha', () => {
 			await ctx.db.delete(personRoleTable).where(eq(personRoleTable.personId, id));
 		});
 
+		it('o do Master não chega a ninguém: a liderança não sabe que ele existe', async () => {
+			enviarEmailReset.mockRejectedValue(new Error('SMTP fora do ar'));
+			const contaId = (await conta(masterId)).id;
+
+			await pedir({ identificador: 'dev@eagles.test' });
+
+			await vi.waitFor(async () =>
+				expect(
+					await ctx.db.select().from(auditLog).where(eq(auditLog.entityId, contaId))
+				).toHaveLength(1)
+			);
+			expect(await ctx.db.select().from(notification)).toEqual([]);
+			expect((await conta(masterId)).passwordRequestedAt).toBeNull();
+		});
+
 		it('o link que a liderança já mandou continua valendo', async () => {
 			const phone = telefoneNovo();
 			const id = await criarPessoa({ phone });
@@ -549,6 +565,19 @@ describe('recuperar a senha', () => {
 			expect((await resetar({ token, novaSenha: NOVA })).status).toBe(200);
 
 			expect(await lookupInvite(ctx.db, convite.token)).toEqual({ ok: false, reason: 'usado' });
+		});
+
+		it('quem também tinha pedido acesso sai da lista de pedidos', async () => {
+			const { email, token } = await pedidoPorEmail();
+			await ctx.db.insert(cadastroPendente).values([
+				{ nome: 'Fulano de Tal', email },
+				{ nome: 'Beltrana', email: 'beltrana@eagles.test' }
+			]);
+
+			await resetar({ token, novaSenha: NOVA });
+
+			const pedidos = await ctx.db.select().from(cadastroPendente);
+			expect(pedidos.map((p) => p.nome)).toEqual(['Beltrana']);
 		});
 
 		it('quem errou a senha demais entra na hora com a nova, em qualquer aparelho', async () => {

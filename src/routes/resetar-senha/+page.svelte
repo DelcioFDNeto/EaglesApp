@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Botao from '$ui/Botao.svelte';
@@ -29,6 +29,7 @@
 	/** Só com a API anterior, que troca a senha e não devolve a sessão. */
 	let trocada = $state<string | undefined>(undefined);
 	let enviando = $state(false);
+	let titulo = $state<HTMLElement>();
 
 	onMount(async () => {
 		// Remove o token da barra de endereço assim que a tela abre (evita ficar no histórico/Referer).
@@ -64,7 +65,10 @@
 			} else if (res.ok) {
 				trocada = corpo.mensagem ?? 'Senha redefinida. Entre com a nova senha.';
 			} else if (corpo.valido === false) {
+				// Venceu com a tela aberta: o formulário sai, e o foco vai para o motivo.
 				link = { estado: 'vencido' };
+				await tick();
+				titulo?.focus();
 			} else {
 				erro = corpo.erro ?? 'Não foi possível redefinir a senha.';
 			}
@@ -85,7 +89,7 @@
 		<header>
 			<Marca tamanho={56} comNome />
 			{#if link.estado === 'vencido'}
-				<h1>Este link não vale mais</h1>
+				<h1 tabindex="-1" bind:this={titulo}>Este link não vale mais</h1>
 				<p class="sub">Ele tem prazo e só funciona uma vez. Peça outro para criar a sua senha.</p>
 			{:else if link.estado === 'ausente'}
 				<h1>Abra o link de novo</h1>
@@ -168,6 +172,10 @@
 		font-size: var(--texto-3xl);
 		font-weight: 800;
 		letter-spacing: -0.04em;
+	}
+
+	h1:focus {
+		outline: none;
 	}
 
 	.sub {

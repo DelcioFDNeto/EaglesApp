@@ -13,6 +13,13 @@
 	let enviando = $state(false);
 	let titulo: HTMLElement | undefined = $state();
 
+	/** O formulário e a resposta trocam de lugar: o foco vai para o título. */
+	async function mostrar(nova: string | undefined) {
+		resposta = nova;
+		await tick();
+		titulo?.focus();
+	}
+
 	async function pedir(e: SubmitEvent) {
 		e.preventDefault();
 		erro = undefined;
@@ -27,9 +34,7 @@
 			});
 			const corpo = await res.json().catch(() => ({}));
 			if (res.ok) {
-				resposta = corpo.mensagem ?? 'Se esse contato tiver uma conta, você recebe o link.';
-				await tick();
-				titulo?.focus();
+				await mostrar(corpo.mensagem ?? 'Se esse contato tiver uma conta, você recebe o link.');
 			} else {
 				erro = corpo.erro ?? 'Não foi possível fazer o pedido. Tente de novo.';
 			}
@@ -61,7 +66,7 @@
 		{#if resposta}
 			<div class="acoes">
 				<Botao largura="cheia" href="/entrar">Voltar para a entrada</Botao>
-				<Botao variante="texto" largura="cheia" onclick={() => (resposta = undefined)}>
+				<Botao variante="texto" largura="cheia" onclick={() => mostrar(undefined)}>
 					Não chegou? Tentar de novo
 				</Botao>
 			</div>

@@ -19,7 +19,7 @@ const schema = z.object({
 	/** Origem pública, usada em links de convite. Ex.: https://app.eagles.com.br */
 	PUBLIC_ORIGIN: z.string().url(),
 
-	/** Dias de validade da sessão. 30 é conforto no celular (ADR 0004). */
+	/** Dias de validade da sessão, contados do último uso (ADR 0004). */
 	SESSION_TTL_DAYS: z.coerce.number().int().positive().max(90).default(30),
 
 	/** Dias de validade de um convite. */

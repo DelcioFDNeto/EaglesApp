@@ -161,6 +161,10 @@ const chaveDoAviso = (personId: string) => `senha-pedida:${personId}:`;
  * Master. O aviso não diz quem é, porque pode aparecer na tela bloqueada (C-16).
  */
 async function deixarComALideranca(banco: Database, conta: Conta): Promise<void> {
+	const masters = await comPapel(banco, conta.teamId, PAPEL_MASTER);
+	// A equipe não sabe que o Master existe. Ele volta a entrar pelo servidor (DEPLOY.md, 2.5).
+	if (masters.includes(conta.personId)) return;
+
 	const agora = new Date();
 	await banco
 		.update(userAccount)
@@ -168,12 +172,8 @@ async function deixarComALideranca(banco: Database, conta: Conta): Promise<void>
 		.where(eq(userAccount.id, conta.id));
 
 	const lideres = await comPapel(banco, conta.teamId, PAPEL_LIDER);
-	const resolvem =
-		lideres.length === 0 || lideres.includes(conta.personId)
-			? await comPapel(banco, conta.teamId, PAPEL_MASTER)
-			: lideres;
+	const resolvem = lideres.length === 0 || lideres.includes(conta.personId) ? masters : lideres;
 	for (const personId of resolvem) {
-		if (personId === conta.personId) continue;
 		await notificarPessoa(banco, {
 			teamId: conta.teamId,
 			personId,
