@@ -249,6 +249,10 @@
 		gap: var(--esp-2);
 	}
 
+	.grade li {
+		container-type: inline-size;
+	}
+
 	.ladrilho {
 		position: relative;
 		display: flex;
@@ -258,12 +262,13 @@
 		gap: var(--esp-2);
 		min-height: 96px;
 		height: 100%;
-		padding: var(--esp-3) var(--esp-2);
+		padding: var(--esp-3) 2px;
 		border: 1px solid var(--cor-linha);
 		border-radius: var(--raio-lg);
 		background: var(--cor-superficie);
 		color: var(--cor-texto);
-		font-size: var(--texto-sm);
+		/* O nome mais comprido cabe inteiro numa linha, também no celular estreito. */
+		font-size: min(var(--texto-sm), 11.8cqi);
 		font-weight: 600;
 		line-height: 1.25;
 		text-align: center;
