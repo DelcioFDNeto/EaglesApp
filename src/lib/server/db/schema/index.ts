@@ -110,6 +110,7 @@ export const userAccount = pgTable(
 
 		failedAttempts: integer('failed_attempts').notNull().default(0),
 		lockedUntil: timestamp('locked_until', { withTimezone: true }),
+		/** Último acesso: entrada, convite aceito ou app aberto (a renovação conta uma vez por dia). */
 		lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
 
 		/**
@@ -120,6 +121,8 @@ export const userAccount = pgTable(
 		mustChangePassword: boolean('must_change_password').notNull().default(false),
 		/** Última vez que a senha foi definida (convite, redefinição, troca ou suporte). */
 		passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
+		/** "Esqueci minha senha" que o app não conseguiu enviar sozinho: a liderança manda o link. */
+		passwordRequestedAt: timestamp('password_requested_at', { withTimezone: true }),
 
 		disabledAt: timestamp('disabled_at', { withTimezone: true }),
 		createdAt: createdAt(),
@@ -150,6 +153,8 @@ export const session = pgTable(
 		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 		/** Marca temporal da última reautenticação, para operações sensíveis. */
 		reauthenticatedAt: timestamp('reauthenticated_at', { withTimezone: true }),
+		/** Última renovação pelo uso (`renewSession`). Nula: só foi usada no dia da entrada. */
+		renewedAt: timestamp('renewed_at', { withTimezone: true }),
 
 		ip: text('ip'),
 		userAgent: text('user_agent'),

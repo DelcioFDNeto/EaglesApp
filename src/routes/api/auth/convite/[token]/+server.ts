@@ -118,6 +118,7 @@ export const POST = async ({ params, request, getClientAddress }) => {
 	}
 
 	const passwordHash = await hashPassword(parsed.data.senha);
+	const agora = new Date();
 
 	const [existente] = await banco
 		.select({ id: userAccount.id, email: userAccount.email })
@@ -136,14 +137,20 @@ export const POST = async ({ params, request, getClientAddress }) => {
 			.set({
 				passwordHash,
 				mustChangePassword: false,
-				passwordChangedAt: new Date(),
-				updatedAt: new Date()
+				passwordChangedAt: agora,
+				lastLoginAt: agora,
+				updatedAt: agora
 			})
 			.where(eq(userAccount.id, contaId));
 	} else {
 		const [criada] = await banco
 			.insert(userAccount)
-			.values({ personId: convite.personId, passwordHash, passwordChangedAt: new Date() })
+			.values({
+				personId: convite.personId,
+				passwordHash,
+				passwordChangedAt: agora,
+				lastLoginAt: agora
+			})
 			.returning({ id: userAccount.id });
 		if (!criada) {
 			return json({ erro: 'Não foi possível criar seu acesso. Tente de novo.' }, { status: 500 });
