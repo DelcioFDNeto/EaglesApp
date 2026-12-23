@@ -44,6 +44,7 @@ import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
 import { contarAprovacoesPendentes } from '$server/financeiro/aprovacao';
 import { contarFichasPendentes } from '$server/cadastro/fila';
 import { contarPedidos } from '$server/cadastro/pedidos';
+import { pedidosDeSenha } from '$server/contas/recuperacao';
 import {
 	minhasFuncoesNoEncontro,
 	naoVaiFazer,
@@ -309,6 +310,7 @@ export const GET = async ({ request, locals }) => {
 };
 
 type DashboardPendencias = PendenciasDaEscala & {
+	pedidosDeSenha?: number;
 	pedidosDeAcesso?: number;
 	fichasParaRevisar?: number;
 	convitesAbertos?: number;
@@ -516,6 +518,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 		pessoasNovas30d,
 		subgrupos,
 		deQuemCuida,
+		pediramSenha,
 		convitesAbertos,
 		despesasPendentes,
 		sugestoesIaPendentes,
@@ -639,6 +642,13 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 
 		pendenciasDeQuemCuida(banco, actor, agora),
 
+		can(actor, 'account.manage')
+			? pedidosDeSenha(banco, actor).then(
+					(pedidos) => pedidos.size,
+					() => 0
+				)
+			: Promise.resolve(undefined),
+
 		podeConvites
 			? (async () => {
 					try {
@@ -723,6 +733,7 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 	]);
 
 	const pendencias: DashboardPendencias = { ...deQuemCuida };
+	if (pediramSenha !== undefined) pendencias.pedidosDeSenha = pediramSenha;
 	if (convitesAbertos !== undefined) pendencias.convitesAbertos = convitesAbertos;
 	if (despesasPendentes !== undefined) pendencias.despesasPendentes = despesasPendentes;
 	if (sugestoesIaPendentes !== undefined) pendencias.sugestoesIaPendentes = sugestoesIaPendentes;

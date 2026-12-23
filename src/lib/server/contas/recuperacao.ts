@@ -1,4 +1,4 @@
-import { and, eq, gt, isNotNull, isNull, like, lt, or, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
 import type { Database } from '../db';
 import { notification, person, personRole, role, senhaReset, userAccount } from '../db/schema';
 import { audit } from '../audit/log';
@@ -6,9 +6,11 @@ import { enviarEmailReset } from '../auth/email';
 import { checkRateLimit, RULES } from '../auth/ratelimit';
 import { generateToken, hashToken } from '../auth/token';
 import { env } from '../env';
+import { ehMaster, naoEhLider, naoEhMaster } from '../lideranca/regras';
 import { cancelarEnviosQueComecamCom } from '../notificacoes/fila';
 import { notificarPessoa } from '../notificacoes/motor';
 import type { ContatoDeLogin } from '../pessoas/contato';
+import type { Actor } from '../policy/policy';
 import { PAPEL_LIDER, PAPEL_MASTER } from '../policy/roles';
 import { carregarConfigWhatsapp } from '../whatsapp/config';
 import { enviarMensagemWhatsapp } from '../whatsapp/servico';
@@ -202,8 +204,31 @@ async function comPapel(banco: Database, teamId: string, papel: string): Promise
 }
 
 /**
- * O pedido se resolveu (a pessoa entrou ou trocou a senha, ou a liderança mandou o link): sai das
- * pendências, com o aviso que ninguém leu e o que ainda ia sair.
+ * Quem espera um link desta pessoa, e desde quando. O pedido de um líder só o Master vê, porque só
+ * ele age na conta de um líder. Chamar só para quem tem `account.manage`.
+ */
+export async function pedidosDeSenha(banco: Database, actor: Actor): Promise<Map<string, Date>> {
+	const pedidos = await banco
+		.select({ personId: userAccount.personId, em: userAccount.passwordRequestedAt })
+		.from(userAccount)
+		.innerJoin(person, eq(person.id, userAccount.personId))
+		.where(
+			and(
+				isNotNull(userAccount.passwordRequestedAt),
+				isNull(userAccount.disabledAt),
+				eq(person.teamId, actor.teamId),
+				isNull(person.deletedAt),
+				ne(person.id, actor.personId),
+				naoEhMaster(person.id),
+				ehMaster(actor) ? undefined : naoEhLider(person.id)
+			)
+		);
+	return new Map(pedidos.map((p) => [p.personId, p.em!]));
+}
+
+/**
+ * O pedido se resolveu (a pessoa entrou ou trocou a senha, ou a liderança mandou o link) ou deixou
+ * de fazer sentido: sai das pendências, com o aviso que ninguém leu e o que ainda ia sair.
  */
 export async function encerrarPedidoDeSenha(
 	banco: Database,

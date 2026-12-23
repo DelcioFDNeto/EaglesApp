@@ -60,7 +60,8 @@ export type AcaoConta =
 	| 'desativar'
 	| 'reativar'
 	| 'contato'
-	| 'remover_acesso';
+	| 'remover_acesso'
+	| 'dispensar_pedido';
 
 /**
  * O que um líder pode fazer pela conta de OUTRO líder: apenas desbloquear ou

@@ -27,6 +27,7 @@ export type AuditAction =
 	| 'auth.sessoes_revogadas'
 	// Suporte a contas (Administração → Contas)
 	| 'auth.link_senha_emitido'
+	| 'auth.pedido_senha_dispensado'
 	| 'auth.senha_provisoria'
 	| 'auth.conta_desbloqueada'
 	| 'auth.acesso_desativado'

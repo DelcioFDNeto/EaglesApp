@@ -261,6 +261,7 @@ export function itensBarraInferior(itens: ItemNav[]): ItemNav[] {
  * Vêm do resumo da tela inicial (`dashboard.pendencias`), sem chamada a mais.
  */
 export type Pendencias = {
+	pedidosDeSenha?: number;
 	escalasPropostas?: number;
 	escalasParaTrocar?: { total: number; eventoId: string };
 	despesasPendentes?: number;
@@ -270,7 +271,8 @@ export type Pendencias = {
 const PENDENCIA_POR_ROTA: Record<string, (p: Pendencias) => number> = {
 	'/responsabilidades': (p) => (p.escalasPropostas ?? 0) + (p.escalasParaTrocar?.total ?? 0),
 	'/financeiro': (p) => p.despesasPendentes ?? 0,
-	'/assistente': (p) => p.sugestoesIaPendentes ?? 0
+	'/assistente': (p) => p.sugestoesIaPendentes ?? 0,
+	'/admin': (p) => p.pedidosDeSenha ?? 0
 };
 
 export function contagemPendente(href: string, pendencias: Pendencias | null | undefined): number {

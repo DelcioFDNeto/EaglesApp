@@ -223,6 +223,8 @@ export type Sessao = {
 };
 
 export type DashboardPendencias = {
+	/** Quem pediu senha nova e espera esta pessoa mandar o link. */
+	pedidosDeSenha?: number;
 	pedidosDeAcesso?: number;
 	fichasParaRevisar?: number;
 	convitesAbertos?: number;

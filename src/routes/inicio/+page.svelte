@@ -148,6 +148,14 @@
 		const p = dashboard?.pendencias;
 		if (!p) return [];
 		const itens: ItemPendencia[] = [];
+		if (p.pedidosDeSenha) {
+			itens.push({
+				href: '/admin?aba=contas&filtro=pediu_senha',
+				titulo: 'Pedidos de senha',
+				subtitulo: 'Quem não consegue entrar no app',
+				total: p.pedidosDeSenha
+			});
+		}
 		const pedidos = p.pedidosDeAcesso ?? 0;
 		const fichas = p.fichasParaRevisar ?? 0;
 		if (pedidos + fichas > 0) {

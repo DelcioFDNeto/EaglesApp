@@ -25,9 +25,9 @@ import { formatarTelefone, linkWhatsApp, telefoneValido } from '$shared/telefone
  * Suporte a contas de acesso (Administração → Contas).
  *
  * Quem usa: líderes e Master (`account.manage`, reservada). O que resolve: a
- * pessoa esqueceu a senha e entra por telefone (o "esqueci a senha" é só por
- * e-mail), errou a senha demais e ficou bloqueada, perdeu o celular, saiu da
- * equipe e não deve mais entrar.
+ * pessoa esqueceu a senha e o app não conseguiu mandar o link sozinho
+ * (`recuperacao.ts`), errou a senha demais e ficou bloqueada, perdeu o celular,
+ * saiu da equipe e não deve mais entrar.
  *
  * Nada aqui decide permissão: as rotas chamam `can()` antes. Aqui ficam as
  * consultas e os efeitos, para que remover uma pessoa e desativar um acesso
@@ -313,7 +313,7 @@ export async function encerrarAcessos(
 /**
  * Gera um link de nova senha para enviar pelo WhatsApp.
  *
- * Vale 24 h (o "esqueci a senha" por e-mail vale 15 min): a mensagem pode
+ * Vale 24 h (o que o app manda sozinho vale 15 min): a mensagem pode
  * demorar a ser lida. Continua de uso único e só o hash fica no banco; gerar
  * outro invalida o anterior.
  */

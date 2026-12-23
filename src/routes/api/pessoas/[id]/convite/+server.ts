@@ -5,6 +5,7 @@ import { userAccount } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { issueInvite } from '$server/auth/invite';
+import { encerrarPedidoDeSenha } from '$server/contas/recuperacao';
 import { ehMaster } from '$server/lideranca/regras';
 import { carregarAlvo } from '$server/pessoas/alvo';
 import { audit } from '$server/audit/log';
@@ -156,6 +157,8 @@ export const POST = async ({ request, params, locals, getClientAddress }) => {
 		personId: alvo.id,
 		createdByPersonId: actor.personId
 	});
+	// Quem pediu senha nova sem nunca ter criado a primeira precisa é deste link.
+	await encerrarPedidoDeSenha(banco, { teamId: actor.teamId, personId: alvo.id });
 
 	await audit(banco, {
 		teamId: actor.teamId,

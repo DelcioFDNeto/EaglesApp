@@ -23,6 +23,7 @@ import {
 	userAccount as userAccountTable
 } from '../../src/lib/server/db/schema';
 import { hashPassword } from '../../src/lib/server/auth/password';
+import { issueInvite, lookupInvite } from '../../src/lib/server/auth/invite';
 import { resetRateLimits } from '../../src/lib/server/auth/ratelimit';
 import { emitirLinkDeSenha } from '../../src/lib/server/contas/suporte';
 import { resetEnvCache } from '../../src/lib/server/env';
@@ -32,6 +33,13 @@ import * as esqueciRoute from '../../src/routes/api/auth/esqueci-senha/+server';
 import * as resetarRoute from '../../src/routes/api/auth/resetar-senha/+server';
 import * as loginRoute from '../../src/routes/api/auth/login/+server';
 import * as meRoute from '../../src/routes/api/auth/me/+server';
+import * as contasRoute from '../../src/routes/api/admin/contas/+server';
+import * as contaIdRoute from '../../src/routes/api/admin/contas/[id]/+server';
+import * as inicioRoute from '../../src/routes/api/inicio/+server';
+import * as conviteRoute from '../../src/routes/api/pessoas/[id]/convite/+server';
+import * as removerRoute from '../../src/routes/api/pessoas/[id]/remover/+server';
+import * as anonimizarRoute from '../../src/routes/api/pessoas/[id]/anonimizar/+server';
+import * as excluirRoute from '../../src/routes/api/pessoas/[id]/excluir-permanente/+server';
 
 const SENHA = 'Uma frase longa e secreta';
 const NOVA = 'Outra frase bem diferente';
@@ -44,7 +52,7 @@ let masterId: string;
 let whatsapps: { number: string; text: string }[];
 let ip = 0;
 
-function evento(method: string, path: string, body?: unknown, token?: string) {
+function evento(method: string, path: string, body?: unknown, token?: string, params = {}) {
 	return {
 		request: new Request(`https://app.eagles.test${path}`, {
 			method,
@@ -55,7 +63,7 @@ function evento(method: string, path: string, body?: unknown, token?: string) {
 			},
 			body: body !== undefined ? JSON.stringify(body) : undefined
 		}),
-		params: {},
+		params,
 		locals: {},
 		url: new URL(`https://app.eagles.test${path}`),
 		getClientAddress: () => `203.0.113.${ip}`
@@ -65,7 +73,7 @@ function evento(method: string, path: string, body?: unknown, token?: string) {
 let contador = 0;
 async function criarPessoa(
 	contato: { email?: string; phone?: string },
-	papel: 'membro' | 'lider' | 'master' = 'membro',
+	papel: 'membro' | 'conselheiro' | 'lider' | 'master' = 'membro',
 	nome = 'Fulano de Tal'
 ) {
 	contador += 1;
@@ -165,6 +173,7 @@ describe('recuperar a senha', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		await ctx.db.delete(setting);
 		await ctx.db.delete(notification);
+		await ctx.db.update(userAccountTable).set({ passwordRequestedAt: null });
 	});
 
 	afterEach(() => vi.restoreAllMocks());
@@ -328,6 +337,125 @@ describe('recuperar a senha', () => {
 		});
 	});
 
+	describe('o que a liderança vê e faz', () => {
+		/** Pede a senha pelo telefone, sem ter como receber sozinha, e espera o pedido chegar. */
+		async function pedidoParado(papel: 'membro' | 'lider' = 'membro') {
+			const phone = telefoneNovo();
+			const id = await criarPessoa({ phone }, papel);
+			await pedir({ identificador: phone });
+			const avisado = papel === 'lider' ? masterId : liderId;
+			await vi.waitFor(async () => expect(await avisosDe(avisado)).toHaveLength(1));
+			return id;
+		}
+		const tokenDe = async (id: string) => (await emitirToken(ctx.db, id)).token;
+		/** Quem aparece em Contas como tendo pedido senha nova. */
+		const pediram = async (quem: string): Promise<string[]> => {
+			const res = await contasRoute.GET(
+				evento('GET', '/api/admin/contas', undefined, await tokenDe(quem))
+			);
+			const { contas } = await res.json();
+			return contas.filter((c: any) => c.pediuSenhaEm).map((c: any) => c.personId);
+		};
+		const agir = async (quem: string, id: string, corpo: Record<string, unknown>) => {
+			const res = await contaIdRoute.POST(
+				evento('POST', `/api/admin/contas/${id}`, corpo, await tokenDe(quem), { id })
+			);
+			return { status: res.status, corpo: await res.json() };
+		};
+		const pendenciasDe = async (quem: string) =>
+			(
+				await (
+					await inicioRoute.GET(evento('GET', '/api/inicio', undefined, await tokenDe(quem)))
+				).json()
+			).dashboard.pendencias;
+
+		it('cada um vê os pedidos que pode resolver: o de um líder, só o Master', async () => {
+			const membro = await pedidoParado();
+			const lider = await pedidoParado('lider');
+			const conselheiro = await criarPessoa({ email: 'conselheira@eagles.test' }, 'conselheiro');
+
+			expect(await pediram(liderId)).toEqual([membro]);
+			expect((await pendenciasDe(liderId)).pedidosDeSenha).toBe(1);
+
+			expect((await pediram(masterId)).sort()).toEqual([membro, lider].sort());
+			expect((await pendenciasDe(masterId)).pedidosDeSenha).toBe(2);
+
+			expect((await pendenciasDe(conselheiro)).pedidosDeSenha).toBeUndefined();
+
+			const painel = async (quem: string, id: string) =>
+				(
+					await (
+						await contaIdRoute.GET(
+							evento('GET', `/api/admin/contas/${id}`, undefined, await tokenDe(quem), { id })
+						)
+					).json()
+				).conta.pediuSenhaEm;
+			expect(await painel(liderId, membro)).not.toBeNull();
+			expect(await painel(liderId, lider)).toBeNull();
+			expect(await painel(masterId, lider)).not.toBeNull();
+			await ctx.db.delete(personRoleTable).where(eq(personRoleTable.personId, lider));
+		});
+
+		it.each([
+			[{ acao: 'link_senha' }],
+			[{ acao: 'senha_provisoria', senha: 'Aguia-norte-4821' }],
+			[{ acao: 'dispensar_pedido' }],
+			[{ acao: 'desativar' }],
+			[{ acao: 'remover_acesso' }]
+		])('%j encerra o pedido e tira o aviso que ninguém leu', async (corpo) => {
+			const id = await pedidoParado();
+			expect((await agir(outroLiderId, id, corpo)).status).toBe(200);
+			expect(await pediram(outroLiderId)).toEqual([]);
+			expect((await pendenciasDe(outroLiderId)).pedidosDeSenha).toBe(0);
+			expect(await avisosDe(liderId)).toEqual([]);
+		});
+
+		it('dispensar fica no histórico da conta; a de outro líder só o Master dispensa', async () => {
+			const id = await pedidoParado('lider');
+			expect((await agir(liderId, id, { acao: 'dispensar_pedido' })).status).toBe(403);
+			expect((await conta(id)).passwordRequestedAt).not.toBeNull();
+
+			expect((await agir(masterId, id, { acao: 'dispensar_pedido' })).status).toBe(200);
+			expect((await conta(id)).passwordRequestedAt).toBeNull();
+			const linhas = await ctx.db
+				.select({ acao: auditLog.action, por: auditLog.actorPersonId })
+				.from(auditLog)
+				.where(eq(auditLog.entityId, (await conta(id)).id));
+			expect(linhas).toContainEqual({ acao: 'auth.pedido_senha_dispensado', por: masterId });
+			await ctx.db.delete(personRoleTable).where(eq(personRoleTable.personId, id));
+		});
+
+		it('quem nunca criou a senha: reenviar o convite resolve', async () => {
+			const id = await pedidoParado();
+			await ctx.db
+				.update(userAccountTable)
+				.set({ passwordHash: null })
+				.where(eq(userAccountTable.personId, id));
+			expect((await agir(liderId, id, { acao: 'link_senha' })).corpo.codigo).toBe('sem_senha');
+			expect(await pediram(liderId)).toEqual([id]);
+
+			const res = await conviteRoute.POST(
+				evento('POST', `/api/pessoas/${id}/convite`, {}, await tokenDe(liderId), { id })
+			);
+			expect(res.status).toBe(201);
+			expect(await pediram(liderId)).toEqual([]);
+		});
+
+		it.each([
+			['removida', removerRoute, () => liderId],
+			['anonimizada', anonimizarRoute, () => masterId],
+			['excluída de vez', excluirRoute, () => masterId]
+		])('pessoa %s não deixa pedido para trás', async (_caso, rota, quem) => {
+			const id = await pedidoParado();
+			const res = await rota.POST(
+				evento('POST', `/api/pessoas/${id}`, {}, await tokenDe(quem()), { id })
+			);
+			expect(res.status).toBe(200);
+			expect((await pendenciasDe(liderId)).pedidosDeSenha).toBe(0);
+			expect(await avisosDe(outroLiderId)).toEqual([]);
+		});
+	});
+
 	it('pedir de novo: só o link mais novo vale', async () => {
 		const email = `repete${contador}@eagles.test`;
 		await criarPessoa({ email });
@@ -404,6 +532,23 @@ describe('recuperar a senha', () => {
 			const depois = await conta(id);
 			expect(depois.passwordRequestedAt).toBeNull();
 			expect(Date.now() - depois.lastLoginAt!.getTime()).toBeLessThan(10_000);
+		});
+
+		it('quem nunca usou o convite cria a primeira senha por aqui, e o convite sai dos abertos', async () => {
+			const { id, token } = await pedidoPorEmail();
+			await ctx.db
+				.update(userAccountTable)
+				.set({ passwordHash: null })
+				.where(eq(userAccountTable.personId, id));
+			const convite = await issueInvite(ctx.db, {
+				teamId: ctx.teamId,
+				personId: id,
+				createdByPersonId: liderId
+			});
+
+			expect((await resetar({ token, novaSenha: NOVA })).status).toBe(200);
+
+			expect(await lookupInvite(ctx.db, convite.token)).toEqual({ ok: false, reason: 'usado' });
 		});
 
 		it('quem errou a senha demais entra na hora com a nova, em qualquer aparelho', async () => {

@@ -21,6 +21,7 @@ const ROTULOS: Record<string, { rotulo: string; tom: TomAuditoria }> = {
 	'auth.link_senha_enviado': { rotulo: 'App enviou o link de nova senha', tom: 'neutro' },
 	'auth.sessoes_revogadas': { rotulo: 'Aparelhos desconectados', tom: 'neutro' },
 	'auth.link_senha_emitido': { rotulo: 'Link de nova senha gerado', tom: 'neutro' },
+	'auth.pedido_senha_dispensado': { rotulo: 'Pedido de senha dispensado', tom: 'neutro' },
 	'auth.senha_provisoria': { rotulo: 'Senha provisória definida', tom: 'atencao' },
 	'auth.conta_desbloqueada': { rotulo: 'Conta desbloqueada', tom: 'bom' },
 	'auth.acesso_desativado': { rotulo: 'Acesso desativado', tom: 'perigo' },

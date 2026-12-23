@@ -24,6 +24,7 @@ import {
 import { erroDoBanco } from '../db/erro';
 import { naoEhMaster } from '../lideranca/regras';
 import { PAPEL_LIDER, PAPEL_MASTER } from '../policy/roles';
+import { encerrarPedidoDeSenha } from '../contas/recuperacao';
 import { encerrarAcessos } from '../contas/suporte';
 import { moverPessoa } from '../grupos/transferencia';
 import type { Alvo } from './alvo';
@@ -75,6 +76,7 @@ export async function removerPessoa(
 				.where(eq(userAccount.id, conta.id));
 		}
 		await encerrarAcessos(tx, { personId: alvo.id, contaId: conta?.id ?? null });
+		await encerrarPedidoDeSenha(tx, { teamId: args.teamId, personId: alvo.id });
 		await tx.delete(filaEnvio).where(eq(filaEnvio.personId, alvo.id));
 
 		let saiuDoGrupo: string | null = null;
@@ -387,6 +389,7 @@ export async function excluirPessoaPermanentemente(
 				.set({ anonymizedAt: new Date() })
 				.where(and(eq(person.id, args.personId), eq(person.teamId, args.teamId)));
 			await apagarCopias(tx, args.personId);
+			await encerrarPedidoDeSenha(tx, args);
 
 			// Remove fotos de perfil órfãs desta pessoa (sem tocar em comprovantes/anexos/consentimentos).
 			await tx
@@ -452,6 +455,7 @@ export async function anonimizarPessoaDefinitivamente(
 			.limit(1);
 
 		await encerrarAcessos(tx, { personId: args.personId, contaId: conta?.id ?? null });
+		await encerrarPedidoDeSenha(tx, args);
 
 		if (membroGrupo) {
 			await moverPessoa(tx, {

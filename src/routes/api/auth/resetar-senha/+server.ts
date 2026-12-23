@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
-import { person, senhaReset, session, userAccount } from '$server/db/schema';
+import { invite, person, senhaReset, session, userAccount } from '$server/db/schema';
 import { hashPassword, PASSWORD_PROBLEM_MESSAGE, validatePassword } from '$server/auth/password';
 import { createSession } from '$server/auth/session';
 import { hashToken } from '$server/auth/token';
@@ -139,6 +139,14 @@ export const POST = async ({ request, getClientAddress }) => {
 			.update(session)
 			.set({ revokedAt: agora })
 			.where(and(eq(session.accountId, atualizada.id), isNull(session.revokedAt)));
+
+		// Quem criou a primeira senha por aqui já não precisa do convite.
+		await tx
+			.update(invite)
+			.set({ usedAt: agora })
+			.where(
+				and(eq(invite.personId, registro.personId), isNull(invite.usedAt), isNull(invite.revokedAt))
+			);
 
 		return atualizada;
 	});
