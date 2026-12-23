@@ -4,6 +4,7 @@ import { limparCacheLocal } from '$lib/cache/sync';
 import type { Pendencias } from '$lib/navegacao';
 import { conversa } from '$lib/assistente/conversa.svelte';
 import { recentes } from '$lib/recentes.svelte';
+import { renovarSessao } from '$lib/renovar-sessao';
 
 /**
  * Quem está usando o app: nome, permissões e contagem de notificações não lidas,
@@ -100,6 +101,7 @@ function aplicarInicio(inicio: CamposInicio) {
 	if (typeof inicio.notificacoesNaoLidas !== 'number') {
 		sincronizarNaoLidasSilencioso();
 	}
+	void renovarSessao();
 }
 
 export const sessao = {
@@ -136,6 +138,8 @@ export const sessao = {
 		const atualizarSeVisivel = () => {
 			if (document.visibilityState === 'visible' && dados) {
 				void buscarNaoLidas();
+				// Quem deixa o app aberto de um dia para o outro também está usando.
+				void renovarSessao();
 			}
 		};
 

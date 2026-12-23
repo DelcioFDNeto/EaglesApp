@@ -2,6 +2,7 @@
  * Conquistas: um aviso curto com a águia da estrela, uma vez por pessoa neste
  * aparelho, em três momentos. Regras puras (sem DOM), testadas em unidade.
  */
+import { lerToken } from '$lib/token';
 import type { AtributosPessoa } from '$shared/atributos';
 
 export type ChaveConquista = 'primeiros-passos' | 'presenca' | 'ficha-draft';
@@ -21,25 +22,10 @@ export const CONQUISTAS: Record<ChaveConquista, { titulo: string; texto: string 
 	}
 };
 
-/**
- * O `personId` do meio do JWT da sessão, ou `null` para qualquer outra coisa
- * (sem token, corrompido, sem o campo). Nunca lança.
- *
- * Só separa as conquistas de cada pessoa no aparelho: o servidor nunca confia
- * nisso, e a assinatura não é conferida aqui.
- */
+/** De quem é a sessão deste aparelho: só separa as conquistas de cada pessoa nele. */
 export function pessoaDoToken(token: string | null | undefined): string | null {
-	const partes = token?.split('.');
-	if (!partes || partes.length !== 3 || !partes[1]) return null;
-	try {
-		const base64 = partes[1].replace(/-/g, '+').replace(/_/g, '/');
-		const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-		const payload: unknown = JSON.parse(new TextDecoder().decode(bytes));
-		const personId = (payload as { personId?: unknown } | null)?.personId;
-		return typeof personId === 'string' && personId !== '' ? personId : null;
-	} catch {
-		return null;
-	}
+	const personId = lerToken(token)?.personId;
+	return typeof personId === 'string' && personId !== '' ? personId : null;
 }
 
 /**

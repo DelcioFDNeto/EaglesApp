@@ -9,7 +9,7 @@
 	import { api } from '$lib/api';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { ROTULO_ESTADO_CONTA, type EstadoConta } from '$shared/contas';
-	import { tempoRelativo } from '$shared/tempo';
+	import { ultimoUso } from '$shared/tempo';
 	import PainelConta from './PainelConta.svelte';
 	import PessoasRemovidas from './PessoasRemovidas.svelte';
 
@@ -242,7 +242,7 @@
 									{ROTULO_ESTADO_CONTA[c.estado]}
 								</span>
 								<span class="quando">
-									{c.ultimoAcesso ? `Entrou ${tempoRelativo(c.ultimoAcesso)}` : 'Nunca entrou'}
+									{c.ultimoAcesso ? `Usou o app ${ultimoUso(c.ultimoAcesso)}` : 'Nunca entrou'}
 								</span>
 							</span>
 							<Icone nome="chevron_direita" tamanho={16} class="seta-conta" />

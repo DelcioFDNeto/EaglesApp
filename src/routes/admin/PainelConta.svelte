@@ -18,7 +18,7 @@
 		type AcaoConta,
 		type EstadoConta
 	} from '$shared/contas';
-	import { dataHoraCurta, tempoRelativo } from '$shared/tempo';
+	import { dataHoraCurta, tempoRelativo, ultimoUso } from '$shared/tempo';
 	import { faltaNaSenha, PASSWORD_PROBLEM_MESSAGE } from '$shared/senha';
 	import GuiaSenha from '$ui/GuiaSenha.svelte';
 
@@ -406,9 +406,7 @@
 				</div>
 				<div>
 					<dt>Último acesso</dt>
-					<dd title={dataHoraCurta(c.ultimoAcesso) ?? undefined}>
-						{tempoRelativo(c.ultimoAcesso) ?? 'Nunca entrou'}
-					</dd>
+					<dd>{ultimoUso(c.ultimoAcesso) ?? 'Nunca entrou'}</dd>
 				</div>
 				<div>
 					<dt>Senha criada</dt>

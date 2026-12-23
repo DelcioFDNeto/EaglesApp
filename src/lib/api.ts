@@ -213,7 +213,14 @@ export type Perfil = {
 	}>;
 };
 
-export type Sessao = { id: string; aparelho: string; criadaEm: string; atual: boolean };
+export type Sessao = {
+	id: string;
+	aparelho: string;
+	criadaEm: string;
+	/** Último dia de uso. A API anterior não manda. */
+	usadaEm?: string;
+	atual: boolean;
+};
 
 export type DashboardPendencias = {
 	pedidosDeAcesso?: number;

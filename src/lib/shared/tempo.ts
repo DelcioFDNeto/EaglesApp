@@ -37,6 +37,16 @@ export function haQuantosDias(quando: string | Date, agora: Date = new Date()): 
 	return dias === 1 ? 'ontem' : `há ${dias} dias`;
 }
 
+/** Quando a pessoa usou o app pela última vez. Por dia, que é o que o servidor registra. */
+export function ultimoUso(
+	quando: string | Date | null | undefined,
+	agora: Date = new Date()
+): string | null {
+	if (!quando) return null;
+	const recente = agora.getTime() - new Date(quando).getTime() < 30 * DIA;
+	return recente ? haQuantosDias(quando, agora) : tempoRelativo(quando, agora);
+}
+
 export function dataHoraCurta(quando: string | Date | null | undefined): string | null {
 	if (!quando) return null;
 	const data = typeof quando === 'string' ? new Date(quando) : quando;
