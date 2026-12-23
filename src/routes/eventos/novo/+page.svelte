@@ -159,8 +159,8 @@
 
 		{#if duplicadoDe}
 			<Aviso tom="info">
-				Dados copiados de “{duplicadoDe}” com sugestão de data para a próxima semana. Confira tudo
-				antes de criar.
+				Dados copiados de “{duplicadoDe}” com sugestão de data para a próxima semana. Confira antes
+				de criar, também em “Mais opções”.
 			</Aviso>
 		{/if}
 

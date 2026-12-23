@@ -4,6 +4,7 @@ import {
 	criarEvento,
 	daquiADias,
 	entrarComo,
+	maisOpcoes,
 	monitorarErros,
 	valorLocal,
 	verificarSemOverflow
@@ -109,6 +110,7 @@ test.describe('E2E 14 — Convite do evento', () => {
 
 		await page.goto('/eventos/novo', { waitUntil: 'networkidle' });
 		await page.locator('input[placeholder*="PG de quinta-feira"]').fill('Culto Convite E2E');
+		await maisOpcoes(page).click();
 		await page.locator('#tipo').selectOption({ label: nomeTipo });
 		await page
 			.locator('input[type="datetime-local"]')

@@ -195,6 +195,9 @@ export async function criarEvento(page: Page, titulo: string, quando: Date): Pro
 	await page.waitForLoadState('networkidle');
 }
 
+/** No formulário de evento, o tipo, o término, o público e o resto ficam em "Mais opções". */
+export const maisOpcoes = (page: Page) => page.locator('summary', { hasText: 'Mais opções' });
+
 /** O cabeçalho de quem entrou na página, para preparar dados direto pela API. */
 export async function autorizacao(page: Page) {
 	const token = await page.evaluate(() => localStorage.getItem('eagles_token'));

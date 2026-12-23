@@ -6,6 +6,7 @@ import {
 	daquiADias,
 	entrarComo,
 	garantirFlagLigada,
+	maisOpcoes,
 	monitorarErros,
 	pngDeTeste,
 	valorLocal,
@@ -29,6 +30,7 @@ test.describe('E2E 16 — Eventos: IA variada, Google Maps, duração, agenda e 
 			.fill(valorLocal(daquiADias(5, 19, 0)));
 
 		// 1. Atalho de duração (+2h) preenche o campo Termina automaticamente.
+		await maisOpcoes(page).click();
 		await page.getByRole('button', { name: /\+2h/ }).click();
 		await expect(page.locator('#fim')).not.toHaveValue('');
 
@@ -95,6 +97,7 @@ test.describe('E2E 16 — Eventos: IA variada, Google Maps, duração, agenda e 
 		await expect(page.getByLabel('Local', { exact: true })).toHaveValue(
 			'Rua Baião, 154 - Marambaia'
 		);
+		await maisOpcoes(page).click();
 		await expect(page.getByLabel('Link do Google Maps')).toHaveValue(mapsUrl);
 		await expect(
 			page.getByRole('group', { name: 'Locais recentes' }).getByRole('button', {

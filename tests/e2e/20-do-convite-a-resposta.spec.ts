@@ -9,6 +9,7 @@ import {
 	definirNotificacoes,
 	entrarComo,
 	idsDe,
+	maisOpcoes,
 	monitorarErros,
 	preencherEntrada,
 	verificarSemOverflow
@@ -183,6 +184,7 @@ test.describe('E2E 20 — Do convite à resposta', () => {
 			]
 		});
 		await page.goto(`/eventos/${id}/editar`, { waitUntil: 'networkidle' });
+		await maisOpcoes(page).click();
 		const espera = page.locator('.opcao', { has: page.locator('#opcao-1') });
 		await expect(espera.getByLabel('Conta como “vou”')).not.toBeChecked();
 		erros.verificar();
@@ -307,6 +309,7 @@ test.describe('E2E 20 — Do convite à resposta', () => {
 
 			// Só o que interessa a quem vai: a descrição muda sem avisar ninguém.
 			const dica = page.getByText('Ao salvar, o app avisa as pessoas da mudança.');
+			await maisOpcoes(page).click();
 			await page.locator('#descricao').fill('Tragam a Bíblia.');
 			await expect(dica).toHaveCount(0);
 			await page.locator('#local').fill('Rua Nova, 20');

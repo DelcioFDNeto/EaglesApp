@@ -6,8 +6,10 @@ import {
 	daquiADias,
 	entrarComo,
 	idsDe,
+	maisOpcoes,
 	monitorarErros,
 	pngDeTeste,
+	valorLocal,
 	verificarSemOverflow
 } from './helpers';
 
@@ -58,7 +60,7 @@ test.describe('E2E 24 — Telas de quem lidera', () => {
 		await page.reload({ waitUntil: 'networkidle' });
 		await expect(aba(page, 'Escala')).toHaveAttribute('aria-selected', 'true');
 		await page.getByRole('link', { name: 'Gerenciar escala' }).click();
-		await page.waitForURL(/\/responsabilidades/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Responsabilidades' })).toBeVisible();
 		await page.goBack();
 		await expect(aba(page, 'Escala')).toHaveAttribute('aria-selected', 'true');
 		await expect(secoes(page)).toHaveText(['Categorias do encontro']);
@@ -152,6 +154,145 @@ test.describe('E2E 24 — Telas de quem lidera', () => {
 		await page.getByRole('button', { name: 'Enviar convite' }).click();
 		await expect(aba(page, 'Encontro')).toHaveAttribute('aria-selected', 'true');
 		await expect(page.getByRole('link', { name: 'Baixar arte' })).toBeFocused();
+		erros.verificar();
+	});
+
+	test('novo evento cabe na primeira tela, e “Mais opções” diz o que está valendo', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'bruno@eagles.local');
+		// Um local recente com endereço comprido também não empurra o botão para fora da tela.
+		for (const numero of [100, 200, 300]) {
+			await criarPelaApi(page, {
+				title: `Encontro na Rua Exemplo, ${numero} (E2E)`,
+				startsAt: daquiADias(30, 19, 0).toISOString(),
+				location: `Rua Exemplo do Endereço Comprido, ${numero} - Bairro Central`
+			});
+		}
+		await page.goto('/eventos/novo', { waitUntil: 'networkidle' });
+		const mais = maisOpcoes(page);
+		const criar = page.getByRole('button', { name: 'Criar evento' });
+
+		// À vista, só o que todo encontro precisa.
+		await expect(page.getByLabel('Nome do evento')).toBeVisible();
+		await expect(page.getByLabel('Começa')).toBeVisible();
+		await expect(page.getByLabel('Local', { exact: true })).toBeVisible();
+		for (const campo of ['#tipo', '#grupo', '#fim', '#local-url', '#responsavel', '#descricao']) {
+			await expect(page.locator(campo)).toBeHidden();
+		}
+		await expect(page.getByRole('group', { name: /Público-alvo|Confirmação|Repetir/ })).toHaveCount(
+			0
+		);
+		await expect(mais).toContainText(
+			'PG (Pequeno Grupo), para toda a equipe, com confirmação de presença, não se repete'
+		);
+		const barra = await page.getByRole('navigation', { name: 'Atalhos' }).boundingBox();
+		const botao = await criar.boundingBox();
+		expect(botao!.y + botao!.height).toBeLessThanOrEqual(barra!.y);
+		await verificarSemOverflow(page, 'novo-evento-curto');
+
+		// Um erro num campo guardado abre as opções e leva até ele.
+		await page.getByLabel('Nome do evento').fill('Encontro curto (E2E)');
+		await page.getByLabel('Começa').fill(valorLocal(daquiADias(12, 19, 30)));
+		await mais.click();
+		await page.getByLabel('Link do Google Maps').fill('maps sem https');
+		await mais.click();
+		await expect(page.getByLabel('Link do Google Maps')).toBeHidden();
+		await criar.click();
+		await expect(page.getByLabel('Link do Google Maps')).toBeFocused();
+		await expect(page.getByText('Informe um link válido começando com https://')).toBeVisible();
+
+		await page.getByLabel('Link do Google Maps').fill('');
+		await page.getByRole('radio', { name: 'Subgrupos específicos' }).check();
+		await verificarSemOverflow(page, 'novo-evento-mais-opcoes');
+		await mais.click();
+		await expect(mais).toContainText('público a escolher');
+		await criar.click();
+		await expect(page.getByRole('radio', { name: 'Subgrupos específicos' })).toBeFocused();
+		await expect(page.getByText('Escolha pelo menos um subgrupo')).toBeInViewport();
+
+		await page.getByRole('checkbox', { name: 'Subgrupo A' }).check();
+		await expect(page.getByText('Escolha pelo menos um subgrupo')).toHaveCount(0);
+		await mais.click();
+		await expect(mais).toContainText('só para Subgrupo A');
+		await criar.click();
+		await page.waitForURL(/\/eventos\/[0-9a-f-]+$/);
+		await expect(page.getByText('Público: Só para Subgrupo A')).toBeVisible();
+		erros.verificar();
+	});
+
+	test('sem o que sugerir, tipo e subgrupo ficam à vista', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'bruno@eagles.local');
+		// Um papel que só cuida de subgrupos, numa equipe com dois tipos e sem o PG.
+		await page.route('**/api/eventos/opcoes', async (rota) => {
+			const resposta = await rota.fetch();
+			const opcoes = await resposta.json();
+			const tipos = ['Culto', 'Passeio'].map((name, i) => ({ id: `tipo-${i}`, name }));
+			await rota.fulfill({ response: resposta, json: { ...opcoes, tipos, podeSemGrupo: false } });
+		});
+		await page.goto('/eventos/novo', { waitUntil: 'networkidle' });
+		await expect(maisOpcoes(page)).toContainText('Para toda a equipe, com confirmação de presença');
+		await page.getByLabel('Nome do evento').fill('Encontro sem sugestão (E2E)');
+		await page.getByLabel('Começa').fill(valorLocal(daquiADias(12, 19, 30)));
+		await page.getByRole('button', { name: 'Criar evento' }).click();
+		await expect(page.locator('#tipo')).toBeFocused();
+		await expect(page.getByText('Escolha o subgrupo deste evento.')).toBeVisible();
+
+		// Escolhidos, continuam onde estão; o que mudou junto aparece no resumo.
+		await page.locator('#tipo').selectOption({ label: 'Culto' });
+		await page.locator('#grupo').selectOption({ label: 'Subgrupo A' });
+		await expect(page.locator('#tipo')).toBeVisible();
+		await expect(maisOpcoes(page)).toContainText('Só para Subgrupo A, com confirmação');
+		await expect(page.locator('#fim')).toBeHidden();
+		erros.verificar();
+	});
+
+	test('mudar o começo leva o término junto, e o link do mapa antigo não passa despercebido', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'bruno@eagles.local');
+		const LINK = 'https://maps.app.goo.gl/exemplo';
+		const id = await criarPelaApi(page, {
+			title: 'Encontro com mapa (E2E)',
+			startsAt: daquiADias(3, 19, 30).toISOString(),
+			endsAt: daquiADias(3, 21, 30).toISOString(),
+			location: 'Rua Exemplo, 100',
+			locationUrl: LINK,
+			recorrencia: { frequencia: 'semanal', ate: valorLocal(daquiADias(10, 12, 0)).slice(0, 10) }
+		});
+		const mais = maisOpcoes(page);
+
+		// Na série, a pergunta de quantos encontros mudam continua à vista.
+		await page.goto(`/eventos/${id}/editar`, { waitUntil: 'networkidle' });
+		await expect(page.locator('#descricao')).toBeHidden();
+		await expect(page.getByRole('radio', { name: 'Mudar só este encontro' })).toBeVisible();
+		await expect(mais).toContainText(/com confirmação de presença\s*$/);
+
+		await page.goto(`/eventos/novo?duplicar=${id}`, { waitUntil: 'networkidle' });
+		await expect(mais).toContainText('termina às 21:30, com link do mapa');
+		await page.getByLabel('Começa').fill(valorLocal(daquiADias(11, 20, 0)));
+		await expect(mais).toContainText('termina às 22:00');
+
+		const recado = page.getByText('O link do mapa não mudou.');
+		await expect(recado).toHaveCount(0);
+		await page.getByLabel('Local', { exact: true }).fill('Rua Nova, 20');
+		await expect(recado).toBeVisible();
+		await page.getByRole('button', { name: 'Tirar o link' }).click();
+		await expect(recado).toHaveCount(0);
+		await expect(page.getByText('Link do mapa tirado.')).toBeFocused();
+		await expect(mais).not.toContainText('com link do mapa');
+		await verificarSemOverflow(page, 'duplicar-evento');
+
+		await page.getByRole('button', { name: 'Criar evento' }).click();
+		await page.waitForURL(/\/eventos\/[0-9a-f-]+$/);
+		await expect(page.getByText(/20:00.*22:00/)).toBeVisible();
+		await expect(page.getByRole('link', { name: /Abrir no Maps/ })).toHaveAttribute(
+			'href',
+			/Rua(%20|\+)Nova/
+		);
 		erros.verificar();
 	});
 });
