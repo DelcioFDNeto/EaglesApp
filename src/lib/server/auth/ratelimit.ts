@@ -38,7 +38,7 @@ export const RULES = {
 	loginPorConta: { limit: 5, windowSeconds: 300, blockSeconds: 900 },
 	/** Login por IP: protege o servidor de varredura em muitas contas. */
 	loginPorIp: { limit: 20, windowSeconds: 300, blockSeconds: 900 },
-	/** Tentativas de resgatar convite: evita adivinhação de token. */
+	/** Convites que não valem, por IP: evita adivinhação. O válido devolve a tentativa. */
 	convitePorIp: { limit: 10, windowSeconds: 600, blockSeconds: 1800 },
 	/** Pedidos de redefinição por IP: cada um dispara um e-mail ou uma mensagem. */
 	resetPorIp: { limit: 5, windowSeconds: 900, blockSeconds: 1800 },
@@ -49,13 +49,13 @@ export const RULES = {
 	/** Solicitações de cadastro por IP: a rota é pública e grava no banco. */
 	cadastroPorIp: { limit: 5, windowSeconds: 3600, blockSeconds: 3600 },
 	/**
-	 * Fichas pelo link de cadastro por IP. Mais folgado que o pedido de acesso:
-	 * uma família, ou um PG inteiro no Wi-Fi da casa, envia do mesmo endereço.
+	 * Fichas pelo link de cadastro por IP. Bem mais folgado que o pedido de
+	 * acesso: num encontro, a equipe inteira envia pelo mesmo Wi-Fi.
 	 */
-	fichaPorIp: { limit: 15, windowSeconds: 3600, blockSeconds: 3600 },
+	fichaPorIp: { limit: 60, windowSeconds: 3600, blockSeconds: 3600 },
 	/** Consultas de CEP por IP: cada uma vira uma chamada ao ViaCEP. */
 	cepPorIp: { limit: 40, windowSeconds: 600, blockSeconds: 600 },
-	/** Abrir o link com tokens errados: evita varrer tokens. */
+	/** Links que não valem, por IP: evita varrer tokens. O da ficha, se vale, devolve a tentativa. */
 	linkPorIp: { limit: 30, windowSeconds: 600, blockSeconds: 1800 },
 	/**
 	 * Troca da própria senha: confere a senha atual com Argon2id, então limita
@@ -95,6 +95,15 @@ export function checkRateLimit(key: string, rule: RateLimitRule): RateLimitResul
 /** Zera o contador após sucesso — quem acertou a senha não deve ficar penalizado. */
 export function clearRateLimit(key: string): void {
 	buckets.delete(key);
+}
+
+/**
+ * Devolve a tentativa que `checkRateLimit` acabou de contar: o link ou o
+ * convite valia, então não era adivinhação. Não zera o contador, para quem tem
+ * um link certo não apagar as tentativas erradas da mesma rede.
+ */
+export function devolverTentativa(key: string): void {
+	buckets.get(key)?.hits.pop();
 }
 
 /**

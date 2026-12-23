@@ -6,7 +6,7 @@ import { userAccount } from '$server/db/schema';
 import { consumeInvite, INVITE_REASON_MESSAGE, lookupInvite } from '$server/auth/invite';
 import { hashPassword, PASSWORD_PROBLEM_MESSAGE, validatePassword } from '$server/auth/password';
 import { createSession } from '$server/auth/session';
-import { checkRateLimit, RULES } from '$server/auth/ratelimit';
+import { checkRateLimit, devolverTentativa, RULES } from '$server/auth/ratelimit';
 import { audit } from '$server/audit/log';
 import { tirarPedidosDaPessoa } from '$server/cadastro/pedidos';
 import { encerrarPedidoDeSenha } from '$server/contas/recuperacao';
@@ -17,6 +17,8 @@ import { gerarToken } from '$lib/server/auth/jwt';
  * Aceite de convite — a porta de entrada de todo usuário (ADR 0004).
  *
  * PERMISSÃO: pública, protegida pelo token de 256 bits + rate limit por IP.
+ * Só o convite que não vale conta no limite: a equipe inteira pode entrar pelo
+ * mesmo Wi-Fi.
  *
  * Versão API da antiga action de `/convite/[token]`: o frontend é estático
  * (Firebase/Capacitor), então a tela chama estes dois verbos e guarda o JWT.
@@ -40,7 +42,8 @@ const schema = z
 const MENSAGEM_BLOQUEIO = 'Muitas tentativas. Aguarde alguns minutos.';
 
 export const GET = async ({ params, getClientAddress }) => {
-	const limite = checkRateLimit(`convite:ip:${getClientAddress()}`, RULES.convitePorIp);
+	const chave = `convite:ip:${getClientAddress()}`;
+	const limite = checkRateLimit(chave, RULES.convitePorIp);
 	if (!limite.allowed) {
 		return json({ estado: 'bloqueado', mensagem: MENSAGEM_BLOQUEIO }, { status: 429 });
 	}
@@ -51,6 +54,7 @@ export const GET = async ({ params, getClientAddress }) => {
 	if (!resultado.ok) {
 		return json({ estado: 'invalido', mensagem: INVITE_REASON_MESSAGE[resultado.reason] });
 	}
+	devolverTentativa(chave);
 
 	// Com o que a pessoa vai entrar depois de criar a senha. É o contato dela
 	// mesma, e quem tem o link é ela: mostrar evita o "e agora, qual é meu login?".
@@ -67,7 +71,8 @@ export const POST = async ({ params, request, getClientAddress }) => {
 	const ip = getClientAddress();
 	const userAgent = request.headers.get('user-agent');
 
-	const limite = checkRateLimit(`convite:ip:${ip}`, RULES.convitePorIp);
+	const chave = `convite:ip:${ip}`;
+	const limite = checkRateLimit(chave, RULES.convitePorIp);
 	if (!limite.allowed) {
 		return json({ erro: MENSAGEM_BLOQUEIO }, { status: 429 });
 	}
@@ -87,6 +92,7 @@ export const POST = async ({ params, request, getClientAddress }) => {
 	if (!convite.ok) {
 		return json({ erro: INVITE_REASON_MESSAGE[convite.reason] }, { status: 400 });
 	}
+	devolverTentativa(chave);
 
 	const parsed = schema.safeParse(corpo);
 	if (!parsed.success) {

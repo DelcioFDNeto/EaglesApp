@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '$server/db';
 import { cadastroRecebido, team } from '$server/db/schema';
-import { checkRateLimit, RULES } from '$server/auth/ratelimit';
+import { checkRateLimit, devolverTentativa, RULES } from '$server/auth/ratelimit';
 import { linkPorToken } from '$server/cadastro/link';
 import { fichaSchema, lerFotoDataUrl, normalizarFicha } from '$server/cadastro/ficha';
 import { validarArquivo } from '$server/arquivos/validacao';
@@ -31,12 +31,14 @@ const LINK_INVALIDO = {
 };
 
 export const GET = async ({ params, getClientAddress }) => {
-	if (!checkRateLimit(`link:ip:${getClientAddress()}`, RULES.linkPorIp).allowed) {
+	const chave = `link:ip:${getClientAddress()}`;
+	if (!checkRateLimit(chave, RULES.linkPorIp).allowed) {
 		return json({ erro: 'Muitas tentativas. Tente de novo mais tarde.' }, { status: 429 });
 	}
 	const banco = db();
 	const link = await linkPorToken(banco, params.token);
 	if (!link) return json(LINK_INVALIDO, { status: 404 });
+	devolverTentativa(chave);
 
 	const [[equipe], edicoesOutside] = await Promise.all([
 		banco.select({ nome: team.name }).from(team).where(eq(team.id, link.teamId)).limit(1),
