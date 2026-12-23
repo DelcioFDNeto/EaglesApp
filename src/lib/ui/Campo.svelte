@@ -192,6 +192,11 @@
 		outline-offset: 0;
 	}
 
+	input[readonly] {
+		background: var(--cor-superficie-2);
+		color: var(--cor-texto-2);
+	}
+
 	input:disabled {
 		background: var(--cor-superficie-2);
 		opacity: 0.7;

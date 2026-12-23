@@ -7,13 +7,13 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import { api } from '$lib/api';
 	import { destinoSeguro, rotaDaTrocaDeSenha } from '$lib/destino';
+	import { entrada } from '$lib/entrada.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 
 	/** A página que a pessoa queria abrir, ou o Início. */
 	const destino = $derived(destinoSeguro(page.url.searchParams.get('destino')));
 	const vaiAoEncontro = $derived(/^\/eventos\/[0-9a-f-]{36}/i.test(destino));
 
-	let identificador = $state('');
 	let senha = $state('');
 	let erro = $state<string | undefined>(undefined);
 	let enviando = $state(false);
@@ -26,13 +26,14 @@
 
 		try {
 			const res = await api.post('/api/auth/login', {
-				identificador: identificador.trim(),
+				identificador: entrada.identificador.trim(),
 				senha
 			});
 			const data = await res.json().catch(() => ({}));
 
 			if (res.ok && data.token) {
 				await sessao.entrar(data.token);
+				entrada.identificador = '';
 				// Senha provisória do suporte: primeiro, criar a própria.
 				await goto(data.trocarSenha ? rotaDaTrocaDeSenha(destino) : destino);
 			} else {
@@ -80,7 +81,7 @@
 			<Campo
 				id="identificador"
 				rotulo="E-mail ou telefone"
-				bind:valor={identificador}
+				bind:valor={entrada.identificador}
 				autocomplete="username"
 				obrigatorio
 				aria-invalid={erro ? 'true' : undefined}

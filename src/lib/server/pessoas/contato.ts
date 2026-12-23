@@ -2,7 +2,7 @@ import { and, eq, ne, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database } from '../db';
 import { person, userAccount } from '../db/schema';
-import { normalizarTelefone, telefoneValido } from '$shared/telefone';
+import { formatarTelefone, normalizarTelefone, telefoneValido } from '$shared/telefone';
 
 /**
  * Contato de login (e-mail e/ou telefone) usado no cadastro e no convite.
@@ -24,6 +24,26 @@ export const contatoSchema = z.object({
 });
 
 export type Contato = z.infer<typeof contatoSchema>;
+
+export type ContatoDeLogin = { tipo: 'email' | 'telefone'; valor: string };
+
+/** O e-mail ou o telefone que a pessoa digitou, como a conta guarda; `null` se não é nenhum. */
+export function lerContatoDeLogin(digitado: unknown): ContatoDeLogin | null {
+	if (typeof digitado !== 'string') return null;
+	const lido = contatoSchema.safeParse(
+		digitado.includes('@') ? { email: digitado } : { telefone: digitado }
+	).data;
+	if (lido?.email) return { tipo: 'email', valor: lido.email };
+	return lido?.telefone ? { tipo: 'telefone', valor: lido.telefone } : null;
+}
+
+/** Com o que a pessoa entra, para mostrar a ela mesma. */
+export function contatoParaEntrar(
+	conta: { email: string | null; telefone: string | null } | undefined
+): ContatoDeLogin | null {
+	if (conta?.telefone) return { tipo: 'telefone', valor: formatarTelefone(conta.telefone) };
+	return conta?.email ? { tipo: 'email', valor: conta.email } : null;
+}
 
 export type ContatoEmUso = {
 	campo: 'email' | 'telefone';

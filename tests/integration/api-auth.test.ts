@@ -372,7 +372,8 @@ describe('M01 — autenticação via API (JWT + sessão no banco)', () => {
 			const antiga = (await entrar('carla@eagles.test', SENHA)).corpo.token;
 
 			expect((await pedir('carla@eagles.test')).status).toBe(200);
-			expect(enviarEmailReset).toHaveBeenCalledTimes(1);
+			// O envio acontece depois da resposta.
+			await vi.waitFor(() => expect(enviarEmailReset).toHaveBeenCalledTimes(1));
 			const [para, link] = enviarEmailReset.mock.calls[0]!;
 			expect(para).toBe('Carla@Eagles.test');
 			expect(link.startsWith('https://app.eagles.test/resetar-senha?token=')).toBe(true);

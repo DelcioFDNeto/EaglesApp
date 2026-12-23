@@ -7,7 +7,7 @@ import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, type Actor } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
 import { hashPassword, PASSWORD_PROBLEM_MESSAGE, validatePassword } from '$server/auth/password';
-import { checkRateLimit, clearRateLimit, RULES } from '$server/auth/ratelimit';
+import { checkRateLimit, limparLimitesDeLogin, RULES } from '$server/auth/ratelimit';
 import { ehMaster } from '$server/lideranca/regras';
 import { carregarAlvo, type Alvo } from '$server/pessoas/alvo';
 import { buscarContatoEmUso, contatoSchema, mensagemContatoEmUso } from '$server/pessoas/contato';
@@ -472,13 +472,4 @@ async function executar(
 			});
 		}
 	}
-}
-
-/**
- * O limite em memória do login fica por 15 min mesmo depois do desbloqueio.
- * Zera as chaves conhecidas (e-mail e telefone como o login normaliza).
- */
-function limparLimitesDeLogin(conta: ContaCompleta) {
-	if (conta.email) clearRateLimit(`login:conta:${conta.email.toLowerCase()}`);
-	if (conta.phone) clearRateLimit(`login:conta:${conta.phone}`);
 }

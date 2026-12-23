@@ -9,8 +9,9 @@ import { createSession } from '$server/auth/session';
 import { checkRateLimit, RULES } from '$server/auth/ratelimit';
 import { audit } from '$server/audit/log';
 import { tirarPedidosDaPessoa } from '$server/cadastro/pedidos';
+import { encerrarPedidoDeSenha } from '$server/contas/recuperacao';
+import { contatoParaEntrar } from '$server/pessoas/contato';
 import { gerarToken } from '$lib/server/auth/jwt';
-import { formatarTelefone } from '$shared/telefone';
 
 /**
  * Aceite de convite — a porta de entrada de todo usuário (ADR 0004).
@@ -59,13 +60,7 @@ export const GET = async ({ params, getClientAddress }) => {
 		.where(eq(userAccount.personId, resultado.personId))
 		.limit(1);
 
-	const login = conta?.telefone
-		? { tipo: 'telefone', valor: formatarTelefone(conta.telefone) }
-		: conta?.email
-			? { tipo: 'email', valor: conta.email }
-			: null;
-
-	return json({ estado: 'valido', nome: resultado.fullName, login });
+	return json({ estado: 'valido', nome: resultado.fullName, login: contatoParaEntrar(conta) });
 };
 
 export const POST = async ({ params, request, getClientAddress }) => {
@@ -160,6 +155,7 @@ export const POST = async ({ params, request, getClientAddress }) => {
 
 	// Quem já entrou não espera mais resposta do "Solicitar acesso".
 	await tirarPedidosDaPessoa(banco, convite.personId);
+	await encerrarPedidoDeSenha(banco, { teamId: convite.teamId, personId: convite.personId });
 
 	const { record } = await createSession(banco, contaId, { ip, userAgent });
 
