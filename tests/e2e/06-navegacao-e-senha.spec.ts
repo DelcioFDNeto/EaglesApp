@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { entrarComo, monitorarErros, SENHA_DEV, verificarSemOverflow } from './helpers';
+import {
+	antesDosOutros,
+	cancelarPelaApi,
+	criarPelaApi,
+	daquiADias,
+	entrarComo,
+	monitorarErros,
+	SENHA_DEV,
+	verificarSemOverflow
+} from './helpers';
 
 /**
  * Navegação nova (menu lateral recolhível, grade de módulos no celular) e
@@ -68,6 +77,43 @@ test.describe('E2E 06 — Navegação por módulos e troca de senha', () => {
 		await expect(page).toHaveURL(/\/financeiro/);
 		await expect(gaveta).toHaveCount(0);
 
+		erros.verificar();
+	});
+
+	test('de um encontro aberto, "Próximo encontro" abre o outro, no computador e no celular', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page, { permitir401Console: true });
+		await entrarComo(page, 'ana@eagles.local');
+		const distante = await criarPelaApi(page, {
+			title: 'Encontro distante (E2E)',
+			startsAt: daquiADias(40, 19, 0).toISOString()
+		});
+		const proximo = await criarPelaApi(page, {
+			title: 'Encontro que vem primeiro (E2E)',
+			startsAt: await antesDosOutros(page)
+		});
+		const titulo = page.getByRole('heading', { level: 1 });
+		const atalho = { name: /Próximo encontro: Encontro que vem primeiro/ };
+
+		await page.goto(`/eventos/${distante}`, { waitUntil: 'networkidle' });
+		await page.getByRole('link', atalho).click();
+		await expect(page).toHaveURL(new RegExp(`/eventos/${proximo}$`));
+		await expect(titulo).toHaveText('Encontro que vem primeiro (E2E)');
+
+		await page.goBack();
+		await expect(titulo).toHaveText('Encontro distante (E2E)');
+
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page
+			.getByRole('navigation', { name: 'Atalhos' })
+			.getByRole('link', { name: 'Menu' })
+			.click();
+		await page.getByRole('dialog', { name: 'Menu' }).getByRole('link', atalho).click();
+		await expect(titulo).toHaveText('Encontro que vem primeiro (E2E)');
+
+		await cancelarPelaApi(page, proximo);
+		await cancelarPelaApi(page, distante);
 		erros.verificar();
 	});
 

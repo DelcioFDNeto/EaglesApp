@@ -109,6 +109,9 @@ export async function entrarComo(
  * reaproveita a sessão da pessoa entre os aparelhos.
  */
 export async function preencherEntrada(page: Page, identificador: string): Promise<void> {
+	// Aqui a página chega montada do servidor e só responde quando o código dela carrega. Antes disso,
+	// o toque em Entrar mandaria o formulário pelo endereço. No app publicado ela já nasce pronta.
+	await page.waitForLoadState('networkidle');
 	await page.locator('#identificador').fill(identificador);
 	await page.locator('#senha').fill(SENHA_DEV);
 	await page.getByRole('button', { name: 'Entrar', exact: true }).click();

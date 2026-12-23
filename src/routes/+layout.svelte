@@ -71,7 +71,13 @@
 
 {#if comMoldura}
 	<Moldura>
-		{@render children()}
+		<!--
+			De um encontro direto para outro (o "Próximo encontro" do menu), o SvelteKit reaproveita a
+			página e só troca o endereço. Com a chave, cada um abre a sua, sem nada do anterior.
+		-->
+		{#key page.params.id}
+			{@render children()}
+		{/key}
 	</Moldura>
 {:else if page.url.pathname === '/' || page.url.pathname.startsWith('/cadastro/') || telaCheia(page.url.pathname)}
 	{@render children()}
