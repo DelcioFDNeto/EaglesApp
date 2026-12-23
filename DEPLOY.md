@@ -32,6 +32,7 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 - As fotos sem localização (migração `0048`): só mudam a API.
 - Do convite à resposta: muda o app e a API, sem migração. Publique os dois no mesmo dia, a API primeiro. Com só um no ar nada quebra, mas a resposta no Início e a lista de quem falta não aparecem. Com só a API no ar, mudar ou cancelar um encontro já avisa as pessoas, se as notificações estiverem ligadas, e a tela ainda não diz isso a quem muda.
 - Ninguém esquece (migração `0049`): muda o app e a API. Publique junto com o item acima, a API primeiro. Com só um no ar nada quebra, mas ninguém consegue responder à escala. Com só a API no ar, quem está escalado e responde "Não vou" já gera o aviso a quem cuida da escala, se as notificações estiverem ligadas.
+- Primeira semana (migração `0050`): muda o app e a API. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra. Com só o app, a senha continua sendo pedida a cada 30 dias, a recuperação continua só por e-mail e os primeiros passos não aparecem.
 
 Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
 
@@ -100,18 +101,18 @@ tráfego entra só pelo domínio, em HTTPS.
 
 Cole o conteúdo de [`deploy/.env.example`](deploy/.env.example) e preencha:
 
-| Variável                                                   | Valor                                                                                                                                                           |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                                                                                                                          |
-| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)                                                                                                  |
-| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                                                                                                                          |
-| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK)                                                                                            |
-| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                                                                                                                          |
-| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha")                                                                                                  |
-| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                                                                                 |
-| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                                                                                |
-| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude. O Master também configura a IA pelo app, em Assistente → Configurar IA                              |
-| `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite, a foto do Eagles Awards para quem não tem cadastro e as fotos e vídeos dos eventos (§2.8) |
+| Variável                                                   | Valor                                                                                                                                                                  |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                                                                                                                                 |
+| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)                                                                                                         |
+| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                                                                                                                                 |
+| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK)                                                                                                   |
+| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                                                                                                                                 |
+| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha"). Sem elas, o link vai pelo WhatsApp, se o envio direto estiver ligado, ou o pedido fica com a liderança |
+| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                                                                                        |
+| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                                                                                       |
+| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude. O Master também configura a IA pelo app, em Assistente → Configurar IA                                     |
+| `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite, a foto do Eagles Awards para quem não tem cadastro e as fotos e vídeos dos eventos (§2.8)        |
 
 Sem `JWT_SECRET`, `POSTGRES_PASSWORD`, `FRONTEND_URL`, `PUBLIC_API_URL` ou
 `BACKUP_SENHA`, o compose se recusa a subir e diz qual falta.
@@ -221,7 +222,10 @@ Líderes e conselheiros cadastram e convidam pessoas em
    já entra. **Reenviar convite** invalida o link anterior.
 
 Quem já tem acesso não recebe convite: se esqueceu a senha, usa
-"Esqueci minha senha" (precisa de e-mail cadastrado).
+"Esqueci minha senha", com o e-mail ou o telefone de entrar. O link vai por
+e-mail ou pelo WhatsApp (com o envio direto ligado em Integrações). Se o app não
+conseguir enviar, o pedido aparece para os líderes em Administração → Contas, de
+onde sai um link de 24 horas.
 
 ### 2.8 Serviço de mídias (fotos e vídeos dos eventos)
 
@@ -495,10 +499,10 @@ no logout. As outras telas não têm cópia: precisam da rede. Código em
 - Atrás do proxy reverso (Caddy ou Traefik), a API usa o IP real do cliente (`X-Forwarded-For`,
   `XFF_DEPTH=1`) para o limite de tentativas. Se um dia houver outro proxy na
   frente (ex.: Cloudflare), aumente `XFF_DEPTH` para 2.
-- Links de redefinição de senha pedidos por e-mail valem 15 minutos; o link gerado pela
+- O link de nova senha que o app manda vale 15 minutos; o gerado pela
   liderança (Administração → Contas) e a senha provisória valem 24 horas. Os links são de uso
   único e o banco guarda só o hash.
-- Sessão e token valem 30 dias. Senha errada 5 vezes bloqueia a conta por 15 min,
+- A sessão vale 30 dias a partir do último uso, até 1 ano depois da entrada. Senha errada 5 vezes bloqueia a conta por 15 min,
   depois 30 min, 1 h… (até 24 h) — gravado no banco. Login, logout, falhas e
   bloqueios ficam na auditoria.
 - Quando o banco recusa uma gravação, o log da API mostra "Erro do banco:", o motivo, a consulta

@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-> **Atualizado em 22/12/2026.** Para uma apresentação curta, veja o [`README.md`](README.md). O que foi entregue, com datas, e o que pode vir estão em [`docs/07`](docs/07-roadmap-proximas-ondas.md).
+> **Atualizado em 23/12/2026.** Para uma apresentação curta, veja o [`README.md`](README.md). O que foi entregue, com datas, e o que pode vir estão em [`docs/07`](docs/07-roadmap-proximas-ondas.md).
 
 ## Platform
 
@@ -39,8 +39,8 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs e eventos, 
 - **Arquitetura:** SPA estático (adapter-static) no Firebase Hosting + API Node (adapter-node) na VPS Oracle + PostgreSQL 16 + serviço de mídias isolado. SvelteKit 2 / Svelte 5 / TypeScript estrito.
 - **Módulos prontos no código:** M01 a M11 (fundação, pessoas e Draft, papéis e permissões, subgrupos, eventos e PGs, presença e frequência, escalas e tarefas, comunicação, financeiro, assistente de IA, administração) e o Hall da Fama com o Eagles Awards. O que está publicado fica registrado no [`DEPLOY.md`](DEPLOY.md).
 - **Cinco funcionalidades nascem desligadas:** check-in por QR Code, aprovação de despesas, notificações, assistente de IA e campos personalizados.
-- **Qualidade:** 1.713 testes de unidade e integração, 100 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
-- **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 96,5 KB.
+- **Qualidade:** 1.819 testes de unidade e integração, 104 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
+- **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 97,7 KB.
 - **Uso sem internet: limitado.** O app abre, mas só o Início, o perfil e os aparelhos conectados têm cópia no aparelho, e ela vale por 5 minutos. As outras telas precisam da rede. A cópia é apagada ao sair da conta. Melhorar isso está nas propostas de [`docs/07`](docs/07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades), §6.
 - **Negação por padrão no servidor**; toda rota declara permissão.
 - **Privacidade:** mínimo de 16 anos, cadastro reduzido para menores sem consentimento do responsável, consentimentos registrados e revogáveis, fotos guardadas sem a localização do celular, e exclusão definitiva que tira o nome da pessoa dos registros, menos de textos escritos à mão e do termo assinado ([ADR 0003](docs/adr/0003-dados-de-menores.md)).
@@ -81,7 +81,7 @@ São 47. Quase todas são **modo Operate** (sistema, painel, formulário), dentr
 
 | Rota                   | Quem abre                         | O que faz                                                                                                                                                                                                                   |
 | ---------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/inicio`              | Todos                             | Resumo conforme o papel: próximo encontro, com a resposta à presença e à escala num toque, indicadores, pendências, responsabilidades e último aviso                                                                        |
+| `/inicio`              | Todos                             | Resumo conforme o papel: próximo encontro, com a resposta à presença e à escala num toque, primeiros passos de quem acabou de chegar, indicadores, pendências, responsabilidades e último aviso                             |
 | `/eventos`             | Todos                             | Agenda em lista, mês e semana, com filtro por tipo e aniversariantes no calendário                                                                                                                                          |
 | `/eventos/[id]`        | Público do evento e quem gerencia | Resposta à presença e à escala, convite, categorias do PG, quem falta responder, chamada, check-in por QR Code (se ligado), Momentos, anexos, mapa e "Salvar na agenda"; depois de mudar ou cancelar, o recado para o grupo |
 | `/eventos/novo`        | Líder, Conselheiro                | Criar evento, com repetição e público, ou duplicar um existente                                                                                                                                                             |
@@ -128,17 +128,17 @@ São 47. Quase todas são **modo Operate** (sistema, painel, formulário), dentr
 
 ### Administrar
 
-| Rota         | Quem abre | O que faz                                                                                                                                                      |
-| ------------ | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/lideranca` | Líder     | Líderes, mandatos e sucessão                                                                                                                                   |
-| `/admin`     | Líder     | Contas, funcionalidades, jornada, cadastro, papéis e permissões, integrações (só o Master) e auditoria. `?aba=contas&pessoa=<id>` abre o painel daquela pessoa |
+| Rota         | Quem abre | O que faz                                                                                                                                                                                                            |
+| ------------ | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/lideranca` | Líder     | Líderes, mandatos e sucessão                                                                                                                                                                                         |
+| `/admin`     | Líder     | Contas, funcionalidades, jornada, cadastro, papéis e permissões, integrações (só o Master) e auditoria. `?aba=contas&pessoa=<id>` abre o painel daquela pessoa, e `&filtro=pediu_senha` mostra quem pediu senha nova |
 
 ### Conta
 
 | Rota             | Quem abre | O que faz                                                                                                                |
 | ---------------- | --------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `/perfil`        | Todos     | Cartão de jogador, foto, dados, atributos do Draft, "Minha frequência" e consentimentos                                  |
-| `/conta/sessoes` | Todos     | Aparelhos conectados: desconectar um ou todos os outros                                                                  |
+| `/conta/sessoes` | Todos     | Aparelhos conectados, com o último uso: desconectar um ou todos os outros                                                |
 | `/conta/senha`   | Todos     | Trocar a senha ou criar a própria depois de uma provisória; um guia marca o que a senha já cumpre                        |
 | `/menu`          | Todos     | "Menu" da barra inferior do celular: grade de módulos, visitados há pouco, conta, tour, instalar o app, aparência e sair |
 
@@ -150,7 +150,7 @@ São 47. Quase todas são **modo Operate** (sistema, painel, formulário), dentr
 | `/entrar`             | Entrar com e-mail ou telefone e senha                                                                      |
 | `/convite/[token]`    | Aceitar o convite de uso único e criar a senha                                                             |
 | `/cadastro/[token]`   | Cadastro pelo link da equipe, em 9 etapas (3 para quem tem 16 ou 17 anos), com o cartão de jogador ao vivo |
-| `/esqueci-senha`      | Pedir o link de nova senha por e-mail                                                                      |
+| `/esqueci-senha`      | Pedir o link de nova senha, com o e-mail ou o telefone de entrar                                           |
 | `/resetar-senha`      | Criar a nova senha pelo link                                                                               |
 | `/solicitar-cadastro` | Pedir acesso (maiores de 18): nome, e-mail e WhatsApp (opcional). Líderes e conselheiros respondem         |
 

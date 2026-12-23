@@ -1,7 +1,7 @@
 # Primeira semana — design
 
 **Data:** 23/12/2026
-**Situação:** aprovado em 23/12/2026 (propostas D17 e D18 do roadmap), em construção
+**Situação:** aprovado e implementado em 23/12/2026 (propostas D17 e D18 do roadmap)
 
 ## 1. Por quê
 
@@ -87,3 +87,35 @@ O objetivo: na primeira semana a pessoa deixa o app pronto em poucos toques, e d
 5. **Fechamento:** teste de navegador, documentos, verificação completa.
 
 Cada parte começa pelo teste que falha.
+
+## 7. Decidido durante a construção
+
+### Senha
+
+- **O login fica à vista no formulário,** só para leitura, em vez de escondido: nem todo gerenciador de senhas lê campo escondido, e a pessoa vê com o que vai entrar.
+- **"Esqueci minha senha" abre com o que foi digitado na entrada.** Fica só na memória e some quando a pessoa entra.
+- **Só o contato de login recebe o link,** nunca o do perfil. O do perfil a própria pessoa muda, e bastaria um celular emprestado para desviar o link.
+- **No iPhone, pelo Safari,** a senha pode voltar antes: o navegador apaga o que um site guardou depois de 7 dias de uso sem visita a ele. O app na tela de início tem contagem própria. A regra é do Safari, e não foi conferida num aparelho.
+- **Sem e-mail configurado no servidor,** o pedido segue na hora para o caminho seguinte. Servidor de e-mail que não responde falha em 15 segundos ou, se parar no meio, em 30.
+- **Se nada foi enviado,** o link que a liderança já tinha mandado continua valendo. Se foi, só o mais novo vale.
+- **No máximo 3 links por hora para a mesma conta,** por qualquer contato. Abrir o link tem limite próprio e não gasta as tentativas de trocar a senha.
+- **Criar a senha nova** também libera quem tinha errado demais, encerra o convite que ainda estava aberto e tira da lista o "Solicitar acesso" da pessoa.
+
+### Liderança
+
+- **A pendência abre Contas já filtrada.** Com um pedido só, abre direto o painel da pessoa, com o aviso no alto. A conta aberta continua na tela depois de resolvida, com o link para copiar.
+- **O pedido também some** quando o convite é reenviado e quando a pessoa é removida, anonimizada ou excluída. Desbloquear, desconectar, reativar ou trocar o contato não o encerram.
+- **"Dispensar pedido"** fica na auditoria.
+- **O pedido do Master não chega a ninguém:** a equipe não sabe que ele existe. Sem e-mail nem WhatsApp, ele volta a entrar pelo servidor (`DEPLOY.md` §2.5).
+
+### Primeiros passos
+
+- **Os 30 dias contam do primeiro convite aceito.** A conta pode nascer muito antes do acesso, e quem volta com outro convite já conhece o app.
+- **O servidor diz se a pessoa já respondeu a algum encontro e se tem foto.** Da instalação e dos alertas quem sabe é o aparelho.
+- **Cada linha é o próprio botão.** A resposta dada no cartão do encontro conta na hora.
+- **O Início espera no máximo 2 segundos** pelo que o servidor sabe dos alertas. Passou disso, o cartão aparece sem esse passo.
+- **Se o navegador recusar** a instalação ou os alertas, o passo sai da lista e uma frase diz onde ele fica. Se era o último, o cartão fecha sem comemorar.
+- **Quem ficou sem instalar ou sem os alertas porque não quis** também não recebe a oferta de depois do "Vou" por 30 dias.
+- **iPhone de quem já recebe alertas pelo ícone:** aberto no Safari, o passo de instalar conta como feito.
+- **O tour curto** tem as mesmas 5 paradas em todos os papéis e não conta como o completo.
+- **A foto sai por um caminho só,** usado pelo cartão e pelo perfil, com as mesmas frases.

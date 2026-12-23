@@ -42,7 +42,7 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 
 | Área                             | O que tem hoje                                                                                                                                                                                                                                                                                                                                  |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Entrada e conta** (M01)        | Convite de uso único, pedido de acesso, senha própria com recuperação por e-mail, aparelhos conectados, tema claro e escuro, tour guiado, busca rápida (`Ctrl+K`) e instalação na tela de início do celular                                                                                                                                     |
+| **Entrada e conta** (M01)        | Convite de uso único, pedido de acesso, senha própria com recuperação por e-mail ou telefone, primeiros passos de quem chega, aparelhos conectados, tema claro e escuro, tour guiado, busca rápida (`Ctrl+K`) e instalação na tela de início do celular                                                                                         |
 | **Pessoas e Draft** (M02)        | Cadastro pelo link da equipe em 9 etapas, com foto e fila de revisão; ficha com a caminhada (visitante, recorrente, membro ou os estágios que a liderança criar), histórico e consentimentos; campos personalizados; entrada por edição do Outside ou por ano; aniversariantes do mês; Draft que monta times equilibrados                       |
 | **Papéis e permissões** (M03)    | Cada papel tem permissões e alcance: a equipe toda, um subgrupo ou só a própria pessoa. A liderança cria papéis novos sem mexer em código                                                                                                                                                                                                       |
 | **Subgrupos** (M04)              | Criar, editar, arquivar e reativar; mover uma ou várias pessoas, com histórico que não se apaga                                                                                                                                                                                                                                                 |
@@ -61,18 +61,18 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 
 ## Situação do projeto
 
-**Conferido em 22/12/2026.** Os módulos M01 a M11 e o Hall da Fama estão prontos no código.
+**Conferido em 23/12/2026.** Os módulos M01 a M11 e o Hall da Fama estão prontos no código.
 
 | Medida                         | Valor                                                                                |
 | ------------------------------ | ------------------------------------------------------------------------------------ |
 | Telas                          | **47**                                                                               |
-| Rotas da API                   | **156** arquivos                                                                     |
-| Banco                          | **68** tabelas, **50** migrações (`0000`–`0049`)                                     |
-| Testes de unidade e integração | **1.713**, em **151** arquivos (**69** de integração com PGlite e **82** de unidade) |
-| Testes de ponta a ponta        | **100**, em **21** arquivos (Playwright, sem Docker)                                 |
-| JavaScript inicial             | **96,5 KB** comprimido (limite de 100 KB)                                            |
+| Rotas da API                   | **157** arquivos                                                                     |
+| Banco                          | **68** tabelas, **51** migrações (`0000`–`0050`)                                     |
+| Testes de unidade e integração | **1.819**, em **158** arquivos (**72** de integração com PGlite e **86** de unidade) |
+| Testes de ponta a ponta        | **104**, em **22** arquivos (Playwright, sem Docker)                                 |
+| JavaScript inicial             | **97,7 KB** comprimido (limite de 100 KB)                                            |
 
-**Produção:** o app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. Falta publicar o que veio depois: as fotos sem localização (`0048`, só na API) e, no app e na API, o que mudou do convite à resposta e na escala (`0049`). A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. Falta publicar o que veio depois: as fotos sem localização (`0048`, só na API) e, no app e na API, o que mudou do convite à resposta, na escala (`0049`) e na primeira semana (`0050`). A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
@@ -164,7 +164,7 @@ cp .env.example .env                                   # já vem pronto para o b
 
 docker compose -f deploy/docker-compose.dev.yml up -d  # PostgreSQL 16 em localhost:5432
 
-npm run db:migrate                                     # aplica as migrações (0000–0049)
+npm run db:migrate                                     # aplica as migrações (0000–0050)
 npm run db:seed                                        # dados de exemplo (pode repetir)
 npm run dev                                            # http://localhost:5173
 ```
@@ -236,7 +236,7 @@ firebase.json            hosting SPA, cache do Service Worker e cabeçalhos de s
 src/
 ├── lib/
 │   ├── server/          código que NUNCA vai para o navegador
-│   │   ├── db/          schema (68 tabelas), migrações (0000–0049), conexão
+│   │   ├── db/          schema (68 tabelas), migrações (0000–0050), conexão
 │   │   ├── auth/        senha, sessão, JWT, convite, bloqueio, rate limit, e-mail
 │   │   ├── policy/      autorização — o ponto único de decisão
 │   │   ├── http/        CORS e a regra de que a API responde só /api
@@ -268,6 +268,7 @@ src/
 │   ├── assistente/      a conversa com o assistente e o histórico dela no aparelho
 │   ├── cache/           cópia local de 5 minutos no IndexedDB (limpa no logout)
 │   ├── cadastro/        etapas do cadastro pelo link, cartão de jogador e pedidos de acesso
+│   ├── chegada/         primeiros passos de quem acabou de criar o acesso
 │   ├── conquistas/      comemorações que aparecem uma vez por pessoa
 │   ├── eventos/         formulário, categorias, convite e Momentos
 │   ├── financeiro/      folha de lançamento e peças do painel
@@ -282,11 +283,11 @@ src/
 │   └── api.ts           cliente da API usado pelas telas
 ├── midias/              serviço isolado que limpa fotos e vídeos enviados (imagem Docker própria)
 ├── routes/
-│   ├── api/             156 arquivos de rota da API (só no build da API e no dev)
+│   ├── api/             157 arquivos de rota da API (só no build da API e no dev)
 │   └── …                47 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, primeiro-master.ts, compose dev
-tests/                   151 suítes Vitest (69 integração PGlite + 82 unidade) + 21 arquivos E2E Playwright
+tests/                   158 suítes Vitest (72 integração PGlite + 86 unidade) + 22 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```

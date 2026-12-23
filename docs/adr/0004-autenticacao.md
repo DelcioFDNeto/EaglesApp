@@ -57,3 +57,10 @@ Com a separação entre SPA estático (Firebase Hosting / Capacitor) e API Node 
 - **Ajuda da liderança:** em Administração → Contas, dá para gerar uma senha provisória ou um link de nova senha. Os dois valem 24 horas.
 - **Reautenticação:** a janela de 15 minutos só é usada para trocar a senha provisória. Nenhuma ação sensível pede a senha de novo.
 - **Continuam em aberto:** segundo fator (TOTP), reautenticação nas ações sensíveis e convites em lote, propostas B3 e D7 do [roteiro](../07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades).
+
+## Atualização de implementação (23/12/2026)
+
+- **Duração da sessão:** ela se renova com o uso. Quem abre o app ao menos uma vez a cada 30 dias não digita a senha de novo naquele aparelho, até 1 ano depois de entrar. A senha provisória não renova. Sair, desconectar, trocar a senha e desativar a conta continuam valendo na hora.
+- **Recuperação:** com o e-mail ou o telefone de entrar. O link de 15 minutos vai por e-mail ou pelo WhatsApp, se o envio direto estiver ligado. Se nenhum dos dois der, o pedido fica com os líderes (o de um líder, com o Master), em Administração → Contas. A tela responde a mesma coisa para qualquer contato, antes de procurar a conta.
+- **Depois do link:** a pessoa já entra, e os outros aparelhos dela saem.
+- **Desenho:** `docs/superpowers/specs/2026-12-23-primeira-semana-design.md`.

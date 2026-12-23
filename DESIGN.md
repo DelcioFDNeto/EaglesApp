@@ -197,24 +197,25 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 
 ## 8. Primitivas de interface (`src/lib/ui/`)
 
-| Componente                 | Responsabilidade                                                                                                                                                                 |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Botao.svelte`             | Variantes `primario`, `secundario`, `fantasma`, `perigo`; `tamanho="compacto"`; spinner sem shift.                                                                               |
-| `Campo.svelte`             | Input 16px, busca limpa (`limpavel`), alternador de senha, erro/ajuda acessíveis.                                                                                                |
-| `Abas.svelte`              | Abas com indicador inferior deslizante em `transform`, rolagem horizontal limpa e `role="tablist"`.                                                                              |
-| `Segmentos.svelte`         | Controle segmentado com pílula deslizante em `transform` (`tablist` ou `radiogroup`).                                                                                            |
-| `Interruptor.svelte`       | Switch `role="switch"` acessível com pino deslizante em `transform` e alvo de toque ≥ 44 px.                                                                                     |
-| `Gaveta.svelte`            | Bottom sheet interrompível por arraste (`--ease-gaveta`, zero `@keyframes` durante o arraste).                                                                                   |
-| `PaletaComandos.svelte`    | Busca rápida `Ctrl+K` / `⌘K` com abertura instantânea (`0 ms`), filtragem por teclado e rotas/ações.                                                                             |
-| `Toaster.svelte`           | Notificações efêmeras (`src/lib/toasts.svelte.ts`) no canto/topo, sem travar a leitura.                                                                                          |
-| `Esqueleto.svelte`         | Skeletons leves combinados ao layout (`inicio`, `lista`, `grade`, `perfil`, `detalhe`), sem shimmer.                                                                             |
-| `Vazio.svelte`             | Empty state limpo e acionável com ícone discreto, título, orientação e botão opcional.                                                                                           |
-| `Moldura.svelte`           | Orquestra a navegação: `MenuLateral` (desktop), faixa da marca + `BarraInferior` + `Gaveta` com `MapaModulos` (celular), lembrete de senha provisória, "visitados recentemente". |
-| `nav/MenuLateral.svelte`   | Ícones com tom do módulo, indicador deslizante que muda de cor, pendências por módulo, cartão de saudação, recolhível em trilho de 76 px (tecla `[`) com dica flutuante.         |
-| `nav/BarraInferior.svelte` | 4 atalhos + "Menu"; pílula que desliza por `translateX(i × 100%)` (nada a medir).                                                                                                |
-| `nav/MapaModulos.svelte`   | Grade de ladrilhos coloridos por seção, recentes, conta, aparência e saída. Usada na gaveta e em `/menu`.                                                                        |
-| `nav/Saudacao.svelte`      | "Boa tarde, Ana", a data e o próximo encontro a um toque. Parado.                                                                                                                |
-| `Confirmacao.svelte`       | `<dialog>` nativo para ações importantes; `exigirTexto` pede que se digite o nome antes de remover. Entra em 200 ms (escala 0,96 + opacidade).                                   |
+| Componente                 | Responsabilidade                                                                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Botao.svelte`             | Variantes `primario`, `secundario`, `fantasma`, `perigo`; `tamanho="compacto"`; spinner sem shift.                                                                                                |
+| `Campo.svelte`             | Input 16px, busca limpa (`limpavel`), alternador de senha, erro/ajuda acessíveis.                                                                                                                 |
+| `CampoLogin.svelte`        | O e-mail ou telefone de entrar, à vista e só para leitura, no mesmo formulário em que a senha é criada: o gerenciador de senhas do aparelho guarda os dois.                                       |
+| `Abas.svelte`              | Abas com indicador inferior deslizante em `transform`, rolagem horizontal limpa e `role="tablist"`.                                                                                               |
+| `Segmentos.svelte`         | Controle segmentado com pílula deslizante em `transform` (`tablist` ou `radiogroup`).                                                                                                             |
+| `Interruptor.svelte`       | Switch `role="switch"` acessível com pino deslizante em `transform` e alvo de toque ≥ 44 px.                                                                                                      |
+| `Gaveta.svelte`            | Bottom sheet interrompível por arraste (`--ease-gaveta`, zero `@keyframes` durante o arraste).                                                                                                    |
+| `PaletaComandos.svelte`    | Busca rápida `Ctrl+K` / `⌘K` com abertura instantânea (`0 ms`), filtragem por teclado e rotas/ações.                                                                                              |
+| `Toaster.svelte`           | Notificações efêmeras (`src/lib/toasts.svelte.ts`) no canto/topo, sem travar a leitura.                                                                                                           |
+| `Esqueleto.svelte`         | Skeletons leves combinados ao layout (`inicio`, `lista`, `grade`, `perfil`, `detalhe`), sem shimmer.                                                                                              |
+| `Vazio.svelte`             | Empty state limpo e acionável com ícone discreto, título, orientação e botão opcional.                                                                                                            |
+| `Moldura.svelte`           | Orquestra a navegação: `MenuLateral` (desktop), faixa da marca + `BarraInferior` + `Gaveta` com `MapaModulos` (celular), lembrete de senha provisória, "visitados recentemente".                  |
+| `nav/MenuLateral.svelte`   | Ícones com tom do módulo, indicador deslizante que muda de cor, pendências por módulo, cartão de saudação, recolhível em trilho de 76 px (tecla `[`) com dica flutuante.                          |
+| `nav/BarraInferior.svelte` | 4 atalhos + "Menu"; pílula que desliza por `translateX(i × 100%)` (nada a medir).                                                                                                                 |
+| `nav/MapaModulos.svelte`   | Grade de ladrilhos coloridos por seção, recentes, conta, aparência e saída. Usada na gaveta e em `/menu`. A letra do nome acompanha a largura do ladrilho, para o mais comprido caber numa linha. |
+| `nav/Saudacao.svelte`      | "Boa tarde, Ana", a data e o próximo encontro a um toque. Parado.                                                                                                                                 |
+| `Confirmacao.svelte`       | `<dialog>` nativo para ações importantes; `exigirTexto` pede que se digite o nome antes de remover. Entra em 200 ms (escala 0,96 + opacidade).                                                    |
 
 Lista de escolha (`select`): a setinha vem do `app.css`. Para mudar a cor do fundo numa tela, usar `background-color`; `background` apaga a posição da setinha (`tests/unit/listas-de-escolha.test.ts`).
 
