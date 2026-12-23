@@ -10,7 +10,7 @@
 	import { ErroDeEnvio, enviarMidia, tipoDoArquivo } from '$lib/eventos/envio-midia';
 	import { marcarVisto } from '$lib/eventos/momentos-vistos';
 	import VisualizadorMidia from '$lib/eventos/VisualizadorMidia.svelte';
-	import { irParaSecao } from '$lib/ir-para-secao';
+	import { chegarPeloLink } from '$lib/ir-para-secao';
 	import { sessao } from '$lib/sessao.svelte';
 	import { contarMidias, type ListaMidiasApi, type MidiaApi, type TipoMidia } from '$shared/midias';
 
@@ -36,7 +36,6 @@
 	let confirmarAberta = $state(false);
 	let removendo = $state(false);
 	let erroRemover = $state<string | undefined>();
-	let secao = $state<HTMLElement>();
 	let titulo: HTMLElement | undefined = $state();
 	let quadros = $state<HTMLElement>();
 	/** A pessoa está vendo as fotos. */
@@ -168,13 +167,6 @@
 		};
 	});
 
-	// Quem vem das fotos novas do Início cai direto nelas, a não ser que já tenha rolado a tela.
-	$effect(() => {
-		if (!secao || location.hash !== `#${secao.id}` || scrollY > 0) return;
-		titulo?.focus({ preventScroll: true });
-		return irParaSecao(secao);
-	});
-
 	$effect(() => {
 		if (!quadros) return;
 		const observador = new IntersectionObserver(
@@ -281,7 +273,12 @@
 </script>
 
 {#if mostrar}
-	<section id="momentos" class="momentos" aria-labelledby="titulo-momentos" bind:this={secao}>
+	<section
+		id="momentos"
+		class="momentos"
+		aria-labelledby="titulo-momentos"
+		{@attach chegarPeloLink}
+	>
 		<div class="cabecalho">
 			<div class="titulo">
 				<h2 id="titulo-momentos" tabindex="-1" bind:this={titulo}>Momentos</h2>

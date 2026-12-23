@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import {
 	abrirCelular,
@@ -7,6 +7,7 @@ import {
 	daquiADias,
 	entrarComo,
 	enviarFotoPelaApi,
+	escalarPelaApi,
 	esperarImagemCarregada,
 	larguraCarregada,
 	verificarSemOverflow
@@ -16,6 +17,8 @@ const imagem = (background: string, width = 640, height = 480) =>
 	sharp({ create: { width, height, channels: 3, background } })
 		.jpeg()
 		.toBuffer();
+
+const servicosDe = (page: Page) => page.getByRole('region', { name: 'Onde você serviu' });
 
 // Com o service worker no meio, o `route` não vê o pedido da arte.
 test.use({ serviceWorkers: 'block' });
@@ -93,5 +96,59 @@ test.describe('E2E 23 — Vontade de voltar', () => {
 			.poll(() => momentos.evaluate((e) => e.getBoundingClientRect().top))
 			.toBeGreaterThan(300);
 		await fechar();
+	});
+
+	test('quem serviu recebe um obrigado, por um dia, e encontra tudo no perfil', async ({
+		page,
+		browser
+	}) => {
+		await entrarComo(page, 'ana@eagles.local');
+		const minutosAtras = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+		const encontro = await criarPelaApi(page, {
+			title: 'PG do obrigado E2E',
+			startsAt: minutosAtras(200),
+			endsAt: minutosAtras(1)
+		});
+		const [uma, outra] = await escalarPelaApi(page, encontro, 'João Vitor Cavalcanti', 2);
+
+		const { tela, fechar } = await abrirCelular(browser);
+		await entrarComo(tela, 'joao@eagles.local');
+		const obrigado = tela.getByRole('region', { name: 'Obrigado por servir, João!' });
+		await expect(obrigado).toContainText(`${uma} e ${outra}`);
+		await expect(obrigado).toContainText('PG do obrigado E2E');
+		await verificarSemOverflow(tela, 'Início com o obrigado');
+
+		await obrigado.getByRole('link', { name: 'Ver onde você já serviu' }).click();
+		await tela.waitForURL(/\/perfil#onde-voce-serviu$/);
+		const servicos = servicosDe(tela);
+		await expect(servicos.getByRole('heading')).toBeFocused();
+		// A frequência chega depois e empurra a seção: a tela continua nela.
+		await expect(tela.getByRole('region', { name: 'Minha frequência' })).toBeAttached();
+		await expect(servicos).toBeInViewport({ ratio: 1 });
+		const ultimo = servicos.getByRole('link').first();
+		await expect(ultimo).toHaveAccessibleName(/PG do obrigado E2E/);
+		await expect(ultimo).toHaveAttribute('href', `/eventos/${encontro}`);
+		await verificarSemOverflow(tela, 'Perfil com onde a pessoa serviu');
+
+		// Um dia depois de ter visto, o cartão sai do Início e o perfil continua igual.
+		await tela.goto('/inicio', { waitUntil: 'networkidle' });
+		await expect(obrigado).toBeVisible();
+		await tela.evaluate(() => {
+			for (const chave of Object.keys(localStorage).filter((k) =>
+				k.startsWith('eagles:obrigado:')
+			)) {
+				const [evento, visto] = localStorage.getItem(chave)!.split('|');
+				localStorage.setItem(chave, `${evento}|${Number(visto) - 86_400_000}`);
+			}
+		});
+		await tela.goto('/inicio', { waitUntil: 'networkidle' });
+		await expect(tela.getByRole('heading', { name: 'Seu resumo' })).toBeVisible();
+		await expect(obrigado).toHaveCount(0);
+		await fechar();
+
+		// Quem marcou a escala não serviu.
+		await page.goto('/perfil', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('region', { name: 'Minha frequência' })).toBeVisible();
+		await expect(servicosDe(page).getByText('PG do obrigado E2E')).toHaveCount(0);
 	});
 });

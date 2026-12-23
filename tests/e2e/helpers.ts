@@ -220,6 +220,29 @@ export async function idsDe(page: Page, nomes: string[]): Promise<string[]> {
 	return nomes.map((nome) => pessoas.find((p: { nome: string }) => p.nome === nome).id);
 }
 
+/** Coloca a pessoa na escala do encontro, nas primeiras funções da equipe, e devolve o nome delas. */
+export async function escalarPelaApi(
+	page: Page,
+	eventoId: string,
+	nome: string,
+	quantas = 1
+): Promise<string[]> {
+	const headers = await autorizacao(page);
+	const { responsabilidades } = await (
+		await page.request.get('/api/responsabilidades', { headers })
+	).json();
+	const [personId] = await idsDe(page, [nome]);
+	const funcoes: Array<{ id: string; nome: string }> = responsabilidades.slice(0, quantas);
+	for (const [ordem, { id: responsabilidadeId }] of funcoes.entries()) {
+		const criada = await page.request.post('/api/escalas', {
+			headers,
+			data: { eventoId, responsabilidadeId, personId, ordem }
+		});
+		expect(criada.ok(), await criada.text()).toBe(true);
+	}
+	return funcoes.map((f) => f.nome);
+}
+
 /**
  * Início para um encontro ser o próximo de todo mundo: antes de qualquer outro já marcado. Depois
  * do login de quem lidera, que vê todos.

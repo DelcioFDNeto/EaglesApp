@@ -13,7 +13,7 @@ import { buscarComCache, limparCacheLocal } from '$lib/cache/sync';
 import { rotaDeEntrada } from '$lib/destino';
 import { recentes } from '$lib/recentes.svelte';
 import type { AtributosPessoa } from '$shared/atributos';
-import type { MinhaFuncao, SituacaoNaEscala } from '$shared/escala';
+import type { MinhaFuncao, Servico, SituacaoNaEscala } from '$shared/escala';
 import type { MomentosNovos } from '$shared/midias';
 import type { MinhaResposta, OpcaoRsvp } from '$shared/rsvp';
 
@@ -179,6 +179,8 @@ export type Perfil = {
 	premio?: { categoria: string; ano: number } | null;
 	/** Cargos ativos na equipe (ex.: Líder, Conselheiro), além do estágio base. */
 	cargos?: CargoPessoa[];
+	/** Os últimos encontros em que a pessoa serviu. */
+	ondeServiu?: Servico[];
 	perfil: {
 		telefone: string | null;
 		whatsapp: string | null;
@@ -322,6 +324,8 @@ export type Inicio = {
 	};
 	/** Nos primeiros 30 dias de acesso: o que a pessoa já fez (`null` = não se aplica a ela). */
 	chegada?: { resposta: boolean | null; foto: boolean | null } | null;
+	/** O último encontro em que a pessoa serviu, nos 7 dias depois dele. */
+	obrigado?: Servico | null;
 	/** Encontros que receberam fotos ou vídeos há pouco, a começar pelo último. */
 	momentosNovos?: MomentosNovos[];
 	/** Visão resumida da tela inicial, ajustada às permissões da pessoa (§22). */

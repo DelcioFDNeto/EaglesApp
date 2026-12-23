@@ -19,6 +19,7 @@
 	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
 	import CamposPersonalizados from '$lib/pessoas/CamposPersonalizados.svelte';
 	import ConsentimentosPessoa from '$lib/pessoas/ConsentimentosPessoa.svelte';
+	import OndeServiu from '$lib/pessoas/OndeServiu.svelte';
 	import SeletorEntradaEquipe from '$lib/pessoas/SeletorEntradaEquipe.svelte';
 	import {
 		formatarEntradaEquipe,
@@ -736,6 +737,10 @@
 
 					{#if sessao.dados && !ehMaster}
 						<ResumoFrequencia pessoaId={perfil.id} titulo="Minha frequência" />
+
+						{#if perfil.ondeServiu?.length}
+							<OndeServiu servicos={perfil.ondeServiu} />
+						{/if}
 
 						<CamposPersonalizados pessoaId={perfil.id} proprio aoSalvar={(m) => (mensagem = m)} />
 

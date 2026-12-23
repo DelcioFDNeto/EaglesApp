@@ -1,15 +1,19 @@
 <script module lang="ts">
-	// O Início baixa uma coisa só: o cartão, com o que decide se ele aparece.
+	// O Início baixa uma coisa só: os cartões, com o que decide se eles aparecem.
 	export { porVer } from '$lib/eventos/momentos-vistos';
+	export { porAgradecer } from './obrigado';
 </script>
 
 <script lang="ts">
+	import { ARTE } from '$ui/arte';
 	import Icone from '$ui/Icone.svelte';
 	import { urlDaApi } from '$lib/api';
+	import type { Servico } from '$shared/escala';
 	import { contarMidias, type MomentosNovos } from '$shared/midias';
 
-	/** O que o último encontro deixou para a pessoa: as fotos que ela ainda não viu. */
-	let { momentos }: { momentos?: MomentosNovos } = $props();
+	/** O que o último encontro deixou para a pessoa: um obrigado, se ela serviu, e as fotos por ver. */
+	let { nome, obrigado, momentos }: { nome: string; obrigado?: Servico; momentos?: MomentosNovos } =
+		$props();
 
 	const id = $props.id();
 
@@ -23,11 +27,37 @@
 		month: 'short'
 	});
 
+	const dataDe = ({ inicio }: { inicio: string }) => dia.format(new Date(inicio));
+	const juntar = new Intl.ListFormat('pt-BR');
+
 	function tituloDasFotos({ fotos, videos }: MomentosNovos): string {
 		if (videos === 0) return 'Fotos novas';
 		return fotos === 0 ? 'Vídeos novos' : 'Fotos e vídeos novos';
 	}
 </script>
+
+{#if obrigado}
+	<section class="obrigado" aria-labelledby="{id}-obrigado">
+		<div class="mensagem">
+			<img
+				src={ARTE.estrela.src}
+				alt=""
+				width={ARTE.estrela.largura}
+				height={ARTE.estrela.altura}
+				decoding="async"
+			/>
+			<div class="texto">
+				<h2 id="{id}-obrigado">Obrigado por servir, {nome}!</h2>
+				<strong>{juntar.format(obrigado.funcoes)}</strong>
+				<span>{obrigado.titulo} · {dataDe(obrigado)}</span>
+			</div>
+		</div>
+		<a class="linha" href="/perfil#onde-voce-serviu">
+			Ver onde você já serviu
+			<Icone nome="chevron_direita" tamanho={16} class="seta" />
+		</a>
+	</section>
+{/if}
 
 {#if momentos}
 	<section class="bloco" aria-labelledby="{id}-fotos">
@@ -56,13 +86,9 @@
 			<span class="linha">
 				<span class="texto">
 					<strong>{momentos.titulo}</strong>
-					<span>
-						{contarMidias(momentos.fotos, momentos.videos)} · {dia.format(
-							new Date(momentos.inicio)
-						)}
-					</span>
+					<span>{contarMidias(momentos.fotos, momentos.videos)} · {dataDe(momentos)}</span>
 				</span>
-				<Icone nome="chevron_direita" tamanho={16} class="seta-das-fotos" />
+				<Icone nome="chevron_direita" tamanho={16} class="seta" />
 			</span>
 		</a>
 	</section>
@@ -77,6 +103,48 @@
 
 	h2 {
 		font-size: var(--texto-base);
+	}
+
+	.obrigado {
+		border: 1px solid var(--cor-marca-borda);
+		border-radius: var(--raio-lg);
+		background: var(--cor-superficie);
+		overflow: hidden;
+	}
+
+	.mensagem {
+		display: flex;
+		align-items: center;
+		gap: var(--esp-4);
+		padding: var(--esp-4);
+	}
+
+	.mensagem img {
+		flex: none;
+	}
+
+	.mensagem h2 {
+		margin-bottom: var(--esp-1);
+		font-size: var(--texto-lg);
+		text-wrap: balance;
+	}
+
+	.obrigado .linha {
+		border-top: 1px solid var(--cor-linha-sutil);
+		color: var(--cor-marca);
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		text-decoration: none;
+		touch-action: manipulation;
+		transition: background-color var(--transicao);
+	}
+
+	.obrigado .linha:active {
+		background: var(--cor-superficie-2);
+	}
+
+	.obrigado .linha:focus-visible {
+		outline-offset: -2px;
 	}
 
 	.fotos {
@@ -101,6 +169,11 @@
 	}
 
 	@media (hover: hover) and (pointer: fine) {
+		.obrigado .linha:hover {
+			background: var(--cor-superficie-2);
+			opacity: 1;
+		}
+
 		.fotos:hover {
 			border-color: var(--cor-marca-borda);
 			background: var(--cor-superficie-elevada);
@@ -131,7 +204,7 @@
 		aspect-ratio: 1.5;
 	}
 
-	img {
+	.quadro img {
 		display: block;
 		width: 100%;
 		height: 100%;
@@ -165,12 +238,13 @@
 		flex-direction: column;
 		gap: 2px;
 		min-width: 0;
+		overflow-wrap: anywhere;
+		text-wrap: pretty;
 	}
 
 	.texto strong {
 		font-size: var(--texto-sm);
 		font-weight: 700;
-		overflow-wrap: anywhere;
 	}
 
 	.texto span {
@@ -178,7 +252,7 @@
 		color: var(--cor-texto-2);
 	}
 
-	.fotos :global(.seta-das-fotos) {
+	.linha :global(.seta) {
 		flex: none;
 		color: var(--cor-texto-3);
 	}
@@ -198,7 +272,7 @@
 			aspect-ratio: 1;
 		}
 
-		.linha {
+		.fotos .linha {
 			flex: 1;
 			min-width: 0;
 		}

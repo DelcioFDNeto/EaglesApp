@@ -20,7 +20,7 @@
 	import RespostaNoInicio from '$lib/eventos/RespostaNoInicio.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
-	import type { MinhaFuncao } from '$shared/escala';
+	import type { MinhaFuncao, Servico } from '$shared/escala';
 	import type { MomentosNovos } from '$shared/midias';
 	import { opcaoConfirma, type MinhaResposta } from '$shared/rsvp';
 
@@ -355,20 +355,24 @@
 		}
 	}
 
-	/** Só quem tem fotos novas para ver baixa. */
+	/** Só quem serviu ou tem fotos novas para ver baixa. */
 	let depois = $state.raw<{
 		Cartao: typeof import('$lib/inicio/DepoisDoEncontro.svelte').default;
+		obrigado?: Servico;
 		momentos?: MomentosNovos;
 	}>();
 
-	async function prepararDepoisDoEncontro({ pessoaId, momentosNovos }: Inicio) {
-		if (!pessoaId || !momentosNovos?.length) return;
+	async function prepararDepoisDoEncontro({ pessoaId, obrigado, momentosNovos = [] }: Inicio) {
+		if (!pessoaId || (!obrigado && momentosNovos.length === 0)) return;
 		try {
 			const modulo = await import('$lib/inicio/DepoisDoEncontro.svelte');
-			const momentos = modulo.porVer(localStorage, pessoaId, momentosNovos);
-			depois = { Cartao: modulo.default, momentos };
+			depois = {
+				Cartao: modulo.default,
+				obrigado: modulo.porAgradecer(localStorage, pessoaId, obrigado),
+				momentos: modulo.porVer(localStorage, pessoaId, momentosNovos)
+			};
 		} catch {
-			// Sem o cartão, as fotos continuam na página do encontro.
+			// Sem os cartões, as fotos continuam na página do encontro, e o que a pessoa fez, no perfil.
 		}
 	}
 
@@ -664,7 +668,11 @@
 					{/if}
 
 					{#if depois}
-						<depois.Cartao momentos={depois.momentos} />
+						<depois.Cartao
+							nome={primeiroNome}
+							obrigado={depois.obrigado}
+							momentos={depois.momentos}
+						/>
 					{/if}
 
 					{#if kpisMembro.length > 0}

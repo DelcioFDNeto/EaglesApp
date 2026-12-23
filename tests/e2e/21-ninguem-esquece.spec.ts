@@ -2,7 +2,6 @@ import { devices, expect, test, type Page } from '@playwright/test';
 import {
 	antesDosOutros,
 	aparelhosComAlertas,
-	autorizacao,
 	cancelarPelaApi,
 	configurarAlertas,
 	convidarAInstalar,
@@ -10,7 +9,7 @@ import {
 	daquiADias,
 	definirNotificacoes,
 	entrarComo,
-	idsDe,
+	escalarPelaApi,
 	monitorarErros,
 	perguntasDeInstalar,
 	preencherEntrada,
@@ -20,21 +19,6 @@ import {
 
 const CELULAR = { width: 390, height: 844 };
 const JOAO = 'João Vitor Cavalcanti';
-
-/** Coloca a pessoa na escala do encontro e devolve o nome da função. */
-async function escalar(page: Page, eventoId: string, nome: string): Promise<string> {
-	const headers = await autorizacao(page);
-	const { responsabilidades } = await (
-		await page.request.get('/api/responsabilidades', { headers })
-	).json();
-	const [personId] = await idsDe(page, [nome]);
-	const criada = await page.request.post('/api/escalas', {
-		headers,
-		data: { eventoId, responsabilidadeId: responsabilidades[0].id, personId }
-	});
-	expect(criada.ok(), await criada.text()).toBe(true);
-	return responsabilidades[0].nome;
-}
 
 /** Entra com uma sessão só deste aparelho. */
 async function entrarNoAparelho(tela: Page, email: string): Promise<void> {
@@ -52,7 +36,7 @@ test.describe('E2E 21 — Ninguém esquece', () => {
 			title: 'Encontro com escala (E2E)',
 			startsAt: await antesDosOutros(page)
 		});
-		const funcao = await escalar(page, id, JOAO);
+		const [funcao] = await escalarPelaApi(page, id, JOAO);
 
 		const celular = await browser.newContext({ viewport: CELULAR });
 		const membro = await celular.newPage();
@@ -109,7 +93,7 @@ test.describe('E2E 21 — Ninguém esquece', () => {
 			title: 'Encontro da escala (E2E)',
 			startsAt: daquiADias(8, 19, 0).toISOString()
 		});
-		const funcao = await escalar(page, id, JOAO);
+		const [funcao] = await escalarPelaApi(page, id, JOAO);
 
 		const celular = await browser.newContext({ viewport: CELULAR });
 		const membro = await celular.newPage();
@@ -326,7 +310,7 @@ test.describe('E2E 21 — Ninguém esquece', () => {
 			title: 'Encontro do iPhone (E2E)',
 			startsAt: await antesDosOutros(master)
 		});
-		await escalar(master, id, 'Letícia Ferreira dos Santos');
+		await escalarPelaApi(master, id, 'Letícia Ferreira dos Santos');
 
 		const iphone = await browser.newContext({ ...devices['iPhone 14'] });
 		await iphone.addInitScript(() => {
