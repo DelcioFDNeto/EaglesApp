@@ -4,7 +4,9 @@ import {
 	aproximar,
 	centralizarEm,
 	enquadramentoInicial,
+	levarPara,
 	mover,
+	posicaoNaFoto,
 	recorte,
 	tamanhoBase,
 	transformacao,
@@ -38,6 +40,17 @@ describe('enquadrar a foto', () => {
 		const antes = recorte(perto, RETRATO);
 		// Mais perto, o mesmo gesto anda menos na foto: a imagem segue o dedo.
 		expect(recorte(mover(perto, { x: 30, y: 0 }, LADO, RETRATO), RETRATO).x).toBe(antes.x - 30);
+	});
+
+	it('pelo teclado: cada controle vai de ponta a ponta, e some no eixo que não anda', () => {
+		const e = enquadramentoInicial(RETRATO);
+		// Retrato sem aproximar: a largura já está inteira no quadro.
+		expect(posicaoNaFoto(e, RETRATO)).toEqual({ x: null, y: 0.25 });
+		expect(recorte(levarPara(e, { y: 1 }, RETRATO), RETRATO)).toEqual({ x: 0, y: 200, lado: 600 });
+		expect(recorte(levarPara(e, { y: 0 }, RETRATO), RETRATO).y).toBe(0);
+		expect(posicaoNaFoto(aproximar(e, 2, RETRATO), RETRATO).x).toBeCloseTo(0.5);
+		const canto = levarPara(aproximar(e, 2, RETRATO), { x: 1, y: 1 }, RETRATO);
+		expect(recorte(canto, RETRATO)).toEqual({ x: 300, y: 500, lado: 300 });
 	});
 
 	it('nunca deixa um pedaço vazio no quadro', () => {

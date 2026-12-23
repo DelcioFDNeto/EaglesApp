@@ -7,11 +7,16 @@
  * costuma estar num retrato.
  */
 
+import type { FotoAberta } from '$lib/imagem';
+
 /** Centro do quadro em fração da foto (0 a 1), e o quanto está aproximado. */
 export type Enquadramento = { x: number; y: number; zoom: number };
 export type Medidas = { largura: number; altura: number };
 /** Ponto do quadro a partir do centro dele, de −0,5 a 0,5. */
 export type Ponto = { x: number; y: number };
+
+/** A foto original e onde a pessoa deixou o quadro. Fica só na memória da página. */
+export type FotoEmUso = { aberta: FotoAberta; quadro: Enquadramento };
 
 export const ZOOM_MAX = 3;
 const CORTE_DA_CARTA = 0.25;
@@ -74,6 +79,40 @@ export function centralizarEm(e: Enquadramento, foco: Ponto, m: Medidas): Enquad
 	const lado = ladoEm(e.zoom, m);
 	return limitar(
 		{ ...e, x: e.x + (foco.x * lado) / m.largura, y: e.y + (foco.y * lado) / m.altura },
+		m
+	);
+}
+
+/**
+ * Onde o quadro está em cada eixo, de 0 a 1, para quem ajusta pelo teclado.
+ * `null` quando a foto já cabe inteira naquele eixo e não há o que mover.
+ */
+export function posicaoNaFoto(
+	e: Enquadramento,
+	m: Medidas
+): { x: number | null; y: number | null } {
+	const lado = ladoEm(e.zoom, m);
+	const em = (centro: number, tamanho: number) => {
+		const folga = tamanho - lado;
+		return folga < 1 ? null : entre((centro * tamanho - lado / 2) / folga, 0, 1);
+	};
+	return { x: em(e.x, m.largura), y: em(e.y, m.altura) };
+}
+
+/** Leva o quadro a uma posição de 0 a 1 em um dos eixos, ou nos dois. */
+export function levarPara(
+	e: Enquadramento,
+	posicao: { x?: number; y?: number },
+	m: Medidas
+): Enquadramento {
+	const lado = ladoEm(e.zoom, m);
+	const centro = (p: number, tamanho: number) => (p * (tamanho - lado) + lado / 2) / tamanho;
+	return limitar(
+		{
+			...e,
+			x: posicao.x === undefined ? e.x : centro(posicao.x, m.largura),
+			y: posicao.y === undefined ? e.y : centro(posicao.y, m.altura)
+		},
 		m
 	);
 }

@@ -4,8 +4,11 @@ export const LIMITE_ARQUIVO = 3 * 1024 * 1024;
 /** Lado maior depois de reduzir: ainda dá para ler um comprovante ou termo. */
 const LADO_MAXIMO = 2560;
 
-/** Lado maior da foto da ficha do cadastro: o servidor guarda até 800 px. */
+/** Lado da foto da ficha do cadastro: o servidor guarda até 800 px. */
 const LADO_FOTO_FICHA = 800;
+
+/** Foto aberta para enquadrar: sobra para aproximar o rosto sem borrar. */
+const LADO_PARA_ENQUADRAR = 1600;
 
 /**
  * Abre a imagem e a desenha numa tela com o lado maior em até `ladoMaximo`.
@@ -74,12 +77,65 @@ export async function reduzirParaEnvio(arquivo: File, ladoMaximo = 2048): Promis
 	}
 }
 
+/** Uma foto aberta no aparelho, para a pessoa enquadrar o rosto. */
+export type FotoAberta = {
+	/** Endereço para mostrar na tela. */
+	url: string;
+	largura: number;
+	altura: number;
+	/** De onde sai o recorte. */
+	fonte: CanvasImageSource;
+	/** Solta a memória do endereço. */
+	fechar: () => void;
+};
+
 /**
- * A foto da ficha do cadastro pelo link: JPEG em data URL, com o lado maior em
- * até 800 px. Pequena para caber no rascunho do aparelho e ir junto com a ficha.
- * Rejeita quando o navegador não abre a imagem; quem chama avisa a pessoa.
+ * Abre a foto escolhida. Rejeita quando o navegador não abre a imagem (ex.: HEIC
+ * fora do Safari); quem chama avisa a pessoa. Nada sai do aparelho aqui.
  */
-export async function fotoParaFicha(arquivo: File): Promise<string> {
-	const tela = await desenharReduzida(arquivo, LADO_FOTO_FICHA);
+export async function abrirFoto(arquivo: File): Promise<FotoAberta> {
+	const tela = await desenharReduzida(arquivo, LADO_PARA_ENQUADRAR);
+	const blob = await new Promise<Blob | null>((ok) => tela.toBlob(ok, 'image/jpeg', 0.9));
+	if (!blob) throw new Error('Sem como preparar a imagem.');
+	const url = URL.createObjectURL(blob);
+	return {
+		url,
+		largura: tela.width,
+		altura: tela.height,
+		fonte: tela,
+		fechar: () => URL.revokeObjectURL(url)
+	};
+}
+
+/** Reabre o recorte guardado no rascunho, quando a foto original já não está na memória. */
+export async function abrirRecorte(dataUrl: string): Promise<FotoAberta> {
+	const img = new Image();
+	img.src = dataUrl;
+	await img.decode();
+	return {
+		url: dataUrl,
+		largura: img.naturalWidth,
+		altura: img.naturalHeight,
+		fonte: img,
+		fechar: () => {}
+	};
+}
+
+/**
+ * O quadrado escolhido, como vai na ficha: JPEG em data URL, até 800 px. Pequeno
+ * para caber no rascunho do aparelho e ir junto com a ficha.
+ */
+export function recortarFoto(
+	foto: Pick<FotoAberta, 'fonte'>,
+	corte: { x: number; y: number; lado: number }
+): string {
+	const lado = Math.min(LADO_FOTO_FICHA, corte.lado);
+	const tela = document.createElement('canvas');
+	tela.width = lado;
+	tela.height = lado;
+	const ctx = tela.getContext('2d');
+	if (!ctx) throw new Error('Sem como desenhar a imagem.');
+	ctx.imageSmoothingQuality = 'high';
+	ctx.drawImage(foto.fonte, corte.x, corte.y, corte.lado, corte.lado, 0, 0, lado, lado);
 	return tela.toDataURL('image/jpeg', 0.85);
 }

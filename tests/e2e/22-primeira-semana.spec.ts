@@ -3,10 +3,10 @@ import {
 	abrirCelular,
 	antesDosOutros,
 	aparelhosComAlertas,
-	autorizacao,
 	cancelarPelaApi,
 	configurarAlertas,
 	convidarAInstalar,
+	convidarPelaApi,
 	criarPelaApi,
 	definirNotificacoes,
 	entrarComo,
@@ -17,20 +17,6 @@ import {
 	simularAlertas,
 	verificarSemOverflow
 } from './helpers';
-
-/** Cadastra um membro, com telefone e sem e-mail, e devolve o caminho do convite dele. */
-async function convidar(lider: Page, nome: string, telefone: string) {
-	const headers = await autorizacao(lider);
-	const criada = await lider.request.post('/api/pessoas', {
-		headers,
-		data: { nome, telefone, estagio: 'membro' }
-	});
-	expect(criada.ok(), await criada.text()).toBe(true);
-	const { id } = (await criada.json()).pessoa;
-	const convite = await lider.request.post(`/api/pessoas/${id}/convite`, { headers, data: {} });
-	expect(convite.ok(), await convite.text()).toBe(true);
-	return { id, convite: new URL((await convite.json()).url).pathname };
-}
 
 /** Cria a senha na tela do convite, que já está aberta, e entra. */
 async function aceitarConvite(tela: Page) {
@@ -46,7 +32,7 @@ test.describe('E2E 22 — Primeira semana', () => {
 		browser
 	}) => {
 		await entrarComo(page, 'ana@eagles.local');
-		const { id, convite } = await convidar(page, 'Ciclano Souza', '(91) 98877-1001');
+		const { id, convite } = await convidarPelaApi(page, 'Ciclano Souza', '(91) 98877-1001');
 
 		const celular = await abrirCelular(browser);
 		let pessoa = celular.tela;
@@ -130,7 +116,7 @@ test.describe('E2E 22 — Primeira semana', () => {
 			title: 'Encontro da chegada (E2E)',
 			startsAt: await antesDosOutros(master)
 		});
-		const { convite } = await convidar(master, 'Beltrana Lima', '(91) 98877-1002');
+		const { convite } = await convidarPelaApi(master, 'Beltrana Lima', '(91) 98877-1002');
 
 		const { tela, fechar } = await abrirCelular(browser, 'celular-da-beltrana');
 		await tela.goto(convite, { waitUntil: 'networkidle' });
@@ -197,7 +183,7 @@ test.describe('E2E 22 — Primeira semana', () => {
 		browser
 	}) => {
 		await entrarComo(page, 'ana@eagles.local');
-		const { convite } = await convidar(page, 'Beltrano Dias', '(91) 98877-1003');
+		const { convite } = await convidarPelaApi(page, 'Beltrano Dias', '(91) 98877-1003');
 
 		const { tela, fechar } = await abrirCelular(browser);
 		await tela.goto(convite, { waitUntil: 'networkidle' });

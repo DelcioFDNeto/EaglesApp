@@ -1,9 +1,17 @@
 <script lang="ts">
 	import { buscarFotoUrl, type CargoPessoa } from '$lib/api';
 	import { ARTE } from '$ui/arte';
-	import { ATRIBUTOS, ROTULO_LATERALIDADE, type Lateralidade } from '$shared/atributos';
+	import {
+		ALTURA_MAX_CM,
+		ALTURA_MIN_CM,
+		ATRIBUTOS,
+		ROTULO_LATERALIDADE,
+		formatarAltura,
+		type Lateralidade
+	} from '$shared/atributos';
 	import { TALENTOS, rotuloDe } from '$shared/cadastro';
 	import { iniciais } from '$shared/nome';
+	import { alturaEmCm } from './digitacao';
 	import { ICONES } from './icones';
 	import type { Ficha } from './estado';
 	import { idadeDa } from './estado';
@@ -22,11 +30,11 @@
 	 *
 	 * `contexto="perfil"`: a carta pronta, no topo do Perfil, só para ver. Nada
 	 * surge animado; sem autoavaliação, os eixos somem (a nota oficial já está
-	 * logo abaixo, no Draft); e nada de recado de quem ainda está preenchendo.
+	 * logo abaixo, no Draft), como na carta da tela final, que também já está
+	 * pronta; e nada de recado de quem ainda está preenchendo.
 	 */
 	let {
 		ficha,
-		compacto = false,
 		revelar = false,
 		semDraft = false,
 		contexto = 'cadastro',
@@ -34,7 +42,6 @@
 		cargos = []
 	}: {
 		ficha: Ficha;
-		compacto?: boolean;
 		revelar?: boolean;
 		semDraft?: boolean;
 		contexto?: 'cadastro' | 'perfil';
@@ -55,6 +62,11 @@
 		ficha.regiao ? [ficha.regiao.bairro, ficha.regiao.cidade].filter(Boolean).join(', ') : ''
 	);
 	const temAuto = $derived(Object.values(ficha.auto).some((n) => n !== null));
+	// Enquanto a pessoa digita ("1", "1,7"), ainda não é altura de ninguém.
+	const altura = $derived.by(() => {
+		const cm = alturaEmCm(ficha.alturaCm);
+		return cm !== null && cm >= ALTURA_MIN_CM && cm <= ALTURA_MAX_CM ? formatarAltura(cm) : null;
+	});
 	const talentosVisiveis = $derived(ficha.talentos.slice(0, 3));
 
 	let fotoResolvida = $state<string | null>(null);
@@ -85,27 +97,24 @@
 
 <article
 	class="cartao"
-	class:compacto
 	class:revelar
 	class:parado={noPerfil}
 	aria-label={noPerfil ? 'Seu cartão Eagles' : 'Prévia do seu cartão Eagles'}
 >
-	{#if !compacto}
-		<header class="faixa">
-			<img
-				class="emblema"
-				src={ARTE.emblema.src}
-				alt=""
-				width={ARTE.emblema.largura}
-				height={ARTE.emblema.altura}
-				decoding="async"
-			/>
-			<span class="time">Eagles</span>
-			{#if ficha.tamanhoCamiseta}
-				<span class="camiseta surgir" title="Tamanho de camiseta">{ficha.tamanhoCamiseta}</span>
-			{/if}
-		</header>
-	{/if}
+	<header class="faixa">
+		<img
+			class="emblema"
+			src={ARTE.emblema.src}
+			alt=""
+			width={ARTE.emblema.largura}
+			height={ARTE.emblema.altura}
+			decoding="async"
+		/>
+		<span class="time">Eagles</span>
+		{#if ficha.tamanhoCamiseta}
+			<span class="camiseta surgir" title="Tamanho de camiseta">{ficha.tamanhoCamiseta}</span>
+		{/if}
+	</header>
 
 	<div class="corpo">
 		<img
@@ -118,7 +127,7 @@
 		/>
 
 		<div class="identidade">
-			<span class="anel" class:vazio={!letras && !fotoResolvida}>
+			<span class="anel" data-retrato class:vazio={!letras && !fotoResolvida}>
 				{#if fotoResolvida && !fotoFalhou}
 					<img
 						src={fotoResolvida}
@@ -141,17 +150,10 @@
 				{#if ficha.apelido.trim()}
 					<span class="apelido surgir">“{ficha.apelido.trim()}”</span>
 				{/if}
-				{#if compacto}
-					<span class="linha-compacta">
-						{#if idade !== null}<span class="surgir">{idade} anos</span>{/if}
-						{#if regiao}<span class="surgir">{ficha.regiao?.bairro ?? ficha.regiao?.cidade}</span
-							>{/if}
-					</span>
-				{/if}
 			</div>
 		</div>
 
-		{#if !compacto && (idade !== null || regiao || premio || cargos.length > 0)}
+		{#if idade !== null || regiao || premio || cargos.length > 0}
 			<div class="selos">
 				{#each cargos as c (c.chave)}
 					<span class={`selo selo-cargo selo-cargo-${c.chave} surgir`}>{c.nome}</span>
@@ -173,7 +175,7 @@
 			</div>
 		{/if}
 
-		{#if !compacto && !semDraft && talentosVisiveis.length > 0}
+		{#if !semDraft && talentosVisiveis.length > 0}
 			<ul class="talentos" aria-label="Talentos">
 				{#each talentosVisiveis as t (t)}
 					<li class="surgir">
@@ -186,7 +188,7 @@
 			</ul>
 		{/if}
 
-		{#if !semDraft && (temAuto || (!compacto && !noPerfil))}
+		{#if !semDraft && (temAuto || !(noPerfil || revelar))}
 			<dl class="eixos" class:apagado={!temAuto}>
 				{#each ATRIBUTOS as a, i (a.chave)}
 					{@const nota = ficha.auto[a.chave]}
@@ -205,28 +207,28 @@
 					</div>
 				{/each}
 			</dl>
-			{#if !compacto}
-				<p class="legenda">
-					{#if noPerfil}
-						Autoavaliação do cadastro. A nota oficial fica no Draft.
-					{:else}
-						{temAuto ? 'Autoavaliação. A liderança confere depois.' : 'Seus pontos aparecem aqui.'}
-					{/if}
-				</p>
-			{/if}
+			<p class="legenda">
+				{#if noPerfil}
+					Autoavaliação do cadastro. A nota oficial fica no Draft.
+				{:else}
+					{temAuto ? 'Autoavaliação. A liderança confere depois.' : 'Seus pontos aparecem aqui.'}
+				{/if}
+			</p>
 		{/if}
 
-		{#if !compacto && !semDraft && (ficha.alturaCm || ficha.lateralidade)}
+		{#if !semDraft && (altura || ficha.lateralidade)}
 			<p class="medidas surgir">
-				{#if ficha.alturaCm}<span>{ficha.alturaCm} cm</span>{/if}
+				{#if altura}<span>{altura}</span>{/if}
 				{#if ficha.lateralidade}<span
 						>{ROTULO_LATERALIDADE[ficha.lateralidade as Lateralidade] ?? ficha.lateralidade}</span
 					>{/if}
 			</p>
 		{/if}
 
-		{#if !compacto && !semDraft && !revelar && !noPerfil && primeiroNome && !temAuto && talentosVisiveis.length === 0}
-			<p class="legenda surgir">Que bom ter você aqui, {primeiroNome}! O cartão vai se montando.</p>
+		{#if !semDraft && !revelar && !noPerfil && primeiroNome && !temAuto && talentosVisiveis.length === 0}
+			<p class="legenda surgir">
+				Que bom ter você aqui, {primeiroNome}! Sua carta vai se montando.
+			</p>
 		{/if}
 	</div>
 </article>
@@ -550,74 +552,6 @@
 	.medidas {
 		display: flex;
 		gap: var(--esp-3);
-	}
-
-	/* --- Compacto: a faixa do topo da tela no celular ----------------------- */
-	.compacto {
-		max-width: none;
-		border-radius: var(--raio-lg);
-		box-shadow: none;
-	}
-
-	.compacto .corpo {
-		flex-direction: row;
-		align-items: center;
-		gap: var(--esp-4);
-		padding: var(--esp-2) var(--esp-3);
-	}
-
-	.compacto .marca-dagua {
-		display: none;
-	}
-
-	.compacto .anel {
-		width: 42px;
-		height: 42px;
-		padding: 2px;
-	}
-
-	.compacto .avatar {
-		font-size: var(--texto-sm);
-	}
-
-	.compacto .identidade {
-		flex: 1;
-	}
-
-	.compacto .nome-bloco strong {
-		font-size: var(--texto-base);
-	}
-
-	.linha-compacta {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 var(--esp-2);
-		font-size: var(--texto-sm);
-		color: #cbb5b8;
-	}
-
-	.compacto .eixos {
-		width: 96px;
-		gap: 3px;
-		padding-top: 0;
-		border-top: 0;
-	}
-
-	.compacto .eixo {
-		grid-template-columns: 1fr;
-	}
-
-	.compacto dt,
-	.compacto .nota {
-		display: none;
-	}
-
-	.compacto dd {
-		grid-template-columns: 1fr;
-	}
-
-	.compacto .trilho {
-		height: 5px;
 	}
 
 	/* No Perfil a carta já chega pronta: nada surge. */

@@ -40,7 +40,7 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await expect(page.getByText('Outside 2025 · Legado E2E')).toBeVisible();
 		await verificarSemOverflow(page, 'cadastros-link-desktop');
 
-		// 2. Contexto deslogado: adulto preenche as 9 etapas reais (só o proxy ViaCEP é mockado para não depender de rede)
+		// 2. Contexto deslogado: adulto preenche as etapas reais (só o proxy ViaCEP é mockado para não depender de rede)
 		// Tema claro no aparelho: o cenário do cadastro continua escuro (Arena).
 		// O service worker do app repassaria a consulta de CEP direto ao servidor, por fora
 		// do mock abaixo (e o ViaCEP de verdade pode estar fora de alcance): bloqueado aqui.
@@ -64,10 +64,12 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await verificarSemOverflow(pageAdulto, 'cadastro-publico-inicio-mobile');
 		await pageAdulto.getByRole('button', { name: /^Começar$/i }).click();
 
-		// A etapa que sai fica inerte e fora do leitor de tela: só um "Continuar" alcançável.
-		const continuar = async (proximoBotao: RegExp = /^Continuar$/i) => {
-			await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
-			await expect(pageAdulto.getByRole('button', { name: proximoBotao })).toHaveCount(1);
+		// A etapa que sai fica inerte: o título alcançável é o da que chegou, e já com o foco.
+		const continuar = async (proxima: string) => {
+			await pageAdulto.getByRole('button', { name: 'Continuar', exact: true }).click();
+			await expect(
+				pageAdulto.getByRole('heading', { level: 1, name: proxima, exact: true })
+			).toBeFocused();
 		};
 
 		const fundo = await pageAdulto
@@ -79,29 +81,31 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 			.evaluate((e) => getComputedStyle(e).backgroundColor);
 		expect(campo).not.toBe('rgb(255, 255, 255)');
 
-		// Etapa 1: você
+		// Você: nome e nascimento
 		await pageAdulto.locator('#nome').fill('Mariana Costa E2E');
 		await pageAdulto.locator('#nascimento').fill('2002-05-10');
-		await expect(pageAdulto.locator('p.idade')).toContainText(/\d+ anos/);
-		await continuar();
+		await expect(pageAdulto.locator('#nascimento')).toHaveValue('10/05/2002');
+		await expect(pageAdulto.locator('#nascimento-nota')).toContainText(/\d+ anos/);
+		await continuar('Mariana, qual é o seu celular?');
 
-		// Etapa 2: contato
+		// Você: contato
 		await pageAdulto.locator('#telefone').fill('91988887766');
 		await pageAdulto.locator('#email').fill('mariana.e2e@eagles.local');
-		await continuar();
+		await continuar('Onde você mora?');
 
-		// Etapa 3: região (CEP)
+		// Você: região (CEP)
 		await pageAdulto.locator('#cep').fill('66035140');
-		await expect(pageAdulto.locator('#cep-situacao')).toContainText(/Nazaré · Belém\/PA/i);
-		await continuar();
+		await expect(pageAdulto.locator('#cep-nota')).toHaveText('Nazaré, Belém/PA');
+		await continuar('Como você chegou?');
 
-		// Etapa 4: chegada (opcional; escolhe edição do Outside cadastrada pela liderança)
+		// Na equipe: chegada (opcional; escolhe edição do Outside cadastrada pela liderança)
+		await pageAdulto.getByRole('radio', { name: /Um amigo/ }).click();
 		await pageAdulto.locator('#convidadoPor').fill('Ana Beatriz');
 		await pageAdulto.getByRole('radio', { name: /Por uma edição do Outside/i }).click();
 		await pageAdulto.getByRole('radio', { name: /Outside 2025 · Legado E2E/i }).click();
-		await continuar();
+		await continuar('Quando você pode participar?');
 
-		// Etapa 5: agenda (várias: botões com aria-pressed; uma: rádio com setas)
+		// Na equipe: agenda (várias: botões com aria-pressed; uma: rádio com setas)
 		const qua = pageAdulto.getByRole('button', { name: 'Qua', exact: true });
 		await qua.click();
 		await expect(qua).toHaveAttribute('aria-pressed', 'true');
@@ -113,16 +117,17 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 			'aria-checked',
 			'true'
 		);
-		await continuar();
+		await continuar('Como você gosta de servir?');
 
-		// Etapa 6: talentos
+		// Na equipe: talentos
 		const musica = pageAdulto.getByRole('button', { name: /Música e louvor/ });
 		await musica.click();
 		await expect(musica).toHaveAttribute('aria-pressed', 'true');
-		await continuar();
+		await continuar('Sua foto');
 
-		// Etapa 7: Sua foto (obrigatória para maior, antes do Draft)
-		await expect(pageAdulto.getByRole('heading', { name: 'Sua foto' })).toBeVisible();
+		// Sua carta: a foto (obrigatória para maior, antes do Draft)
+		// Um toque logo na chegada da etapa seria o segundo de quem tocou duas vezes: a ficha ignora.
+		await pageAdulto.waitForTimeout(320);
 		await pageAdulto.getByRole('button', { name: /^Continuar$/i }).click();
 		await expect(pageAdulto.getByText('Envie uma foto sua para continuar.')).toBeVisible();
 		const jpeg = await sharp({
@@ -135,8 +140,6 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 			.setInputFiles({ name: 'eu.jpg', mimeType: 'image/jpeg', buffer: jpeg });
 		await expect(pageAdulto.getByRole('img', { name: 'Prévia da sua foto' })).toBeVisible();
 		await expect(pageAdulto.getByText('Envie uma foto sua para continuar.')).toHaveCount(0);
-		// O cartão do Draft (no celular, a versão compacta) já mostra a foto.
-		await expect(pageAdulto.locator('.cartao-movel img.foto-perfil')).toBeVisible();
 		// Arquivo que o navegador não abre como imagem: avisa e mantém a foto que já estava.
 		await pageAdulto
 			.getByLabel('Trocar foto')
@@ -145,15 +148,19 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 			pageAdulto.getByText('Não conseguimos abrir essa foto. Tente outra, em JPG ou PNG.')
 		).toBeVisible();
 		await expect(pageAdulto.getByRole('img', { name: 'Prévia da sua foto' })).toBeVisible();
-		await continuar();
+		await continuar('Suas medidas');
+		// Ao continuar, a foto chega à carta que acompanha a ficha no topo.
+		await expect(pageAdulto.locator('.topo img.foto-perfil')).toBeVisible();
 
-		// Etapa 8: Draft
+		// Sua carta: Draft
 		await pageAdulto.locator('#altura').fill('168');
+		await expect(pageAdulto.locator('#altura')).toHaveValue('1,68');
 		await pageAdulto.locator('#peso').fill('60');
+		await continuar('Como você se avalia?');
 		await pageAdulto.locator('#fortes').fill('Comunicação e estratégia');
-		await continuar(/Enviar minha ficha/i);
+		await continuar('Confira e envie');
 
-		// Etapa 9: revisar e aceitar (dados cadastrais e foto, cada um com o que cobre)
+		// Conferir e autorizar (dados cadastrais e foto, cada um com o que cobre)
 		await expect(pageAdulto.getByText('Mariana Costa E2E').first()).toBeVisible();
 		await expect(pageAdulto.getByText(/Outside 2025 · Legado E2E/i).first()).toBeVisible();
 		await expect(pageAdulto.getByRole('img', { name: 'Sua foto' })).toBeVisible();
@@ -166,7 +173,7 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		).toBeVisible();
 		await pageAdulto
 			.getByRole('checkbox', {
-				name: 'Autorizo o uso dos meus dados cadastrais e da minha foto pela equipe, como explicado acima.'
+				name: 'Estou ciente e autorizo o uso dos meus dados cadastrais e da minha foto pela equipe, como explicado acima.'
 			})
 			.check();
 		await pageAdulto.getByRole('button', { name: /Enviar minha ficha/i }).click();
@@ -210,6 +217,8 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await pageMenor.getByRole('button', { name: /^Continuar$/i }).click();
 
 		await expect(pageMenor.getByText(/Roberto Silva/i).first()).toBeVisible();
+		// Dois toques seguidos em "Continuar" não enviam a ficha sem a pessoa conferir: o teste respira.
+		await pageMenor.waitForTimeout(320);
 		await pageMenor.getByRole('button', { name: /Enviar minha ficha/i }).click();
 		await expect(pageMenor.getByRole('heading', { name: /Ficha enviada!/i })).toBeVisible();
 		await expect(

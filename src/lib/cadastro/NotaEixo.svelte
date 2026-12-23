@@ -4,7 +4,8 @@
 	 *
 	 * Controle nativo (`<input type="range">`): teclado, leitor de tela e toque
 	 * funcionam sem código extra. Começa SEM nota (null): só vale o que a pessoa
-	 * mexeu. "Prefiro não avaliar" volta para null.
+	 * mexeu. "Limpar" volta para null, e o lugar dele já está na linha do rótulo:
+	 * dar a primeira nota não empurra os eixos de baixo.
 	 */
 	let {
 		id,
@@ -26,6 +27,15 @@
 		'Forte',
 		'Muito forte'
 	];
+
+	let controle: HTMLInputElement | undefined = $state();
+
+	/** O botão some com a nota: o foco volta para o controle, não para o começo da página. */
+	function limpar() {
+		valor = null;
+		if (controle) controle.value = '5';
+		controle?.focus({ preventScroll: true });
+	}
 </script>
 
 <div class="nota" class:sem={valor === null}>
@@ -35,14 +45,20 @@
 			{#if valor === null}
 				<span class="vazio">sem nota</span>
 			{:else}
-				<strong>{valor}</strong>
 				<!-- A palavra troca com esmaecer; o número e o trilho seguem o dedo na hora. -->
 				{#key PALAVRA[valor]}<span class="palavra">{PALAVRA[valor]}</span>{/key}
+				<strong>{valor}</strong>
 			{/if}
 		</output>
+		{#if valor !== null}
+			<button type="button" class="limpar" aria-label="Limpar a nota de {rotulo}" onclick={limpar}>
+				Limpar
+			</button>
+		{/if}
 	</div>
 	<p class="descricao" id={`${id}-desc`}>{descricao}</p>
 	<input
+		bind:this={controle}
 		{id}
 		type="range"
 		min="0"
@@ -51,42 +67,33 @@
 		value={valor ?? 5}
 		aria-describedby={`${id}-desc`}
 		aria-valuetext={valor === null ? 'sem nota' : `${valor} de 10, ${PALAVRA[valor]}`}
-		oninput={(e) => (valor = Number((e.currentTarget as HTMLInputElement).value))}
+		oninput={(e) => (valor = Number(e.currentTarget.value))}
 		onpointerup={(e) => {
 			// Tocar sem arrastar (no 5, onde o controle começa) também é uma resposta.
-			if (valor === null) valor = Number((e.currentTarget as HTMLInputElement).value);
+			if (valor === null) valor = Number(e.currentTarget.value);
 		}}
 		style="--pct: {((valor ?? 5) / 10) * 100}%"
 	/>
-	{#if valor !== null}
-		<button type="button" class="limpar" onclick={() => (valor = null)}>Prefiro não avaliar</button>
-	{/if}
 </div>
 
 <style>
+	/* Uma linha fina separa um eixo do outro: quatro caixas iguais pesariam mais que o conteúdo. */
 	.nota {
 		display: flex;
 		flex-direction: column;
-		gap: var(--esp-1);
-		padding: var(--esp-3) var(--esp-4);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio-lg);
-		background: rgb(244 238 238 / 0.03);
-		transition: border-color var(--transicao);
-	}
-
-	.nota:not(.sem) {
-		border-color: rgb(239 90 102 / 0.4);
+		padding-top: var(--esp-2);
+		border-top: 1px solid var(--cor-linha);
 	}
 
 	.topo {
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
+		align-items: center;
 		gap: var(--esp-2);
+		min-height: 28px;
 	}
 
 	label {
+		margin-right: auto;
 		font-weight: 700;
 	}
 
@@ -98,9 +105,11 @@
 
 	output strong {
 		font-family: var(--fonte-titulo);
-		font-size: 1.75rem;
+		min-width: 1.4ch;
+		font-size: 1.5rem;
 		line-height: 1;
 		font-weight: 800;
+		text-align: right;
 		color: var(--cor-marca);
 		font-variant-numeric: tabular-nums;
 	}
@@ -144,7 +153,7 @@
 		height: var(--toque-min);
 		background: transparent;
 		cursor: pointer;
-		margin: 0;
+		margin: -6px 0 -2px;
 	}
 
 	input[type='range']::-webkit-slider-runnable-track {
@@ -201,15 +210,16 @@
 		border-color: var(--cor-linha-forte);
 	}
 
+	/* 44 px de alvo numa linha de 28: a sobra entra na margem de cima e na descrição. */
 	.limpar {
-		align-self: flex-start;
-		min-height: 32px;
-		padding: 0;
+		min-height: var(--toque-min);
+		margin: -8px -8px -8px 0;
+		padding: 0 var(--esp-2);
 		border: 0;
 		background: none;
 		color: var(--cor-texto-2);
 		font: inherit;
-		font-size: var(--texto-xs);
+		font-size: var(--texto-sm);
 		font-weight: 600;
 		text-decoration: underline;
 		text-underline-offset: 3px;

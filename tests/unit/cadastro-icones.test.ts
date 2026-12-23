@@ -13,8 +13,8 @@ describe('ícones das escolhas do cadastro', () => {
 
 	it('ícones de apoio existem', () => {
 		const apoio = ['carro', 'a_pe', 'joinha', 'nao', 'ficha', 'mapa', 'agenda', 'cartao', 'pino'];
-		// Etapa "Sua foto" e entrada na equipe (Outside / ano).
-		for (const c of [...apoio, 'camera', 'galeria', 'retrato', 'outside', 'ano', 'sem_outside'])
+		// Etapa "Sua foto" e as respostas de "Quando você entrou nos Eagles?".
+		for (const c of [...apoio, 'camera', 'galeria', 'retrato', 'agora', 'outside', 'antes'])
 			expect(ICONES[c], c).toMatch(CAMINHO_SVG);
 	});
 });

@@ -258,6 +258,20 @@ export async function antesDosOutros(page: Page): Promise<string> {
 	return new Date(Math.min(agora + 40 * 60_000, (agora + outro) / 2)).toISOString();
 }
 
+/** Cadastra um membro, com telefone e sem e-mail, e devolve o caminho do convite dele. */
+export async function convidarPelaApi(lider: Page, nome: string, telefone: string) {
+	const headers = await autorizacao(lider);
+	const criada = await lider.request.post('/api/pessoas', {
+		headers,
+		data: { nome, telefone, estagio: 'membro' }
+	});
+	expect(criada.ok(), await criada.text()).toBe(true);
+	const { id } = (await criada.json()).pessoa;
+	const convite = await lider.request.post(`/api/pessoas/${id}/convite`, { headers, data: {} });
+	expect(convite.ok(), await convite.text()).toBe(true);
+	return { id, convite: new URL((await convite.json()).url).pathname };
+}
+
 export async function cancelarPelaApi(page: Page, id: string): Promise<void> {
 	const cancelado = await page.request.patch(`/api/eventos/${id}`, {
 		headers: await autorizacao(page),
