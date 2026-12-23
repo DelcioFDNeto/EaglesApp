@@ -4,6 +4,7 @@
 	 * grupo, os rostos ficam lado a lado, um pouco por cima do outro. É decorativo: quem usa mostra
 	 * o nome ao lado.
 	 */
+	import { iniciais } from '$shared/nome';
 	import { medidasDoRetrato } from './retrato';
 
 	let {
@@ -18,18 +19,10 @@
 	const medidas = $derived(medidasDoRetrato(membros.length, tamanho));
 
 	/**
-	 * Como no AvatarFoto: a primeira letra das duas primeiras palavras. Num grupo, só a primeira:
-	 * duas letras passariam do meio do rosto, e o rosto seguinte cobriria a segunda.
+	 * Num grupo, só a primeira inicial: duas letras passariam do meio do rosto, e o rosto seguinte
+	 * cobriria a segunda.
 	 */
-	function iniciais(nome: string): string {
-		return nome
-			.trim()
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, membros.length > 1 ? 1 : 2)
-			.map((p) => p[0]!.toUpperCase())
-			.join('');
-	}
+	const letras = (nome: string) => iniciais(nome).slice(0, membros.length > 1 ? 1 : 2);
 </script>
 
 <span
@@ -42,7 +35,7 @@
 			{#if membro.foto}
 				<img src={membro.foto} alt="" draggable="false" />
 			{:else}
-				<span class="iniciais">{iniciais(membro.nome)}</span>
+				<span class="iniciais">{letras(membro.nome)}</span>
 			{/if}
 		</span>
 	{/each}

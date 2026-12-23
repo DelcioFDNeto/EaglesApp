@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { buscarFotoUrl } from '$lib/api';
+	import { iniciais } from '$shared/nome';
 
 	let {
 		src = null,
@@ -17,16 +18,6 @@
 
 	let urlResolvida = $state<string | null>(null);
 	let falhou = $state(false);
-
-	const iniciais = $derived(
-		nome
-			.trim()
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((p) => p[0]!.toUpperCase())
-			.join('')
-	);
 
 	$effect(() => {
 		const origem = src?.trim() ?? '';
@@ -72,7 +63,7 @@
 		style:height={`${tamanho}px`}
 		aria-hidden="true"
 	>
-		{iniciais}
+		{iniciais(nome)}
 	</span>
 {/if}
 

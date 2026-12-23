@@ -3,6 +3,7 @@
 	import { ARTE } from '$ui/arte';
 	import { ATRIBUTOS, ROTULO_LATERALIDADE, type Lateralidade } from '$shared/atributos';
 	import { TALENTOS, rotuloDe } from '$shared/cadastro';
+	import { iniciais } from '$shared/nome';
 	import { ICONES } from './icones';
 	import type { Ficha } from './estado';
 	import { idadeDa } from './estado';
@@ -48,15 +49,7 @@
 	const ESTRELA = 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z';
 
 	const idade = $derived(idadeDa(ficha));
-	const iniciais = $derived(
-		ficha.nome
-			.trim()
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((p) => p[0]!.toUpperCase())
-			.join('')
-	);
+	const letras = $derived(iniciais(ficha.nome));
 	const primeiroNome = $derived(ficha.nome.trim().split(/\s+/)[0] ?? '');
 	const regiao = $derived(
 		ficha.regiao ? [ficha.regiao.bairro, ficha.regiao.cidade].filter(Boolean).join(', ') : ''
@@ -125,7 +118,7 @@
 		/>
 
 		<div class="identidade">
-			<span class="anel" class:vazio={!iniciais && !fotoResolvida}>
+			<span class="anel" class:vazio={!letras && !fotoResolvida}>
 				{#if fotoResolvida && !fotoFalhou}
 					<img
 						src={fotoResolvida}
@@ -137,7 +130,7 @@
 					/>
 				{:else}
 					<span class="avatar" aria-hidden="true">
-						{#if iniciais}<span class="surgir">{iniciais}</span>{/if}
+						{#if letras}<span class="surgir">{letras}</span>{/if}
 					</span>
 				{/if}
 			</span>

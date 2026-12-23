@@ -17,6 +17,7 @@
 	import { tema } from '$lib/tema.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
 	import { comTransicao, trocarTemaComRevelacao } from '$lib/transicoes';
+	import { iniciais } from '$shared/nome';
 
 	/**
 	 * Moldura das telas com sessão: menu lateral no desktop; faixa da marca,
@@ -54,14 +55,7 @@
 			: 'Notificações'
 	);
 
-	const iniciais = $derived(
-		(sessao.dados?.nome ?? '')
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((p) => p[0]!.toUpperCase())
-			.join('')
-	);
+	const letras = $derived(iniciais(sessao.dados?.nome ?? ''));
 
 	// --- Visitados recentemente -------------------------------------------
 	// O título de um detalhe chega depois dos dados ("Pessoa" → "Ana Souza"):
@@ -212,7 +206,7 @@
 		{recolhida}
 		aoAlternar={(e) => alternarMenu(e.detail > 0)}
 		nome={sessao.dados?.nome ?? null}
-		{iniciais}
+		iniciais={letras}
 		{proximoEvento}
 		{pendencias}
 		{naoLidas}
@@ -250,7 +244,7 @@
 				{/if}
 			</a>
 			{#if sessao.dados}
-				<a href="/perfil" class="avatar" aria-label="Meu perfil">{iniciais}</a>
+				<a href="/perfil" class="avatar" aria-label="Meu perfil">{letras}</a>
 			{/if}
 		</div>
 	</header>

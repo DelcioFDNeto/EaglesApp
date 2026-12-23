@@ -10,6 +10,7 @@
 	import { sessao } from '$lib/sessao.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { ROTULO_ESTADO_CONTA, type EstadoConta } from '$shared/contas';
+	import { iniciais } from '$shared/nome';
 	import { ultimoUso } from '$shared/tempo';
 	import PainelConta from './PainelConta.svelte';
 	import PessoasRemovidas from './PessoasRemovidas.svelte';
@@ -146,15 +147,6 @@
 		} finally {
 			carregando = false;
 		}
-	}
-
-	function iniciais(nome: string) {
-		return nome
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((p) => p[0]!.toUpperCase())
-			.join('');
 	}
 
 	function alternar(id: string) {
