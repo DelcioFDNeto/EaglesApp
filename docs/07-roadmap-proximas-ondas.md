@@ -1,8 +1,8 @@
 # Roteiro do Eagles App: o que foi entregue e o que pode vir
 
-> **Baseline atual:** 22/12/2026 (`07eedc0`) — **155** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **49** migrações SQL (`0000`–`0048`), **68** tabelas no schema e **147** suítes de testes automatizados (**68** de integração com PGlite + **79** de unidade, **1.581** testes), além de **20** arquivos de testes de ponta a ponta (Playwright, **94** testes). JS inicial do Início: **94,1 KB** comprimido (limite de 100 KB, RNF-03).
+> **Baseline atual:** 22/12/2026 (`fe91632`) — **156** arquivos de rota da API (`src/routes/api/**/+server.ts`), **47** telas SPA (`src/routes/**/+page.svelte`), **50** migrações SQL (`0000`–`0049`), **68** tabelas no schema e **151** suítes de testes automatizados (**69** de integração com PGlite + **82** de unidade, **1.713** testes), além de **21** arquivos de testes de ponta a ponta (Playwright, **100** testes). JS inicial do Início: **96,5 KB** comprimido (limite de 100 KB, RNF-03).
 >
-> Baselines anteriores: 22/12/2026 (`361dbdd`, antes do convite à resposta) — 142 suítes, 1.460 testes, 19 arquivos E2E (87 testes), JS inicial de 91,7 KB; 22/12/2026 (`89e8449`, antes das fotos sem localização) — 48 migrações, 139 suítes, 1.399 testes, 19 arquivos E2E (86 testes); 22/12/2026 (`a5fbe50`, antes dos pedidos de acesso) — 153 rotas, 135 suítes, 1.356 testes, 18 arquivos E2E (83 testes); 22/12/2026 (`48d7891`, antes das bibliotecas) — 134 suítes, 1.347 testes; 16/12/2026 (`ac3c3b3`) — 151 rotas, 47 telas, 45 migrações, 66 tabelas, 130 suítes, 1.310 testes, 18 arquivos E2E (69 testes); 14/12/2026 (`06619dd`) — 150 rotas, 47 telas, 42 migrações, 66 tabelas, 128 suítes, 1.275 testes, 17 arquivos E2E (61 testes); Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
+> Baselines anteriores: 22/12/2026 (`07eedc0`, antes do pacote ninguém esquece) — 155 rotas, 49 migrações, 147 suítes, 1.581 testes, 20 arquivos E2E (94 testes), JS inicial de 94,1 KB; 22/12/2026 (`361dbdd`, antes do convite à resposta) — 142 suítes, 1.460 testes, 19 arquivos E2E (87 testes), JS inicial de 91,7 KB; 22/12/2026 (`89e8449`, antes das fotos sem localização) — 48 migrações, 139 suítes, 1.399 testes, 19 arquivos E2E (86 testes); 22/12/2026 (`a5fbe50`, antes dos pedidos de acesso) — 153 rotas, 135 suítes, 1.356 testes, 18 arquivos E2E (83 testes); 22/12/2026 (`48d7891`, antes das bibliotecas) — 134 suítes, 1.347 testes; 16/12/2026 (`ac3c3b3`) — 151 rotas, 47 telas, 45 migrações, 66 tabelas, 130 suítes, 1.310 testes, 18 arquivos E2E (69 testes); 14/12/2026 (`06619dd`) — 150 rotas, 47 telas, 42 migrações, 66 tabelas, 128 suítes, 1.275 testes, 17 arquivos E2E (61 testes); Onda 4 (30/11/2026) — 89 rotas, 29 telas, 18 migrações, 52 tabelas, 46 suítes, 511 testes; Onda 3 (`0b0afbb`) — 85 rotas, 17 migrações, 49 tabelas, 43 suítes; Onda 2 (`1906502`) — 78 rotas, 16 migrações, 45 tabelas, 41 suítes.
 
 Este documento tem três partes:
 
@@ -252,6 +252,25 @@ O caminho entre o grupo do WhatsApp e o app perdia gente: o convite não dizia o
   - Dois testes de navegador falhavam conforme a hora do dia ou a rapidez da resposta; o defeito era deles, não do app.
 - **Fica de fora:** avisar encontro novo, responder por outra pessoa e mostrar a própria resposta na lista de Eventos.
 
+### Ninguém esquece (22/12/2026, `0049_escala_resposta.sql`)
+
+Quem estava na escala via a função, mas não tinha como dizer se podia: a liderança descobria no dia ou pelo WhatsApp. E os alertas, que levam o lembrete até a pessoa, ficavam no fim de Notificações. Eram as propostas D15 e D16 deste roteiro. Regras E-28 a E-36 em [`docs/05`](05-modulo-05-eventos-ciclo-1.md); desenho em `docs/superpowers/specs/2026-12-22-ninguem-esquece-design.md`.
+
+- **"Posso" e "Não posso" num toque,** no cartão do próximo encontro (Início), na página dele e em Escalas › Minhas. O motivo é opcional. Confirmar, trocar e remover continuam com a liderança.
+- **Quem responde "Não vou" ao encontro** já aparece como quem não faz a função, e pode dizer que consegue fazer mesmo assim.
+- **A liderança vê onde falta gente:** na escala, nas Pendências do Início e no número do menu. Com as notificações ligadas, também recebe um aviso. Só ela e a própria pessoa veem a resposta e o motivo.
+- **Quem não pode sai do texto do grupo** e não volta como sugestão para aquela função.
+- **Alertas e instalação na hora certa:** depois do "Vou" ou do "Posso", o app oferece o que falta naquele aparelho, uma coisa por vez. "Agora não" vale 30 dias, e não para sempre. "Instalar o app" fica no Menu.
+- **Os alertas passaram a ser de cada aparelho:** o estado, o teste e o "Desativar" valem para aquele em que a pessoa está, e sair da conta desliga os dele.
+- **Corrigido no caminho:**
+  - O lembrete de 48 horas ia para quem só estava numa proposta de escala, ainda sem confirmação.
+  - Encontro cancelado continuava em "Suas responsabilidades".
+  - Na troca, a pessoa escolhida podia virar a primeira sugestão, se as sugestões demorassem a carregar.
+  - "Alertas neste aparelho" dizia "Ativo" quando só outro aparelho recebia, e quem saía da conta deixava o aparelho recebendo os avisos dela.
+  - Na página de um encontro, "Próximo encontro" no menu trocava o endereço, mas a tela continuava no anterior.
+  - Um teste de navegador falhava quando a página demorava a responder; o defeito era dele, não do app.
+- **Fica de fora:** a liderança responder pela pessoa, passar a função direto para outra, cobrar quem não respondeu além do lembrete de 48 horas e desligar os alertas de um aparelho ao encerrar a sessão dele em Aparelhos conectados.
+
 ---
 
 ## 2. Onda 3 — Cadastro Configurável, Consentimento LGPD e Fluxos de Comunidade (✅ concluída em 30/11/2026)
@@ -337,7 +356,7 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 
 ## 5. Lembrete operacional para publicar
 
-O app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. A versão da API não foi conferida, e o último registro dela é de 01/12/2026, com as migrações `0000` a `0020`; o [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir. Se ela ainda for essa, o próximo deploy aplica as migrações de `0021` a `0048`; se já for a de 22/12, só a `0048`. Elas rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
+O app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. A versão da API não foi conferida, e o último registro dela é de 01/12/2026, com as migrações `0000` a `0020`; o [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir. Se ela ainda for essa, o próximo deploy aplica as migrações de `0021` a `0049`; se já for a de 22/12, só a `0048` e a `0049`. Elas rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
 
 Nenhuma delas apaga tabela, coluna ou linha. Duas escrevem em dados que já existem: a `0039` liga ao PG as responsabilidades que já tinham o nome de uma das categorias, e a `0046` guarda o tema Star Wars na edição de 2026 do Eagles Awards, se a equipe já usava esse tema.
 
@@ -348,8 +367,9 @@ A ordem (detalhes no [`DEPLOY.md`](../DEPLOY.md)):
 1. Conferir no log do backup a mensagem `restauração conferida` do dia (§7).
 2. Cadastrar no Easypanel as duas chaves novas, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (§2.8). Sem elas, o resto do app funciona; ficam desligados os Momentos, a arte do convite, as imagens dos anexos e a foto de quem não tem cadastro no Eagles Awards, e as imagens de anexos já guardadas não são limpas.
 3. Subir primeiro a **API na VPS**, que aplica as migrações.
-4. Publicar o **app no Firebase Hosting** (`npm run deploy:firebase`), no mesmo dia: o que mudou do convite à resposta está nos dois. Com só um no ar nada quebra, mas as novidades não aparecem, e com só a API mudar um encontro já avisa as pessoas (se as notificações estiverem ligadas) sem a tela dizer.
+4. Publicar o **app no Firebase Hosting** (`npm run deploy:firebase`), no mesmo dia: o que mudou do convite à resposta e na escala está nos dois. Com só um no ar nada quebra, mas as novidades não aparecem, e com só a API mudar um encontro já avisa as pessoas (se as notificações estiverem ligadas) sem a tela dizer.
 5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha", o envio de uma foto nos Momentos de um evento e, se havia fotos para limpar, a linha `fotos guardadas` no log da API (`DEPLOY.md` §2.8). O e-mail merece atenção: a biblioteca que envia mudou em 22/12/2026 e só foi testada com um servidor de e-mail simulado.
+6. Para os lembretes e alertas chegarem, conferir em Administração se "Notificações e lembretes" está ligada (Funcionalidades) e se há chaves em "Alertas Web Push (VAPID)" (Integrações, só o Master). Sem isso, o app não oferece os alertas a ninguém.
 
 ---
 
@@ -383,13 +403,14 @@ A B1 foi feita em 22/12/2026 (§1, "Fotos de comprovantes e termos sem localiza�
 
 | Nº  | Proposta                                                | Por quê                                                                                                                                                                                                                                                                                                                                                                          | Tamanho |
 | --- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| B2  | Testes de ponta a ponta no CI                           | Os 94 testes de navegador só rodam na máquina de quem lembra de rodar. Já aconteceu de uma tela mudar na `main` e o teste dela ficar para trás sem ninguém ver (o do Estúdio 3D, corrigido em 22/12)                                                                                                                                                                             | Pequeno |
+| B2  | Testes de ponta a ponta no CI                           | Os 100 testes de navegador só rodam na máquina de quem lembra de rodar. Já aconteceu de uma tela mudar na `main` e o teste dela ficar para trás sem ninguém ver (o do Estúdio 3D, corrigido em 22/12)                                                                                                                                                                            | Pequeno |
 | B3  | Segundo fator e senha de novo em ações sensíveis        | RF-01.5. O banco tem a coluna do segundo fator (TOTP), sem uso. Estornar um lançamento, mudar um papel ou excluir alguém não pede a senha outra vez; a confirmação de 15 minutos existe, mas só vale para trocar a senha provisória                                                                                                                                              | Médio   |
 | B4  | Arquivos fora do banco                                  | Fotos de perfil, comprovantes, termos, anexos e imagens do Hall ficam dentro do Postgres em base64, que ocupa um terço a mais, e entram em todo backup diário. O serviço de mídias já guarda em disco e tem backup próprio, que só envia o que mudou                                                                                                                             | Grande  |
 | B5  | Exigir HTTPS no APK                                     | `capacitor.config.ts` permite conexão sem criptografia (`cleartext: true`). Desligar antes de gerar o primeiro APK                                                                                                                                                                                                                                                               | Pequeno |
 | B6  | Fazer a `main` exigir o CI verde                        | A `main` aceita envio direto, e o CI não barra nada. De 16/12 a 21/12, os 7 envios seguidos falharam na formatação, uma das primeiras etapas, e por isso tipos, testes e build não rodaram ali. Resolve com uma regra de proteção no GitHub, gratuita em repositório público                                                                                                     | Pequeno |
 | B7  | Decidir se o repositório fica público                   | Hoje qualquer pessoa pode ler o código, esta documentação e o endereço do servidor. Em 22/12, uma busca pelos formatos mais comuns de chave e senha não achou nada nos arquivos nem no histórico. Se a ideia é ser só da equipe, basta mudar para privado: o Easypanel passa a precisar da conta GitHub conectada (`DEPLOY.md` §2), e a regra do B6 passa a exigir um plano pago | Pequeno |
 | B8  | Limpar as fotos antigas de perfil, do Hall e das fichas | Até 22/12/2026, a foto que já chegava em WebP pequeno era guardada com a localização, se tivesse. Agora toda foto nova é refeita, mas a limpeza das guardadas (§1) não olha esses três lugares                                                                                                                                                                                   | Pequeno |
+| B9  | Apagar a observação da presença na anonimização         | Quem tem histórico não é apagado, é anonimizado: o nome e o contato saem. A observação que a pessoa escreveu ao responder a um encontro continua guardada                                                                                                                                                                                                                        | Pequeno |
 
 ### 6.4 Correções, confiabilidade e uso no celular
 
@@ -407,7 +428,7 @@ A C1 foi feita em 22/12/2026 (§1, "Pedidos de acesso chegam à liderança").
 
 ### 6.5 Novas funções
 
-A D1 foi feita em 22/12/2026 (§1, "Do convite à resposta"). D15 a D22 vieram da mesma avaliação de uso, com o app aberto em tela de celular como membro, líder e pessoa nova.
+D1, D15 e D16 foram feitas em 22/12/2026 (§1, "Do convite à resposta" e "Ninguém esquece"). D17 a D22 vieram da mesma avaliação de uso, com o app aberto em tela de celular como membro, líder e pessoa nova.
 
 | Nº  | Proposta                                    | Por quê                                                                                                                                                                                                                        | Tamanho |
 | --- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
@@ -424,8 +445,6 @@ A D1 foi feita em 22/12/2026 (§1, "Do convite à resposta"). D15 a D22 vieram d
 | D12 | Exportar pessoas e baixar os próprios dados | A permissão `person.export` existe sem nenhuma função ligada a ela. A LGPD dá a cada pessoa o direito de acessar os próprios dados, e hoje isso seria feito à mão                                                              | Médio   |
 | D13 | APK e Play Store                            | O projeto Android ainda não foi gerado (`DEPLOY.md` §8). Vem depois de B5 e A6                                                                                                                                                 | Médio   |
 | D14 | Mais de uma equipe                          | As tabelas já separam por equipe (`team_id`), mas não há tela para criar ou trocar de equipe                                                                                                                                   | Grande  |
-| D15 | "Posso" e "Não posso" na escala             | Quem está escalado vê a função, mas só a liderança confirma ou troca                                                                                                                                                           | Médio   |
-| D16 | Alertas e instalação na hora certa          | Seriam oferecidos logo depois de confirmar presença. Hoje o botão dos alertas fica no fim de Notificações, e um "Agora não" esconde para sempre, naquele aparelho, o convite para instalar                                     | Pequeno |
 | D17 | Primeiros passos do membro                  | Foto, primeiro encontro, alertas e instalação. Hoje quem chega recebe um aviso, cartões vazios e um tour de 20 passos                                                                                                          | Médio   |
 | D18 | Pedir menos a senha                         | Por padrão, ela é pedida a cada 30 dias, mesmo de quem abre o app toda semana, e a recuperação é só por e-mail                                                                                                                 | Médio   |
 | D19 | Fotos novas no Início                       | Os Momentos só aparecem dentro de cada encontro, sem aviso                                                                                                                                                                     | Pequeno |

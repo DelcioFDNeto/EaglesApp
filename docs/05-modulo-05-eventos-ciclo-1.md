@@ -142,3 +142,53 @@ Desenho em `docs/superpowers/specs/2026-12-22-do-convite-a-resposta-design.md`. 
 - Integração: `api-convite-a-resposta` (33 casos).
 - Unidade: `recados-do-encontro`, `resposta-rapida`, `destino` e `endereco`; `convite-texto` e `api-cliente` ganharam casos.
 - Ponta a ponta: `20-do-convite-a-resposta`.
+
+---
+
+## Atualização de 22/12/2026 — ninguém esquece
+
+Desenho em `docs/superpowers/specs/2026-12-22-ninguem-esquece-design.md`. Quem estava na escala via a função, mas não tinha como dizer se podia; quem respondia "Não vou" ao encontro continuava nela sem ninguém ser avisado; e os alertas, que levam o lembrete até a pessoa, ficavam no fim de Notificações.
+
+| Camada | Entrega                                                                                                                                                                                                                                                                                                           |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Banco  | Migração `0049_escala_resposta`: `escala.resposta`, `escala.motivo_resposta` e `escala.respondido_em`, todas opcionais                                                                                                                                                                                            |
+| API    | `POST /api/escalas/[id]/resposta`: a pessoa responde pela função · `GET /api/escalas` e `GET /api/eventos/[id]`: a situação de cada um, para quem cuida da escala · `GET /api/inicio`: as funções da própria pessoa e as que precisam de outra · `/api/notificacoes/push`: teste e desligamento de um aparelho só |
+| Telas  | `/inicio`, `/eventos/[id]` e `/responsabilidades`: "Posso" e "Não posso" · `/inicio` e `/eventos/[id]`: oferta dos alertas e da instalação · `/notificacoes`: "Alertas neste aparelho" · `/menu` e menu lateral: "Instalar o app"                                                                                 |
+
+| #    | Regra                                                                                                                                                                                                                                                                                                                                                                          | Origem                               |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| E-28 | **A pessoa escalada responde pela função:** "Posso" ou "Não posso", no cartão do próximo encontro (Início), na página do encontro ou em Escalas › Minhas. O motivo do "Não posso" é opcional (até 200 caracteres). Só ela responde, só pelo que a liderança já confirmou (RN-18), e pode mudar até o encontro terminar. Confirmar, trocar e remover continuam com a liderança. | `[REQ]` usuário, 22/12/2026          |
+| E-29 | **"Não posso" não tira a pessoa da escala.** Ela fica na função até a liderança trocar ou remover. Depois disso, não volta como sugestão para a mesma função naquele encontro, e essa vez não conta para o intervalo mínimo (RN-19).                                                                                                                                           | `[DEC]`                              |
+| E-30 | **Presença e função são duas respostas.** "Posso" não confirma presença. "Não vou" ao encontro vale como "não pode" para as funções da pessoa ali e desfaz o "Posso" que ela tinha dado; a tela oferece "Consigo fazer mesmo assim". Quem se coloca na escala já entra como "Posso".                                                                                           | `[DEC]`                              |
+| E-31 | **Quem vê a resposta e o motivo:** a própria pessoa e quem gerencia a escala daquele encontro. Os demais veem a escala como antes. O motivo não vai para avisos, textos do grupo, histórico nem Assistente, e é apagado na exclusão definitiva.                                                                                                                                | `[DEC]`                              |
+| E-32 | **Função que ficou sem ninguém** aparece para quem cuida da escala nas Pendências do Início, no número de Escalas no menu e, com as notificações ligadas (RN-29), num aviso a quem montou a escala. Se essa pessoa não cuida mais dela, o aviso vai a todos que cuidam. Ele não diz quem nem por quê, e some se ninguém leu e a pessoa mudou de ideia ou a troca foi feita.    | `[DEC]`                              |
+| E-33 | **No texto para o grupo, quem não pode fica de fora.** Na escala, a função aparece como "a definir"; na lista de categorias, a linha fica vazia.                                                                                                                                                                                                                               | `[DEC]`                              |
+| E-34 | **O lembrete da escala** sai só para função confirmada, e não para quem disse que não pode ou que não vai. Quem ainda não respondeu recebe junto "Diga se você pode."                                                                                                                                                                                                          | `[DEC]`                              |
+| E-35 | **Os alertas são de cada aparelho.** Ativar, testar e desativar valem para aquele em que a pessoa está; "Desativar em todos os aparelhos" serve para quem perdeu o celular. Sair da conta desliga os do aparelho.                                                                                                                                                              | `[DEC]`                              |
+| E-36 | **Depois do "Vou" ou do "Posso", o app oferece uma coisa só:** no iPhone fora da tela de início, os passos para instalar; senão, os alertas deste aparelho; senão, a instalação. Os alertas só são oferecidos quando podem chegar. "Agora não" vale 30 dias naquele aparelho, e "Instalar o app" fica no Menu.                                                                 | `[REQ]` usuário, 22/12/2026, `[DEC]` |
+
+### Contratos
+
+- `POST /api/escalas/[id]/resposta` `{ resposta: 'posso' | 'nao_posso', motivo? }`: devolve `{ funcao }`, a função como ficou. Sem `motivo`, o que havia continua; vazio ou `null`, é apagado. Recusas: 400 em proposta, função cumprida ou trocada e encontro cancelado ou que já terminou; 403 para qualquer outra pessoa, inclusive a liderança.
+- `GET /api/escalas` e as categorias de `GET /api/eventos/[id]`: `situacao` (`pode`, `nao_pode`, `nao_vai`, `sem_resposta` ou `null`) e `motivoResposta`, só para quem cuida da escala e para a própria pessoa.
+- `GET /api/eventos/[id]` e `POST /api/eventos/[id]/inscricoes`: `minhasFuncoes`, as funções da própria pessoa ali, com a resposta e `podeResponder`.
+- `GET /api/escalas/minhas`: cada item ganha `minha`, no mesmo formato, e `cancelado`.
+- `GET /api/inicio`: `proximoEvento.funcoes`, `situacao` em `proximasResponsabilidades` e, para quem cuida da escala, `dashboard.pendencias.escalasParaTrocar` `{ total, eventoId }`, com o encontro mais perto. Este último só vem quando há o que trocar.
+- `GET /api/notificacoes/push`: ganha `desligadosNasPreferencias`. `PUT` (teste) e `DELETE` com `endpoint` valem para um aparelho; sem ele, para todos.
+
+### Defeitos antigos corrigidos no caminho
+
+- O lembrete de 48 horas e o aviso de mudança do encontro iam para quem só estava numa proposta, ainda sem confirmação da liderança.
+- Quem se colocava na escala recebia o aviso da própria escalação.
+- Encontro cancelado continuava em "Suas responsabilidades", no Início, e nas respostas do Assistente sobre a escala.
+- Na troca, quem escolhia a pessoa antes de as sugestões carregarem via a escolha virar a primeira sugestão.
+- "Alertas neste aparelho" dizia "Ativo" se a pessoa tivesse ativado em qualquer um, e "Desativar" num aparelho sem alertas apagava os de todos.
+- Quem saía da conta deixava o aparelho recebendo os avisos dela.
+- Quem desligava os alertas em Preferências continuava vendo "Ativo" em Notificações, e o atalho de lá para Preferências abria a aba errada.
+- Na página de um encontro, tocar em "Próximo encontro" no menu trocava o endereço, mas a tela continuava no encontro anterior.
+
+### Testes
+
+- Integração: `api-resposta-da-escala` (50 casos); `api-integracoes-notificacoes` e `api-pedidos-acesso` ganharam casos.
+- Unidade: `resposta-da-escala`, `alertas-do-aparelho` e `oferta-do-app`; `gerador-escala` e `navegacao` ganharam casos.
+- Ponta a ponta: `21-ninguem-esquece`; `06-navegacao-e-senha` ganhou um caso.

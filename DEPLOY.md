@@ -31,6 +31,7 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 - As fotos sem localização (migração `0048`): só mudam a API.
 - Do convite à resposta: muda o app e a API, sem migração. Publique os dois no mesmo dia, a API primeiro. Com só um no ar nada quebra, mas a resposta no Início e a lista de quem falta não aparecem. Com só a API no ar, mudar ou cancelar um encontro já avisa as pessoas, se as notificações estiverem ligadas, e a tela ainda não diz isso a quem muda.
+- Ninguém esquece (migração `0049`): muda o app e a API. Publique junto com o item acima, a API primeiro. Com só um no ar nada quebra, mas ninguém consegue responder à escala. Com só a API no ar, quem está escalado e responde "Não vou" já gera o aviso a quem cuida da escala, se as notificações estiverem ligadas.
 
 Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
 
@@ -456,10 +457,10 @@ O acervo volta como estava no último backup, com o dono da pasta do volume.
 
 O mesmo `build/` serve às três frentes:
 
-| Plataforma         | Entrega                                                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------- |
-| PWA (iOS, desktop) | O próprio site do Firebase. No iPhone: Safari → Compartilhar → Adicionar à Tela de Início |
-| APK Android        | Capacitor embrulha o `build/` num WebView (`capacitor.config.ts`)                         |
+| Plataforma         | Entrega                                                                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| PWA (iOS, desktop) | O próprio site do Firebase. No iPhone: Safari → Compartilhar (às vezes dentro do botão de três pontos) → Adicionar à Tela de Início |
+| APK Android        | Capacitor embrulha o `build/` num WebView (`capacitor.config.ts`)                                                                   |
 
 O APK chama a mesma API em HTTPS; a origem dele é `https://localhost`, por
 isso ela está em `CORS_ORIGINS`.

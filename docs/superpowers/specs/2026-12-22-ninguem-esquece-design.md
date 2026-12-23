@@ -1,7 +1,7 @@
 # Ninguém esquece — design
 
 **Data:** 22/12/2026
-**Situação:** aprovado em 22/12/2026 (propostas D15 e D16 do roadmap)
+**Situação:** aprovado e implementado em 22/12/2026 (propostas D15 e D16 do roadmap)
 
 ## 1. Por quê
 
@@ -42,7 +42,7 @@ O objetivo: cada pessoa responde pela sua função num toque, a liderança sabe 
 - **No Início, em Pendências,** e no número ao lado de Escalas no menu: quantas funções precisam de outra pessoa.
 - **Aviso para quem montou a escala.** Se essa pessoa saiu ou não gerencia mais a escala, vai para quem gerencia. O texto não traz o nome nem o motivo, porque pode aparecer na tela bloqueada (mesmo cuidado de C-16).
 - **Um aviso por função.** Se a pessoa mudar de ideia antes de alguém ler, o aviso é retirado.
-- **Texto para o grupo:** quem não pode fica de fora, e a função aparece como "a definir". Vale para a escala, a lista de categorias e o `{{escala}}` dos modelos de mensagem.
+- **Texto para o grupo:** quem não pode fica de fora. Na escala e no `{{escala}}` dos modelos de mensagem, a função aparece como "a definir". Na lista de categorias a linha fica vazia, como já era quando falta alguém.
 - **Sugestões:** quem disse que não pode não é sugerido de novo para a mesma função naquele encontro, e essa vez não conta como "serviu há pouco tempo" (RN-19).
 - **Quem é trocado depois de avisar** recebe "Obrigado por avisar", e não só "sua atribuição foi substituída".
 
@@ -89,3 +89,30 @@ O objetivo: cada pessoa responde pela sua função num toque, a liderança sabe 
 6. **Fechamento:** teste de navegador, documentos, verificação completa.
 
 Cada parte começa pelo teste que falha.
+
+## 7. Decidido durante a construção
+
+### Escala
+
+- **Remover quem disse que não pode** guarda o registro, para a pessoa não voltar como sugestão naquela função. Quem não tinha recusado é removido como antes.
+- **Quem muda para "Posso"** tem o motivo apagado. Excluir a pessoa em definitivo também apaga.
+- **O Assistente** diz à liderança quem não pode, sem o motivo.
+- **Função já ocupada por quem não pode:** o gerador não põe outra pessoa por cima; ele manda usar o "Trocar".
+- **Encontro cancelado ou que já foi:** ninguém aparece "Sem resposta".
+
+### Alertas
+
+- **O alerta de teste** vai só para o aparelho em que a pessoa está.
+- **Se o Master trocar a chave de envio,** o aparelho aparece como desligado, e ativar de novo refaz o registro. Antes ele aparecia "Ativo", com um registro feito para a chave antiga. Navegador que não informa a chave do registro continua como "Ativo".
+- **Sem chave de envio,** o app não pede mais a permissão ao navegador à toa.
+- **Quem entra num aparelho que outra pessoa usava** não herda os alertas dela, mesmo que ela não tenha tocado em "Sair".
+- **Sair sem internet:** o app desfaz o registro no próprio navegador, sem depender do servidor, e espera no máximo 4 segundos por isso.
+- **Quem desligou os alertas em Preferências** vê "Desligado" em todos os aparelhos e não recebe a oferta.
+
+### Oferta
+
+- **"Não vou" não abre a oferta** e fecha a que estiver aberta. Responder em Escalas › Minhas também não abre.
+- **Recusar a pergunta de instalar do próprio navegador** conta como "Agora não".
+- **Depois do "Agora não",** uma frase diz onde achar aquilo mais tarde.
+- **No iPhone, quem já recebe alertas num aparelho da Apple** não vê os passos: o link do WhatsApp abre no Safari mesmo para quem tem o app na tela de início.
+- **"Instalar o app" também fica no menu lateral** do computador.

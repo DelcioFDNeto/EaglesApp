@@ -11,7 +11,7 @@ web (PWA instalável + empacotamento Android via Capacitor)
 ## Users
 
 - **Conselheiros (operadores centrais, escopo `global` abaixo dos líderes):** a rotina dos Eagles e dos PGs: cadastrar e convidar, montar eventos e escalas, chamada e frequência, lançamentos no financeiro, avisos e o Hall da Fama.
-- **Membros Eagles (maior volume, escopo `self`):** celular, 1–3×/semana, sinal móvel fraco. Próximo PG, resposta em um toque na página do evento, responsabilidades e tarefas próprias, subgrupos, contribuições, assistente e Hall da Fama.
+- **Membros Eagles (maior volume, escopo `self`):** celular, 1–3×/semana, sinal móvel fraco. Próximo PG, resposta em um toque (presença e escala), responsabilidades e tarefas próprias, subgrupos, contribuições, assistente e Hall da Fama.
 - **Líderes (no máximo 2, mandato de 2 anos, escopo `global`):** panorama da comunidade, frequência, criação e arquivamento de subgrupos, transparência financeira e aprovação de despesas, contas de acesso, papéis, chaves de funcionalidade e auditoria.
 - **Master (desenvolvedor, invisível à equipe):** instalação inicial, nomeação dos líderes, integrações (IA, WhatsApp e alertas) e manutenção técnica.
 - **Visitantes e Participantes Recorrentes:** primeiro contato rápido, sem obrigatoriedade de conta ou app. Com conta, o visitante vê e responde só os eventos abertos a ele.
@@ -39,8 +39,8 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs e eventos, 
 - **Arquitetura:** SPA estático (adapter-static) no Firebase Hosting + API Node (adapter-node) na VPS Oracle + PostgreSQL 16 + serviço de mídias isolado. SvelteKit 2 / Svelte 5 / TypeScript estrito.
 - **Módulos prontos no código:** M01 a M11 (fundação, pessoas e Draft, papéis e permissões, subgrupos, eventos e PGs, presença e frequência, escalas e tarefas, comunicação, financeiro, assistente de IA, administração) e o Hall da Fama com o Eagles Awards. O que está publicado fica registrado no [`DEPLOY.md`](DEPLOY.md).
 - **Cinco funcionalidades nascem desligadas:** check-in por QR Code, aprovação de despesas, notificações, assistente de IA e campos personalizados.
-- **Qualidade:** 1.581 testes de unidade e integração, 94 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
-- **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 94,1 KB.
+- **Qualidade:** 1.713 testes de unidade e integração, 100 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
+- **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 96,5 KB.
 - **Uso sem internet: limitado.** O app abre, mas só o Início, o perfil e os aparelhos conectados têm cópia no aparelho, e ela vale por 5 minutos. As outras telas precisam da rede. A cópia é apagada ao sair da conta. Melhorar isso está nas propostas de [`docs/07`](docs/07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades), §6.
 - **Negação por padrão no servidor**; toda rota declara permissão.
 - **Privacidade:** mínimo de 16 anos, cadastro reduzido para menores sem consentimento do responsável, consentimentos registrados e revogáveis, fotos guardadas sem a localização do celular, e exclusão definitiva que tira o nome da pessoa dos registros, menos de textos escritos à mão e do termo assinado ([ADR 0003](docs/adr/0003-dados-de-menores.md)).
@@ -79,22 +79,22 @@ São 47. Quase todas são **modo Operate** (sistema, painel, formulário), dentr
 
 ### Dia a dia
 
-| Rota                   | Quem abre                         | O que faz                                                                                                                                                                                             |
-| ---------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/inicio`              | Todos                             | Resumo conforme o papel: próximo encontro, com a resposta num toque, indicadores, pendências, responsabilidades e último aviso                                                                        |
-| `/eventos`             | Todos                             | Agenda em lista, mês e semana, com filtro por tipo e aniversariantes no calendário                                                                                                                    |
-| `/eventos/[id]`        | Público do evento e quem gerencia | Resposta, convite, categorias do PG, quem falta responder, chamada, check-in por QR Code (se ligado), Momentos, anexos, mapa e "Salvar na agenda"; depois de mudar ou cancelar, o recado para o grupo |
-| `/eventos/novo`        | Líder, Conselheiro                | Criar evento, com repetição e público, ou duplicar um existente                                                                                                                                       |
-| `/eventos/[id]/editar` | Líder, Conselheiro                | Editar ou cancelar; na série, "só este" ou "este e os próximos"                                                                                                                                       |
-| `/eventos/tipos`       | Líder, Conselheiro                | Tipos de evento                                                                                                                                                                                       |
-| `/grupos`              | Líder, Conselheiro, Membro        | Subgrupos; criar é só do líder                                                                                                                                                                        |
-| `/grupos/[id]`         | Líder, Conselheiro, Membro        | Integrantes; para quem cuida, edição, transferência e chegadas e saídas                                                                                                                               |
-| `/responsabilidades`   | Líder, Conselheiro, Membro        | Escala por encontro, "Minhas" e tipos de responsabilidade                                                                                                                                             |
-| `/tarefas`             | Líder, Conselheiro, Membro        | O que ficou combinado: abertas, concluídas e todas                                                                                                                                                    |
-| `/comunicacao`         | Todos                             | Avisos, modelos prontos para o WhatsApp e preferências de notificação                                                                                                                                 |
-| `/notificacoes`        | Todos                             | Caixa de notificações por tipo e alertas neste aparelho                                                                                                                                               |
-| `/draft`               | Líder, Conselheiro, Membro        | Perfis de atributos (0 a 10), montagem de times e sorteios salvos                                                                                                                                     |
-| `/aniversariantes`     | Líder, Conselheiro, Membro        | Aniversariantes de hoje e do mês; idade e contato só para quem vê dados sensíveis                                                                                                                     |
+| Rota                   | Quem abre                         | O que faz                                                                                                                                                                                                                   |
+| ---------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/inicio`              | Todos                             | Resumo conforme o papel: próximo encontro, com a resposta à presença e à escala num toque, indicadores, pendências, responsabilidades e último aviso                                                                        |
+| `/eventos`             | Todos                             | Agenda em lista, mês e semana, com filtro por tipo e aniversariantes no calendário                                                                                                                                          |
+| `/eventos/[id]`        | Público do evento e quem gerencia | Resposta à presença e à escala, convite, categorias do PG, quem falta responder, chamada, check-in por QR Code (se ligado), Momentos, anexos, mapa e "Salvar na agenda"; depois de mudar ou cancelar, o recado para o grupo |
+| `/eventos/novo`        | Líder, Conselheiro                | Criar evento, com repetição e público, ou duplicar um existente                                                                                                                                                             |
+| `/eventos/[id]/editar` | Líder, Conselheiro                | Editar ou cancelar; na série, "só este" ou "este e os próximos"                                                                                                                                                             |
+| `/eventos/tipos`       | Líder, Conselheiro                | Tipos de evento                                                                                                                                                                                                             |
+| `/grupos`              | Líder, Conselheiro, Membro        | Subgrupos; criar é só do líder                                                                                                                                                                                              |
+| `/grupos/[id]`         | Líder, Conselheiro, Membro        | Integrantes; para quem cuida, edição, transferência e chegadas e saídas                                                                                                                                                     |
+| `/responsabilidades`   | Líder, Conselheiro, Membro        | Escala por encontro (quem cuida vê quem não pode), "Minhas", com "Posso" e "Não posso", e tipos de responsabilidade                                                                                                         |
+| `/tarefas`             | Líder, Conselheiro, Membro        | O que ficou combinado: abertas, concluídas e todas                                                                                                                                                                          |
+| `/comunicacao`         | Todos                             | Avisos, modelos prontos para o WhatsApp e preferências de notificação                                                                                                                                                       |
+| `/notificacoes`        | Todos                             | Caixa de notificações por tipo e alertas neste aparelho                                                                                                                                                                     |
+| `/draft`               | Líder, Conselheiro, Membro        | Perfis de atributos (0 a 10), montagem de times e sorteios salvos                                                                                                                                                           |
+| `/aniversariantes`     | Líder, Conselheiro, Membro        | Aniversariantes de hoje e do mês; idade e contato só para quem vê dados sensíveis                                                                                                                                           |
 
 ### Hall da Fama
 
@@ -135,12 +135,12 @@ São 47. Quase todas são **modo Operate** (sistema, painel, formulário), dentr
 
 ### Conta
 
-| Rota             | Quem abre | O que faz                                                                                                |
-| ---------------- | --------- | -------------------------------------------------------------------------------------------------------- |
-| `/perfil`        | Todos     | Cartão de jogador, foto, dados, atributos do Draft, "Minha frequência" e consentimentos                  |
-| `/conta/sessoes` | Todos     | Aparelhos conectados: desconectar um ou todos os outros                                                  |
-| `/conta/senha`   | Todos     | Trocar a senha ou criar a própria depois de uma provisória; um guia marca o que a senha já cumpre        |
-| `/menu`          | Todos     | "Menu" da barra inferior do celular: grade de módulos, visitados há pouco, conta, aparência, tour e sair |
+| Rota             | Quem abre | O que faz                                                                                                                |
+| ---------------- | --------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `/perfil`        | Todos     | Cartão de jogador, foto, dados, atributos do Draft, "Minha frequência" e consentimentos                                  |
+| `/conta/sessoes` | Todos     | Aparelhos conectados: desconectar um ou todos os outros                                                                  |
+| `/conta/senha`   | Todos     | Trocar a senha ou criar a própria depois de uma provisória; um guia marca o que a senha já cumpre                        |
+| `/menu`          | Todos     | "Menu" da barra inferior do celular: grade de módulos, visitados há pouco, conta, tour, instalar o app, aparência e sair |
 
 ### Sem sessão (cenário Arena)
 
