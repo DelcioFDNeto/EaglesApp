@@ -41,6 +41,7 @@ import {
 	frequenciaDaEquipe,
 	frequenciaDaPessoa
 } from '$server/presenca/frequencia';
+import { momentosNovos } from '$server/midias/novos';
 import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
 import { contarAprovacoesPendentes } from '$server/financeiro/aprovacao';
 import { contarFichasPendentes } from '$server/cadastro/fila';
@@ -286,10 +287,11 @@ export const GET = async ({ request, locals }) => {
 	const papeis = [...new Set(actor.assignments.map((a) => a.roleKey))];
 	const permissoes = [...new Set(actor.assignments.flatMap((a) => [...a.permissions]))];
 
-	const [avisoLideranca, passos, chegada, dashboard] = await Promise.all([
+	const [avisoLideranca, passos, chegada, novos, dashboard] = await Promise.all([
 		avisoDeLideranca(banco, actor),
 		primeirosPassos(banco, actor),
 		chegadaDaPessoa(banco, actor, agora, Boolean(proximoEvento?.resposta)),
+		momentosNovos(banco, actor, visibilidade, agora),
 		montarDashboard(banco, actor, agora)
 	]);
 
@@ -306,6 +308,7 @@ export const GET = async ({ request, locals }) => {
 		avisoLideranca,
 		primeirosPassos: passos,
 		chegada,
+		momentosNovos: novos,
 		dashboard,
 		// Senha provisória do suporte: a moldura lembra de criar a própria.
 		trocarSenha: contaPropria?.trocarSenha ?? false

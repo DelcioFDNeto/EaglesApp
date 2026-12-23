@@ -52,7 +52,8 @@ export const GET = async ({ request, params, locals }) => {
 			altura: eventoMidia.altura,
 			duracaoSegundos: eventoMidia.duracaoSegundos,
 			enviadoPorPersonId: eventoMidia.enviadoPorPersonId,
-			enviadoPorNome: person.fullName
+			enviadoPorNome: person.fullName,
+			updatedAt: eventoMidia.updatedAt
 		})
 		.from(eventoMidia)
 		.leftJoin(person, and(eq(person.id, eventoMidia.enviadoPorPersonId), isNull(person.deletedAt)))
@@ -62,6 +63,7 @@ export const GET = async ({ request, params, locals }) => {
 	const cfg = configMidias();
 	if (cfg) await atualizarProcessando(banco, clienteMidias(cfg), linhas);
 
+	const prontas = linhas.filter((l) => l.situacao === 'pronta').map((l) => l.updatedAt.getTime());
 	const participou = gerencia ? false : await participouDoEvento(banco, evento, actor.personId);
 	const limites = limitesMidias();
 	const corpo: ListaMidiasApi = {
@@ -74,6 +76,7 @@ export const GET = async ({ request, params, locals }) => {
 			videoMaxSegundos: limites.videoMaxSegundos,
 			videoMaxMb: Math.floor(limites.videoMaxBytes / MB)
 		},
+		ultimaEm: prontas.length > 0 ? new Date(Math.max(...prontas)).toISOString() : null,
 		itens: linhas
 			// Uma que acabou de ser recusada na consulta acima continua sendo só de quem enviou.
 			.filter((l) => l.situacao !== 'recusada' || l.enviadoPorPersonId === actor.personId)

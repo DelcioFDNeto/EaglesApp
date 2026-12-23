@@ -9,7 +9,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { criarPessoaComPapel, req } from './helpers/financeiro';
@@ -24,6 +25,7 @@ import { resetEnvCache } from '../../src/lib/server/env';
 import {
 	event as eventTable,
 	eventAudience,
+	eventoMidia,
 	eventRegistration,
 	eventType,
 	group as groupTable,
@@ -32,6 +34,8 @@ import {
 } from '../../src/lib/server/db/schema';
 import { assinarLink } from '../../src/lib/server/midias/link';
 import { clienteMidias } from '../../src/lib/server/midias/cliente';
+import { iniciarManutencao, pararManutencao } from '../../src/lib/server/manutencao';
+import { conferirMidiasEmPreparo } from '../../src/lib/server/midias/momentos';
 import { TAMANHO_PARTE } from '../../src/lib/shared/midias';
 
 import * as listaRoute from '../../src/routes/api/eventos/[id]/midias/+server';
@@ -229,6 +233,23 @@ async function esperar(pessoa: Pessoa, midiaId: string, situacao: Item['situacao
 		}
 		await new Promise((r) => setTimeout(r, 200));
 	}
+}
+
+/** Espera o serviço terminar de preparar, perguntando a ele: o banco segue em "processando". */
+async function terminarNoServico(midiaId: string) {
+	const fim = Date.now() + 20_000;
+	while ((await clienteMidias().situacao(midiaId)).situacao === 'processando') {
+		if (Date.now() > fim) throw new Error('o serviço não terminou de preparar a foto');
+		await new Promise((r) => setTimeout(r, 100));
+	}
+}
+
+async function noBanco(midiaId: string) {
+	const [linha] = await ctx.db
+		.select({ situacao: eventoMidia.situacao, largura: eventoMidia.largura })
+		.from(eventoMidia)
+		.where(eq(eventoMidia.id, midiaId));
+	return linha;
 }
 
 describe('momentos do evento', () => {
@@ -563,6 +584,32 @@ describe('momentos do evento', () => {
 		expect((await abrir(urlsDaFoto.grande!)).status).toBe(404);
 	});
 
+	it('a foto que ficou pronta com a tela já fechada, o servidor confere sozinho', async () => {
+		const id = await enviarFoto(ciclano, await foto());
+		await terminarNoServico(id);
+		expect(await noBanco(id)).toEqual({ situacao: 'processando', largura: null });
+
+		limparAmbienteMidias();
+		expect(await conferirMidiasEmPreparo(ctx.db)).toBe(0);
+		configurarAmbienteMidias('http://127.0.0.1:9', servico.chave);
+		expect(await conferirMidiasEmPreparo(ctx.db)).toBe(0);
+		expect(await noBanco(id)).toEqual({ situacao: 'processando', largura: null });
+
+		// A cada 10 minutos, junto com a manutenção.
+		configurarAmbienteMidias(servico.url, servico.chave);
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+		try {
+			iniciarManutencao(() => ctx.db);
+			vi.advanceTimersByTime(10 * 60_000);
+			await vi.waitFor(async () =>
+				expect(await noBanco(id)).toEqual({ situacao: 'pronta', largura: 320 })
+			);
+		} finally {
+			pararManutencao();
+			vi.useRealTimers();
+		}
+	});
+
 	it('sem o serviço configurado, adicionar dá 503 com a mensagem', async () => {
 		limparAmbienteMidias();
 		expect(await criar(ciclano, { tipo: 'foto', bytes: 1000 })).toEqual({
@@ -585,13 +632,7 @@ describe('momentos do evento', () => {
 		const outro = await subirServicoMidias();
 		configurarAmbienteMidias(outro.url, outro.chave);
 		const id = await enviarFoto(ciclano, await foto());
-		// Espera a fila do serviço terminar (perguntando a ele, não à lista, para o
-		// banco seguir em "processando") antes de desligá-lo.
-		const fim = Date.now() + 20_000;
-		while ((await clienteMidias().situacao(id)).situacao === 'processando') {
-			if (Date.now() > fim) throw new Error('o serviço não terminou de preparar a foto');
-			await new Promise((r) => setTimeout(r, 100));
-		}
+		await terminarNoServico(id);
 		await outro.fechar();
 
 		const fora = await lista(ciclano);

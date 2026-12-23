@@ -75,5 +75,21 @@ export type MidiaApi = {
 export type ListaMidiasApi = {
 	podeAdicionar: boolean;
 	limites: { videoMaxSegundos: number; videoMaxMb: number };
+	/** Quando a última ficou pronta. A API anterior não manda. */
+	ultimaEm?: string | null;
 	itens: MidiaApi[];
+};
+
+/** O que chegou há pouco aos momentos de um encontro, para o Início. */
+export type MomentosNovos = {
+	eventoId: string;
+	titulo: string;
+	inicio: string;
+	/** Tudo o que o encontro tem, e não só o que é novo. */
+	fotos: number;
+	videos: number;
+	/** Quando a última ficou pronta. */
+	ultimaEm: string;
+	/** As últimas, da mais nova à mais antiga. `url`: a miniatura, com link assinado. */
+	itens: Array<{ id: string; tipo: TipoMidia; url: string }>;
 };

@@ -12,6 +12,7 @@ import { limparFotosGuardadas } from './arquivos/limpar-foto';
 import { NOME_CADASTRO_ANONIMIZADO, apagarCopiasAntigas } from './pessoas/copias';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
+import { conferirMidiasEmPreparo } from './midias/momentos';
 import { iniciarFila, pararFila } from './notificacoes/fila';
 import { gerarLembretesAniversario, gerarLembretesAutomaticos } from './notificacoes/motor';
 import { horaEmSaoPaulo } from './notificacoes/silencio';
@@ -135,6 +136,18 @@ export function iniciarManutencao(banco: () => Database): void {
 			console.log(`[MANUTENÇÃO] rate limit: ${removidos} entradas ociosas removidas`);
 	}, A_CADA_10_MIN);
 
+	// Foto que ficou pronta depois de fechada a tela de quem enviou: sem isto, só apareceria no
+	// Início dos outros quando alguém abrisse aquele encontro.
+	const midias10m = setInterval(async () => {
+		try {
+			const mudaram = await conferirMidiasEmPreparo(banco());
+			if (mudaram > 0)
+				console.log(`[MANUTENÇÃO] ${mudaram} fotos e vídeos terminaram de ser preparados`);
+		} catch (erro) {
+			console.error('[MANUTENÇÃO] falha ao conferir as fotos e os vídeos em preparo', erro);
+		}
+	}, A_CADA_10_MIN);
+
 	const rodarBanco = async () => {
 		try {
 			const r = await limparBanco(banco());
@@ -213,9 +226,11 @@ export function iniciarManutencao(banco: () => Database): void {
 	const primeiroLembrete = setTimeout(rodarLembretes, 90_000);
 	const lembretes30m = setInterval(rodarLembretes, A_CADA_30_MIN);
 
-	for (const t of [memoria, primeira, banco6h, primeiroLembrete, lembretes30m]) t.unref?.();
+	for (const t of [memoria, midias10m, primeira, banco6h, primeiroLembrete, lembretes30m])
+		t.unref?.();
 	timers = [
 		memoria,
+		midias10m,
 		primeira as unknown as ReturnType<typeof setInterval>,
 		banco6h,
 		primeiroLembrete as unknown as ReturnType<typeof setInterval>,
