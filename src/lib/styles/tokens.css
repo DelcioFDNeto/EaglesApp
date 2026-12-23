@@ -20,14 +20,14 @@
 /* --- Fonte Archivo (títulos, métricas, marca) — auto-hospedada ------------ */
 @font-face {
 	font-family: 'Archivo';
-	src: url('/fonts/Archivo-Regular.ttf') format('truetype');
+	src: url('/fonts/Archivo-Regular.woff2') format('woff2');
 	font-weight: 400 500;
 	font-style: normal;
 	font-display: swap;
 }
 @font-face {
 	font-family: 'Archivo';
-	src: url('/fonts/Archivo-Bold.ttf') format('truetype');
+	src: url('/fonts/Archivo-Bold.woff2') format('woff2');
 	font-weight: 600 800;
 	font-style: normal;
 	font-display: swap;
