@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
 	import Abas from '$ui/Abas.svelte';
 	import Aviso from '$ui/Aviso.svelte';
@@ -13,7 +14,10 @@
 
 	type Aba = 'avisos' | 'modelos' | 'preferencias';
 
-	let aba = $state<Aba>('avisos');
+	// `?aba=preferencias` (atalho de Notificações) já abre nela.
+	let aba = $state<Aba>(
+		page.url.searchParams.get('aba') === 'preferencias' ? 'preferencias' : 'avisos'
+	);
 	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
 	let mensagem = $state<string | undefined>(undefined);
@@ -956,8 +960,8 @@
 						<Interruptor
 							bind:ligado={prefPush}
 							rotulo={pushDisponivel
-								? 'Alertas em segundo plano no aparelho (Web Push)'
-								: 'Alertas em segundo plano no aparelho (Web Push — ative em Notificações)'}
+								? 'Alertas com o app fechado, nos aparelhos em que eu ativar'
+								: 'Alertas com o app fechado (quando ativados na equipe)'}
 						/>
 						<Interruptor
 							bind:ligado={prefWhatsapp}

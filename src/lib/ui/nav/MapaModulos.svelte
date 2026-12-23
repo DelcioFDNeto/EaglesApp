@@ -10,6 +10,7 @@
 		type Pendencias,
 		type Secao
 	} from '$lib/navegacao';
+	import { instalacao } from '$lib/alertas/instalacao.svelte';
 	import { recentes } from '$lib/recentes.svelte';
 	import { tema, type PreferenciaTema } from '$lib/tema.svelte';
 
@@ -72,6 +73,15 @@
 		{ valor: 'claro', rotulo: 'Claro' },
 		{ valor: 'escuro', rotulo: 'Escuro' }
 	];
+
+	/** Os passos do iPhone, abertos aqui mesmo. Só quem precisa deles baixa. */
+	let Passos = $state.raw<typeof import('$lib/alertas/PassosNoIphone.svelte').default>();
+
+	async function instalar() {
+		if (!instalacao.porPassos) await instalacao.instalar();
+		else if (Passos) Passos = undefined;
+		else Passos = (await import('$lib/alertas/PassosNoIphone.svelte')).default;
+	}
 </script>
 
 <div class="mapa" class:animar={animarEntrada}>
@@ -163,6 +173,27 @@
 						<span>Tour guiado</span>
 						<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
 					</button>
+				</li>
+			{/if}
+			{#if instalacao.comUmToque || instalacao.porPassos}
+				<li>
+					<button
+						type="button"
+						class="linha linha-interativa"
+						aria-expanded={instalacao.porPassos ? Boolean(Passos) : undefined}
+						onclick={instalar}
+					>
+						<Icone nome="baixar" tamanho={19} />
+						<span>Instalar o app</span>
+						<Icone
+							nome="chevron_direita"
+							tamanho={16}
+							class={instalacao.porPassos ? 'seta-passos' : 'seta-icone'}
+						/>
+					</button>
+					{#if Passos}
+						<div class="passos"><Passos /></div>
+					{/if}
 				</li>
 			{/if}
 		</ul>
@@ -412,6 +443,20 @@
 	.linha span {
 		flex: 1;
 		min-width: 0;
+	}
+
+	.linha :global(.seta-passos) {
+		flex: none;
+		color: var(--cor-texto-3);
+		transition: transform var(--dur-entrada) var(--ease-saida);
+	}
+
+	.linha[aria-expanded='true'] :global(.seta-passos) {
+		transform: rotate(90deg);
+	}
+
+	.passos {
+		padding: 0 var(--esp-4) var(--esp-4);
 	}
 
 	.tema {

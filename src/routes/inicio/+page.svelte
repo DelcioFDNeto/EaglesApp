@@ -10,7 +10,6 @@
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import { holofote } from '$ui/holofote';
 	import Icone, { type NomeIcone } from '$ui/Icone.svelte';
-	import InstalarPwa from '$ui/InstalarPwa.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import Saudacao from '$ui/nav/Saudacao.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
@@ -21,7 +20,7 @@
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
 	import type { MinhaFuncao } from '$shared/escala';
-	import type { MinhaResposta } from '$shared/rsvp';
+	import { opcaoConfirma, type MinhaResposta } from '$shared/rsvp';
 
 	const boasVindas = $derived(page.url.searchParams.get('boas-vindas') === '1');
 
@@ -263,6 +262,16 @@
 	let RespostaDaEscala =
 		$state.raw<typeof import('$lib/eventos/RespostaDaEscala.svelte').default>();
 
+	/** Depois do "Vou" ou do "Posso", a hora em que um lembrete faz sentido. Também fica de fora. */
+	let OfertaDoApp = $state.raw<typeof import('$lib/alertas/OfertaDoApp.svelte').default>();
+
+	async function oferecer() {
+		OfertaDoApp ??= await import('$lib/alertas/OfertaDoApp.svelte').then(
+			(m) => m.default,
+			() => undefined
+		);
+	}
+
 	async function carregarInicio() {
 		carregando = true;
 		erro = undefined;
@@ -294,14 +303,19 @@
 
 	/** A resposta já está no servidor: mostra na tela, com as funções como ficaram. */
 	function guardarResposta(minha: MinhaResposta, funcoes: MinhaFuncao[] = []) {
-		if (inicio?.proximoEvento?.resposta) inicio.proximoEvento.resposta.minha = minha;
+		const resposta = inicio?.proximoEvento?.resposta;
+		if (resposta) resposta.minha = minha;
 		funcoes.forEach(trocarFuncao);
 		void renovar();
+		const vai = resposta?.opcoes.some((o) => o.key === minha.option && opcaoConfirma(o));
+		if (vai) void oferecer();
+		else OfertaDoApp = undefined;
 	}
 
 	function guardarFuncao(funcao: MinhaFuncao) {
 		trocarFuncao(funcao);
 		void renovar();
+		if (funcao.situacao === 'pode') void oferecer();
 	}
 
 	function trocarFuncao(funcao: MinhaFuncao) {
@@ -384,8 +398,6 @@
 					{inicio.avisoLideranca} <a href="/lideranca">Abrir liderança</a>
 				</Aviso>
 			{/if}
-
-			<InstalarPwa />
 
 			{#if kpisLideranca.length > 0}
 				<section class="indicadores" aria-label="Indicadores da equipe">
@@ -495,6 +507,10 @@
 								<Botao href="/eventos/novo">Marcar encontro</Botao>
 							{/if}
 						</section>
+					{/if}
+
+					{#if OfertaDoApp}
+						<OfertaDoApp />
 					{/if}
 
 					{#if faltaAlgumPasso}

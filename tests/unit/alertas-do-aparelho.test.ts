@@ -40,6 +40,7 @@ const aparelho = (dados: Partial<Aparelho> = {}): Aparelho => ({
 const pessoa = (dados: Partial<AlertasDaPessoa> = {}): AlertasDaPessoa => ({
 	chave: CHAVE,
 	notificacoesLigadas: true,
+	desligadosNasPreferencias: false,
 	endpoints: [],
 	...dados
 });
@@ -88,6 +89,12 @@ describe('situação dos alertas neste aparelho', () => {
 			aparelho({ endpoint: AQUI }),
 			pessoa({ chave: null, endpoints: [AQUI] }),
 			'sem_chave'
+		],
+		[
+			'a pessoa desligou os alertas em Preferências, e nada chega a este aparelho',
+			aparelho({ endpoint: AQUI }),
+			pessoa({ desligadosNasPreferencias: true, endpoints: [AQUI] }),
+			'desligado_nas_preferencias'
 		],
 		[
 			'iPhone fora da tela de início',
@@ -161,7 +168,12 @@ function navegador({
 }
 
 /** O servidor de alertas: os aparelhos que a pessoa registrou. `cai`: sem rede. */
-function servidor({ endpoints = [] as string[], cai = false, recusa = false } = {}) {
+function servidor({
+	endpoints = [] as string[],
+	desligados = undefined as boolean | undefined,
+	cai = false,
+	recusa = false
+} = {}) {
 	const registrados = new Set(endpoints);
 	const pedidos: string[] = [];
 	vi.stubGlobal(
@@ -179,6 +191,7 @@ function servidor({ endpoints = [] as string[], cai = false, recusa = false } = 
 			return Response.json({
 				vapidPublicKey: CHAVE,
 				notificacoesAtivasNoSistema: true,
+				desligadosNasPreferencias: desligados,
 				assinaturas: [...registrados].map((endpoint) => ({ id: 'x', endpoint }))
 			});
 		})
@@ -207,6 +220,13 @@ describe('ler o aparelho e o que o servidor sabe', () => {
 		expect((await lerAparelho()).iphone).toBe(iphone);
 	});
 
+	it('conta o que a pessoa desligou em Preferências; a API de antes não diz', async () => {
+		servidor({ desligados: true });
+		expect(await buscarAlertasDaPessoa()).toMatchObject({ desligadosNasPreferencias: true });
+		servidor();
+		expect(await buscarAlertasDaPessoa()).toMatchObject({ desligadosNasPreferencias: false });
+	});
+
 	it('sem resposta do servidor, não inventa um estado', async () => {
 		servidor({ recusa: true });
 		expect(await buscarAlertasDaPessoa()).toBeNull();
@@ -227,14 +247,14 @@ describe('ligar os alertas neste aparelho', () => {
 		expect(situacaoDosAlertas(await lerAparelho(), (await buscarAlertasDaPessoa())!)).toBe('ativo');
 	});
 
-	it.each([
-		['bloqueou', 'denied', 'bloqueado'],
-		['fechou o pedido sem responder', 'default', 'sem_resposta']
-	] as const)('quem %s não é registrado', async (_caso, resposta, resultado) => {
-		const aqui = navegador({ resposta });
+	it('sem a permissão, não registra: bloqueou ou fechou o pedido sem responder', async () => {
 		const { pedidos } = servidor();
-		expect(await ligarAlertas(CHAVE)).toBe(resultado);
-		expect(aqui.subscribe).not.toHaveBeenCalled();
+		const bloqueou = navegador({ resposta: 'denied' });
+		expect(await ligarAlertas(CHAVE)).toBe('bloqueado');
+		expect(bloqueou.subscribe).not.toHaveBeenCalled();
+		const fechou = navegador({ resposta: 'default' });
+		await expect(ligarAlertas(CHAVE)).rejects.toThrow('toque em Permitir');
+		expect(fechou.subscribe).not.toHaveBeenCalled();
 		expect(pedidos).toEqual([]);
 	});
 

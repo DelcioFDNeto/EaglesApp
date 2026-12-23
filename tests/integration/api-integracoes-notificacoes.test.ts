@@ -19,6 +19,7 @@ import {
 	group as groupTable,
 	groupMember,
 	notification,
+	notificationPreference,
 	person as personTable,
 	personProfile,
 	personRole as personRoleTable,
@@ -481,6 +482,25 @@ describe('integrações (exclusivo Master), WhatsApp direto e notificações', (
 			).json();
 		const registrados = async () =>
 			(await ctx.db.select().from(pushSubscription)).map((a) => a.endpoint).sort();
+		const consultar = async () =>
+			(await pushUserRoute.GET(req('/api/notificacoes/push', tk.membro!))).json();
+
+		// Quem desligou os alertas em Preferências não recebe em aparelho nenhum: a tela precisa saber.
+		expect(await consultar()).toMatchObject({
+			totalAssinaturas: 2,
+			desligadosNasPreferencias: false
+		});
+		await ctx.db
+			.insert(notificationPreference)
+			.values({ personId: id.membro!, pushEnabled: false })
+			.onConflictDoUpdate({
+				target: notificationPreference.personId,
+				set: { pushEnabled: false }
+			});
+		expect(await consultar()).toMatchObject({ desligadosNasPreferencias: true });
+		await ctx.db
+			.delete(notificationPreference)
+			.where(eq(notificationPreference.personId, id.membro!));
 
 		// O teste sai só para o aparelho que pediu, e nunca para o de outra pessoa.
 		expect(await testar({ endpoint: 'https://push.test/celular' })).toMatchObject({

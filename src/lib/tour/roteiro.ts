@@ -503,7 +503,7 @@ export function montarRoteiroTour(
 		capitulo: 'Sua conta',
 		titulo: 'Central de notificações',
 		descricao:
-			'Todos os lembretes de encontros, avisos e escalas ficam reunidos aqui — e você pode ativar alertas push no aparelho.',
+			'Todos os lembretes de encontros, avisos e escalas ficam reunidos aqui. Para receber também com o app fechado, ative os alertas neste aparelho.',
 		icone: 'sino',
 		tom: 'inicio',
 		rota: '/notificacoes',

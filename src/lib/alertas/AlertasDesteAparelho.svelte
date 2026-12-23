@@ -61,11 +61,6 @@
 		fazer('ligar', async () => {
 			const resposta = await ligarAlertas(pessoa!.chave!);
 			if (resposta === 'ligado') return 'Alertas ativados neste aparelho.';
-			if (resposta === 'sem_resposta') {
-				throw new Error(
-					'O navegador não recebeu sua permissão. Tente de novo e toque em Permitir.'
-				);
-			}
 		});
 
 	const testar = () =>
@@ -103,7 +98,7 @@
 		<h2 id="titulo-alertas">Alertas neste aparelho</h2>
 		{#if situacao === 'ativo'}
 			<span class="chip ativo">Ativo</span>
-		{:else if situacao === 'inativo'}
+		{:else if situacao === 'inativo' || situacao === 'desligado_nas_preferencias'}
 			<span class="chip">Desligado</span>
 		{/if}
 	</div>
@@ -111,14 +106,19 @@
 	{#if situacao === 'ativo'}
 		<p>
 			Os lembretes chegam aqui mesmo com o app fechado. No seu
-			<a href="/comunicacao">horário de silêncio</a>, eles esperam.
+			<a href="/comunicacao?aba=preferencias">horário de silêncio</a>, eles esperam.
 		</p>
 	{:else if situacao === 'inativo' && pessoa?.notificacoesLigadas}
 		<p>Receba os lembretes de encontros e escalas mesmo com o app fechado.</p>
 	{:else if situacao === 'inativo'}
 		<p>Quando as notificações forem ligadas, os lembretes chegam aqui mesmo com o app fechado.</p>
+	{:else if situacao === 'desligado_nas_preferencias'}
+		<p>
+			Você desligou os alertas para todos os seus aparelhos. Para voltar a receber, ligue “Alertas
+			com o app fechado” em <a href="/comunicacao?aba=preferencias">Preferências</a>.
+		</p>
 	{:else if situacao === 'instalar_antes'}
-		<p>No iPhone, os alertas só chegam com o Eagles na tela de início:</p>
+		<p>Neste aparelho, os alertas só chegam com o Eagles na tela de início:</p>
 		<PassosNoIphone />
 		<p>Depois, volte aqui pelo ícone novo para ativar.</p>
 	{:else if situacao === 'bloqueado'}
@@ -164,7 +164,7 @@
 		<Aviso tom="erro">{erro}</Aviso>
 	{/if}
 
-	{#if outros > 0}
+	{#if outros > 0 && situacao !== 'desligado_nas_preferencias'}
 		<div class="outros">
 			<p>
 				Você {situacao === 'ativo' ? 'também recebe' : 'recebe'} alertas em {outros}

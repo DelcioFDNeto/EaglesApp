@@ -9,6 +9,8 @@ export type AlertasDaPessoa = {
 	chave: string | null;
 	/** "Notificações e lembretes" ligado em Administração. */
 	notificacoesLigadas: boolean;
+	/** A pessoa desligou os alertas em Preferências, e isso vale para todos os aparelhos dela. */
+	desligadosNasPreferencias: boolean;
 	/** O endereço de envio de cada aparelho dela. */
 	endpoints: string[];
 };
@@ -31,6 +33,7 @@ export type SituacaoDosAlertas =
 	| 'bloqueado'
 	/** O sistema ainda não tem chave de envio: nada chega a aparelho nenhum. */
 	| 'sem_chave'
+	| 'desligado_nas_preferencias'
 	/** iPhone: os alertas só existem no app instalado na tela de início. */
 	| 'instalar_antes'
 	| 'sem_suporte';
@@ -43,6 +46,7 @@ export function situacaoDosAlertas(
 		return aparelho.iphone && !aparelho.instalado ? 'instalar_antes' : 'sem_suporte';
 	}
 	if (!pessoa.chave) return 'sem_chave';
+	if (pessoa.desligadosNasPreferencias) return 'desligado_nas_preferencias';
 	if (aparelho.permissao === 'denied') return 'bloqueado';
 
 	// A assinatura daqui pode ser de quem usou o aparelho antes, ou de uma chave que já foi trocada.

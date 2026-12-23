@@ -284,6 +284,28 @@ export async function aparelhosComAlertas(page: Page): Promise<string[]> {
 	return assinaturas.map((a: { endpoint: string }) => a.endpoint.split('/').pop()).sort();
 }
 
+/** O navegador avisa que dá para instalar o app. `resposta`: o que a pessoa toca na pergunta dele. */
+export async function convidarAInstalar(
+	page: Page,
+	resposta: 'accepted' | 'dismissed'
+): Promise<void> {
+	await page.evaluate((outcome) => {
+		const convite = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+			prompt: async () => {
+				const vezes = Number(sessionStorage.getItem('e2e:instalar')) + 1;
+				sessionStorage.setItem('e2e:instalar', String(vezes));
+			},
+			userChoice: Promise.resolve({ outcome })
+		});
+		window.dispatchEvent(convite);
+	}, resposta);
+}
+
+/** Quantas vezes o navegador perguntou se a pessoa quer instalar. */
+export function perguntasDeInstalar(page: Page): Promise<number> {
+	return page.evaluate(() => Number(sessionStorage.getItem('e2e:instalar')));
+}
+
 /** Envia pela API uma imagem (do troféu ou a foto de um papel) e devolve o id do arquivo. */
 export async function enviarImagemPelaApi(
 	page: Page,

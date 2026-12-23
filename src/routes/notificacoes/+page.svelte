@@ -304,7 +304,9 @@
 				{/if}
 			</p>
 			<div class="acoes">
-				<a href="/comunicacao" class="link-preferencias"> Preferências e silêncio (22h–7h) </a>
+				<a href="/comunicacao?aba=preferencias" class="link-preferencias">
+					Preferências e silêncio (22h–7h)
+				</a>
 				{#if recebeAqui !== null}
 					<a href="#alertas" class="link-preferencias">
 						Alertas neste aparelho: {recebeAqui ? 'ligados' : 'desligados'}
@@ -463,7 +465,7 @@
 					{#if whatsappDisponivel}
 						<p class="sub">
 							Lembretes pelo <strong>WhatsApp</strong> também estão disponíveis para a equipe —
-							ajuste em <a href="/comunicacao">Comunicação → Preferências</a>.
+							ajuste em <a href="/comunicacao?aba=preferencias">Comunicação → Preferências</a>.
 						</p>
 					{/if}
 				</AlertasDesteAparelho>

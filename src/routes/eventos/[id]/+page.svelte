@@ -24,6 +24,7 @@
 	import MomentosDoEvento from '$lib/eventos/MomentosDoEvento.svelte';
 	import QuemFaltaResponder from '$lib/eventos/QuemFaltaResponder.svelte';
 	import RespostaDaEscala from '$lib/eventos/RespostaDaEscala.svelte';
+	import OfertaDoApp from '$lib/alertas/OfertaDoApp.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import type { MudancaDoEncontro, PessoaSemResposta } from '$shared/recados-do-encontro';
 	import { linhasDaEscala, type MinhaFuncao } from '$shared/escala';
@@ -132,6 +133,8 @@
 	let mensagem = $state<string | undefined>(undefined);
 	let minhaInscricao = $state<any>(null);
 	let minhasFuncoes = $state<MinhaFuncao[]>([]);
+	/** Depois do "Vou" ou do "Posso", a hora em que um lembrete faz sentido. */
+	let oferecendo = $state(false);
 	let editandoRsvp = $state(false);
 	/** Resposta salva nesta visita: o bloco faz o "pop" e o visto se desenha. */
 	let recemConfirmada = $state(false);
@@ -363,6 +366,7 @@
 	/** A pessoa respondeu por uma função dela: o nome dela na escala muda junto. */
 	function guardarFuncao(funcao: MinhaFuncao) {
 		minhasFuncoes = minhasFuncoes.map((f) => (f.escalaId === funcao.escalaId ? funcao : f));
+		if (funcao.situacao === 'pode') oferecendo = true;
 		void recarregarCategorias();
 	}
 
@@ -767,8 +771,10 @@
 				const escolhida = (evento?.rsvpOptions ?? []).find(
 					(o: { key: string }) => o.key === selecionandoOpcao
 				);
-				if (escolhida && opcaoConfirma(escolhida)) conquista.celebrar('presenca');
+				const vai = Boolean(escolhida && opcaoConfirma(escolhida));
+				if (vai) conquista.celebrar('presenca');
 				await carregarEvento();
+				oferecendo = vai;
 			} else {
 				erro = data.erro ?? 'Não foi possível registrar sua participação.';
 			}
@@ -1279,6 +1285,10 @@
 						</div>
 					{/each}
 				</section>
+			{/if}
+
+			{#if oferecendo}
+				<OfertaDoApp />
 			{/if}
 
 			{#if checkinQrAtivo && evento.status !== 'cancelled' && (permissoesEvento.podeRegistrarPresenca || permissoesEvento.podeResponderPresenca)}

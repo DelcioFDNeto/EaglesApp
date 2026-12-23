@@ -74,17 +74,18 @@ export async function buscarAlertasDaPessoa(): Promise<AlertasDaPessoa | null> {
 	return {
 		chave: typeof dados.vapidPublicKey === 'string' ? dados.vapidPublicKey : null,
 		notificacoesLigadas: dados.notificacoesAtivasNoSistema === true,
+		desligadosNasPreferencias: dados.desligadosNasPreferencias === true,
 		endpoints: (dados.assinaturas ?? []).map((a: { endpoint: string }) => a.endpoint)
 	};
 }
 
-export type RespostaAoPedido = 'ligado' | 'bloqueado' | 'sem_resposta';
-
-export async function ligarAlertas(chave: string): Promise<RespostaAoPedido> {
+export async function ligarAlertas(chave: string): Promise<'ligado' | 'bloqueado'> {
 	// O pedido vem antes de tudo: o iPhone só o mostra em resposta direta ao toque.
 	const permissao = await Notification.requestPermission();
 	if (permissao === 'denied') return 'bloqueado';
-	if (permissao !== 'granted') return 'sem_resposta';
+	if (permissao !== 'granted') {
+		throw new Error('O navegador não recebeu sua permissão. Tente de novo e toque em Permitir.');
+	}
 
 	const registro = await comPrazo(
 		navigator.serviceWorker.ready,

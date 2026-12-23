@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
-import { pushSubscription } from '$server/db/schema';
+import { notificationPreference, pushSubscription } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import {
@@ -60,7 +60,7 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Sem permissão para consultar assinaturas push.' }, { status: 403 });
 	}
 
-	const [assinaturas, notificacoesAtivasNoSistema, vapidPublicKey] = await Promise.all([
+	const [assinaturas, notificacoesAtivasNoSistema, vapidPublicKey, [pref]] = await Promise.all([
 		banco
 			.select({
 				id: pushSubscription.id,
@@ -73,7 +73,12 @@ export const GET = async ({ request, locals }) => {
 			.where(eq(pushSubscription.personId, actor.personId))
 			.orderBy(desc(pushSubscription.updatedAt)),
 		flagAtiva(banco, actor.teamId, 'notificacoes_ativas'),
-		obterChavePublicaVapid(banco, actor.teamId)
+		obterChavePublicaVapid(banco, actor.teamId),
+		banco
+			.select({ pushEnabled: notificationPreference.pushEnabled })
+			.from(notificationPreference)
+			.where(eq(notificationPreference.personId, actor.personId))
+			.limit(1)
 	]);
 
 	return json({
@@ -81,6 +86,7 @@ export const GET = async ({ request, locals }) => {
 		totalAssinaturas: assinaturas.length,
 		vapidPublicKey,
 		notificacoesAtivasNoSistema,
+		desligadosNasPreferencias: pref?.pushEnabled === false,
 		assinaturas
 	});
 };

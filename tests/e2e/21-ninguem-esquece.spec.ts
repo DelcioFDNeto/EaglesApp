@@ -1,16 +1,18 @@
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 import {
 	antesDosOutros,
 	aparelhosComAlertas,
 	autorizacao,
 	cancelarPelaApi,
 	configurarAlertas,
+	convidarAInstalar,
 	criarPelaApi,
 	daquiADias,
 	definirNotificacoes,
 	entrarComo,
 	idsDe,
 	monitorarErros,
+	perguntasDeInstalar,
 	preencherEntrada,
 	simularAlertas,
 	verificarSemOverflow
@@ -167,6 +169,23 @@ test.describe('E2E 21 — Ninguém esquece', () => {
 		await expect(celular.alertas.getByText(/outro aparelho/)).toHaveCount(0);
 		await verificarSemOverflow(celular.tela, 'alertas ativos');
 
+		// Quem os desligou em Preferências não vê "Ativo", e os dois links levam ao interruptor.
+		const trocarPreferencia = async () => {
+			const { tela } = celular;
+			await tela.getByRole('switch', { name: /^Alertas com o app fechado/ }).click();
+			const salva = tela.waitForResponse((r) => r.request().method() === 'PUT' && r.ok());
+			await tela.getByRole('button', { name: 'Salvar preferências' }).click();
+			await salva;
+			await tela.goto('/notificacoes', { waitUntil: 'networkidle' });
+		};
+		await celular.alertas.getByRole('link', { name: 'horário de silêncio' }).click();
+		await trocarPreferencia();
+		await expect(celular.alertas.getByText('Desligado', { exact: true })).toBeVisible();
+		await verificarSemOverflow(celular.tela, 'alertas desligados em Preferências');
+		await celular.alertas.getByRole('link', { name: 'Preferências' }).click();
+		await trocarPreferencia();
+		await expect(celular.alertas.getByText('Ativo', { exact: true })).toBeVisible();
+
 		// O segundo aparelho não se diz ativo por causa do primeiro, nem o cala ao desativar.
 		const tablet = await abrir('tablet');
 		await expect(tablet.alertas.getByText('Desligado', { exact: true })).toBeVisible();
@@ -212,5 +231,136 @@ test.describe('E2E 21 — Ninguém esquece', () => {
 		await definirNotificacoes(master, false);
 		await celular.tela.context().close();
 		await tablet.tela.context().close();
+	});
+
+	test('Depois do "Vou", o app oferece uma coisa: a que falta neste aparelho', async ({
+		page: master,
+		browser
+	}) => {
+		await entrarComo(master, 'dev@eagles.local');
+		await configurarAlertas(master);
+		// O Início mostra o encontro mais próximo.
+		const id = await criarPelaApi(master, {
+			title: 'Encontro da oferta (E2E)',
+			startsAt: await antesDosOutros(master)
+		});
+
+		const celular = await browser.newContext({ viewport: CELULAR });
+		await simularAlertas(celular, 'celular-da-oferta');
+		const tela = await celular.newPage();
+		const erros = monitorarErros(tela);
+		const alertas = tela.getByRole('region', { name: 'Receba os lembretes neste aparelho' });
+		const instalar = tela.getByRole('region', { name: 'Instale o Eagles neste aparelho' });
+
+		// O navegador convida assim que o app abre, antes do Início. O app espera a hora certa.
+		await tela.goto('/entrar', { waitUntil: 'networkidle' });
+		await convidarAInstalar(tela, 'dismissed');
+		await preencherEntrada(tela, 'joao@eagles.local');
+		const cartao = tela.getByRole('region', { name: 'Encontro da oferta (E2E)' });
+		await cartao.getByRole('button', { name: 'Não vou' }).click();
+		await expect(cartao.getByText('Você não vai', { exact: true })).toBeVisible();
+		await tela.waitForLoadState('networkidle');
+		await expect(alertas).toHaveCount(0);
+		await expect(tela.getByRole('button', { name: 'Instalar' })).toHaveCount(0);
+
+		await cartao.getByRole('button', { name: 'Mudar resposta' }).click();
+		await cartao.getByRole('button', { name: 'Vou', exact: true }).click();
+		await expect(alertas).toBeVisible();
+		await expect(instalar).toHaveCount(0);
+		await verificarSemOverflow(tela, 'oferta dos alertas');
+		await alertas.getByRole('button', { name: 'Ativar alertas' }).click();
+		await expect(tela.getByText('Os lembretes vão chegar neste aparelho.')).toBeFocused();
+		expect(await aparelhosComAlertas(tela)).toContain('celular-da-oferta');
+
+		// Com os alertas ligados, a próxima resposta oferece instalar.
+		const responderNoEncontro = async () => {
+			await tela.getByRole('button', { name: 'Alterar resposta' }).click();
+			await tela.locator('label.opcao-label', { hasText: 'Confirmado' }).click();
+			await tela.getByRole('button', { name: 'Atualizar participação' }).click();
+			await expect(tela.getByRole('button', { name: 'Alterar resposta' })).toBeVisible();
+		};
+		await cartao.getByRole('link', { name: 'Ver encontro' }).click();
+		await responderNoEncontro();
+		await expect(alertas).toHaveCount(0);
+		await verificarSemOverflow(tela, 'oferta de instalar');
+		await instalar.getByRole('button', { name: 'Instalar' }).click();
+		await expect(tela.getByText('“Instalar o app” fica no Menu.')).toBeFocused();
+		expect(await perguntasDeInstalar(tela)).toBe(1);
+
+		// Quem recusou não é perguntado de novo tão cedo, e o Menu continua instalando.
+		await convidarAInstalar(tela, 'accepted');
+		await responderNoEncontro();
+		await tela.waitForLoadState('networkidle');
+		await expect(instalar).toHaveCount(0);
+		await tela.getByRole('link', { name: 'Menu' }).click();
+		const noMenu = tela
+			.getByRole('dialog', { name: 'Menu' })
+			.getByRole('button', { name: 'Instalar o app' });
+		await noMenu.click();
+		await expect(noMenu).toHaveCount(0);
+		expect(await perguntasDeInstalar(tela)).toBe(2);
+
+		// Um mês depois, a oferta volta.
+		await tela.evaluate(() =>
+			localStorage.setItem('eagles:oferta-dispensada', String(Date.now() - 31 * 86_400_000))
+		);
+		await tela.goto(`/eventos/${id}`, { waitUntil: 'networkidle' });
+		await convidarAInstalar(tela, 'accepted');
+		await responderNoEncontro();
+		await instalar.getByRole('button', { name: 'Agora não' }).click();
+		await expect(tela.getByText('“Instalar o app” fica no Menu.')).toBeFocused();
+		erros.verificar();
+
+		await celular.close();
+		await cancelarPelaApi(master, id);
+		await definirNotificacoes(master, false);
+	});
+
+	test('No iPhone, primeiro a tela de início: é dela que os alertas dependem', async ({
+		page: master,
+		browser
+	}) => {
+		await entrarComo(master, 'dev@eagles.local');
+		await configurarAlertas(master);
+		const id = await criarPelaApi(master, {
+			title: 'Encontro do iPhone (E2E)',
+			startsAt: await antesDosOutros(master)
+		});
+		await escalar(master, id, 'Letícia Ferreira dos Santos');
+
+		const iphone = await browser.newContext({ ...devices['iPhone 14'] });
+		await iphone.addInitScript(() => {
+			// O Safari só tem alertas no app aberto pela tela de início.
+			delete (window as Partial<Window & typeof globalThis>).Notification;
+			delete (window as Partial<Window & typeof globalThis>).PushManager;
+		});
+		const tela = await iphone.newPage();
+		const erros = monitorarErros(tela);
+		await entrarComo(tela, 'leticia@eagles.local');
+		const cartao = tela.getByRole('region', { name: 'Encontro do iPhone (E2E)' });
+		const passos = tela.getByRole('region', { name: 'Deixe o Eagles na tela de início' });
+		await expect(cartao).toBeVisible();
+		await expect(passos).toHaveCount(0);
+
+		// "Posso" também é a hora: a pessoa acabou de se comprometer com a função.
+		await cartao.getByRole('button', { name: 'Posso', exact: true }).click();
+		await expect(passos.getByText('os lembretes só chegam')).toBeVisible();
+		await expect(passos.getByText('Adicionar à Tela de Início')).toBeVisible();
+		await verificarSemOverflow(tela, 'passos no iPhone');
+		await passos.getByRole('button', { name: 'Agora não' }).click();
+		await expect(tela.getByText('“Instalar o app” fica no Menu.')).toBeFocused();
+
+		await tela.goto('/menu', { waitUntil: 'networkidle' });
+		const noMenu = tela.getByRole('main').getByRole('button', { name: 'Instalar o app' });
+		await expect(noMenu).toHaveAttribute('aria-expanded', 'false');
+		await noMenu.click();
+		await expect(noMenu).toHaveAttribute('aria-expanded', 'true');
+		await expect(tela.getByText('Adicionar à Tela de Início')).toBeVisible();
+		await verificarSemOverflow(tela, 'passos no Menu');
+		erros.verificar();
+
+		await iphone.close();
+		await cancelarPelaApi(master, id);
+		await definirNotificacoes(master, false);
 	});
 });

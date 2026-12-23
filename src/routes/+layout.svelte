@@ -9,6 +9,7 @@
 	import PainelEntrada from '$lib/ui/PainelEntrada.svelte';
 	import SplashScreen from '$lib/ui/SplashScreen.svelte';
 	import Toaster from '$lib/ui/Toaster.svelte';
+	import { instalacao } from '$lib/alertas/instalacao.svelte';
 	import Conquista from '$lib/conquistas/Conquista.svelte';
 	import { itensNavegacao, telaCheia, usaMoldura } from '$lib/navegacao';
 	import { sessao } from '$lib/sessao.svelte';
@@ -48,6 +49,7 @@
 
 	onMount(() => {
 		tema.iniciar();
+		instalacao.ouvir();
 		if ('serviceWorker' in navigator) {
 			navigator.serviceWorker
 				.register('/service-worker.js')
