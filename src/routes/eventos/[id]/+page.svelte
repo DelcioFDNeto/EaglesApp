@@ -1810,18 +1810,20 @@
 									stroke-width="1.3"
 								/>
 							</svg>
-							<span>{evento.location || 'Local no mapa'}</span>
-							{#if linkMapaEvento}
-								<a
-									class="link-maps"
-									href={linkMapaEvento}
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									Abrir no Maps
-									<span class="visualmente-oculto"> (abre em nova aba)</span>
-								</a>
-							{/if}
+							<span>
+								{evento.location || 'Local no mapa'}
+								{#if linkMapaEvento}
+									<a
+										class="link-maps"
+										href={linkMapaEvento}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										Abrir no Maps
+										<span class="visualmente-oculto"> (abre em nova aba)</span>
+									</a>
+								{/if}
+							</span>
 						</p>
 					{/if}
 				</div>
@@ -2689,11 +2691,21 @@
 		padding: var(--esp-2);
 	}
 
+	/* O endereço pode ter duas linhas: o alfinete fica na altura da primeira. */
 	.meta-local {
-		flex-wrap: wrap;
+		align-items: flex-start;
+	}
+
+	.meta-local svg {
+		flex: none;
+		margin-top: 3px;
 	}
 
 	.link-maps {
+		/* Num texto corrido o respiro não afasta as linhas: só aumenta a área de toque. */
+		position: relative;
+		padding-block: 14px;
+		white-space: nowrap;
 		color: var(--cor-marca);
 		font-weight: 600;
 		text-decoration: underline;

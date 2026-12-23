@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	autorizacao,
 	cancelarPelaApi,
@@ -29,9 +29,22 @@ test.describe('E2E 24 — Telas de quem lidera', () => {
 		await entrarComo(page, 'ana@eagles.local');
 		const id = await criarPelaApi(page, {
 			title: 'Encontro em abas (E2E)',
-			startsAt: daquiADias(8, 19, 0).toISOString()
+			startsAt: daquiADias(8, 19, 0).toISOString(),
+			location: 'Rua Exemplo, 100, Bairro de Exemplo, perto da praça'
 		});
 		await page.goto(`/eventos/${id}`, { waitUntil: 'networkidle' });
+
+		// Endereço comprido: o alfinete fica ao lado dele, e o link do mapa tem altura para o dedo.
+		const mapa = page.getByRole('link', { name: /^Abrir no Maps/ });
+		const linha = page.getByRole('paragraph').filter({ has: mapa });
+		const medir = async (l: Locator) => (await l.boundingBox())!;
+		const [alfinete, endereco] = [
+			await medir(linha.locator('svg')),
+			await medir(linha.getByText('Rua Exemplo, 100'))
+		];
+		expect(endereco.x).toBeGreaterThan(alfinete.x + alfinete.width);
+		expect(endereco.y).toBeLessThan(alfinete.y + alfinete.height);
+		expect((await medir(mapa)).height).toBeGreaterThanOrEqual(44);
 
 		// As abas aparecem na primeira tela, sem rolar.
 		const abas = page.getByRole('tablist', { name: 'Partes do encontro' });
