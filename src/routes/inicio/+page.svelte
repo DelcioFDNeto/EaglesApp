@@ -15,6 +15,7 @@
 	import { apiCache, type Inicio } from '$lib/api';
 	import { resumoDeCadastros } from '$lib/cadastro/resumo';
 	import { conquista } from '$lib/conquistas/estado.svelte';
+	import type { Preparo } from '$lib/chegada/preparo';
 	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import RespostaNoInicio from '$lib/eventos/RespostaNoInicio.svelte';
 	import { sessao } from '$lib/sessao.svelte';
@@ -132,6 +133,49 @@
 				detalhe: `Entradas ${formatarCentavos(fin.arrecadadoCents)}`,
 				icone: 'financeiro',
 				tom: fin.saldoCents < 0 ? 'negativo' : fin.saldoCents > 0 ? 'sucesso' : 'padrao'
+			});
+		}
+		return lista;
+	});
+
+	/** Só o que já tem o que mostrar: quem acabou de chegar não começa por cartões vazios. */
+	const kpisMembro = $derived.by((): KpiCard[] => {
+		if (dashboard?.perfil !== 'membro') return [];
+		const {
+			meuSubgrupo: grupo,
+			minhaFrequencia90d: freq,
+			minhasContribuicoes: contrib
+		} = dashboard;
+		const lista: KpiCard[] = [];
+		if (grupo) {
+			lista.push({
+				href: `/grupos/${grupo.id}`,
+				rotulo: 'Meu subgrupo',
+				valor: grupo.nome,
+				detalhe: 'Ver integrantes e encontros',
+				icone: 'grupos'
+			});
+		}
+		if (freq?.taxa != null) {
+			lista.push({
+				href: '/perfil',
+				rotulo: 'Minha frequência (90d)',
+				valor: `${freq.taxa}%`,
+				detalhe: `${freq.presencas} de ${freq.esperados} ${freq.esperados === 1 ? 'encontro' : 'encontros'}`,
+				icone: 'frequencia',
+				tom: freq.taxa >= 75 ? 'sucesso' : 'padrao'
+			});
+		}
+		if (contrib?.quantidade) {
+			lista.push({
+				href: '/financeiro',
+				rotulo: 'Minhas contribuições',
+				valor: formatarCentavos(contrib.totalCents),
+				detalhe:
+					contrib.quantidade === 1
+						? '1 registro confirmado'
+						: `${contrib.quantidade} registros confirmados`,
+				icone: 'financeiro'
 			});
 		}
 		return lista;
@@ -270,14 +314,44 @@
 	let RespostaDaEscala =
 		$state.raw<typeof import('$lib/eventos/RespostaDaEscala.svelte').default>();
 
+	/** Só quem criou o acesso há pouco baixa. O cartão de quem organiza vem antes, e nunca os dois. */
+	let chegando = $state.raw<{
+		Cartao: typeof import('$lib/chegada/PrimeirosPassos.svelte').default;
+		preparo: Preparo;
+	}>();
+	const comPrimeirosPassos = $derived(chegando !== undefined && !faltaAlgumPasso);
+	let encontro = $state<HTMLElement>();
+
 	/** Depois do "Vou" ou do "Posso", a hora em que um lembrete faz sentido. Também fica de fora. */
 	let OfertaDoApp = $state.raw<typeof import('$lib/alertas/OfertaDoApp.svelte').default>();
 
 	async function oferecer() {
+		// Os primeiros passos já oferecem o mesmo.
+		if (comPrimeirosPassos) return;
 		OfertaDoApp ??= await import('$lib/alertas/OfertaDoApp.svelte').then(
 			(m) => m.default,
 			() => undefined
 		);
+	}
+
+	/** Se não baixar, a página do encontro continua recebendo a resposta. */
+	async function baixarResposta(dados: Inicio) {
+		if (!dados.proximoEvento?.funcoes?.length) return;
+		RespostaDaEscala ??= await import('$lib/eventos/RespostaDaEscala.svelte').then(
+			(m) => m.default,
+			() => undefined
+		);
+	}
+
+	async function prepararPrimeirosPassos({ chegada, pessoaId }: Inicio) {
+		if (!chegada || !pessoaId) return;
+		try {
+			const modulo = await import('$lib/chegada/PrimeirosPassos.svelte');
+			const preparo = await modulo.prepararChegada(chegada, pessoaId);
+			chegando = preparo ? { Cartao: modulo.default, preparo } : undefined;
+		} catch {
+			// Sem o cartão, o Início fica como o de todo mundo.
+		}
 	}
 
 	async function carregarInicio() {
@@ -285,14 +359,8 @@
 		erro = undefined;
 		try {
 			const dados = await apiCache.inicio();
-			// Antes de mostrar o cartão, para ele não crescer na frente da pessoa. Se não baixar, a
-			// página do encontro continua recebendo a resposta.
-			if (dados.proximoEvento?.funcoes?.length) {
-				RespostaDaEscala ??= await import('$lib/eventos/RespostaDaEscala.svelte').then(
-					(m) => m.default,
-					() => undefined
-				);
-			}
+			// Antes de mostrar a tela, para nada crescer na frente da pessoa.
+			await Promise.all([baixarResposta(dados), prepararPrimeirosPassos(dados)]);
 			inicio = dados;
 			sessao.definir(inicio);
 		} catch (e: any) {
@@ -363,7 +431,7 @@
 		</Vazio>
 	{:else}
 		<div class="pilha entrada-inicio">
-			{#if boasVindas}
+			{#if boasVindas && !comPrimeirosPassos}
 				<Aviso tom="sucesso">
 					Acesso criado, {primeiroNome}. Você já pode ver os encontros e confirmar presença.
 				</Aviso>
@@ -410,14 +478,7 @@
 			{#if kpisLideranca.length > 0}
 				<section class="indicadores" aria-label="Indicadores da equipe">
 					{#each kpisLideranca as kpi (kpi.href)}
-						<CardKpi
-							href={kpi.href}
-							rotulo={kpi.rotulo}
-							valor={kpi.valor}
-							detalhe={kpi.detalhe}
-							icone={kpi.icone}
-							tom={kpi.tom}
-						/>
+						<CardKpi {...kpi} />
 					{/each}
 				</section>
 			{/if}
@@ -429,6 +490,7 @@
 						<section
 							class="destaque ingresso"
 							aria-labelledby="titulo-proximo-evento"
+							bind:this={encontro}
 							use:holofote={{ ativo: true }}
 						>
 							<span class="camada-holofote" aria-hidden="true">
@@ -563,60 +625,31 @@
 								{/each}
 							</ol>
 						</section>
+					{:else if chegando && inicio?.chegada && inicio.pessoaId}
+						<chegando.Cartao
+							chegada={{
+								...inicio.chegada,
+								// Respondeu agora, no cartão acima.
+								resposta: inicio.proximoEvento?.resposta?.minha ? true : inicio.chegada.resposta
+							}}
+							preparo={chegando.preparo}
+							pessoaId={inicio.pessoaId}
+							nome={primeiroNome}
+							acessoCriado={boasVindas}
+							{encontro}
+							aoColocarFoto={renovar}
+						/>
 					{/if}
 
-					{#if dashboard?.perfil === 'membro'}
+					{#if kpisMembro.length > 0}
 						<section class="bloco" aria-labelledby="titulo-seu-resumo">
 							<div class="cabecalho-bloco">
 								<h2 id="titulo-seu-resumo">Seu resumo</h2>
 							</div>
 							<div class="resumo-membro">
-								{#if dashboard.meuSubgrupo}
-									<CardKpi
-										href={`/grupos/${dashboard.meuSubgrupo.id}`}
-										rotulo="Meu subgrupo"
-										valor={dashboard.meuSubgrupo.nome}
-										detalhe="Ver integrantes e encontros"
-										icone="grupos"
-									/>
-								{:else}
-									<CardKpi
-										href="/grupos"
-										rotulo="Meu subgrupo"
-										valor="Sem subgrupo"
-										detalhe="Ver subgrupos dos Eagles"
-										icone="grupos"
-									/>
-								{/if}
-
-								{#if dashboard.minhaFrequencia90d}
-									{@const freq = dashboard.minhaFrequencia90d}
-									<CardKpi
-										href="/perfil"
-										rotulo="Minha frequência (90d)"
-										valor={freq.taxa !== null ? `${freq.taxa}%` : '—'}
-										detalhe={freq.esperados > 0
-											? `${freq.presencas} de ${freq.esperados} ${freq.esperados === 1 ? 'encontro' : 'encontros'}`
-											: 'Sem chamadas no período'}
-										icone="frequencia"
-										tom={freq.taxa !== null && freq.taxa >= 75 ? 'sucesso' : 'padrao'}
-									/>
-								{/if}
-
-								{#if dashboard.minhasContribuicoes}
-									{@const contrib = dashboard.minhasContribuicoes}
-									<CardKpi
-										href="/financeiro"
-										rotulo="Minhas contribuições"
-										valor={formatarCentavos(contrib.totalCents)}
-										detalhe={contrib.quantidade === 0
-											? 'Nenhum registro'
-											: contrib.quantidade === 1
-												? '1 registro confirmado'
-												: `${contrib.quantidade} registros confirmados`}
-										icone="financeiro"
-									/>
-								{/if}
+								{#each kpisMembro as kpi (kpi.href)}
+									<CardKpi {...kpi} />
+								{/each}
 							</div>
 
 							{#if podeVerDraft}

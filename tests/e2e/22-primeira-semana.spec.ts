@@ -1,5 +1,21 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { autorizacao, entrarComo, idsDe, monitorarErros, verificarSemOverflow } from './helpers';
+import {
+	antesDosOutros,
+	aparelhosComAlertas,
+	autorizacao,
+	cancelarPelaApi,
+	configurarAlertas,
+	convidarAInstalar,
+	criarPelaApi,
+	definirNotificacoes,
+	entrarComo,
+	idsDe,
+	monitorarErros,
+	perguntasDeInstalar,
+	pngDeTeste,
+	simularAlertas,
+	verificarSemOverflow
+} from './helpers';
 
 /** Cadastra um membro, com telefone e sem e-mail, e devolve o caminho do convite dele. */
 async function convidar(lider: Page, nome: string, telefone: string) {
@@ -15,9 +31,13 @@ async function convidar(lider: Page, nome: string, telefone: string) {
 	return { id, convite: new URL((await convite.json()).url).pathname };
 }
 
-/** O celular de alguém: nada guardado, e nenhum erro inesperado até fechar. */
-async function abrirCelular(browser: Browser) {
+/**
+ * O celular de alguém: nada guardado, e nenhum erro inesperado até fechar. Com `alertas`, o navegador
+ * dele recebe alertas, com esse nome.
+ */
+async function abrirCelular(browser: Browser, alertas?: string) {
 	const contexto = await browser.newContext({ viewport: { width: 390, height: 844 } });
+	if (alertas) await simularAlertas(contexto, alertas);
 	const tela = await contexto.newPage();
 	const erros = monitorarErros(tela);
 	return {
@@ -30,6 +50,14 @@ async function abrirCelular(browser: Browser) {
 			await contexto.close();
 		}
 	};
+}
+
+/** Cria a senha na tela do convite, que já está aberta, e entra. */
+async function aceitarConvite(tela: Page) {
+	await tela.locator('#senha').fill('Primeira senha longa');
+	await tela.locator('#confirmacao').fill('Primeira senha longa');
+	await tela.getByRole('button', { name: 'Criar meu acesso' }).click();
+	await tela.waitForURL(/\/inicio/);
 }
 
 test.describe('E2E 22 — Primeira semana', () => {
@@ -50,10 +78,7 @@ test.describe('E2E 22 — Primeira semana', () => {
 		await expect(usuario()).toHaveValue('(91) 98877-1001');
 		await expect(pessoa.getByLabel('Você entra com o telefone')).not.toBeEditable();
 		await verificarSemOverflow(pessoa, 'convite');
-		await pessoa.locator('#senha').fill('Primeira senha longa');
-		await pessoa.locator('#confirmacao').fill('Primeira senha longa');
-		await pessoa.getByRole('button', { name: 'Criar meu acesso' }).click();
-		await pessoa.waitForURL(/\/inicio/);
+		await aceitarConvite(pessoa);
 		await pessoa.waitForLoadState('networkidle');
 		await celular.fechar();
 
@@ -110,6 +135,122 @@ test.describe('E2E 22 — Primeira semana', () => {
 		await expect(pessoa.getByLabel('E-mail ou telefone')).toBeVisible();
 
 		await outro.fechar();
+	});
+
+	test('quem chega vai do convite ao último dos primeiros passos', async ({
+		page: master,
+		browser
+	}) => {
+		await entrarComo(master, 'dev@eagles.local');
+		await configurarAlertas(master);
+		const id = await criarPelaApi(master, {
+			title: 'Encontro da chegada (E2E)',
+			startsAt: await antesDosOutros(master)
+		});
+		const { convite } = await convidar(master, 'Beltrana Lima', '(91) 98877-1002');
+
+		const { tela, fechar } = await abrirCelular(browser, 'celular-da-beltrana');
+		await tela.goto(convite, { waitUntil: 'networkidle' });
+		await convidarAInstalar(tela, 'accepted');
+		await aceitarConvite(tela);
+		const cartao = tela.getByRole('region', { name: 'Primeiros passos' });
+		await expect(cartao.getByText('Acesso criado, Beltrana.')).toBeVisible();
+		await expect(cartao.getByText('0 de 4')).toBeVisible();
+		await expect(tela.getByText('Acesso criado')).toHaveCount(1);
+		// Sem subgrupo, frequência nem contribuição, não há o que resumir.
+		await expect(tela.getByRole('heading', { name: 'Seu resumo' })).toHaveCount(0);
+		await verificarSemOverflow(tela, 'primeiros passos');
+
+		await cartao.getByRole('button', { name: /Dizer se vai/ }).click();
+		const vou = tela
+			.getByRole('region', { name: 'Encontro da chegada (E2E)' })
+			.getByRole('button', { name: 'Vou', exact: true });
+		await expect(vou).toBeFocused();
+		await vou.click();
+		await expect(cartao.getByText('1 de 4')).toBeVisible();
+
+		const foto = cartao.getByLabel('Colocar sua foto');
+		await foto.setInputFiles({
+			name: 'eu.pdf',
+			mimeType: 'application/pdf',
+			buffer: Buffer.from('%PDF')
+		});
+		await expect(cartao.getByRole('alert')).toContainText('Escolha uma imagem');
+		await verificarSemOverflow(tela, 'primeiros passos com erro');
+		await foto.setInputFiles({
+			name: 'eu.png',
+			mimeType: 'image/png',
+			buffer: await pngDeTeste()
+		});
+		await expect(cartao.getByText('2 de 4')).toBeVisible();
+		await expect(cartao.getByRole('alert')).toHaveCount(0);
+		await expect(cartao.getByRole('img', { name: 'Foto de Beltrana' })).toBeVisible();
+
+		await cartao.getByRole('button', { name: /Instalar o Eagles/ }).click();
+		await expect(cartao.getByText('3 de 4')).toBeVisible();
+		await expect(cartao.getByRole('heading', { name: 'Primeiros passos' })).toBeFocused();
+		expect(await perguntasDeInstalar(tela)).toBe(1);
+		// O cartão já oferece os alertas: a oferta de depois do "Vou" não repete.
+		await expect(tela.getByRole('button', { name: 'Ativar alertas' })).toHaveCount(0);
+
+		await cartao.getByRole('button', { name: /Receber os lembretes/ }).click();
+		await expect(tela.getByText('Primeiros passos completos.')).toBeFocused();
+		await expect(cartao).toHaveCount(0);
+		expect(await aparelhosComAlertas(tela)).toEqual(['celular-da-beltrana']);
+		// Na fila, depois da "Presença confirmada".
+		await expect(tela.getByText('Tudo pronto')).toBeVisible({ timeout: 10_000 });
+
+		await tela.reload({ waitUntil: 'networkidle' });
+		await expect(tela.getByRole('heading', { name: 'Encontro da chegada (E2E)' })).toBeVisible();
+		await expect(cartao).toHaveCount(0);
+
+		await fechar();
+		await cancelarPelaApi(master, id);
+		await definirNotificacoes(master, false);
+	});
+
+	test('quem chega faz o tour rápido, e "Agora não" guarda o cartão de vez', async ({
+		page,
+		browser
+	}) => {
+		await entrarComo(page, 'ana@eagles.local');
+		const { convite } = await convidar(page, 'Beltrano Dias', '(91) 98877-1003');
+
+		const { tela, fechar } = await abrirCelular(browser);
+		await tela.goto(convite, { waitUntil: 'networkidle' });
+		await aceitarConvite(tela);
+		const cartao = tela.getByRole('region', { name: 'Primeiros passos' });
+		await cartao.getByRole('button', { name: 'Tour rápido' }).click();
+		const parada = (titulo: string) =>
+			tela.getByRole('dialog', { name: `Tour guiado: ${titulo}`, exact: true });
+		await expect(parada('Sua central dos Eagles').getByText('1 de 5')).toBeVisible();
+		for (const titulo of [
+			'Sua central dos Eagles',
+			'Menu completo de módulos',
+			'Agenda de encontros e PGs',
+			'Central de notificações'
+		]) {
+			await parada(titulo).getByRole('button', { name: 'Próximo' }).click();
+		}
+		const ultima = parada('Seu perfil e cartão Eagles');
+		await expect(ultima.getByText(/O tour completo, com todos os módulos/)).toBeVisible();
+		await ultima.getByRole('button', { name: 'Concluir tour' }).click();
+
+		// De volta ao Início, o cartão continua lá, e o tour completo ainda está por fazer.
+		await expect(tela).toHaveURL(/\/inicio$/);
+		await expect(cartao).toBeVisible();
+		await expect(cartao.getByText('Acesso criado')).toHaveCount(0);
+		await expect(tela.getByRole('button', { name: /^Fazer tour guiado/ })).toBeVisible();
+
+		await cartao.getByRole('button', { name: 'Agora não' }).click();
+		await expect(
+			tela.getByText('Tudo bem. Quando quiser, coloque a foto no seu perfil.')
+		).toBeFocused();
+		await tela.reload({ waitUntil: 'networkidle' });
+		await expect(tela.getByRole('heading', { name: /Beltrano/ })).toBeVisible();
+		await expect(cartao).toHaveCount(0);
+
+		await fechar();
 	});
 
 	test('aviso tocado com a Administração já aberta abre a conta da pessoa', async ({ page }) => {

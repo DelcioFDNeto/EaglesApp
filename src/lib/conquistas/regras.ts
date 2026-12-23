@@ -1,16 +1,20 @@
 /**
  * Conquistas: um aviso curto com a águia da estrela, uma vez por pessoa neste
- * aparelho, em três momentos. Regras puras (sem DOM), testadas em unidade.
+ * aparelho, em quatro momentos. Regras puras (sem DOM), testadas em unidade.
  */
 import { lerToken } from '$lib/token';
 import type { AtributosPessoa } from '$shared/atributos';
 
-export type ChaveConquista = 'primeiros-passos' | 'presenca' | 'ficha-draft';
+export type ChaveConquista = 'primeiros-passos' | 'chegada' | 'presenca' | 'ficha-draft';
 
 export const CONQUISTAS: Record<ChaveConquista, { titulo: string; texto: string }> = {
 	'primeiros-passos': {
 		titulo: 'Primeiros passos completos',
 		texto: 'Os Eagles estão prontos para voar. Agora é viver os encontros.'
+	},
+	chegada: {
+		titulo: 'Tudo pronto',
+		texto: 'Você completou os primeiros passos. Agora é viver os encontros.'
 	},
 	presenca: {
 		titulo: 'Presença confirmada',

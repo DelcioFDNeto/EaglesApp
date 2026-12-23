@@ -5,7 +5,13 @@
 	import Icone from '$ui/Icone.svelte';
 	import { buscarAlertasDaPessoa, lerAparelho, ligarAlertas } from './aparelho';
 	import { instalacao } from './instalacao.svelte';
-	import { lembretesChegam, ofertaAdiada, proximaOferta, type Oferta } from './oferta';
+	import {
+		OFERTA_DISPENSADA,
+		lembretesChegam,
+		ofertaAdiada,
+		proximaOferta,
+		type Oferta
+	} from './oferta';
 	import PassosNoIphone from './PassosNoIphone.svelte';
 
 	/**
@@ -13,7 +19,6 @@
 	 * hora é a tela que a mostra.
 	 */
 
-	const DISPENSADA = 'eagles:oferta-dispensada';
 	const id = $props.id();
 
 	let oferta = $state<Oferta | null>(null);
@@ -30,7 +35,7 @@
 	const aberta = $derived(oferta !== 'instalar' || fazendo || instalacao.comUmToque);
 
 	onMount(async () => {
-		if (ofertaAdiada(localStorage.getItem(DISPENSADA), Date.now())) return;
+		if (ofertaAdiada(localStorage.getItem(OFERTA_DISPENSADA), Date.now())) return;
 		const [aparelho, pessoa] = await Promise.all([lerAparelho(), buscarAlertasDaPessoa()]);
 		chave = pessoa?.chave ?? null;
 		comLembretes = lembretesChegam(pessoa);
@@ -44,7 +49,7 @@
 	}
 
 	function agoraNao() {
-		localStorage.setItem(DISPENSADA, String(Date.now()));
+		localStorage.setItem(OFERTA_DISPENSADA, String(Date.now()));
 		return terminar('depois');
 	}
 

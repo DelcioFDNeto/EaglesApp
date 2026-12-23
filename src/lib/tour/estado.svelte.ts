@@ -38,6 +38,8 @@ function gravarConcluido(pessoaId: string | null | undefined): void {
 }
 
 let ativo = $state(false);
+/** O tour de quem está chegando, com poucas paradas. Não conta como o completo. */
+let curto = false;
 let plataforma = $state<PlataformaTour>('desktop');
 let passos = $state<PassoTour[]>([]);
 let indice = $state(0);
@@ -114,13 +116,14 @@ export const tour = {
 		return lerConcluido(pessoaId ?? sessao.dados?.pessoaId);
 	},
 
-	async iniciar(opcoes: { indiceInicial?: number } = {}) {
+	async iniciar(opcoes: { indiceInicial?: number; curto?: boolean } = {}) {
 		if (typeof window === 'undefined') return;
 		const r = await baixarTour();
 		if (!r) return;
 		const perms = sessao.dados?.permissoes ?? [];
 		const plat = r.detectarPlataforma(window.innerWidth);
-		const lista = r.montarRoteiroTour(perms, plat);
+		curto = opcoes.curto ?? false;
+		const lista = r.montarRoteiroTour(perms, plat, { curto });
 		if (lista.length === 0) return;
 
 		plataforma = plat;
@@ -139,7 +142,7 @@ export const tour = {
 		const idAtual = passos[indice]?.id;
 		const rotaAtual = passos[indice]?.rota;
 		const perms = sessao.dados?.permissoes ?? [];
-		const novos = roteiro.montarRoteiroTour(perms, nova);
+		const novos = roteiro.montarRoteiroTour(perms, nova, { curto });
 		plataforma = nova;
 		passos = novos;
 		if (nova === 'desktop') menuMovelSolicitado = false;
@@ -186,7 +189,9 @@ export const tour = {
 		reproducaoAuto = false;
 		navegando = false;
 		menuMovelSolicitado = false;
-		if (opcoes.concluido) {
+		if (opcoes.concluido && curto) {
+			toasts.sucesso('Tour concluído! O completo, com todos os módulos, fica no topo do Início.');
+		} else if (opcoes.concluido) {
 			gravarConcluido(sessao.dados?.pessoaId);
 			concluidoVersao += 1;
 			toasts.sucesso('Tour concluído! Você pode refazê-lo quando quiser.');

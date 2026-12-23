@@ -7,6 +7,9 @@ import { situacaoDosAlertas, type AlertasDaPessoa, type Aparelho } from './regra
 
 const DIAS_SEM_OFERTA = 30;
 
+/** Onde o aparelho guarda a hora do "Agora não". */
+export const OFERTA_DISPENSADA = 'eagles:oferta-dispensada';
+
 export type Oferta =
 	/** iPhone: a pessoa mesma põe o app na tela de início, e os alertas dependem disso. */
 	'passos_no_iphone' | 'alertas' | 'instalar';
@@ -33,7 +36,8 @@ export function lembretesChegam(pessoa: AlertasDaPessoa | null): boolean {
 	return Boolean(pessoa?.chave && pessoa.notificacoesLigadas && !pessoa.desligadosNasPreferencias);
 }
 
-function ehDaApple(endpoint: string): boolean {
+/** Endereço de um iPhone, que só existe para o app na tela de início. */
+export function ehDaApple(endpoint: string): boolean {
 	return new URL(endpoint).hostname.endsWith('.push.apple.com');
 }
 

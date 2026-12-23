@@ -1,4 +1,5 @@
 import { api } from '$lib/api';
+import { pedir } from '$lib/pedir';
 import { ehIphone, estaInstalado } from './navegador';
 import {
 	base64UrlParaBytes,
@@ -33,12 +34,6 @@ async function assinaturaDaqui(): Promise<PushSubscription | null> {
 function chaveDa(assinatura: PushSubscription): string | null {
 	const chave = assinatura.options?.applicationServerKey;
 	return chave ? bytesParaBase64Url(new Uint8Array(chave)) : null;
-}
-
-async function pedir(pedido: Promise<Response>, falha: string): Promise<void> {
-	const res = await pedido.catch(() => null);
-	if (!res) throw new Error('Sem conexão. Tente de novo quando a internet voltar.');
-	if (!res.ok) throw new Error((await res.json().catch(() => null))?.erro ?? falha);
 }
 
 async function comPrazo<T>(espera: Promise<T>, ms: number, aviso: string): Promise<T> {

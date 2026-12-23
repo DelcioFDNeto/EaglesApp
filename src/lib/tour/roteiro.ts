@@ -56,9 +56,20 @@ export function detectarPlataforma(largura: number): PlataformaTour {
 	return largura >= 960 ? 'desktop' : 'mobile';
 }
 
+/** O tour de quem está chegando: a tela inicial, o menu, os encontros e o que é da pessoa. */
+const PARADAS_DO_CURTO = [
+	'inicio-painel',
+	'nav-desktop-menu',
+	'nav-mobile-gaveta',
+	'eventos-lista',
+	'notificacoes',
+	'perfil-fim'
+];
+
 export function montarRoteiroTour(
 	permissoes: readonly string[],
-	plataforma: PlataformaTour
+	plataforma: PlataformaTour,
+	{ curto = false }: { curto?: boolean } = {}
 ): PassoTour[] {
 	const passos: PassoTour[] = [];
 	const ehDesktop = plataforma === 'desktop';
@@ -517,9 +528,11 @@ export function montarRoteiroTour(
 		titulo: 'Seu perfil e cartão Eagles',
 		descricao:
 			'Aqui ficam sua carta de jogador com selos e cargos, sua foto, seus dados de contato e o controle de senha e aparelhos conectados. Tudo pronto para usar o app!',
-		dica: ehDesktop
-			? 'Você pode refazer este tour quando quiser pelo rodapé do menu lateral ou no Ctrl+K.'
-			: 'Você pode refazer este tour quando quiser tocando em Menu → Tour guiado.',
+		dica: curto
+			? `O tour completo, com todos os módulos, fica ${ehDesktop ? 'no rodapé do menu lateral' : 'em Menu → Tour guiado'}.`
+			: ehDesktop
+				? 'Você pode refazer este tour quando quiser pelo rodapé do menu lateral ou no Ctrl+K.'
+				: 'Você pode refazer este tour quando quiser tocando em Menu → Tour guiado.',
 		icone: 'perfil',
 		tom: 'inicio',
 		rota: '/perfil',
@@ -527,7 +540,7 @@ export function montarRoteiroTour(
 		ladoDesktop: 'baixo'
 	});
 
-	return passos;
+	return curto ? passos.filter((p) => PARADAS_DO_CURTO.includes(p.id)) : passos;
 }
 
 /**
