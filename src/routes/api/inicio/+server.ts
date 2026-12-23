@@ -29,12 +29,8 @@ import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import type { Database } from '$server/db';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { avisoDeLideranca } from '$server/lideranca/mandatos';
-import {
-	carregarPublico,
-	filtroVisibilidadeEventos,
-	grupoAtualDaPessoa,
-	podeResponderPresenca
-} from '$server/eventos/publico';
+import { filtroVisibilidadeEventos } from '$server/eventos/publico';
+import { respostaAoEncontro } from '$server/eventos/minha-resposta';
 import {
 	estagiosQueSaoMembro,
 	carregarDados,
@@ -56,37 +52,6 @@ import { obrigadoDaPessoa } from '$server/responsabilidades/servico';
 import { situacaoNaEscala, type SituacaoNaEscala } from '$shared/escala';
 
 const DIA_MS = 86_400_000;
-
-/** As opções e a resposta da própria pessoa; `null` para quem só vê o encontro. */
-async function respostaAoEncontro(
-	banco: Database,
-	actor: Actor,
-	evento: {
-		id: string;
-		groupId: string | null;
-		audienceScope: string;
-		rsvpEnabled: boolean;
-		rsvpOptions: unknown;
-	}
-) {
-	if (!evento.rsvpEnabled) return null;
-	const [publico, meuGrupoId, [minha]] = await Promise.all([
-		carregarPublico(banco, evento),
-		grupoAtualDaPessoa(banco, actor.personId),
-		banco
-			.select({ option: eventRegistration.option, guests: eventRegistration.guests })
-			.from(eventRegistration)
-			.where(
-				and(
-					eq(eventRegistration.eventId, evento.id),
-					eq(eventRegistration.personId, actor.personId)
-				)
-			)
-			.limit(1)
-	]);
-	if (!podeResponderPresenca(actor, evento, publico, meuGrupoId)) return null;
-	return { opcoes: evento.rsvpOptions, minha: minha ?? null };
-}
 
 /**
  * Dados iniciais da tela /inicio para a pessoa autenticada.
