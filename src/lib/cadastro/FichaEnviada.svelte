@@ -33,7 +33,7 @@
 	onMount(() => titulo?.focus());
 </script>
 
-<div class="final">
+<main class="final">
 	<h1 class="titulo" tabindex="-1" bind:this={titulo}>
 		<svg class="visto" viewBox="0 0 52 52" width="30" height="30" aria-hidden="true">
 			<circle cx="26" cy="26" r="24" />
@@ -67,7 +67,7 @@
 			<Botao variante="texto" largura="cheia" href="/entrar">Já tenho acesso. Entrar</Botao>
 		</div>
 	</div>
-</div>
+</main>
 
 <style>
 	.final {

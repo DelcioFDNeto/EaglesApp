@@ -222,6 +222,7 @@ test.describe('E2E 25 — Ficha até o fim', () => {
 		await expect(p.getByText('Para enviar, marque que está ciente e autoriza.')).toHaveCount(0);
 		await enviar.tap();
 		await expect(titulo(p, 'Ficha enviada!')).toBeVisible();
+		await expect(p.getByRole('main')).toContainText('O que acontece agora');
 		// O número que vai receber o convite fica à vista, para a pessoa conferir.
 		await expect(p.getByText('(91) 98888-7766')).toBeVisible();
 		erros.verificar();

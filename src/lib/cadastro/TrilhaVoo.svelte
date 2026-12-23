@@ -54,7 +54,7 @@
 		gap: 4px;
 		height: 30px;
 		/* Espaço para a águia e a carta do fim não passarem da borda. */
-		margin: 0 16px 0 12px;
+		margin: 0 26px 0 12px;
 	}
 
 	.trecho {
@@ -94,12 +94,11 @@
 		filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.5));
 	}
 
-	/* O destino: a carta da pessoa, vazia até ela chegar. */
+	/* O destino: a carta da pessoa, vazia até ela chegar. A águia pousa ao lado. */
 	.chegada {
 		position: absolute;
-		right: -15px;
+		right: -25px;
 		top: 8px;
-		z-index: -1;
 		width: 10px;
 		height: 14px;
 		border: 1.5px solid rgb(244 238 238 / 0.4);
