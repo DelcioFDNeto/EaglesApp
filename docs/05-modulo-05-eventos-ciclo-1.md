@@ -232,3 +232,38 @@ Desenho em `docs/superpowers/specs/2026-12-23-vontade-de-voltar-design.md`. O ap
 - Integração: `momentos-no-inicio` (8 casos), `quem-serviu` (23) e `conquistas` (11); `api-momentos` ganhou um caso.
 - Unidade: `momentos-vistos`, `obrigado` e `conquistas-guardadas`.
 - Ponta a ponta: `23-vontade-de-voltar`.
+
+---
+
+## Atualização de 23/12/2026 — telas de quem lidera
+
+Desenho em `docs/superpowers/specs/2026-12-23-telas-de-quem-lidera-design.md`. Quem lidera usa a página do encontro em momentos diferentes: antes, monta a escala e convida; na hora, faz a chamada; depois, guarda as fotos. Estava tudo numa página só, e no celular a chamada só começava depois de quatro telas de rolagem. O formulário de evento ocupava três.
+
+Só o app mudou: sem migração, sem rota nova e sem mudança na API.
+
+| Tela                                    | O que mudou                                                                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `/eventos/[id]`                         | Quatro abas para quem lidera: Encontro, Escala, Respostas e Chamada. Quem só participa continua com a página inteira, na mesma ordem |
+| `/eventos/novo`, `/eventos/[id]/editar` | À vista, nome, começo e local. O resto fica em "Mais opções"                                                                         |
+
+| #    | Regra                                                                                                                                                                                                                                                                                                                                                                                                   | Origem                               |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| E-44 | **A página do encontro tem abas para quem cuida do encontro, da escala ou da presença.** Encontro: a própria resposta, o convite, os Momentos e os anexos. Escala: as categorias e as outras responsabilidades. Respostas: quem falta e, depois, quem respondeu. Chamada: o check-in por QR Code (se ligado), a chamada e o resultado. O nome, a data, o local e os botões ficam sempre acima das abas. | `[REQ]` usuário, 23/12/2026          |
+| E-45 | **Qual aba abre.** "Encontro". Para quem faz a chamada, de 1 hora antes do começo em diante, "Chamada". Vale a hora em que a página abriu: a aba não troca sozinha. Encontro cancelado abre em "Encontro". O link das fotos abre em "Encontro", e o do QR Code, em "Chamada".                                                                                                                           | `[DEC]`                              |
+| E-46 | **A aba fica no endereço** (`?aba=`): recarregar e voltar abrem na mesma. Trocar de aba não perde o texto que estava sendo escrito nem interrompe o envio de fotos.                                                                                                                                                                                                                                     | `[DEC]`                              |
+| E-47 | **Na hora do encontro, os Momentos sobem** para antes do convite, na aba Encontro, também a partir de 1 hora antes.                                                                                                                                                                                                                                                                                     | `[DEC]`                              |
+| E-48 | **O formulário mostra nome, começo e local.** Os outros campos ficam em "Mais opções", que diz numa linha o que está valendo: ninguém cria um encontro com uma escolha que não viu. O tipo e o subgrupo ficam à vista quando são obrigatórios e o app não tem o que sugerir. Vale para criar, duplicar e editar.                                                                                        | `[REQ]` usuário, 23/12/2026, `[DEC]` |
+| E-49 | **Erro num campo guardado** abre "Mais opções" e leva até ele.                                                                                                                                                                                                                                                                                                                                          | `[DEC]`                              |
+| E-50 | **Mudar o começo leva o término junto,** com a mesma duração. Quem muda o término muda a duração, e um encontro sem término continua sem.                                                                                                                                                                                                                                                               | `[DEC]`                              |
+| E-51 | **Endereço novo com o link do mapa antigo.** Se o endereço muda e o link que veio com ele continua o mesmo, a tela avisa e oferece tirar o link.                                                                                                                                                                                                                                                        | `[DEC]`                              |
+
+### Defeitos antigos corrigidos no caminho
+
+- No formulário, público sem ninguém e respostas repetidas mostravam o erro, mas a tela não ia até ele. E a mensagem do público continuava ali depois de a pessoa escolher alguém.
+- Na chamada, o botão "Atrasou" tinha outro nome para leitor de tela e comando de voz ("chegou atrasado(a)"): quem dizia "Atrasou" não o acionava.
+- No cabeçalho do encontro, um endereço comprido deixava o alfinete sozinho numa linha e empurrava o resto para baixo. E o link "Abrir no Maps" tinha 22 px de altura; a área de toque agora passa dos 44 px do projeto. Vale para todos.
+
+### Testes
+
+- Unidade: `abas-do-encontro` (6 casos); `formulario-evento` ganhou 12.
+- Ponta a ponta: `24-telas-de-quem-lidera` (6). Os testes 02, 05, 14, 16, 17 e 20 passaram a abrir a aba ou "Mais opções" antes de usar o que ficou guardado, e a auditoria de acessibilidade do 13 passou a cobrir o formulário e as quatro abas.

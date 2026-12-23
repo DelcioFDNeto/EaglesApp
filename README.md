@@ -25,7 +25,7 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 ### Como ele acompanha a rotina
 
 1. **Antes do encontro.** O PG pode se repetir toda semana, a cada quinze dias ou todo mês. O convite sai pronto para o WhatsApp, com arte e o link do encontro. Cada pessoa responde num toque, no Início, e quem lidera vê quem falta responder. O app sugere a escala, quem cuida confirma, e quem foi escalado diz se pode fazer. Se o encontro muda ou é cancelado, o recado para o grupo já sai escrito.
-2. **No dia.** A chamada é feita no celular, com busca pelo nome. Se a liderança ligar, também dá para fazer check-in por QR Code.
+2. **No dia.** Na hora do encontro, a página já abre na chamada, com busca pelo nome. Se a liderança ligar, também dá para fazer check-in por QR Code.
 3. **Depois.** As fotos e os vídeos vão para os Momentos do evento e aparecem no Início de quem pode vê-lo. Quem serviu recebe um obrigado. O que entrou e saiu vai para o financeiro, que mostra o resultado daquele evento, e o que ficou combinado vira tarefa com responsável e prazo.
 4. **Ao longo do ano.** A liderança acompanha a frequência dos PGs e a contribuição mensal, e o **Eagles Awards** premia os destaques do ano numa cerimônia em tela cheia.
 
@@ -68,11 +68,11 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Telas                          | **47**                                                                               |
 | Rotas da API                   | **158** arquivos                                                                     |
 | Banco                          | **69** tabelas, **52** migrações (`0000`–`0051`)                                     |
-| Testes de unidade e integração | **1.878**, em **164** arquivos (**75** de integração com PGlite e **89** de unidade) |
-| Testes de ponta a ponta        | **107**, em **23** arquivos (Playwright, sem Docker)                                 |
+| Testes de unidade e integração | **1.896**, em **165** arquivos (**75** de integração com PGlite e **90** de unidade) |
+| Testes de ponta a ponta        | **113**, em **24** arquivos (Playwright, sem Docker)                                 |
 | JavaScript inicial             | **98,1 KB** comprimido (limite de 100 KB)                                            |
 
-**Produção:** o app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. Falta publicar o que veio depois: as fotos sem localização (`0048`, só na API) e, no app e na API, o que mudou do convite à resposta, na escala (`0049`), na primeira semana (`0050`) e depois do encontro (`0051`). A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. Falta publicar o que veio depois: as fotos sem localização (`0048`, só na API) e, no app e na API, o que mudou do convite à resposta, na escala (`0049`), na primeira semana (`0050`) e depois do encontro (`0051`); e, só no app, as telas de quem lidera. A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
@@ -288,7 +288,7 @@ src/
 │   └── …                47 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, primeiro-master.ts, compose dev
-tests/                   164 suítes Vitest (75 integração PGlite + 89 unidade) + 23 arquivos E2E Playwright
+tests/                   165 suítes Vitest (75 integração PGlite + 90 unidade) + 24 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```

@@ -1,7 +1,7 @@
 # Telas de quem lidera — design
 
 **Data:** 23/12/2026
-**Situação:** aprovado em 23/12/2026 (proposta D22 do roadmap), em construção
+**Situação:** aprovado (proposta D22 do roadmap) e implementado em 23/12/2026
 
 ## 1. Por quê
 
@@ -74,3 +74,25 @@ A chamada é feita em pé, na porta, com gente chegando. E o formulário pede pa
 1. **Abas:** qual abre, no endereço, e a página do encontro.
 2. **Formulário:** campos à vista, "Mais opções", término e link do mapa.
 3. **Documentos, verificação completa e envio.**
+
+## 7. Decidido durante a construção
+
+- **Enquanto a lista de pessoas chega,** a aba Chamada mostra o carregamento. Sem isso, abria com um resultado vazio que depois saía do lugar.
+- **Locais recentes numa linha só no celular,** que corre de lado. Empilhados, seis endereços empurrariam "Criar evento" para fora da tela.
+- **O resumo some quando "Mais opções" está aberto.** Os campos já dizem, e o texto mudando de tamanho os tiraria do lugar debaixo do dedo.
+- **O aviso do link do mapa não afirma que o lugar mudou.** O app não tem como saber se a pessoa trocou o endereço ou só completou. O texto é "O link do mapa não mudou. Se o encontro é em outro lugar, tire o link."
+- **O erro do público vem antes da lista,** onde a pessoa vai escolher, e some quando ela escolhe.
+- **Os avisos do CEP e do link** foram para perto do campo que eles preenchem ou do campo em que a pessoa está.
+- **Corrigido no caminho,** por estar nas telas do pacote: o nome do botão "Atrasou" para leitor de tela e comando de voz e, no cabeçalho do encontro, o endereço comprido que deixava o alfinete sozinho numa linha e o link "Abrir no Maps", pequeno para o dedo.
+- **Fora deste pacote:** um teste mostrou que voltar no instante em que uma tela abre deixa a tela errada. Já acontecia antes e ficou registrado no roadmap (C10).
+
+### Depois, no mesmo celular de 390 × 844
+
+| Tela                                        | Altura            | O que importa começa em                                            |
+| ------------------------------------------- | ----------------- | ------------------------------------------------------------------ |
+| Encontro do PG na hora, para quem lidera    | 2.413 px          | "Chamada" em 526 px, na primeira tela; o primeiro "Veio" em 911 px |
+| Encontro do PG dias antes, para quem lidera | 2.084 px          | "Sua participação" em 543 px                                       |
+| Abas Escala e Respostas                     | 1.443 px e 891 px | Logo abaixo das abas                                               |
+| Encontro do PG, para quem participa         | 2.098 px          | Igual a antes                                                      |
+| Novo evento                                 | 844 px            | "Criar evento" em 597 px, na primeira tela                         |
+| Editar evento                               | 844 px            | "Salvar alterações" em 597 px, na primeira tela                    |

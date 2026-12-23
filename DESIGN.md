@@ -194,6 +194,8 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 6. **Cores nunca como único sinal.** Todo estado (erro, sucesso, aviso) tem ícone + texto.
 7. **Microcopy direto.** Sem travessão decorativo, sem negrito de efeito, sem jargão técnico vazando para o usuário.
 8. **Estados completos:** vazio útil, carregamento sem layout shift, erro acionável, offline com botão de recarregar, sucesso, permissão negada.
+9. **Formulário comprido mostra só o essencial.** O resto fica num bloco que abre no lugar (`<details>`), diz numa linha o que está valendo e se abre sozinho quando o erro está lá dentro.
+10. **Página com trabalhos de momentos diferentes usa abas,** com a aba no endereço (`?aba=`) e os painéis montados, para trocar de aba não perder nada.
 
 ## 8. Primitivas de interface (`src/lib/ui/`)
 
@@ -202,13 +204,13 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 | `Botao.svelte`             | Variantes `primario`, `secundario`, `fantasma`, `perigo`; `tamanho="compacto"`; spinner sem shift.                                                                                                |
 | `Campo.svelte`             | Input 16px, busca limpa (`limpavel`), alternador de senha, erro/ajuda acessíveis.                                                                                                                 |
 | `CampoLogin.svelte`        | O e-mail ou telefone de entrar, à vista e só para leitura, no mesmo formulário em que a senha é criada: o gerenciador de senhas do aparelho guarda os dois.                                       |
-| `Abas.svelte`              | Abas com indicador inferior deslizante em `transform`, rolagem horizontal limpa e `role="tablist"`.                                                                                               |
+| `Abas.svelte`              | Abas com indicador inferior deslizante em `transform`, rolagem horizontal limpa e `role="tablist"`. Com `cheia`, dividem a largura toda, para poucas abas caberem num celular estreito.           |
 | `Segmentos.svelte`         | Controle segmentado com pílula deslizante em `transform` (`tablist` ou `radiogroup`).                                                                                                             |
 | `Interruptor.svelte`       | Switch `role="switch"` acessível com pino deslizante em `transform` e alvo de toque ≥ 44 px.                                                                                                      |
 | `Gaveta.svelte`            | Bottom sheet interrompível por arraste (`--ease-gaveta`, zero `@keyframes` durante o arraste).                                                                                                    |
 | `PaletaComandos.svelte`    | Busca rápida `Ctrl+K` / `⌘K` com abertura instantânea (`0 ms`), filtragem por teclado e rotas/ações.                                                                                              |
 | `Toaster.svelte`           | Notificações efêmeras (`src/lib/toasts.svelte.ts`) no canto/topo, sem travar a leitura.                                                                                                           |
-| `Esqueleto.svelte`         | Skeletons leves combinados ao layout (`inicio`, `lista`, `grade`, `perfil`, `detalhe`), sem shimmer.                                                                                              |
+| `Esqueleto.svelte`         | Skeletons leves combinados ao layout (`inicio`, `lista`, `cartoes`, `perfil`, `blocos`), sem shimmer.                                                                                             |
 | `Vazio.svelte`             | Empty state limpo e acionável com ícone discreto, título, orientação e botão opcional.                                                                                                            |
 | `Moldura.svelte`           | Orquestra a navegação: `MenuLateral` (desktop), faixa da marca + `BarraInferior` + `Gaveta` com `MapaModulos` (celular), lembrete de senha provisória, "visitados recentemente".                  |
 | `nav/MenuLateral.svelte`   | Ícones com tom do módulo, indicador deslizante que muda de cor, pendências por módulo, cartão de saudação, recolhível em trilho de 76 px (tecla `[`) com dica flutuante.                          |
