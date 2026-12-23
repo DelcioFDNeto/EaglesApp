@@ -10,6 +10,7 @@
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { conquista } from '$lib/conquistas/estado.svelte';
+	import MinhasConquistas from '$lib/conquistas/MinhasConquistas.svelte';
 	import { fichaDraftCompleta } from '$lib/conquistas/regras';
 	import CartaoEagles from '$lib/cadastro/CartaoEagles.svelte';
 	import { ehMenor as fichaDeMenor } from '$lib/cadastro/estado';
@@ -740,6 +741,10 @@
 
 						{#if perfil.ondeServiu?.length}
 							<OndeServiu servicos={perfil.ondeServiu} />
+						{/if}
+
+						{#if perfil.conquistas}
+							<MinhasConquistas pessoaId={perfil.id} guardadas={perfil.conquistas} />
 						{/if}
 
 						<CamposPersonalizados pessoaId={perfil.id} proprio aoSalvar={(m) => (mensagem = m)} />

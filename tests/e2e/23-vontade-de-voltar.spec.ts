@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import {
 	abrirCelular,
+	antesDosOutros,
 	autorizacao,
 	criarPelaApi,
 	daquiADias,
@@ -150,5 +151,49 @@ test.describe('E2E 23 — Vontade de voltar', () => {
 		await page.goto('/perfil', { waitUntil: 'networkidle' });
 		await expect(page.getByRole('region', { name: 'Minha frequência' })).toBeVisible();
 		await expect(servicosDe(page).getByText('PG do obrigado E2E')).toHaveCount(0);
+	});
+
+	test('as conquistas ficam no perfil e vão junto para o celular novo', async ({
+		page,
+		browser
+	}) => {
+		await entrarComo(page, 'ana@eagles.local');
+		await criarPelaApi(page, {
+			title: 'Encontro da conquista E2E',
+			startsAt: await antesDosOutros(page)
+		});
+		const conquistasDe = (tela: Page) => tela.getByRole('region', { name: 'Conquistas' });
+		const hoje = new Intl.DateTimeFormat('pt-BR', {
+			day: '2-digit',
+			month: 'short',
+			year: 'numeric'
+		}).format();
+
+		// A presença confirmada agora, e uma que o aparelho tinha da versão anterior, sem dia.
+		const antigo = await abrirCelular(browser);
+		await entrarComo(antigo.tela, 'leticia@eagles.local');
+		await antigo.tela.evaluate(() => {
+			const { personId } = JSON.parse(atob(localStorage.getItem('eagles_token')!.split('.')[1]!));
+			localStorage.setItem(`eagles:conquista:${personId}:chegada`, '1');
+		});
+		const cartao = antigo.tela.getByRole('region', { name: 'Encontro da conquista E2E' });
+		await cartao.getByRole('button', { name: 'Vou', exact: true }).click();
+		await expect(
+			antigo.tela.locator('.conquista', { hasText: 'Presença confirmada' })
+		).toBeVisible();
+		await antigo.tela.goto('/perfil', { waitUntil: 'networkidle' });
+		await expect(conquistasDe(antigo.tela).getByRole('listitem')).toHaveCount(2);
+		await verificarSemOverflow(antigo.tela, 'Perfil com as conquistas');
+		await antigo.fechar();
+
+		const novo = await abrirCelular(browser);
+		await entrarComo(novo.tela, 'leticia@eagles.local');
+		await novo.tela.goto('/perfil', { waitUntil: 'networkidle' });
+		const lista = conquistasDe(novo.tela).getByRole('listitem');
+		await expect(lista).toHaveCount(2);
+		await expect(lista.first()).toContainText(`Presença confirmada ${hoje}`);
+		await expect(lista.last()).toContainText('Tudo pronto');
+		await expect(lista.last().locator('time')).toHaveCount(0);
+		await novo.fechar();
 	});
 });

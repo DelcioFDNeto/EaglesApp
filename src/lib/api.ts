@@ -13,6 +13,7 @@ import { buscarComCache, limparCacheLocal } from '$lib/cache/sync';
 import { rotaDeEntrada } from '$lib/destino';
 import { recentes } from '$lib/recentes.svelte';
 import type { AtributosPessoa } from '$shared/atributos';
+import type { ConquistaGuardada } from '$shared/conquistas';
 import type { MinhaFuncao, Servico, SituacaoNaEscala } from '$shared/escala';
 import type { MomentosNovos } from '$shared/midias';
 import type { MinhaResposta, OpcaoRsvp } from '$shared/rsvp';
@@ -181,6 +182,7 @@ export type Perfil = {
 	cargos?: CargoPessoa[];
 	/** Os últimos encontros em que a pessoa serviu. */
 	ondeServiu?: Servico[];
+	conquistas?: ConquistaGuardada[];
 	perfil: {
 		telefone: string | null;
 		whatsapp: string | null;

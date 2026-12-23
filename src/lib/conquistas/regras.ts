@@ -4,8 +4,7 @@
  */
 import { lerToken } from '$lib/token';
 import type { AtributosPessoa } from '$shared/atributos';
-
-export type ChaveConquista = 'primeiros-passos' | 'chegada' | 'presenca' | 'ficha-draft';
+import type { ChaveConquista } from '$shared/conquistas';
 
 export const CONQUISTAS: Record<ChaveConquista, { titulo: string; texto: string }> = {
 	'primeiros-passos': {
@@ -32,6 +31,10 @@ export function pessoaDoToken(token: string | null | undefined): string | null {
 	return typeof personId === 'string' && personId !== '' ? personId : null;
 }
 
+/** Onde o aparelho guarda o dia em que a pessoa ganhou a conquista. */
+export const marcaDaConquista = (personId: string, chave: ChaveConquista) =>
+	`eagles:conquista:${personId}:${chave}`;
+
 /**
  * Marca a conquista e diz se é a primeira vez. Sem pessoa, ou com o
  * armazenamento bloqueado ou cheio, responde `false`: melhor nenhuma conquista
@@ -40,13 +43,14 @@ export function pessoaDoToken(token: string | null | undefined): string | null {
 export function reivindicar(
 	armazenamento: Pick<Storage, 'getItem' | 'setItem'>,
 	personId: string | null,
-	chave: ChaveConquista
+	chave: ChaveConquista,
+	agora = new Date()
 ): boolean {
 	if (!personId) return false;
-	const item = `eagles:conquista:${personId}:${chave}`;
+	const item = marcaDaConquista(personId, chave);
 	try {
 		if (armazenamento.getItem(item) !== null) return false;
-		armazenamento.setItem(item, '1');
+		armazenamento.setItem(item, agora.toISOString());
 		return true;
 	} catch {
 		return false;

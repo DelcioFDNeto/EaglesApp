@@ -3,6 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
 import {
+	conquista,
 	fileAsset,
 	groupMember,
 	person,
@@ -110,24 +111,29 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Pessoa não encontrada.' }, { status: 404 });
 	}
 
-	const [[perfil], [linhaAtributo], historico, premio, cargos, servicos] = await Promise.all([
-		banco.select().from(personProfile).where(eq(personProfile.personId, actor.personId)).limit(1),
-		banco
-			.select()
-			.from(personAttribute)
-			.where(eq(personAttribute.personId, actor.personId))
-			.limit(1),
-		banco
-			.select()
-			.from(personStatusHistory)
-			.where(eq(personStatusHistory.personId, actor.personId))
-			.orderBy(desc(personStatusHistory.occurredAt))
-			.limit(30),
-		// O selo do cartão: o prêmio mais recente no Eagles Awards (Hall da Fama).
-		seloDaPessoa(banco, actor.teamId, actor.personId),
-		cargosDaPessoa(banco, actor.personId),
-		ondeServiu(banco, actor)
-	]);
+	const [[perfil], [linhaAtributo], historico, premio, cargos, servicos, conquistas] =
+		await Promise.all([
+			banco.select().from(personProfile).where(eq(personProfile.personId, actor.personId)).limit(1),
+			banco
+				.select()
+				.from(personAttribute)
+				.where(eq(personAttribute.personId, actor.personId))
+				.limit(1),
+			banco
+				.select()
+				.from(personStatusHistory)
+				.where(eq(personStatusHistory.personId, actor.personId))
+				.orderBy(desc(personStatusHistory.occurredAt))
+				.limit(30),
+			// O selo do cartão: o prêmio mais recente no Eagles Awards (Hall da Fama).
+			seloDaPessoa(banco, actor.teamId, actor.personId),
+			cargosDaPessoa(banco, actor.personId),
+			ondeServiu(banco, actor),
+			banco
+				.select({ chave: conquista.chave, em: conquista.conquistadaEm })
+				.from(conquista)
+				.where(eq(conquista.personId, actor.personId))
+		]);
 
 	let avaliadoPorNome: string | null = null;
 	if (linhaAtributo?.evaluatedByPersonId) {
@@ -153,6 +159,7 @@ export const GET = async ({ request, locals }) => {
 		premio,
 		cargos,
 		ondeServiu: servicos,
+		conquistas,
 		perfil: perfil
 			? {
 					telefone: perfil.phone,

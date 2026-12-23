@@ -27,6 +27,7 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { ChaveConquista } from '../../../shared/conquistas';
 import type { RespostaDaEscala } from '../../../shared/escala';
 import { uuidv7 } from '../id';
 
@@ -2528,3 +2529,19 @@ export const awardEntryMemberRelations = relations(awardEntryMember, ({ one }) =
 	person: one(person, { fields: [awardEntryMember.personId], references: [person.id] }),
 	photo: one(fileAsset, { fields: [awardEntryMember.photoFileId], references: [fileAsset.id] })
 }));
+
+/** Conquistas de cada pessoa, com o dia da primeira vez. Só ela vê, no próprio perfil. */
+export const conquista = pgTable(
+	'conquista',
+	{
+		id: pk(),
+		personId: uuid('person_id')
+			.notNull()
+			.references(() => person.id, { onDelete: 'cascade' }),
+		chave: text('chave').$type<ChaveConquista>().notNull(),
+		/** Nula nas que o aparelho já tinha antes de guardar o dia. */
+		conquistadaEm: timestamp('conquistada_em', { withTimezone: true }),
+		createdAt: createdAt()
+	},
+	(t) => [uniqueIndex('conquista_person_chave_idx').on(t.personId, t.chave)]
+);

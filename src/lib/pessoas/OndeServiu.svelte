@@ -16,8 +16,10 @@
 </script>
 
 <section id="onde-voce-serviu" aria-labelledby="titulo-onde-voce-serviu" {@attach chegarPeloLink}>
-	<h2 id="titulo-onde-voce-serviu" tabindex="-1">Onde você serviu</h2>
-	<p class="sub">Só você vê esta lista.</p>
+	<div class="cabecalho">
+		<h2 id="titulo-onde-voce-serviu" tabindex="-1">Onde você serviu</h2>
+		<p class="sub">Só você vê esta lista.</p>
+	</div>
 	<ul>
 		{#each visiveis as s (s.eventoId)}
 			<li>
@@ -47,6 +49,12 @@
 		gap: var(--esp-3);
 		/* Abaixo da barra do topo, no celular. */
 		scroll-margin-top: calc(56px + var(--esp-2));
+	}
+
+	.cabecalho {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-1);
 	}
 
 	h2 {

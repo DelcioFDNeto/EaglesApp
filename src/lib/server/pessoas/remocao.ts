@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../db';
 import {
 	auditLog,
+	conquista,
 	customFieldValue,
 	escala,
 	eventAudience,
@@ -426,9 +427,9 @@ export async function excluirPessoaPermanentemente(
  * Anonimização definitiva (LGPD): mantém apenas a linha anônima em `person`
  * para preservar integridade referencial de financeiro (RN-21) e auditoria
  * (RN-28), apagando conta de login (libera e-mail e telefone para reuso),
- * perfil, fotos, atributos, campos extras, papéis, notificações, os motivos que
- * a pessoa deu para não poder na escala e as cópias do nome em outros registros,
- * e tirando a pessoa de "Pessoas removidas". Irreversível.
+ * perfil, fotos, atributos, campos extras, conquistas, papéis, notificações, os
+ * motivos que a pessoa deu para não poder na escala e as cópias do nome em outros
+ * registros, e tirando a pessoa de "Pessoas removidas". Irreversível.
  */
 export async function anonimizarPessoaDefinitivamente(
 	banco: Database,
@@ -498,6 +499,7 @@ export async function anonimizarPessoaDefinitivamente(
 			);
 		await tx.delete(personAttribute).where(eq(personAttribute.personId, args.personId));
 		await tx.delete(customFieldValue).where(eq(customFieldValue.personId, args.personId));
+		await tx.delete(conquista).where(eq(conquista.personId, args.personId));
 		await tx.delete(personRole).where(eq(personRole.personId, args.personId));
 		await tx.delete(invite).where(eq(invite.personId, args.personId));
 		await tx.delete(senhaReset).where(eq(senhaReset.personId, args.personId));
