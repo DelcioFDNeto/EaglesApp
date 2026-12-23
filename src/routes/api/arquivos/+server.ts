@@ -1,12 +1,11 @@
 import { json } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
 import { db } from '$server/db';
-import { consent, fileAsset, person, personProfile } from '$server/db/schema';
+import { consent, fileAsset } from '$server/db/schema';
 import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { audit } from '$server/audit/log';
-import { MAIORIDADE, idadeEm, validarIdade } from '$server/pessoas/menores';
-import { consentimentosVigentes } from '$server/pessoas/consentimento';
+import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
+import { regraDaFoto } from '$server/pessoas/consentimento';
 import {
 	ehEscopoArquivo,
 	ehEscopoAudioHall,
@@ -78,26 +77,12 @@ export const POST = async ({ request, locals }) => {
 			return json({ erro: 'Sem permissão para enviar foto de perfil.' }, { status: 403 });
 		}
 
-		// Regra de idade (ADR 0003 / LGPD): menor de 18 anos só guarda foto com
-		// os consentimentos `dados_cadastrais` e `foto` do responsável (RN-31).
-		const [[pessoa], [perfil]] = await Promise.all([
-			banco
-				.select({ birthDate: person.birthDate })
-				.from(person)
-				.where(eq(person.id, actor.personId))
-				.limit(1),
-			banco
-				.select({ birthDate: personProfile.birthDate })
-				.from(personProfile)
-				.where(eq(personProfile.personId, actor.personId))
-				.limit(1)
-		]);
-
-		dataNascimento = pessoa?.birthDate ?? perfil?.birthDate ?? null;
-		consentimentosFoto = await consentimentosVigentes(banco, actor.personId, dataNascimento);
-		const erroIdade = validarIdade(dataNascimento, ['foto'], false, new Date(), consentimentosFoto);
-		if (erroIdade) {
-			return json({ erro: erroIdade }, { status: 400 });
+		// Regra de idade (ADR 0003 / LGPD).
+		const regra = await regraDaFoto(banco, actor.personId);
+		dataNascimento = regra.nascimento;
+		consentimentosFoto = regra.consentimentos;
+		if (regra.erro) {
+			return json({ erro: regra.erro }, { status: 400 });
 		}
 	} else if (scope === 'consentimento') {
 		// Termo de consentimento: quem cuida do cadastro de alguém (ADR 0003).

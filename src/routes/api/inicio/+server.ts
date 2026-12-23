@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { temPapel } from '$server/comunicacao/publico';
+import { chegadaDaPessoa } from '$server/pessoas/chegada';
 import { listarEstagios } from '$server/pessoas/jornada';
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, or } from 'drizzle-orm';
 import { db } from '$server/db';
@@ -285,9 +286,10 @@ export const GET = async ({ request, locals }) => {
 	const papeis = [...new Set(actor.assignments.map((a) => a.roleKey))];
 	const permissoes = [...new Set(actor.assignments.flatMap((a) => [...a.permissions]))];
 
-	const [avisoLideranca, passos, dashboard] = await Promise.all([
+	const [avisoLideranca, passos, chegada, dashboard] = await Promise.all([
 		avisoDeLideranca(banco, actor),
 		primeirosPassos(banco, actor),
+		chegadaDaPessoa(banco, actor, agora, Boolean(proximoEvento?.resposta)),
 		montarDashboard(banco, actor, agora)
 	]);
 
@@ -303,6 +305,7 @@ export const GET = async ({ request, locals }) => {
 		// Só para Master e líderes: mandato vencendo/vencido ou vaga aberta.
 		avisoLideranca,
 		primeirosPassos: passos,
+		chegada,
 		dashboard,
 		// Senha provisória do suporte: a moldura lembra de criar a própria.
 		trocarSenha: contaPropria?.trocarSenha ?? false

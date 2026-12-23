@@ -319,6 +319,8 @@ export type Inicio = {
 		pessoas: boolean | null;
 		evento: boolean | null;
 	};
+	/** Nos primeiros 30 dias de acesso: o que a pessoa já fez (`null` = não se aplica a ela). */
+	chegada?: { resposta: boolean | null; foto: boolean | null } | null;
 	/** Visão resumida da tela inicial, ajustada às permissões da pessoa (§22). */
 	dashboard?: DashboardInicio;
 	/** Entrou com senha provisória do suporte e ainda não criou a própria. */
