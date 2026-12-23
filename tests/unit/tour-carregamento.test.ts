@@ -52,13 +52,15 @@ describe('abrir o tour', () => {
 	const TELA = () => {};
 	const erro = vi.fn();
 	const sucesso = vi.fn();
+	const goto = vi.fn();
 
 	beforeEach(() => {
 		vi.resetModules();
 		erro.mockReset();
 		sucesso.mockReset();
+		goto.mockReset();
 		vi.stubGlobal('window', { innerWidth: 1280, location: { pathname: '/inicio' } });
-		vi.doMock('$app/navigation', () => ({ goto: vi.fn() }));
+		vi.doMock('$app/navigation', () => ({ goto }));
 		vi.doMock('$lib/sessao.svelte', () => ({
 			sessao: {
 				dados: {
@@ -104,6 +106,18 @@ describe('abrir o tour', () => {
 		expect(sucesso).toHaveBeenCalledWith(
 			'Tour concluído! O completo, com todos os módulos, fica no topo do Início.'
 		);
+	});
+
+	it('concluir leva ao Início mesmo com o Perfil, a última parada, ainda abrindo', async () => {
+		const { tour } = await import(ESTADO);
+		await tour.iniciar();
+		tour.irPara(tour.total - 1);
+
+		// O endereço ainda é /inicio: o Perfil não terminou de abrir.
+		tour.avancar();
+
+		expect(tour.ativo).toBe(false);
+		expect(goto).toHaveBeenCalledWith('/inicio');
 	});
 
 	it('se o download falhar, avisa e o tour não abre', async () => {
