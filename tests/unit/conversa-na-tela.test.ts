@@ -1,0 +1,186 @@
+/** A conversa do assistente do lado do app: o que aparece enquanto a resposta chega e quando ela falha. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { conversa } from '../../src/lib/assistente/conversa.svelte';
+import type { EventoDaConversa, RespostaConversa } from '../../src/lib/shared/conversa-ia';
+
+const RESPOSTA: RespostaConversa = {
+	ok: true,
+	resposta: 'Leia João 3:16.',
+	topicos: [],
+	semPermissao: [],
+	provedor: 'ollama',
+	modelo: 'gemma4:e2b',
+	aviso: null,
+	restantes: 12,
+	atalhos: [{ rotulo: 'Ler João 3:16', href: 'https://www.bible.com/pt/bible/129/JHN.3.16.NVI' }]
+};
+
+/** Uma resposta que chega aos poucos, comandada pelo teste. */
+function servidor() {
+	let controle!: ReadableStreamDefaultController<Uint8Array>;
+	let pedido!: RequestInit;
+	const fetchFalso = vi.fn(async (_url: string, opts: RequestInit) => {
+		pedido = opts;
+		const corpo = new ReadableStream<Uint8Array>({ start: (c) => void (controle = c) });
+		opts.signal?.addEventListener('abort', () => {
+			controle.error(new DOMException('Aborted', 'AbortError'));
+		});
+		return new Response(corpo, { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+	});
+	vi.stubGlobal('fetch', fetchFalso);
+	return {
+		fetchFalso,
+		get cabecalhos() {
+			return pedido.headers as Record<string, string>;
+		},
+		get enviado() {
+			return JSON.parse(String(pedido.body)) as { mensagens: unknown[] };
+		},
+		get cancelado() {
+			return pedido.signal!.aborted;
+		},
+		async mandar(evento: EventoDaConversa) {
+			await vi.waitFor(() => expect(controle).toBeDefined());
+			controle.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(evento)}\n\n`));
+			await new Promise((ok) => setTimeout(ok));
+		},
+		cair: () => controle.error(new TypeError('network error')),
+		fechar: () => controle.close()
+	};
+}
+
+const json = (corpo: unknown, status = 200) =>
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async () => Response.json(corpo, { status }))
+	);
+const ultima = () => conversa.mensagens.at(-1);
+const textos = () => conversa.mensagens.map((m) => m.texto);
+
+beforeEach(() => conversa.limpar());
+afterEach(() => void vi.unstubAllGlobals());
+
+describe('a resposta chega aos poucos', () => {
+	it('o texto cresce e, no fim, vira a mensagem inteira', async () => {
+		const s = servidor();
+		const fim = conversa.enviar('  Um versículo?  ');
+		await s.mandar({ tipo: 'espera', naFrente: 2 });
+		expect(s.cabecalhos.Accept).toContain('text/event-stream');
+		expect([conversa.enviando, conversa.naFrente, conversa.chegando]).toEqual([true, 2, '']);
+		await s.mandar({ tipo: 'pedaco', texto: 'Leia ' });
+		await s.mandar({ tipo: 'pedaco', texto: 'João' });
+		expect([conversa.naFrente, conversa.chegando]).toEqual([0, 'Leia João']);
+		expect(textos()).toEqual(['Um versículo?']);
+
+		await s.mandar({ tipo: 'fim', resposta: RESPOSTA });
+		await fim;
+		expect(ultima()).toMatchObject({
+			papel: 'assistente',
+			tipo: 'resposta',
+			texto: 'Leia João 3:16.',
+			atalhos: RESPOSTA.atalhos
+		});
+		expect([conversa.enviando, conversa.chegando, conversa.restantes]).toEqual([false, '', 12]);
+	});
+
+	it('a API que ainda não manda aos poucos responde de uma vez', async () => {
+		json(RESPOSTA);
+		await conversa.enviar('Um versículo?');
+		expect(textos()).toEqual(['Um versículo?', 'Leia João 3:16.']);
+		expect(conversa.restantes).toBe(12);
+	});
+});
+
+describe('parar', () => {
+	it('fica o que já foi escrito, e a mensagem conta', async () => {
+		json({ ...RESPOSTA, restantes: 8 });
+		await conversa.enviar('Primeira');
+		const s = servidor();
+		const fim = conversa.enviar('Conta uma história');
+		await s.mandar({ tipo: 'pedaco', texto: 'Era uma vez ' });
+		expect(conversa.parar()).toBeNull();
+		await fim;
+		expect(s.cancelado).toBe(true);
+		expect(ultima()).toMatchObject({ texto: 'Era uma vez', aviso: 'Você parou a resposta.' });
+		expect([conversa.enviando, conversa.chegando, conversa.restantes]).toEqual([false, '', 7]);
+	});
+
+	it('antes da primeira palavra, a pergunta volta para o campo', async () => {
+		const s = servidor();
+		const fim = conversa.enviar('Conta uma história');
+		await s.mandar({ tipo: 'espera', naFrente: 1 });
+		expect(conversa.parar()).toBe('Conta uma história');
+		await fim;
+		expect(conversa.mensagens).toEqual([]);
+		expect([conversa.enviando, conversa.naFrente]).toEqual([false, 0]);
+	});
+
+	it('"Nova conversa" no meio para o modelo, e nada da antiga aparece', async () => {
+		const s = servidor();
+		const fim = conversa.enviar('Conta uma história');
+		await s.mandar({ tipo: 'pedaco', texto: 'Era uma vez ' });
+		conversa.nova();
+		await fim;
+		expect(s.cancelado).toBe(true);
+		expect(conversa.mensagens).toEqual([]);
+		expect([conversa.enviando, conversa.chegando]).toEqual([false, '']);
+	});
+});
+
+describe('quando falha', () => {
+	it('a conexão cai no meio: fica o que chegou, com o aviso', async () => {
+		const s = servidor();
+		const fim = conversa.enviar('Conta uma história');
+		await s.mandar({ tipo: 'pedaco', texto: 'Era uma vez ' });
+		s.cair();
+		await fim;
+		expect(ultima()).toMatchObject({
+			papel: 'assistente',
+			texto: 'Era uma vez',
+			aviso: 'A conexão caiu antes do fim.'
+		});
+	});
+
+	it('sem resposta nenhuma: "Tentar de novo" manda a mesma pergunta, uma vez só na conversa', async () => {
+		const s = servidor();
+		const fim = conversa.enviar('Conta uma história');
+		await s.mandar({ tipo: 'erro', erro: 'O assistente está ocupado.' });
+		await fim;
+		const erro = ultima()!;
+		expect(erro).toMatchObject({ papel: 'erro', texto: 'O assistente está ocupado.' });
+
+		json(RESPOSTA);
+		await conversa.repetir(erro.id);
+		expect(textos()).toEqual(['Conta uma história', 'Leia João 3:16.']);
+	});
+
+	it('sem conexão também dá para tentar de novo; limite do dia, não', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => Promise.reject(new TypeError('Failed to fetch')))
+		);
+		await conversa.enviar('Bom dia!');
+		expect(ultima()).toMatchObject({
+			papel: 'erro',
+			texto: 'Sem conexão. Tente de novo.',
+			pergunta: 'Bom dia!'
+		});
+		json({ erro: 'Você já usou as 30 mensagens de hoje. Volte amanhã.' }, 429);
+		await conversa.enviar('Bom dia!');
+		expect(ultima()).toMatchObject({
+			papel: 'erro',
+			texto: expect.stringContaining('30 mensagens')
+		});
+		expect(ultima()).not.toHaveProperty('pergunta');
+	});
+
+	it('resposta que acaba sem o fim não deixa a tela esperando', async () => {
+		const s = servidor();
+		const fim = conversa.enviar('Bom dia!');
+		await s.mandar({ tipo: 'espera', naFrente: 1 });
+		s.fechar();
+		await fim;
+		expect(ultima()).toMatchObject({ papel: 'erro', texto: 'Sem conexão. Tente de novo.' });
+		expect(conversa.enviando).toBe(false);
+	});
+});

@@ -144,7 +144,7 @@ export type ChamadaLlm = {
 	esquema?: z.ZodType;
 	/** Cada pedaço da resposta, assim que chega. Só o modelo local responde aos poucos. */
 	aoReceber?: (pedaco: string) => void;
-	/** Há gente na frente, com quantas pessoas. Só o modelo local tem fila. */
+	/** Quantas pessoas há na frente, a cada mudança, até 0, que é a vez. Só o modelo local tem fila. */
 	aoEsperar?: (naFrente: number) => void;
 	/** Quem perguntou desistiu: para de gerar. */
 	sinal?: AbortSignal;

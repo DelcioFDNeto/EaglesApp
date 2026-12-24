@@ -1,12 +1,19 @@
 <script lang="ts">
 	import Botao from '$ui/Botao.svelte';
-	import { conversa } from '$lib/assistente/conversa.svelte';
-	import { novoId, type MensagemTela } from '$lib/assistente/historico';
 	import { toasts } from '$lib/toasts.svelte';
+	import { conversa } from './conversa.svelte';
+	import { novoId, type MensagemTela } from './historico';
 	import ListaSugestoes from './ListaSugestoes.svelte';
 	import TarefasDaAta from './TarefasDaAta.svelte';
 
-	let { mensagem }: { mensagem: MensagemTela } = $props();
+	let {
+		mensagem,
+		chegando = false
+	}: {
+		mensagem: MensagemTela;
+		/** Ainda sendo escrita: o leitor de tela espera o texto inteiro. */
+		chegando?: boolean;
+	} = $props();
 
 	let listaAberta = $state(false);
 
@@ -33,7 +40,19 @@
 {#if mensagem.papel === 'pessoa'}
 	<li class="balao pessoa"><p>{mensagem.texto}</p></li>
 {:else if mensagem.papel === 'erro'}
-	<li class="falha">{mensagem.texto}</li>
+	<li class="falha">
+		<p>{mensagem.texto}</p>
+		{#if mensagem.pergunta}
+			<Botao
+				variante="secundario"
+				tamanho="compacto"
+				desabilitado={conversa.enviando}
+				onclick={() => void conversa.repetir(mensagem.id)}
+			>
+				Tentar de novo
+			</Botao>
+		{/if}
+	</li>
 {:else if mensagem.tipo === 'redigido'}
 	{@const r = mensagem.resultado}
 	<li class="balao assistente cartao">
@@ -119,7 +138,7 @@
 		<ListaSugestoes />
 	</li>
 {:else}
-	<li class="balao assistente">
+	<li class="balao assistente" aria-live={chegando ? 'off' : undefined}>
 		<p>{mensagem.texto}</p>
 		{#if mensagem.aviso}
 			<p class="aviso">{mensagem.aviso}</p>
@@ -127,7 +146,16 @@
 		{#if mensagem.atalhos?.length}
 			<div class="acoes telas">
 				{#each mensagem.atalhos as a (a.href)}
-					<Botao variante="secundario" tamanho="compacto" href={a.href}>{a.rotulo}</Botao>
+					{@const fora = a.href.startsWith('https:')}
+					<Botao
+						variante="secundario"
+						tamanho="compacto"
+						href={a.href}
+						target={fora ? '_blank' : undefined}
+						rel={fora ? 'noopener noreferrer' : undefined}
+					>
+						{a.rotulo}{#if fora}<span class="visualmente-oculto"> (abre em nova aba)</span>{/if}
+					</Botao>
 				{/each}
 			</div>
 		{/if}
@@ -227,6 +255,11 @@
 	}
 	.falha {
 		align-self: center;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: var(--esp-2) var(--esp-3);
 		max-width: 100%;
 		padding: var(--esp-2) var(--esp-3);
 		border-radius: var(--raio);
@@ -234,5 +267,8 @@
 		color: var(--cor-erro);
 		font-size: var(--texto-sm);
 		text-align: center;
+	}
+	.falha p {
+		margin: 0;
 	}
 </style>

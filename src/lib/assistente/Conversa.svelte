@@ -1,0 +1,311 @@
+<script lang="ts">
+	import { tick, type Snippet } from 'svelte';
+	import Botao from '$ui/Botao.svelte';
+	import Vazio from '$ui/Vazio.svelte';
+	import { MAX_MENSAGEM } from '$shared/conversa-ia';
+	import { conversa } from './conversa.svelte';
+	import { podeEnviar } from './historico';
+	import MensagemChat from './MensagemChat.svelte';
+
+	/**
+	 * A conversa com o assistente: mensagens, sugestões e campo. Na tela do
+	 * Assistente ela cresce com a página; no painel (`embutida`), as mensagens
+	 * rolam por dentro e o campo fica embaixo.
+	 */
+	let {
+		sugestoes,
+		podeConversar,
+		embutida = false,
+		atalhos = undefined
+	}: {
+		sugestoes: readonly string[];
+		podeConversar: boolean;
+		embutida?: boolean;
+		/** Entre a conversa e o campo. */
+		atalhos?: Snippet;
+	} = $props();
+
+	let texto = $state('');
+	let campo: HTMLTextAreaElement | undefined = $state();
+	let compositor: HTMLElement | undefined = $state();
+	let lista: HTMLElement | undefined = $state();
+	let fim: HTMLElement | undefined = $state();
+
+	const avisoRestantes = $derived.by(() => {
+		const n = conversa.restantes;
+		if (n === null || n > 5) return null;
+		if (n === 0) return 'Acabaram as mensagens de hoje. Volte amanhã.';
+		return n === 1 ? 'Resta 1 mensagem hoje.' : `Restam ${n} mensagens hoje.`;
+	});
+
+	// --- A espera ---------------------------------------------------------------
+	let segundos = $state(0);
+	$effect(() => {
+		if (!conversa.enviando) return;
+		const relogio = setInterval(() => segundos++, 1000);
+		return () => {
+			clearInterval(relogio);
+			segundos = 0;
+		};
+	});
+	/** Depois de 1 segundo: antes disso, o segundo toque em "Enviar" pararia a resposta. */
+	const daParaParar = $derived(conversa.enviando && segundos >= 1);
+	const espera = $derived.by(() => {
+		const n = conversa.naFrente;
+		if (n > 0) return n === 1 ? '1 pessoa na sua frente…' : `${n} pessoas na sua frente…`;
+		return segundos < 8 ? 'Pensando…' : 'Ainda pensando… Pode usar o app enquanto isso.';
+	});
+
+	// --- Rolagem ----------------------------------------------------------------
+	// O fim da conversa fica à vista, menos para quem subiu para ler.
+	let noFim = true;
+	const alvo = $derived(embutida ? fim : compositor);
+	$effect.pre(() => {
+		void [conversa.mensagens.length, conversa.enviando, conversa.chegando];
+		const limite = (embutida ? lista?.getBoundingClientRect().bottom : undefined) ?? innerHeight;
+		noFim = !alvo || alvo.getBoundingClientRect().top <= limite + 32;
+	});
+	$effect(() => {
+		const ultima = conversa.mensagens.at(-1);
+		const escrevendo = conversa.chegando !== '';
+		void conversa.enviando;
+		if (!ultima || !(noFim || (ultima.papel === 'pessoa' && !escrevendo))) return;
+		const suave = !escrevendo && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+		void tick().then(() =>
+			alvo?.scrollIntoView({ block: 'nearest', behavior: suave ? 'smooth' : 'auto' })
+		);
+	});
+
+	/** Quem usa teclado continua no campo. No celular não: abriria o teclado por cima da resposta. */
+	function voltarAoCampo() {
+		if (matchMedia('(pointer: fine)').matches) campo?.focus();
+	}
+
+	async function enviar(mensagem: string) {
+		if (!podeConversar || !podeEnviar(mensagem, conversa.enviando)) return;
+		texto = '';
+		voltarAoCampo();
+		await conversa.enviar(mensagem);
+	}
+
+	function parar(e: MouseEvent) {
+		// O botão vira "Enviar" ainda neste toque, e mandaria de volta a pergunta que voltou ao campo.
+		e.preventDefault();
+		const pergunta = conversa.parar();
+		if (pergunta && !texto) texto = pergunta;
+		voltarAoCampo();
+	}
+
+	function aoTeclar(e: KeyboardEvent) {
+		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+			e.preventDefault();
+			void enviar(texto);
+		}
+	}
+</script>
+
+<div class="conversa" class:embutida>
+	<div class="lista" bind:this={lista} aria-live="polite" aria-relevant="additions">
+		{#if conversa.mensagens.length === 0}
+			<Vazio
+				aguia="mergulho"
+				titulo="Como posso ajudar?"
+				texto="Pergunte sobre o app, a Bíblia ou a equipe."
+			/>
+			{#if podeConversar}
+				<ul class="sugestoes" aria-label="Sugestões de pergunta">
+					{#each sugestoes as s (s)}
+						<li>
+							<button type="button" class="sugestao" onclick={() => enviar(s)}>{s}</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		{:else}
+			<ol class="mensagens" aria-label="Conversa com o assistente">
+				{#each conversa.mensagens as m (m.id)}
+					<MensagemChat mensagem={m} />
+				{/each}
+				{#if conversa.chegando}
+					<MensagemChat
+						mensagem={{
+							id: 'chegando',
+							papel: 'assistente',
+							tipo: 'resposta',
+							texto: conversa.chegando,
+							aviso: null
+						}}
+						chegando
+					/>
+				{:else if conversa.enviando}
+					<li class="pensando"><span class="pontos" aria-hidden="true"></span>{espera}</li>
+				{/if}
+			</ol>
+		{/if}
+		<div bind:this={fim}></div>
+	</div>
+
+	{@render atalhos?.()}
+
+	{#if avisoRestantes}
+		<p class="restantes" role="status" aria-live="polite">{avisoRestantes}</p>
+	{/if}
+
+	<form
+		class="compositor"
+		bind:this={compositor}
+		onsubmit={(e) => {
+			e.preventDefault();
+			void enviar(texto);
+		}}
+	>
+		<textarea
+			bind:this={campo}
+			aria-label="Mensagem"
+			placeholder="Escreva sua mensagem"
+			rows="1"
+			maxlength={MAX_MENSAGEM}
+			bind:value={texto}
+			onkeydown={aoTeclar}
+			disabled={!podeConversar}
+		></textarea>
+		<Botao
+			tipo={daParaParar ? 'button' : 'submit'}
+			variante={daParaParar ? 'secundario' : 'primario'}
+			onclick={daParaParar ? parar : undefined}
+			desabilitado={!podeConversar || (!conversa.enviando && !podeEnviar(texto, false))}
+			carregando={conversa.enviando && !daParaParar}
+		>
+			{daParaParar ? 'Parar' : 'Enviar'}
+		</Botao>
+	</form>
+</div>
+
+<style>
+	.conversa {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-4);
+	}
+	.embutida {
+		min-height: 0;
+		flex: 1;
+		gap: var(--esp-3);
+	}
+	.embutida .lista {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.sugestoes {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--esp-2);
+	}
+	.sugestao {
+		min-height: var(--toque-min);
+		padding: var(--esp-2) var(--esp-4);
+		border-radius: var(--raio-cheio);
+		border: 1px solid var(--cor-linha-forte);
+		background: var(--cor-superficie);
+		color: var(--cor-texto);
+		font: inherit;
+		font-size: var(--texto-sm);
+		cursor: pointer;
+		transition:
+			background var(--dur-rapida) var(--ease-movimento),
+			border-color var(--dur-rapida) var(--ease-movimento);
+	}
+	.sugestao:hover {
+		border-color: var(--cor-marca-borda);
+		background: var(--cor-marca-suave);
+	}
+	.sugestao:focus-visible {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 2px;
+	}
+	.mensagens {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+	}
+	.pensando {
+		align-self: flex-start;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--esp-2);
+		color: var(--cor-texto-2);
+		font-size: var(--texto-sm);
+	}
+	.pontos {
+		flex: none;
+		width: 1.5rem;
+		height: 0.5rem;
+		background: radial-gradient(circle, var(--mod-assistente) 2px, transparent 3px) 0 50% / 0.5rem
+			0.5rem repeat-x;
+		animation: pulsar 1.2s ease-in-out infinite;
+	}
+	@keyframes pulsar {
+		50% {
+			opacity: 0.35;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.pontos {
+			animation: none;
+		}
+	}
+	.restantes {
+		margin: 0;
+		text-align: center;
+		color: var(--cor-texto-2);
+		font-size: var(--texto-sm);
+	}
+	.compositor {
+		display: flex;
+		align-items: flex-end;
+		gap: var(--esp-2);
+		padding: var(--esp-2);
+		/* Acima da barra inferior do celular. */
+		scroll-margin-bottom: calc(
+			var(--altura-barra, 0px) + env(safe-area-inset-bottom, 0px) + var(--esp-3)
+		);
+		background: var(--cor-superficie);
+		border: 1px solid var(--cor-linha-forte);
+		border-radius: var(--raio-lg);
+	}
+	.compositor:focus-within {
+		border-color: var(--cor-foco);
+	}
+	.compositor textarea {
+		flex: 1;
+		min-width: 0;
+		min-height: var(--toque-min);
+		max-height: 10rem;
+		padding: var(--esp-2);
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		resize: none;
+		field-sizing: content;
+	}
+	.compositor textarea:focus {
+		outline: none;
+	}
+
+	@media (forced-colors: active) {
+		.compositor textarea:focus {
+			outline: 1px solid CanvasText;
+			outline-offset: 0;
+		}
+	}
+</style>

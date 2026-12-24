@@ -5,9 +5,16 @@ import { aiInteractionLog } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import { dataLocal } from '$server/eventos/recorrencia';
+import { emEventos } from '$server/http/eventos';
 import { esquemaConversa } from '$server/ia/conversa';
 import { responderComCuidado } from '$server/ia/cuidado';
-import { responderConversa, respostaPronta, type Respondida } from '$server/ia/responder';
+import {
+	responderConversa,
+	respostaPronta,
+	type Escuta,
+	type Respondida,
+	type SemResposta
+} from '$server/ia/responder';
 import { LIMITE_DIARIO_MENSAGENS, type RespostaConversa } from '$shared/conversa-ia';
 
 /**
@@ -16,6 +23,9 @@ import { LIMITE_DIARIO_MENSAGENS, type RespostaConversa } from '$shared/conversa
  *
  * Exige a flag `ia_assistente` (RN-29) e `ai.use_basic` (RN-26). Nada da conversa é gravado: o
  * registro de uso guarda só os assuntos.
+ *
+ * Com `Accept: text/event-stream`, a resposta do modelo sai enquanto ele escreve, e quem fecha a
+ * tela para o modelo também.
  */
 export const POST = async ({ request, locals }) => {
 	const banco = db();
@@ -53,15 +63,34 @@ export const POST = async ({ request, locals }) => {
 		);
 	}
 
-	const r = cuidado
-		? respostaPronta(cuidado.texto, cuidado.atalhos)
-		: await responderConversa(banco, actor, entrada, { agora });
-	if ('erro' in r) return json({ erro: r.erro }, { status: 503 });
+	const responder = async (escuta: Escuta = {}): Promise<RespostaConversa | SemResposta> => {
+		const r = cuidado
+			? respostaPronta(cuidado.texto, cuidado.atalhos)
+			: await responderConversa(banco, actor, entrada, { agora, ...escuta });
+		if ('erro' in r) {
+			// A falha não gasta o limite do dia. Parar no meio gasta: o modelo já trabalhou.
+			if (r.motivo === 'cancelada') await registrar(banco, actor, respostaPronta('', []));
+			return r;
+		}
+		await registrar(banco, actor, r);
+		const { tokens: _, ...resposta } = r;
+		const restantes = Math.max(0, LIMITE_DIARIO_MENSAGENS - usadas - 1);
+		return { ok: true, ...resposta, restantes };
+	};
 
-	await registrar(banco, actor, r);
-	const { tokens: _, ...resposta } = r;
-	const restantes = Math.max(0, LIMITE_DIARIO_MENSAGENS - usadas - 1);
-	return json({ ok: true, ...resposta, restantes } satisfies RespostaConversa);
+	// O app antigo não pede eventos e recebe a resposta de uma vez.
+	if (!request.headers.get('accept')?.includes('text/event-stream')) {
+		const r = await responder();
+		return 'erro' in r ? json({ erro: r.erro }, { status: 503 }) : json(r);
+	}
+	return emEventos(async (enviar, sinal) => {
+		const r = await responder({
+			aoEsperar: (naFrente) => enviar({ tipo: 'espera', naFrente }),
+			aoReceber: (texto) => enviar({ tipo: 'pedaco', texto }),
+			sinal
+		});
+		enviar('erro' in r ? { tipo: 'erro', erro: r.erro } : { tipo: 'fim', resposta: r });
+	});
 };
 
 type Banco = ReturnType<typeof db>;

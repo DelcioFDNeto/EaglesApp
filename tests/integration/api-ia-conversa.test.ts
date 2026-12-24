@@ -5,7 +5,7 @@
  * receberia — nenhuma chamada de rede acontece.
  */
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { desc, eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
@@ -43,6 +43,16 @@ let responder: (user: string) => RespostaFalsa = () => ({
 	tokens: 1
 });
 
+type ChamadaFalsa = {
+	system: string;
+	user: string;
+	aoReceber?: (pedaco: string) => void;
+	aoEsperar?: (naFrente: number) => void;
+	sinal?: AbortSignal;
+};
+/** O que o modelo falso faz antes de terminar. */
+let aoVivo: ((p: ChamadaFalsa) => Promise<void> | void) | null = null;
+
 vi.mock('../../src/lib/server/ia/provedor', () => ({
 	configProvedor: () => ({
 		IA_PROVEDOR: 'anthropic',
@@ -51,15 +61,18 @@ vi.mock('../../src/lib/server/ia/provedor', () => ({
 		IA_TIMEOUT_MS: 30_000,
 		ativo: ligado
 	}),
-	gerarRespostaLlm: async (p: { system: string; user: string }) => {
+	gerarRespostaLlm: async (p: ChamadaFalsa) => {
 		enviados.push({ system: p.system, user: p.user });
-		return responder(p.user);
+		await aoVivo?.(p);
+		return p.sinal?.aborted ? { ok: false, motivo: 'cancelada' } : responder(p.user);
 	}
 }));
 
 import * as conversaRoute from '../../src/routes/api/ia/conversa/+server';
 import { nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
 import { ordenarPorConversa } from '../../src/lib/server/ia/conversa';
+import { lerEventos } from '../../src/lib/assistente/ler-eventos';
+import type { EventoDaConversa } from '../../src/lib/shared/conversa-ia';
 
 const C1 = '0b5c4c1e-7a51-4f43-9a40-3f7d3c2f9a10';
 const C2 = '9d2f0a6e-1111-4c2b-8d1e-5a6b7c8d9e0f';
@@ -81,11 +94,15 @@ let ctx: BancoDeTeste;
 const id: Record<string, string> = {};
 const tk: Record<string, string> = {};
 
-function chamar(token: string, body: unknown) {
+function chamar(token: string, body: unknown, cabecalhos: Record<string, string> = {}) {
 	return {
 		request: new Request('https://app.eagles.test/api/ia/conversa', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+			headers: {
+				'Content-Type': 'application/json',
+				Authorization: `Bearer ${token}`,
+				...cabecalhos
+			},
 			body: JSON.stringify(body)
 		}),
 		params: {},
@@ -522,6 +539,95 @@ describe('chat do assistente', () => {
 		} finally {
 			ligado = true;
 		}
+	});
+
+	describe('aos poucos', () => {
+		const pedir = (token: string, texto: string) =>
+			conversaRoute.POST(
+				chamar(
+					token,
+					{ conversa: C1, mensagens: [pessoa(texto)] },
+					{ Accept: 'text/event-stream, application/json' }
+				)
+			);
+		const eventos = async (res: Response) => {
+			const lidos: EventoDaConversa[] = [];
+			for await (const e of lerEventos(res.body!)) lidos.push(e);
+			return lidos;
+		};
+		const registros = async () =>
+			(
+				await ctx.db
+					.select()
+					.from(aiInteractionLog)
+					.where(eq(aiInteractionLog.actorPersonId, id.lider!))
+			).length;
+		afterEach(() => {
+			aoVivo = null;
+		});
+
+		it('a vez, os pedaços com os nomes e, no fim, a resposta inteira', async () => {
+			let codigo = '';
+			aoVivo = (p) => {
+				codigo = p.user.match(/\[P\d+\]/)![0];
+				p.aoEsperar?.(2);
+				for (const x of ['Comece pela de ', codigo.slice(0, 2), codigo.slice(2), '.']) {
+					p.aoReceber?.(x);
+				}
+			};
+			responder = () => ({ ...responderOk(`Comece pela de ${codigo}.`)(), tokens: 9 });
+			const antes = await registros();
+			const res = await pedir(tk.lider!, 'Me ajuda a organizar as tarefas abertas?');
+			expect(res.headers.get('content-type')).toContain('text/event-stream');
+			const lidos = await eventos(res);
+			expect(lidos.map((e) => e.tipo)).toEqual(['espera', 'pedaco', 'pedaco', 'pedaco', 'fim']);
+			expect(lidos[0]).toEqual({ tipo: 'espera', naFrente: 2 });
+			const fim = lidos.at(-1) as Extract<EventoDaConversa, { tipo: 'fim' }>;
+			expect(fim.resposta.resposta).toMatch(
+				/^Comece pela de (Membro Joao Lima|Lider Ana Souza)\.$/
+			);
+			const aosPoucos = lidos.map((e) => (e.tipo === 'pedaco' ? e.texto : '')).join('');
+			expect(aosPoucos).toBe(fim.resposta.resposta);
+			expect(fim.resposta).toMatchObject({ ok: true, provedor: 'anthropic', topicos: ['tarefas'] });
+			expect(await registros()).toBe(antes + 1);
+		});
+
+		it('o que o banco responde vem num evento só', async () => {
+			const [fim, ...resto] = await eventos(await pedir(tk.lider!, 'Qual o saldo?'));
+			expect(resto).toEqual([]);
+			expect(fim).toMatchObject({ tipo: 'fim', resposta: { provedor: 'deterministico' } });
+		});
+
+		it('pedido recusado continua com o status e o JSON de sempre', async () => {
+			const res = await pedir(tk.lider!, 'oi');
+			expect(res.status).toBe(400);
+			expect(await res.json()).toEqual({ erro: 'Escreva a mensagem.' });
+		});
+
+		it('o modelo falhou: o motivo vem como evento', async () => {
+			responder = () => ({ ok: false, motivo: 'ocupado' });
+			expect(await eventos(await pedir(tk.lider!, 'Bom dia!'))).toEqual([
+				{
+					tipo: 'erro',
+					erro: 'O assistente está respondendo a outras pessoas. Tente de novo em um minuto.'
+				}
+			]);
+		});
+
+		it('a pessoa parou: o modelo para também, e a mensagem conta', async () => {
+			let parou = false;
+			aoVivo = async (p) => {
+				p.aoReceber?.('Era uma vez');
+				await new Promise<void>((ok) => p.sinal!.addEventListener('abort', () => ok()));
+				parou = true;
+			};
+			const antes = await registros();
+			const leitor = (await pedir(tk.lider!, 'Me conta uma história longa')).body!.getReader();
+			await leitor.read();
+			await leitor.cancel();
+			await vi.waitFor(async () => expect(await registros()).toBe(antes + 1));
+			expect(parou).toBe(true);
+		});
 	});
 
 	it('conta as mensagens do dia e para no limite', async () => {

@@ -15,7 +15,7 @@ export const MAX_ANTERIOR = 20_000;
 
 export type MensagemConversa = { papel: 'pessoa' | 'assistente'; texto: string };
 
-/** Um botão que leva à tela de que a resposta fala. */
+/** Um botão da resposta: a tela de que ela fala, a passagem que ela cita ou um telefone. */
 export type Atalho = { rotulo: string; href: string };
 
 export type RespostaConversa = {
@@ -27,9 +27,20 @@ export type RespostaConversa = {
 	modelo: string | null;
 	aviso: string | null;
 	restantes: number;
-	/** Só nas respostas diretas; a API anterior não manda. */
+	/** Telas, passagens da Bíblia (`https:`) e telefones (`tel:`). A API anterior não manda. */
 	atalhos?: Atalho[];
 };
+
+/**
+ * Com `Accept: text/event-stream`, a mesma resposta chega aos poucos. `fim` traz o texto inteiro e
+ * conferido, que vale no lugar dos pedaços.
+ */
+export type EventoDaConversa =
+	/** Quantas pessoas o modelo atende antes desta: chega de novo quando muda, até 0, que é a vez. */
+	| { tipo: 'espera'; naFrente: number }
+	| { tipo: 'pedaco'; texto: string }
+	| { tipo: 'fim'; resposta: RespostaConversa }
+	| { tipo: 'erro'; erro: string };
 
 /** Corta o texto em `max` caracteres e marca o corte com "…". */
 export function cortar(texto: string, max: number = CORTE_ANTERIOR): string {

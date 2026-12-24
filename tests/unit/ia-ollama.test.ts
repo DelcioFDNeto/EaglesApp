@@ -369,23 +369,24 @@ describe('uma pergunta por vez', () => {
 		return { ...s, soltar, maximo: () => maximo };
 	}
 
-	it('atende por ordem de chegada e conta quem está na frente', async () => {
+	it('atende por ordem de chegada e conta quem está na frente, até chegar a vez', async () => {
 		const s = await devagar();
 		const prontas: string[] = [];
-		const naFrente: number[] = [];
+		const naFrente: Record<string, number[]> = { a: [], b: [], c: [] };
 		const pedir = (user: string) =>
 			gerarRespostaLlm({
 				system: 's',
 				user,
 				config: config(s.url),
-				aoEsperar: (n) => naFrente.push(n)
+				aoEsperar: (n) => naFrente[user]!.push(n)
 			}).then((r) => prontas.push(r.ok ? r.texto : r.motivo));
 
 		const todas = [pedir('a'), pedir('b'), pedir('c')];
 		await ate(() => s.soltar.length === 1);
-		expect(naFrente).toEqual([1, 2]);
+		expect(naFrente).toEqual({ a: [], b: [1], c: [2] });
 		s.soltar[0]!();
 		await ate(() => s.soltar.length === 2);
+		expect(naFrente).toEqual({ a: [], b: [1, 0], c: [2, 1] });
 		s.soltar[1]!();
 		await ate(() => s.soltar.length === 3);
 		s.soltar[2]!();
@@ -413,10 +414,12 @@ describe('uma pergunta por vez', () => {
 		const saida = new AbortController();
 		const a = perguntar(config(s.url));
 		const b = perguntar(config(s.url), { sinal: saida.signal });
-		const c = perguntar(config(s.url));
+		const naFrente: number[] = [];
+		const c = perguntar(config(s.url), { aoEsperar: (n: number) => naFrente.push(n) });
 		await ate(() => s.soltar.length === 1);
 		saida.abort();
 		expect(await b).toEqual({ ok: false, motivo: 'cancelada' });
+		expect(naFrente).toEqual([2, 1]);
 		s.soltar[0]!();
 		await ate(() => s.soltar.length === 2);
 		s.soltar[1]!();

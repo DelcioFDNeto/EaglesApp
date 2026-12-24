@@ -51,7 +51,13 @@ export type MensagemTela =
 	  }
 	| { id: string; papel: 'assistente'; tipo: 'analise'; texto: string }
 	| { id: string; papel: 'assistente'; tipo: 'sugestoes'; texto: string }
-	| { id: string; papel: 'erro'; texto: string };
+	| {
+			id: string;
+			papel: 'erro';
+			texto: string;
+			/** A pergunta que ficou sem resposta, quando adianta mandar de novo. */
+			pergunta?: string;
+	  };
 
 /** As últimas mensagens (sem os erros), cortadas, com a nova no fim: no máximo 12. */
 export function historicoParaEnvio(

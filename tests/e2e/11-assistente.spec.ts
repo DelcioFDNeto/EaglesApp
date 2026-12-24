@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
 import {
 	SENHA_DEV,
+	abrirCelular,
 	entrarComo,
 	garantirFlagLigada,
 	monitorarErros,
 	verificarSemOverflow
 } from './helpers';
+import { ollamaFalso, usarModelo } from './ollama-falso';
 
 const VAZIA = 'Pergunte sobre o app, a Bíblia ou a equipe.';
 
@@ -82,6 +84,76 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 		await expect(conversa.getByText(/^(Você tem \d+|Você não tem) tarefas? aberta/)).toBeVisible();
 
 		erros.verificar();
+	});
+
+	test('com um modelo, a resposta aparece enquanto é escrita, e dá para parar', async ({
+		page,
+		browser
+	}) => {
+		const erros = monitorarErros(page);
+		const ollama = await ollamaFalso();
+		const master = await abrirCelular(browser);
+		await entrarComo(master.tela, 'dev@eagles.local');
+		await garantirFlagLigada(master.tela, /Assistente de IA/i);
+		await usarModelo(master.tela, ollama.url);
+		try {
+			await entrarComo(page, 'joao@eagles.local');
+			await page.goto('/assistente', { waitUntil: 'networkidle' });
+			const conversa = page.getByRole('list', { name: 'Conversa com o assistente' });
+			const campo = page.getByRole('textbox', { name: 'Mensagem' });
+
+			await campo.fill('Como animar um amigo triste?');
+			await campo.press('Enter');
+			await expect(conversa.getByText('Pensando…')).toBeVisible();
+			await ollama.escrever('Escute ');
+			await ollama.escrever('primeiro. Leia Provérbios 17:17.');
+			await expect(conversa.getByText('Escute primeiro. Leia Provérbios 17:17.')).toBeVisible();
+			await expect(conversa.getByText('Pensando…')).toHaveCount(0);
+			await expect(conversa.getByRole('link')).toHaveCount(0);
+			await ollama.terminar();
+			const passagem = conversa.getByRole('link', { name: 'Ler Provérbios 17:17' });
+			await expect(passagem).toHaveAttribute('target', '_blank');
+			await expect(passagem).toHaveAttribute('href', /^https:\/\/www\.bible\.com\//);
+			await expect(conversa.getByText('Escute primeiro. Leia Provérbios 17:17.')).toHaveCount(1);
+
+			// Parar no meio: fica o que já foi escrito, e o modelo para de trabalhar.
+			await campo.fill('Conta uma história comprida');
+			await campo.press('Enter');
+			await ollama.escrever('Era uma vez');
+			await expect(conversa.getByText('Era uma vez')).toBeVisible();
+			await campo.fill('Melhor não');
+			await page.getByRole('button', { name: 'Parar' }).click();
+			await expect(conversa.getByText('Você parou a resposta.')).toBeVisible();
+			await expect(campo).toHaveValue('Melhor não');
+			await expect.poll(ollama.abertas).toBe(0);
+			ollama.esquecer();
+
+			// Antes da primeira palavra, a pergunta volta para o campo.
+			await campo.fill('Conta outra história');
+			await campo.press('Enter');
+			await page.getByRole('button', { name: 'Parar' }).click();
+			await expect(campo).toHaveValue('Conta outra história');
+			await expect(campo).toBeFocused();
+			await expect.poll(ollama.abertas).toBe(0);
+			ollama.esquecer();
+
+			// O modelo falhou: dá para tentar de novo sem escrever outra vez.
+			await campo.press('Enter');
+			await ollama.falhar();
+			await expect(conversa.getByText(/não conseguiu responder agora/)).toBeVisible();
+			await conversa.getByRole('button', { name: 'Tentar de novo' }).click();
+			await ollama.escrever('Era outra vez');
+			await ollama.terminar();
+			await expect(conversa.getByText('Era outra vez')).toBeVisible();
+			await expect(conversa.getByText('Conta outra história')).toHaveCount(1);
+			await expect(conversa.getByText(/não conseguiu responder agora/)).toHaveCount(0);
+
+			erros.verificar();
+		} finally {
+			await usarModelo(master.tela, null);
+			await master.fechar();
+			await ollama.fechar();
+		}
 	});
 
 	test('atalhos: o membro redige um aviso pela conversa e não vê as análises', async ({ page }) => {

@@ -74,11 +74,12 @@ const OCUPADO: RespostaLlm = {
 // A vez de cada um
 // ---------------------------------------------------------------------------
 
+type Espera = { chamar: () => void; avisar: (naFrente: number) => void };
 type Fila = {
 	ocupada: boolean;
 	aquecendo: boolean;
 	aquecidaEm: number;
-	esperando: Array<() => void>;
+	esperando: Espera[];
 };
 
 const filas = new Map<string, Fila>();
@@ -92,6 +93,12 @@ function filaDe(base: string): Fila {
 	return fila;
 }
 
+/** Conta a cada um quantos ainda há na frente. O próprio app deixando o modelo pronto não é gente. */
+function avisarFila(fila: Fila): void {
+	const atendendo = fila.aquecendo ? 0 : 1;
+	fila.esperando.forEach((e, i) => e.avisar(i + atendendo));
+}
+
 /** Espera a vez, por ordem de chegada. Devolve quem libera a vez, ou por que ela não veio. */
 function pegarVez(
 	fila: Fila,
@@ -100,8 +107,12 @@ function pegarVez(
 ): Promise<(() => void) | 'ocupado' | 'cancelada'> {
 	const soltar = () => {
 		const proximo = fila.esperando.shift();
-		if (proximo) proximo();
-		else fila.ocupada = false;
+		if (!proximo) {
+			fila.ocupada = false;
+			return;
+		}
+		proximo.chamar();
+		avisarFila(fila);
 	};
 	if (sinal?.aborted) return Promise.resolve('cancelada');
 	if (!fila.ocupada) {
@@ -111,14 +122,22 @@ function pegarVez(
 	if (fila.esperando.length >= MAX_ESPERANDO) return Promise.resolve('ocupado');
 
 	return new Promise((resolver) => {
-		const chamar = () => {
-			limpar();
-			resolver(soltar);
+		let dito = 0;
+		const eu: Espera = {
+			chamar: () => {
+				limpar();
+				eu.avisar(0);
+				resolver(soltar);
+			},
+			avisar: (naFrente) => {
+				if (naFrente !== dito) aoEsperar?.((dito = naFrente));
+			}
 		};
 		const sair = (porque: 'ocupado' | 'cancelada') => {
-			fila.esperando = fila.esperando.filter((e) => e !== chamar);
+			fila.esperando = fila.esperando.filter((e) => e !== eu);
 			limpar();
 			resolver(porque);
+			avisarFila(fila);
 		};
 		const desistir = () => sair('cancelada');
 		const relogio = setTimeout(() => sair('ocupado'), ESPERA_MAXIMA_MS);
@@ -127,10 +146,8 @@ function pegarVez(
 			sinal?.removeEventListener('abort', desistir);
 		};
 		sinal?.addEventListener('abort', desistir, { once: true });
-		fila.esperando.push(chamar);
-		// O próprio app deixando o modelo pronto não é gente na frente.
-		const naFrente = fila.esperando.length - (fila.aquecendo ? 1 : 0);
-		if (naFrente > 0) aoEsperar?.(naFrente);
+		fila.esperando.push(eu);
+		avisarFila(fila);
 	});
 }
 

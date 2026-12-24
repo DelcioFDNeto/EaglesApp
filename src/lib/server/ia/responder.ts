@@ -27,6 +27,8 @@ import { Pseudonimos, codigosEnviados, nomesConhecidos } from './pseudonimos';
 
 export type Respondida = Omit<RespostaConversa, 'ok' | 'restantes'> & { tokens: number };
 type Motivo = Extract<RespostaLlm, { ok: false }>['motivo'];
+/** Quem acompanha a resposta aos poucos: os pedaços, já com os nomes, e quantos há na frente. */
+export type Escuta = Pick<ChamadaLlm, 'aoReceber' | 'aoEsperar' | 'sinal'>;
 /** O modelo falhou e não há dado para mostrar no lugar. */
 export type SemResposta = { erro: string; motivo: Motivo };
 
@@ -80,7 +82,7 @@ export async function responderConversa(
 	banco: Database,
 	actor: Actor,
 	{ conversa, mensagens }: EntradaConversa,
-	{ agora, ...escuta }: { agora: Date } & Pick<ChamadaLlm, 'aoReceber' | 'aoEsperar' | 'sinal'>
+	{ agora, aoReceber, aoEsperar, sinal }: { agora: Date } & Escuta
 ): Promise<Respondida | SemResposta> {
 	const nova = mensagens.at(-1)!.texto.trim();
 	const biblia = responderSobreBiblia(nova);
@@ -123,7 +125,9 @@ export async function responderConversa(
 		config,
 		// O modelo local escreve devagar: o limite dele cobre o texto mais longo que ele faz bem.
 		maxTokens: config.IA_PROVEDOR === 'ollama' ? 800 : 2500,
-		...escuta
+		aoReceber: aoReceber && mostrar(p.aosPoucos(codigosEnviados(user)), aoReceber),
+		aoEsperar,
+		sinal
 	});
 	if (!r.ok) {
 		const [oque, eAgora] = FALHOU[r.motivo];
@@ -156,6 +160,14 @@ export async function responderConversa(
 		atalhos: [...new Map(botoes.map((a) => [a.href, a])).values()].slice(0, MAX_BOTOES)
 	});
 }
+
+/** Pedaço que ainda não dá para mostrar não vira evento vazio. */
+const mostrar = (revelar: (pedaco: string) => string, aoReceber: (texto: string) => void) => {
+	return (pedaco: string) => {
+		const texto = revelar(pedaco);
+		if (texto) aoReceber(texto);
+	};
+};
 
 type Tela = { rotulo: string; descricao: string; href: string };
 

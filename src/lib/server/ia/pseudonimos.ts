@@ -185,6 +185,8 @@ const CONTATO = new RegExp(
 const CODIGO = /\[([PC]\d+)\]|(?<![\p{L}\d(]|participante )([PC]\d+)(?![\p{L}\d)])/gu;
 /** `[P2, P1]`: o modelo juntou dois códigos. */
 const CODIGOS_JUNTOS = /\[\s*[PC]\d+(?:\s*(?:,|;|\/|\be\b)\s*[PC]\d+)+\s*\]/gu;
+/** O fim do texto que chega aos poucos: `[`, `[P3, `, `P` ou `P1`, que pode ser `P12`. */
+const CODIGO_PELA_METADE = /(?:\[[^\]\n]{0,40}|(?<![\p{L}\d])[PC]\d*)$/u;
 
 /** `por` recebe o código e se ele veio sem colchetes; `null` deixa como está. */
 function trocarCodigos(
@@ -333,6 +335,23 @@ export class Pseudonimos {
 			if (nome.menor) return participante(codigo);
 			return escrito ? comGrafia(nome.nome, escrito) : nome.nome;
 		}).replaceAll('participante participante ', 'participante ');
+	}
+
+	/**
+	 * `revelar` enquanto o texto chega: recebe cada pedaço e devolve o que já dá para mostrar. O que
+	 * ainda pode ser um código pela metade espera o pedaço seguinte.
+	 */
+	aosPoucos(somente: ReadonlySet<string>): (pedaco: string) => string {
+		let chegou = '';
+		let mostrado = '';
+		return (pedaco) => {
+			chegou = (chegou + pedaco).trimStart();
+			const inteiro = this.revelar(chegou.replace(CODIGO_PELA_METADE, ''), somente);
+			if (!inteiro.startsWith(mostrado)) return '';
+			const novo = inteiro.slice(mostrado.length);
+			mostrado = inteiro;
+			return novo;
+		};
 	}
 
 	/** O texto como foi escrito; `null` se traz um código que não saiu daqui. */
