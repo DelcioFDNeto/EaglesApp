@@ -678,7 +678,7 @@ describe('Onda 4', () => {
 			const f = await (await perguntar(tk.lider!, 'Quanto gastamos?')).json();
 			expect(f.resposta).toMatch(/^Neste mês saíram R\$/);
 			const ajuda = await (await perguntar(tk.lider!, 'Bom dia!')).json();
-			expect(ajuda.resposta).toContain('Posso responder');
+			expect(ajuda.resposta).toContain('Quando é o próximo PG?');
 		});
 
 		it('agenda e escopo de pessoas por subgrupo', async () => {

@@ -88,8 +88,7 @@ export const POST = async ({ request, locals }) => {
 				provedorUsado = configIa.IA_PROVEDOR;
 				tokens = llm.tokens || tokens;
 			} else {
-				avisoFallback =
-					'O provedor de IA externo não respondeu agora; o rascunho foi gerado pelo motor local.';
+				avisoFallback = 'A IA não respondeu agora. O próprio app escreveu este rascunho.';
 			}
 		}
 
@@ -134,8 +133,7 @@ export const POST = async ({ request, locals }) => {
 			provedorUsado = configIa.IA_PROVEDOR;
 			tokens = llm.tokens || tokens;
 		} else {
-			avisoFallback =
-				'O provedor de IA externo não respondeu agora; a ata foi organizada pelo motor local.';
+			avisoFallback = 'A IA não respondeu agora. O próprio app organizou a ata.';
 		}
 	}
 

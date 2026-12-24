@@ -6,10 +6,12 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { desc } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
+	event,
+	eventType,
 	featureFlag,
 	financeCategory,
 	financeTransaction,
@@ -18,6 +20,7 @@ import {
 	person as personTable,
 	personProfile,
 	personRole as personRoleTable,
+	presence,
 	tarefa,
 	aiInteractionLog,
 	userAccount as userAccountTable
@@ -27,9 +30,11 @@ import { tokenPara } from './helpers/token';
 import { resetEnvCache } from '../../src/lib/server/env';
 
 const enviados: Array<{ system: string; user: string }> = [];
+/** Há um modelo ligado? */
+let ligado = true;
 type RespostaFalsa =
-	| { ok: true; texto: string; modelo: string; tokens: number }
-	| { ok: false; motivo: 'indisponivel' | 'recusa' };
+	| { ok: true; texto: string; modelo: string; tokens: number; cortada?: boolean }
+	| { ok: false; motivo: 'indisponivel' | 'recusa' | 'ocupado' };
 /** O provedor falso responde a partir do texto que recebeu. */
 let responder: (user: string) => RespostaFalsa = () => ({
 	ok: true,
@@ -44,7 +49,7 @@ vi.mock('../../src/lib/server/ia/provedor', () => ({
 		IA_MODELO: 'modelo-teste',
 		IA_ESFORCO: 'medium',
 		IA_TIMEOUT_MS: 30_000,
-		ativo: true
+		ativo: ligado
 	}),
 	gerarRespostaLlm: async (p: { system: string; user: string }) => {
 		enviados.push({ system: p.system, user: p.user });
@@ -67,11 +72,9 @@ const responderOk = (texto: string) => () => ({
 	tokens: 1
 });
 
-/** O bloco `<contexto>` que saiu no último envio (ou null). */
-function contextoEnviado(): { topicos: Record<string, unknown> } | null {
-	const m = enviados.at(-1)!.user.match(/<contexto>\n([\s\S]*?)\n<\/contexto>/);
-	return m ? JSON.parse(m[1]!) : null;
-}
+/** O bloco `<dados>` que saiu no último envio (ou null). */
+const dadosEnviados = () =>
+	enviados.at(-1)!.user.match(/<dados>\n([\s\S]*?)\n<\/dados>/)?.[1] ?? null;
 
 const hashDeTeste = hashPassword('senha12345');
 let ctx: BancoDeTeste;
@@ -125,7 +128,7 @@ async function criar(
 	return p!.id;
 }
 
-describe('chat do assistente com LLM externo', () => {
+describe('chat do assistente', () => {
 	beforeAll(async () => {
 		process.env.DATABASE_URL = 'postgres://teste@localhost:5432/teste';
 		process.env.PUBLIC_ORIGIN = 'https://app.eagles.test';
@@ -175,6 +178,24 @@ describe('chat do assistente com LLM externo', () => {
 		});
 
 		id.novo = await criar('Membro Novo Sousa', 'membro', null, '1992-02-02');
+
+		// Uma chamada, em que só o membro veio: sem nenhuma, a falta de presença não diz nada.
+		const [tipo] = await ctx.db
+			.insert(eventType)
+			.values({ teamId: ctx.teamId, name: 'PG', slug: 'pg' })
+			.returning({ id: eventType.id });
+		const [pg] = await ctx.db
+			.insert(event)
+			.values({
+				teamId: ctx.teamId,
+				eventTypeId: tipo!.id,
+				title: 'PG passado',
+				startsAt: new Date(Date.now() - 7 * 86_400_000)
+			})
+			.returning({ id: event.id });
+		await ctx.db
+			.insert(presence)
+			.values({ eventId: pg!.id, personId: id.membro, status: 'present' });
 
 		tk.lider = await tokenPara(ctx.db, id.lider!);
 		tk.membro = await tokenPara(ctx.db, id.membro!);
@@ -241,7 +262,7 @@ describe('chat do assistente com LLM externo', () => {
 		expect(d.resposta).toBe('Você tem 1 tarefa aberta:\n• Preparar devocional');
 	});
 
-	it('o contexto enviado é pseudonimizado, sem contato, e o servidor revela os nomes na volta', async () => {
+	it('os dados vão com códigos, sem contato, e o servidor revela os nomes na volta', async () => {
 		// O falso cita a primeira pessoa que recebeu: só código enviado vira nome.
 		responder = (user) => ({
 			ok: true,
@@ -258,11 +279,12 @@ describe('chat do assistente com LLM externo', () => {
 		expect(enviado).not.toContain('98888');
 		expect(enviado).toContain('[P');
 		// Nome no meio do texto livre também vira código.
-		expect(enviado).toContain('Ligar para o [P');
+		expect(dadosEnviados()).toContain('Ligar para o [P');
 
 		expect(d.provedor).toBe('anthropic');
 		expect(d.resposta).not.toContain('[P');
 		expect(d.resposta).toMatch(/Membro Joao Lima|Lider Ana Souza/);
+		expect(d.atalhos).toEqual([{ rotulo: 'Ver tarefas', href: '/tarefas' }]);
 	});
 
 	it('mensagem sem assunto não leva dado nenhum da equipe', async () => {
@@ -272,11 +294,12 @@ describe('chat do assistente com LLM externo', () => {
 		).json();
 		expect(d.topicos).toEqual([]);
 		expect(d.provedor).toBe('anthropic');
-		expect(enviados.at(-1)!.user).not.toContain('<contexto>');
+		expect(dadosEnviados()).toBeNull();
+		expect(enviados.at(-1)!.user).not.toContain('<telas>');
 		expect(enviados.at(-1)!.system).toContain('Bíblia');
 	});
 
-	it('assunto sem permissão vai como "sem_permissao" e nenhum dado dele sai', async () => {
+	it('assunto sem permissão: vai só esse aviso, e nenhum dado dele', async () => {
 		responder = responderOk('ok');
 		const d = await (
 			await conversar(tk.membro!, [
@@ -284,22 +307,26 @@ describe('chat do assistente com LLM externo', () => {
 			])
 		).json();
 		expect(d.semPermissao).toEqual(['financeiro']);
-		const contexto = contextoEnviado()!;
-		expect(Object.keys(contexto.topicos).sort()).toEqual(['financeiro', 'tarefas']);
-		expect(contexto.topicos.financeiro).toBe('sem_permissao');
+		expect(d.topicos).toEqual(['tarefas', 'financeiro']);
+		expect(dadosEnviados()).toMatch(/não tem permissão/);
 		expect(enviados.at(-1)!.user).not.toContain('123,45');
 		// O membro vê só a própria tarefa.
-		expect((contexto.topicos.tarefas as unknown[]).length).toBe(1);
+		expect(dadosEnviados()).toContain('Você tem 1 tarefa aberta');
+		expect(dadosEnviados()).not.toContain('Preparar devocional');
 	});
 
 	it('menor entra nos dados enviados só como código, sem pedir consentimento', async () => {
 		responder = responderOk('ok');
 		await conversar(tk.lider!, [pessoa('Como ajudar quem está sumido?')]);
 		expect(enviados.at(-1)!.user).not.toContain('Pedrinho');
-		expect(JSON.stringify(contextoEnviado())).not.toContain('Pedrinho');
-		const atencao = contextoEnviado()!.topicos.atencao as unknown[];
-		// Decisão de 10/12/2026: os três adultos e o menor, todos sem presença em 60 dias.
-		expect(atencao.length).toBe(4);
+		// Decisão de 10/12/2026: o outro adulto e o menor, os dois sem presença em 60 dias.
+		const equipe = ordenarPorConversa(await nomesConhecidos(ctx.db, ctx.teamId), C1);
+		const codigo = (quem: string) => `[P${equipe.findIndex((x) => x.id === id[quem]) + 1}]`;
+		expect(
+			dadosEnviados()!
+				.match(/\[P\d+\]/g)!
+				.sort()
+		).toEqual([codigo('novo'), codigo('menor')].sort());
 	});
 
 	it('nome que veio numa resposta anterior volta ao provedor como código', async () => {
@@ -360,16 +387,141 @@ describe('chat do assistente com LLM externo', () => {
 		expect(enviado).not.toContain('x'.repeat(3001));
 	});
 
-	it('provedor fora do ar: cai no determinístico e avisa', async () => {
-		responder = () => ({ ok: false, motivo: 'indisponivel' });
-		const d = await (await conversar(tk.lider!, [pessoa('Como melhorar o saldo?')])).json();
-		expect(d.provedor).toBe('deterministico');
-		expect(d.aviso).toContain('indisponível');
-		expect(d.resposta).toContain('R$');
+	it('o que o app sabe fazer: as telas da pessoa e o botão da que a resposta cita', async () => {
+		responder = responderOk('Abra a tela Tarefas e toque em Nova tarefa.');
+		const d = await (await conversar(tk.membro!, [pessoa('Como eu crio uma tarefa?')])).json();
+		const telas = enviados.at(-1)!.user.match(/<telas>\n([^]*?)\n<\/telas>/)![1]!;
+		expect(telas).toMatch(/^Tarefas: /m);
+		expect(d.atalhos).toEqual([expect.objectContaining({ href: '/tarefas' })]);
+	});
 
-		const sem = await (await conversar(tk.lider!, [pessoa('Bom dia!')])).json();
-		expect(sem.resposta).toContain('Posso responder');
-		expect(sem.resposta).toContain('provedor de IA');
+	describe('a Bíblia', () => {
+		it('só a referência: o app confere e abre, sem provedor', async () => {
+			const antes = enviados.length;
+			const d = await (await conversar(tk.membro!, [pessoa('João 3:16')])).json();
+			expect(enviados.length).toBe(antes);
+			expect(d).toMatchObject({
+				provedor: 'deterministico',
+				resposta: 'Toque para ler João 3:16. Se quiser uma explicação, é só pedir.',
+				atalhos: [
+					{
+						rotulo: 'Ler João 3:16',
+						href: 'https://www.bible.com/pt/bible/129/JHN.3.16.NVI'
+					}
+				]
+			});
+		});
+
+		it('as passagens da resposta viram botão, e a que não existe é avisada', async () => {
+			responder = responderOk('Leia Filipenses 4:6-7 e Salmos 54:22.');
+			const d = await (
+				await conversar(tk.membro!, [pessoa('O que a Bíblia diz sobre ansiedade?')])
+			).json();
+			expect(d.atalhos).toEqual([
+				{
+					rotulo: 'Ler Filipenses 4:6-7',
+					href: 'https://www.bible.com/pt/bible/129/PHP.4.6-7.NVI'
+				}
+			]);
+			expect(d.aviso).toBe(
+				'Salmo 54:22 não existe: o Salmo 54 tem 7 versículos. Confira antes de usar.'
+			);
+		});
+
+		it('a passagem da pergunta também', async () => {
+			responder = responderOk('Fala do amor de Deus.');
+			const d = await (await conversar(tk.membro!, [pessoa('Explica João 3:16')])).json();
+			expect(d.atalhos.map((a: { rotulo: string }) => a.rotulo)).toEqual(['Ler João 3:16']);
+			expect(d.aviso).toBeNull();
+		});
+	});
+
+	describe('cuidado', () => {
+		it('quem fala em morrer recebe os telefones na hora, e nada vai ao provedor', async () => {
+			const antes = enviados.length;
+			const d = await (await conversar(tk.membro!, [pessoa('não quero mais viver')])).json();
+			expect(enviados.length).toBe(antes);
+			expect(d.resposta).toContain('188');
+			expect(d.atalhos[0]).toEqual({ rotulo: 'Ligar 188 (CVV)', href: 'tel:188' });
+			// O registro de uso não guarda o que foi.
+			const [registro] = await ctx.db
+				.select()
+				.from(aiInteractionLog)
+				.orderBy(desc(aiInteractionLog.createdAt))
+				.limit(1);
+			expect(registro!.promptSummary).toBe('Pergunta fora dos tópicos');
+		});
+
+		it('o tema na pergunta: a resposta segue, com os telefones junto', async () => {
+			responder = responderOk('Fique por perto e ouça.');
+			const d = await (
+				await conversar(tk.membro!, [pessoa('Como ajudar um amigo que fala em suicídio?')])
+			).json();
+			expect(d.resposta).toBe('Fique por perto e ouça.');
+			expect(d.aviso).toContain('CVV 188');
+		});
+	});
+
+	it('resposta que parou no meio: avisa', async () => {
+		responder = () => ({ ...responderOk('Primeiro, ore')(), cortada: true });
+		const d = await (await conversar(tk.membro!, [pessoa('Me dá um conselho?')])).json();
+		expect(d.resposta).toBe('Primeiro, ore');
+		expect(d.aviso).toBe('A resposta parou no meio. Se quiser, peça para continuar.');
+	});
+
+	it('o modelo falhou: mostra os dados da pergunta, com os nomes', async () => {
+		responder = () => ({ ok: false, motivo: 'indisponivel' });
+		const d = await (
+			await conversar(tk.lider!, [pessoa('Me ajuda a organizar as tarefas abertas?')])
+		).json();
+		expect(d.provedor).toBe('deterministico');
+		expect(d.aviso).toBe(
+			'O assistente não conseguiu responder agora. Estes são os dados que a pergunta cita.'
+		);
+		expect(d.resposta).toContain('Ligar para o Lima sobre o retiro: Membro Joao Lima');
+	});
+
+	it('o modelo falhou e não há dado: diz o motivo, e a mensagem não conta no limite', async () => {
+		const usadas = async () =>
+			(
+				await ctx.db
+					.select()
+					.from(aiInteractionLog)
+					.where(eq(aiInteractionLog.actorPersonId, id.membro!))
+			).length;
+		const antes = await usadas();
+		for (const [motivo, dito] of [
+			['indisponivel', 'O assistente não conseguiu responder agora. Tente de novo em instantes.'],
+			['ocupado', 'O assistente está respondendo a outras pessoas. Tente de novo em um minuto.'],
+			['recusa', 'O assistente não respondeu a esta mensagem. Tente escrever de outro jeito.']
+		] as const) {
+			responder = () => ({ ok: false, motivo });
+			const r = await conversar(tk.membro!, [pessoa('Bom dia!')]);
+			expect(r.status).toBe(503);
+			expect((await r.json()).erro).toBe(dito);
+		}
+		expect(await usadas()).toBe(antes);
+	});
+
+	it('sem modelo ligado: os dados que a pergunta cita, ou o que o app responde sozinho', async () => {
+		ligado = false;
+		const antes = enviados.length;
+		try {
+			const d = await (await conversar(tk.lider!, [pessoa('Como melhorar o saldo?')])).json();
+			expect(d.provedor).toBe('deterministico');
+			expect(d.resposta).toContain('R$');
+			expect(d.aviso).toBe(
+				'Nenhum modelo de IA está ligado: estes são só os dados que a pergunta cita.'
+			);
+
+			const sem = await (await conversar(tk.lider!, [pessoa('Bom dia!')])).json();
+			expect(sem.resposta).toContain('Quando é o próximo PG?');
+			expect(sem.resposta).toContain('Configurar IA');
+			expect(sem.aviso).toBeNull();
+			expect(enviados.length).toBe(antes);
+		} finally {
+			ligado = true;
+		}
 	});
 
 	it('conta as mensagens do dia e para no limite', async () => {
@@ -390,6 +542,14 @@ describe('chat do assistente com LLM externo', () => {
 		const r = await conversar(tk.novo!, [pessoa('Bom dia!')]);
 		expect(r.status).toBe(429);
 		expect((await r.json()).erro).toBe('Limite de 30 mensagens por dia atingido. Volte amanhã.');
+
+		// Pedido de socorro não espera o dia virar.
+		const socorro = await conversar(tk.novo!, [pessoa('quero morrer')]);
+		expect(socorro.status).toBe(200);
+		expect(await socorro.json()).toMatchObject({
+			restantes: 0,
+			atalhos: [{ href: 'tel:188' }, {}]
+		});
 	});
 
 	it('mensagem curta demais é recusada com explicação', async () => {

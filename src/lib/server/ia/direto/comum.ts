@@ -1,6 +1,6 @@
 /**
  * O que as respostas diretas dividem: o pedido, a forma da resposta e o jeito de escrever datas,
- * listas e nomes. Nenhum número ou nome aqui passa por modelo de linguagem.
+ * listas e nomes. O mesmo texto serve à pessoa e, com códigos no lugar dos nomes, à IA.
  */
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Database } from '$server/db';
@@ -39,7 +39,9 @@ export class Pedido {
 		readonly agora: Date,
 		readonly l: Leitura,
 		private readonly p: Pseudonimos,
-		equipe: readonly PessoaConhecida[]
+		equipe: readonly PessoaConhecida[],
+		/** O texto vai à IA: nome e contato viram código, e o endereço fica de fora (ADR 0003). */
+		readonly paraIa = false
 	) {
 		this.palavras = [...l.tipos, ...l.sobra];
 		this.nascimentos = new Map(equipe.map((x) => [x.id, x.nascimento]));
@@ -56,15 +58,21 @@ export class Pedido {
 		return nascimento !== null && idadeEm(nascimento, this.agora) < MAIORIDADE;
 	}
 
-	/** "você", o nome, ou "participante P3" quando é de menor (ADR 0003). */
+	/** "você", o nome, ou "participante P3" quando é de menor; para a IA, só o código. */
 	nomeDe(id: string, nome: string): string {
 		if (id === this.actor.personId) return 'você';
-		return this.p.nomeVisivel(id, nome, this.nascimentos.get(id) ?? null);
+		const nascimento = this.nascimentos.get(id) ?? null;
+		return this.paraIa
+			? this.p.codigoDe(id, nome, nascimento)
+			: this.p.nomeVisivel(id, nome, nascimento);
 	}
 
-	/** Título, tarefa ou endereço como foi escrito, sem nome de menor. */
-	semMenores(texto: string): string {
-		return this.p.semMenores(texto);
+	/**
+	 * Texto que alguém escreveu no sistema: título, lugar, função, tarefa, conta, estágio. Sai sem
+	 * nome de menor; para a IA, sem nome nenhum. Todo texto vindo do banco passa por aqui.
+	 */
+	escrito(texto: string): string {
+		return this.paraIa ? this.p.limparTexto(texto, { semExcecao: true }) : this.p.semMenores(texto);
 	}
 }
 

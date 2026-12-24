@@ -11,7 +11,7 @@ import {
 	type DadosFrequencia
 } from '$server/presenca/frequencia';
 import { comMaiuscula } from '$shared/convite';
-import { sinaisDaEquipe } from '../perguntas';
+import { sinaisDaEquipe } from './alcance';
 import {
 	contar,
 	dentro,
@@ -102,7 +102,7 @@ async function daPessoa(p: Pedido, quem: Citada): Promise<Parte> {
 	} else linhas.push(`${quando} ${nome} veio a ${pg.presencas} de ${de} (${pg.taxa}%).`);
 	if (outrosEventos.length > 0 && !l.faltas) {
 		linhas.push(
-			`Também esteve em outros encontros: ${enumerar(outrosEventos.map((o) => `${o.tipo} (${o.presencas})`))}.`
+			`Também esteve em outros encontros: ${enumerar(outrosEventos.map((o) => `${p.escrito(o.tipo)} (${o.presencas})`))}.`
 		);
 	}
 	return { texto: linhas.join('\n'), atalhos: [eu ? PERFIL : FREQUENCIA], usou: p.palavras };
@@ -227,7 +227,7 @@ async function daEquipe(p: Pedido, grupos: readonly string[] | null): Promise<Pa
 		.reverse()
 		.map(
 			(e) =>
-				`${dia(e.inicio, p.agora)}: ${contar(indice.presentesNoEvento(e.id).length, 'pessoa', 'pessoas')} em ${p.semMenores(e.titulo)}`
+				`${dia(e.inicio, p.agora)}: ${contar(indice.presentesNoEvento(e.id).length, 'pessoa', 'pessoas')} em ${p.escrito(e.titulo)}`
 		);
 	return {
 		texto: [

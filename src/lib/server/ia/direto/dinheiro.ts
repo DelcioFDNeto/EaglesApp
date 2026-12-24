@@ -98,7 +98,7 @@ async function saldo(p: Pedido): Promise<Parte> {
 	const linhas = [
 		`Saldo atual: ${formatarCentavos(painel.saldo?.totalCents ?? 0)}.`,
 		...(contas.length > 1
-			? contas.map((c) => `• ${c.nome}: ${formatarCentavos(c.saldoCents)}`)
+			? contas.map((c) => `• ${p.escrito(c.nome)}: ${formatarCentavos(c.saldoCents)}`)
 			: []),
 		(await doPeriodo(p.com({ movimento: null }), p.l.periodo ?? esteMes(p))).texto
 	];
@@ -131,7 +131,7 @@ async function doEncontro(p: Pedido): Promise<Parte | null> {
 	);
 	const alvo = achados.find((e) => resultados.has(e.id)) ?? achados[0]!;
 	const r = resultados.get(alvo.id);
-	const titulo = `${p.semMenores(alvo.titulo)} (${quando(alvo.inicio, p.agora)})`;
+	const titulo = `${p.escrito(alvo.titulo)} (${quando(alvo.inicio, p.agora)})`;
 	return {
 		texto: r
 			? `${titulo}: ${movimento(r.entradasCents, r.saidasCents, null)}. Resultado: ${formatarCentavos(r.resultadoCents)}.`
@@ -158,7 +158,7 @@ async function daCategoria(p: Pedido): Promise<Parte | null> {
 		const deles = todos.filter((m) => m.categoriaId === c.id);
 		const r = calcularResumoFinanceiro(deles);
 		const valor = c.kind === 'saida' ? r.despesasCents : r.arrecadadoCents;
-		return `${c.nome} ${periodo.rotulo}: ${formatarCentavos(valor)} em ${contar(deles.length, 'lançamento', 'lançamentos')}.`;
+		return `${p.escrito(c.nome)} ${periodo.rotulo}: ${formatarCentavos(valor)} em ${contar(deles.length, 'lançamento', 'lançamentos')}.`;
 	});
 	return { texto: linhas.join('\n'), atalhos: [FINANCEIRO], usou: p.palavras };
 }

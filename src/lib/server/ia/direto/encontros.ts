@@ -129,7 +129,7 @@ export function comPalavras(lista: readonly Encontro[], palavras: readonly strin
 }
 
 export const comLugar = (p: Pedido, e: Encontro) =>
-	`${p.semMenores(e.titulo)} (${quando(e.inicio, p.agora)})`;
+	`${p.escrito(e.titulo)} (${quando(e.inicio, p.agora)})`;
 
 const olhaParaTras = ({ l }: Pedido) => l.passado || l.ultimo;
 
@@ -174,7 +174,7 @@ export async function semEncontro(p: Pedido): Promise<Parte> {
 			: proximo
 				? 'ainda não aconteceu'
 				: 'já aconteceu';
-		const titulo = p.semMenores(citado.titulo);
+		const titulo = p.escrito(citado.titulo);
 		return pronta(`${titulo} ${dito}: ${quando(citado.inicio, p.agora)}.`, citado);
 	}
 
@@ -191,13 +191,13 @@ export async function semEncontro(p: Pedido): Promise<Parte> {
 	if (perto) {
 		const qual = proximo && p.palavras.length > 0 ? 'O próximo é' : 'O próximo encontro é';
 		return pronta(
-			`${nada} ${qual} ${p.semMenores(perto.titulo)}: ${quando(perto.inicio, p.agora)}.`,
+			`${nada} ${qual} ${p.escrito(perto.titulo)}: ${quando(perto.inicio, p.agora)}.`,
 			perto
 		);
 	}
 	return passado
 		? pronta(
-				`${nada} O último foi ${p.semMenores(passado.titulo)}: ${quando(passado.inicio, p.agora)}.`,
+				`${nada} O último foi ${p.escrito(passado.titulo)}: ${quando(passado.inicio, p.agora)}.`,
 				passado
 			)
 		: pronta(nada);
@@ -205,12 +205,12 @@ export async function semEncontro(p: Pedido): Promise<Parte> {
 
 export const abrir = (p: Pedido, e: Encontro) => ({
 	rotulo: 'Abrir encontro',
-	completo: `Abrir ${p.semMenores(e.titulo)}`,
+	completo: `Abrir ${p.escrito(e.titulo)}`,
 	href: `/eventos/${e.id}`
 });
 const responder = (p: Pedido, e: Encontro) => ({
 	rotulo: 'Responder',
-	completo: `Responder: ${p.semMenores(e.titulo)}`,
+	completo: `Responder: ${p.escrito(e.titulo)}`,
 	href: `/eventos/${e.id}`
 });
 const VER_EVENTOS = { rotulo: 'Ver eventos', href: '/eventos' };
@@ -218,8 +218,9 @@ const VER_EVENTOS = { rotulo: 'Ver eventos', href: '/eventos' };
 export async function agenda(p: Pedido): Promise<Parte | null> {
 	if (!podeVerEncontros(p)) return semAcessoAosEncontros;
 	const { l } = p;
-	// "O Fulano vai no PG?": o nome dele, mesmo quando o encontro é na casa do Fulano.
-	const pessoas = await pessoasCitadas(p, l.sobra);
+	// "O Fulano vai no PG?" é dele, mesmo quando o encontro é na casa do Fulano; "onde é o PG do
+	// Fulano?" é do encontro.
+	const pessoas = l.quando ? [] : await pessoasCitadas(p, l.sobra);
 	if (pessoas.length > 0) return confirmacoesDe(p, pessoas);
 	const achados = await encontrosPedidos(p);
 	if (!achados) return null;
@@ -229,8 +230,7 @@ export async function agenda(p: Pedido): Promise<Parte | null> {
 
 	const umDia = l.periodo && numeroDoDia(l.periodo.ate) - numeroDoDia(l.periodo.de) === 1;
 	const linhas = achados.map(
-		(e) =>
-			`${umDia ? horaDoEncontro(e.inicio) : quando(e.inicio, p.agora)}: ${p.semMenores(e.titulo)}`
+		(e) => `${umDia ? horaDoEncontro(e.inicio) : quando(e.inicio, p.agora)}: ${p.escrito(e.titulo)}`
 	);
 	const onde = l.periodo?.rotulo;
 	const titulo = l.quantos
@@ -251,10 +251,11 @@ const semAcessoAosEncontros: Parte = {
 async function umEncontro(p: Pedido, e: Encontro): Promise<Parte> {
 	const dias = diasAte(e.inicio, p.agora);
 	const linhas = [
-		`${p.semMenores(e.titulo)}: ${quando(e.inicio, p.agora)}.${dias > 1 ? ` Faltam ${dias} dias.` : ''}`
+		`${p.escrito(e.titulo)}: ${quando(e.inicio, p.agora)}.${dias > 1 ? ` Faltam ${dias} dias.` : ''}`
 	];
-	if (e.local) linhas.push(`Local: ${p.semMenores(e.local)}`);
-	else if (e.inicio > p.agora) linhas.push('O local ainda não foi informado.');
+	if (e.local) {
+		linhas.push(p.paraIa ? 'O local está na tela do encontro.' : `Local: ${p.escrito(e.local)}`);
+	} else if (e.inicio > p.agora) linhas.push('O local ainda não foi informado.');
 	if (e.inicio <= p.agora) {
 		const vieram = await quantosVieram(p, e);
 		if (vieram) linhas.push(`${contar(vieram, 'pessoa veio', 'pessoas vieram')}.`);
@@ -301,7 +302,7 @@ async function minhaResposta(
 	const r = await respostaAoEncontro(p.banco, p.actor, e);
 	if (!r) return null;
 	if (!r.minha) return { texto: 'Você ainda não respondeu se vai.', falta: true };
-	const dito = textoDaResposta(r.opcoes, r.minha.option);
+	const dito = p.escrito(textoDaResposta(r.opcoes, r.minha.option));
 	return { texto: dito.startsWith('Você ') ? `${dito}.` : `Sua resposta: ${dito}.`, falta: false };
 }
 
@@ -377,7 +378,7 @@ async function quemVai(p: Pedido, e: Encontro): Promise<string> {
 	const naoVao = com((o) => o === 'nao_vou');
 	const outras = opcoes
 		.filter((o) => !confirmam.has(o.key) && o.key !== 'nao_vou')
-		.map((o) => ({ rotulo: o.label, pessoas: com((x) => x === o.key) }))
+		.map((o) => ({ rotulo: p.escrito(o.label), pessoas: com((x) => x === o.key) }))
 		.filter((o) => o.pessoas.length > 0);
 	const convidados = vao.reduce((soma, i) => soma + i.guests, 0);
 	const levam = convidados > 0 ? `, mais ${contar(convidados, 'convidado', 'convidados')}` : '';
@@ -455,7 +456,7 @@ async function confirmacoesDe(p: Pedido, pessoas: readonly Citada[]): Promise<Pa
 				? 'disse que vai'
 				: i.option === 'nao_vou'
 					? 'disse que não vai'
-					: `respondeu "${opcoes.find((o) => o.key === i.option)?.label ?? i.option}"`;
+					: `respondeu "${p.escrito(opcoes.find((o) => o.key === i.option)?.label ?? i.option)}"`;
 		return `${p.nomeDe(id, nome)} ${dito}.`;
 	});
 	return {

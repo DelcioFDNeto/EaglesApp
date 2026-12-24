@@ -92,8 +92,7 @@ export const POST = async ({ request, locals }) => {
 			provedor = configIa.IA_PROVEDOR;
 			tokens = llm.tokens || tokens;
 		} else {
-			aviso =
-				'A IA externa não respondeu agora; geramos uma nova variação pelo motor local do app.';
+			aviso = 'A IA não respondeu agora. O próprio app escreveu este texto.';
 		}
 	}
 

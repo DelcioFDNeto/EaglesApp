@@ -344,6 +344,11 @@ describe('continuação', () => {
 	it('assunto novo vale sozinho', () => {
 		expect(seguir('Quando é o próximo PG?', 'E o saldo?').assuntos).toEqual(['financeiro']);
 	});
+	it('depois do último, "e o próximo?" olha para a frente', () => {
+		const [l] = lerConversa(['Quando foi o último PG?', 'E o próximo?'], AGORA);
+		expect([l!.tipos, l!.proximo, l!.ultimo, l!.passado]).toEqual([['pg'], true, false, false]);
+	});
+
 	it('o período volta a ser lido no sentido do assunto anterior', () => {
 		const l = seguir('Quanto gastamos esse mês?', 'E em novembro?');
 		expect(l.assuntos).toEqual(['financeiro']);
@@ -412,6 +417,16 @@ describe('duas perguntas numa mensagem', () => {
 			[['financeiro'], '2026-11-01..2026-12-01']
 		]);
 	});
+	it('o próximo e o último do mesmo tipo são duas perguntas', () => {
+		const lidas = lerConversa(['Quando é o próximo PG e quando foi o último?'], AGORA);
+		expect(lidas.map((l) => [l.tipos, l.proximo, l.ultimo])).toEqual([
+			[['pg'], true, false],
+			[['pg'], false, true]
+		]);
+		const inteiras = lerConversa(['Quando foi o último PG e quando é o próximo PG?'], AGORA);
+		expect(inteiras.map((l) => l.ultimo)).toEqual([true, false]);
+	});
+
 	it('lista de assuntos separada por vírgula: "minhas" vale para todos', () => {
 		const [l, ...resto] = lerConversa(['Quais as minhas tarefas, escalas e encontros?'], AGORA);
 		expect(resto).toEqual([]);

@@ -18,7 +18,6 @@ import {
 	planoDeEtapas,
 	podeDecidirEtapa
 } from '../../src/lib/server/financeiro/aprovacao';
-import { classificarPergunta } from '../../src/lib/server/ia/perguntas';
 import { Pseudonimos } from '../../src/lib/server/ia/pseudonimos';
 import { detectarSinaisDeAtencao } from '../../src/lib/server/ia/motor';
 import {
@@ -121,16 +120,6 @@ describe('plano de etapas de aprovação', () => {
 });
 
 describe('perguntas ao assistente', () => {
-	it('classifica por tópicos, sem diferenciar acento', () => {
-		expect(classificarPergunta('Quando é o próximo PG?')).toEqual(['agenda']);
-		expect(classificarPergunta('Quem está sumido e qual o SALDO?')).toEqual([
-			'atencao',
-			'financeiro'
-		]);
-		expect(classificarPergunta('Tenho tarefas atrasadas?')).toEqual(['tarefas']);
-		expect(classificarPergunta('Bom dia')).toEqual([]);
-	});
-
 	it('pseudônimos: marcador estável, menor nunca revelado, nome some do texto livre', () => {
 		const p = new Pseudonimos();
 		const joao = p.marcar('1', 'Bruno Lima', '1990-01-01');

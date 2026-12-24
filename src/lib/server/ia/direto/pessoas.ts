@@ -7,7 +7,7 @@ import { can, groupsWhere } from '$server/policy/policy';
 import { diaDoEncontro } from '$shared/convite';
 import { limitesDoMes, mesDe } from '$shared/financeiro/meses';
 import { inicioDoDia, numeroDoDia, palavrasDe } from '../leitura';
-import { pessoasNoAlcance } from '../perguntas';
+import { pessoasNoAlcance } from './alcance';
 import { contar, enumerar, lista, pessoasCitadas, type Parte, type Pedido } from './comum';
 
 const VER_PESSOAS = { rotulo: 'Ver pessoas', href: '/pessoas' };
@@ -60,8 +60,8 @@ export async function pessoas(p: Pedido): Promise<Parte | null> {
 							? ` Mais ${contar(menores, 'menor', 'menores')} de idade, na tela Pessoas.`
 							: '';
 					return de(chave).length === 0
-						? `${rotulo}${onde}: ninguém.`
-						: `${rotulo}${onde} (${de(chave).length})${nomes ? `: ${nomes}` : ''}.${resto}`;
+						? `${p.escrito(rotulo)}${onde}: ninguém.`
+						: `${p.escrito(rotulo)}${onde} (${de(chave).length})${nomes ? `: ${nomes}` : ''}.${resto}`;
 				})
 				.join('\n'),
 			atalhos
@@ -70,7 +70,10 @@ export async function pessoas(p: Pedido): Promise<Parte | null> {
 	if (citados.length > 0) {
 		return {
 			texto: comGente
-				.map((e) => `${e.rotulo}: ${contar(de(e.chave).length, 'pessoa', 'pessoas')}${onde}.`)
+				.map(
+					(e) =>
+						`${p.escrito(e.rotulo)}: ${contar(de(e.chave).length, 'pessoa', 'pessoas')}${onde}.`
+				)
 				.join('\n'),
 			atalhos
 		};
@@ -78,7 +81,7 @@ export async function pessoas(p: Pedido): Promise<Parte | null> {
 	return {
 		texto: lista(
 			`São ${contar(alcance.length, 'pessoa', 'pessoas')}${onde}:`,
-			comGente.map((e) => `${e.rotulo}: ${de(e.chave).length}`)
+			comGente.map((e) => `${p.escrito(e.rotulo)}: ${de(e.chave).length}`)
 		),
 		atalhos
 	};

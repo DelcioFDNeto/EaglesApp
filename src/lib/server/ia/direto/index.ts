@@ -1,18 +1,28 @@
 /**
- * Respostas diretas: a pergunta sobre a equipe é respondida pelo banco, na hora, com o número das
- * telas e as permissões de quem pergunta. Nenhum dado sai do servidor e nenhum modelo participa.
+ * O que o banco sabe da equipe, com o número das telas e as permissões de quem pergunta.
  *
- * Só vale quando o app entendeu a pergunta inteira (`../leitura.ts`): cada palavra foi reconhecida
+ * `responderDireto`: a resposta pronta, na hora. Nenhum dado sai do servidor e nenhum modelo
+ * participa. Só vale quando o app entendeu a pergunta inteira (`../leitura.ts`): cada palavra foi reconhecida
  * ou é o título de um encontro, uma função, uma pessoa ou uma categoria. Senão, `null`, e a
  * mensagem segue para a conversa.
+ *
+ * `dadosDaEquipe`: o que ajuda numa pergunta aberta ("me ajuda a priorizar as tarefas").
  */
 import type { Database } from '$server/db';
 import type { Actor } from '$server/policy/policy';
 import type { Atalho } from '$shared/conversa-ia';
 import { horaDoEncontro } from '$shared/convite';
 import { itensNavegacao } from '$lib/navegacao';
-import { inicioDoDia, lerConversa, numeroDoDia, type Assunto, type Leitura } from '../leitura';
-import { hojeEmBrasilia } from '../perguntas';
+import { assuntosCitados } from '../conversa';
+import {
+	hojeEmBrasilia,
+	inicioDoDia,
+	ler,
+	lerConversa,
+	numeroDoDia,
+	type Assunto,
+	type Leitura
+} from '../leitura';
 import type { PessoaConhecida, Pseudonimos } from '../pseudonimos';
 import { Pedido, type Parte, type Resposta } from './comum';
 import { financeiro } from './dinheiro';
@@ -47,13 +57,14 @@ const RESPOSTAS: Record<Assunto, Resposta> = {
 const COM_FUNCAO: ReadonlySet<Assunto> = new Set(['agenda', 'confirmacoes']);
 
 type ParteDe = Parte & { assunto: Assunto };
+type Opcoes = { agora: Date; p: Pseudonimos; equipe: readonly PessoaConhecida[] };
 
 /** `textos`: as mensagens da pessoa nesta conversa, a nova por último. */
 export async function responderDireto(
 	banco: Database,
 	actor: Actor,
 	textos: readonly string[],
-	{ agora, p, equipe }: { agora: Date; p: Pseudonimos; equipe: readonly PessoaConhecida[] }
+	{ agora, p, equipe }: Opcoes
 ): Promise<RespostaDireta | null> {
 	const partes: ParteDe[] = [];
 	const responder = (l: Leitura) =>
@@ -67,12 +78,47 @@ export async function responderDireto(
 		if (!lidas) return null;
 		partes.push(...lidas);
 	}
+	return partes.length > 0 ? juntar(partes) : null;
+}
+
+const juntar = (partes: readonly ParteDe[]): RespostaDireta => ({
+	texto: partes.map((x) => x.texto).join('\n\n'),
+	atalhos: atalhosDe(partes),
+	topicos: [...new Set(partes.map((x) => x.assunto))],
+	semPermissao: partes.filter((x) => x.semPermissao).map((x) => x.assunto)
+});
+
+/**
+ * Os dados dos assuntos que uma pergunta aberta cita; `null` quando ela não fala da equipe. Com
+ * `paraIa`, vão códigos no lugar dos nomes; sem, é o texto que a pessoa lê quando não há IA.
+ */
+export async function dadosDaEquipe(
+	banco: Database,
+	actor: Actor,
+	texto: string,
+	{ agora, p, equipe, paraIa }: Opcoes & { paraIa: boolean }
+): Promise<RespostaDireta | null> {
+	const lida = ler(texto, agora);
+	const partes: ParteDe[] = [];
+	for (const assunto of assuntosCitados(texto)) {
+		// Os filtros que o app entendeu valem; as palavras que ele não conhece são da pergunta aberta.
+		const { periodo, tipos, minhas } = lida;
+		const inteira = { ...lida, assuntos: [assunto], sobra: [] };
+		const simples = { ...ler('', agora), assuntos: [assunto], periodo, tipos, minhas };
+		const pedir = (l: Leitura) =>
+			RESPOSTAS[assunto](new Pedido(banco, actor, agora, l, p, equipe, paraIa));
+		const parte = (await pedir(inteira)) ?? (await pedir(simples));
+		// "Como ajudar amigos afastados?" não pede a lista de quem sumiu.
+		if (!parte || (parte.semPermissao && assunto === 'atencao')) continue;
+		partes.push({ ...parte, assunto });
+	}
 	if (partes.length === 0) return null;
+	const dados = juntar(partes);
+	if (!paraIa) return dados;
 	return {
-		texto: partes.map((x) => x.texto).join('\n\n'),
-		atalhos: atalhosDe(partes),
-		topicos: [...new Set(partes.map((x) => x.assunto))],
-		semPermissao: partes.filter((x) => x.semPermissao).map((x) => x.assunto)
+		...dados,
+		texto: p.semNomesInteiros(dados.texto),
+		atalhos: dados.atalhos.map((a) => ({ ...a, rotulo: p.revelar(a.rotulo) }))
 	};
 }
 

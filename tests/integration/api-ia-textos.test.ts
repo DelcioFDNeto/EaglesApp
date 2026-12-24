@@ -183,7 +183,7 @@ describe('o que vai ao provedor', () => {
 			textoAta: 'Decidimos: retiro em março. Beltrana vai reservar o sítio.'
 		});
 		expect(dados.provedor).toBe('deterministico');
-		expect(dados.aviso).toBeTruthy();
+		expect(dados.aviso).toMatch(/^A IA não respondeu agora\. O próprio app /);
 		expect(JSON.stringify(dados.resultado)).not.toContain('P77');
 	});
 });

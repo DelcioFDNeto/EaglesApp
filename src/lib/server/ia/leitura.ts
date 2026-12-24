@@ -44,6 +44,8 @@ export type Leitura = {
 	quantos: boolean;
 	/** Um encontro só: "o próximo", "quando", "que horas", "onde". */
 	um: boolean;
+	/** "quando", "que horas", "onde": pergunta do encontro, não de quem vai. */
+	quando: boolean;
 	proximo: boolean;
 	ultimo: boolean;
 	/** O verbo olha para trás: "quando foi o retiro?". */
@@ -170,6 +172,15 @@ const FUSO_MS = 3 * 3_600_000;
 /** O dia de um instante em Brasília, contado desde 1970; e a meia-noite em que ele começa. */
 export const numeroDoDia = (instante: Date) => Math.floor((instante.getTime() - FUSO_MS) / DIA_MS);
 export const inicioDoDia = (dia: number) => new Date(dia * DIA_MS + FUSO_MS);
+/** "segunda-feira, 07 de dezembro de 2026". */
+export const hojeEmBrasilia = (agora: Date): string =>
+	agora.toLocaleDateString('pt-BR', {
+		timeZone: 'America/Sao_Paulo',
+		weekday: 'long',
+		day: '2-digit',
+		month: 'long',
+		year: 'numeric'
+	});
 /** 0 é domingo (01/01/1970 foi uma quinta). */
 export const diaDaSemana = (dia: number) => (((dia + 4) % 7) + 7) % 7;
 const diaDe = (ano: number, mes: number, dia: number) => Date.UTC(ano, mes - 1, dia) / DIA_MS;
@@ -615,6 +626,7 @@ const vazia = (): Leitura => ({
 	quem: false,
 	quantos: false,
 	um: false,
+	quando: false,
 	proximo: false,
 	ultimo: false,
 	passado: false,
@@ -722,13 +734,13 @@ export function ler(
 	const plural = frase.tirarTodas(re('proxim[oa]s')).length > 0;
 	l.proximo = frase.tirarTodas(re('proxim[oa]')).length > 0;
 	l.ultimo = frase.tirarTodas(re('ultim[oa]s?|anterior(?:es)?|passad[oa]')).length > 0;
-	const quando =
+	l.quando =
 		frase.tirarTodas(
 			re(
 				'quando|(?:a )?que horas|que dia|qual (?:e )?(?:o )?dia|horario|endereco|local|lugar|data|onde'
 			)
 		).length > 0;
-	l.um = !plural && (l.proximo || quando || contagem || (ondeFica && temEncontro));
+	l.um = !plural && (l.proximo || l.quando || contagem || (ondeFica && temEncontro));
 	frase.tirarTodas(re('como (?:esta|estao|estamos|ta|foi|foram|anda|vai|ficou)'));
 	l.minhas =
 		frase.tirarTodas(PRIMEIRA_PESSOA).length > 0 ||
@@ -774,7 +786,7 @@ export function ler(
 
 	l.sobra = [...sobra, ...frase.resto().map(raiz)];
 	// "Quando é a noite de jogos?": o que sobrou pode ser o título de um encontro.
-	if (assuntos.size === 0 && quando && !daIgreja && (l.sobra.length > 0 || antesEraEncontro)) {
+	if (assuntos.size === 0 && l.quando && !daIgreja && (l.sobra.length > 0 || antesEraEncontro)) {
 		assuntos.add('agenda');
 		incompleta = l.sobra.length === 0;
 	}
@@ -809,7 +821,9 @@ export function ler(
 	// Continuação: sem assunto próprio, ou só com o encontro trocado ("e no culto?").
 	const soEncontro = l.assuntos.length === 1 && l.assuntos[0] === 'agenda' && fortes.size === 0;
 	const algo = l.periodo !== null || temEncontro || l.minhas || l.proximo || l.ultimo;
-	if (l.sobra.length === 0 && (l.assuntos.length === 0 || (continua && soEncontro && !quando))) {
+	// "E quando foi o último?" é do mesmo tipo; "e quando é o culto?" já diz tudo.
+	const doMesmo = continua && soEncontro && !(l.quando && temEncontro);
+	if (l.sobra.length === 0 && (l.assuntos.length === 0 || doMesmo)) {
 		if (l.periodo) l.assuntos = ['agenda'];
 		if (anterior && algo && (anterior.assuntos.length > 0 || continua)) {
 			const mesmo = l.periodo === null && !l.proximo && !l.ultimo;
@@ -818,9 +832,11 @@ export function ler(
 				periodo: l.periodo ?? (mesmo ? anterior.periodo : null),
 				tipos: l.tipos.length > 0 ? l.tipos : anterior.tipos,
 				minhas: l.minhas || anterior.minhas,
-				um: l.proximo || (mesmo && anterior.um),
+				um: l.um || (mesmo && anterior.um),
+				quando: l.quando || anterior.quando,
 				proximo: l.proximo || (mesmo && anterior.proximo),
 				ultimo: l.ultimo || (mesmo && anterior.ultimo),
+				passado: l.passado || (anterior.passado && !l.proximo),
 				// Continuar uma pergunta aberta ("ideias para o culto", "e para o PG?") não é consulta.
 				...(antesEntendida ? {} : { senao: l, seRespondida: anterior })
 			};
@@ -846,7 +862,8 @@ const todosDiferentes = (itens: readonly string[]) =>
 
 /**
  * Uma mensagem com mais de uma pergunta vira uma leitura para cada: assuntos diferentes, ou o
- * mesmo com dois encontros ou dois períodos. Se alguma parte não for entendida, vale a inteira.
+ * mesmo com dois encontros, dois períodos ou o próximo e o último. Se alguma parte não for
+ * entendida, vale a inteira.
  */
 function lerMensagem(texto: string, agora: Date, anterior: Leitura | null): Leitura[] {
 	const inteira = [ler(texto, agora, anterior)];
@@ -868,7 +885,8 @@ function lerMensagem(texto: string, agora: Date, anterior: Leitura | null): Leit
 	const separadas =
 		new Set(lidas.map((l) => l.assuntos.join())).size > 1 ||
 		todosDiferentes(lidas.map((l) => l.tipos.join())) ||
-		todosDiferentes(lidas.map((l) => l.periodo?.rotulo ?? ''));
+		todosDiferentes(lidas.map((l) => l.periodo?.rotulo ?? '')) ||
+		todosDiferentes(lidas.map((l) => (l.ultimo ? 'último' : l.proximo ? 'próximo' : '')));
 	return separadas ? lidas : inteira;
 }
 

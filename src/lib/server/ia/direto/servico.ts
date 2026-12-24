@@ -139,9 +139,9 @@ async function itensDe(p: Pedido, alvo: readonly Encontro[]): Promise<Item[]> {
 			return {
 				encontro: e,
 				funcaoId: l.funcaoId,
-				funcao: l.funcao,
+				funcao: p.escrito(l.funcao),
 				personId: l.personId,
-				nome: l.personId ? p.nomeDe(l.personId, l.nome) : p.semMenores(l.nome),
+				nome: l.personId ? p.nomeDe(l.personId, l.nome) : p.escrito(l.nome),
 				proposta: l.status === 'proposta',
 				situacao: ve ? situacaoNaEscala(l, l.presenca, aberto) : null
 			};
@@ -219,7 +219,7 @@ export async function escalas(p: Pedido): Promise<Parte | null> {
 		const linhas = [
 			...dele.map((i) => `• ${i.funcao}: ${comSituacao(i)}`),
 			...(encontroAberto({ status: e.status, startsAt: e.inicio, endsAt: e.fim }, p.agora)
-				? vazias.map((f) => `• ${f.nome}: ninguém ainda`)
+				? vazias.map((f) => `• ${p.escrito(f.nome)}: ninguém ainda`)
 				: [])
 		];
 		return linhas.length > 0
@@ -253,7 +253,7 @@ function funcoesDe(p: Pedido, itens: readonly Item[], pessoas: readonly Citada[]
 				i.situacao ? (pessoas ? DITO : DITO_A_MIM)[i.situacao] : ''
 			].filter(Boolean);
 			const nome = pessoas && pessoas.length > 1 ? `${i.nome}, ` : '';
-			return `${quando(i.encontro.inicio, p.agora)}: ${nome}${i.funcao} em ${p.semMenores(i.encontro.titulo)}${
+			return `${quando(i.encontro.inicio, p.agora)}: ${nome}${i.funcao} em ${p.escrito(i.encontro.titulo)}${
 				nota.length > 0 ? ` (${nota.join(', ')})` : ''
 			}`;
 		})
@@ -268,7 +268,7 @@ function quemFaz(
 	encontro: Encontro | undefined
 ): string {
 	const deles = itens.filter((i) => serve(i, funcoes));
-	const nomes = enumerar(funcoes.map((f) => f.nome));
+	const nomes = enumerar(funcoes.map((f) => p.escrito(f.nome)));
 	if (deles.length === 0) {
 		const onde = encontro
 			? `em ${comLugar(p, encontro)}`
@@ -321,7 +321,7 @@ async function faltasDaEscala(
 							f.tipoEventoId === e.tipoId &&
 							!itens.some((i) => i.encontro.id === e.id && i.funcaoId === f.id)
 					)
-					.map((f) => `${f.nome} em ${comLugar(p, e)}`)
+					.map((f) => `${p.escrito(f.nome)} em ${comLugar(p, e)}`)
 			);
 		if (vazias.length > 0) blocos.push(lista('Sem ninguém ainda:', vazias));
 	}
@@ -421,7 +421,7 @@ export async function tarefas(p: Pedido): Promise<Parte | null> {
 				const prazo = t.prazo
 					? ` (prazo ${dataCurta(t.prazo)}${atrasada(t) ? ', atrasada' : ''})`
 					: '';
-				return `${p.semMenores(t.titulo)}${quem}${prazo}`;
+				return `${p.escrito(t.titulo)}${quem}${prazo}`;
 			})
 		)
 	);
