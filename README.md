@@ -68,9 +68,9 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Telas                          | **47**                                                                                |
 | Rotas da API                   | **160** arquivos                                                                      |
 | Banco                          | **69** tabelas, **52** migrações (`0000`–`0051`)                                      |
-| Testes de unidade e integração | **2.529**, em **189** arquivos (**79** de integração com PGlite e **110** de unidade) |
+| Testes de unidade e integração | **2.560**, em **190** arquivos (**79** de integração com PGlite e **111** de unidade) |
 | Testes de ponta a ponta        | **127**, em **26** arquivos (Playwright, sem Docker)                                  |
-| JavaScript inicial             | **99,4 KB** comprimido (limite de 100 KB)                                             |
+| JavaScript inicial             | **99,5 KB** comprimido (limite de 100 KB)                                             |
 
 **Produção:** o app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. Falta publicar o que veio depois: as fotos sem localização (`0048`, só na API) e, no app e na API, o que mudou do convite à resposta, na escala (`0049`), na primeira semana (`0050`), depois do encontro (`0051`), no cadastro pelo link e no assistente; e, só no app, as telas de quem lidera. A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
 
@@ -288,7 +288,7 @@ src/
 │   └── …                47 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, vigia do n8n, primeiro-master.ts, compose dev
-tests/                   189 suítes Vitest (79 integração PGlite + 110 unidade) + 26 arquivos E2E Playwright
+tests/                   190 suítes Vitest (79 integração PGlite + 111 unidade) + 26 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```
