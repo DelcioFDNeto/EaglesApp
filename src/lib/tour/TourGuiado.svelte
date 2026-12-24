@@ -733,6 +733,7 @@
 		color: var(--cor-texto-2);
 		font-size: var(--texto-xs);
 		font-weight: 700;
+		white-space: nowrap;
 		cursor: pointer;
 	}
 

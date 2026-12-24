@@ -29,6 +29,9 @@ test.describe('E2E 12 — Tour guiado animado por plataforma e RBAC', () => {
 		await dialogo.getByRole('button', { name: /Próximo/i }).click();
 		await expect(page).toHaveURL(/\/eventos/);
 		await expect(dialogo.getByRole('heading', { name: 'Agenda de encontros e PGs' })).toBeVisible();
+		// "4 de 25" em uma linha só, mesmo com nome de módulo curto.
+		const contagem = await dialogo.locator('.botao-indice .tabular').boundingBox();
+		expect(contagem!.height).toBeLessThan(20);
 
 		// Abre índice do roteiro e pula para Suas escalas de serviço (/responsabilidades)
 		await dialogo.locator('.botao-indice').click();
