@@ -3,7 +3,7 @@
  * pessoa pode fazer, e nada é gravado. O relógio é quarta, 23/12/2026, meio-dia em Brasília.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { cenario, em } from './helpers/equipe';
 import { setTestDatabase } from '../../src/lib/server/db';
@@ -236,14 +236,14 @@ afterAll(async () => {
 describe('responder se vai', () => {
 	it('sem dizer qual, é o próximo que espera a resposta da pessoa', async () => {
 		const { acao, texto } = await cartao('presenca', 'ciclano', 'confirma que eu vou');
-		expect(acao).toMatchObject({ encontroId: ev.culto, convidados: 0, obs: '' });
+		expect(acao).toMatchObject({ encontroId: ev.culto, convidados: 1 });
 		// Fora o que não pede resposta e o que é só do PG Norte.
 		expect(acao.encontros.map((e) => e.id)).toEqual([ev.culto, ev.pg, ev.pg2, ev.retiro]);
 		expect(acao.encontros[0]).toMatchObject({
 			titulo: 'Culto de Natal',
 			inicio: '2026-12-24T22:00:00.000Z',
 			opcao: 'confirmado',
-			minha: null,
+			obs: '',
 			funcoes: []
 		});
 		expect(texto).toBe('Preenchi a sua resposta. Confira e toque em Enviar resposta.');
@@ -255,8 +255,6 @@ describe('responder se vai', () => {
 		expect(acao.encontros).toHaveLength(1);
 		expect(acao.encontros[0]).toMatchObject({
 			opcao: 'nao_vou',
-			// O que já respondeu: ao trocar, a observação antiga sai junto.
-			minha: 'confirmado',
 			funcoes: ['Recepção', 'Dinâmica']
 		});
 	});
@@ -264,12 +262,36 @@ describe('responder se vai', () => {
 	it('atraso, convidados e o motivo vão para o cartão', async () => {
 		const atraso = await cartao('presenca', 'ciclano', 'vou chegar uns 20 minutos atrasado no PG');
 		expect(atraso.acao.encontros[0]!.opcao).toBe('atrasado');
-		expect(atraso.acao.obs).toBe('uns 20 minutos');
+		expect(atraso.acao.encontros[0]!.obs).toBe('uns 20 minutos');
 		const amigos = await cartao('presenca', 'ciclano', 'vou no culto e vou levar 2 amigos');
 		expect(amigos.acao).toMatchObject({ encontroId: ev.culto, convidados: 2 });
 		expect(amigos.acao.encontros[0]!.opcao).toBe('convidado');
 		const motivo = await cartao('presenca', 'ciclano', 'não vou no culto, vou viajar');
-		expect(motivo.acao.obs).toBe('vou viajar');
+		expect(motivo.acao.encontros[0]!.obs).toBe('vou viajar');
+	});
+
+	it('a observação antiga aparece enquanto ainda serve', async () => {
+		const deAntes = (notes: string | null) =>
+			ctx.db
+				.update(eventRegistration)
+				.set({ notes })
+				.where(
+					and(eq(eventRegistration.eventId, ev.pg!), eq(eventRegistration.personId, id.fulano!))
+				);
+		const obs = async (texto: string) => {
+			const { acao } = await cartao('presenca', 'fulano', texto);
+			return acao.encontros.find((e) => e.id === acao.encontroId)!.obs;
+		};
+		await deAntes('sem glúten');
+		expect(await obs('vou chegar atrasado no PG')).toBe('sem glúten');
+		expect(await obs('vou chegar uns 20 minutos atrasado no PG')).toBe(
+			'sem glúten. uns 20 minutos'
+		);
+		expect(await obs('quero mudar minha resposta')).toBe('sem glúten');
+		// Quem agora não vai não leva a de quem ia.
+		expect(await obs('não vou no PG')).toBe('');
+		expect(await obs('não vou no PG, estou doente')).toBe('estou doente');
+		await deAntes(null);
 	});
 
 	it('sem dizer quantos leva, pede para conferir', async () => {
@@ -310,7 +332,7 @@ describe('responder se vai', () => {
 		expect(nao.acao.encontros[0]!.opcao).toBe('nao_vou');
 		// Sem a opção "Chegarei atrasado", o atraso vai na observação.
 		const atraso = await cartao('presenca', 'ciclano', 'vou chegar atrasado no retiro');
-		expect(atraso.acao).toMatchObject({ obs: 'Vou chegar atrasado' });
+		expect(atraso.acao.encontros[0]!.obs).toBe('Vou chegar atrasado');
 	});
 
 	it('quem já confirmou ainda avisa do atraso, mesmo sem essa opção no encontro', async () => {
@@ -323,8 +345,8 @@ describe('responder se vai', () => {
 		]);
 		const { acao } = await cartao('presenca', 'fulano', 'vou chegar atrasado no PG');
 		await deEv(antes!.rsvpOptions);
-		expect(acao).toMatchObject({ encontroId: ev.pg, obs: 'Vou chegar atrasado' });
-		expect(acao.encontros[0]).toMatchObject({ opcao: 'confirmado', minha: 'confirmado' });
+		expect(acao.encontroId).toBe(ev.pg);
+		expect(acao.encontros[0]).toMatchObject({ opcao: 'confirmado', obs: 'Vou chegar atrasado' });
 	});
 
 	it('na página de um encontro, é dele', async () => {
@@ -412,6 +434,19 @@ describe('responder à escala', () => {
 			posso: false,
 			funcoes: [minha.recepcao, minha.dinamica]
 		});
+	});
+
+	it('o motivo que já havia aparece, para não se perder ao responder de novo', async () => {
+		const responder = (set: Partial<typeof escala.$inferInsert>) =>
+			ctx.db.update(escala).set(set).where(eq(escala.id, minha.recepcao!));
+		await responder({ resposta: 'nao_posso', motivoResposta: 'Vou estar de plantão' });
+		const { acao } = await cartao('servir', 'fulano', 'não posso servir no sábado');
+		const outro = await cartao('servir', 'fulano', 'não posso servir no sábado, vou viajar');
+		const agora = await cartao('servir', 'fulano', 'posso servir no sábado');
+		await responder({ resposta: null, motivoResposta: null });
+		expect(acao.motivo).toBe('Vou estar de plantão');
+		expect(outro.acao.motivo).toBe('vou viajar');
+		expect(agora.acao.motivo).toBe('');
 	});
 
 	it('quem não está na escala: "não posso" é da presença', async () => {
@@ -700,6 +735,14 @@ describe('marcar encontro', () => {
 			'Preenchi o encontro. Às 7h da manhã ou da noite? Preencha a hora e toque em Marcar encontro.'
 		);
 		expect(aviso).toBe('Já está marcado nesse dia: PG da Semana, às 19h30.');
+	});
+
+	it('termina no dia seguinte só o que começa à noite', async () => {
+		const fim = async (texto: string) => (await cartao('encontro', 'lider', texto)).acao.fim;
+		expect(await fim('marca uma vigília sexta das 22h às 5h')).toBe('05:00');
+		expect(await fim('marca um culto sexta das 19h às 21h')).toBe('21:00');
+		expect(await fim('marca um culto sexta das 15h às 14h')).toBeNull();
+		expect(await fim('marca um culto sexta das 21h às 20h')).toBeNull();
 	});
 
 	it('o que falta fica vazio', async () => {

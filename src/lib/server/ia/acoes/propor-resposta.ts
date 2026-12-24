@@ -1,4 +1,6 @@
 /** As respostas da própria pessoa: se vai ao encontro e se pode fazer a função que recebeu. */
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import { eventRegistration } from '$server/db/schema';
 import { respostaAoEncontro } from '$server/eventos/minha-resposta';
 import { porQueNaoResponde } from '$server/responsabilidades/resposta';
 import { BOTAO_DA_ACAO } from '$shared/acoes-ia';
@@ -64,6 +66,33 @@ function observacao({ opcao, convidados, obs }: Presenca, opcoes: OpcaoRsvp[]): 
 	return [`Vou levar ${levo}`, obs].filter(Boolean).join('. ');
 }
 
+/** As observações que a pessoa já tinha deixado, por encontro. */
+async function minhasObservacoes(p: Pedido, lista: readonly Encontro[]) {
+	const linhas = await p.banco
+		.select({ id: eventRegistration.eventId, obs: eventRegistration.notes })
+		.from(eventRegistration)
+		.where(
+			and(
+				eq(eventRegistration.personId, p.actor.personId),
+				isNotNull(eventRegistration.notes),
+				inArray(
+					eventRegistration.eventId,
+					lista.map((e) => e.id)
+				)
+			)
+		);
+	return new Map(linhas.map((x) => [x.id, x.obs!]));
+}
+
+/** A observação antiga continua valendo, menos a de um "não vou" para quem agora vai, e vice-versa. */
+function comAAntiga({ opcoes, opcao, minha, obs }: Espera, antiga: string | undefined): string {
+	const vai = (key: string) => opcoes.some((o) => o.key === key && opcaoConfirma(o));
+	const serve =
+		opcao === null || opcao === minha?.option || (minha && vai(minha.option) && vai(opcao));
+	if (!antiga || !serve || obs.includes(antiga)) return obs;
+	return !obs || antiga.includes(obs) ? antiga : `${antiga}. ${obs}`;
+}
+
 export async function proporPresenca(p: Pedido, pedido: Presenca): Promise<Proposta | null> {
 	if (!podeVerEncontros(p)) return daParte(semAcessoAosEncontros);
 	const achados = await alvos(p);
@@ -116,10 +145,9 @@ export async function proporPresenca(p: Pedido, pedido: Presenca): Promise<Propo
 		esperam[0]!;
 	if (!muda(escolhido)) return jaRespondeu(p, escolhido);
 
-	const minhas = await minhasFuncoes(
-		p,
-		esperam.map((x) => x.e)
-	);
+	const lista = esperam.map((x) => x.e);
+	const minhas = await minhasFuncoes(p, lista);
+	const antigas = await minhasObservacoes(p, lista);
 	const semQuantos = escolhido.opcao === 'convidado' && pedido.convidados === null;
 	return {
 		texto:
@@ -130,18 +158,17 @@ export async function proporPresenca(p: Pedido, pedido: Presenca): Promise<Propo
 					: `Preenchi a sua resposta. Confira e toque em ${BOTAO_DA_ACAO.presenca}.`,
 		acao: {
 			tipo: 'presenca',
-			encontros: esperam.map(({ e, opcoes, opcao, minha }) => ({
-				...comoProposto(p, e),
-				opcoes: opcoes.map((o) => ({ ...o, label: p.escrito(o.label) })),
-				opcao,
-				minha: minha?.option ?? null,
-				funcoes: (minhas.get(e.id) ?? [])
+			encontros: esperam.map((x) => ({
+				...comoProposto(p, x.e),
+				opcoes: x.opcoes.map((o) => ({ ...o, label: p.escrito(o.label) })),
+				opcao: x.opcao,
+				obs: comAAntiga(x, antigas.get(x.e.id)).slice(0, 500),
+				funcoes: (minhas.get(x.e.id) ?? [])
 					.filter((f) => f.podeResponder && f.resposta !== 'nao_posso')
 					.map((f) => p.escrito(f.funcao))
 			})),
 			encontroId: escolhido.e.id,
-			convidados: semQuantos ? escolhido.minha?.guests || 1 : (pedido.convidados ?? 0),
-			obs: escolhido.obs.slice(0, 500)
+			convidados: pedido.convidados || escolhido.minha?.guests || 1
 		}
 	};
 }
@@ -194,6 +221,7 @@ export async function proporServir(p: Pedido, pedido: Servir): Promise<Proposta 
 			VER_ESCALAS
 		);
 	}
+	const deAntes = escolhido.funcoes.find((f) => responde(f) && f.motivo)?.motivo;
 	return {
 		texto: `Preenchi a sua resposta à escala. Confira e toque em ${BOTAO_DA_ACAO.servir}.`,
 		acao: {
@@ -207,7 +235,7 @@ export async function proporServir(p: Pedido, pedido: Servir): Promise<Proposta 
 			encontroId: escolhido.e.id,
 			funcoes: escolhido.funcoes.filter(responde).map((f) => f.escalaId),
 			posso,
-			motivo: posso ? '' : motivo.slice(0, MAX_MOTIVO)
+			motivo: posso ? '' : motivo.slice(0, MAX_MOTIVO) || deAntes || ''
 		}
 	};
 }

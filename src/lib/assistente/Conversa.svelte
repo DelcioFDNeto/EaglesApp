@@ -77,10 +77,24 @@
 		void conversa.enviando;
 		if (!ultima || !(noFim || (ultima.papel === 'pessoa' && !escrevendo))) return;
 		const suave = !escrevendo && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-		void tick().then(() =>
-			alvo?.scrollIntoView({ block: 'nearest', behavior: suave ? 'smooth' : 'auto' })
-		);
+		const behavior = suave ? 'smooth' : 'auto';
+		const cartao = ultima.papel === 'assistente' && ultima.tipo === 'acao';
+		void tick().then(() => {
+			const maior = cartao && !conversa.enviando ? cartaoQueNaoCabe() : null;
+			if (maior) maior.scrollIntoView({ block: 'start', behavior });
+			else alvo?.scrollIntoView({ block: 'nearest', behavior });
+		});
 	});
+
+	/** O cabeçalho e a barra do celular, com as margens. */
+	const MOLDURA = 140;
+	/** O cartão mais alto que o espaço aparece desde o começo, para ler de cima para baixo. */
+	function cartaoQueNaoCabe(): Element | null {
+		const ultimo = lista?.querySelector('.mensagens > :last-child');
+		if (!ultimo || !alvo || !lista) return null;
+		const altura = alvo.getBoundingClientRect().bottom - ultimo.getBoundingClientRect().top;
+		return altura > (embutida ? lista.clientHeight : innerHeight - MOLDURA) ? ultimo : null;
+	}
 
 	/** Quem abre um encontro no meio da conversa vê o que dá para perguntar dele. */
 	const chegouAoEncontro = $derived(
@@ -313,6 +327,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-3);
+	}
+	/* Abaixo do cabeçalho do celular. */
+	.mensagens > :global(li) {
+		scroll-margin-top: calc(56px + var(--esp-2));
+	}
+	.embutida .mensagens > :global(li) {
+		scroll-margin-top: var(--esp-2);
 	}
 	.pensando {
 		align-self: flex-start;

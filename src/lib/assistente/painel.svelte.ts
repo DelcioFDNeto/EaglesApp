@@ -34,6 +34,13 @@ export const painel = {
 	get chegouResposta(): boolean {
 		return chegouResposta;
 	},
+	/**
+	 * A conversa está na tela, no painel ou na página dela. Vale o endereço, que muda um instante
+	 * antes da tela: o que chega no meio da troca também é avisado.
+	 */
+	get aVista(): boolean {
+		return aberto || location.pathname.startsWith('/assistente');
+	},
 
 	/** Quem aproxima o dedo ou o mouse já começa a baixar. */
 	preparar(): void {
@@ -50,12 +57,9 @@ export const painel = {
 			abrindo = false;
 		}
 	},
-	/**
-	 * A resposta terminou. Com a conversa à vista não há o que avisar. Vale o endereço, que muda um
-	 * instante antes da tela: a resposta que chega no meio da troca também é avisada.
-	 */
+	/** A resposta terminou. Com a conversa à vista não há o que avisar. */
 	avisarResposta(): void {
-		if (!aberto && !location.pathname.startsWith('/assistente')) chegouResposta = true;
+		if (!this.aVista) chegouResposta = true;
 	}
 };
 

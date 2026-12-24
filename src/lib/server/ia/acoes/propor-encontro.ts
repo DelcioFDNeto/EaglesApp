@@ -14,6 +14,7 @@ import {
 } from '../direto/encontros';
 import { VER_ESCALAS, cuidaDaEscala, funcoesCitadas, type Funcao } from '../direto/servico';
 import { palavrasDe } from '../frase';
+import { deNoite } from '../horas';
 import type { Escalar, EncontroNovo, Quem } from './pedido';
 import {
 	MAX_ENCONTROS,
@@ -161,7 +162,7 @@ export async function proporEncontro(p: Pedido, pedido: EncontroNovo): Promise<P
 			tipoId: tipo?.id ?? null,
 			dia: dia && diaDe(dia.de),
 			hora: horaCerta,
-			fim: horaCerta && fim && fim > horaCerta ? fim : null,
+			fim: horaCerta && fim && acaba(horaCerta, fim) ? fim : null,
 			local,
 			...onde,
 			grupoId: (grupo ?? (onde.semGrupo ? null : onde.grupos[0]))?.id ?? null
@@ -169,6 +170,9 @@ export async function proporEncontro(p: Pedido, pedido: EncontroNovo): Promise<P
 		aviso: (await jaMarcado(p, pedido, tipo?.id)) ?? undefined
 	};
 }
+
+/** No mesmo dia, ou na manhã seguinte ao que começa à noite. O resto é engano de quem escreveu. */
+const acaba = (hora: string, fim: string) => fim > hora || (deNoite(hora) && fim <= '12:00');
 
 /** Um encontro do mesmo tipo ou na mesma hora, no mesmo dia: pode ser o que ela quer marcar. */
 async function jaMarcado(

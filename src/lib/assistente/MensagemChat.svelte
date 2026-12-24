@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Botao from '$ui/Botao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
+	import CartaoDaAcao from './CartaoDaAcao.svelte';
 	import { conversa } from './conversa.svelte';
 	import { novoId, type MensagemTela } from './historico';
 	import ListaSugestoes from './ListaSugestoes.svelte';
@@ -136,6 +137,10 @@
 	<li class="balao assistente cartao">
 		<p class="titulo">Sugestões pendentes</p>
 		<ListaSugestoes />
+	</li>
+{:else if mensagem.tipo === 'acao'}
+	<li class="balao assistente" class:cartao={mensagem.situacao !== 'dispensada'}>
+		<CartaoDaAcao {mensagem} />
 	</li>
 {:else}
 	<li class="balao assistente" aria-live={chegando ? 'off' : undefined}>

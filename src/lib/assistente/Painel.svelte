@@ -21,6 +21,7 @@
 	// Abrir é a intenção de perguntar: o servidor já vai carregando o modelo.
 	$effect(() => {
 		if (painel.aberto) void conferir();
+		else conversa.comemorar();
 	});
 	async function conferir() {
 		try {

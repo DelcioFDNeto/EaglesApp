@@ -1,6 +1,7 @@
 /**
  * Chat do Assistente — as mensagens como a tela as guarda e o que vai em cada envio.
  */
+import type { AcaoProposta } from '$shared/acoes-ia';
 import {
 	CORTE_ANTERIOR,
 	MAX_HISTORICO,
@@ -10,6 +11,7 @@ import {
 	type Atalho,
 	type MensagemConversa
 } from '$shared/conversa-ia';
+import type { MinhaFuncao } from '$shared/escala';
 
 export type ResultadoAviso = { tituloSugerido: string; textoApp: string; textoWhatsapp: string };
 
@@ -30,6 +32,8 @@ export type MensagemTela =
 			texto: string;
 			/** O encontro da página aberta quando ela perguntou. */
 			encontro?: string;
+			/** Respondida pelo próprio app: não vai ao servidor. */
+			soAqui?: boolean;
 	  }
 	| {
 			id: string;
@@ -39,7 +43,9 @@ export type MensagemTela =
 			aviso: string | null;
 			/** Botões para as telas de que a resposta fala. */
 			atalhos?: Atalho[];
+			soAqui?: boolean;
 	  }
+	| MensagemAcao
 	| {
 			id: string;
 			papel: 'assistente';
@@ -67,13 +73,32 @@ export type MensagemTela =
 			encontro?: string;
 	  };
 
+/** O cartão do que o Asa preencheu. O que a pessoa muda nele muda a própria `acao`. */
+export type MensagemAcao = {
+	id: string;
+	papel: 'assistente';
+	tipo: 'acao';
+	/** O que o Asa disse; depois do toque, como ficou. */
+	texto: string;
+	aviso: string | null;
+	acao: AcaoProposta;
+	situacao: 'aberta' | 'gravando' | 'feita' | 'dispensada';
+	/** Por que não gravou. */
+	erro?: string;
+	atalhos?: Atalho[];
+	/** As funções que ela ainda precisa responder, no encontro a que disse que vai. */
+	funcoes?: MinhaFuncao[];
+};
+
+const soAqui = (m: MensagemTela) => 'soAqui' in m && m.soAqui === true;
+
 /** As últimas mensagens (sem os erros), cortadas, com a nova no fim: no máximo 12. */
 export function historicoParaEnvio(
 	anteriores: readonly MensagemTela[],
 	nova: string
 ): MensagemConversa[] {
 	const validas = anteriores.filter(
-		(m): m is Exclude<MensagemTela, { papel: 'erro' }> => m.papel !== 'erro'
+		(m): m is Exclude<MensagemTela, { papel: 'erro' }> => m.papel !== 'erro' && !soAqui(m)
 	);
 	return [
 		...validas
@@ -84,17 +109,19 @@ export function historicoParaEnvio(
 }
 
 /**
- * O endereço do envio. Na página de um encontro, diz qual é e quantas das últimas perguntas, com a
- * nova, foram feitas nela. Vai no endereço porque a API antiga recusaria um campo novo no corpo.
+ * O endereço do envio. Diz que este app mostra o cartão dos pedidos (`acoes`) e, na página de um
+ * encontro, qual é ele e quantas das últimas perguntas, com a nova, foram feitas nela. Vai no
+ * endereço porque a API antiga recusaria um campo novo no corpo.
  */
 export function enderecoDoEnvio(
 	anteriores: readonly MensagemTela[],
 	encontro: string | undefined
 ): string {
-	if (!encontro) return '/api/ia/conversa';
-	const perguntas = anteriores.filter((m) => m.papel === 'pessoa');
-	const fora = perguntas.findLastIndex((m) => m.encontro !== encontro);
-	return `/api/ia/conversa?encontro=${encontro}&nela=${perguntas.length - fora}`;
+	const endereco = '/api/ia/conversa?acoes=1';
+	if (!encontro) return endereco;
+	const perguntas = anteriores.filter((m) => m.papel === 'pessoa' && !soAqui(m));
+	const fora = perguntas.findLastIndex((m) => m.papel === 'pessoa' && m.encontro !== encontro);
+	return `${endereco}&encontro=${encontro}&nela=${perguntas.length - fora}`;
 }
 
 /** A ata como volta ao assistente: o resumo, depois decisões e tarefas com hífen. */

@@ -19,15 +19,15 @@ export type PropostaDePresenca = {
 			opcoes: OpcaoRsvp[];
 			/** A que diz o que foi pedido; nula quando a pessoa precisa escolher. */
 			opcao: string | null;
-			/** A que ela já deu, se deu. */
-			minha: string | null;
+			/** Com a que ela já tinha, enquanto ainda serve: a do cartão é a que fica. */
+			obs: string;
 			/** O que ela faz na escala dele: quem não vai deixa a função sem ninguém. */
 			funcoes: string[];
 		}
 	>;
 	encontroId: string;
+	/** Quantos ela leva, se a resposta for essa. */
 	convidados: number;
-	obs: string;
 };
 
 /** "Não posso servir no sábado", "posso fazer a dinâmica". */
@@ -38,6 +38,7 @@ export type PropostaDeServir = {
 	/** As funções de que a resposta fala: ids da escala. */
 	funcoes: string[];
 	posso: boolean;
+	/** Com o que ela já tinha dado: o do cartão é o que fica. */
 	motivo: string;
 };
 

@@ -2,7 +2,7 @@
 import { comMaiuscula } from '$shared/convite';
 import { trechosCitados } from '../biblia';
 import { Frase, noComeco, raiz, re } from '../frase';
-import { lerHora } from '../horas';
+import { deNoite, lerHora } from '../horas';
 import { SEM_NOME, lerEncontro, type Leitura } from '../leitura';
 import { DIAS, ehUmDia, lerDiaNaPonta, lerPeriodo, type Periodo } from '../periodos';
 import {
@@ -158,6 +158,7 @@ export function lerMarcar(
 	const dia = periodo && periodo !== 'conflito' && ehUmDia(periodo) ? periodo : null;
 	const hora = lerHora(frase);
 	const ate = hora && lerHora(frase);
+	const comecaDeNoite = hora !== null && 'hora' in hora && deNoite(hora.hora);
 	// "Cria um PG sobre amizade" pede ideias, não um encontro na agenda.
 	if (!dia && !hora && frase.tem(re('sobre'))) return null;
 	frase.tirarTodas(re(SOLTA));
@@ -180,7 +181,7 @@ export function lerMarcar(
 		titulo: comMaiuscula(titulo === escrita && generico ? '' : titulo).slice(0, 200),
 		dia,
 		hora,
-		fim: ate && 'hora' in ate ? ate.hora : null,
+		fim: ate && ('hora' in ate ? ate.hora : comecaDeNoite ? ate.deManha : null),
 		local: comMaiuscula(lugar?.escrito() ?? '').slice(0, 200),
 		l: lerEncontro(new Frase(''), agora)
 	};

@@ -333,6 +333,19 @@ describe('marcar encontro', () => {
 			'agenda uma reunião de líderes amanhã das 19h às 21h',
 			['reuniao', 'Reunião de líderes', 'amanhã', '19:00', '21:00', '-']
 		],
+		// Depois da noite, "5h" só pode ser de manhã. Depois do almoço, não dá para saber.
+		[
+			'marca uma vigília sexta das 22h às 5h',
+			['vigilia', 'Vigília', 'na sexta, 25/12', '22:00', '05:00', '-']
+		],
+		[
+			'marca uma vigília sexta das 22h às 6h30 da manhã na sede',
+			['vigilia', 'Vigília', 'na sexta, 25/12', '22:00', '06:30', 'Sede']
+		],
+		[
+			'agenda uma reunião amanhã das 14h às 5h',
+			['reuniao', 'Reunião', 'amanhã', '14:00', '-', '-']
+		],
 		[
 			'marca um PG de oração no salão da igreja, sábado, 19:30',
 			['pg', 'PG de oração', 'no sábado, 26/12', '19:30', '-', 'Salão da igreja']

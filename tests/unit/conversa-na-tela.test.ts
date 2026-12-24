@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { limparAoSair } from '../../src/lib/ao-sair';
 import { conversa } from '../../src/lib/assistente/conversa.svelte';
 import { painel } from '../../src/lib/assistente/painel.svelte';
+import { conquista } from '../../src/lib/conquistas/estado.svelte';
+import { aoMudar } from '../../src/lib/mudancas';
+import { toasts } from '../../src/lib/toasts.svelte';
+import type { AcaoProposta } from '../../src/lib/shared/acoes-ia';
 import type { EventoDaConversa, RespostaConversa } from '../../src/lib/shared/conversa-ia';
+import type { MinhaFuncao } from '../../src/lib/shared/escala';
 
 const RESPOSTA: RespostaConversa = {
 	ok: true,
@@ -288,12 +293,12 @@ describe('na página de um encontro', () => {
 		await conversa.enviar('Obrigado');
 		await conversa.enviar('Quem vai?', 'b');
 		expect(chamados()).toEqual([
-			'',
-			'?encontro=a&nela=1',
-			'?encontro=a&nela=2',
-			'?encontro=b&nela=1',
-			'',
-			'?encontro=b&nela=1'
+			'?acoes=1',
+			'?acoes=1&encontro=a&nela=1',
+			'?acoes=1&encontro=a&nela=2',
+			'?acoes=1&encontro=b&nela=1',
+			'?acoes=1',
+			'?acoes=1&encontro=b&nela=1'
 		]);
 	});
 
@@ -302,8 +307,266 @@ describe('na página de um encontro', () => {
 		await conversa.enviar('Quem vai?', 'a');
 		const chamados = enderecos();
 		await conversa.repetir(ultima()!.id);
-		expect(chamados()).toEqual(['?encontro=a&nela=1']);
+		expect(chamados()).toEqual(['?acoes=1&encontro=a&nela=1']);
 		expect(textos()).toEqual(['Quem vai?', 'Leia João 3:16.']);
+	});
+});
+
+describe('o cartão do que o Asa preencheu', () => {
+	const TAREFA: AcaoProposta = { tipo: 'concluir', tarefas: [], tarefaId: 't1' };
+	const presenca = (): AcaoProposta => ({
+		tipo: 'presenca',
+		encontros: [
+			{
+				id: 'pg',
+				titulo: 'PG da Semana',
+				inicio: '2026-12-26T22:30:00.000Z',
+				opcoes: [
+					{ key: 'confirmado', label: 'Confirmado' },
+					{ key: 'nao_vou', label: 'Não vou' }
+				],
+				opcao: 'confirmado',
+				obs: '',
+				funcoes: []
+			}
+		],
+		encontroId: 'pg',
+		convidados: 1
+	});
+
+	/** O servidor de mentira: a conversa responde com o cartão, e as outras rotas, com `rota`. */
+	function servidorCom(acao: AcaoProposta, rota: () => Promise<Response> | Response) {
+		const gravacoes: Array<{ metodo: string; caminho: string; corpo: unknown }> = [];
+		const enviados: Array<Array<{ papel: string; texto: string }>> = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string, opts: RequestInit) => {
+				const caminho = url.replace(/^https?:\/\/[^/]+/, '');
+				if (caminho === '/api/inicio') return Response.json({}, { status: 503 });
+				const corpo = JSON.parse(String(opts.body));
+				if (caminho.startsWith('/api/ia/conversa')) {
+					enviados.push(corpo.mensagens);
+					return Response.json({ ...RESPOSTA, resposta: 'Preenchi. Confira.', acao });
+				}
+				gravacoes.push({ metodo: opts.method!, caminho, corpo });
+				return rota();
+			})
+		);
+		return { gravacoes, enviados };
+	}
+	const certo = () => Response.json({ ok: true, minhasFuncoes: [] });
+	const cartao = () => {
+		const m = conversa.mensagens.findLast((x) => x.papel === 'assistente' && x.tipo === 'acao');
+		if (m?.papel !== 'assistente' || m.tipo !== 'acao') throw new Error('sem cartão');
+		return m;
+	};
+
+	beforeEach(() => {
+		painel.aberto = true;
+		toasts.itens = [];
+	});
+
+	it('a resposta traz o cartão, e nada é gravado antes do toque', async () => {
+		const { gravacoes } = servidorCom(presenca(), certo);
+		await conversa.enviar('Confirma que eu vou');
+		expect(cartao()).toMatchObject({ situacao: 'aberta', texto: 'Preenchi. Confira.' });
+		expect(cartao().acao).toEqual(presenca());
+		expect(gravacoes).toEqual([]);
+	});
+
+	it('o toque grava pela rota da tela, com o que a pessoa mudou, e diz como ficou', async () => {
+		const { gravacoes } = servidorCom(presenca(), certo);
+		const mudou = vi.fn();
+		const parar = aoMudar(mudou);
+		await conversa.enviar('Confirma que eu vou');
+		const { acao, id } = cartao();
+		if (acao.tipo === 'presenca') acao.encontros[0]!.opcao = 'nao_vou';
+		await conversa.gravar(id);
+		parar();
+		expect(gravacoes).toEqual([
+			{
+				metodo: 'POST',
+				caminho: '/api/eventos/pg/inscricoes',
+				corpo: { option: 'nao_vou', guests: 0, notes: '' }
+			}
+		]);
+		expect(cartao()).toMatchObject({
+			situacao: 'feita',
+			texto: 'Resposta enviada. PG da Semana: você não vai.',
+			atalhos: [{ rotulo: 'Ver encontro', href: '/eventos/pg' }]
+		});
+		// A tela de baixo se atualiza; com a conversa à vista, não precisa de aviso.
+		expect(mudou).toHaveBeenCalledTimes(1);
+		expect(toasts.itens).toEqual([]);
+	});
+
+	it('a função que faltava responder é respondida no próprio cartão', async () => {
+		const funcao: MinhaFuncao = {
+			escalaId: 's1',
+			funcao: 'Recepção',
+			status: 'pendente',
+			resposta: null,
+			motivo: null,
+			situacao: 'sem_resposta',
+			podeResponder: true
+		};
+		servidorCom(presenca(), () => Response.json({ ok: true, minhasFuncoes: [funcao] }));
+		const mudou = vi.fn();
+		const parar = aoMudar(mudou);
+		await conversa.enviar('Confirma que eu vou');
+		await conversa.gravar(cartao().id);
+		expect(cartao().funcoes).toEqual([funcao]);
+		conversa.respondeuFuncao(cartao().id, { ...funcao, situacao: 'pode' });
+		parar();
+		expect(cartao().funcoes).toEqual([{ ...funcao, situacao: 'pode' }]);
+		expect(mudou).toHaveBeenCalledTimes(2);
+	});
+
+	it('dois toques gravam uma vez só', async () => {
+		let soltar!: (r: Response) => void;
+		const { gravacoes } = servidorCom(presenca(), () => new Promise((ok) => (soltar = ok)));
+		await conversa.enviar('Confirma que eu vou');
+		const { id } = cartao();
+		const primeiro = conversa.gravar(id);
+		await conversa.gravar(id);
+		expect(cartao().situacao).toBe('gravando');
+		await vi.waitFor(() => expect(gravacoes).toHaveLength(1));
+		soltar(certo());
+		await primeiro;
+		await conversa.gravar(id);
+		expect(gravacoes).toHaveLength(1);
+	});
+
+	it('se o servidor recusa ou a rede cai, o cartão continua, com o motivo', async () => {
+		const respostas = [
+			() => Response.json({ erro: 'Este encontro já aconteceu.' }, { status: 400 }),
+			() => Promise.reject(new TypeError('Failed to fetch')),
+			certo
+		];
+		servidorCom(presenca(), () => respostas.shift()!());
+		const mudou = vi.fn();
+		const parar = aoMudar(mudou);
+		await conversa.enviar('Confirma que eu vou');
+		const { id } = cartao();
+		await conversa.gravar(id);
+		expect(cartao()).toMatchObject({ situacao: 'aberta', erro: 'Este encontro já aconteceu.' });
+		await conversa.gravar(id);
+		expect(cartao()).toMatchObject({ situacao: 'aberta', erro: 'Sem conexão. Tente de novo.' });
+		expect(mudou).not.toHaveBeenCalled();
+		await conversa.gravar(id);
+		parar();
+		expect(cartao()).toMatchObject({ situacao: 'feita', erro: undefined });
+	});
+
+	it('quem fechou a conversa no meio é avisado de como terminou', async () => {
+		const respostas = [() => Response.json({ erro: 'Não deu.' }, { status: 400 }), certo];
+		servidorCom(presenca(), () => respostas.shift()!());
+		await conversa.enviar('Confirma que eu vou');
+		painel.aberto = false;
+		await conversa.gravar(cartao().id);
+		expect(toasts.itens.at(-1)).toMatchObject({ tom: 'erro', texto: 'Não deu.' });
+		await conversa.gravar(cartao().id);
+		expect(toasts.itens.at(-1)).toMatchObject({
+			tom: 'sucesso',
+			texto: 'Resposta enviada. PG da Semana: você vai.'
+		});
+	});
+
+	it('quem começou outra conversa no meio também é avisado; quem saiu da conta, não', async () => {
+		let soltar!: (r: Response) => void;
+		const { gravacoes } = servidorCom(presenca(), () => new Promise((ok) => (soltar = ok)));
+		for (const [sair, avisos] of [
+			[() => conversa.nova(), 1],
+			[limparAoSair, 1]
+		] as const) {
+			await conversa.enviar('Confirma que eu vou');
+			const fim = conversa.gravar(cartao().id);
+			await vi.waitFor(() => expect(gravacoes.length).toBeGreaterThan(0));
+			gravacoes.length = 0;
+			sair();
+			soltar(certo());
+			await fim;
+			expect(toasts.itens).toHaveLength(avisos);
+		}
+	});
+
+	it('a conquista espera o painel fechar, para não sair atrás dele', async () => {
+		const celebrar = vi.spyOn(conquista, 'celebrar').mockImplementation(() => {});
+		servidorCom(presenca(), certo);
+		await conversa.enviar('Confirma que eu vou');
+		await conversa.gravar(cartao().id);
+		expect(celebrar).not.toHaveBeenCalled();
+		painel.aberto = false;
+		conversa.comemorar();
+		conversa.comemorar();
+		expect(celebrar.mock.calls).toEqual([['presenca']]);
+		celebrar.mockRestore();
+	});
+
+	it('"Agora não" dispensa, e o Asa sabe que nada foi gravado', async () => {
+		const { gravacoes, enviados } = servidorCom(presenca(), certo);
+		await conversa.enviar('Confirma que eu vou');
+		conversa.dispensar(cartao().id);
+		expect(cartao()).toMatchObject({
+			situacao: 'dispensada',
+			texto: 'Tudo bem, nada foi gravado.'
+		});
+		await conversa.gravar(cartao().id);
+		expect(gravacoes).toEqual([]);
+		await conversa.enviar('Quem vai?');
+		expect(enviados.at(-1)!.map((m) => m.texto)).toEqual([
+			'Confirma que eu vou',
+			'Tudo bem, nada foi gravado.',
+			'Quem vai?'
+		]);
+	});
+
+	it('"sim" escrito aponta o botão, sem gravar nem gastar mensagem', async () => {
+		const { gravacoes, enviados } = servidorCom(presenca(), certo);
+		await conversa.enviar('Confirma que eu vou');
+		await conversa.enviar('sim');
+		await conversa.enviar('Pode');
+		expect(ultima()!.texto).toBe('Falta só tocar em Enviar resposta, no cartão acima.');
+		expect([gravacoes.length, enviados.length]).toEqual([0, 1]);
+		expect(cartao().situacao).toBe('aberta');
+		// O que foi dito só aqui não vai para o Asa.
+		await conversa.enviar('Quem vai?', 'pg');
+		expect(enviados.at(-1)!.map((m) => m.texto)).toEqual([
+			'Confirma que eu vou',
+			'Preenchi. Confira.',
+			'Quem vai?'
+		]);
+	});
+
+	it('"sim" com algo por preencher diz o que falta', async () => {
+		const acao = presenca();
+		if (acao.tipo === 'presenca') acao.encontros[0]!.opcao = null;
+		servidorCom(acao, certo);
+		await conversa.enviar('Quero mudar minha resposta');
+		await conversa.enviar('ok');
+		expect(ultima()!.texto).toBe(
+			'Escolha a sua resposta. Depois, toque em Enviar resposta, no cartão acima.'
+		);
+	});
+
+	it('"não" escrito dispensa, e a resposta vem depois do "não"', async () => {
+		const { enviados } = servidorCom(presenca(), certo);
+		await conversa.enviar('Confirma que eu vou');
+		await conversa.enviar('Não');
+		expect(textos()).toEqual(['Confirma que eu vou', 'Não', 'Tudo bem, nada foi gravado.']);
+		expect(cartao().situacao).toBe('dispensada');
+		expect(enviados).toHaveLength(1);
+	});
+
+	it('sem cartão esperando logo acima, "sim" é para o Asa', async () => {
+		const { enviados } = servidorCom(TAREFA, certo);
+		await conversa.enviar('sim');
+		expect(enviados).toHaveLength(1);
+		json(RESPOSTA);
+		await conversa.enviar('Um versículo?');
+		const chamado = vi.mocked(fetch);
+		await conversa.enviar('sim');
+		expect(chamado).toHaveBeenCalledTimes(2);
 	});
 });
 

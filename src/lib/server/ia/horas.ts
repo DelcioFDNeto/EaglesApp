@@ -4,9 +4,12 @@ import { DIAS, NUMEROS } from './periodos';
 
 /**
  * `duvida`: a hora existe, mas não dá para saber se é de manhã ou à noite ("às 7"). Quem pediu diz;
- * o app não escolhe por ela.
+ * o app não escolhe por ela. `deManha` é ela se for de manhã.
  */
-export type Hora = { hora: string } | { duvida: string };
+export type Hora = { hora: string } | { duvida: string; deManha: string };
+
+/** Quem começa à noite pode acabar na manhã seguinte: "das 22h às 5h". */
+export const deNoite = (hora: string): boolean => hora >= '18:00';
 
 const ANTES = '(?:(?:para|pra|a partir|la|ate) )?(?:as|a|das?|pelas|pras)';
 const NUMERO = `\\d{1,2}|${Object.keys(NUMEROS)
@@ -36,7 +39,9 @@ function resolver(h: number, min: number, parte: string | undefined): Hora | nul
 	if (h > 23 || min > 59) return null;
 	const deTarde = parte === 'tarde' || parte === 'noite';
 	const semCerteza = parte ? h === 12 && parte === 'noite' : h >= 1 && h <= 8;
-	if (semCerteza) return { duvida: `${h}h${min ? dois(min) : ''}` };
+	if (semCerteza) {
+		return { duvida: `${h}h${min ? dois(min) : ''}`, deManha: `${dois(h % 12)}:${dois(min)}` };
+	}
 	return { hora: `${dois(deTarde && h < 12 ? h + 12 : h)}:${dois(min)}` };
 }
 
