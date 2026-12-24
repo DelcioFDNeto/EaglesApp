@@ -132,9 +132,9 @@ Refeito em 24/12/2026: o que mudou está em "Assistente em todas as telas, com o
 - **Dados da equipe:** cada assunto é lido com o mesmo RBAC das telas; sem permissão, a resposta diz isso. A pergunta que não cita a equipe não leva nenhum dado dela.
 - **Privacidade:** o que vai ao modelo é pseudonimizado. Todas as pessoas da equipe viram `[P1]`, `[P2]`…, inclusive em texto livre e no histórico, e o menor continua como código até para quem pergunta. Para a pergunta sobre a Bíblia chegar inteira, a referência com capítulo ("João 3:16", "1 Pedro 5") nunca vira código, e um nome bíblico ou uma palavra comum de uma lista fixa (`src/lib/server/ia/nomes-biblicos.ts`: Pedro, Maria, Nascimento, Cruz…) passa quando aparece sozinho; com outra parte do mesmo nome ao lado vira código, e o nome de menor não tem essa exceção. Os **códigos são fixos dentro da conversa** (a ordem vem de um hash da conversa com a pessoa) e mudam de uma conversa para outra. Um código digitado pela pessoa não vira nome: só voltam a nome os códigos que o servidor mandou.
 - **Onde a conversa fica:** só na memória do app. Some ao recarregar a página e ao sair da conta; o servidor não guarda o texto (o log registra só os assuntos).
-- **Limites:** 30 mensagens por pessoa por dia (a tela avisa quando restam 5 ou menos); cada envio leva até 12 mensagens; a nova tem de 3 a 500 caracteres; as anteriores vão cortadas em 3.000 caracteres.
+- **Limites:** 30 mensagens por pessoa por dia (a tela avisa quando restam 5 ou menos); cada envio leva até 12 mensagens; a nova tem de 2 a 500 caracteres; as anteriores vão cortadas em 3.000 caracteres.
 - **Atalhos:** acima do campo, "Redigir aviso" e "Resumir ata" (`ai.use_basic`), "Análises" e "Sugestões pendentes" (quem vê as análises). Cada atalho abre o formulário numa folha. O resultado entra na conversa como um cartão com as ações: copiar a versão do app e a do WhatsApp, criar as tarefas da ata depois de revisar, confirmar ou descartar sugestões. Ele volta ao assistente como texto, para a pessoa pedir ajustes por mensagem.
-- **Configurar IA (só o Master):** botão no Assistente que abre uma folha com o interruptor "Assistente ligado" (flag `ia_assistente`), quem responde, só os campos do que foi escolhido (a chave volta mascarada), "Testar" e "Salvar". Em Administração → Integrações fica só o link "Configurar no Assistente" (`/assistente?configurar=ia`).
+- **Configurar IA (só o Master):** botão na tela do assistente que abre uma folha com o interruptor "Assistente ligado" (flag `ia_assistente`), quem responde, só os campos do que foi escolhido (a chave volta mascarada), "Testar" e "Salvar". Em Administração → Integrações fica só o link "Configurar o Asa" (`/assistente?configurar=ia`).
 
 ### Abertura, Início e tour guiado (sem migração)
 
@@ -356,6 +356,8 @@ O assistente ficava numa tela à parte. Sem um serviço pago, só devolvia lista
   - As variáveis de IA escritas no Easypanel não chegavam à API.
   - O nome de um menor que saiu da equipe ainda aparecia em encontros antigos.
   - Quem tocava num link e voltava na hora ficava com uma tela aberta e o endereço da outra (era a proposta C10).
+- **Tem nome e rosto:** o assistente é o **Asa**, uma águia robô. Atende quando chamam ("Asa, quem está na escala?"), devolve o cumprimento e diz o que sabe fazer, sem modelo nenhum. O rosto está no botão do canto, no menu, na busca, no tour e na conversa. Nas telas, "IA" ficou só na configuração. O nome mora num lugar só do código (`src/lib/shared/assistente.ts`). Pergunta sobre o rei Asa continua sendo da Bíblia, com as passagens certas: antes o modelo citava a história de outros reis.
+- **Modelo acordando:** depois de ligar o servidor, o modelo sai inteiro do disco. Num disco lento, isso passava do limite de uma pergunta, e o app jogava fora o que já tinha carregado. Agora a carga tem prazo próprio, e quem pergunta nesse meio-tempo sabe por que esperar.
 - **Falta conferir na VPS:** a velocidade e a memória do modelo, e se o Easypanel liga o serviço opcional ([`DEPLOY.md`](../DEPLOY.md) §2.9).
 - **Fica de fora:** agir pela conversa, conhecer os documentos da equipe, o texto da Bíblia no app e uma tela de uso para o Master (propostas D26 a D29).
 
@@ -458,7 +460,7 @@ A ordem (detalhes no [`DEPLOY.md`](../DEPLOY.md)):
 4. Publicar o **app no Firebase Hosting** (`npm run deploy:firebase`), no mesmo dia: o que mudou do convite à resposta, na escala, na primeira semana, depois do encontro, no cadastro pelo link e no assistente está nos dois. As telas de quem lidera mudam só o app e vão junto. Com só um no ar nada quebra, mas as novidades não aparecem, e com só a API mudar um encontro já avisa as pessoas (se as notificações estiverem ligadas) sem a tela dizer.
 5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha", o envio de uma foto nos Momentos de um evento e, se havia fotos para limpar, a linha `fotos guardadas` no log da API (`DEPLOY.md` §2.8). O e-mail merece atenção: a biblioteca que envia mudou em 22/12/2026 e só foi testada com um servidor de e-mail simulado. Sem e-mail configurado nem envio direto pelo WhatsApp, o pedido aparece para a liderança em Administração → Contas.
 6. Para os lembretes e alertas chegarem, conferir em Administração se "Notificações e lembretes" está ligada (Funcionalidades) e se há chaves em "Alertas Web Push (VAPID)" (Integrações, só o Master). Sem isso, o app não oferece os alertas a ninguém.
-7. Opcional, depois de tudo no ar: ligar o modelo local (`DEPLOY.md` §2.9) e o vigia no n8n (§2.10). Sem eles, o assistente responde o que está no banco, se "Assistente de IA" estiver ligado em Funcionalidades.
+7. Opcional, depois de tudo no ar: ligar o modelo local (`DEPLOY.md` §2.9) e o vigia no n8n (§2.10). Sem eles, o assistente responde o que está no banco, se "Asa (assistente de IA)" estiver ligado em Funcionalidades.
 
 ---
 

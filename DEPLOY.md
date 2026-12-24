@@ -37,7 +37,7 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 - Vontade de voltar (migração `0051`): muda o app e a API. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra, mas as fotos novas, o obrigado e as listas do perfil não aparecem. Com só a API no ar, o aviso de obrigado já sai para quem serviu, se as notificações estiverem ligadas.
 - Telas de quem lidera: só o app, sem migração. Vai junto quando o app for publicado.
 - Cadastro que a pessoa termina: muda o app e a API, sem migração. Publique junto com os itens acima, a API primeiro. Com só o app no ar, a ficha nova funciona inteira, mas os limites continuam os antigos: 15 fichas por hora na mesma rede, e abrir o link conta como tentativa.
-- Assistente em todas as telas e modelo local (§2.9): muda o app, a API e o compose, sem migração. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra. Com só o app, o botão não aparece (quem o libera é a API nova), as respostas são as antigas e a tela do modelo local avisa que não conseguiu ver o servidor. Com só a API, as respostas novas já valem na tela antiga. O modelo local continua desligado até alguém escrever `COMPOSE_PROFILES=ia`.
+- O Asa (assistente) em todas as telas e modelo local (§2.9): muda o app, a API e o compose, sem migração. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra. Com só o app, o botão não aparece (quem o libera é a API nova), as respostas são as antigas e a tela do modelo local avisa que não conseguiu ver o servidor. Com só a API, as respostas novas já valem na tela antiga. O modelo local continua desligado até alguém escrever `COMPOSE_PROFILES=ia`.
 
 Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
 
@@ -117,7 +117,7 @@ Cole o conteúdo de [`deploy/.env.example`](deploy/.env.example) e preencha:
 | `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                                                                                                |
 | `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                                                                                               |
 | `COMPOSE_PROFILES`                                         | opcional: `ia` sobe o modelo de IA na própria VPS, sem custo por uso (§2.9)                                                                                                    |
-| `IA_PROVEDOR` e a chave dele                               | opcional: liga o assistente com um serviço de fora. Mais simples pelo app: Assistente → Configurar IA, só o Master. O que for salvo lá vale mais que as variáveis              |
+| `IA_PROVEDOR` e a chave dele                               | opcional: liga o assistente com um serviço de fora. Mais simples pelo app: Asa → Configurar IA, só o Master. O que for salvo lá vale mais que as variáveis                     |
 | `APP_ENCRYPTION_KEY`                                       | opcional: cifra as chaves que o Master salva pelo app. Vazia, a cifra sai do `JWT_SECRET`. Decida antes de salvar a primeira: trocar depois obriga a digitar as chaves de novo |
 | `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite, a foto do Eagles Awards para quem não tem cadastro e as fotos e vídeos dos eventos (§2.8)                |
 
@@ -302,10 +302,10 @@ Depois do deploy:
 
 ### 2.9 Modelo local (o assistente sem custo por uso)
 
-O assistente já responde sozinho o que está no banco: agenda, escala, quem vai,
-contribuições, aniversários. O modelo local acrescenta a conversa aberta e os
-textos (aviso, convite, ata), sem pagar por uso e sem mandar nada para fora da
-VPS. Ele roda no container `ollama`, que só sobe se você pedir.
+**É opcional.** O Asa, assistente do app, já responde sem modelo o que está no banco:
+agenda, escala, quem vai, contribuições, aniversários. O modelo local acrescenta a
+conversa aberta e os textos (aviso, convite, ata), sem pagar por uso e sem mandar
+nada para fora da VPS. Ele roda no container `ollama`, que só sobe se você pedir.
 
 | Modelo                            | Memória da VPS | Para baixar | Nos nossos testes                                                                                                         |
 | --------------------------------- | -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -314,13 +314,15 @@ VPS. Ele roda no container `ollama`, que só sobe se você pedir.
 
 Os tempos são de um computador com 4 processadores e sem placa de vídeo, com o
 modelo já carregado; carregar leva mais uns 15 segundos. Na VPS podem ser outros:
-o botão **Testar** mostra. O Ollama ocupa mais uns 5 GB do disco, e o app não
+o botão **Testar** mostra. Depois de ligar o servidor, o modelo sai inteiro do
+disco, e num disco lento isso leva minutos. Quem pergunta nesse meio-tempo lê "O
+Asa está acordando", e o app segue carregando. O Ollama ocupa mais uns 5 GB do disco, e o app não
 começa a baixar um modelo se forem sobrar menos de 5 GB para o banco e as fotos.
 
 **Ligar:**
 
 1. Publique a API e o app (§5).
-2. No app, com a conta Master: **Assistente** → **Configurar IA** → **Modelo no
+2. No app, com a conta Master: **Asa** → **Configurar IA** → **Modelo no
    nosso servidor**. Mesmo sem o Ollama, a tela mostra os processadores, a
    memória e o disco da VPS. Compare com a tabela.
 3. No Easypanel, aba **Environment**, escreva `COMPOSE_PROFILES=ia` e clique em

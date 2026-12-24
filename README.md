@@ -1,6 +1,6 @@
 # Eagles App
 
-O aplicativo interno dos Eagles. Junta num lugar só as pessoas, os subgrupos, os PGs (Pequenos Grupos) e eventos, as escalas, a presença, os avisos, o financeiro, o Hall da Fama e um assistente de IA. É para o ano inteiro, e feito primeiro para o celular.
+O aplicativo interno dos Eagles. Junta num lugar só as pessoas, os subgrupos, os PGs (Pequenos Grupos) e eventos, as escalas, a presença, os avisos, o financeiro, o Hall da Fama e o Asa, o assistente que responde em qualquer tela. É para o ano inteiro, e feito primeiro para o celular.
 
 **Abrir o app:** https://eagles-app-pg.web.app (funciona no navegador e pode ser instalado na tela de início)
 
@@ -14,13 +14,13 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 
 ### Quem usa
 
-| Quem             | O que faz no app                                                                                                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Líderes**      | No máximo 2, com mandato de 2 anos. Veem a equipe inteira, criam e arquivam subgrupos, aprovam despesas e cuidam dos acessos, dos papéis e das configurações                    |
-| **Conselheiros** | Tocam a rotina: cadastram e convidam pessoas, montam eventos e escalas, fazem a chamada, acompanham a frequência, lançam no financeiro, avisam e cuidam do Hall da Fama         |
-| **Membros**      | Confirmam presença, veem as escalas e dizem se podem, acompanham as tarefas, a própria frequência e as próprias contribuições, conversam com o assistente e veem o Hall da Fama |
-| **Visitantes**   | Veem e respondem só os eventos abertos a eles                                                                                                                                   |
-| **Master**       | O desenvolvedor: instala, mantém e configura as integrações. Não aparece para a equipe                                                                                          |
+| Quem             | O que faz no app                                                                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Líderes**      | No máximo 2, com mandato de 2 anos. Veem a equipe inteira, criam e arquivam subgrupos, aprovam despesas e cuidam dos acessos, dos papéis e das configurações             |
+| **Conselheiros** | Tocam a rotina: cadastram e convidam pessoas, montam eventos e escalas, fazem a chamada, acompanham a frequência, lançam no financeiro, avisam e cuidam do Hall da Fama  |
+| **Membros**      | Confirmam presença, veem as escalas e dizem se podem, acompanham as tarefas, a própria frequência e as próprias contribuições, conversam com o Asa e veem o Hall da Fama |
+| **Visitantes**   | Veem e respondem só os eventos abertos a eles                                                                                                                            |
+| **Master**       | O desenvolvedor: instala, mantém e configura as integrações. Não aparece para a equipe                                                                                   |
 
 ### Como ele acompanha a rotina
 
@@ -51,7 +51,7 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 | **Escalas e tarefas** (M07)      | Sugestão de escala que evita repetir as mesmas pessoas, "Posso" ou "Não posso" de quem foi escalado, sugestão de substitutos, histórico de trocas, obrigado a quem serviu, com o histórico no perfil só para a própria pessoa, e tarefas com responsável e prazo                                                                                                                                             |
 | **Avisos e notificações** (M08)  | Avisos por público ou papel, textos prontos para o WhatsApp, notificações no app e alertas em cada aparelho, lembretes de encontro, escala, tarefa e aniversário e aviso de mudança do encontro e de função que ficou sem ninguém, com silêncio das 22h às 7h. Com um provedor configurado pelo Master, o app também envia direto pelo WhatsApp                                                              |
 | **Financeiro** (M09)             | Painel com o saldo de cada conta, contribuição mensal com a situação de cada pessoa, resultado por evento, lançamento rápido, comprovantes, estorno, exportação em CSV e, se a liderança ligar, pedido de reembolso e aprovação em etapas                                                                                                                                                                    |
-| **Assistente de IA** (M10)       | Abre em todas as telas. O que é dado da equipe, o banco responde na hora, só com o que a pessoa já pode ver. A conversa sobre a Bíblia e outros assuntos usa um modelo no nosso servidor, sem cobrança por uso, ou um serviço de fora. Também redige avisos, transforma ata em tarefas e aponta sinais de atenção. Nasce desligado e, sem modelo, continua respondendo sobre a equipe                        |
+| **Asa, o assistente** (M10)      | Abre em todas as telas e atende pelo nome. O que é dado da equipe, o banco responde na hora, só com o que a pessoa já pode ver. A conversa sobre a Bíblia e outros assuntos usa um modelo no nosso servidor, sem cobrança por uso, ou um serviço de fora. Também redige avisos, transforma ata em tarefas e aponta sinais de atenção. Nasce desligado e, sem modelo, continua respondendo sobre a equipe     |
 | **Administração** (M11)          | Contas e senhas, papéis, funcionalidades que ligam e desligam, jornada, cadastro, integrações (só o Master) e auditoria                                                                                                                                                                                                                                                                                      |
 | **Hall da Fama e Eagles Awards** | Estante de troféus por ano, com visão detalhada em 3D; premiação anual com cerimônia em tela cheia, resultados em cards e selo no perfil de quem venceu; áudios da equipe; **Estúdio 3D** para mudar o visual do Hall inteiro ou de um ano                                                                                                                                                                   |
 
@@ -265,7 +265,7 @@ src/
 │   │   └── env.ts       variáveis validadas na subida
 │   ├── alertas/         alertas e instalação do app em cada aparelho
 │   ├── arena/           cenário das telas de entrada (tema escuro da marca)
-│   ├── assistente/      a conversa com o assistente, na tela dele e no botão de todas as telas
+│   ├── assistente/      a conversa com o Asa, na tela dele e no botão de todas as telas
 │   ├── cache/           cópia local de 5 minutos no IndexedDB (limpa no logout)
 │   ├── cadastro/        etapas do cadastro pelo link, cartão de jogador e pedidos de acesso
 │   ├── chegada/         primeiros passos de quem acabou de criar o acesso

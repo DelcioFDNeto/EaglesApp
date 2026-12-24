@@ -47,23 +47,26 @@ A memória é a do container, com a parte de imagem que vem junto do modelo. O O
 10. **Configurar pela tela** (só o Master): a máquina, o download, o teste com tempo e memória. O download para antes de encher o disco, que é o mesmo do banco e das fotos.
 11. **Um serviço a mais no mesmo compose**, `ollama`, desligado até alguém escrever `COMPOSE_PROFILES=ia`. Rede própria só com a API, sem porta, sem banco, sem privilégios, com menos processador e o primeiro a cair se faltar memória.
 12. **O n8n vigia, e não conversa** (`deploy/n8n/vigia.json`). Ver a seção 5.
+13. **O assistente é o Asa** (24/12/2026, a pedido: "Quero que o assistente tenha um nome próprio como Asa" e "Essa é a imagem que deve ser o 'rosto' ou a aparência do Asa"). O nome é uma constante, e o chamado sai da frase antes de ela ser lida. Cumprimento e "quem é você?" têm resposta pronta (`apresentacao.ts`). Há um rei Asa na Bíblia: com o nome nas instruções, o modelo respondeu sobre ele com a história de Ezequias e Manassés. Agora a pergunta sobre o rei leva junto onde está a história dele. Das 10 passagens citadas em 5 respostas, as 10 são dela.
+14. **Carregar o modelo tem prazo próprio**, de 10 minutos. O Ollama joga fora a carga quando quem pediu desiste. Com o disco limitado de propósito, uma pergunta cortada no meio deixava a seguinte recomeçar do que estava guardado na memória, e as primeiras pessoas só viam erro. Agora a carga continua sem ninguém esperando por ela, e a pergunta seguinte aproveita.
 
 ## 4. Peças
 
-| Peça                                                               | O que faz                                                                       |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `src/lib/server/ia/responder.ts`                                   | A ordem da conversa: socorro, referência bíblica, banco e, por último, o modelo |
-| `src/lib/server/ia/leitura.ts`                                     | Lê o assunto, o período e os filtros da frase                                   |
-| `src/lib/server/ia/direto/`                                        | Uma resposta por assunto, com as permissões e os números das telas              |
-| `src/lib/server/ia/conversa.ts`                                    | As instruções e o que vai junto de cada pergunta                                |
-| `src/lib/server/ia/pseudonimos.ts`                                 | Nome e contato viram código e voltam                                            |
-| `src/lib/server/ia/redacao.ts`                                     | Aviso, ata e convite pelo modelo, com os mesmos códigos                         |
-| `src/lib/server/ia/ollama.ts` e `local.ts`                         | O modelo do servidor: pedir, baixar, testar, saber se está de pé                |
-| `src/lib/server/ia/biblia.ts` e `cuidado.ts`                       | Referências que existem e pedidos de socorro                                    |
-| `src/lib/server/http/eventos.ts`                                   | A resposta que sai aos poucos                                                   |
-| `src/lib/assistente/`                                              | A conversa (uma só, na tela e no painel) e o botão                              |
-| `src/routes/assistente/ConfigurarIa.svelte` e `ModeloLocal.svelte` | Configurar IA                                                                   |
-| `deploy/n8n/vigia.json`                                            | O fluxo para importar no n8n                                                    |
+| Peça                                                                 | O que faz                                                                       |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `src/lib/server/ia/responder.ts`                                     | A ordem da conversa: socorro, referência bíblica, banco e, por último, o modelo |
+| `src/lib/server/ia/apresentacao.ts` e `src/lib/shared/assistente.ts` | O nome, atender por ele e dizer quem é                                          |
+| `src/lib/server/ia/leitura.ts`                                       | Lê o assunto, o período e os filtros da frase                                   |
+| `src/lib/server/ia/direto/`                                          | Uma resposta por assunto, com as permissões e os números das telas              |
+| `src/lib/server/ia/conversa.ts`                                      | As instruções e o que vai junto de cada pergunta                                |
+| `src/lib/server/ia/pseudonimos.ts`                                   | Nome e contato viram código e voltam                                            |
+| `src/lib/server/ia/redacao.ts`                                       | Aviso, ata e convite pelo modelo, com os mesmos códigos                         |
+| `src/lib/server/ia/ollama.ts` e `local.ts`                           | O modelo do servidor: pedir, baixar, testar, saber se está de pé                |
+| `src/lib/server/ia/biblia.ts` e `cuidado.ts`                         | Referências que existem e pedidos de socorro                                    |
+| `src/lib/server/http/eventos.ts`                                     | A resposta que sai aos poucos                                                   |
+| `src/lib/assistente/`                                                | A conversa (uma só, na tela e no painel) e o botão                              |
+| `src/routes/assistente/ConfigurarIa.svelte` e `ModeloLocal.svelte`   | Configurar IA                                                                   |
+| `deploy/n8n/vigia.json`                                              | O fluxo para importar no n8n                                                    |
 
 ## 5. O que mudou em relação ao plano 1.0
 

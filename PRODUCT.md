@@ -11,7 +11,7 @@ web (PWA instalável + empacotamento Android via Capacitor)
 ## Users
 
 - **Conselheiros (operadores centrais, escopo `global` abaixo dos líderes):** a rotina dos Eagles e dos PGs: cadastrar e convidar, montar eventos e escalas, chamada e frequência, lançamentos no financeiro, avisos e o Hall da Fama.
-- **Membros Eagles (maior volume, escopo `self`):** celular, 1–3×/semana, sinal móvel fraco. Próximo PG, resposta em um toque (presença e escala), responsabilidades e tarefas próprias, subgrupos, contribuições, assistente e Hall da Fama.
+- **Membros Eagles (maior volume, escopo `self`):** celular, 1–3×/semana, sinal móvel fraco. Próximo PG, resposta em um toque (presença e escala), responsabilidades e tarefas próprias, subgrupos, contribuições, o Asa (assistente) e Hall da Fama.
 - **Líderes (no máximo 2, mandato de 2 anos, escopo `global`):** panorama da comunidade, frequência, criação e arquivamento de subgrupos, transparência financeira e aprovação de despesas, contas de acesso, papéis, chaves de funcionalidade e auditoria.
 - **Master (desenvolvedor, invisível à equipe):** instalação inicial, nomeação dos líderes, integrações (IA, WhatsApp e alertas) e manutenção técnica.
 - **Visitantes e Participantes Recorrentes:** primeiro contato rápido, sem obrigatoriedade de conta ou app. Com conta, o visitante vê e responde só os eventos abertos a ele.
@@ -50,7 +50,7 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs e eventos, 
 
 - Identificação: _Eagles_ na interface, manifesto PWA, prévia Open Graph; _Eagles App_ na documentação.
 - Voz e tom (pt-BR): humana, clara, acolhedora e direta — nunca jargão técnico, tom policialesco ou mensagens genéricas de sistema.
-- Ativos de marca: emblema da águia da logo sobre `#A91825`; águias ilustradas nas telas de entrada, nas telas vazias e no Hall da Fama (`static/arte/`); ícones PWA, `apple-touch-icon`, `favicon`, imagem Open Graph.
+- Ativos de marca: emblema da águia da logo sobre `#A91825`; águias ilustradas nas telas de entrada, nas telas vazias e no Hall da Fama, e o Asa, a águia robô que dá rosto ao assistente (`static/arte/`); ícones PWA, `apple-touch-icon`, `favicon`, imagem Open Graph.
 
 ## Product Principles
 
@@ -110,21 +110,21 @@ São 47. Quase todas são **modo Operate** (sistema, painel, formulário), dentr
 
 ### Cuidar
 
-| Rota                        | Quem abre                                    | O que faz                                                                                                                                                                               |
-| --------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/pessoas`                  | Líder, Conselheiro                           | Lista, busca, cadastro rápido e convite                                                                                                                                                 |
-| `/pessoas/[id]`             | Quem pode ver a pessoa                       | Ficha: caminhada, Draft, subgrupo, frequência, dados do cadastro, consentimentos, histórico e cargo                                                                                     |
-| `/pessoas/cadastros`        | Líder, Conselheiro                           | Pedidos de acesso, fichas para revisar, link da equipe, onde as pessoas moram e edições do Outside                                                                                      |
-| `/pessoas/cadastros/[id]`   | Líder, Conselheiro                           | Uma ficha recebida: possíveis duplicados, aprovar, juntar ou descartar                                                                                                                  |
-| `/frequencia`               | Líder, Conselheiro                           | Frequência da equipe, por subgrupo e por mês                                                                                                                                            |
-| `/financeiro`               | Todos menos o visitante                      | Painel; o membro vê só a própria contribuição e os próprios lançamentos                                                                                                                 |
-| `/financeiro/lancamentos`   | Todos menos o visitante                      | Lançamentos mês a mês, estorno, comprovante e resumo para o WhatsApp                                                                                                                    |
-| `/financeiro/contribuicoes` | Todos menos o visitante                      | Contribuição mensal; para quem vê tudo, a situação de cada pessoa                                                                                                                       |
-| `/financeiro/eventos`       | Líder, Conselheiro                           | Resultado de cada evento                                                                                                                                                                |
-| `/financeiro/eventos/[id]`  | Líder, Conselheiro                           | O que entrou, o que saiu e o resultado de um evento                                                                                                                                     |
-| `/financeiro/aprovacoes`    | Líder, Conselheiro                           | Despesas esperando decisão                                                                                                                                                              |
-| `/financeiro/ajustes`       | Líder                                        | Saldo inicial, contas, contribuição mensal, categorias e etapas da aprovação                                                                                                            |
-| `/assistente`               | Todos menos o visitante, com a função ligada | A conversa em tela cheia e os atalhos: redigir aviso, resumir ata, análises e sugestões pendentes. Nas outras telas, a mesma conversa abre pelo botão do canto. O Master configura a IA |
+| Rota                        | Quem abre                                    | O que faz                                                                                                                                                                                         |
+| --------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/pessoas`                  | Líder, Conselheiro                           | Lista, busca, cadastro rápido e convite                                                                                                                                                           |
+| `/pessoas/[id]`             | Quem pode ver a pessoa                       | Ficha: caminhada, Draft, subgrupo, frequência, dados do cadastro, consentimentos, histórico e cargo                                                                                               |
+| `/pessoas/cadastros`        | Líder, Conselheiro                           | Pedidos de acesso, fichas para revisar, link da equipe, onde as pessoas moram e edições do Outside                                                                                                |
+| `/pessoas/cadastros/[id]`   | Líder, Conselheiro                           | Uma ficha recebida: possíveis duplicados, aprovar, juntar ou descartar                                                                                                                            |
+| `/frequencia`               | Líder, Conselheiro                           | Frequência da equipe, por subgrupo e por mês                                                                                                                                                      |
+| `/financeiro`               | Todos menos o visitante                      | Painel; o membro vê só a própria contribuição e os próprios lançamentos                                                                                                                           |
+| `/financeiro/lancamentos`   | Todos menos o visitante                      | Lançamentos mês a mês, estorno, comprovante e resumo para o WhatsApp                                                                                                                              |
+| `/financeiro/contribuicoes` | Todos menos o visitante                      | Contribuição mensal; para quem vê tudo, a situação de cada pessoa                                                                                                                                 |
+| `/financeiro/eventos`       | Líder, Conselheiro                           | Resultado de cada evento                                                                                                                                                                          |
+| `/financeiro/eventos/[id]`  | Líder, Conselheiro                           | O que entrou, o que saiu e o resultado de um evento                                                                                                                                               |
+| `/financeiro/aprovacoes`    | Líder, Conselheiro                           | Despesas esperando decisão                                                                                                                                                                        |
+| `/financeiro/ajustes`       | Líder                                        | Saldo inicial, contas, contribuição mensal, categorias e etapas da aprovação                                                                                                                      |
+| `/assistente`               | Todos menos o visitante, com a função ligada | A conversa com o Asa em tela cheia e os atalhos: redigir aviso, resumir ata, análises e sugestões pendentes. Nas outras telas, a mesma conversa abre pelo botão do canto. O Master configura a IA |
 
 ### Administrar
 

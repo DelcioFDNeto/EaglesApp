@@ -2,10 +2,10 @@
 
 - **Versão:** 2.0 (24/12/2026). A 1.0, de 23/12/2026, está no histórico do Git (`793dca0`).
 - **Situação:** a fase 1 está pronta no código. Falta publicar e ligar o modelo na VPS (§13).
-- **Módulo:** M10, Assistente
+- **Módulo:** M10, o assistente, que se chama **Asa**
 - **Decisões técnicas e medidas:** [`docs/superpowers/specs/2026-12-23-ia-local-design.md`](docs/superpowers/specs/2026-12-23-ia-local-design.md)
 
-O assistente abre em qualquer tela, responde na hora o que é dado da equipe e conversa com um modelo que roda na nossa VPS. Nada é cobrado por uso e, com o modelo local, nenhuma pergunta sai do servidor.
+O Asa, assistente do app, abre em qualquer tela, responde na hora o que é dado da equipe e conversa com um modelo que roda na nossa VPS. Nada é cobrado por uso e, com o modelo local, nenhuma pergunta sai do servidor.
 
 ## Sumário
 
@@ -95,8 +95,9 @@ A 1.0 foi conferida com o código e com medições. O objetivo ficou; estes pont
                        │
    1. É pedido de socorro?         → telefones de ajuda, na hora
    2. É só uma passagem bíblica?   → confere se existe e abre para ler
-   3. É sobre a equipe?            → o banco responde, com o número das telas
-   4. O resto                      → o modelo, com códigos no lugar dos nomes
+   3. "Oi, Asa", "o que você faz?" → se apresenta, com um texto pronto
+   4. É sobre a equipe?            → o banco responde, com o número das telas
+   5. O resto                      → o modelo, com códigos no lugar dos nomes
                        │
                        ▼
         Ollama, na mesma VPS, sem porta aberta
@@ -111,7 +112,9 @@ A 1.0 foi conferida com o código e com medições. O objetivo ficou; estes pont
 
 ## 6. O assistente em todas as telas
 
-- **Quem vê o botão:** quem pode usar o assistente (`ai.use_basic`), com a funcionalidade ligada. Ele some na tela do próprio Assistente e durante o tour.
+- **Tem nome.** Ele se chama Asa: atende quando chamam ("Asa, quem está na escala?"), diz o que sabe fazer e que é um programa, não uma pessoa. O nome fica num lugar só do código (`src/lib/shared/assistente.ts`). Pergunta sobre o rei Asa continua sendo da Bíblia, e o modelo recebe onde está a história dele.
+- **Tem rosto.** É uma águia robô: inteira na boas-vindas, e só o rosto no botão do canto, no menu e na conversa. O rosto pesa 11 KB e vai na instalação do app.
+- **Quem vê o botão:** quem pode usar o assistente (`ai.use_basic`), com a funcionalidade ligada. Ele some na tela do próprio Asa e durante o tour.
 - **No celular,** a conversa sobe como folha. **No computador,** abre no canto, e a tela continua à vista. Fecha com Esc, no X ou tocando fora.
 - **A conversa continua** ao trocar de tela e na tela cheia. Some ao recarregar ou sair da conta: o app não guarda o texto em lugar nenhum.
 - **As sugestões são da tela aberta.** Na página de um encontro, "quem vai?" é daquele encontro.
@@ -126,7 +129,7 @@ A 1.0 foi conferida com o código e com medições. O objetivo ficou; estes pont
 
 Medido num computador com 4 processadores e sem placa de vídeo. **Não foi medido na VPS** nem em processador ARM: o botão **Testar**, em Configurar IA, mede lá.
 
-- **Tudo pela tela.** Em Assistente → Configurar IA, o Master vê a máquina, baixa o modelo, testa e salva.
+- **Tudo pela tela.** Em Asa → Configurar IA, o Master vê a máquina, baixa o modelo, testa e salva.
 - **Isolado.** Rede só dele e da API, sem porta aberta, sem caminho até o banco e sem privilégios. Se faltar memória na VPS, ele cai antes da API e do banco.
 - **Só modelo que roda aqui.** Os modelos da nuvem do Ollama são recusados.
 
@@ -161,7 +164,7 @@ Os fluxos da versão 1.0:
 | O quê                       | Onde                                                                            |
 | --------------------------- | ------------------------------------------------------------------------------- |
 | O app ou o modelo caiu      | E-mail do vigia                                                                 |
-| Tempo e memória do modelo   | Assistente → Configurar IA → **Testar**                                         |
+| Tempo e memória do modelo   | Asa → Configurar IA → **Testar**                                                |
 | Memória e processador       | Painel do Easypanel, container `ollama`                                         |
 | Quantas perguntas, por quem | Tabela `ai_interaction_log`: assunto e provedor, sem o texto. Ainda não há tela |
 
