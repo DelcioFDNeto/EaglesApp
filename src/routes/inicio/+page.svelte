@@ -18,6 +18,7 @@
 	import type { Preparo } from '$lib/chegada/preparo';
 	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import RespostaNoInicio from '$lib/eventos/RespostaNoInicio.svelte';
+	import { aoMudar } from '$lib/mudancas';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
@@ -402,6 +403,7 @@
 
 	onMount(() => {
 		carregarInicio();
+		return aoMudar(() => renovar(true));
 	});
 
 	/** A resposta já está no servidor: mostra na tela, com as funções como ficaram. */
@@ -432,12 +434,16 @@
 
 	/**
 	 * Renova a cópia que abre sem internet e, para quem cuida da escala, o que falta fazer. Sem rede,
-	 * o que volta é a cópia antiga: por isso a resposta que está na tela não sai daqui.
+	 * o que volta é a cópia antiga: por isso a resposta que está na tela não sai daqui. `tudo`: a
+	 * mudança não foi feita nesta tela, então ela inteira vem de novo.
 	 */
-	async function renovar() {
+	async function renovar(tudo = false) {
 		try {
 			const novo = await apiCache.inicio();
-			if (inicio) inicio.dashboard = novo.dashboard;
+			if (tudo) {
+				await baixarResposta(novo);
+				inicio = novo;
+			} else if (inicio) inicio.dashboard = novo.dashboard;
 			sessao.definir(novo);
 		} catch {
 			// Sem conexão e sem cópia: fica o que já estava na tela.

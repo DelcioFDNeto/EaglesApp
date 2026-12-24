@@ -9,6 +9,8 @@
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { aoMudar } from '$lib/mudancas';
+	import { sessao } from '$lib/sessao.svelte';
 
 	type Visao = 'lista' | 'mes' | 'semana';
 
@@ -239,8 +241,9 @@
 		})
 	);
 
-	async function carregar() {
-		carregando = true;
+	/** `noLugar`: a lista que está na tela só troca quando a nova chega. */
+	async function carregar(noLugar = false) {
+		carregando = !noLugar;
 		erro = undefined;
 		try {
 			const resEventos = await api.get('/api/eventos');
@@ -266,7 +269,13 @@
 		}
 	}
 
-	onMount(carregar);
+	onMount(() => {
+		void carregar();
+		return aoMudar(() => {
+			void sessao.atualizar();
+			void carregar(true);
+		});
+	});
 
 	function formatarData(data: string | null) {
 		if (!data) return 'Data não definida';
@@ -391,7 +400,7 @@
 		{#if erro}
 			<Aviso tom="erro">
 				{erro}
-				<button type="button" class="link-acao" onclick={carregar}>Tentar novamente</button>
+				<button type="button" class="link-acao" onclick={() => carregar()}>Tentar novamente</button>
 			</Aviso>
 		{/if}
 

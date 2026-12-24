@@ -11,6 +11,7 @@
 	import { api } from '$lib/api';
 	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import RespostaDaEscala from '$lib/eventos/RespostaDaEscala.svelte';
+	import { aoMudar } from '$lib/mudancas';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { linhasDaEscala, precisaDeOutraPessoa, type MinhaFuncao } from '$shared/escala';
@@ -83,17 +84,22 @@
 		{ valor: 'tipos' as const, rotulo: 'Tipos', contagem: tipos.length }
 	]);
 
-	onMount(async () => {
+	onMount(() => {
 		const eventoParam = page.url.searchParams.get('eventoId');
 		if (eventoParam) {
 			eventoSelecionadoId = eventoParam;
 			aba = 'escala';
 		}
-		await carregarTudo();
+		void carregarTudo();
+		return aoMudar(() => {
+			void sessao.atualizar();
+			void carregarTudo(true);
+		});
 	});
 
-	async function carregarTudo() {
-		carregando = true;
+	/** `noLugar`: o que está na tela só troca quando o novo chega. */
+	async function carregarTudo(noLugar = false) {
+		carregando = !noLugar;
 		erro = undefined;
 		try {
 			const [resMinhas, resTipos, resEventos, resTiposEvento] = await Promise.all([
