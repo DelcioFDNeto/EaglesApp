@@ -13,6 +13,7 @@ import { gentileza, lerEncontro, type Leitura } from '../leitura';
 import { lerEscalar, lerMarcar, lerTarefa } from './novo';
 import {
 	CONFIRMA,
+	INFINITIVO,
 	LIGACAO,
 	NAO,
 	PERGUNTA,
@@ -130,7 +131,7 @@ const FALA_COM = noComeco(
 const CONFIRMA_ALGUEM = noComeco('confirm[ae]|confirmar|marca|marque|marcar');
 const NA_ESCALA = re('escalas?|funcao|funcoes');
 const TROCA_NA_ESCALA = noComeco(
-	'(?:me )?(?:troca|troque|trocar|substitu[ia]|substituir)(?! (?:a )?minha resposta )|(?:tir[ae]|tirar|remov[ae]|remove|remover|mud[ae]|mudar|cancel[ae]|cancelar)(?! (?:a |o )?(?:minha|meu|eu) )'
+	'(?:troca|troque|trocar|substitu[ia]|substituir)(?! (?:eu|(?:a )?minha resposta) )|me (?:troca|troque|trocar|substitu[ia]|substituir) (?:com|por|pel[oa])|(?:tir[ae]|tirar|remov[ae]|remove|remover|mud[ae]|mudar|cancel[ae]|cancelar)(?! (?:a |o )?(?:minha|meu|eu) )'
 );
 
 function lerNaoFaz({ frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | null {
@@ -185,7 +186,7 @@ const MARCA_COMO = noComeco(`(?:marca|marque|marcar|coloca|deixa|poe|bota) ${A_T
 const ESTA_FEITA = noFim(`(?:(?:ja )?(?:esta|ta|foi|como|de|por) )?${FEITA}`);
 /** "Comprei", "abri", "fiz": o que se conta que já fez. */
 const JA_FIZ = re(
-	'(?<=^ (?:eu )?(?:ja )?(?:eu )?)(?!(?:vai|sai|cai|foi|fui|sei|pai|lei|rei|ai|dai|ali|aqui|confirmei|respondi|faltei|servi|contribui) )(?:[a-z]{2,}(?:ei|i)|fiz|trouxe|pus)'
+	'(?<=^ (?:eu )?(?:ja )?(?:eu )?)(?!(?:vai|sai|cai|foi|fui|sei|pai|lei|rei|ai|dai|ali|aqui|confirmei|respondi|faltei|servi|contribui|mudei de (?:ideia|planos?)) )(?:[a-z]{2,}(?:ei|i)|fiz|trouxe|pus)'
 );
 
 /** "Gelo comprado", "o som está pronto". "Estou cansado" fala da pessoa. */
@@ -216,7 +217,7 @@ function lerConclusao({ frase, pergunta }: Preparada, ctx: ContextoDoPedido): Pe
 		frase.tirar(ESTA_FEITA);
 		return pronta(true);
 	}
-	if (frase.tirar(noComeco('(?:eu )?(?:ja )?(?:terminei|acabei) de(?= [a-z]+[aei]r )'))) {
+	if (frase.tirar(noComeco(`(?:eu )?(?:ja )?(?:terminei|acabei) de(?= ${INFINITIVO} )`))) {
 		return pronta(false);
 	}
 	if (!frase.tem(JA_FIZ)) {

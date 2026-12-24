@@ -96,7 +96,7 @@ export const semLigacao = (frase: Frase) =>
 		.map(raiz);
 
 const ABRE = noComeco(
-	'oi+e*|ola|opa|ei|e ai|bom dia|boa (?:tarde|noite)|tudo bem|por (?:favor|gentileza)|pf|pfvr?|entao|ok|beleza|blz|certo|show|sim|isso|olha|ah|agora'
+	'oi+e*|ola|opa|ei|e ai|bom dia|boa (?:tarde|noite)|tudo bem|por (?:favor|gentileza)|pf|pfvr?|entao|ok|beleza|blz|certo|show|sim|isso|olha|ah|agora|pronto|na verdade|pensando bem'
 );
 const FECHA = noFim(
 	'por (?:favor|gentileza)|pf|pfvr?|obrigad[oa]|valeu|vlw|viu|ta(?: bom)?|ok|beleza|blz|hein|certo'
@@ -106,7 +106,7 @@ const PODE = noComeco(
 	'(?:(?:voce|vc|tu) )?(?:pode|poderia|podia|consegue|conseguiria|tem como|(?:da|daria)(?= (?:pra|para) ))(?: ai| voce| vc)?(?: (?:para|pra)(?: (?:voce|vc|eu))?)?'
 );
 const QUERO = noComeco(
-	'(?:eu )?(?:quero|queria|preciso|precisava|gostaria|vamos(?! eu )|bora)(?: de)?(?: que (?:voce|vc|o asa))?(?! (?:ir|sair|participar|servir|muito|entrar) )|me (?:ajuda|ajude)(?: a)?(?= (?:cri|marc|agend|escal|confirm)[a-z]+ )'
+	'(?:eu )?(?:quero|queria|preciso|precisava|gostaria|vamos(?! eu )|bora)(?: de)?(?: que (?:voce|vc|o asa)| que(?= alguem ))?(?! (?:ir|sair|participar|servir|muito|entrar) )|me (?:ajuda|ajude)(?: a)?(?= (?:cri|marc|agend|escal|confirm)[a-z]+ )'
 );
 /** Não muda a resposta: "vou sim, se Deus quiser". */
 export const SEM_PESO = re(
@@ -118,6 +118,8 @@ export const PERGUNTA = noComeco(
 
 export const NUMERO = `\\d{1,3}|${Object.keys(NUMEROS).join('|')}`;
 export const NAO = '(?:nao|n|num)';
+/** "Comprar", "ir", "repor". "Pôr" fica de fora: sem o acento, é "avisa o Fulano por mim". */
+export const INFINITIVO = '(?:[a-z]*[aei]r|(?:re|com|ex|pro|dis)por)';
 export const TIPO = `(?:${COM_NOME}|${SEM_NOME})`;
 export const REGISTRA =
 	'(?:lanca|lance|lancar|registr[ae]|registrar|anot[ae]|anotar|adicion[ae]|adicionar|cadastr[ae]|cadastrar|inclu[ia]|incluir|cri[ae]|criar|coloca|coloque|colocar)';
@@ -194,10 +196,14 @@ export function tomarPessoa(frase: Frase, pessoas: readonly PessoaCitavel[]): Qu
 }
 
 /** "Para o Fulano", "pra mim": de quem é a tarefa. */
-export function tomarResponsavel(frase: Frase, pessoas: readonly PessoaCitavel[]): Quem | null {
+export function tomarResponsavel(
+	frase: Frase,
+	pessoas: readonly PessoaCitavel[],
+	ligacao = 'para|pra|pro|ao'
+): Quem | null {
 	if (frase.tirar(noComeco('(?:para|pra) (?:mim|eu)(?: mesm[oa])?'))) return { eu: true };
 	const teste = frase.copia();
-	if (!teste.tirar(noComeco('para|pra|pro|ao'))) return null;
+	if (!teste.tirar(noComeco(ligacao))) return null;
 	const quem = tomarPessoa(teste, pessoas);
 	if (quem) frase.tomar(frase.resto().length - teste.resto().length);
 	return quem;

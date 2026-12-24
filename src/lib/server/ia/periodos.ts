@@ -171,7 +171,7 @@ const REGRAS_DE_PERIODO: RegraDePeriodo[] = [
 		ler: (_, q) => umDia(q.hoje + 2, 'depois de amanhã')
 	},
 	{ expressao: re('amanha'), ler: (_, q) => umDia(q.hoje + 1, 'amanhã') },
-	{ expressao: re('hoje'), ler: (_, q) => umDia(q.hoje, 'hoje') },
+	{ expressao: re('hoje|hj'), ler: (_, q) => umDia(q.hoje, 'hoje') },
 	{ expressao: re('anteontem'), ler: (_, q) => umDia(q.hoje - 2, 'anteontem') },
 	{ expressao: re('ontem'), ler: (_, q) => umDia(q.hoje - 1, 'ontem') },
 	{

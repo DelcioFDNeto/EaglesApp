@@ -58,7 +58,9 @@ const TEXTOS: Record<NaoFaz, (p: Pedido) => Promise<Proposta>> = {
 	},
 	async escala(p) {
 		if (!pode(p.actor, 'responsibility.manage')) {
-			return soTexto('Mudar a escala é com quem cuida dela.');
+			return soTexto(
+				'Mudar a escala é com quem cuida dela. Se você não pode servir, escreva “não posso servir” e o dia, que eu preencho a sua resposta.'
+			);
 		}
 		const [escalas] = tela(p, '/responsabilidades');
 		const e = ((await alvos(p)) ?? []).find((x) => cuidaDaEscala(p, x));

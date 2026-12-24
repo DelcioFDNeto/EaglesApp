@@ -1,7 +1,7 @@
 /** As respostas da própria pessoa: se vai ao encontro e se pode servir, com o motivo que ela der. */
 import { Frase, noComeco, noFim, normalizar, re } from '../frase';
 import { gentileza, type Leitura } from '../leitura';
-import { NUMEROS } from '../periodos';
+import { DIAS, NUMEROS } from '../periodos';
 import {
 	CONFIRMA,
 	NAO,
@@ -32,6 +32,12 @@ const DE_FUNCAO = 'pregar|tocar|cantar|louvar|orar|recepcionar|receber|ministrar
 /** "Pode deixar a dinâmica comigo". */
 const DEIXA = noComeco('deixar?(?: que)?');
 const COMIGO = noFim('comigo');
+const DEIXA_COMIGO = noComeco('deixar?(?: que)? comigo');
+/** "Alguém pode me substituir?", "acha alguém pro meu lugar", "me troca": quem pede não pode. */
+const NO_MEU_LUGAR =
+	'(?:(?:ach[ae]|achar|arrum[ae]|arrumar|arranj[ae]|arranjar|procur[ae]|procurar|coloca|coloque|colocar|poe|bot[ae]|tem) )?' +
+	'(?:alguem|(?:uma|outra) pessoa)(?: (?:que )?(?:pode|poderia|possa|consegue))? (?:(?:para|pra|que) )?(?:me (?:substitu[ai]r?|cobrir|cubra)|(?:(?:ir|ficar|entrar|servir|va|fique|entre) )?(?:no|pro|para o|em) meu lugar)|' +
+	`(?:me (?:troca|troque|trocar|substitu[ai]r?)|(?:troca|troque|trocar|substitu[ai]r?) eu)(?= (?:$|[nd][eoa]s?|em|hoje|amanha|${DIAS.join('|')}) )`;
 
 const A_ESCALA = '(?: (?:a|minha|a minha))? (?:escala|funcao)';
 const RESPOSTAS_A_ESCALA: ReadonlyArray<[posso: boolean, solto: boolean, RegExp]> = [
@@ -43,6 +49,8 @@ const RESPOSTAS_A_ESCALA: ReadonlyArray<[posso: boolean, solto: boolean, RegExp]
 		)
 	],
 	[false, true, noComeco('me (?:tir[ae]|remov[ae]|remove|retir[ae]) d[eoa]s?')],
+	[false, false, noComeco(`(?:${NO_MEU_LUGAR}) (?:n|d)a(?: minha)? (?:escala|funcao)`)],
+	[false, true, noComeco(`${NO_MEU_LUGAR}|uma? substitut[oa]`)],
 	[false, false, re(`${NAO_CONSIGO} (?:${SERVIR})|recuso${A_ESCALA}|${NAO} aceito${A_ESCALA}`)],
 	[false, true, re(`${NAO_CONSIGO}(?: (?:${FAZER})|(?= (?:${DE_FUNCAO}) ))`)],
 	[true, false, re(`${CONFIRMA}${A_ESCALA}|aceito(?: sim)?${A_ESCALA}`)],
@@ -69,6 +77,7 @@ function lerServir(frase: Frase, ctx: ContextoDoPedido): Dita | null {
 	for (const [posso, solto, expressao] of RESPOSTAS_A_ESCALA) {
 		if (frase.tirar(expressao)) return dita(posso, solto, !solto);
 	}
+	if (frase.tirar(DEIXA_COMIGO)) return dita(true, true, false);
 	if (frase.tem(DEIXA) && frase.tem(COMIGO)) {
 		frase.tirar(DEIXA);
 		frase.tirar(COMIGO);
@@ -97,11 +106,21 @@ function lerServir(frase: Frase, ctx: ContextoDoPedido): Dita | null {
 const IR = 'ir|comparecer|participar|aparecer|estar(?: la| presente)?';
 const POUCO = '(?:um pouco |um pouquinho |bem |mais )?';
 const ATRASADO = re(
-	`(?:que )?(?:(?:talvez|acho que|provavelmente) )?(?:eu )?(?:(?:vou|irei|devo|posso) )?(?:(?:me )?atrasar|chegar ${POUCO}(?:atrasad[oa]|tarde|depois))|(?:que )?(?:eu )?(?:vou|cheg[ou]e?|chegarei|estou|to) ${POUCO}(?:atrasad[oa]|tarde)`
+	`(?:que )?(?:(?:talvez|acho que|provavelmente) )?(?:eu )?(?:(?:vou|irei|devo|posso) )?(?:(?:me )?atrasar|chegar ${POUCO}(?:atrasad[oa]|tarde|depois))|(?:que )?(?:eu )?(?:(?:vou|estou|to) ${POUCO}(?:atrasad[oa]|tarde)|(?:cheg[ou]e?|chegarei) ${POUCO}(?:atrasad[oa]|tarde|depois))`
 );
 const QUANTO_ATRASA = re(
-	`(?:uns |umas |cerca de |mais ou menos )?(?:${NUMERO}) (?:minutos?|minutinhos|min)|(?:uma )?meia hora|uma hora`
+	`(?:por )?(?:(?:uns |umas |cerca de |mais ou menos )?(?:${NUMERO}) (?:minutos?|minutinhos|min)|(?:uma )?meia hora)|` +
+		// "PG das 2h" é a hora dele, e não o atraso.
+		'(?<! (?:d?as|pelas) )(?:[1-5]h(?:rs?|15|30|45)?|(?:[1-5]|uma|duas|tres) horas?(?: e meia)?)'
 );
+/** "Às 20h", "depois das 20h", "lá pelas 8 da noite", "20h30". "Das 20h" é a hora do encontro. */
+const GRUDADA = '\\d{1,2}h(?:rs?|s)?(?:\\d{2})?(?:min)?';
+const CHEGADA =
+	`(?:la )?(?:(?:depois|antes|por volta|perto) d(?:as|o|e)|pel[ao]s?|por|pr[ao]s?|ate as|as|a(?= meia noite)|umas|ao) (?:${GRUDADA}|\\d{1,2}|${Object.keys(NUMEROS).join('|')}|meio dia|meia noite)` +
+	`(?: (?:e meia|e \\d{2}|horas?|hrs?|em ponto|d[ae] (?:manha|tarde|noite)))*|(?<! d?as )${GRUDADA}`;
+/** Se é atraso, depende da hora do encontro: a pessoa vai, e a hora fica na observação. */
+const CHEGO =
+	'(?:que )?(?:(?:eu|so) )*(?:(?:vou|devo|posso|consigo|vou conseguir|vou poder) chegar|chego|chegarei)(?: so)?';
 const GENTE =
 	'(?:amig[oa]s?|convidad[oa]s?|visitantes?|pessoas?|colegas?|irmaos?|irmas?|prim[oa]s?|vizinh[oa]s?|namorad[oa]|espos[oa]|marido|mae|pai|filh[oa]s?|cunhad[oa]s?|sobrinh[oa]s?)';
 const QUANTOS = `${NUMERO}|(?:(?:o|a|os|as) )?(?:meus?|minhas?)|uns|umas|alguns|algumas|outr[oa]s?`;
@@ -113,17 +132,17 @@ const LEVO = re(
 );
 const CADA_LEVADO = new RegExp(`(?:(${QUANTOS}) )?(${GENTE})(?= |$)`, 'g');
 const NAO_VOU = re(
-	`${NAO_CONSIGO}(?: (?:${IR}))?|(?:que )?(?:eu )?vou (?:(?:ter que )?faltar|nao)|(?:${NAO} cont[ae]|${NAO} contem) comigo|(?:to|estou) fora`
+	`${NAO_CONSIGO}(?: (?:${IR}))?|(?:que )?(?:eu )?vou (?:(?:ter que )?faltar|nao)|(?:${NAO} cont[ae]|${NAO} contem) comigo|(?:to|estou|fico|ficarei|vou ficar) (?:de )?fora`
 );
 const TALVEZ = re(
 	`(?:que )?(?:talvez(?: eu)?(?: (?:va|vou|apareca|consiga ir))?|(?:eu )?acho que (?:eu )?vou|(?:eu )?(?:ainda )?${NAO} sei(?: ainda)? se (?:eu )?(?:vou|posso|consigo)(?: ir)?|(?:eu )?vou (?:tentar|ver se (?:consigo|posso|da))(?: (?:${IR}))?|(?:to|estou) (?:na|em) duvida)`
 );
 const VOU = re(
-	`(?:que )?(?:eu )?(?:(?:posso|consigo|quero|pretendo|vou poder|vou conseguir) (?:${IR})|vou(?: sim)?(?: (?:${IR}))?|irei|estarei(?: la| presente)?|(?:podem? )?cont(?:ar?|em|e) comigo|(?:to|estou) dentro|(?:minha )?presenca confirmada|confirmad[oa]|confirmo|confirm[ae]r?)`
+	`(?:que )?(?:eu )?(?:(?:posso|consigo|quero|pretendo|vou poder|vou conseguir) (?:${IR})|vou(?: sim)?(?: (?:${IR}))?|irei|estarei(?: la| presente)?|(?:podem? )?cont(?:ar?|em|e) comigo|(?:to|estou) dentro|(?:minha )?presenca confirmada|(?:(?:ta|esta) )?confirmada (?:a )?minha presenca|(?:ta|esta) confirmad[oa](?= (?:$|(?:que )?(?:eu )?(?:vou|irei|estarei) ))|confirmad[oa]|confirmo|confirm[ae]r?)`
 );
 /** Dito assim, sem mais nada, pode ser resposta a qualquer pergunta: só vale com um encontro. */
 const SOLTO =
-	/^(?:que |eu )*(?:vou(?: sim| nao)?|irei|(?:nao|n|num) (?:vou|irei|posso|consigo|(?:vai )?dar?)|talvez|confirmad[oa]|confirm[aeo]r?)$/;
+	/^(?:que |eu )*(?:vou(?: sim| nao)?|irei|(?:nao|n|num) (?:vou|irei|posso|consigo|(?:vai )?dar?)|talvez|(?:(?:ta|esta) )?confirmad[oa]|confirm[aeo]r?|(?:to|estou|fico|ficarei|vou ficar) (?:de )?(?:fora|dentro))$/;
 
 const MINHA_PRESENCA = '(?:(?:a|na) )?(?:minha )?(?:presenca|participacao|ida|confirmacao)';
 const CONFIRMA_PRESENCA = re(`${CONFIRMA} ${MINHA_PRESENCA}`);
@@ -133,10 +152,13 @@ const CANCELA_PRESENCA = re(
 const MUDA_RESPOSTA =
 	'(?:mud[ae]|mudar|troca|troque|trocar|alter[ae]|alterar|corrig[ei]r?|corrija) (?:a )?minha (?:resposta|presenca|participacao|confirmacao)';
 const MUDA_PRESENCA = noComeco(MUDA_RESPOSTA);
+const MUDEI_DE_IDEIA = noComeco(
+	'(?:(?:eu )?mudei de (?:ideia|planos?)|mudanca de planos)(?: (?:sobre|quanto ao?))?'
+);
 const MUDA_NA_ESCALA = noComeco(`${MUDA_RESPOSTA} (?:da|na) escala`);
 /** "Me coloca no PG" e "bota meu nome no PG" são presença; "no louvor", escala. */
 const INSCREVE =
-	'(?:confirm[ae]|inscrev[ae]|inclu[ia]|adicion[ae]|coloca|coloque|poe|bot[ae]|anot[ae])';
+	'(?:confirm[ae]r?|inscrev[ae]r?|inclu[ia]r?|adicion[ae]r?|coloca|coloque|colocar|poe|bot[ae]r?|anot[ae]r?)';
 const ME_INSCREVE = noComeco(
 	`me ${INSCREVE}|${INSCREVE} (?:eu|(?:o )?meu nome)(?: ai)?(?: na lista)?`
 );
@@ -170,6 +192,7 @@ function lerPresenca(frase: Frase, ctx: ContextoDoPedido): Dita | null {
 		p.opcao = opcao;
 		return m;
 	};
+	const mudou = frase.tirar(MUDEI_DE_IDEIA) !== null;
 	const inscreve = frase.tirar(ME_INSCREVE) !== null;
 	if (inscreve && frase.tem(DE_ESCALA)) return null;
 	if (!inscreve && achar(CANCELA_PRESENCA, 'nao_vou')) p.deAntes = 'confirmou';
@@ -187,7 +210,15 @@ function lerPresenca(frase: Frase, ctx: ContextoDoPedido): Dita | null {
 			frase.tirar(QUANTO_ATRASA);
 			p.obs = tempo;
 		}
-		const levo = !achar(ATRASADO, 'atrasado') && achar(LEVO, 'convidado');
+		const chego = frase.tirarEscrito(re(`${CHEGO} (?:${CHEGADA})`));
+		if (!chego && achar(ATRASADO, 'atrasado')) {
+			p.obs ||= frase.tirarEscrito(re(CHEGADA)) ?? '';
+		} else if (chego || (frase.tem(re(CHEGADA)) && frase.tirar(re(CHEGO)))) {
+			// "Chego às 20h no PG", "chego no PG às 20h".
+			[casou, p.opcao] = ['chego', 'vou'];
+			p.obs = `Chego ${(chego ? new Frase(chego) : frase).tirarEscrito(re(CHEGADA))}`;
+		}
+		const levo = p.opcao !== 'atrasado' && achar(LEVO, 'convidado');
 		if (levo) p.convidados = quantosLeva(levo[0]);
 		const disse =
 			casou !== '' ||
@@ -198,6 +229,7 @@ function lerPresenca(frase: Frase, ctx: ContextoDoPedido): Dita | null {
 			p.deAntes;
 		if (!disse) return null;
 		p.explicito = confirma || !!que || !!p.deAntes;
+		if (mudou) p.deAntes ??= p.opcao === 'nao_vou' ? 'confirmou' : 'respondeu';
 		// "Vou no PG e levo um visitante", "vou, mas chego atrasado".
 		if (p.opcao !== 'nao_vou') frase.tirar(VOU);
 		// "Não vou no PG, mas vou no culto": são dois pedidos.
@@ -209,8 +241,8 @@ function lerPresenca(frase: Frase, ctx: ContextoDoPedido): Dita | null {
 	if (inscreve && !citaEncontro(l)) return null;
 	// "Não vou mais no culto" é assunto de conversa; "não vou mais no sábado", não.
 	const nuncaMais = p.opcao === 'nao_vou' && / mais\b/.test(casou);
-	if (nuncaMais && !l.periodo && !l.este && !ctx.naPagina) return null;
-	const solto = SOLTO.test(casou) && !p.explicito && !citou;
+	if (nuncaMais && !mudou && !l.periodo && !l.este && !ctx.naPagina) return null;
+	const solto = (mudou || SOLTO.test(casou)) && !p.explicito && !citou;
 	return { pedido: p, l: comFoco(l, citou, ctx), solto };
 }
 
@@ -219,7 +251,7 @@ function lerPresenca(frase: Frase, ctx: ContextoDoPedido): Dita | null {
 // ---------------------------------------------------------------------------
 
 const SEPARA =
-	/\s*[,;:]\s*|\s+[-–—]\s+|\s+(?=(?:porque|pq|pois|por causa|que (?:estou|to|tenho|vou))\s)/giu;
+	/\s*(?:[,;]|:(?!\d))\s*|\s+[-–—]\s+|\s+(?=(?:porque|pq|pois|por causa|que (?:estou|to|tenho|vou))\s)/giu;
 
 /** A frase inteira e, depois, cada jeito de separar o que se pede do motivo. */
 function separarMotivo(texto: string): Array<[dito: string, motivo: string]> {
@@ -242,7 +274,8 @@ const limparMotivo = (texto: string) =>
 
 /** Sobre a escala ou a presença: o que se responde, o encontro e o motivo. */
 export function lerResposta(texto: string, outras: readonly string[], ctx: ContextoDoPedido) {
-	if (preparar(texto).pergunta) return [];
+	const { frase, pergunta } = preparar(texto);
+	if (pergunta && !frase.tem(noComeco(NO_MEU_LUGAR))) return [];
 	const lidas: PedidoDeAcao[] = [];
 	for (const ler of [lerServir, lerPresenca]) {
 		for (const [dito, depois] of separarMotivo(texto)) {

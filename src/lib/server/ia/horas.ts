@@ -19,7 +19,7 @@ const MINUTOS = '(?: e (meia|quinze|trinta|\\d{2})(?: minutos?)?)?';
 const PARTE = '(?: (?:d[ae]|a) (manha|tarde|noite|madrugada))?(?: em ponto)?';
 const GRUDADA = `(\\d{1,2})h(?:rs?|s)?(\\d{2})?(?:min)?${PARTE}`;
 /** "As 3 mesas" não é hora: depois dela vem o dia, o lugar ou o fim da frase. */
-const E_ACABA = `(?= (?:$|(?:n[oa]s?|em|com|d[aeo]s?|pr[oa]|para|e|ate|as|hoje|amanha|dia|${DIAS.join('|')}) ))`;
+const E_ACABA = `(?= (?:$|(?:n[oa]s?|em|com|d[aeo]s?|pr[oa]|para|e|ate|as|hoje|hj|amanha|dia|${DIAS.join('|')}) ))`;
 
 /** Hora, minutos e parte do dia, nesta ordem, em todas. Com a preposição primeiro: é mais certo. */
 const FORMAS = [

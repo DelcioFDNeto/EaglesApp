@@ -6,6 +6,7 @@ import { deNoite, lerHora } from '../horas';
 import { SEM_NOME, lerEncontro, type Leitura } from '../leitura';
 import { DIAS, ehUmDia, lerDiaNaPonta, lerPeriodo, type Periodo } from '../periodos';
 import {
+	INFINITIVO,
 	NAO,
 	REGISTRA,
 	TIPO,
@@ -31,16 +32,28 @@ const NOVA_TAREFA = noComeco(
 	`(?:${REGISTRA}|abr[ae]|abrir|faz|faca|fazer|bota|poe)(?: ai| pra mim| para mim)?(?: (?:uma|outra|mais uma|um|nova|novo))+ ${TAREFA}(?: nova)?|` +
 		`(?:cri[ae]|criar|anot[ae]|adicion[ae])(?: a)? tarefa|(?:nova|novo) ${TAREFA}`
 );
-const ME_LEMBRA = noComeco(
-	'(?:me (?:lembr[ae]|lembrar)|lembr[ae](?:r)?(?: eu| me)?)(?: de(?= [a-z]+[aei]r )|(?: que)(?! (?:dia|horas?) )|(?: d[oa]))|' +
-		`${NAO} (?:me deix[ae]|deix[ae] eu) esquecer(?: d[eoa])`
+/** "Põe na lista de tarefas", "adiciona nas tarefas". */
+const NAS_TAREFAS = noComeco(
+	`(?:${REGISTRA}|bot[ae]|poe)(?: ai)? n(?:as|a (?:minha )?lista d[ae]s?)(?: minhas)? tarefas`
 );
-/** "Lembrete: comprar copos". */
-const SO_O_NOME = /^\s*(?:tarefa|lembrete|pend[êe]ncia)\s*:/i;
+const ANOTA = 'anot(?:a|e|ar)(?: (?:ai|la|aqui|isso|(?:pra|para) mim))*';
+const ME_LEMBRA = noComeco(
+	`(?:me (?:lembr[ae]|lembrar)|lembr[ae](?:r)?(?: eu| me)?)(?: de(?= (?:${INFINITIVO}|por(?! que)) )|(?: que)(?! (?:dia|horas?) )|(?: d[oa]))|` +
+		`${NAO} (?:me deix[ae]|deix[ae] eu) esquecer(?: d[eoa])|` +
+		`${ANOTA}(?: que (?:eu )?(?:preciso|tenho (?:que|de)|devo))?(?: de)?(?= ${INFINITIVO} )`
+);
+/** "Anota aí: 30 copos". "Anota o pedido de oração: …" não é tarefa. */
+const ANOTA_ISTO =
+	/^[^:]{0,30}\banot(?:a|e|ar)(?:\s+(?:a[ií]|l[áa]|aqui|isso|(?:pra|para) mim|por favor))*\s*:(?!\d)/i;
+/**
+ * "Lembrete: comprar copos", "tarefa pro Fulano: comprar pão". "Tarefa do som: feita" já acabou, e
+ * "tarefas do PG: quem faz o quê?" é pergunta.
+ */
+const SO_O_NOME =
+	/^\s*(?:tarefa|lembrete|pend[êe]ncia)(?:\s+(?:para|pra|pro|d[eoa])\s[^:?]{1,60}(?=:[^?]*$))?\s*:(?!\s*(?:feit|conclu[íi]d|pront|terminad|ok\b))/i;
 const PEDE = noComeco(
 	'(?:pede|peca|pedir|fal[ae]|diz|diga|mand[ae]|avis[ae])(?: (?:para|pra|pro|ao))?'
 );
-const INFINITIVO = noComeco('[a-z]{2,}[aei]r');
 const LIGA_AO_TITULO = noComeco(
 	'(?:de|para|pra|pro|que|sobre|chamad[oa]|com o (?:nome|titulo)(?: de)?)(?: [oa](?= ))?'
 );
@@ -65,7 +78,7 @@ function tomarEncarregado(frase: Frase, ctx: ContextoDoPedido): Quem | null {
 	if (!teste.tirar(PEDE)) return null;
 	const quem = tomarPessoa(teste, ctx.pessoas);
 	teste.tirar(noComeco('para|pra'));
-	if (!quem || !teste.tem(INFINITIVO)) return null;
+	if (!quem || !teste.tem(noComeco(INFINITIVO))) return null;
 	frase.tomar(frase.resto().length - teste.resto().length);
 	return quem;
 }
@@ -74,8 +87,12 @@ export function lerTarefa({ texto, frase }: Preparada, ctx: ContextoDoPedido): P
 	const { agora } = ctx;
 	const quando = quandoDe(agora);
 	const soONome = SO_O_NOME.test(texto) && frase.tirar(noComeco(TAREFA));
-	const nova = soONome || frase.tirar(NOVA_TAREFA) !== null;
-	const lembrete = soONome ? soONome[0] === 'lembrete' && soONome : !nova && frase.tirar(ME_LEMBRA);
+	const nasTarefas = soONome ? null : frase.tirar(NAS_TAREFAS);
+	const nova = soONome || nasTarefas || frase.tirar(NOVA_TAREFA) !== null;
+	const lembrete = soONome
+		? soONome[0] === 'lembrete' && soONome
+		: !nova &&
+			(frase.tirar(ME_LEMBRA) ?? (ANOTA_ISTO.test(texto) ? frase.tirar(noComeco(ANOTA)) : null));
 	const encarregado = nova || lembrete ? null : tomarEncarregado(frase, ctx);
 	if (!nova && !lembrete && !encarregado) return null;
 	// "Me lembra do versículo" pede para contar de novo; "da reunião de sábado", para avisar.
@@ -85,6 +102,15 @@ export function lerTarefa({ texto, frase }: Preparada, ctx: ContextoDoPedido): P
 	let quem: Quem | null = lembrete ? { eu: true } : encarregado;
 	let prazo: Periodo | null = null;
 	let l: Leitura | null = null;
+	if (nasTarefas) {
+		// "Nas minhas tarefas", "nas tarefas do Fulano", "nas tarefas de sábado".
+		quem = / minhas? /.test(nasTarefas[0])
+			? { eu: true }
+			: tomarResponsavel(frase, ctx.pessoas, 'd[eoa]');
+		const teste = frase.copia();
+		if (teste.tirar(noComeco('d[eo]'))) prazo = lerDiaNaPonta(teste, quando, 'comeco');
+		if (prazo) frase.tomar(frase.resto().length - teste.resto().length);
+	}
 	const lerComeco = (parte: Frase) => {
 		for (;;) {
 			const antes = parte.resto().length;
@@ -103,6 +129,7 @@ export function lerTarefa({ texto, frase }: Preparada, ctx: ContextoDoPedido): P
 	if (depois) {
 		prazo ??= lerDiaNaPonta(antes, quando, 'fim');
 		prazo ??= lerDiaNaPonta(depois, quando, 'comeco');
+		antes.tirar(noComeco('d[eoa]'));
 	} else if (!inteira) antes.tirar(LIGA_AO_TITULO);
 	if (!inteira) prazo ??= lerDiaNaPonta(depois ?? antes, quando, 'fim');
 	const escrito = [antes, depois].flatMap((x) =>
@@ -134,22 +161,34 @@ export function lerTarefa({ texto, frase }: Preparada, ctx: ContextoDoPedido): P
 // ---------------------------------------------------------------------------
 
 const NOVO = '(?: (?:um|uma|novo|nova|outro|outra|mais um|mais uma|o|a|proxim[oa]))';
+/** O que se marca sem dizer "encontro". "Um café" e "um horário" costumam ser de duas pessoas. */
+const ATIVIDADE =
+	'(?:futebol|volei|basquete|pelada|jogos?|campeonato|torneio|gincana|churrasco|jantar|almoco|lanche|pizza|cinema|passeio|piquenique|luau|sarau|festa|treino|viagem|trilha|mutirao|palestra|batismo)';
 const MARCAR = noComeco(
-	`(?:(?:marca|marque|marcar|cri[ae]|criar|cadastr[ae]|cadastrar|organiz[ae]|organizar|adicion[ae]|adicionar|inclu[ia]|incluir|faz|faca|fazer|novo|nova)(?: ai| pra mim| para mim| na agenda)?${NOVO}*|` +
-		`(?:agend[ae]|agendar|program[ae]|programar)(?: ai| pra mim| para mim)?${NOVO}+|agendar)(?= ${TIPO} )`
+	`(?:(?:marca|marque|marcar|cri[ae]|criar|cadastr[ae]|cadastrar|organiz[ae]|organizar|adicion[ae]|adicionar|inclu[ia]|incluir|faz|faca|fazer|novo|nova)(?: ai| pra mim| para mim)?${NOVO}*|` +
+		`(?:agend[ae]|agendar|program[ae]|programar)(?: ai| pra mim| para mim)?${NOVO}+|agendar)(?= ${TIPO} )|` +
+		`(?:marca|marque|marcar|agend[ae]|agendar)(?: ai| pra mim| para mim)?${NOVO}*(?= ${ATIVIDADE} )`
+);
+const NA_AGENDA = re('na (?:nossa )?agenda');
+const POE_NA_AGENDA = noComeco(
+	`(?:${REGISTRA}|bot[ae]|poe)(?: ai)?${NOVO}*(?= (?:${TIPO}|${ATIVIDADE}) )`
 );
 const DITO = re('chamad[oa]|com o (?:nome|titulo)(?: de)?');
 const NO_LUGAR = re('(?:la )?(?:n[oa]s?|em)|(?=casa d[eoa] )');
 /** O "para" que sobrou de "para sexta, na casa do Fulano". */
 const SOLTA =
-	'(?:para|pra|pro|n[oa]|em|d[eoa]|ao?|as|ate|e)(?= (?:$|(?:n[oa]s?|em|para|pra|com) ))';
+	'(?:para|pra|pro|n[oa]|em|d[eoa]|[oa]|ao|as|ate|e)(?= (?:$|(?:n[oa]s?|em|para|pra|com) ))';
 
 export function lerMarcar(
 	{ texto, frase }: Preparada,
 	{ agora }: ContextoDoPedido
 ): PedidoDeAcao | null {
-	if (!frase.tirar(MARCAR)) return null;
+	const naAgenda = frase.tirar(NA_AGENDA) !== null;
+	if (!frase.tirar(MARCAR) && !(naAgenda && frase.tirar(POE_NA_AGENDA))) return null;
 	frase.esconder(trechosCitados(texto));
+	// Em "marca aí: PG no sábado", os dois-pontos vêm antes do tipo: não separam o nome dele.
+	const doisPontos = texto.search(/:(?!\d)/);
+	const separa = doisPontos > 0 && frase.partir(doisPontos)[0].resto().length > 0;
 	const palavra = frase.resto()[0]!;
 	const generico = new RegExp(`^(?:${SEM_NOME})$`).test(palavra);
 	const escrita = frase.tomar(1);
@@ -163,8 +202,7 @@ export function lerMarcar(
 	if (!dia && !hora && frase.tem(re('sobre'))) return null;
 	frase.tirarTodas(re(SOLTA));
 
-	const doisPontos = texto.search(/:(?!\d)/);
-	const [antes, depois] = doisPontos < 0 ? [frase, null] : frase.partir(doisPontos);
+	const [antes, depois] = separa ? frase.partir(doisPontos) : [frase, null];
 	const comNome = depois ?? antes;
 	const lugar = separarEm(comNome, NO_LUGAR) ?? (depois && separarEm(antes, NO_LUGAR));
 	const dito = !depois && separarEm(antes, DITO);

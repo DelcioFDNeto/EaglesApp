@@ -277,6 +277,9 @@ describe('responder se vai', () => {
 		const amigos = await cartao('presenca', 'ciclano', 'vou no culto e vou levar 2 amigos');
 		expect(amigos.acao).toMatchObject({ encontroId: ev.culto, convidados: 2 });
 		expect(amigos.acao.encontros[0]!.opcao).toBe('convidado');
+		const chega = await cartao('presenca', 'ciclano', 'só consigo chegar às 20:15 no PG');
+		expect(chega.acao).toMatchObject({ encontroId: ev.pg });
+		expect(chega.acao.encontros[0]).toMatchObject({ opcao: 'confirmado', obs: 'Chego às 20:15' });
 		const motivo = await cartao('presenca', 'ciclano', 'não vou no culto, vou viajar');
 		expect(motivo.acao.encontros[0]!.obs).toBe('vou viajar');
 	});
@@ -445,6 +448,21 @@ describe('responder à escala', () => {
 			posso: false,
 			funcoes: [minha.recepcao, minha.dinamica]
 		});
+	});
+
+	it('pedir alguém no lugar é dizer que não pode', async () => {
+		for (const texto of [
+			'alguém pode me substituir na recepção?',
+			'preciso de alguém no meu lugar na recepção de sábado'
+		]) {
+			const { acao } = await cartao('servir', 'fulano', texto);
+			expect(acao, texto).toMatchObject({
+				encontroId: ev.pg,
+				posso: false,
+				funcoes: [minha.recepcao]
+			});
+		}
+		expect(await pedir('fulano', ['me troca esse versículo'])).toBeNull();
 	});
 
 	it('o motivo que já havia aparece, para não se perder ao responder de novo', async () => {
@@ -852,6 +870,14 @@ describe('o que ele ainda não faz', () => {
 			expect(r.texto, texto).toMatch(diz);
 			expect(r.atalhos ?? [], texto).toEqual([]);
 		}
+	});
+
+	it('quem não cuida da escala sabe que pode dizer que não pode', async () => {
+		const r = await soTexto('fulano', 'quero trocar na escala de sábado');
+		expect(r.texto).toBe(
+			'Mudar a escala é com quem cuida dela. Se você não pode servir, escreva “não posso servir” e o dia, que eu preencho a sua resposta.'
+		);
+		await cartao('servir', 'fulano', 'não posso servir no sábado');
 	});
 
 	it('lista de oração não é escala', async () => {
