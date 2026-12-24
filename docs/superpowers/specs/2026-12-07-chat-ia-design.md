@@ -1,7 +1,7 @@
 # Chat com IA no Assistente — desenho
 
 - **Data:** 07/12/2026
-- **Situação:** implementado
+- **Situação:** implementado. Refeito em 23 e 24/12/2026 ([desenho](2026-12-23-ia-local-design.md)): o banco responde o que é da equipe, a resposta aparece enquanto é escrita, a conversa abre em todas as telas e o modelo pode ser o do nosso servidor. O motor antigo (`perguntas.ts`) saiu
 - **Pedido:** "fazer um rework no assistente de IA onde teremos um chat com a LLM porém com contexto voltado ao sistema e a bíblia no geral e ao banco de dados, e tornando suas configurações e funções envolvendo ele mais acessíveis e intuitivas para todos os usuários"
 
 ## 1. Intenção
