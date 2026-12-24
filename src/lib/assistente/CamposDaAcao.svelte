@@ -348,16 +348,16 @@
 				bind:valor={acao.titulo}
 			/>
 		</div>
+		<div class="campo" data-campo="tipoId">
+			<label for="{id}-tipo">Tipo</label>
+			<select id="{id}-tipo" bind:value={acao.tipoId}>
+				<option value={null} disabled>Escolha o tipo</option>
+				{#each acao.tipos as t (t.id)}
+					<option value={t.id}>{t.nome}</option>
+				{/each}
+			</select>
+		</div>
 		<div class="par">
-			<div class="campo" data-campo="tipoId">
-				<label for="{id}-tipo">Tipo</label>
-				<select id="{id}-tipo" bind:value={acao.tipoId}>
-					<option value={null} disabled>Escolha o tipo</option>
-					{#each acao.tipos as t (t.id)}
-						<option value={t.id}>{t.nome}</option>
-					{/each}
-				</select>
-			</div>
 			<div data-campo="dia">
 				<Campo
 					id="{id}-dia"
@@ -427,9 +427,9 @@
 	.quando::first-letter {
 		text-transform: uppercase;
 	}
-	/* O texto do botão alinha com os campos. */
+	/* O texto do botão alinha com os campos: desconta a margem e a borda dele. */
 	.rente {
-		margin-inline: calc(-1 * var(--esp-4));
+		margin-inline: calc(-1px - var(--esp-3));
 	}
 
 	.campo {
