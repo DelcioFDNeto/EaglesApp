@@ -95,7 +95,8 @@ async function criar(nome: string, papel: string, escopo: 'global' | 'self' = 's
 const ano = new Date().getFullYear();
 const ficha = (extra: Record<string, unknown> = {}) => ({
 	nome: 'Carla Souza',
-	nascimento: `${ano - 25}-03-10`,
+	// Em 1º de janeiro, a idade é a mesma em qualquer dia em que o teste rode.
+	nascimento: `${ano - 25}-01-01`,
 	email: 'carla@exemplo.com',
 	telefone: '(91) 98888-0001',
 	cep: '66050-000',
