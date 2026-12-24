@@ -149,7 +149,7 @@
 			<div class="oi">
 				<div class="figura"><AsaInteiro gesto="oi" /></div>
 				<h2>Oi, sou o {NOME_DO_ASSISTENTE}</h2>
-				<p>Pergunte sobre o app, a Bíblia ou a equipe.</p>
+				<p>Pergunte sobre o app, a Bíblia ou a equipe, ou peça: “confirma que eu vou”.</p>
 			</div>
 			{@render perguntas('Sugestões de pergunta')}
 		{:else}

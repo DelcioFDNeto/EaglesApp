@@ -23,6 +23,7 @@ describe('sugestões da tela', () => {
 	const MEMBRO = ['event.view', 'responsibility.view', 'finance.view_own', 'ai.use_basic'];
 	const LIDER = [
 		...MEMBRO,
+		'event.manage',
 		'responsibility.manage',
 		'finance.view_all',
 		'ai.use_analytics',
@@ -36,6 +37,24 @@ describe('sugestões da tela', () => {
 		expect(sugestoesDaTela('/tela-que-nao-existe', MEMBRO)).toEqual(
 			sugestoesDaTela('/inicio', MEMBRO)
 		);
+	});
+
+	it('mostram que ele também faz, a quem pode', () => {
+		const FAZ = {
+			'/eventos': 'Marcar um encontro',
+			'/tarefas': 'Criar uma tarefa',
+			'/responsabilidades': 'Colocar alguém na escala'
+		};
+		for (const [tela, pedido] of Object.entries(FAZ)) {
+			expect(sugestoesDaTela(tela, LIDER)).toContain(pedido);
+			expect(sugestoesDaTela(tela, MEMBRO)).not.toContain(pedido);
+		}
+		for (const tela of ['/inicio', '/eventos']) {
+			for (const quem of [LIDER, MEMBRO]) {
+				expect(sugestoesDaTela(tela, quem)).toContain('Confirmar minha presença');
+			}
+			expect(sugestoesDaTela(tela, ['ai.use_basic'])).not.toContain('Confirmar minha presença');
+		}
 	});
 
 	it('são no máximo três, sem repetir, e só do que a pessoa pode ver', () => {

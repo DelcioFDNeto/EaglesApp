@@ -56,6 +56,7 @@
 	const podeConversar = $derived(iaAtiva && permissoesIa.basico);
 	const sugestoes = $derived([
 		'Quais são os próximos eventos?',
+		'Confirmar minha presença',
 		'Tenho alguma tarefa pendente?',
 		...(provedorIa?.ativo ? ['O que a Bíblia diz sobre ansiedade?'] : []),
 		...(permissoesIa.analitico ? ['Quem está sumido?'] : []),

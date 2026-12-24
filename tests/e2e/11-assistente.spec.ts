@@ -9,7 +9,7 @@ import {
 } from './helpers';
 import { ollamaFalso, usarModelo } from './ollama-falso';
 
-const VAZIA = 'Pergunte sobre o app, a Bíblia ou a equipe.';
+const VAZIA = 'Pergunte sobre o app, a Bíblia ou a equipe, ou peça: “confirma que eu vou”.';
 
 test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 	test('membro conversa, começa de novo e a conversa some ao sair da conta', async ({ page }) => {

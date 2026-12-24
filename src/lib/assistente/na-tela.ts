@@ -12,7 +12,7 @@ type Sugestoes = (tem: (permissao: string) => boolean) => Array<string | false>;
 
 const GERAIS: Sugestoes = (tem) => [
 	'Como está a minha semana?',
-	'Quando é o próximo encontro?',
+	tem('event.view') && 'Confirmar minha presença',
 	tem('responsibility.view') && 'Tenho alguma tarefa pendente?'
 ];
 const CONTRIBUICAO: Sugestoes = (tem) => [
@@ -27,16 +27,19 @@ const NO_ENCONTRO: Sugestoes = (tem) => [
 /** Todas têm resposta na hora, sem modelo (tests/integration/ia-direto.test.ts). */
 const POR_TELA: Record<string, Sugestoes> = {
 	'/eventos': (tem) => [
+		tem('event.manage') && 'Marcar um encontro',
+		tem('event.view') && 'Confirmar minha presença',
 		'Quem vai no próximo encontro?',
-		tem('responsibility.view') && 'Quem está na escala do próximo encontro?',
 		'O que tem no mês que vem?'
 	],
 	'/responsabilidades': (tem) => [
+		tem('responsibility.manage') && 'Falta alguém na escala?',
+		tem('responsibility.manage') && 'Colocar alguém na escala',
 		'Quais são as minhas escalas?',
-		'Quem está na escala do próximo encontro?',
-		tem('responsibility.manage') && 'Falta alguém na escala?'
+		'Quem está na escala do próximo encontro?'
 	],
-	'/tarefas': () => [
+	'/tarefas': (tem) => [
+		tem('responsibility.manage') && 'Criar uma tarefa',
 		'Quais são as minhas tarefas?',
 		'Quais tarefas estão atrasadas?',
 		'Quais tarefas vencem esta semana?'
@@ -66,7 +69,7 @@ const POR_TELA: Record<string, Sugestoes> = {
 	]
 };
 
-/** Até três perguntas que combinam com a tela e com o que a pessoa pode ver. */
+/** Até três perguntas ou pedidos que combinam com a tela e com o que a pessoa pode. */
 export function sugestoesDaTela(caminho: string, permissoes: readonly string[]): string[] {
 	const daTela = caminho.startsWith('/eventos/') && encontroDaRota(caminho) !== null;
 	const rota = Object.keys(POR_TELA).find((r) => estaAtivo(caminho, r));

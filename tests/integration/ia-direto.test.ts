@@ -9,6 +9,7 @@ import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { cenario, em } from './helpers/equipe';
 import { setTestDatabase } from '../../src/lib/server/db';
 import { resetEnvCache } from '../../src/lib/server/env';
+import { proporAcao } from '../../src/lib/server/ia/acoes';
 import { responderDireto, type RespostaDireta } from '../../src/lib/server/ia/direto';
 import { encontroDaPagina } from '../../src/lib/server/ia/direto/encontros';
 import { Pseudonimos, nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
@@ -41,18 +42,24 @@ const AGORA = new Date('2026-12-23T15:00:00Z');
 let ctx: BancoDeTeste;
 const { id, ev, criarEvento, pessoa } = cenario(() => ctx);
 
-async function perguntar(
-	quem: string,
-	textos: string[],
-	aberto: { evento: string; perguntas: number } | null = null
-): Promise<RespostaDireta | null> {
+type Aberto = { evento: string; perguntas: number } | null;
+
+async function preparar(quem: string, aberto: Aberto) {
 	const actor = (await loadActor(ctx.db, id[quem]!))!;
 	const equipe = await nomesConhecidos(ctx.db, ctx.teamId);
 	const p = new Pseudonimos();
 	p.conhecer(equipe);
 	const encontro = aberto && (await encontroDaPagina(ctx.db, actor, ev[aberto.evento]!));
 	const pagina = encontro && { encontro, perguntas: aberto.perguntas };
-	return responderDireto(ctx.db, actor, textos, { agora: new Date(), p, equipe, pagina });
+	return { actor, opcoes: { agora: new Date(), p, equipe, pagina } };
+}
+async function perguntar(
+	quem: string,
+	textos: string[],
+	aberto: Aberto = null
+): Promise<RespostaDireta | null> {
+	const { actor, opcoes } = await preparar(quem, aberto);
+	return responderDireto(ctx.db, actor, textos, opcoes);
 }
 const pergunta = (quem: string, ...textos: string[]) => perguntar(quem, textos);
 /** O texto da resposta; falha se a pergunta ficou aberta. */
@@ -1148,19 +1155,32 @@ describe('sugestões do painel', () => {
 			const permissoes = [...new Set(actor.assignments.flatMap((a) => [...a.permissions]))];
 			const telas = [...itensNavegacao(permissoes).map((i) => i.href), '/menu'];
 			const falhas: string[] = [];
-			for (const tela of telas) {
+			const pedidos = new Set<string>();
+			const tocar = async (tela: string, aberto: Aberto = null) => {
 				for (const s of sugestoesDaTela(tela, permissoes)) {
-					const r = await perguntar(quem, [s]);
-					if (!r || r.semPermissao.length > 0) falhas.push(`${tela}: ${s}`);
+					// Como na conversa: antes de tudo, o que ele preenche.
+					const { opcoes } = await preparar(quem, aberto);
+					const proposta = await proporAcao(ctx.db, actor, [s], opcoes);
+					if (proposta) pedidos.add(`${s}: ${proposta.acao?.tipo ?? proposta.texto}`);
+					const r = proposta ? null : await perguntar(quem, [s], aberto);
+					if (!proposta && (!r || r.semPermissao.length > 0)) falhas.push(`${tela}: ${s}`);
 				}
-			}
+			};
+			for (const tela of telas) await tocar(tela);
 			for (const evento of ['pg', 'pgPassado', 'culto']) {
-				for (const s of sugestoesDaTela(`/eventos/${ev[evento]}`, permissoes)) {
-					const r = await perguntar(quem, [s], { evento, perguntas: 1 });
-					if (!r || r.semPermissao.length > 0) falhas.push(`${evento}: ${s}`);
-				}
+				await tocar(`/eventos/${ev[evento]}`, { evento, perguntas: 1 });
 			}
 			expect(falhas).toEqual([]);
+			expect([...pedidos].sort()).toEqual(
+				quem === 'fulano'
+					? ['Confirmar minha presença: presenca']
+					: [
+							'Colocar alguém na escala: escalar',
+							'Confirmar minha presença: presenca',
+							'Criar uma tarefa: tarefa',
+							'Marcar um encontro: encontro'
+						]
+			);
 		}
 	);
 });

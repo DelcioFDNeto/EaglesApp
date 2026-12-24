@@ -427,7 +427,7 @@ export function montarRoteiroTour(
 			capitulo: NOME_DO_ASSISTENTE,
 			titulo: `${NOME_DO_ASSISTENTE}, assistente dos Eagles`,
 			descricao:
-				'Pergunte sobre a agenda, a sua escala, o app ou a Bíblia, e peça ideias para os encontros. O botão no canto abre a conversa sem sair de onde você está.',
+				'Pergunte sobre a agenda, a sua escala, o app ou a Bíblia, ou peça: “confirma que eu vou”. Ele preenche, e só o seu toque grava. O botão no canto abre a conversa sem sair de onde você está.',
 			icone: 'assistente',
 			tom: 'assistente',
 			rota: '/assistente',
