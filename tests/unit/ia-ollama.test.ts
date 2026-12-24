@@ -128,6 +128,12 @@ describe('o pedido ao modelo local', () => {
 		});
 	});
 
+	it('para quando o modelo começa a escrever um bloco do pedido', async () => {
+		const s = await subir((_, res) => responder(res, pedaco('Oi'), fim()));
+		await perguntar(config(s.url), { pararEm: ['<dados>', '<telas>'] });
+		expect(s.pedidos[0]!.corpo.options).toMatchObject({ stop: ['<dados>', '<telas>'] });
+	});
+
 	it.each([
 		'http://ollama:11434',
 		'http://ollama:11434/',
@@ -264,6 +270,16 @@ describe('quando algo dá errado', () => {
 			motivo: 'indisponivel',
 			detalhe:
 				'O servidor não tem memória livre para o modelo “gemma4:e2b” (model requires more system memory (5.6 GiB) than is available (3.1 GiB)).'
+		});
+	});
+
+	it('diz que o modelo não coube no limite de memória do container', async () => {
+		const r = await recusa(500, 'llama-server process has terminated: signal: killed');
+		expect(r).toEqual({
+			ok: false,
+			motivo: 'indisponivel',
+			detalhe:
+				'O modelo “gemma4:e2b” não coube na memória reservada para ele. Escolha um mais leve ou aumente o limite (IA_MEMORIA, no DEPLOY.md).'
 		});
 	});
 

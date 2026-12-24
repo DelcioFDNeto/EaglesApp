@@ -107,6 +107,28 @@ describe('aviso', () => {
 	});
 });
 
+describe('instruções', () => {
+	const avisar = async (detalhes: string) => {
+		const { enviados, opcoes } = provedor({
+			tituloSugerido: 'Limpeza',
+			textoApp: 'Limpeza no sábado.',
+			textoWhatsapp: 'Limpeza no sábado.'
+		});
+		await redigirAvisoComLlm({ tema: 'Limpeza', detalhes, tom: 'objetivo' }, opcoes);
+		return JSON.parse(enviados[0]!).messages[0].content as string;
+	};
+
+	it('só fala de códigos quando há algum, e cita os que foram: o modelo pequeno copia exemplo', async () => {
+		expect(await avisar('Sábado, 9h.')).not.toMatch(/\[[PC]\d|código/);
+		const comNomes = await avisar('Sábado, 9h, com a Beltrana e o Fulano. A Beltrana abre.');
+		expect(comNomes.match(/\[[PC]\d+\]/g)).toEqual(['[P2]', '[P1]']);
+	});
+
+	it('diz o que é PG, para o modelo não inventar', async () => {
+		expect(await avisar('Sábado, 9h.')).toContain('PG é Pequeno Grupo');
+	});
+});
+
 describe('texto de evento', () => {
 	const RODAPE = [
 		'📅 Data: Sexta-feira, 18/12',

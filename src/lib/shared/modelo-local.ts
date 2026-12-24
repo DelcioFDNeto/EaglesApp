@@ -32,19 +32,22 @@ export type SituacaoLocal = {
 	baixa: Baixa | null;
 };
 
-/** Os que testamos com as perguntas da equipe. Os outros servem também, sem garantia. */
+/**
+ * Os que testamos, com as perguntas da equipe e com fatos da Bíblia de resposta conhecida. Os outros
+ * servem também, sem garantia. `qat`: a versão feita para perder pouco ao encolher.
+ */
 export const MODELOS_LOCAIS = [
 	{
-		nome: 'gemma4:e2b',
-		resumo: 'Recomendado: foi o que melhor respondeu em português nos nossos testes.',
-		download: 'cerca de 7 GB',
-		memoriaDoServidor: 8
+		nome: 'gemma4:e4b-it-qat',
+		resumo: 'Recomendado: foi o que menos errou nos nossos testes, principalmente sobre a Bíblia.',
+		download: '6,1 GB',
+		memoriaDoServidor: 12
 	},
 	{
-		nome: 'qwen3.5:2b',
-		resumo: 'Mais leve, para servidor com pouca memória. Erra mais.',
-		download: 'de 2 a 3 GB',
-		memoriaDoServidor: 4
+		nome: 'gemma4:e2b-it-qat',
+		resumo: 'Mais leve, responde na metade do tempo. Erra mais fatos da Bíblia.',
+		download: '4,3 GB',
+		memoriaDoServidor: 8
 	}
 ] as const;
 
@@ -119,7 +122,7 @@ export function textoDoTeste(t: {
 		...(carga >= 1000
 			? [`Depois de um tempo parado, carregar o modelo leva mais ${Math.round(carga / 1000)}.`]
 			: []),
-		...(t.memoria ? [`Ele ocupa ${memoria(t.memoria)} de memória.`] : []),
+		...(t.memoria ? [`Ele ocupa pelo menos ${memoria(t.memoria)} de memória.`] : []),
 		...(lento
 			? ['É lento para conversar: prefira um modelo mais leve ou outro jeito de responder.']
 			: [])

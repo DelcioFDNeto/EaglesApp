@@ -234,29 +234,31 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 			await folha.getByText('Avançado').click();
 			await folha.getByLabel('Endereço do Ollama').fill(ollama.url);
 			await folha.getByRole('button', { name: 'Procurar de novo' }).click();
-			await expect(folha.getByRole('radio', { name: /gemma4:e2b/ })).toBeChecked();
+			await expect(folha.getByRole('radio', { name: /gemma4:e4b-it-qat/ })).toBeChecked();
 			await expect(folha.getByText('Ainda não baixado')).toHaveCount(2);
 
 			await folha.getByRole('button', { name: 'Salvar' }).click();
 			await expect(folha.getByText('Baixe o modelo antes de salvar.')).toBeVisible();
 
-			await folha.getByRole('button', { name: 'Baixar gemma4:e2b' }).click();
-			await ollama.baixou(1_800_000_000, 7_200_000_000);
-			await expect(folha.getByText('1,8 GB de 7,2 GB (25%)')).toBeVisible();
+			await folha.getByRole('button', { name: 'Baixar gemma4:e4b-it-qat' }).click();
+			await ollama.baixou(1_500_000_000, 6_100_000_000);
+			await expect(folha.getByText('1,5 GB de 6,1 GB (24%)')).toBeVisible();
 
 			// Fechar não para o download.
 			await folha.getByRole('button', { name: 'Fechar' }).click();
 			await expect(folha).toHaveCount(0);
-			await ollama.baixou(3_600_000_000, 7_200_000_000);
+			await ollama.baixou(3_050_000_000, 6_100_000_000);
 			await page.getByRole('button', { name: 'Configurar IA' }).click();
 			await escolherLocal();
 			await folha.getByText('Avançado').click();
 			await folha.getByLabel('Endereço do Ollama').fill(ollama.url);
 			await folha.getByRole('button', { name: 'Procurar de novo' }).click();
-			await expect(folha.getByText(/3,6 GB de 7,2 GB \(50%\)/)).toBeVisible();
-			await ollama.terminarDeBaixar(7_200_000_000);
-			await expect(folha.getByText('gemma4:e2b está pronto. Teste e depois salve.')).toBeVisible();
-			await expect(folha.getByText('Baixado, 7,2 GB')).toBeVisible();
+			await expect(folha.getByText(/3,1 GB de 6,1 GB \(50%\)/)).toBeVisible();
+			await ollama.terminarDeBaixar(6_100_000_000);
+			await expect(
+				folha.getByText('gemma4:e4b-it-qat está pronto. Teste e depois salve.')
+			).toBeVisible();
+			await expect(folha.getByText('Baixado, 6,1 GB')).toBeVisible();
 
 			await folha.getByRole('button', { name: 'Testar' }).click();
 			await ollama.escrever('Receba com um sorriso.');

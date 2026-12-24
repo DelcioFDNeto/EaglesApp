@@ -60,22 +60,23 @@ services:
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      # Assistente de IA (opcional — também configurável pelo Master em Administração → Integrações).
-      # Sem provedor configurado no banco ou aqui, roda só o motor determinístico local.
+      # Assistente de IA (opcional). O que o Master salva em Assistente > Configurar IA vale
+      # mais que isto. Sem nada, responde só o próprio app e nada sai da VPS.
       IA_PROVEDOR: ${IA_PROVEDOR:-deterministico}
       IA_MODELO: ${IA_MODELO:-}
       IA_BASE_URL: ${IA_BASE_URL:-}
       IA_API_KEY: ${IA_API_KEY:-}
       IA_ESFORCO: ${IA_ESFORCO:-medium}
+      IA_TIMEOUT_MS: ${IA_TIMEOUT_MS:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
-      # Chave opcional para cifrar segredos de integrações no banco (padrão: deriva de JWT_SECRET).
+      # Cifra as chaves que o Master salva pelo app. Vazia, a cifra sai do JWT_SECRET.
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
-      # Web Push VAPID (opcional — o Master também pode gerar direto em Administração → Integrações).
+      # Alertas no celular (opcional: o Master também gera as chaves pelo app).
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
@@ -90,10 +91,11 @@ services:
       MIDIAS_COTA_GB: ${MIDIAS_COTA_GB:-10}
       NODE_ENV: production
       PORT: 3000
-    # `default` para o banco e o proxy; `midias` só para falar com o serviço de mídias.
+    # `default` para o banco e o proxy; `midias` e `ia` só para falar com cada serviço.
     networks:
       - default
       - midias
+      - ia
     healthcheck:
       # 127.0.0.1 explícito: `localhost` pode resolver para ::1, onde o Node
       # (adapter-node em 0.0.0.0) não escuta, e o container fica "unhealthy".
@@ -133,6 +135,45 @@ services:
       - eagles_midias:/dados
     networks:
       - midias
+
+  # Modelo de IA no próprio servidor (opcional): só sobe com COMPOSE_PROFILES=ia.
+  # Sem porta aberta e sem o banco; tem internet só para baixar o modelo que o
+  # Master pede pelo app. Passo a passo: DEPLOY.md, "Modelo local".
+  ollama:
+    image: ollama/ollama:0.40.25
+    profiles: ['ia']
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Peso do processador: os outros containers têm 1024 e passam na frente.
+    cpu_shares: 256
+    # Se faltar memória na VPS, este é o primeiro a cair.
+    oom_score_adj: 500
+    # Tem de caber o modelo inteiro: sem placa de vídeo, ele fica todo na memória.
+    mem_limit: ${IA_MEMORIA:-8g}
+    environment:
+      # Uma pergunta e um modelo por vez; as outras perguntas esperam na fila da API.
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_LOADED_MODELS: '1'
+      # Memória para as conversas recentes, em MB: continuar uma fica mais rápido. Sem
+      # isto, ela cresceria até 8 GB além do modelo.
+      LLAMA_ARG_CACHE_RAM: '512'
+      # Quanto tempo o modelo fica na memória sem ninguém perguntar.
+      OLLAMA_KEEP_ALIVE: ${IA_NA_MEMORIA:-30m}
+      # Os modelos "cloud" mandariam as mensagens para fora da VPS.
+      OLLAMA_NO_CLOUD: '1'
+    volumes:
+      - eagles_modelos:/root/.ollama
+    networks:
+      - ia
+    healthcheck:
+      test: ['CMD', 'ollama', 'ls']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
   # Backup diário: dump → restauração de verificação → criptografia → cópia
   # fora da VPS. Fica "unhealthy" se passar 26 h sem um backup completo.
@@ -174,8 +215,11 @@ networks:
   # Sem saída para a internet: só a API e o serviço de mídias estão nela.
   midias:
     internal: true
+  # Só a API e o modelo de IA.
+  ia:
 
 volumes:
   eagles_db_data:
   eagles_backups:
   eagles_midias:
+  eagles_modelos:

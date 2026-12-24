@@ -2,13 +2,14 @@ import { statfs } from 'node:fs/promises';
 import { cpus, freemem, totalmem } from 'node:os';
 import type { ProvedorIa } from '$shared/integracoes';
 import {
+	MODELOS_LOCAIS,
 	gb,
 	nomeCompleto,
 	type Baixa,
 	type Servidor,
 	type SituacaoLocal
 } from '$shared/modelo-local';
-import { INSTRUCOES, montarPergunta } from './conversa';
+import { INSTRUCOES, MARCAS_DO_PEDIDO, montarPergunta } from './conversa';
 import {
 	baseOllama,
 	cabecalhosOllama,
@@ -120,7 +121,7 @@ export function baixarModelo(
 	const base = baseOllama(config.baseUrl);
 	const modelo = config.IA_MODELO.trim();
 	if (!NOME_DE_MODELO.test(modelo)) {
-		return { ok: false, erro: 'Confira o nome do modelo. Exemplo: gemma4:e2b.' };
+		return { ok: false, erro: `Confira o nome do modelo. Exemplo: ${MODELOS_LOCAIS[0].nome}.` };
 	}
 	const fora = rodaForaDoServidor(base, modelo);
 	if (fora) return { ok: false, erro: fora };
@@ -274,6 +275,7 @@ export async function medirModeloLocal(config: ConfigProvedor): Promise<TesteIa>
 			limpar: (texto) => texto
 		}),
 		maxTokens: 400,
+		pararEm: MARCAS_DO_PEDIDO,
 		aoReceber: () => (primeiraMs ||= Date.now() - inicio)
 	});
 	const latenciaMs = Date.now() - inicio;

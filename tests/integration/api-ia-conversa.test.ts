@@ -46,6 +46,7 @@ let responder: (user: string) => RespostaFalsa = () => ({
 type ChamadaFalsa = {
 	system: string;
 	user: string;
+	pararEm?: readonly string[];
 	aoReceber?: (pedaco: string) => void;
 	aoEsperar?: (naFrente: number) => void;
 	sinal?: AbortSignal;
@@ -671,6 +672,13 @@ describe('chat do assistente', () => {
 			expect(aosPoucos).toBe(fim.resposta.resposta);
 			expect(fim.resposta).toMatchObject({ ok: true, provedor: 'anthropic', topicos: ['tarefas'] });
 			expect(await registros()).toBe(antes + 1);
+		});
+
+		it('o modelo para se começar a copiar as marcas do pedido', async () => {
+			let pararEm: readonly string[] | undefined;
+			aoVivo = (p) => void (pararEm = p.pararEm);
+			await eventos(await pedir(tk.lider!, 'Bom dia!'));
+			expect(pararEm).toEqual(['<conversa>', '<dados>', '<telas>']);
 		});
 
 		it('o que o banco responde vem num evento só', async () => {

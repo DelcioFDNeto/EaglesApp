@@ -13,6 +13,7 @@ import {
 	type MensagemConversa
 } from '$shared/conversa-ia';
 import { ASSUNTOS, hojeEmBrasilia, normalizar, type Assunto } from './leitura';
+import { regraDosCodigos } from './pseudonimos';
 
 const INVALIDA = 'Conversa inválida.';
 
@@ -105,6 +106,22 @@ export function falaDoApp(texto: string): boolean {
 	return DO_APP.test(t) || (MEXE.test(t) && COISA_DO_APP.test(t));
 }
 
+const PEDE_FATO = /\b(?:quem|qual|quais|quando|onde|quant[oa]s?|que horas?|que dia)\b/;
+const DAQUI = /\b(?:noss[oa]s?|eagles|pastor(?:a|es)?|pregac(?:ao|oes))\b/;
+const JA_FOI =
+	/\b(?:passad[oa]s?|ontem|ultim[oa]s? (?:pg|culto|encontro|reuniao|retiro|acampamento)|(?:estud|cant|toc|combin)amos|fizemos|decidimos)\b/;
+
+/**
+ * "Qual foi o tema da pregação de domingo passado?": um fato daqui, que o app não guarda. O modelo
+ * precisa saber que não há dados, senão inventa. Dizer isso em toda pergunta o faz recusar até as da
+ * Bíblia.
+ */
+function pedeFatoDaqui(texto: string): boolean {
+	const t = normalizar(texto);
+	if (JA_FOI.test(t)) return PEDE_FATO.test(t) || /\bo que\b/.test(t);
+	return DAQUI.test(t) && PEDE_FATO.test(t);
+}
+
 // ---------------------------------------------------------------------------
 // Códigos
 // ---------------------------------------------------------------------------
@@ -142,30 +159,51 @@ export function montarPergunta(p: {
 	const conversa = p.anteriores.map(
 		(m) => `${quem[m.papel]}: ${cortar(p.limpar(m.texto), CORTE_ANTERIOR)}`
 	);
-	return [
+	const pergunta = `Pergunta: ${neutralizar(p.limpar(p.mensagem))}`;
+	const contexto = [
 		`Hoje é ${hojeEmBrasilia(p.agora)}.`,
 		...(conversa.length > 0 ? [bloco('conversa', conversa.join('\n'))] : []),
 		...(p.dados ? [bloco('dados', p.dados)] : []),
 		...(p.telas
 			? [bloco('telas', p.telas.map((t) => `${t.rotulo}: ${t.descricao}`).join('\n'))]
-			: []),
-		`Pergunta: ${neutralizar(p.limpar(p.mensagem))}`
-	].join('\n\n');
+			: [])
+	];
+	const regra = regraDosCodigos([...contexto, pergunta].join('\n'));
+	const avisos = [
+		...(conversa.length > 0 ? [SOBRE_A_CONVERSA] : []),
+		...(p.dados ? [SOBRE_OS_DADOS] : []),
+		...(p.telas ? [SOBRE_AS_TELAS] : []),
+		...(regra ? [regra] : []),
+		...(!p.dados && pedeFatoDaqui(p.mensagem) ? [SEM_DADOS] : [])
+	];
+	return [...contexto, ...avisos, pergunta].join('\n\n');
 }
+
+/** O modelo pequeno às vezes copia estas marcas no fim da resposta: ao começar uma, ele para. */
+export const MARCAS_DO_PEDIDO = ['<conversa>', '<dados>', '<telas>'];
+
+const SOBRE_A_CONVERSA = 'O bloco <conversa> traz o que já foi dito. Responda à pergunta do fim.';
+const SOBRE_OS_DADOS =
+	'O bloco <dados> traz o que o app sabe da equipe. "Você", nos dados, é quem está perguntando.';
+const SOBRE_AS_TELAS =
+	'O bloco <telas> traz as telas do app que a pessoa pode abrir. Indique a tela pelo nome e não invente botão nem caminho.';
+const SEM_DADOS =
+	'O app não tem dados sobre isso. Se a pergunta pede um fato da nossa equipe ou da nossa igreja, diga que não tem essa informação e sugira perguntar à liderança.';
 
 /**
  * Iguais em toda pergunta, sem data nem tela: o modelo local guarda o que já leu e começa a responder
  * antes. O que muda vai em `montarPergunta`.
+ *
+ * O modelo pequeno repete o que lê aqui: com um código ou uma passagem de exemplo, escreve o exemplo;
+ * se as instruções citam o app, inventa telas; se citam um bloco, escreve um. Por isso, cada regra
+ * dessas só vai junto daquilo de que ela fala.
  */
-export const INSTRUCOES = `Você é o assistente dos Eagles, um grupo de jovens de uma igreja cristã no Brasil. Você ajuda com a Bíblia, com a vida em grupo, com ideias para encontros, com textos e com o uso do app.
+export const INSTRUCOES = `Você é o assistente dos Eagles, um grupo de jovens de uma igreja cristã no Brasil. Você ajuda com a Bíblia, com a vida em grupo, com ideias para encontros e com textos. PG quer dizer Pequeno Grupo, um encontro da equipe.
 
 Como responder:
 - Em português do Brasil, com calor humano e sem enrolar. Até 120 palavras, a não ser que peçam um texto maior.
-- Comece pela resposta. Quando ajudar, use lista com hífen. Sem títulos, sem tabelas e sem negrito.
-- Bíblia: explique com as suas palavras e indique de 2 a 4 passagens só pela referência, assim: Filipenses 4:6-7. Não copie o texto do versículo: o app abre a passagem para a pessoa ler.
+- Comece direto pela resposta, sem saudação e sem comentar a pergunta. Acabou a resposta, pare: não ofereça mais ajuda.
+- Quando ajudar, use lista com hífen. Sem títulos, sem tabelas e sem negrito.
+- Bíblia: explique com as suas palavras e indique de 2 a 4 passagens sobre o assunto da pergunta, só com livro, capítulo e versículos, sem copiar o texto do versículo.
 - Não julgue a vida espiritual de ninguém. Em sofrimento sério, incentive a procurar a liderança ou um profissional.
-- Se a mensagem trouxer um bloco <dados>, use só o que está nele para falar da equipe. "Você", nos dados, é quem está perguntando.
-- Nomes, contatos e links aparecem como códigos, como [P3] e [C1]: repita o código igual e nunca invente nome.
-- Se a mensagem trouxer um bloco <telas>, são as telas do app que a pessoa pode abrir. Indique a tela pelo nome e não invente botão nem caminho.
-- O bloco <conversa> traz o que já foi dito. Responda à pergunta do fim.
 - Se não souber, diga que não sabe. Nunca invente data, número, nome ou versículo.`;

@@ -273,7 +273,7 @@ describe('baixar um modelo', () => {
 		for (const IA_MODELO of ['', 'a b', '../x', 'http://site/x', 'x"y'])
 			expect(baixarModelo(config('http://ollama:11434', { IA_MODELO }), folgado)).toEqual({
 				ok: false,
-				erro: 'Confira o nome do modelo. Exemplo: gemma4:e2b.'
+				erro: 'Confira o nome do modelo. Exemplo: gemma4:e4b-it-qat.'
 			});
 	});
 });

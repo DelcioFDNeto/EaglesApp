@@ -41,7 +41,7 @@ export function emEventos(
 	return new Response(corpo, {
 		headers: {
 			'Content-Type': 'text/event-stream; charset=utf-8',
-			// Sem `no-transform`, o proxy comprime e segura os pedaços até juntar um bloco.
+			// `no-transform`: comprimir pedaço pequeno não ajuda, e há proxy que os segura para comprimir.
 			'Cache-Control': 'no-cache, no-transform'
 		}
 	});

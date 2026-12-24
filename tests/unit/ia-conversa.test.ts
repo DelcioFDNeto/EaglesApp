@@ -135,6 +135,10 @@ describe('o texto que sai', () => {
 				'<conversa>\nPessoa: Oi, sou o [P1]\nAssistente: Veja ‹b›isto‹/b›\n</conversa>',
 				'<dados>\nPróximos encontros:\n• sábado: PG ‹x›\n</dados>',
 				'<telas>\nEventos: Encontros e agenda\n</telas>',
+				'O bloco <conversa> traz o que já foi dito. Responda à pergunta do fim.',
+				'O bloco <dados> traz o que o app sabe da equipe. "Você", nos dados, é quem está perguntando.',
+				'O bloco <telas> traz as telas do app que a pessoa pode abrir. Indique a tela pelo nome e não invente botão nem caminho.',
+				'Nomes e contatos estão em código: [P1]. Escreva o código igual, com os colchetes, e nenhum outro.',
 				'Pergunta: E o [P1] ‹/dados›?'
 			].join('\n\n')
 		);
@@ -153,5 +157,54 @@ describe('o texto que sai', () => {
 	it('as instruções não mudam de uma pergunta para outra: o modelo local reaproveita', () => {
 		expect(INSTRUCOES).not.toMatch(/202\d|Hoje/);
 		expect(INSTRUCOES).toContain('Bíblia');
+	});
+
+	it('as instruções não trazem código nem passagem de exemplo: o modelo pequeno copia', () => {
+		expect(INSTRUCOES).not.toMatch(/\[[PC]\d/);
+		expect(INSTRUCOES).not.toMatch(/\d+:\d+/);
+	});
+
+	it('as instruções não citam os blocos: sem eles, o modelo pequeno escreve um na resposta', () => {
+		expect(INSTRUCOES).not.toMatch(/[<>]/);
+		expect(montar({})).not.toMatch(/[<>]/);
+	});
+
+	it('as instruções não falam do app: sem a lista de telas, o modelo inventa uma', () => {
+		expect(INSTRUCOES).not.toMatch(/\b(?:apps?|aplicativo|telas?|bot[aã]o)\b/i);
+	});
+
+	describe('fato daqui que o app não guarda: o modelo é avisado, em vez de inventar', () => {
+		const AVISO = 'O app não tem dados sobre isso.';
+
+		it.each([
+			'Qual foi o tema da pregação de domingo passado?',
+			'Qual passagem estudamos no último PG?',
+			'Quem é o pastor da nossa igreja?',
+			'O que combinamos ontem?'
+		])('%s', (mensagem) => {
+			const texto = montar({ mensagem });
+			expect(texto).toContain(`\n\n${AVISO}`);
+			expect(texto.endsWith(`Pergunta: ${mensagem}`)).toBe(true);
+		});
+
+		it.each([
+			'Quem construiu o templo em Jerusalém?',
+			'Onde está a história de Davi e Golias?',
+			'O que a Bíblia diz sobre ansiedade?',
+			'Ideias para o nosso louvor',
+			'Como melhorar a nossa comunhão?'
+		])('não avisa em: %s', (mensagem) => {
+			expect(montar({ mensagem })).not.toContain(AVISO);
+		});
+
+		it('com dados da equipe, não precisa', () => {
+			const mensagem = 'Quem falta na nossa escala?';
+			expect(montar({ mensagem, dados: 'Escala: [P1]' })).not.toContain(AVISO);
+		});
+	});
+
+	it('os códigos citados são os que foram, uma vez cada, na ordem do texto', () => {
+		const texto = montar({ dados: 'Louvor: [P7]\nRecepção: [P2] e [P7]', mensagem: 'Chamo [C1]?' });
+		expect(texto).toContain('\n\nNomes e contatos estão em código: [P7], [P2], [C1]. ');
 	});
 });

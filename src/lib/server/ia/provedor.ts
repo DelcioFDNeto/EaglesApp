@@ -27,13 +27,15 @@ import { chamarOllama, modelosBaixados } from './ollama';
  *   - Qualquer falha retorna `{ ok: false }` para fallback automático ao motor determinístico.
  */
 
+/**
+ * Vazia ou errada, a variável vale como ausente, e só ela: o compose manda `VAR=` para as que
+ * ninguém preencheu.
+ */
 const envSchema = z.object({
-	IA_PROVEDOR: z.enum(PROVEDORES_IA).default('deterministico'),
-	IA_MODELO: z.string().trim().min(1).optional(),
-	IA_BASE_URL: z.string().trim().optional(),
-	IA_API_KEY: z.string().trim().optional(),
-	IA_ESFORCO: z.enum(['low', 'medium', 'high']).default('medium'),
-	IA_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(120_000).optional()
+	IA_PROVEDOR: z.enum(PROVEDORES_IA).catch('deterministico'),
+	IA_MODELO: z.string().trim().min(1).optional().catch(undefined),
+	IA_ESFORCO: z.enum(['low', 'medium', 'high']).catch('medium'),
+	IA_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(120_000).optional().catch(undefined)
 });
 
 export type ConfigProvedor = {
@@ -85,8 +87,7 @@ function baseUrlDoAmbiente(
 export function configProvedor(
 	ambiente: Record<string, string | undefined> = process.env
 ): ConfigProvedor {
-	const parsed = envSchema.safeParse(ambiente);
-	const raw = parsed.success ? parsed.data : envSchema.parse({});
+	const raw = envSchema.parse(ambiente);
 	const meta = metadadoProvedorIa(raw.IA_PROVEDOR);
 	const modelo =
 		raw.IA_MODELO || (raw.IA_PROVEDOR === 'anthropic' ? 'claude-opus-5-5' : meta.modeloPadrao);
@@ -157,6 +158,8 @@ export type ChamadaLlm = {
 	respostaJson?: boolean;
 	/** O formato do JSON, para o modelo local seguir. */
 	esquema?: z.ZodType;
+	/** Marcas do pedido que não cabem na resposta: o modelo local, que às vezes as copia, para nelas. */
+	pararEm?: readonly string[];
 	/** Cada pedaço da resposta, assim que chega. Só o modelo local responde aos poucos. */
 	aoReceber?: (pedaco: string) => void;
 	/** Quantas pessoas há na frente, a cada mudança, até 0, que é a vez. Só o modelo local tem fila. */

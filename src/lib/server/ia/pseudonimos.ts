@@ -211,6 +211,16 @@ export function codigosEnviados(texto: string): Set<string> {
 	return new Set(texto.match(/\[[PC]\d+\]/g) ?? []);
 }
 
+/**
+ * O que o modelo precisa saber dos códigos deste texto; `null` sem nenhum. Só cita os que foram:
+ * com um exemplo na instrução, o modelo pequeno escreve o exemplo, e a resposta se perde.
+ */
+export function regraDosCodigos(texto: string): string | null {
+	const codigos = [...codigosEnviados(texto)];
+	if (codigos.length === 0) return null;
+	return `Nomes e contatos estão em código: ${codigos.join(', ')}. Escreva o código igual, com os colchetes, e nenhum outro.`;
+}
+
 /** O que a pessoa escreveu, com os acentos e as maiúsculas do cadastro: "beltrana" → "Beltrana". */
 function comGrafia(nome: string, escrito: string): string {
 	const doCadastro = new Map(nome.split(/\s+/).map((w) => [semAcento(w), w]));

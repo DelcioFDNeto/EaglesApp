@@ -146,8 +146,8 @@ export async function lerResumoPushMaster(banco: Database, teamId: string) {
 	return {
 		configurado: Boolean(cfg),
 		origem: cfg?.origem ?? null,
-		publicKey: cfg?.publicKey ?? process.env.VAPID_PUBLIC_KEY?.trim() ?? null,
-		subject: cfg?.subject ?? process.env.VAPID_SUBJECT?.trim() ?? SUBJECT_PADRAO,
+		publicKey: cfg?.publicKey ?? (process.env.VAPID_PUBLIC_KEY?.trim() || null),
+		subject: cfg?.subject ?? (process.env.VAPID_SUBJECT?.trim() || SUBJECT_PADRAO),
 		totalAssinaturas: Number(assinaturas?.total ?? 0),
 		atualizadoEm: linha?.updatedAt?.toISOString() ?? null
 	};

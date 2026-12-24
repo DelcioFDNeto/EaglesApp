@@ -50,7 +50,10 @@ import * as notificacoesRoute from '../../src/routes/api/notificacoes/+server';
 import * as pushUserRoute from '../../src/routes/api/notificacoes/push/+server';
 import * as escalaIdRoute from '../../src/routes/api/escalas/[id]/+server';
 import * as conviteRoute from '../../src/routes/api/pessoas/[id]/convite/+server';
-import { enviarWebPushParaPessoa } from '../../src/lib/server/notificacoes/push';
+import {
+	enviarWebPushParaPessoa,
+	lerResumoPushMaster
+} from '../../src/lib/server/notificacoes/push';
 import { notificarAprovadoresDespesa } from '../../src/lib/server/notificacoes/motor';
 
 /** O envio de verdade sairia para a internet: aqui só se anota para onde ele iria. */
@@ -390,6 +393,20 @@ describe('integrações (exclusivo Master), WhatsApp direto e notificações', (
 			await wppConfigRoute.PUT(
 				req('/api/admin/integracoes/whatsapp', tk.master!, 'PUT', { provedor: 'desativado' })
 			);
+		}
+	});
+
+	it('sem chaves de alerta, variável vazia do compose vale como não configurada', async () => {
+		vi.stubEnv('VAPID_PUBLIC_KEY', '');
+		vi.stubEnv('VAPID_SUBJECT', '');
+		try {
+			expect(await lerResumoPushMaster(ctx.db, ctx.teamId)).toMatchObject({
+				configurado: false,
+				publicKey: null,
+				subject: 'mailto:suporte@eagles.local'
+			});
+		} finally {
+			vi.unstubAllEnvs();
 		}
 	});
 

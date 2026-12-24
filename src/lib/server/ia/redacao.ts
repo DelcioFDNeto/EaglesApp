@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { MAX_TEXTO_CONVITE } from '$shared/convite';
 import { diaDoConvite, rodapeDadosConvite, type EntradaTextoEvento } from './motor';
 import { gerarRespostaLlm, type ChamadaLlm, type ConfigProvedor } from './provedor';
-import type { NomesEscondidos } from './pseudonimos';
+import { regraDosCodigos, type NomesEscondidos } from './pseudonimos';
 
 /**
  * Textos que a liderança pede à IA: aviso, resumo de ata, convite e descrição de evento.
@@ -15,8 +15,8 @@ import type { NomesEscondidos } from './pseudonimos';
 type Opcoes = { config: ConfigProvedor; nomes: NomesEscondidos; fetchImpl?: typeof fetch };
 type Escrito<T> = { ok: true; resultado: T; modelo: string; tokens: number } | { ok: false };
 
-const CODIGOS =
-	'Nomes, contatos e links aparecem como códigos, como [P3] e [C1]: copie o código igual e nunca invente nome nem contato.';
+/** O que o modelo não tem como saber, e inventa. */
+const DA_CASA = 'PG é Pequeno Grupo.';
 
 function extrairJson<T>(texto: string, schema: z.ZodType<T>): T | null {
 	const limpo = texto
@@ -43,7 +43,7 @@ async function pedir<T>(
 ): Promise<Escrito<T>> {
 	const res = await gerarRespostaLlm({
 		...chamada,
-		system: `${chamada.system} ${CODIGOS}`,
+		system: [chamada.system, DA_CASA, regraDosCodigos(chamada.user)].filter(Boolean).join(' '),
 		config,
 		fetchImpl,
 		respostaJson: true,

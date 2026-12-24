@@ -49,14 +49,15 @@ describe('o que a tela diz do modelo local', () => {
 	});
 
 	it('avisa quando a memória da máquina é pouca para o modelo', () => {
-		expect(avisoDeMemoria(servidor(), 'gemma4:e2b')).toBeNull();
-		expect(avisoDeMemoria(servidor({ memoria: 7.7 * GIB }), 'gemma4:e2b')).toBeNull();
-		expect(avisoDeMemoria(servidor({ memoria: 3.8 * GIB }), 'gemma4:e2b')).toBe(
-			'Este modelo pede um servidor com 8 GB de memória, e este tem 4 GB. Ele pode deixar o app lento ou nem abrir.'
+		const [melhor, leve] = MODELOS_LOCAIS;
+		expect(avisoDeMemoria(servidor(), melhor.nome)).toBeNull();
+		expect(avisoDeMemoria(servidor({ memoria: 11.7 * GIB }), melhor.nome)).toBeNull();
+		expect(avisoDeMemoria(servidor({ memoria: 7.7 * GIB }), melhor.nome)).toBe(
+			'Este modelo pede um servidor com 12 GB de memória, e este tem 8 GB. Ele pode deixar o app lento ou nem abrir.'
 		);
-		expect(avisoDeMemoria(servidor({ memoria: 3.8 * GIB }), 'qwen3.5:2b')).toBeNull();
+		expect(avisoDeMemoria(servidor({ memoria: 7.7 * GIB }), leve.nome)).toBeNull();
 		expect(avisoDeMemoria(servidor({ memoria: 0.9 * GIB }), 'outro:7b')).toBeNull();
-		expect(avisoDeMemoria(null, 'gemma4:e2b')).toBeNull();
+		expect(avisoDeMemoria(null, melhor.nome)).toBeNull();
 	});
 
 	it.each<[Partial<Baixa>, string]>([
@@ -87,7 +88,7 @@ describe('o que a tela diz do modelo local', () => {
 		).toEqual({
 			lento: false,
 			texto:
-				'Respondeu em 12 segundos, com as primeiras palavras em 1,2. Depois de um tempo parado, carregar o modelo leva mais 8. Ele ocupa 3,9 GB de memória.'
+				'Respondeu em 12 segundos, com as primeiras palavras em 1,2. Depois de um tempo parado, carregar o modelo leva mais 8. Ele ocupa pelo menos 3,9 GB de memória.'
 		});
 		expect(
 			textoDoTeste({ latenciaMs: 61_000, primeiraMs: 4_000, cargaMs: 0, memoria: null })
@@ -105,7 +106,7 @@ describe('o que a tela diz do modelo local', () => {
 describe('o catálogo', () => {
 	it('o modelo local sugerido é o que testamos, e nenhum é da nuvem', () => {
 		const meta = metadadoProvedorIa('ollama');
-		expect(meta.modeloPadrao).toBe('gemma4:e2b');
+		expect(meta.modeloPadrao).toBe('gemma4:e4b-it-qat');
 		expect(meta.modelosSugeridos).toEqual(MODELOS_LOCAIS.map((m) => m.nome));
 	});
 

@@ -152,6 +152,28 @@ describe('provedor externo (Claude)', () => {
 		expect(c).toMatchObject({ ativo: true, IA_MODELO: 'claude-opus-5-5', IA_ESFORCO: 'medium' });
 	});
 
+	it('variável vazia conta como ausente: é assim que o compose manda as que ninguém preencheu', () => {
+		const vazias = {
+			IA_MODELO: '',
+			IA_BASE_URL: '',
+			IA_API_KEY: '',
+			IA_ESFORCO: '',
+			IA_TIMEOUT_MS: '',
+			OLLAMA_BASE_URL: ''
+		};
+		expect(configProvedor({ ...vazias, IA_PROVEDOR: 'ollama' })).toEqual(
+			configProvedor({ IA_PROVEDOR: 'ollama' })
+		);
+		expect(configProvedor({ ...vazias, IA_PROVEDOR: '' })).toEqual(configProvedor({}));
+	});
+
+	it('um valor errado volta ao padrão dele, sem desligar o resto', () => {
+		expect(
+			configProvedor({ IA_PROVEDOR: 'ollama', IA_ESFORCO: 'alto', IA_TIMEOUT_MS: '10' })
+		).toEqual(configProvedor({ IA_PROVEDOR: 'ollama' }));
+		expect(configProvedor({ IA_PROVEDOR: 'olama', IA_MODELO: 'gemma4:e2b' }).ativo).toBe(false);
+	});
+
 	function clienteFalso(resposta: unknown, capturar: unknown[] = []): ClienteLlm {
 		return {
 			beta: {

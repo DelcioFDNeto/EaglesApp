@@ -15,6 +15,7 @@ import { passagensCitadas, responderSobreBiblia, type Passagem } from './biblia'
 import { carregarConfigIa } from './config';
 import {
 	INSTRUCOES,
+	MARCAS_DO_PEDIDO,
 	falaDoApp,
 	montarPergunta,
 	ordenarPorConversa,
@@ -139,6 +140,7 @@ export async function responderConversa(
 		config,
 		// O modelo local escreve devagar: o limite dele cobre o texto mais longo que ele faz bem.
 		maxTokens: config.IA_PROVEDOR === 'ollama' ? 800 : 2500,
+		pararEm: MARCAS_DO_PEDIDO,
 		aoReceber: aoReceber && mostrar(p.aosPoucos(codigosEnviados(user)), aoReceber),
 		aoEsperar,
 		sinal

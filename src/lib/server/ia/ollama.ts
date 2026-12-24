@@ -251,6 +251,12 @@ function traduzirErro(status: number, bruto: string, modelo: string): RespostaLl
 	if (/system memory|out of memory|insufficient memory/i.test(erro)) {
 		return indisponivel(`O servidor não tem memória livre para o modelo “${modelo}” (${erro}).`);
 	}
+	// O container chegou ao limite de memória, e o sistema derrubou o modelo.
+	if (/signal: killed/i.test(erro)) {
+		return indisponivel(
+			`O modelo “${modelo}” não coube na memória reservada para ele. Escolha um mais leve ou aumente o limite (IA_MEMORIA, no DEPLOY.md).`
+		);
+	}
 	if (status === 404) {
 		return indisponivel(`O modelo “${modelo}” ainda não foi baixado neste servidor.`);
 	}
@@ -291,7 +297,8 @@ async function conversar(
 				options: {
 					num_ctx: CONTEXTO,
 					num_predict: p.maxTokens ?? 1024,
-					temperature: p.temperatura ?? 0.3
+					temperature: p.temperatura ?? 0.3,
+					...(p.pararEm ? { stop: p.pararEm } : {})
 				}
 			}),
 			signal: saida ? AbortSignal.any([saida, limite.signal]) : limite.signal
