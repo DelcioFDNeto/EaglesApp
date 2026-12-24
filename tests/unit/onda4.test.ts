@@ -18,7 +18,8 @@ import {
 	planoDeEtapas,
 	podeDecidirEtapa
 } from '../../src/lib/server/financeiro/aprovacao';
-import { Pseudonimos, classificarPergunta } from '../../src/lib/server/ia/perguntas';
+import { classificarPergunta } from '../../src/lib/server/ia/perguntas';
+import { Pseudonimos } from '../../src/lib/server/ia/pseudonimos';
 import { detectarSinaisDeAtencao } from '../../src/lib/server/ia/motor';
 import {
 	configProvedor,
@@ -141,7 +142,8 @@ describe('perguntas ao assistente', () => {
 		expect(p.limparTexto('Ligar para BRUNO')).toBe(`Ligar para ${joao}`);
 		expect(p.limparTexto('Pedrinho vem?')).toBe(`${menor} vem?`); // ADR 0003: nunca nome
 		expect(p.revelar(`${menor} vem?`)).toBe('participante P2 vem?');
-		expect(p.revelar(`${joao} e ${menor}`)).toBe('Bruno Lima e participante P2');
+		// "Bruno" foi o que a pessoa escreveu: "Bruno Lima" podia ser outro.
+		expect(p.revelar(`${joao} e ${menor}`)).toBe('Bruno e participante P2');
 		expect(p.revelar('[P99]')).toBe('[P99]');
 	});
 

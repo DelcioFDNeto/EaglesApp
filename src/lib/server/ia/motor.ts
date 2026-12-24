@@ -772,6 +772,12 @@ function fraseQuando(
 	return `No dia ${dois(inicio.dia)}/${dois(inicio.mes)}`;
 }
 
+/** O dia do encontro como o convite fala: "Hoje", "Neste sábado", "No dia 14/01". */
+export function diaDoConvite(inicio?: string | null, agora: Date = new Date()): string | null {
+	const d = inicio ? new Date(inicio) : null;
+	return d && !Number.isNaN(d.getTime()) ? fraseQuando(partesBr(d), partesBr(agora)) : null;
+}
+
 function normalizarComparacao(texto: string): string {
 	return texto.replace(/\s+/g, ' ').trim().toLowerCase();
 }

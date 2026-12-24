@@ -11,7 +11,7 @@ import type { Atalho } from '$shared/conversa-ia';
 import { diaDoEncontro, horaDoEncontro } from '$shared/convite';
 import { MAIORIDADE, idadeEm } from '$shared/idade';
 import { numeroDoDia, palavrasDe, type Leitura } from '../leitura';
-import type { PessoaConhecida, Pseudonimos } from '../perguntas';
+import type { PessoaConhecida, Pseudonimos } from '../pseudonimos';
 
 /** `completo`: o rótulo quando há outro botão com o mesmo nome ("Abrir PG da Semana"). */
 type AtalhoDaParte = Atalho & { completo?: string };

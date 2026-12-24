@@ -10,11 +10,11 @@ import {
 	listarModelosIa,
 	normalizarBaseGemini,
 	normalizarBaseOpenAiCompativel,
-	redigirAvisoComLlm,
-	resumirAtaComLlm,
 	testarConexaoIa,
 	type ConfigProvedor
 } from '../../src/lib/server/ia/provedor';
+import { NomesEscondidos } from '../../src/lib/server/ia/pseudonimos';
+import { redigirAvisoComLlm, resumirAtaComLlm } from '../../src/lib/server/ia/redacao';
 import {
 	listarGruposWhatsapp,
 	mascararDestinoWhatsapp,
@@ -172,7 +172,11 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 
 		const aviso = await redigirAvisoComLlm(
 			{ tema: 'Retiro', detalhes: 'Sábado 8h no sítio', tom: 'acolhedor' },
-			{ config: cfg, fetchImpl: fetchAviso as unknown as typeof fetch }
+			{
+				config: cfg,
+				nomes: new NomesEscondidos([]),
+				fetchImpl: fetchAviso as unknown as typeof fetch
+			}
 		);
 		expect(aviso.ok).toBe(true);
 		if (aviso.ok) {
@@ -204,6 +208,7 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 
 		const ata = await resumirAtaComLlm('Decidimos fazer o retiro sábado. Lucas reserva ônibus.', {
 			config: cfg,
+			nomes: new NomesEscondidos([]),
 			fetchImpl: fetchAta as unknown as typeof fetch
 		});
 		expect(ata.ok).toBe(true);

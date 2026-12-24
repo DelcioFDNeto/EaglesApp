@@ -53,7 +53,7 @@ vi.mock('../../src/lib/server/ia/provedor', () => ({
 }));
 
 import * as conversaRoute from '../../src/routes/api/ia/conversa/+server';
-import { pessoasDaEquipe } from '../../src/lib/server/ia/perguntas';
+import { nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
 import { ordenarPorConversa } from '../../src/lib/server/ia/conversa';
 
 const C1 = '0b5c4c1e-7a51-4f43-9a40-3f7d3c2f9a10';
@@ -333,7 +333,7 @@ describe('chat do assistente com LLM externo', () => {
 	it('o código de cada pessoa segue a numeração da conversa, e é o mesmo a conversa toda', async () => {
 		responder = responderOk('ok');
 		// Os ids mudam a cada execução: o código esperado sai da mesma ordem que a rota usa.
-		const equipe = await pessoasDaEquipe(ctx.db as any, ctx.teamId);
+		const equipe = await nomesConhecidos(ctx.db, ctx.teamId);
 		const esperado = (conversa: string) =>
 			`[P${ordenarPorConversa(equipe, conversa).findIndex((p) => p.id === id.membro) + 1}]`;
 		const codigo = async (conversa: string) => {

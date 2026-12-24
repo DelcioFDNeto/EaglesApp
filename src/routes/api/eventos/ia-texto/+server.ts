@@ -6,7 +6,8 @@ import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { carregarConfigIa } from '$server/ia/config';
 import { gerarTextoEventoLocal } from '$server/ia/motor';
-import { gerarTextoEventoComLlm } from '$server/ia/provedor';
+import { NomesEscondidos, nomesConhecidos } from '$server/ia/pseudonimos';
+import { gerarTextoEventoComLlm } from '$server/ia/redacao';
 import { MAX_LOCAL_URL, validarUrlLocal } from '$shared/local-evento';
 
 const gerarTextoEventoSchema = z.object({
@@ -82,7 +83,10 @@ export const POST = async ({ request, locals }) => {
 	let aviso: string | null = null;
 
 	if (configIa.ativo) {
-		const llm = await gerarTextoEventoComLlm(entrada, { config: configIa });
+		const llm = await gerarTextoEventoComLlm(entrada, {
+			config: configIa,
+			nomes: new NomesEscondidos(await nomesConhecidos(banco, actor.teamId))
+		});
 		if (llm.ok) {
 			texto = llm.texto;
 			provedor = configIa.IA_PROVEDOR;

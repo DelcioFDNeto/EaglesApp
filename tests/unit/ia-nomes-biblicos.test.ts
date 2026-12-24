@@ -4,7 +4,7 @@
  * sobrenome e nome de menor continuam virando código (decisão de 07/12/2026).
  */
 import { describe, expect, it } from 'vitest';
-import { Pseudonimos } from '../../src/lib/server/ia/perguntas';
+import { Pseudonimos } from '../../src/lib/server/ia/pseudonimos';
 
 const ADULTO = '1990-01-01';
 const MENOR = `${new Date().getFullYear() - 16}-01-01`;

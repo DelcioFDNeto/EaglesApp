@@ -8,11 +8,8 @@ import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { criarPessoaComPapel, req } from './helpers/financeiro';
 import { setTestDatabase } from '../../src/lib/server/db';
 import { resetEnvCache } from '../../src/lib/server/env';
-import {
-	coletarContexto,
-	Pseudonimos,
-	responderDeterministico
-} from '../../src/lib/server/ia/perguntas';
+import { coletarContexto, responderDeterministico } from '../../src/lib/server/ia/perguntas';
+import { Pseudonimos } from '../../src/lib/server/ia/pseudonimos';
 import { gerarLembretesAutomaticos } from '../../src/lib/server/notificacoes/motor';
 import { anonimizarPessoaDefinitivamente } from '../../src/lib/server/pessoas/remocao';
 import { loadActor } from '../../src/lib/server/policy/actor';

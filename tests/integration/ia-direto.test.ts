@@ -10,7 +10,7 @@ import { criarPessoaComPapel } from './helpers/financeiro';
 import { setTestDatabase } from '../../src/lib/server/db';
 import { resetEnvCache } from '../../src/lib/server/env';
 import { responderDireto, type RespostaDireta } from '../../src/lib/server/ia/direto';
-import { Pseudonimos, pessoasDaEquipe } from '../../src/lib/server/ia/perguntas';
+import { Pseudonimos, nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
 import { loadActor } from '../../src/lib/server/policy/actor';
 import { salvarConfigContribuicao } from '../../src/lib/server/financeiro/config-contribuicao';
 import {
@@ -43,7 +43,7 @@ const ev: Record<string, string> = {};
 
 async function pergunta(quem: string, ...textos: string[]): Promise<RespostaDireta | null> {
 	const actor = (await loadActor(ctx.db, id[quem]!))!;
-	const equipe = await pessoasDaEquipe(ctx.db, ctx.teamId);
+	const equipe = await nomesConhecidos(ctx.db, ctx.teamId);
 	const p = new Pseudonimos();
 	p.conhecer(equipe);
 	return responderDireto(ctx.db, actor, textos, { agora: new Date(), p, equipe });
@@ -704,6 +704,26 @@ describe('frequência', () => {
 		const membro = (await pergunta('ciclano', 'quem faltou no último PG?'))!;
 		expect(membro.semPermissao).toEqual(['frequencia']);
 		expect(membro.texto).not.toContain('Fulano');
+	});
+
+	it('menor que já saiu da equipe também não aparece pelo nome', async () => {
+		const [saiu] = await ctx.db
+			.insert(person)
+			.values({
+				teamId: ctx.teamId,
+				fullName: 'Juquinha Prado',
+				birthDate: '2010-01-01',
+				deletedAt: AGORA
+			})
+			.returning({ id: person.id });
+		await ctx.db
+			.insert(presence)
+			.values({ eventId: ev.pgAntigo!, personId: saiu!.id, status: 'present' });
+		const r = await texto('lider', 'Quem veio no PG de novembro?');
+		expect(r).toContain('3 pessoas vieram');
+		expect(r).toMatch(/participante P\d+/i);
+		expect(r).not.toContain('Juquinha');
+		await ctx.db.delete(presence).where(eq(presence.personId, saiu!.id));
 	});
 
 	it('dia sem encontro', async () => {

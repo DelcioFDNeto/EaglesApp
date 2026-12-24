@@ -7,13 +7,12 @@ import { can, groupsWhere } from '$server/policy/policy';
 import { dataLocal } from '$server/eventos/recorrencia';
 import {
 	AJUDA,
-	Pseudonimos,
 	coletarContexto,
 	hojeEmBrasilia,
-	pessoasDaEquipe,
 	responderDeterministico,
 	type Contexto
 } from '$server/ia/perguntas';
+import { Pseudonimos, nomesConhecidos } from '$server/ia/pseudonimos';
 import {
 	assuntosDaConversa,
 	codigosEnviados,
@@ -94,7 +93,7 @@ export const POST = async ({ request, locals }) => {
 
 	// A equipe inteira, numa ordem que só esta conversa usa: o mesmo código é a
 	// mesma pessoa a conversa toda, e nome digitado em qualquer mensagem vira código.
-	const equipe = ordenarPorConversa(await pessoasDaEquipe(banco, actor.teamId), conversa);
+	const equipe = ordenarPorConversa(await nomesConhecidos(banco, actor.teamId), conversa);
 	const p = new Pseudonimos();
 	p.conhecer(equipe);
 
@@ -137,7 +136,7 @@ export const POST = async ({ request, locals }) => {
 			anteriores: mensagens.slice(0, -1),
 			mensagem: mensagens[mensagens.length - 1]!.texto.trim(),
 			contexto,
-			limpar: (t) => p.limparTexto(t) ?? ''
+			limpar: (t) => p.limparTexto(t)
 		});
 		const permissoes = [...new Set(actor.assignments.flatMap((a) => [...a.permissions]))];
 		const telas = itensNavegacao(permissoes).map((i) => ({
