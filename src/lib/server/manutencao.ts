@@ -14,6 +14,7 @@ import { limparFotosGuardadas } from './arquivos/limpar-foto';
 import { NOME_CADASTRO_ANONIMIZADO, apagarCopiasAntigas } from './pessoas/copias';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
+import { conferirTodasAsEquipes } from './emblemas/conferir';
 import { conferirMidiasEmPreparo } from './midias/momentos';
 import { iniciarFila, pararFila } from './notificacoes/fila';
 import { gerarLembretesAniversario, gerarLembretesAutomaticos } from './notificacoes/motor';
@@ -201,6 +202,12 @@ export function iniciarManutencao(banco: () => Database): void {
 			}
 		} catch (erro) {
 			console.error('[MANUTENÇÃO] falha ao estender séries recorrentes', erro);
+		}
+		try {
+			const novos = await conferirTodasAsEquipes(banco());
+			if (novos > 0) console.log(`[MANUTENÇÃO] ${novos} emblemas entregues`);
+		} catch (erro) {
+			console.error('[MANUTENÇÃO] falha ao conferir os emblemas', erro);
 		}
 		// Por último: na primeira rodada depois da 0048 pode levar alguns minutos.
 		try {

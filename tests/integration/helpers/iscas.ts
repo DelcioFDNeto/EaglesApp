@@ -50,6 +50,7 @@ const FIXAS: Record<string, unknown> = {
 	'person_attribute.dominant_side': 'destro',
 	'person_attribute.shirt_size': 'M',
 	'person_profile.aviso_acompanhamento': null,
+	'person_profile.emblemas_na_carta': null,
 	'person_profile.role_key': 'membro',
 	'rsvp_history.option': 'confirmado',
 	'trophy.art_format': null

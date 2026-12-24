@@ -85,7 +85,8 @@ const CONSELHEIRO_PERMISSIONS: Permission[] = [
 	'announcement.create',
 	'announcement.send',
 	'ai.use_analytics',
-	'hall.manage'
+	'hall.manage',
+	'emblem.manage'
 ];
 
 export const ROLE_SEEDS: RoleSeed[] = [

@@ -104,6 +104,19 @@ export async function carregarAlvo(
 	};
 }
 
+/** O contexto das permissões de quem age sobre o próprio cadastro: o conselheiro só alcança o do seu PG. */
+export async function contextoProprio(
+	banco: Database,
+	{ personId }: Actor
+): Promise<{ groupId: string | null; personId: string }> {
+	const [vinculo] = await banco
+		.select({ groupId: groupMember.groupId })
+		.from(groupMember)
+		.where(eq(groupMember.personId, personId))
+		.limit(1);
+	return { groupId: vinculo?.groupId ?? null, personId };
+}
+
 /**
  * Líder só é editado por líder (ou Master): quem está no topo do acesso não
  * fica à mercê do conselheiro do PG em que por acaso participa.

@@ -379,6 +379,13 @@
       "when": 1800200000000,
       "tag": "0053_registro_da_ia_sem_texto",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1800300000000,
+      "tag": "0054_emblemas",
+      "breakpoints": true
     }
   ]
 }

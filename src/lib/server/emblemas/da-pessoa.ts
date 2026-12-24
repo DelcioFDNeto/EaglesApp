@@ -1,0 +1,175 @@
+import { and, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
+import type { Database } from '$server/db';
+import { conquista, emblema, emblemaPessoa, personProfile } from '$server/db/schema';
+import { falha, type Resultado } from '$server/hall/respostas';
+import { ehMaster } from '$server/lideranca/regras';
+import { regraDaFoto } from '$server/pessoas/consentimento';
+import { can, groupsWhere, type Actor } from '$server/policy/policy';
+import type { MarcaDoAparelho } from '$shared/conquistas';
+import {
+	MAX_NA_CARTA,
+	type Emblema,
+	type EmblemaGanho,
+	type EmblemaPorGanhar,
+	type MeusEmblemas,
+	type Regra
+} from '$shared/emblemas';
+import { DESENHO, NA_ORDEM } from './catalogo';
+import { conferirEmblemas } from './conferir';
+
+/** Os emblemas de uma pessoa: os que ela tem, o que falta para os outros e os da carta. */
+
+/** Do mais recente ao mais antigo; os que ninguém sabe o dia ficam por último. */
+export async function ganhosDaPessoa(banco: Database, personId: string): Promise<EmblemaGanho[]> {
+	const ganhos = await banco
+		.select({
+			...DESENHO,
+			em: emblemaPessoa.em,
+			motivo: emblemaPessoa.motivo,
+			daLideranca: emblemaPessoa.daLideranca
+		})
+		.from(emblemaPessoa)
+		.innerJoin(emblema, eq(emblema.id, emblemaPessoa.emblemaId))
+		.where(eq(emblemaPessoa.personId, personId))
+		.orderBy(sql`${emblemaPessoa.em} desc nulls last`, ...NA_ORDEM);
+	return ganhos.map((g) => ({ ...g, em: g.em?.toISOString() ?? null }));
+}
+
+/** Os ativos que a pessoa ainda não tem. */
+export function emblemasQueFaltam(
+	banco: Database,
+	teamId: string,
+	ganhos: EmblemaGanho[]
+): Promise<Array<Emblema & { regra: Regra | null }>> {
+	return banco
+		.select({ ...DESENHO, regra: emblema.regra })
+		.from(emblema)
+		.where(
+			and(
+				eq(emblema.teamId, teamId),
+				eq(emblema.ativo, true),
+				notInArray(
+					emblema.id,
+					ganhos.map((g) => g.id)
+				)
+			)
+		)
+		.orderBy(...NA_ORDEM);
+}
+
+export async function meusEmblemas(banco: Database, actor: Actor): Promise<MeusEmblemas> {
+	if (ehMaster(actor)) return { ganhos: [], porGanhar: [], naCarta: [] };
+	const { personId, teamId } = actor;
+	const ganhos = await ganhosDaPessoa(banco, personId);
+	const [faltam, semFoto, naCarta] = await Promise.all([
+		emblemasQueFaltam(banco, teamId, ganhos),
+		// Menor sem os consentimentos do responsável não pode enviar foto.
+		regraDaFoto(banco, personId, new Date()).then((r) => Boolean(r.erro)),
+		escolhidos(banco, personId, ganhos)
+	]);
+	const naoDaParaGanhar = new Set<Regra | null>([
+		...(semFoto ? (['foto'] as const) : []),
+		...(organizaAEquipe(actor) ? [] : (['app-pronto'] as const))
+	]);
+	return {
+		ganhos,
+		porGanhar: faltam.flatMap(({ regra, ...e }): EmblemaPorGanhar[] =>
+			regra && naoDaParaGanhar.has(regra) ? [] : [{ ...e, daLideranca: regra === null }]
+		),
+		naCarta: naCarta.map((e) => e.id)
+	};
+}
+
+/** Os que a pessoa escolheu para a carta, na ordem dela; enquanto não escolhe, os mais recentes. */
+async function escolhidos(
+	banco: Database,
+	personId: string,
+	ganhos: EmblemaGanho[]
+): Promise<EmblemaGanho[]> {
+	const [perfil] = await banco
+		.select({ naCarta: personProfile.emblemasNaCarta })
+		.from(personProfile)
+		.where(eq(personProfile.personId, personId))
+		.limit(1);
+	if (!perfil?.naCarta) return ganhos.slice(0, MAX_NA_CARTA);
+	return perfil.naCarta.flatMap((id) => ganhos.find((g) => g.id === id) ?? []);
+}
+
+/** Só o desenho: a carta aparece junto com o perfil. */
+export async function emblemasNaCarta(banco: Database, personId: string): Promise<Emblema[]> {
+	const daCarta = await escolhidos(banco, personId, await ganhosDaPessoa(banco, personId));
+	return daCarta.map(({ id, nome, descricao, simbolo, forma, cor }) => ({
+		id,
+		nome,
+		descricao,
+		simbolo,
+		forma,
+		cor
+	}));
+}
+
+export async function escolherCarta(
+	banco: Database,
+	personId: string,
+	ids: string[]
+): Promise<Resultado<{ naCarta: string[] }>> {
+	const seus = await banco
+		.select({ id: emblemaPessoa.emblemaId })
+		.from(emblemaPessoa)
+		.where(and(eq(emblemaPessoa.personId, personId), inArray(emblemaPessoa.emblemaId, ids)));
+	if (seus.length < ids.length) return falha(400, 'Na carta, só os emblemas que você tem.');
+	await banco
+		.insert(personProfile)
+		.values({ personId, emblemasNaCarta: ids })
+		.onConflictDoUpdate({ target: personProfile.personId, set: { emblemasNaCarta: ids } });
+	return { ok: true, valor: { naCarta: ids } };
+}
+
+type Marca = { chave: MarcaDoAparelho; em: string | null };
+
+/**
+ * Guarda o que o aparelho contou, entrega o que a pessoa já fez e devolve os emblemas que o app ainda
+ * não mostrou a ela. Cada um volta uma vez só, em qualquer aparelho.
+ */
+export async function conferirQuemUsa(
+	banco: Database,
+	actor: Actor,
+	marcas: Marca[]
+): Promise<EmblemaGanho[]> {
+	if (ehMaster(actor)) return [];
+	const { personId, teamId } = actor;
+	await guardarMarcas(banco, actor, marcas);
+	await conferirEmblemas(banco, { teamId, pessoas: [personId] });
+	const mostrados = await banco
+		.update(emblemaPessoa)
+		.set({ vistoEm: new Date() })
+		.where(and(eq(emblemaPessoa.personId, personId), isNull(emblemaPessoa.vistoEm)))
+		.returning({ id: emblemaPessoa.emblemaId });
+	if (mostrados.length === 0) return [];
+	const ids = new Set(mostrados.map((m) => m.id));
+	return (await ganhosDaPessoa(banco, personId)).filter((g) => ids.has(g.id));
+}
+
+/** A que já está guardada fica com o dia da primeira vez. */
+export async function guardarMarcas(banco: Database, actor: Actor, marcas: Marca[]): Promise<void> {
+	const dela = marcas.filter((m) => m.chave !== 'primeiros-passos' || organizaAEquipe(actor));
+	if (dela.length === 0) return;
+	const agora = Date.now();
+	await banco
+		.insert(conquista)
+		.values(
+			dela.map(({ chave, em }) => ({
+				personId: actor.personId,
+				chave,
+				// O relógio do aparelho pode estar adiantado.
+				conquistadaEm: em === null ? null : new Date(Math.min(Date.parse(em), agora))
+			}))
+		)
+		.onConflictDoNothing();
+}
+
+/** As mesmas permissões que mostram os primeiros passos da liderança no Início. */
+const organizaAEquipe = (actor: Actor) =>
+	(['person.create', 'event.manage', 'group.manage'] as const).some(
+		(p) => can(actor, p) || groupsWhere(actor, p).length > 0
+	);

@@ -6,6 +6,7 @@ import { ROLE_SEEDS } from '../policy/roles';
 import { CATALOGO_FEATURE_FLAGS } from '../admin/flags';
 import { garantirEstagiosPadrao } from '../pessoas/jornada';
 import { garantirCategoriasPg } from '../eventos/categorias';
+import { garantirEmblemasIniciais } from '../emblemas/iniciais';
 import {
 	garantirCategoriasIniciais,
 	garantirDadosFinanceiros
@@ -14,7 +15,8 @@ import {
 /**
  * O mínimo para um banco recém-migrado funcionar: a equipe, o catálogo de
  * permissões, os papéis do sistema, o tipo de evento padrão (PG — Pequeno
- * Grupo), os estágios de sistema da jornada e as funcionalidades opcionais (todas DESLIGADAS, RN-29).
+ * Grupo), os estágios de sistema da jornada, os emblemas iniciais e as funcionalidades opcionais
+ * (todas DESLIGADAS, RN-29).
  *
  * As migrações criam só a estrutura; sem isto ninguém tem papel, e sem papel
  * todo acesso é negado. Usado pelo primeiro acesso em produção
@@ -139,6 +141,8 @@ export async function garantirCatalogo(
 	await garantirCategoriasIniciais(db, teamId);
 	// Depois delas: Vendas, as categorias de sistema e as contas Conta e Espécie.
 	await garantirDadosFinanceiros(db, teamId);
+
+	await garantirEmblemasIniciais(db, teamId);
 
 	return { teamId, papeis };
 }

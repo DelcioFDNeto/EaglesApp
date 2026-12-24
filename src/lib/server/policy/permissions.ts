@@ -57,6 +57,9 @@ export const PERMISSIONS = {
 	'hall.view': 'Ver o Hall da Fama',
 	'hall.manage': 'Gerenciar troféus e o Eagles Awards',
 
+	// --- Emblemas ------------------------------------------------------------
+	'emblem.manage': 'Criar e entregar emblemas',
+
 	// --- IA ------------------------------------------------------------------
 	'ai.use_basic': 'Usar a IA para textos pessoais',
 	'ai.use_analytics': 'Usar a IA para análises de participação',
