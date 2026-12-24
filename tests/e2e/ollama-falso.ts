@@ -8,13 +8,21 @@ import { autorizacao } from './helpers';
  * cada pedaço. `perguntas` guarda o que o servidor do app mandou.
  */
 export async function ollamaFalso() {
+	const linha = (corpo: unknown) => `${JSON.stringify(corpo)}\n`;
 	const perguntas: string[] = [];
 	let resposta: ServerResponse | null = null;
 	let abertas = 0;
 	const servidor = createServer(async (req, res) => {
 		let corpo = '';
 		for await (const parte of req) corpo += String(parte);
-		const { messages } = JSON.parse(corpo) as { messages: Array<{ content: string }> };
+		const { messages } = JSON.parse(corpo) as {
+			messages: Array<{ role: string; content: string }>;
+		};
+		// Só as instruções: é o app carregando o modelo antes da pergunta.
+		if (messages.every((m) => m.role === 'system')) {
+			res.end(linha({ message: { content: '' }, done: true, done_reason: 'length' }));
+			return;
+		}
 		perguntas.push(messages.at(-1)!.content);
 		abertas++;
 		res.on('close', () => abertas--);
@@ -23,7 +31,6 @@ export async function ollamaFalso() {
 	await new Promise<void>((ok) => servidor.listen(0, '127.0.0.1', ok));
 	const { port } = servidor.address() as AddressInfo;
 
-	const linha = (corpo: unknown) => `${JSON.stringify(corpo)}\n`;
 	/** Espera a pergunta chegar. */
 	const pedido = async () => {
 		await expect.poll(() => resposta !== null).toBe(true);

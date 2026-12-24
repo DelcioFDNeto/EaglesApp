@@ -37,7 +37,6 @@ import {
 	frequenciaDaEquipe,
 	frequenciaDaPessoa
 } from '$server/presenca/frequencia';
-import { podeConversar } from '$server/ia/acesso';
 import { momentosNovos } from '$server/midias/novos';
 import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
 import { contarAprovacoesPendentes } from '$server/financeiro/aprovacao';
@@ -253,6 +252,9 @@ export const GET = async ({ request, locals }) => {
 
 	const papeis = [...new Set(actor.assignments.map((a) => a.roleKey))];
 	const permissoes = [...new Set(actor.assignments.flatMap((a) => [...a.permissions]))];
+	const podeUsarIa =
+		can(actor, 'ai.use_basic', { personId: actor.personId }) ||
+		groupsWhere(actor, 'ai.use_basic').length > 0;
 
 	const [avisoLideranca, passos, chegada, obrigado, novos, dashboard, assistente] =
 		await Promise.all([
@@ -262,7 +264,7 @@ export const GET = async ({ request, locals }) => {
 			obrigadoDaPessoa(banco, actor, agora),
 			momentosNovos(banco, actor, visibilidade, agora),
 			montarDashboard(banco, actor, agora),
-			podeConversar(actor) && flagAtiva(banco, actor.teamId, 'ia_assistente')
+			podeUsarIa && flagAtiva(banco, actor.teamId, 'ia_assistente')
 		]);
 
 	return json({
