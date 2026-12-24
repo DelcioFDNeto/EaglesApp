@@ -11,7 +11,8 @@ import { setTestDatabase } from '../../src/lib/server/db';
 import { resetEnvCache } from '../../src/lib/server/env';
 import { salvarConfigContribuicao } from '../../src/lib/server/financeiro/config-contribuicao';
 import { dadosDaEquipe, responderDireto } from '../../src/lib/server/ia/direto';
-import { Pseudonimos, nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
+import { nomesConhecidos } from '../../src/lib/server/ia/nomes-conhecidos';
+import { Pseudonimos } from '../../src/lib/server/ia/pseudonimos';
 import { listarEstagios } from '../../src/lib/server/pessoas/jornada';
 import { loadActor } from '../../src/lib/server/policy/actor';
 import {

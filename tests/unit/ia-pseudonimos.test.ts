@@ -81,6 +81,29 @@ describe('textos que a liderança escreve', () => {
 		expect(n.mostrar('Veja [C9].')).toBeNull();
 	});
 
+	it.each([
+		['CPF', '12345678909'],
+		['CPF', '123 456 789 09'],
+		['CNPJ', '12.345.678/0001-95'],
+		['RG', '1.234.567-8'],
+		['CEP', '66010-120'],
+		['CEP', '66.010-120'],
+		['conta', '00123456'],
+		['chave Pix', '123e4567-e89b-12d3-a456-426614174000'],
+		['celular sem DDD', '98888 1234'],
+		['perfil', '@fulano.detal'],
+		['link sem https', 'wa.me/5591988881234'],
+		['link sem https', 'instagram.com/fulano.detal'],
+		['endereço', 'Rua das Acácias, 100'],
+		['endereço', 'av. Beira Rio, nº 45'],
+		['endereço', 'Travessa Um n° 7']
+	])('%s também não sai: %s', (_, contato) => {
+		const n = new NomesEscondidos(EQUIPE);
+		const enviado = n.esconder(`O dado é ${contato}, confere?`);
+		expect(enviado).toBe('O dado é [C1], confere?');
+		expect(n.mostrar(enviado)).toBe(`O dado é ${contato}, confere?`);
+	});
+
 	it('o mesmo contato é sempre o mesmo código', () => {
 		const n = new NomesEscondidos(EQUIPE);
 		expect(n.esconder('a@b.org e a@b.org')).toBe('[C1] e [C1]');
@@ -88,9 +111,15 @@ describe('textos que a liderança escreve', () => {
 
 	it('data, hora, valor, ano e versículo não são contato', () => {
 		const n = new NomesEscondidos(EQUIPE);
-		const texto =
-			'Dia 24/12/2026, das 19h30 às 21h. R$ 1.200,00 em 12 vezes. Temporada 2026-2027. Salmos 119:105-112.';
-		expect(n.esconder(texto)).toBe(texto);
+		for (const texto of [
+			'Dia 24/12/2026, das 19h30 às 21h. R$ 1.200,00 em 12 vezes. Temporada 2026-2027. Salmos 119:105-112.',
+			'Saldo de R$ 1.200.000,00. Somos 120.000 no estado. 1 Crônicas 29:10-13 e Atos 9.',
+			'Encontro na rua de trás, 19h30, ou na rua da igreja, 26/12 às 9h, e na rua do lado, 10 de janeiro.',
+			'Na estrada de Damasco, Paulo ouviu a voz. E a rua de ouro, em Apocalipse 21?',
+			'Traga e/ou doe: água, pão etc. Sábado @ 19h.'
+		]) {
+			expect(n.esconder(texto)).toBe(texto);
+		}
 	});
 
 	it('texto sem nomes passa igual', () => {
@@ -152,6 +181,48 @@ describe('a conversa', () => {
 		]);
 		expect(p.limparTexto('O louvor é com a Banda de Louvor Alfa e o Ciclano Dutra')).toBe(
 			'O louvor é com a [P1] e o [P2]'
+		);
+	});
+
+	it('apelido é a mesma pessoa, e volta como foi dito', () => {
+		const p = new Pseudonimos();
+		p.conhecer([{ id: '1', nome: 'Beltrana Rocha', nascimento: null, apelido: 'Bibi' }]);
+		expect(p.limparTexto('A bibi e a Beltrana Rocha são uma só')).toBe(
+			'A [P1] e a [P1] são uma só'
+		);
+		const outra = new Pseudonimos();
+		outra.conhecer([{ id: '1', nome: 'Beltrana Rocha', nascimento: null, apelido: 'Bibi' }]);
+		outra.limparTexto('A bibi vem?');
+		expect(outra.revelar('[P1] vem.')).toBe('Bibi vem.');
+	});
+
+	it('apelido de menor também não aparece para ninguém', () => {
+		const p = new Pseudonimos();
+		p.conhecer([{ id: '1', nome: 'Tomé Prado', nascimento: menorDe16, apelido: 'Tom/Tominho' }]);
+		expect(p.semMenores('Aniversário do Tominho')).toBe('Aniversário do participante P1');
+		expect(p.limparTexto('O Tom vem?')).toBe('O [P1] vem?');
+		expect(p.revelar('[P1] vem.')).toBe('participante P1 vem.');
+	});
+
+	it('apelido curto ou com palavra comum só conta com a maiúscula', () => {
+		const p = new Pseudonimos();
+		p.conhecer([
+			{ id: '1', nome: 'Juliana Prado', nascimento: null, apelido: 'ju' },
+			{ id: '2', nome: 'José Lima', nascimento: null, apelido: 'Zé do Louvor' }
+		]);
+		expect(p.limparTexto('A Ju e o Zé do louvor já ensaiaram? O Zé cuida do louvor.')).toBe(
+			'A [P1] e o [P2] já ensaiaram? O [P2] cuida do louvor.'
+		);
+	});
+
+	it('o nome de quem é da equipe vale mais que o de quem é só citado', () => {
+		const p = new Pseudonimos();
+		p.conhecer([
+			{ id: 'fora:1', nome: 'Roberta Sales', nascimento: null, deFora: true },
+			{ id: '2', nome: 'Roberta Prado', nascimento: null }
+		]);
+		expect(p.limparTexto('Falei com a Roberta e com a Roberta Sales')).toBe(
+			'Falei com a [P2] e com a [P1]'
 		);
 	});
 

@@ -11,7 +11,8 @@ import { resetEnvCache } from '../../src/lib/server/env';
 import { proporAcao, type PropostaLida } from '../../src/lib/server/ia/acoes';
 import { responderDireto } from '../../src/lib/server/ia/direto';
 import { encontroDaPagina } from '../../src/lib/server/ia/direto/encontros';
-import { Pseudonimos, nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
+import { nomesConhecidos } from '../../src/lib/server/ia/nomes-conhecidos';
+import { Pseudonimos } from '../../src/lib/server/ia/pseudonimos';
 import { loadActor } from '../../src/lib/server/policy/actor';
 import type { AcaoProposta } from '../../src/lib/shared/acoes-ia';
 import {

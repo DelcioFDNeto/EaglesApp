@@ -195,3 +195,18 @@ O Asa passou a preencher pedidos ("coloca o Fulano na escala"), e a pessoa confi
 - **Nome de menor não vai na resposta.** Na tarefa nova e na escala, o cartão recebe só o identificador, e quem mostra o nome é a lista de pessoas do app, que já segue a permissão de quem pede. Em título e lugar, o menor continua como "participante P3".
 - **Quem não tem acesso ao cadastro de um menor** não o encontra pelo nome no pedido: o cartão trata o nome digitado como o de quem não está no app.
 - **O que fica guardado:** o tipo do pedido no registro de uso, nunca o texto. O que a pessoa grava segue as rotas, a auditoria e as permissões das telas.
+
+---
+
+## Nota de 24/12/2026 — conferência do que a IA recebe e guarda
+
+A pedido do usuário, conferimos o caminho inteiro dos dados até a IA. A prova é um teste (`tests/integration/ia-nada-vaza.test.ts`): cada coluna de texto do banco recebe uma palavra só dela, e o teste vê quais chegam ao provedor. Uma coluna nova que comece a sair derruba o teste até alguém decidir, na lista dele, que pode.
+
+- **Do banco, só isto vai ao modelo:** título e tipo do encontro, opções de resposta, função, tarefa, estágio da caminhada e, para quem vê o financeiro da equipe, conta e categoria. Sempre sem nomes e sem contatos.
+- **Nomes que passaram a virar código:** apelido, responsável, quem está na fila de cadastro, quem convidou, irmãos e familiares (com nome e sobrenome) e quem foi digitado na premiação. Antes, quem os escrevesse numa pergunta mandava o nome como estava.
+- **Contatos que passaram a virar código:** CPF sem pontos, CNPJ, RG, CEP, chave Pix, número de conta, perfil de rede social, link sem "https" e rua com número.
+- **Menor com a data só no perfil** (cadastro antigo): o nome aparecia na resposta. Agora vale a data da pessoa ou, na falta dela, a do perfil.
+- **Quem vê cada sugestão:** o aviso e a ata são só de quem pediu. A análise é de quem acompanha a equipe inteira; quem cuida de um grupo vê só as que pediu. Antes, um conselheiro via e decidia a ata da liderança.
+- **O que fica guardado:** da conversa, nada. A sugestão (aviso, ata ou análise) some 7 dias depois de pedida, e a decisão sobre ela continua na auditoria. O registro de uso tem só o tipo do pedido e some em 90 dias; a migração `0053` tirou o tema dos avisos e o título dos encontros das linhas antigas. No aparelho, o app não guarda cópia de nada da IA.
+- **O que se pede aos serviços de fora:** a OpenAI recebe o pedido de não guardar a mensagem, o OpenRouter só usa quem não guarda, e ele deixou de receber o nome e o endereço do app. No Gemini, a cota gratuita permite ao Google usar e ler as mensagens ([termos](https://ai.google.dev/gemini-api/terms)); a tela Configurar IA avisa.
+- **O que continua sem solução num serviço de fora:** o nome de alguém que não está em lugar nenhum do app, um nome sozinho escrito em irmãos ou familiares e um endereço sem número vão como foram escritos. Com o modelo do nosso servidor, nada disso sai da VPS.

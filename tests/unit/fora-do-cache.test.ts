@@ -13,6 +13,10 @@ describe('o que o service worker nunca guarda', () => {
 		expect(foraDoCache('/api/hall/premiacoes/2026')).toBe(true);
 		expect(foraDoCache('/api/hall/premiacoes/2026/publicar')).toBe(true);
 	});
+	it('as respostas e as sugestões da IA, que ficariam no aparelho', () => {
+		expect(foraDoCache('/api/ia/status')).toBe(true);
+		expect(foraDoCache('/api/ia/conversa')).toBe(true);
+	});
 	it('os resultados publicados, os troféus e as telas continuam disponíveis sem internet', () => {
 		for (const caminho of ['/api/hall/resultados/2026', '/api/hall/trofeus', '/hall-da-fama']) {
 			expect(foraDoCache(caminho), caminho).toBe(false);

@@ -285,10 +285,6 @@ async function chamarOpenAiCompativel(params: ChamadaLlm): Promise<RespostaLlm> 
 	if (config.apiKey?.trim()) {
 		headers.Authorization = `Bearer ${config.apiKey.trim()}`;
 	}
-	if (config.IA_PROVEDOR === 'openrouter') {
-		headers['HTTP-Referer'] = process.env.PUBLIC_ORIGIN?.trim() || 'https://eagles-app.local';
-		headers['X-Title'] = 'Eagles App';
-	}
 
 	const body: Record<string, unknown> = {
 		model: config.IA_MODELO,
@@ -302,6 +298,9 @@ async function chamarOpenAiCompativel(params: ChamadaLlm): Promise<RespostaLlm> 
 	if (respostaJson) {
 		body.response_format = { type: 'json_object' };
 	}
+	// Pede para a mensagem não ficar guardada. Cada campo vai só para quem o documenta.
+	if (config.IA_PROVEDOR === 'openai') body.store = false;
+	if (config.IA_PROVEDOR === 'openrouter') body.provider = { data_collection: 'deny' };
 
 	const res = await fetchFn(url, {
 		method: 'POST',

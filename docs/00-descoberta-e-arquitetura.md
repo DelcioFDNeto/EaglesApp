@@ -979,7 +979,7 @@ Segredos só em variáveis de ambiente fora do repositório (com `.env.example` 
 - **Pseudonimização antes do envio** — nomes viram `P1, P2, P3` e são reidratados na resposta, do lado do servidor. O provedor recebe padrões, não a lista de membros dos Eagles. `[DEC]`
 - Defesa contra injeção de prompt: conteúdo escrito por usuários (observações, atas) entra no modelo como **dado delimitado**, nunca como instrução.
 - A IA não tem acesso direto ao banco: consome as mesmas funções de serviço, com as mesmas verificações de permissão.
-- Todo uso registrado em `ai_interaction_log` com custo e escopo.
+- Todo uso registrado em `ai_interaction_log` com custo e escopo, sem o texto, por 90 dias.
 
 ---
 
@@ -1061,7 +1061,7 @@ flowchart LR
     E -->|ignora| H[Expira em 7 dias]
 ```
 
-Toda sugestão vira uma linha em `ai_suggestion` com estado explícito. Nenhuma sugestão se aplica sozinha, nenhuma expira em silêncio sem registro, e o motivo da rejeição alimenta a melhoria dos critérios. `[REQ]`
+Toda sugestão vira uma linha em `ai_suggestion` com estado explícito. Nenhuma sugestão se aplica sozinha. `[REQ]` Vencidos os 7 dias, a linha é apagada, decidida ou não, porque traz texto sobre pessoas; a decisão continua na auditoria ([ADR 0003](adr/0003-dados-de-menores.md), nota de 24/12/2026).
 
 ### 17.5 Escopo de IA por papel
 

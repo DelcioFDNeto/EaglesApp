@@ -306,6 +306,7 @@
 
 {#snippet doServico()}
 	<div class="configuracao">
+		{#if meta.cuidado}<Aviso tom="aviso">{meta.cuidado}</Aviso>{/if}
 		<Campo
 			id="ia-api-key"
 			rotulo={meta.exigeChave ? 'Chave de API' : 'Chave ou token (opcional)'}
@@ -437,8 +438,8 @@
 					<summary>Usar um serviço de fora</summary>
 					<div class="de-fora">
 						<p class="ajuda">
-							As mensagens saem do nosso servidor. O nome de quem está no app, telefone, e-mail, CPF
-							e link vão como códigos.
+							As mensagens saem do nosso servidor. Os nomes que o app conhece, telefone, e-mail,
+							documento, endereço e link vão como códigos.
 						</p>
 						{#each deFora as p (p.id)}{@render opcao(p)}{/each}
 						{#if meta.sai}{@render doServico()}{/if}

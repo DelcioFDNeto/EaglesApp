@@ -3,12 +3,15 @@
  * que o sistema conhece, nem contato, nem o endereço do encontro (ADR 0003), e o texto volta com os
  * nomes como foram escritos. O provedor é um `fetch` falso, que guarda o que receberia.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { criarPessoaComPapel, req } from './helpers/financeiro';
 import { setTestDatabase } from '../../src/lib/server/db';
 import { resetEnvCache } from '../../src/lib/server/env';
 import {
+	aiInteractionLog,
 	escala,
 	event,
 	eventType,
@@ -185,5 +188,60 @@ describe('o que vai ao provedor', () => {
 		expect(dados.provedor).toBe('deterministico');
 		expect(dados.aviso).toMatch(/^A IA não respondeu agora\. O próprio app /);
 		expect(JSON.stringify(dados.resultado)).not.toContain('P77');
+	});
+});
+
+describe('o que fica no registro de uso', () => {
+	const resumos = async () =>
+		(await ctx.db.select({ r: aiInteractionLog.promptSummary }).from(aiInteractionLog)).map(
+			({ r }) => r
+		);
+
+	it('só o tipo do pedido, nunca o que a pessoa escreveu', async () => {
+		await ctx.db.delete(aiInteractionLog);
+		responder = () => ({});
+		const tema = 'Conversa com Beltrana';
+		await chamar(redigirRoute, '/api/ia/redigir', { modo: 'aviso', tema, detalhes: tema });
+		await chamar(redigirRoute, '/api/ia/redigir', { modo: 'ata', textoAta: tema });
+		for (const tipo of ['convite', 'descricao']) {
+			await chamar(iaTextoRoute, '/api/eventos/ia-texto', { tipo, titulo: tema });
+		}
+		expect((await resumos()).sort()).toEqual([
+			'Convite de evento',
+			'Descrição de evento',
+			'Redação de aviso',
+			`Resumo de ata (${tema.length} chars)`
+		]);
+	});
+
+	it('a migração 0053 tira o texto das linhas antigas e não mexe nas outras', async () => {
+		await ctx.db.delete(aiInteractionLog);
+		const [quem] = await ctx.db.select({ id: person.id }).from(person).limit(1);
+		const linha = (kind: string, promptSummary: string) => ({
+			teamId: ctx.teamId,
+			actorPersonId: quem!.id,
+			kind,
+			permissionUsed: 'ai.use_basic',
+			promptSummary
+		});
+		await ctx.db
+			.insert(aiInteractionLog)
+			.values([
+				linha('redacao_aviso', 'Redação de aviso: conversa com Beltrana'),
+				linha('convite_evento', 'Convite de evento (acolhedor): casa do Tomé'),
+				linha('descricao_evento', 'Descrição de evento (direto): casa do Tomé'),
+				linha('pergunta', 'Pergunta sobre: agenda')
+			]);
+		const sql = readFileSync(
+			join(process.cwd(), 'src/lib/server/db/migrations/0053_registro_da_ia_sem_texto.sql'),
+			'utf8'
+		);
+		await ctx.cliente.exec(sql);
+		expect((await resumos()).sort()).toEqual([
+			'Convite de evento',
+			'Descrição de evento',
+			'Pergunta sobre: agenda',
+			'Redação de aviso'
+		]);
 	});
 });

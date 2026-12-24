@@ -447,7 +447,7 @@ describe('M10 — Assistente de IA (RN-26, RN-27, RN-29 e LGPD)', () => {
 			expect(m.groupId).toBe(mapaAntes.get(m.personId));
 		}
 
-		// Conselheiro não pode aprovar divisão de grupos (403)
+		// A proposta é da equipe inteira: para o conselheiro de um PG, ela nem existe.
 		expect(
 			(
 				await decidirRoute.POST({
@@ -458,7 +458,7 @@ describe('M10 — Assistente de IA (RN-26, RN-27, RN-29 e LGPD)', () => {
 					locals: {}
 				} as any)
 			).status
-		).toBe(403);
+		).toBe(404);
 
 		// Líder confirma explicitamente a proposta
 		const resDec = await decidirRoute.POST({

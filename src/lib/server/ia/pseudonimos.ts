@@ -1,57 +1,35 @@
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
-import type { Database } from '$server/db';
-import { escala, event, person } from '$server/db/schema';
 import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
 import { NOMES_BIBLICOS, PALAVRAS_COMUNS } from './nomes-biblicos';
 
 /**
  * Nome e contato de pessoa nunca vão à IA (ADR 0003): cada pessoa vira `[P1]`, `[P2]`…, cada
- * telefone, e-mail, CPF ou link vira `[C1]`, `[C2]`…, e só o servidor sabe desfazer.
+ * telefone, e-mail, documento, endereço ou link vira `[C1]`, `[C2]`…, e só o servidor sabe desfazer.
  *
  * - `Pseudonimos`: a conversa e os dados da equipe. O nome de menor volta como "participante P3".
  * - `NomesEscondidos`: o texto que alguém escreveu e recebe de volta (aviso, ata, convite). O nome
  *   volta do jeito que a pessoa escreveu.
  *
- * O nome de quem não está no sistema não tem como ser reconhecido.
+ * Quem são as pessoas vem de `nomes-conhecidos.ts`. O nome de quem não está em lugar nenhum do app
+ * não tem como ser reconhecido.
  */
 
 export type PessoaConhecida = {
 	id: string;
 	nome: string;
 	nascimento: string | null;
-	/** Escrito à mão na escala: pode ser "Banda de Louvor", então só o nome inteiro conta. */
+	/** O jeito como a chamam. */
+	apelido?: string | null;
+	/** Escrito à mão onde cabe também "Banda de Louvor": uma palavra só do nome não conta. */
 	digitado?: true;
+	/** É só citada no app. Com o mesmo nome de alguém da equipe, vale quem é da equipe. */
+	deFora?: true;
 };
-
-/** Os nomes que o sistema conhece: quem está na equipe, quem saiu e quem foi escrito na escala. */
-export async function nomesConhecidos(banco: Database, teamId: string): Promise<PessoaConhecida[]> {
-	const [pessoas, digitados] = await Promise.all([
-		banco
-			.select({ id: person.id, nome: person.fullName, nascimento: person.birthDate })
-			.from(person)
-			.where(and(eq(person.teamId, teamId), isNull(person.anonymizedAt))),
-		banco
-			.selectDistinct({ nome: escala.nomeLivre })
-			.from(escala)
-			.innerJoin(event, eq(event.id, escala.eventId))
-			.where(and(eq(event.teamId, teamId), isNotNull(escala.nomeLivre)))
-	]);
-	return [
-		...pessoas,
-		...digitados.map(({ nome }) => ({
-			id: `escala:${nome}`,
-			nome: nome!,
-			nascimento: null,
-			digitado: true as const
-		}))
-	];
-}
 
 // ---------------------------------------------------------------------------
 // Achar nomes e contatos no texto
 // ---------------------------------------------------------------------------
 
-const semAcento = (texto: string) =>
+export const semAcento = (texto: string) =>
 	texto
 		.normalize('NFD')
 		.replace(/[\u0300-\u036f]/g, '')
@@ -101,12 +79,16 @@ function padraoSequencia(partes: readonly string[]): RegExp {
 }
 
 const CONECTIVOS = new Set(['das', 'dos', 'del']);
+const comMaiuscula = (palavra: string) => palavra.charAt(0).toUpperCase() + palavra.slice(1);
 
 type Padrao = { padrao: RegExp; tamanho: number };
 type Nome = {
 	nome: string;
 	marcador: string;
 	menor: boolean;
+	deFora: boolean;
+	/** As palavras do nome e do apelido, como estão no cadastro. */
+	escritas: string[];
 	/** Se nenhuma destas palavras está no texto, o nome também não está. */
 	palavras: string[];
 	inteiro: Padrao[];
@@ -115,27 +97,58 @@ type Nome = {
 	sozinhas: Array<Padrao & { comum: boolean }>;
 };
 
-function lerNome({ nome, digitado }: PessoaConhecida, marcador: string, menor: boolean): Nome {
-	const escritas = nome.trim().split(/\s+/);
-	// As partes que contam: 3+ letras, sem "das", "dos" e "del".
-	const partes = escritas.filter((p) => p.length >= 3 && !CONECTIVOS.has(p.toLowerCase()));
-	const variasPalavras = escritas.length > 1;
-	return {
+/** "Bia/Bea" e "Bia ou Bea" são dois jeitos de chamar a mesma pessoa. */
+const apelidosDe = (apelido: string | null | undefined) =>
+	(apelido ?? '')
+		.split(/[/,;()|"“”]|\sou\s/)
+		.map((x) => x.trim())
+		.filter((x) => /^\p{L}{2}/u.test(x));
+
+function lerNome(pessoa: PessoaConhecida, marcador: string, menor: boolean): Nome {
+	const { nome, digitado, deFora = false } = pessoa;
+	const apelidos = apelidosDe(pessoa.apelido);
+	const lido: Nome = {
 		nome,
 		marcador,
 		menor,
-		palavras: palavrasDe(nome).filter(Boolean),
-		inteiro: variasPalavras ? [{ padrao: padraoSemAcento(nome.trim()), tamanho: nome.length }] : [],
-		sequencia: partes.length > 1 ? [{ padrao: padraoSequencia(partes), tamanho: nome.length }] : [],
-		sozinhas: (digitado && variasPalavras ? [] : partes).map((parte) => {
-			const biblico = NOMES_BIBLICOS.has(semAcento(parte));
-			return {
-				padrao: padraoSemAcento(parte, biblico),
-				tamanho: parte.length,
-				comum: !menor && (biblico || PALAVRAS_COMUNS.has(semAcento(parte)))
-			};
-		})
+		deFora,
+		escritas: [nome, ...apelidos].flatMap((x) => x.trim().split(/\s+/)),
+		palavras: palavrasDe([nome, ...apelidos].join(' ')).filter(Boolean),
+		inteiro: [],
+		sequencia: [],
+		sozinhas: []
 	};
+	const biblico = (parte: string) => NOMES_BIBLICOS.has(semAcento(parte));
+	const sozinha = (parte: string, padrao: RegExp) =>
+		lido.sozinhas.push({
+			padrao,
+			tamanho: parte.length,
+			comum: !menor && (biblico(parte) || PALAVRAS_COMUNS.has(semAcento(parte)))
+		});
+	const ler = (forma: string, soJuntas: boolean) => {
+		const escritas = forma.trim().split(/\s+/);
+		// As partes que contam: 3+ letras, sem "das", "dos" e "del".
+		const partes = escritas.filter((p) => p.length >= 3 && !CONECTIVOS.has(p.toLowerCase()));
+		const tamanho = forma.length;
+		if (escritas.length > 1) {
+			lido.inteiro.push({ padrao: padraoSemAcento(forma.trim()), tamanho });
+		}
+		if (partes.length > 1) lido.sequencia.push({ padrao: padraoSequencia(partes), tamanho });
+		if (soJuntas && escritas.length > 1) return;
+		for (const parte of partes) sozinha(parte, padraoSemAcento(parte, biblico(parte)));
+	};
+	ler(nome, Boolean(digitado));
+	for (const apelido of apelidos) {
+		ler(apelido, true);
+		// "Ju" e o "Zé" de "Zé do Louvor": só com a maiúscula, para "já" e "louvor" passarem.
+		const escritas = apelido.split(/\s+/);
+		if (escritas.length === 1 && apelido.length > 2) continue;
+		const partes = escritas.length === 1 ? [comMaiuscula(apelido)] : escritas;
+		for (const parte of partes.filter((x) => /^\p{Lu}\p{L}+$/u.test(x))) {
+			sozinha(parte, new RegExp(`(?<!\\p{L})${parte}(?!\\p{L})`, 'gu'));
+		}
+	}
+	return lido;
 }
 
 /** Troca cada nome achado: primeiro os inteiros, depois duas partes juntas, depois uma só. */
@@ -158,21 +171,40 @@ function trocarNomes(
 	];
 	let saida = texto;
 	for (const passada of passadas) {
-		for (const { padrao, nome } of passada.sort((a, b) => b.tamanho - a.tamanho)) {
+		passada.sort((a, b) => b.tamanho - a.tamanho || Number(a.nome.deFora) - Number(b.nome.deFora));
+		for (const { padrao, nome } of passada) {
 			saida = saida.replace(padrao, (escrito) => por(nome, escrito));
 		}
 	}
 	return saida;
 }
 
-/** Link, e-mail, CPF e telefone, com ou sem DDD. Data, hora, valor e versículo não entram. */
+/**
+ * Link, e-mail, perfil de rede, documento, chave Pix, CEP, telefone e endereço com número. Data,
+ * hora, valor e versículo não entram.
+ */
 const CONTATO = new RegExp(
 	[
 		'(?:https?://|www\\.)[^\\s<>]*[^\\s<>.,;:!?)\\]\'"]',
+		// Sem o "https://": "wa.me/…", "instagram.com/…".
+		'(?:[\\p{L}\\d-]+\\.)+\\p{L}{2,}/[^\\s<>]*[^\\s<>.,;:!?)\\]\'"]',
 		'[\\p{L}\\d._%+-]+@[\\p{L}\\d-]+(?:\\.[\\p{L}\\d-]+)+',
-		'(?<![\\d/.,-])\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}(?!\\d)',
-		'(?<![\\d/.,-])(?:\\+?55[\\s.-]?)?\\(?\\d{2}\\)?[\\s.-]?(?:9[\\s.-]?)?\\d{4}[\\s.-]?\\d{4}(?![\\d/])',
-		'(?<![\\d/.,-])(?:9\\d{4}|(?!20)[2-5]\\d{3})-\\d{4}(?!\\d)'
+		'(?<![\\p{L}\\d._%+-])@[\\p{L}\\d_](?:[\\p{L}\\d._]*[\\p{L}\\d_])?',
+		'(?<![\\da-f-])[\\da-f]{8}(?:-[\\da-f]{4}){3}-[\\da-f]{12}(?![\\da-f-])',
+		...[
+			// CNPJ, CPF e RG.
+			'\\d{2}\\.?\\d{3}\\.?\\d{3}/\\d{4}-?\\d{2}',
+			'\\d{3}[\\s.]?\\d{3}[\\s.]?\\d{3}[\\s-]?\\d{2}',
+			'\\d{1,2}\\.\\d{3}\\.\\d{3}-[\\dx]',
+			'(?:\\+?55[\\s.-]?)?\\(?\\d{2}\\)?[\\s.-]?(?:9[\\s.-]?)?\\d{4}[\\s.-]?\\d{4}(?!/)',
+			'9\\d{4}[\\s-]\\d{4}',
+			'(?!20)[2-5]\\d{3}-\\d{4}',
+			// CEP.
+			'\\d{2}\\.?\\d{3}-\\d{3}',
+			// Conta, documento ou telefone escrito de outro jeito.
+			'\\d{7,}'
+		].map((x) => `(?<![\\d/.,-])${x}(?!\\d)`),
+		'(?<!\\p{L})(?:rua|avenida|av\\.|travessa|trav\\.|tv\\.|alameda|rodovia)\\s[^,\\n]{2,60}(?:,\\s*(?:n[º°.]\\s*)?|\\sn[º°.]\\s*)\\d{1,5}(?![\\d:h/]|\\s+de\\s)'
 	].join('|'),
 	'giu'
 );
@@ -222,8 +254,8 @@ export function regraDosCodigos(texto: string): string | null {
 }
 
 /** O que a pessoa escreveu, com os acentos e as maiúsculas do cadastro: "beltrana" → "Beltrana". */
-function comGrafia(nome: string, escrito: string): string {
-	const doCadastro = new Map(nome.split(/\s+/).map((w) => [semAcento(w), w]));
+function comGrafia({ escritas }: Nome, escrito: string): string {
+	const doCadastro = new Map(escritas.map((w) => [semAcento(w), w]));
 	return escrito
 		.split(/\s+/)
 		.map((w) => doCadastro.get(semAcento(w)) ?? w)
@@ -343,7 +375,7 @@ export class Pseudonimos {
 			const escrito = this.escritos.get(codigo);
 			if (!nome) return escrito;
 			if (nome.menor) return participante(codigo);
-			return escrito ? comGrafia(nome.nome, escrito) : nome.nome;
+			return escrito ? comGrafia(nome, escrito) : nome.nome;
 		}).replaceAll('participante participante ', 'participante ');
 	}
 

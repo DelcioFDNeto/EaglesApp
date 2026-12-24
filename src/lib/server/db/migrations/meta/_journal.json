@@ -372,6 +372,13 @@
       "when": 1800100000000,
       "tag": "0052_aviso_acompanhamento",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1800200000000,
+      "tag": "0053_registro_da_ia_sem_texto",
+      "breakpoints": true
     }
   ]
 }

@@ -24,6 +24,7 @@ import {
 	notificarPessoa,
 	pessoasComPermissao
 } from '$server/notificacoes/motor';
+import { nascimentoQueVale } from '$server/pessoas/nascimento';
 import type { Permission } from '$server/policy/permissions';
 import { can, type Actor } from '$server/policy/policy';
 import type { ParaProcurar, Sinal } from '$shared/acompanhamento';
@@ -71,7 +72,7 @@ export async function acompanhar(
 			.select({
 				id: person.id,
 				nome: person.fullName,
-				nascimento: person.birthDate,
+				nascimento: nascimentoQueVale,
 				desde: person.createdAt,
 				status: personProfile.status,
 				aviso: personProfile.avisoAcompanhamento,

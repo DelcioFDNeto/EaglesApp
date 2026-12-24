@@ -4,8 +4,9 @@
  */
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Database } from '$server/db';
-import { person } from '$server/db/schema';
+import { person, personProfile } from '$server/db/schema';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { nascimentoQueVale } from '$server/pessoas/nascimento';
 import type { Actor } from '$server/policy/policy';
 import type { Atalho } from '$shared/conversa-ia';
 import { diaDoEncontro, horaDoEncontro } from '$shared/convite';
@@ -161,8 +162,9 @@ export async function pessoasCitadas(
 ): Promise<Citada[]> {
 	if (palavras.length === 0) return [];
 	const equipe = await banco
-		.select({ id: person.id, nome: person.fullName, nascimento: person.birthDate })
+		.select({ id: person.id, nome: person.fullName, nascimento: nascimentoQueVale })
 		.from(person)
+		.leftJoin(personProfile, eq(personProfile.personId, person.id))
 		.where(and(eq(person.teamId, actor.teamId), isNull(person.deletedAt), naoEhMaster(person.id)));
 	return equipe.filter((x) => {
 		if (x.nascimento !== null && idadeEm(x.nascimento, agora) < MAIORIDADE) return false;

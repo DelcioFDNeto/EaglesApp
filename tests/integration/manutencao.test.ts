@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import {
+	aiInteractionLog,
+	aiSuggestion,
 	auditLog,
 	awardCategory,
 	awardEdition,
@@ -100,7 +102,9 @@ describe('manutenção periódica', () => {
 			nomes: 0,
 			pedidosDeAcesso: 0,
 			fichasDescartadas: 0,
-			midiasAbandonadas: 0
+			midiasAbandonadas: 0,
+			sugestoesDaIa: 0,
+			usosDaIa: 0
 		});
 
 		const sessoes = (await ctx.db.select({ t: session.tokenHash }).from(session)).map((s) => s.t);
@@ -117,7 +121,9 @@ describe('manutenção periódica', () => {
 			nomes: 0,
 			pedidosDeAcesso: 0,
 			fichasDescartadas: 0,
-			midiasAbandonadas: 0
+			midiasAbandonadas: 0,
+			sugestoesDaIa: 0,
+			usosDaIa: 0
 		});
 		await ctx.db.delete(session).where(eq(session.accountId, contaId));
 	});
@@ -157,6 +163,48 @@ describe('manutenção periódica', () => {
 		expect((await limparBanco(ctx.db)).fotos).toBe(1);
 		const restantes = await ctx.db.select({ nome: fileAsset.filename }).from(fileAsset);
 		expect(restantes.map((r) => r.nome).sort()).toEqual(['anexo', 'atual', 'recem-enviada']);
+	});
+
+	it('apaga as sugestões da IA que venceram e o registro de uso com mais de 90 dias', async () => {
+		const sugestao = (tema: string, createdAt: Date, expiresAt: Date | null, status?: string) => ({
+			teamId: ctx.teamId,
+			kind: 'redacao_aviso',
+			requestedByPersonId: personId,
+			inputSnapshot: { tema },
+			output: {},
+			expiresAt,
+			createdAt,
+			...(status && { status })
+		});
+		await ctx.db
+			.insert(aiSuggestion)
+			.values([
+				sugestao('vale', atras(6), frente(1)),
+				sugestao('vencida', atras(8), atras(1)),
+				sugestao('aceita e vencida', atras(8), atras(1), 'aceita'),
+				sugestao('sem prazo, nova', atras(6), null),
+				sugestao('sem prazo, antiga', atras(8), null)
+			]);
+		const uso = (kind: string, createdAt: Date) => ({
+			teamId: ctx.teamId,
+			actorPersonId: personId,
+			kind,
+			permissionUsed: 'ai.use_basic',
+			promptSummary: kind,
+			createdAt
+		});
+		await ctx.db.insert(aiInteractionLog).values([uso('nova', atras(89)), uso('velha', atras(91))]);
+
+		const r = await limparBanco(ctx.db);
+		expect(r).toMatchObject({ sugestoesDaIa: 3, usosDaIa: 1 });
+		const ficaram = await ctx.db.select({ de: aiSuggestion.inputSnapshot }).from(aiSuggestion);
+		expect(ficaram.map((x) => (x.de as { tema: string }).tema).sort()).toEqual([
+			'sem prazo, nova',
+			'vale'
+		]);
+		expect(await ctx.db.select({ kind: aiInteractionLog.kind }).from(aiInteractionLog)).toEqual([
+			{ kind: 'nova' }
+		]);
 	});
 
 	it('apaga arquivos órfãos do Hall e comprovantes antigos, mantendo vinculados e recentes', async () => {

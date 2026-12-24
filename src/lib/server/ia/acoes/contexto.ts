@@ -4,8 +4,9 @@
  */
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '$server/db';
-import { groupMember, person } from '$server/db/schema';
+import { groupMember, person, personProfile } from '$server/db/schema';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { nascimentoQueVale } from '$server/pessoas/nascimento';
 import { can, type Actor } from '$server/policy/policy';
 import { MAIORIDADE, idadeEm } from '$shared/idade';
 import { citadasEm, funcoesDaEquipe } from '../direto/servico';
@@ -24,10 +25,11 @@ export async function pessoasCitaveis(
 		.select({
 			id: person.id,
 			nome: person.fullName,
-			nascimento: person.birthDate,
+			nascimento: nascimentoQueVale,
 			groupId: groupMember.groupId
 		})
 		.from(person)
+		.leftJoin(personProfile, eq(personProfile.personId, person.id))
 		.leftJoin(groupMember, eq(groupMember.personId, person.id))
 		.where(and(eq(person.teamId, actor.teamId), isNull(person.deletedAt), naoEhMaster(person.id)));
 	return equipe
