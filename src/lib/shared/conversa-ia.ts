@@ -1,6 +1,7 @@
 /**
  * Chat do Assistente: limites e formatos que a tela e o servidor dividem.
  */
+import type { AcaoProposta } from './acoes-ia';
 
 /** Mensagens por pessoa por dia (contadas como `pergunta` no registro de uso da IA). */
 export const LIMITE_DIARIO_MENSAGENS = 30;
@@ -30,6 +31,8 @@ export type RespostaConversa = {
 	restantes: number;
 	/** Telas, passagens da Bíblia (`https:`) e telefones (`tel:`). A API anterior não manda. */
 	atalhos?: Atalho[];
+	/** O pedido, preenchido para a pessoa conferir. Só vem para quem pede com `?acoes=1`. */
+	acao?: AcaoProposta;
 };
 
 /**

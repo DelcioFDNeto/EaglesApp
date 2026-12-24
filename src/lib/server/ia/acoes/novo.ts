@@ -35,6 +35,12 @@ const ME_LEMBRA = noComeco(
 	'(?:me (?:lembr[ae]|lembrar)|lembr[ae](?:r)?(?: eu| me)?)(?: de(?= [a-z]+[aei]r )|(?: que)(?! (?:dia|horas?) )|(?: d[oa]))|' +
 		`${NAO} (?:me deix[ae]|deix[ae] eu) esquecer(?: d[eoa])`
 );
+/** "Lembrete: comprar copos". */
+const SO_O_NOME = /^\s*(?:tarefa|lembrete|pend[êe]ncia)\s*:/i;
+const PEDE = noComeco(
+	'(?:pede|peca|pedir|fal[ae]|diz|diga|mand[ae]|avis[ae])(?: (?:para|pra|pro|ao))?'
+);
+const INFINITIVO = noComeco('[a-z]{2,}[aei]r');
 const LIGA_AO_TITULO = noComeco(
 	'(?:de|para|pra|pro|que|sobre|chamad[oa]|com o (?:nome|titulo)(?: de)?)(?: [oa](?= ))?'
 );
@@ -53,17 +59,30 @@ function tomarEncontro(frase: Frase, agora: Date): Leitura | null {
 	return { ...lerEncontro(new Frase(m[0]), agora), periodo };
 }
 
+/** "Pede pro Fulano levar o som" é uma tarefa para ele. */
+function tomarEncarregado(frase: Frase, ctx: ContextoDoPedido): Quem | null {
+	const teste = frase.copia();
+	if (!teste.tirar(PEDE)) return null;
+	const quem = tomarPessoa(teste, ctx.pessoas);
+	teste.tirar(noComeco('para|pra'));
+	if (!quem || !teste.tem(INFINITIVO)) return null;
+	frase.tomar(frase.resto().length - teste.resto().length);
+	return quem;
+}
+
 export function lerTarefa({ texto, frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | null {
 	const { agora } = ctx;
 	const quando = quandoDe(agora);
-	const nova = frase.tirar(NOVA_TAREFA) !== null;
-	const lembrete = !nova && frase.tirar(ME_LEMBRA);
-	if (!nova && !lembrete) return null;
+	const soONome = SO_O_NOME.test(texto) && frase.tirar(noComeco(TAREFA));
+	const nova = soONome || frase.tirar(NOVA_TAREFA) !== null;
+	const lembrete = soONome ? soONome[0] === 'lembrete' && soONome : !nova && frase.tirar(ME_LEMBRA);
+	const encarregado = nova || lembrete ? null : tomarEncarregado(frase, ctx);
+	if (!nova && !lembrete && !encarregado) return null;
 	// "Me lembra do versículo" pede para contar de novo; "da reunião de sábado", para avisar.
 	const semVerbo = lembrete && / d[oa]$/.test(lembrete[0]) && !/esquecer/.test(lembrete[0]);
 	if (semVerbo && !lerPeriodo(frase.copia(), quando)) return null;
 
-	let quem: Quem | null = lembrete ? { eu: true } : null;
+	let quem: Quem | null = lembrete ? { eu: true } : encarregado;
 	let prazo: Periodo | null = null;
 	let l: Leitura | null = null;
 	const lerComeco = (parte: Frase) => {
@@ -100,14 +119,21 @@ export function lerTarefa({ texto, frase }: Preparada, ctx: ContextoDoPedido): P
 		periodo: doTitulo.tipos.length > 0 ? periodo : null,
 		sobra: []
 	};
-	return { acao: 'tarefa', titulo, prazo, quem, l: comFoco(citado, true, ctx) };
+	return {
+		acao: 'tarefa',
+		titulo,
+		prazo,
+		quem,
+		...(lembrete && { lembrete: true }),
+		l: comFoco(citado, true, ctx)
+	};
 }
 
 // ---------------------------------------------------------------------------
 // Encontro
 // ---------------------------------------------------------------------------
 
-const NOVO = '(?: (?:um|uma|novo|nova|outro|outra|mais um|mais uma|o|a))';
+const NOVO = '(?: (?:um|uma|novo|nova|outro|outra|mais um|mais uma|o|a|proxim[oa]))';
 const MARCAR = noComeco(
 	`(?:(?:marca|marque|marcar|cri[ae]|criar|cadastr[ae]|cadastrar|organiz[ae]|organizar|adicion[ae]|adicionar|inclu[ia]|incluir|faz|faca|fazer|novo|nova)(?: ai| pra mim| para mim| na agenda)?${NOVO}*|` +
 		`(?:agend[ae]|agendar|program[ae]|programar)(?: ai| pra mim| para mim)?${NOVO}+|agendar)(?= ${TIPO} )`
@@ -178,7 +204,7 @@ function separarEm(frase: Frase, expressao: RegExp): Frase | null {
 
 const POE =
 	'(?:escal[ae]|escalar|coloca|coloque|colocar|poe|por|ponha|bot[ae]|botar|inclu[ia]|incluir|adicion[ae]|adicionar|convoca|convoque)';
-const ME_POE = noComeco(`me ${POE}|${POE} (?:eu|me)`);
+const ME_POE = noComeco(`me ${POE}|${POE} (?:eu|me|(?:o )?meu nome)`);
 const POE_ALGUEM = noComeco(
 	`${POE} (?:alguem|gente|(?:uma|mais uma|outra) pessoa|mais alguem|outro)`
 );
@@ -197,9 +223,28 @@ export function lerEscalar({ frase }: Preparada, ctx: ContextoDoPedido): PedidoD
 		quem = tomarPessoa(frase, ctx.pessoas) ?? tomarNome(frase);
 		if (!quem) return null;
 	}
-	const naEscala = frase.tirarTodas(re('escalas?|funcao|funcoes')).length > 0;
+	const mais = tomarOutros(frase, ctx);
+	const naEscala = frase.tirarTodas(re('escalas?|funcao|funcoes|servir')).length > 0;
 	const l = encontroEm(frase, ctx.agora);
-	return { acao: 'escalar', quem, naEscala, l: comFoco(l, citaEncontro(l), ctx) };
+	return {
+		acao: 'escalar',
+		quem,
+		naEscala,
+		l: comFoco(l, citaEncontro(l), ctx),
+		...(mais && { mais })
+	};
+}
+
+/** "O Fulano e a Beltrana": o cartão é de um; os outros ficam para depois. */
+function tomarOutros(frase: Frase, ctx: ContextoDoPedido): true | null {
+	let achou: true | null = null;
+	for (;;) {
+		const teste = frase.copia();
+		teste.tirar(noComeco('e'));
+		if (!tomarPessoa(teste, ctx.pessoas)) return achou;
+		frase.tomar(frase.resto().length - teste.resto().length);
+		achou = true;
+	}
 }
 
 /** Quem não é da equipe: o nome vai até "na recepção", como foi escrito. */

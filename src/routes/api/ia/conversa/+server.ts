@@ -28,6 +28,8 @@ import { LIMITE_DIARIO_MENSAGENS, type RespostaConversa } from '$shared/conversa
  *
  * Com `Accept: text/event-stream`, a resposta do modelo sai enquanto ele escreve, e quem fecha a
  * tela para o modelo também. Com `?encontro=`, a pergunta foi feita na página dele: "quem vai?".
+ * Com `?acoes=1`, um pedido ("confirma que eu vou") volta preenchido em `acao`. Esta rota não
+ * grava nada dele: quem grava é a pessoa, no cartão, pelas rotas das telas.
  */
 export const POST = async ({ request, locals, url }) => {
 	const banco = db();
@@ -71,6 +73,7 @@ export const POST = async ({ request, locals, url }) => {
 			: await responderConversa(banco, actor, entrada, {
 					agora,
 					aberta: paginaAberta(url),
+					acoes: url.searchParams.get('acoes') === '1',
 					...escuta
 				});
 		if ('erro' in r) {
@@ -79,7 +82,7 @@ export const POST = async ({ request, locals, url }) => {
 			return r;
 		}
 		await registrar(banco, actor, r);
-		const { tokens: _, ...resposta } = r;
+		const { tokens: _, pedido: __, ...resposta } = r;
 		const restantes = Math.max(0, LIMITE_DIARIO_MENSAGENS - usadas - 1);
 		return { ok: true, ...resposta, restantes };
 	};
@@ -128,16 +131,23 @@ async function usadasHoje(banco: Banco, actor: Actor, agora: Date): Promise<numb
 	return Number(uso?.total ?? 0);
 }
 
-/** Log de uso da IA: quais assuntos, nunca o texto da conversa (pode ter dado pessoal). */
-async function registrar(banco: Banco, actor: Actor, { provedor, topicos, tokens }: Respondida) {
+/** Log de uso da IA: que assuntos ou pedido, nunca o texto da conversa (pode ter dado pessoal). */
+async function registrar(
+	banco: Banco,
+	actor: Actor,
+	{ provedor, topicos, tokens, pedido }: Respondida
+) {
 	await banco.insert(aiInteractionLog).values({
 		teamId: actor.teamId,
 		actorPersonId: actor.personId,
 		kind: 'pergunta',
 		permissionUsed: 'ai.use_basic',
 		provider: provedor,
-		promptSummary:
-			topicos.length > 0 ? `Pergunta sobre: ${topicos.join(', ')}` : 'Pergunta fora dos tópicos',
+		promptSummary: pedido
+			? `Pedido: ${pedido}`
+			: topicos.length > 0
+				? `Pergunta sobre: ${topicos.join(', ')}`
+				: 'Pergunta fora dos tópicos',
 		tokensEstimated: tokens
 	});
 }

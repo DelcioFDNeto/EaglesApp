@@ -152,6 +152,10 @@ export const comLugar = (p: Pedido, e: Encontro) =>
 
 const olhaParaTras = ({ l }: Pedido) => l.passado || l.ultimo;
 
+/** Ainda recebe resposta: não foi cancelado nem terminou. */
+export const aindaAberto = ({ agora }: Pedido, e: Encontro) =>
+	encontroAberto({ status: e.status, startsAt: e.inicio, endsAt: e.fim }, agora);
+
 /**
  * O encontro da página aberta, quando a pergunta é dele. "Quem vai no PG?" na página de um PG que
  * já passou é do próximo; "nesse PG", não.
@@ -255,7 +259,7 @@ const responder = (p: Pedido, e: Encontro) => ({
 	completo: `Responder: ${p.escrito(e.titulo)}`,
 	href: `/eventos/${e.id}`
 });
-const VER_EVENTOS = { rotulo: 'Ver eventos', href: '/eventos' };
+export const VER_EVENTOS = { rotulo: 'Ver eventos', href: '/eventos' };
 
 export async function agenda(p: Pedido): Promise<Parte | null> {
 	if (!podeVerEncontros(p)) return semAcessoAosEncontros;
@@ -287,7 +291,7 @@ export async function agenda(p: Pedido): Promise<Parte | null> {
 	return { texto: lista(titulo, linhas), atalhos: [VER_EVENTOS], usou: p.palavras };
 }
 
-const semAcessoAosEncontros: Parte = {
+export const semAcessoAosEncontros: Parte = {
 	texto: 'Você não tem permissão para ver os encontros.',
 	semPermissao: true
 };
@@ -341,8 +345,7 @@ async function minhaResposta(
 	p: Pedido,
 	e: Encontro
 ): Promise<{ texto: string; falta: boolean } | null> {
-	if (!encontroAberto({ status: e.status, startsAt: e.inicio, endsAt: e.fim }, p.agora))
-		return null;
+	if (!aindaAberto(p, e)) return null;
 	const r = await respostaAoEncontro(p.banco, p.actor, e);
 	if (!r) return null;
 	if (!r.minha) return { texto: 'Você ainda não respondeu se vai.', falta: true };
@@ -429,9 +432,8 @@ async function quemVai(p: Pedido, e: Encontro): Promise<string> {
 	const convidados = vao.reduce((soma, i) => soma + i.guests, 0);
 	const levam = convidados > 0 ? `, mais ${contar(convidados, 'convidado', 'convidados')}` : '';
 
-	const aberto = encontroAberto({ status: e.status, startsAt: e.inicio, endsAt: e.fim }, p.agora);
 	const faltam =
-		!l.naoVai && aberto && e.rsvpEnabled && organiza(p, e)
+		!l.naoVai && aindaAberto(p, e) && e.rsvpEnabled && organiza(p, e)
 			? await quemFaltaResponder(p.banco, {
 					teamId: p.actor.teamId,
 					publico: await carregarPublico(p.banco, e),

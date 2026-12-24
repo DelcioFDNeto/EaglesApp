@@ -41,6 +41,10 @@ describe('presença', () => {
 		['pode confirmar que eu vou no PG?', ['vou', 'pg']],
 		['confirma aí que eu vou amanhã, por favor', ['vou', 'amanhã']],
 		['me inscreve no retiro', ['vou', 'retiro']],
+		['confirma eu no PG', ['vou', 'pg']],
+		['bota meu nome no culto', ['vou', 'culto']],
+		['põe meu nome na lista do PG', ['vou', 'pg']],
+		['marca presença pra mim no culto', ['vou', 'culto']],
 		['vou na noite de jogos', ['vou', '+noite +jogo']],
 		['vou sim, se Deus quiser, no próximo PG', ['vou', 'pg']],
 		['não vou no PG', ['nao_vou', 'pg']],
@@ -50,19 +54,30 @@ describe('presença', () => {
 		['não vai dar pra eu ir no culto', ['nao_vou', 'culto']],
 		['não consigo ir sábado', ['nao_vou', 'no sábado, 26/12']],
 		['cancela minha presença no PG', ['nao_vou', 'pg']],
+		['desconfirma minha presença no PG', ['nao_vou', 'pg']],
 		['vou faltar no PG', ['nao_vou', 'pg']],
 		['avisa que eu não vou no culto', ['nao_vou', 'culto']],
 		['talvez eu vá no PG', ['talvez', 'pg']],
 		['não sei se vou no PG', ['talvez', 'pg']],
+		['não sei se vou no PG ainda', ['talvez', 'pg']],
 		['acho que vou no culto', ['talvez', 'culto']],
 		['vou tentar ir no PG', ['talvez', 'pg']],
 		['vou chegar atrasado', ['atrasado']],
 		['vou atrasar uns 15 minutos no PG', ['atrasado', 'pg', 'uns 15 minutos']],
+		['vou chegar uns 20 minutos atrasado no PG', ['atrasado', 'pg', 'uns 20 minutos']],
+		['chego meia hora mais tarde no culto', ['atrasado', 'culto', 'meia hora']],
 		['vou no PG, mas chego atrasado', ['atrasado', 'pg']],
 		['vou levar 2 amigos', ['convidado', 2]],
 		['vou no PG e levo um visitante', ['convidado', 'pg', 1]],
 		['vou com mais três pessoas no culto', ['convidado', 'culto', 3]],
-		['vou levar minha irmã', ['convidado', 1]]
+		['vou levar minha irmã', ['convidado', 1]],
+		['vou levar uns amigos no PG', ['convidado', 'pg']],
+		['vou levar uma amiga e um primo no culto', ['convidado', 'culto', 2]],
+		['eu e minha esposa vamos no culto', ['convidado', 'culto', 1]],
+		['vamos eu, minha esposa e dois amigos no PG', ['convidado', 'pg', 3]],
+		['muda minha resposta do PG para talvez', ['talvez', 'pg']],
+		['muda minha resposta pra não vou no PG', ['nao_vou', 'pg']],
+		['quero mudar minha resposta do PG', ['pg']]
 	])('%s', (texto, esperado) => {
 		expect(presenca(texto)).toEqual(esperado);
 	});
@@ -113,6 +128,14 @@ describe('presença', () => {
 		expect(ler('vou', { antes: ['quem foi no último PG?'] })).toEqual([]);
 	});
 
+	it('quem cancela ou muda fala do que já respondeu', () => {
+		const cancela = { opcao: 'nao_vou', deAntes: 'confirmou' };
+		expect(ler('cancela minha presença')[0]).toMatchObject(cancela);
+		const muda = { opcao: null, deAntes: 'respondeu' };
+		expect(ler('mudar minha resposta')[0]).toMatchObject(muda);
+		expect(ler('avisa que eu não vou')[0]).not.toHaveProperty('deAntes');
+	});
+
 	it('"não vou mais" sem dizer quando é assunto de conversa', () => {
 		expect(ler('não vou mais no culto')).toEqual([]);
 		expect(presenca('não vou mais no sábado')).toEqual(['nao_vou', 'no sábado, 26/12']);
@@ -144,7 +167,10 @@ describe('escala da pessoa', () => {
 		['não vou poder tocar no culto', ['não posso', 'culto +tocar']],
 		['me tira da escala de sábado', ['não posso', 'no sábado, 26/12']],
 		['me tira do louvor do PG', ['não posso', 'pg +louvor']],
-		['não consigo servir', ['não posso']]
+		['não consigo servir', ['não posso']],
+		['eu faço a dinâmica do PG', ['posso', 'pg +dinamica']],
+		['pode deixar a dinâmica comigo', ['posso', '+dinamica']],
+		['muda minha resposta da escala para não posso', ['não posso']]
 	])('%s', (texto, esperado) => {
 		expect(servir(texto)).toEqual(esperado);
 	});
@@ -176,7 +202,10 @@ describe('tarefa concluída', () => {
 		['terminei de comprar o gelo', ['comprar', 'gelo']],
 		['já comprei o gelo', ['comprei', 'gelo']],
 		['Comprei o gelo!', ['comprei', 'gelo']],
-		['já fiz a arte do convite', ['fiz', 'arte', 'convite']]
+		['já fiz a arte do convite', ['fiz', 'arte', 'convite']],
+		['gelo comprado', ['gelo', 'comprado']],
+		['o gelo já está comprado', ['gelo', 'comprado']],
+		['o som está pronto', ['som']]
 	])('sem dizer "tarefa", só vale se houver uma: %s', (texto, palavras) => {
 		expect(ler(texto)[0]).toMatchObject({ acao: 'concluir', palavras, explicito: false });
 	});
@@ -215,7 +244,10 @@ describe('tarefa nova', () => {
 			'me lembra que sábado tem ensaio',
 			['Sábado tem ensaio', 'no sábado, 26/12', 'eu', 'ensaio no sábado, 26/12']
 		],
-		['não me deixa esquecer de ligar para o Zé', ['Ligar para o Zé', '-', 'eu', '-']]
+		['não me deixa esquecer de ligar para o Zé', ['Ligar para o Zé', '-', 'eu', '-']],
+		['Lembrete: comprar copos amanhã', ['Comprar copos', 'amanhã', 'eu', '-']],
+		['pede pro Fulano levar o som amanhã', ['Levar o som', 'amanhã', 'Fulano de Tal', '-']],
+		['manda o Fulano de Tal comprar gelo', ['Comprar gelo', '-', 'Fulano de Tal', '-']]
 	])('%s', (texto, esperado) => {
 		expect(tarefa(texto)).toEqual(esperado);
 	});
@@ -259,9 +291,17 @@ describe('escalar alguém', () => {
 		['pode me escalar na recepção do culto?', ['eu', 'culto +recepcao']],
 		['escala o Zé da Silva na recepção do culto', ['"Zé da Silva"', 'culto +recepcao']],
 		['Colocar alguém na escala', ['-', '-']],
-		['escalar alguém para a dinâmica do PG', ['-', 'pg +dinamica']]
+		['escalar alguém para a dinâmica do PG', ['-', 'pg +dinamica']],
+		['me coloca para servir no PG', ['eu', 'pg']],
+		['coloca meu nome na escala do PG', ['eu', 'pg']]
 	])('%s', (texto, esperado) => {
 		expect(escalar(texto)).toEqual(esperado);
+	});
+
+	it('dois nomes: um de cada vez', () => {
+		const p = ler('escala o Fulano e a Beltrana Lima na recepção do PG')[0];
+		expect(p).toMatchObject({ acao: 'escalar', quem: { ids: ['Fulano de Tal'] }, mais: true });
+		expect(citado(p!)).toBe('pg +recepcao');
 	});
 
 	it('"me coloca no PG" é presença', () => {
@@ -300,7 +340,8 @@ describe('marcar encontro', () => {
 		[
 			'marca um PG sexta: estudo de Mateus 22:37',
 			['pg', 'Estudo de Mateus 22:37', 'na sexta, 25/12', '-', '-', '-']
-		]
+		],
+		['marca o próximo PG para sexta às 19h30', ['pg', 'PG', 'na sexta, 25/12', '19:30', '-', '-']]
 	])('%s', (texto, esperado) => {
 		expect(marcar(texto)).toEqual(esperado);
 	});
@@ -319,6 +360,7 @@ describe('o que ele ainda não faz', () => {
 		['cadastra um visitante', 'pessoa', ''],
 		['confirma a presença do Fulano no PG', 'presenca', 'pg'],
 		['confirma que o Fulano vai no PG', 'presenca', 'pg'],
+		['confirma o Fulano no PG', 'presenca', 'pg'],
 		['faz a chamada do PG', 'chamada', 'pg'],
 		['muda minha senha', 'conta', '']
 	])('%s', (texto, oque, encontro) => {
@@ -339,6 +381,10 @@ describe('não é pedido', () => {
 		'vou orar por isso',
 		'vou bem, e você?',
 		'vou pensar',
+		'estou cansado',
+		'fui convidado para um casamento',
+		'eu e minha esposa brigamos',
+		'manda um abraço para o Fulano',
 		'vou pregar no culto, me dá ideias?',
 		'vou fazer uma prova sábado, ora por mim',
 		'não vou desistir',

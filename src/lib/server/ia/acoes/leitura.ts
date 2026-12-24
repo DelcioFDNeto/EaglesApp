@@ -20,6 +20,7 @@ import {
 	TIPO,
 	comFoco,
 	preparar,
+	semLigacao,
 	tomarPessoa,
 	type ContextoDoPedido,
 	type NaoFaz,
@@ -77,8 +78,10 @@ const NAO_FACO: ReadonlyArray<[NaoFaz, RegExp]> = [
 		)
 	]
 ];
+const CONFIRMA_ALGUEM = noComeco('confirm[ae]|confirmar|marca|marque|marcar');
+const NA_ESCALA = re('escalas?|funcao|funcoes');
 const TROCA_NA_ESCALA = noComeco(
-	'(?:me )?(?:troca|troque|trocar|substitu[ia]|substituir)|(?:tir[ae]|tirar|remov[ae]|remove|remover|mud[ae]|mudar|cancel[ae]|cancelar)(?! (?:a |o )?(?:minha|meu|eu) )'
+	'(?:me )?(?:troca|troque|trocar|substitu[ia]|substituir)(?! (?:a )?minha resposta )|(?:tir[ae]|tirar|remov[ae]|remove|remover|mud[ae]|mudar|cancel[ae]|cancelar)(?! (?:a |o )?(?:minha|meu|eu) )'
 );
 
 function lerNaoFaz({ frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | null {
@@ -93,6 +96,10 @@ function lerNaoFaz({ frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | 
 	if (deQuem.tirar(noComeco(`${CONFIRMA} (?:a )?(?:presenca|ida) d[eoa]s?(?! ${TIPO} )`))) {
 		return nao('presenca');
 	}
+	const alguem = frase.copia();
+	if (alguem.tirar(CONFIRMA_ALGUEM) && tomarPessoa(alguem, ctx.pessoas)) {
+		return nao(alguem.tem(NA_ESCALA) ? 'escala' : 'presenca');
+	}
 	const queVai = frase.copia();
 	if (
 		queVai.tirar(noComeco(`${CONFIRMA} que`)) &&
@@ -103,8 +110,7 @@ function lerNaoFaz({ frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | 
 	}
 	const troca = frase.copia();
 	if (troca.tirar(TROCA_NA_ESCALA)) {
-		const daEscala = troca.tem(re('escalas?|funcao|funcoes'));
-		if (daEscala || tomarPessoa(troca, ctx.pessoas)) return nao('escala');
+		if (troca.tem(NA_ESCALA) || tomarPessoa(troca, ctx.pessoas)) return nao('escala');
 	}
 	return null;
 }
@@ -127,8 +133,17 @@ const MARCA_COMO = noComeco(`(?:marca|marque|marcar|coloca|deixa|poe|bota) ${A_T
 const ESTA_FEITA = noFim(`(?:(?:ja )?(?:esta|ta|foi|como|de|por) )?${FEITA}`);
 /** "Comprei", "abri", "fiz": o que se conta que já fez. */
 const JA_FIZ = re(
-	'(?<=^ (?:eu )?(?:ja )?(?:eu )?)(?!(?:vai|sai|cai|foi|sei|pai|lei|rei|ai|dai|ali|aqui|confirmei|respondi|faltei|servi|contribui) )(?:[a-z]{2,}(?:ei|i)|fiz|trouxe|pus)'
+	'(?<=^ (?:eu )?(?:ja )?(?:eu )?)(?!(?:vai|sai|cai|foi|fui|sei|pai|lei|rei|ai|dai|ali|aqui|confirmei|respondi|faltei|servi|contribui) )(?:[a-z]{2,}(?:ei|i)|fiz|trouxe|pus)'
 );
+
+/** "Gelo comprado", "o som está pronto". "Estou cansado" fala da pessoa. */
+const ESTA = re('(?:ja )?(?:esta|ta|estao|tao|foi|foram)');
+const FICOU_PRONTO = noFim(FEITA);
+const FICOU_FEITO = noFim(
+	'(?!(?:sabado|feriado|cuidado|obrigad[oa]|convidad[oa]|atrasad[oa]|confirmad[oa])s? )' +
+		'(?:[a-z]{2,}[ai]d[oa]s?|pag[oa]|entregue|limp[oa]|impress[oa])'
+);
+const DE_ALGUEM = re('eu|me|estou|to|sou|fui|fiquei|ando|voce|vc');
 
 function lerConclusao({ frase, pergunta }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | null {
 	if (pergunta) return null;
@@ -152,7 +167,12 @@ function lerConclusao({ frase, pergunta }: Preparada, ctx: ContextoDoPedido): Pe
 	if (frase.tirar(noComeco('(?:eu )?(?:ja )?(?:terminei|acabei) de(?= [a-z]+[aei]r )'))) {
 		return pronta(false);
 	}
-	if (!frase.tem(JA_FIZ)) return null;
+	if (!frase.tem(JA_FIZ)) {
+		if (frase.tem(DE_ALGUEM)) return null;
+		if (!frase.tirar(FICOU_PRONTO) && !frase.tem(FICOU_FEITO)) return null;
+		frase.tirar(ESTA);
+		return semLigacao(frase).length > 0 ? pronta(false) : null;
+	}
 	frase.tirar(noComeco('(?:eu )?ja(?: eu)?|eu'));
 	return frase.resto().length > 1 ? pronta(false) : null;
 }
@@ -185,7 +205,9 @@ export function lerAcao(texto: string, ctx: ContextoDoPedido): PedidoDeAcao[] {
 			lerNaoFaz(preparar(frase), ctx) ??
 			lerConclusao(preparar(frase), ctx) ??
 			lerEscalar(preparar(frase), ctx);
-		const lidas = unico?.acao === 'escalar' ? [...resposta, unico] : unico ? [unico] : resposta;
+		// O que só vale se o banco conhecer vem depois da resposta da pessoa, e não no lugar dela.
+		const duvidoso = unico?.acao === 'escalar' || (unico?.acao === 'concluir' && !unico.explicito);
+		const lidas = !unico ? resposta : duvidoso ? [...resposta, unico] : [unico];
 		if (lidas.length > 0) return lidas;
 	}
 	return [];

@@ -11,6 +11,7 @@ import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
 	event,
+	eventRegistration,
 	eventType,
 	featureFlag,
 	financeCategory,
@@ -687,6 +688,106 @@ describe('chat do assistente', () => {
 				expect(await r.json()).toMatchObject({ ok: true, provedor: 'anthropic' });
 				expect(dadosEnviados()).toBeNull();
 			}
+		});
+	});
+
+	describe('o pedido vira um cartão', () => {
+		// Estas mensagens não gastam o limite do dia dos outros testes.
+		afterEach(async () => void (await ctx.db.delete(aiInteractionLog)));
+		const ev: Record<string, string> = {};
+		const pedir = async (token: string, texto: string, pagina = '?acoes=1') =>
+			(
+				await conversaRoute.POST(
+					chamar(token, { conversa: C1, mensagens: [pessoa(texto)] }, {}, pagina)
+				)
+			).json();
+		beforeAll(async () => {
+			const [tipo] = await ctx.db.select().from(eventType).where(eq(eventType.slug, 'pg'));
+			for (const [chave, title, dias] of [
+				['perto', 'PG da varanda', 2],
+				['longe', 'PG da praça', 9]
+			] as const) {
+				const [e] = await ctx.db
+					.insert(event)
+					.values({
+						teamId: ctx.teamId,
+						eventTypeId: tipo!.id,
+						title,
+						startsAt: new Date(Date.now() + dias * 86_400_000)
+					})
+					.returning({ id: event.id });
+				ev[chave] = e!.id;
+			}
+		});
+		afterAll(async () => {
+			for (const e of Object.values(ev)) await ctx.db.delete(event).where(eq(event.id, e));
+		});
+
+		it('só propõe: nada é gravado, nada vai ao provedor, e o registro não guarda o texto', async () => {
+			const antes = enviados.length;
+			const r = await pedir(tk.membro!, 'Asa, confirma que eu vou no PG');
+			expect(r).toMatchObject({
+				ok: true,
+				resposta: 'Preenchi a sua resposta. Confira e toque em Enviar resposta.',
+				provedor: 'deterministico',
+				topicos: [],
+				atalhos: [],
+				acao: { tipo: 'presenca', encontroId: ev.perto }
+			});
+			expect(r).not.toHaveProperty('pedido');
+			expect(enviados.length).toBe(antes);
+			expect(await ctx.db.select().from(eventRegistration)).toEqual([]);
+			const [registro] = await ctx.db
+				.select()
+				.from(aiInteractionLog)
+				.orderBy(desc(aiInteractionLog.createdAt))
+				.limit(1);
+			expect(registro).toMatchObject({ kind: 'pergunta', promptSummary: 'Pedido: presenca' });
+		});
+
+		it('com a página de um encontro aberta, é dele', async () => {
+			const pagina = `?encontro=${ev.longe}&nela=1&acoes=1`;
+			expect((await pedir(tk.membro!, 'eu vou', pagina)).acao.encontroId).toBe(ev.longe);
+		});
+
+		it('sem permissão, o texto diz com quem é, e não há cartão', async () => {
+			const r = await pedir(tk.membro!, 'marca um PG sexta às 20h');
+			expect(r.resposta).toBe('Marcar encontro é com a liderança.');
+			expect(r).not.toHaveProperty('acao');
+		});
+
+		it('chega no fim, para quem recebe aos poucos', async () => {
+			const res = await conversaRoute.POST(
+				chamar(
+					tk.lider!,
+					{ conversa: C1, mensagens: [pessoa('marca um PG amanhã às 20h')] },
+					{ Accept: 'text/event-stream' },
+					'?acoes=1'
+				)
+			);
+			const lidos: EventoDaConversa[] = [];
+			for await (const e of lerEventos(res.body!)) lidos.push(e);
+			expect(lidos).toMatchObject([
+				{ tipo: 'fim', resposta: { acao: { tipo: 'encontro', hora: '20:00' } } }
+			]);
+		});
+
+		it('o app que não conhece o cartão continua como antes', async () => {
+			responder = responderOk('Toque em Eventos para confirmar.');
+			const r = await pedir(tk.membro!, 'confirma que eu vou no PG', '');
+			expect(r).toMatchObject({ provedor: 'anthropic', resposta: expect.any(String) });
+			expect(r).not.toHaveProperty('acao');
+			const semCartao = await pedir(tk.lider!, 'O que você faz?', '');
+			expect(semCartao.resposta).toMatch(/é sempre com você/);
+		});
+
+		it('a apresentação diz só o que aquela pessoa pode pedir', async () => {
+			const lider = (await pedir(tk.lider!, 'O que você faz?')).resposta;
+			expect(lider).toMatch(/• a sua resposta a um encontro ou à escala/);
+			expect(lider).toMatch(/• encontro novo/);
+			const membro = (await pedir(tk.membro!, 'O que você faz?')).resposta;
+			expect(membro).toMatch(/• a sua resposta a um encontro ou à escala/);
+			expect(membro).not.toMatch(/encontro novo|tarefa nova|nome na escala/);
 		});
 	});
 

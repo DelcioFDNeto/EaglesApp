@@ -2,8 +2,9 @@
  * A resposta a uma mensagem do chat, do que é mais certo para o que é aberto:
  *   1. só uma referência bíblica: o app confere e abre para ler (`biblia.ts`);
  *   2. cumprimento ou pergunta sobre o próprio assistente: ele se apresenta (`apresentacao.ts`);
- *   3. pergunta sobre a equipe: o banco responde, com o número das telas (`direto/`);
- *   4. o resto: o modelo, com códigos no lugar dos nomes (`pseudonimos.ts`, ADR 0003).
+ *   3. pedido ("confirma que eu vou"): um cartão preenchido, que só a pessoa grava (`acoes/`);
+ *   4. pergunta sobre a equipe: o banco responde, com o número das telas (`direto/`);
+ *   5. o resto: o modelo, com códigos no lugar dos nomes (`pseudonimos.ts`, ADR 0003).
  *
  * Ao modelo vai só o que a pessoa vê nas telas, e só dos assuntos que a pergunta cita. Sem modelo,
  * ou com falha dele, a pessoa recebe esses mesmos dados.
@@ -13,7 +14,8 @@ import type { Actor } from '$server/policy/policy';
 import { itensNavegacao } from '$lib/navegacao';
 import { NOME_DO_ASSISTENTE as NOME } from '$shared/assistente';
 import type { Atalho, RespostaConversa } from '$shared/conversa-ia';
-import { SEM_MODELO, responderSobreSi, semChamar } from './apresentacao';
+import { oQueFaz, proporAcao, type PropostaLida } from './acoes';
+import { responderSobreSi, semChamar, semModelo } from './apresentacao';
 import { passagensCitadas, responderSobreBiblia, type Passagem } from './biblia';
 import { carregarConfigIa } from './config';
 import {
@@ -30,7 +32,11 @@ import { encontroDaPagina } from './direto/encontros';
 import { gerarRespostaLlm, type ChamadaLlm, type RespostaLlm } from './provedor';
 import { Pseudonimos, codigosEnviados, nomesConhecidos } from './pseudonimos';
 
-export type Respondida = Omit<RespostaConversa, 'ok' | 'restantes'> & { tokens: number };
+export type Respondida = Omit<RespostaConversa, 'ok' | 'restantes'> & {
+	tokens: number;
+	/** Que tipo de pedido foi, só para o registro de uso. */
+	pedido?: string;
+};
 type Motivo = Extract<RespostaLlm, { ok: false }>['motivo'];
 /** Quem acompanha a resposta aos poucos: os pedaços, já com os nomes, e quantos há na frente. */
 export type Escuta = Pick<ChamadaLlm, 'aoReceber' | 'aoEsperar' | 'sinal'>;
@@ -70,6 +76,9 @@ const daEquipe = (d: RespostaDireta, aviso: string | null = null): Respondida =>
 		aviso
 	});
 
+const doPedido = ({ texto, atalhos = [], acao, aviso, pedido }: PropostaLida): Respondida =>
+	pronta({ resposta: texto, atalhos, aviso: aviso ?? null, pedido, ...(acao && { acao }) });
+
 const ler = ({ nome, url }: Passagem): Atalho => ({ rotulo: `Ler ${nome}`, href: url });
 
 /** Resposta sem modelo nenhum, igual em qualquer configuração. */
@@ -83,10 +92,16 @@ export async function responderConversa(
 	{
 		agora,
 		aberta,
+		acoes = false,
 		aoReceber,
 		aoEsperar,
 		sinal
-	}: { agora: Date; aberta?: PaginaAberta | null } & Escuta
+	}: {
+		agora: Date;
+		aberta?: PaginaAberta | null;
+		/** O app de quem pede mostra o cartão. */
+		acoes?: boolean;
+	} & Escuta
 ): Promise<Respondida | SemResposta> {
 	// Quem lê aqui dispensa o chamado: "Asa, quem prega?" é "quem prega?". O modelo recebe a frase
 	// como foi escrita, porque "Asa foi um bom rei?" fala de outro.
@@ -96,7 +111,8 @@ export async function responderConversa(
 	if (biblia) return respostaPronta(biblia.texto, biblia.passagens.map(ler));
 
 	const config = await carregarConfigIa(banco, actor.teamId);
-	const deSi = responderSobreSi(nova, config.ativo);
+	const fazer = acoes ? oQueFaz(actor) : [];
+	const deSi = responderSobreSi(nova, config.ativo, fazer);
 	if (deSi) return respostaPronta(deSi, []);
 
 	// A equipe inteira, numa ordem que só esta conversa usa: o mesmo código é a mesma pessoa a
@@ -111,6 +127,8 @@ export async function responderConversa(
 		perguntas: Math.min(aberta.perguntas, daPessoa.length)
 	};
 	const opcoes = { agora, p, equipe, pagina };
+	const proposta = acoes && (await proporAcao(banco, actor, daPessoa, opcoes));
+	if (proposta) return doPedido(proposta);
 	const direta = await responderDireto(banco, actor, daPessoa, opcoes);
 	if (direta) return daEquipe(direta);
 
@@ -118,7 +136,7 @@ export async function responderConversa(
 	const lembrete = lembreteDeCuidado(nova);
 	if (!config.ativo) {
 		const dados = await citados(false);
-		if (!dados) return pronta({ resposta: SEM_MODELO, aviso: lembrete });
+		if (!dados) return pronta({ resposta: semModelo(fazer), aviso: lembrete });
 		const soDados = 'Nenhum modelo de IA está ligado: estes são só os dados que a pergunta cita.';
 		return daEquipe(dados, [lembrete, soDados].filter(Boolean).join(' '));
 	}

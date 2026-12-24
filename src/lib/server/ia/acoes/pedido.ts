@@ -22,18 +22,28 @@ export type NaoFaz =
 
 export type Presenca = {
 	acao: 'presenca';
-	opcao: OpcaoPedida;
+	/** Nula em "muda minha resposta": a pessoa escolhe. */
+	opcao: OpcaoPedida | null;
 	convidados: number | null;
 	obs: string;
 	explicito: boolean;
+	/** "Cancela minha presença", "muda minha resposta": fala de um encontro que ela já respondeu. */
+	deAntes?: 'confirmou' | 'respondeu';
 };
 export type Servir = { acao: 'servir'; posso: boolean; motivo: string; explicito: boolean };
 /** `explicito`: a pessoa disse "tarefa". Sem isso, só vale se houver uma com essas palavras. */
-type Concluir = { acao: 'concluir'; palavras: string[]; explicito: boolean };
-type Tarefa = { acao: 'tarefa'; titulo: string; prazo: Periodo | null; quem: Quem | null };
+export type Concluir = { acao: 'concluir'; palavras: string[]; explicito: boolean };
+export type Tarefa = {
+	acao: 'tarefa';
+	titulo: string;
+	prazo: Periodo | null;
+	quem: Quem | null;
+	/** "Me lembra de…": ela não disse "tarefa". */
+	lembrete?: true;
+};
 /** `naEscala`: a pessoa disse "escala", então o pedido é este mesmo sem dizer a função. */
-type Escalar = { acao: 'escalar'; quem: Quem | null; naEscala: boolean };
-type Encontro = {
+export type Escalar = { acao: 'escalar'; quem: Quem | null; naEscala: boolean };
+export type EncontroNovo = {
 	acao: 'encontro';
 	/** "pg", "culto"; `null` em "um encontro". */
 	tipo: string | null;
@@ -45,7 +55,7 @@ type Encontro = {
 };
 /** `l`: o encontro citado. Em `l.sobra`, o que pode ser título dele, função ou nada disso. */
 export type PedidoDeAcao = (
-	Presenca | Servir | Concluir | Tarefa | Escalar | Encontro | { acao: 'nao_faz'; oque: NaoFaz }
+	Presenca | Servir | Concluir | Tarefa | Escalar | EncontroNovo | { acao: 'nao_faz'; oque: NaoFaz }
 ) & {
 	l: Leitura;
 	/** A mensagem tem outra pergunta ou outro pedido, que fica para depois. */
@@ -68,7 +78,7 @@ export type ContextoDoPedido = {
 export const LIGACAO = new Set(
 	(
 		'a o as os um uma uns umas no na nos nas ao aos pro pra pros pras para de do da dos das em la ai ' +
-		'sim tambem eu me que e mas ja so mesmo gente pessoal viu'
+		'sim tambem eu me mim que e mas ja so ainda mesmo gente pessoal viu'
 	).split(' ')
 );
 export const semLigacao = (frase: Frase) =>
@@ -88,7 +98,7 @@ const PODE = noComeco(
 	'(?:(?:voce|vc|tu) )?(?:pode|poderia|podia|consegue|conseguiria|tem como|(?:da|daria)(?= (?:pra|para) ))(?: ai| voce| vc)?(?: (?:para|pra)(?: (?:voce|vc|eu))?)?'
 );
 const QUERO = noComeco(
-	'(?:eu )?(?:quero|queria|preciso|precisava|gostaria|vamos|bora)(?: de)?(?: que (?:voce|vc|o asa))?(?! (?:ir|sair|participar|servir|muito|entrar) )|me (?:ajuda|ajude)(?: a)?(?= (?:cri|marc|agend|escal|confirm)[a-z]+ )'
+	'(?:eu )?(?:quero|queria|preciso|precisava|gostaria|vamos(?! eu )|bora)(?: de)?(?: que (?:voce|vc|o asa))?(?! (?:ir|sair|participar|servir|muito|entrar) )|me (?:ajuda|ajude)(?: a)?(?= (?:cri|marc|agend|escal|confirm)[a-z]+ )'
 );
 /** Não muda a resposta: "vou sim, se Deus quiser". */
 export const SEM_PESO = re(

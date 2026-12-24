@@ -30,31 +30,48 @@ const SABE = `• encontros, escalas e quem confirmou
 • pessoas e financeiro, dentro do que você pode ver
 • onde fica cada coisa no app`;
 const EXEMPLOS = 'Por exemplo: "Quando é o próximo PG?" ou "Quais são as minhas tarefas?"';
+const EXEMPLOS_COM_PEDIDO = 'Por exemplo: "Quando é o próximo PG?" ou "Confirma que eu vou no PG"';
 const LIGAR_UM_MODELO = `Para conversar sobre outros assuntos, o Master liga um modelo na tela do ${NOME}, no botão Configurar IA.`;
 
+/**
+ * O que esta pessoa pode pedir para ele preencher, um item por linha. Vazio no app que ainda não
+ * mostra o cartão: lá ele só responde.
+ */
+type Fazer = readonly string[];
+
+const paragrafos = (...partes: Array<string | false>) => partes.filter(Boolean).join('\n\n');
+const preencho = (fazer: Fazer) =>
+	`Também preencho para você, e nada é gravado antes de você tocar no botão:
+${fazer.map((f) => `• ${f}`).join('\n')}`;
+
 /** Para a pergunta aberta, quando não há modelo. */
-export const SEM_MODELO = `Nenhum modelo de IA está ligado, então respondo só o que o app sabe:
+export const semModelo = (fazer: Fazer = []) =>
+	paragrafos(
+		`Nenhum modelo de IA está ligado, então respondo só o que o app sabe:
 ${SABE}
-• passagens da Bíblia, como João 3:16
+• passagens da Bíblia, como João 3:16`,
+		fazer.length > 0 && preencho(fazer),
+		fazer.length > 0 ? EXEMPLOS_COM_PEDIDO : EXEMPLOS,
+		LIGAR_UM_MODELO
+	);
 
-${EXEMPLOS}
-
-${LIGAR_UM_MODELO}`;
-
-const quemSou = (
-	comModelo: boolean
-) => `Sou o ${NOME}, assistente dos Eagles: um programa, e não uma pessoa. Pergunte sobre:
+const quemSou = (comModelo: boolean, fazer: Fazer) =>
+	paragrafos(
+		`Sou o ${NOME}, assistente dos Eagles: um programa, e não uma pessoa. Pergunte sobre:
 ${SABE}
-• ${comModelo ? 'a Bíblia, ideias para encontros e textos' : 'passagens da Bíblia, como João 3:16'}
+• ${comModelo ? 'a Bíblia, ideias para encontros e textos' : 'passagens da Bíblia, como João 3:16'}`,
+		fazer.length > 0 && preencho(fazer),
+		fazer.length > 0 ? EXEMPLOS_COM_PEDIDO : EXEMPLOS,
+		fazer.length === 0 &&
+			'Eu respondo e mostro a tela certa. Criar, confirmar ou mudar algo no app é sempre com você.',
+		!comModelo && LIGAR_UM_MODELO
+	);
 
-${EXEMPLOS}
-
-Eu respondo e mostro a tela certa. Criar, confirmar ou mudar algo no app é sempre com você.${comModelo ? '' : `\n\n${LIGAR_UM_MODELO}`}`;
-
-const oQuePedir = (comModelo: boolean) =>
-	comModelo
+const oQuePedir = (comModelo: boolean, fazer: Fazer) =>
+	(comModelo
 		? 'Pergunte sobre os encontros, a sua escala, o app ou a Bíblia, ou peça ideias para o próximo PG.'
-		: 'Pergunte sobre os encontros, a sua escala ou as suas tarefas, ou peça uma passagem da Bíblia, como João 3:16.';
+		: 'Pergunte sobre os encontros, a sua escala ou as suas tarefas, ou peça uma passagem da Bíblia, como João 3:16.') +
+	(fazer.length > 0 ? ' Também dá para pedir: "confirma que eu vou".' : '');
 
 const ELE = `(?:voce|vc|(?:[oa] )?${normalizar(NOME)})`;
 /** A mensagem inteira pergunta dele. "Quem foi Asa?" é do rei de Judá, e segue para a conversa. */
@@ -82,10 +99,16 @@ function devolver(cumprimento: string): string {
  * Cumprimento, agradecimento e pergunta sobre o próprio assistente: a resposta pronta; `null` nas
  * outras mensagens. `texto`: já sem o chamado, então quem só escreveu o nome chega vazio.
  */
-export function responderSobreSi(texto: string, comModelo: boolean): string | null {
+export function responderSobreSi(
+	texto: string,
+	comModelo: boolean,
+	fazer: Fazer = []
+): string | null {
 	const t = normalizar(texto);
 	const oi = texto === '' ? 'cumprimento' : gentileza(texto);
 	if (oi === 'agradecimento') return 'Por nada! Se precisar, é só chamar.';
-	if (oi) return `${devolver(t)} Sou o ${NOME}, assistente dos Eagles. ${oQuePedir(comModelo)}`;
-	return SOBRE_SI.test(t.replace(CUMPRIMENTO_NA_FRENTE, '')) ? quemSou(comModelo) : null;
+	if (oi) {
+		return `${devolver(t)} Sou o ${NOME}, assistente dos Eagles. ${oQuePedir(comModelo, fazer)}`;
+	}
+	return SOBRE_SI.test(t.replace(CUMPRIMENTO_NA_FRENTE, '')) ? quemSou(comModelo, fazer) : null;
 }

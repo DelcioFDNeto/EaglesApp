@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
-import { criarPessoaComPapel } from './helpers/financeiro';
+import { cenario, em } from './helpers/equipe';
 import { setTestDatabase } from '../../src/lib/server/db';
 import { resetEnvCache } from '../../src/lib/server/env';
 import { responderDireto, type RespostaDireta } from '../../src/lib/server/ia/direto';
@@ -37,12 +37,9 @@ import {
 } from '../../src/lib/server/db/schema';
 
 const AGORA = new Date('2026-12-23T15:00:00Z');
-/** Horário de Brasília: `em('2026-12-26', '19:30')`. */
-const em = (dia: string, hora = '19:30') => new Date(`${dia}T${hora}:00-03:00`);
 
 let ctx: BancoDeTeste;
-const id: Record<string, string> = {};
-const ev: Record<string, string> = {};
+const { id, ev, criarEvento, pessoa } = cenario(() => ctx);
 
 async function perguntar(
 	quem: string,
@@ -63,55 +60,6 @@ async function texto(quem: string, ...textos: string[]): Promise<string> {
 	const r = await pergunta(quem, ...textos);
 	if (!r) throw new Error(`"${textos.at(-1)}" ficou sem resposta direta`);
 	return r.texto;
-}
-
-async function criarEvento(
-	chave: string,
-	dados: Partial<typeof event.$inferInsert> & { title: string; eventTypeId: string; startsAt: Date }
-) {
-	const [criado] = await ctx.db
-		.insert(event)
-		.values({ teamId: ctx.teamId, ...dados })
-		.returning({ id: event.id });
-	ev[chave] = criado!.id;
-	return criado!.id;
-}
-
-async function pessoa(
-	chave: string,
-	nome: string,
-	papel: string,
-	dados: {
-		escopo?: 'global' | 'self' | { grupo: string };
-		nascimento?: string;
-		estagio?: string;
-		grupo?: string;
-	} = {}
-) {
-	const criada = await criarPessoaComPapel(
-		ctx,
-		nome,
-		`${chave}@eagles.test`,
-		papel,
-		dados.escopo ?? 'self'
-	);
-	id[chave] = criada.id;
-	if (dados.nascimento) {
-		await ctx.db
-			.update(person)
-			.set({ birthDate: dados.nascimento })
-			.where(eq(person.id, criada.id));
-	}
-	await ctx.db
-		.insert(personProfile)
-		.values({ personId: criada.id, status: dados.estagio ?? 'membro' });
-	if (dados.grupo) {
-		await ctx.db.insert(groupMember).values({
-			groupId: dados.grupo,
-			personId: criada.id,
-			joinedAt: em('2026-01-01')
-		});
-	}
 }
 
 beforeAll(async () => {

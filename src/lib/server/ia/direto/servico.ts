@@ -2,7 +2,7 @@
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { escala, eventRegistration, person, responsabilidade } from '$server/db/schema';
 import { can, groupsWhere } from '$server/policy/policy';
-import { encontroAberto, presencaDeQuemEstaNaEscala } from '$server/responsabilidades/resposta';
+import { presencaDeQuemEstaNaEscala } from '$server/responsabilidades/resposta';
 import { listarTarefas } from '$server/tarefas/regras';
 import { comMaiuscula } from '$shared/convite';
 import { precisaDeOutraPessoa, situacaoNaEscala, type SituacaoNaEscala } from '$shared/escala';
@@ -19,6 +19,7 @@ import {
 	type Pedido
 } from './comum';
 import {
+	aindaAberto,
 	cancelado,
 	comLugar,
 	daPagina,
@@ -28,14 +29,19 @@ import {
 	type Encontro
 } from './encontros';
 
-const VER_ESCALAS = { rotulo: 'Ver escalas', href: '/responsabilidades' };
-const VER_TAREFAS = { rotulo: 'Ver tarefas', href: '/tarefas' };
+export const VER_ESCALAS = { rotulo: 'Ver escalas', href: '/responsabilidades' };
+export const VER_TAREFAS = { rotulo: 'Ver tarefas', href: '/tarefas' };
+
+/** As escalas e as tarefas são da mesma permissão. */
+export const podeVerServico = ({ actor }: Pedido) =>
+	can(actor, 'responsibility.view', { personId: actor.personId }) ||
+	groupsWhere(actor, 'responsibility.view').length > 0;
 
 // ---------------------------------------------------------------------------
 // Funções citadas
 // ---------------------------------------------------------------------------
 
-type Funcao = { id: string; nome: string; tipoEventoId: string | null; ativo: boolean };
+export type Funcao = { id: string; nome: string; tipoEventoId: string | null; ativo: boolean };
 
 /** Como as pessoas falam de cada função. Só vale se a equipe tiver uma função com a palavra. */
 const JEITOS_DE_DIZER: Array<[ditas: string, funcao: string[]]> = [
@@ -114,7 +120,7 @@ const DITO_A_MIM: Record<SituacaoNaEscala, string> = {
 	sem_resposta: 'falta dizer se você pode'
 };
 
-const cuidaDaEscala = ({ actor }: Pedido, e: Encontro) =>
+export const cuidaDaEscala = ({ actor }: Pedido, e: Encontro) =>
 	can(actor, 'responsibility.manage', { groupId: e.groupId });
 
 async function itensDe(p: Pedido, alvo: readonly Encontro[]): Promise<Item[]> {
@@ -141,10 +147,6 @@ async function itensDe(p: Pedido, alvo: readonly Encontro[]): Promise<Item[]> {
 		.map((l) => {
 			const { e } = porId.get(l.eventId)!;
 			const ve = l.personId === p.actor.personId || cuidaDaEscala(p, e);
-			const aberto = encontroAberto(
-				{ status: e.status, startsAt: e.inicio, endsAt: e.fim },
-				p.agora
-			);
 			return {
 				encontro: e,
 				funcaoId: l.funcaoId,
@@ -152,7 +154,7 @@ async function itensDe(p: Pedido, alvo: readonly Encontro[]): Promise<Item[]> {
 				personId: l.personId,
 				nome: l.personId ? p.nomeDe(l.personId, l.nome) : p.escrito(l.nome),
 				proposta: l.status === 'proposta',
-				situacao: ve ? situacaoNaEscala(l, l.presenca, aberto) : null
+				situacao: ve ? situacaoNaEscala(l, l.presenca, aindaAberto(p, e)) : null
 			};
 		})
 		.sort((a, b) => porId.get(a.encontro.id)!.i - porId.get(b.encontro.id)!.i);
@@ -166,10 +168,7 @@ function comSituacao(i: Item): string {
 
 export async function escalas(p: Pedido): Promise<Parte | null> {
 	const { actor, l } = p;
-	const pode =
-		can(actor, 'responsibility.view', { personId: actor.personId }) ||
-		groupsWhere(actor, 'responsibility.view').length > 0;
-	if (!pode) {
+	if (!podeVerServico(p)) {
 		return {
 			texto: 'Você não tem permissão para ver as escalas.',
 			semPermissao: true,
@@ -230,9 +229,7 @@ export async function escalas(p: Pedido): Promise<Parte | null> {
 		);
 		const linhas = [
 			...dele.map((i) => `• ${i.funcao}: ${comSituacao(i)}`),
-			...(encontroAberto({ status: e.status, startsAt: e.inicio, endsAt: e.fim }, p.agora)
-				? vazias.map((f) => `• ${p.escrito(f.nome)}: ninguém ainda`)
-				: [])
+			...(aindaAberto(p, e) ? vazias.map((f) => `• ${p.escrito(f.nome)}: ninguém ainda`) : [])
 		];
 		return linhas.length > 0
 			? `${comLugar(p, e)}:\n${linhas.join('\n')}`
@@ -375,10 +372,7 @@ const dataCurta = (iso: string) => iso.slice(5).split('-').reverse().join('/');
 
 export async function tarefas(p: Pedido): Promise<Parte | null> {
 	const { actor, l, agora } = p;
-	const pode =
-		can(actor, 'responsibility.view', { personId: actor.personId }) ||
-		groupsWhere(actor, 'responsibility.view').length > 0;
-	if (!pode) {
+	if (!podeVerServico(p)) {
 		return {
 			texto: 'Você não tem permissão para ver as tarefas.',
 			semPermissao: true,

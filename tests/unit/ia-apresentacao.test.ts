@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { responderSobreSi, semChamar } from '$server/ia/apresentacao';
+import { responderSobreSi, semChamar, semModelo } from '$server/ia/apresentacao';
 import { responderSobreBiblia } from '$server/ia/biblia';
 import { lerConversa } from '$server/ia/leitura';
 
@@ -144,6 +144,19 @@ describe('o que ele diz de si', () => {
 			expect(texto).toMatch(/dentro do que você pode ver/);
 			expect(texto).toMatch(/é sempre com você/);
 		}
+	});
+
+	it('no app que mostra o cartão, diz o que preenche e quem grava', () => {
+		const fazer = ['a sua resposta a um encontro', 'encontro novo'];
+		const texto = responderSobreSi('O que você faz?', true, fazer);
+		expect(texto).toMatch(/• a sua resposta a um encontro\n• encontro novo\n/);
+		expect(texto).toMatch(/nada é gravado antes de você tocar no botão/);
+		expect(texto).toMatch(/"Confirma que eu vou no PG"/);
+		expect(texto).not.toMatch(/é sempre com você/);
+		expect(responderSobreSi('Oi', true, fazer)).toMatch(/"confirma que eu vou"/);
+		expect(responderSobreSi('Oi', true)).not.toMatch(/confirma/);
+		expect(semModelo(fazer)).toMatch(/• encontro novo/);
+		expect(semModelo()).not.toMatch(/tocar no botão/);
 	});
 
 	it('só promete conversa quando há um modelo ligado', () => {
