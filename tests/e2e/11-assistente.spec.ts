@@ -106,7 +106,14 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 			await expect(conversa.getByText('Escute primeiro. Leia Provérbios 17:17.')).toBeVisible();
 			await expect(conversa.getByText('Pensando…')).toHaveCount(0);
 			await expect(conversa.getByRole('link')).toHaveCount(0);
+			// O bico abre e fecha enquanto ele escreve, e só enquanto escreve.
+			const falando = () =>
+				page.evaluate(() =>
+					document.getAnimations().some((a) => /falar$/.test((a as CSSAnimation).animationName))
+				);
+			expect(await falando()).toBe(true);
 			await ollama.terminar();
+			await expect.poll(falando).toBe(false);
 			const passagem = conversa.getByRole('link', { name: 'Ler Provérbios 17:17' });
 			await expect(passagem).toHaveAttribute('target', '_blank');
 			await expect(passagem).toHaveAttribute('href', /^https:\/\/www\.bible\.com\//);

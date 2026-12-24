@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Botao from '$ui/Botao.svelte';
-	import VistoDesenhado from '$ui/VistoDesenhado.svelte';
 	import RespostaDaEscala from '$lib/eventos/RespostaDaEscala.svelte';
 	import { BOTAO_DA_ACAO } from '$shared/acoes-ia';
 	import { faltaNaAcao } from './acao';
+	import AsaInteiro, { prepararJoinha } from './AsaInteiro.svelte';
 	import CamposDaAcao from './CamposDaAcao.svelte';
 	import { conversa } from './conversa.svelte';
 	import type { MensagemAcao } from './historico';
@@ -19,6 +19,10 @@
 	let tentou = $state(false);
 	const falta = $derived(tentou ? faltaNaAcao(mensagem.acao) : null);
 	const erro = $derived(falta?.texto ?? mensagem.erro);
+
+	onMount(() => {
+		if (mensagem.situacao === 'aberta') prepararJoinha();
+	});
 
 	async function gravar() {
 		tentou = true;
@@ -49,8 +53,9 @@
 <div class="cartao" bind:this={raiz}>
 	{#if mensagem.situacao === 'feita'}
 		<div class="feito">
-			<VistoDesenhado tamanho={24} />
 			<p tabindex="-1">{mensagem.texto}</p>
+			<!-- `tentou`: foi nesta tela, agora. Quem volta à conversa depois não vê o braço subir de novo. -->
+			<div class="figura"><AsaInteiro gesto="joinha" parado={!tentou} /></div>
 		</div>
 		{#each mensagem.funcoes ?? [] as funcao (funcao.escalaId)}
 			<RespostaDaEscala {funcao} aoResponder={(f) => conversa.respondeuFuncao(mensagem.id, f)} />
@@ -120,13 +125,18 @@
 		align-items: center;
 		gap: var(--esp-2);
 	}
+	/* Ele olha para o texto. */
 	.feito {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		gap: var(--esp-3);
 	}
 	.feito p {
 		flex: 1;
 		min-width: 0;
+	}
+	.figura {
+		flex: none;
+		width: 80px;
 	}
 </style>

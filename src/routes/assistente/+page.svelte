@@ -5,11 +5,11 @@
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Vazio from '$ui/Vazio.svelte';
-	import { ROSTO_DO_ASA } from '$ui/arte';
 	import { api } from '$lib/api';
 	import Conversa from '$lib/assistente/Conversa.svelte';
 	import { conversa } from '$lib/assistente/conversa.svelte';
 	import { novoId } from '$lib/assistente/historico';
+	import RostoDoAsa from '$lib/assistente/RostoDoAsa.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import Atalhos, { type Atalho } from './Atalhos.svelte';
 	import ConfigurarIa from './ConfigurarIa.svelte';
@@ -121,7 +121,7 @@
 	<div class="pilha chat">
 		<header class="topo">
 			{#if conversa.mensagens.length > 0}
-				<img class="rosto surgir" src={ROSTO_DO_ASA} alt="" width="48" height="48" />
+				<span class="rosto surgir"><RostoDoAsa tamanho={48} /></span>
 			{/if}
 			<div class="nome">
 				<h1>{NOME_DO_ASSISTENTE}</h1>
@@ -209,6 +209,7 @@
 		flex-wrap: wrap;
 	}
 	.rosto {
+		display: flex;
 		flex: none;
 	}
 	.nome {

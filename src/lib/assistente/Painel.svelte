@@ -3,7 +3,6 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Gaveta from '$ui/Gaveta.svelte';
 	import Icone from '$ui/Icone.svelte';
-	import { ROSTO_DO_ASA } from '$ui/arte';
 	import { api } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
@@ -11,6 +10,7 @@
 	import { conversa } from './conversa.svelte';
 	import { encontroDaRota, sugestoesDaTela } from './na-tela';
 	import { painel } from './painel.svelte';
+	import RostoDoAsa from './RostoDoAsa.svelte';
 
 	/** O assistente por cima da tela atual: a mesma conversa da tela dele, sem sair de onde se está. */
 
@@ -37,7 +37,7 @@
 	{#snippet antes()}
 		<!-- Na conversa vazia ele aparece inteiro, logo abaixo. -->
 		{#if conversa.mensagens.length > 0}
-			<img class="rosto surgir" src={ROSTO_DO_ASA} alt="" width="40" height="40" />
+			<span class="rosto surgir"><RostoDoAsa tamanho={40} /></span>
 		{/if}
 	{/snippet}
 	{#snippet acoes()}
@@ -70,6 +70,7 @@
 
 <style>
 	.rosto {
+		display: flex;
 		flex: none;
 		margin-block: calc(-1 * var(--esp-1));
 		margin-right: var(--esp-1);

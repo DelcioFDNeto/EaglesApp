@@ -177,7 +177,7 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 | Dezenas por ficha    | Campo corrigido (Arena)               | O erro sai em 120 ms e o visto se desenha, no espaço que já era dele: nada empurra nada                                                                                                                                                        |
 | Raro                 | Ficha enviada (Arena)                 | Sequência única (~2 s): feixe de luz abre, o cartão chega de costas (brasão) e vira, as barras enchem em cascata, a águia pousa no canto dele com as estrelas, um brilho passa e 12 penas caem uma vez. Com mouse, o cartão inclina até 6°     |
 | Ocasional            | Entrada e convite (Arena)             | Desktop: a águia entra uma vez (900 ms), quando a imagem carrega. Convite: o brasão abre as asas (760 ms). Conteúdo em cascata curta                                                                                                           |
-| Ocasional            | O Asa                                 | Na boas-vindas ele entra assim que a imagem carrega (420 ms, 16 px + opacidade). Se a resposta chega com a conversa fechada, a cabeça se levanta uma vez (480 ms, 5 px) e o ponto vermelho fica. Com mouse, ela cresce 6%. Nada em loop        |
+| Ocasional            | O Asa                                 | Boas-vindas: entra quando a imagem carrega (420 ms) e pisca. Cartão gravado: o braço sobe num joinha (1,1 s). Resposta com a conversa fechada: a cabeça se levanta (480 ms). Uma vez cada. O bico só mexe enquanto a resposta é escrita        |
 | Manipulação direta   | Nota 0–10 e enquadramento da foto     | **Sem transição:** a barra e a foto seguem o dedo na hora. Só o toque que centraliza a foto anima (200 ms)                                                                                                                                     |
 
 - Barras de proporção usam `transform: scaleX()`, nunca `width`.
@@ -187,7 +187,7 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 - `@media (hover: hover)` → `:hover` só em dispositivo com apontador real (não prender hover no touch).
 - Atalhos de teclado e command palettes abrem instantaneamente (`0 ms`). Ação disparada pelo teclado nunca anima, mesmo quando a mesma ação pelo mouse anima.
 - Transições de tela ficam em `src/lib/transicoes.ts` (tipo em `<html data-vt>`) e `app.css` (seção "Transições de tela"). Nomes de transição: `.vt-conteudo`, `.vt-menu`, `.vt-barra`. O conteúdo antigo some na hora (animá-lo com a página rolada o faria voar desde a rolagem).
-- Zero loops infinitos (`pulse`/`glow`/`shimmer`) em elementos persistentes. A exceção são as cenas (poeira, luzes, troféu girando), que ficam paradas com movimento reduzido.
+- Zero loops infinitos (`pulse`/`glow`/`shimmer`) em elementos persistentes. As exceções são o que mostra trabalho em andamento e acaba com ele (spinner, os pontos de "Pensando…", o bico do Asa enquanto escreve) e as cenas (poeira, luzes, troféu girando). O bico e as cenas ficam parados com movimento reduzido.
 
 ## 7. Regras de uso (anti "cara de IA")
 
@@ -202,7 +202,7 @@ Transições **apenas** em propriedades compostas: `transform`, `opacity`, `back
 9. **Formulário comprido mostra só o essencial.** O resto fica num bloco que abre no lugar (`<details>`), diz numa linha o que está valendo e se abre sozinho quando o erro está lá dentro.
 10. **Página com trabalhos de momentos diferentes usa abas,** com a aba no endereço (`?aba=`) e os painéis montados, para trocar de aba não perder nada.
 11. **O assistente é o Asa.** Com artigo, como a equipe fala: "Escrever com o Asa", "O Asa respondeu". O nome mora em `src/lib/shared/assistente.ts`; nas telas, usar a constante. "Assistente" diz o que ele é ("Assistente ligado"), e "IA" fica para a tecnologia (Configurar IA, modelo). Ele não finge ser gente: quando perguntam, diz que é um programa.
-12. **O rosto do Asa é sempre o mesmo** (`ROSTO_DO_ASA`, em `src/lib/ui/arte.ts`): no botão do canto, no menu, na busca, no tour, no topo da conversa e em "Pensando…". Inteiro, só na boas-vindas. Não se repete em cada resposta.
+12. **O rosto do Asa é sempre o mesmo** (`ROSTO_DO_ASA`, em `src/lib/ui/arte.ts`): no botão do canto, no menu, na busca, no tour, no topo da conversa e em "Pensando…", onde fica de bico fechado. Inteiro, só na boas-vindas e no cartão gravado. Não se repete em cada resposta.
 
 ## 8. Primitivas de interface (`src/lib/ui/`)
 
@@ -260,6 +260,7 @@ Recortes com fundo transparente das imagens da equipe (04/12/2026; as águias co
 | `brasao-asa.webp`, `brasao-corpo.webp` | Águia de frente em partes; a asa direita é a mesma, espelhada    | `BrasaoAguia`: convite no celular, verso do cartão                                                           |
 | `pena.webp`, `pena-clara.webp`         | Penas com a textura das águias                                   | Fundo da Arena e chuva de penas do final                                                                     |
 | `asa.webp`                             | O Asa, recortado no contorno vermelho (24/12/2026)               | Origem de `p/asa-320.webp` (boas-vindas da conversa) e de `p/asa-rosto-162.webp` (o rosto)                   |
+| `asa-{corpo,braco,olhos,bico}.webp`    | O Asa em partes, na mesma tela, para mexer (24/12/2026)          | Origem de `p/asa-{corpo,braco,olhos}` (`AsaInteiro`) e `p/asa-bico` (`RostoDoAsa`)                           |
 | `p/`                                   | As mesmas águias, pequenas (`node deploy/arte-pequena.mjs`)      | Telas vazias, conquistas, obrigado a quem serviu, carta de jogador, catálogo de águias, `/entrar` no celular |
 | `awards/`, `awards/p/`                 | As 18 águias das categorias do Eagles Awards e as miniaturas     | Cerimônia, cards de resultados, cadastro da premiação                                                        |
 | `temas/star-wars/`                     | Fundo, brasão e portas da cortina do tema Star Wars              | Hall da Fama e cerimônia, quando o tema está em uso                                                          |

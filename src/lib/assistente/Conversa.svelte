@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import Botao from '$ui/Botao.svelte';
-	import { ARTE, ROSTO_DO_ASA } from '$ui/arte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import { MAX_MENSAGEM } from '$shared/conversa-ia';
+	import AsaInteiro from './AsaInteiro.svelte';
 	import { conversa } from './conversa.svelte';
 	import { podeEnviar } from './historico';
 	import MensagemChat from './MensagemChat.svelte';
+	import RostoDoAsa from './RostoDoAsa.svelte';
 
 	/**
 	 * A conversa com o assistente: mensagens, sugestões e campo. Na tela do
@@ -34,8 +35,6 @@
 	let compositor: HTMLElement | undefined = $state();
 	let lista: HTMLElement | undefined = $state();
 	let fim: HTMLElement | undefined = $state();
-	/** O Asa só entra quando a imagem terminou de baixar. */
-	let chegou = $state(false);
 
 	const avisoRestantes = $derived.by(() => {
 		const n = conversa.restantes;
@@ -148,14 +147,7 @@
 	<div class="lista" bind:this={lista} aria-live="polite" aria-relevant="additions">
 		{#if conversa.mensagens.length === 0}
 			<div class="oi">
-				<img
-					class:chegou
-					src={ARTE.asa.src}
-					alt=""
-					width={ARTE.asa.largura}
-					height={ARTE.asa.altura}
-					onload={() => (chegou = true)}
-				/>
+				<div class="figura"><AsaInteiro gesto="oi" /></div>
 				<h2>Oi, sou o {NOME_DO_ASSISTENTE}</h2>
 				<p>Pergunte sobre o app, a Bíblia ou a equipe.</p>
 			</div>
@@ -178,7 +170,7 @@
 					/>
 				{:else if conversa.enviando}
 					<li class="pensando">
-						<img src={ROSTO_DO_ASA} alt="" width="32" height="32" />
+						<RostoDoAsa tamanho={32} />
 						<span class="pontos" aria-hidden="true"></span>{espera}
 					</li>
 				{/if}
@@ -261,20 +253,8 @@
 		text-align: center;
 		padding-top: var(--esp-2);
 	}
-	.oi img {
-		width: auto;
-		height: clamp(72px, 21dvh, 159px);
-		opacity: 0;
-	}
-	.oi .chegou {
-		opacity: 1;
-		animation: chegar 420ms var(--ease-saida);
-	}
-	@keyframes chegar {
-		from {
-			opacity: 0;
-			transform: translateY(16px) scale(0.96);
-		}
+	.figura {
+		width: clamp(72px, 21dvh, 160px);
 	}
 	.oi h2 {
 		margin-top: var(--esp-2);
@@ -357,8 +337,7 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.pontos,
-		.oi .chegou {
+		.pontos {
 			animation: none;
 		}
 	}

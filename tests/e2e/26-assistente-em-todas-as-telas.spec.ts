@@ -45,12 +45,16 @@ const botao = (page: Page) => page.getByRole('button', { name: 'Asa, assistente'
 const painel = (page: Page) => page.getByRole('dialog', { name: 'Asa', exact: true });
 const conversa = (page: Page) => painel(page).getByRole('list', { name: 'Conversa com o Asa' });
 
-/** A imagem baixou e está à vista. */
+/** A imagem baixou e está à vista, com tudo o que há em volta dela. */
 async function desenhada(imagem: Locator): Promise<void> {
-	await expect
-		.poll(() => imagem.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0))
-		.toBe(true);
-	await expect(imagem).toHaveCSS('opacity', '1');
+	const quanto = (i: HTMLImageElement) => {
+		let opacidade = i.complete && i.naturalWidth > 0 ? 1 : 0;
+		for (let e: Element | null = i; e; e = e.parentElement) {
+			opacidade *= Number(getComputedStyle(e).opacity);
+		}
+		return opacidade;
+	};
+	await expect.poll(() => imagem.evaluate(quanto)).toBe(1);
 }
 
 /** Troca de tela pelo roteador do app, sem recarregar a página. */
@@ -110,13 +114,13 @@ test.describe('E2E 26 — O Asa em todas as telas', () => {
 		// O rosto dele: inteiro na boas-vindas, e no topo depois que a conversa começa.
 		const saudacao = painel(page).getByRole('heading', { name: 'Oi, sou o Asa' });
 		await expect(saudacao).toBeVisible();
-		await desenhada(painel(page).locator('img'));
+		await desenhada(painel(page).locator('img').first());
 		// Quem cumprimenta sabe com quem fala, e quem chama pelo nome recebe o dado na hora.
 		await page.keyboard.type('Oi');
 		await page.keyboard.press('Enter');
 		await expect(conversa(page).getByText(/^Oi! Sou o Asa, assistente dos Eagles\./)).toBeVisible();
 		await expect(saudacao).toHaveCount(0);
-		await desenhada(painel(page).locator('img'));
+		await desenhada(painel(page).locator('img').first());
 		await page.keyboard.type('Asa, tenho alguma tarefa pendente?');
 		await page.keyboard.press('Enter');
 		const resposta = conversa(page).getByText(/^(Você tem \d+|Você não tem) tarefas? aberta/);
