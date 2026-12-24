@@ -631,6 +631,12 @@ describe('quem vai', () => {
 		expect(await texto('lider', 'o Fulano confirmou no PG?')).toContain('disse que vai');
 	});
 
+	it('uma pessoa citada com outra grafia', async () => {
+		expect(await texto('fulano', 'o Ciclano Sousa vai no PG?')).toBe(
+			'PG da Semana (sábado, 26/12, às 19h30)\nCiclano Souza disse que não vai.'
+		);
+	});
+
 	it('quem falta responder, só para quem organiza', async () => {
 		const t = await texto('lider', 'quem ainda não respondeu o PG?');
 		expect(t).toBe(

@@ -20,7 +20,8 @@ import {
 import type { RespostasFicha } from '$server/cadastro/ficha';
 import { NOME_CADASTRO_ANONIMIZADO } from '$server/pessoas/copias';
 import { nascimentoQueVale } from '$server/pessoas/nascimento';
-import { semAcento, type PessoaConhecida } from './pseudonimos';
+import { semAcento } from './grafia';
+import type { PessoaConhecida } from './pseudonimos';
 
 export async function nomesConhecidos(banco: Database, teamId: string): Promise<PessoaConhecida[]> {
 	const [equipe, autorizacoes, pedidos, fichas, naEscala, premiados] = await Promise.all([

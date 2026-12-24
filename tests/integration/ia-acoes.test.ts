@@ -698,6 +698,20 @@ describe('colocar na escala', () => {
 		});
 	});
 
+	it('nome com outra grafia é a pessoa do cadastro', async () => {
+		for (const nome of ['Ciclano Sousa', 'Cyclano', 'Cicllano Souza']) {
+			const { acao } = await cartao('escalar', 'lider', `coloca o ${nome} na dinâmica do PG`);
+			expect(acao, nome).toMatchObject({ pessoaId: id.ciclano, funcaoId: f.dinamica, nome: '' });
+		}
+	});
+
+	it('nem o de menor aparece para quem não o vê nas telas', async () => {
+		const { acao } = await cartao('escalar', 'conselheiro', 'coloca o Pedrynho na recepção');
+		expect(acao).toMatchObject({ pessoaId: null, homonimos: [], nome: 'Pedrynho' });
+		const doLider = await cartao('escalar', 'lider', 'coloca o Pedrynho na recepção do PG');
+		expect(doLider.acao.pessoaId).toBe(id.menor);
+	});
+
 	it('a própria pessoa, e a função que falta', async () => {
 		const { acao, texto } = await cartao('escalar', 'lider', 'me coloca na escala do culto');
 		expect(acao).toMatchObject({ encontroId: ev.culto, pessoaId: id.lider, funcaoId: null });

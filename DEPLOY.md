@@ -352,6 +352,22 @@ Easypanel faz o mesmo. Pela SSH da VPS:
 cd "$(docker inspect eagles_eagles-api-api-1 --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}')" && docker compose -p eagles_eagles-api --profile ia up -d ollama
 ```
 
+**O Asa também ouve.** Com um modelo que ouça baixado aqui, aparece um microfone ao
+lado do campo de mensagem: a pessoa fala por até 30 segundos, confere o texto e envia.
+
+- **Vale mesmo com um serviço de fora respondendo:** a voz nunca sai da VPS. Nesse
+  caso, quem ouve é o mais leve dos baixados.
+- **Quais ouvem:** a tela **Configurar IA** diz, embaixo de cada modelo baixado. Os
+  dois da tabela ouviram nos nossos testes, em versões montadas no laboratório; a
+  versão oficial (`-it-qat`) nós não conseguimos baixar aqui, então **confirme na
+  tela**.
+- **Nos testes,** com fala de verdade em português, errou 2 em cada 100 palavras. Uma
+  frase de 7 segundos levou de 1 a 5 segundos para virar texto, no mesmo computador da
+  tabela.
+- **Limites:** 30 segundos por áudio e 30 áudios por pessoa por dia.
+- **O microfone não aparece?** O modelo não ouve, o Ollama está fora do ar, ou o app
+  foi aberto sem HTTPS.
+
 **Como ele fica isolado:**
 
 - rede `ia`, só dele e da API: nenhuma porta publicada e nenhum caminho até o
@@ -360,8 +376,8 @@ cd "$(docker inspect eagles_eagles-api-api-1 --format '{{ index .Config.Labels "
   recusa;
 - sem privilégios de sistema; os outros containers passam na frente no
   processador e, se faltar memória na VPS, ele é o primeiro a cair;
-- as mensagens não ficam gravadas: conferimos o log e o disco dele na versão
-  `0.40.25`.
+- as mensagens e os áudios não ficam gravados: conferimos o log e o disco dele na
+  versão `0.40.25`.
 
 **No dia a dia:**
 

@@ -17,9 +17,10 @@
 
 **O que a pessoa vê.** Um microfone no campo da conversa. Tocou, o navegador pede licença, aparece o tempo e a altura da voz; "Pronto" encerra. O que o Asa entendeu vai **para o campo**, e a pessoa confere antes de enviar: nome de gente é onde o modelo mais erra, e um pedido errado viraria cartão errado. Até 30 segundos por vez.
 
-- **Quem ouve é só o nosso servidor,** com o mesmo modelo local da conversa (Gemma 4). Voz leva nome dentro, e não há como trocar por código antes de alguém ouvir. Por isso o áudio nunca vai a serviço de fora, qualquer que seja o provedor escolhido em Configurar IA, e o microfone só aparece quando o modelo local está no ar e sabe ouvir.
+- **Quem ouve é só o nosso servidor,** com o mesmo modelo local da conversa (Gemma 4). Voz leva nome dentro, e não há como trocar por código antes de alguém ouvir. Por isso o áudio nunca vai a serviço de fora, qualquer que seja o provedor escolhido em Configurar IA, e o microfone só aparece quando o modelo local está no ar e sabe ouvir. Se quem responde à conversa é um serviço de fora, ouve o mais leve dos baixados: acertou quase tanto quanto o maior, na metade do tempo.
 - **Nada fica guardado:** nem o áudio, nem o texto. O registro de uso diz só "Áudio".
-- **O microfone fecha** ao terminar, cancelar, fechar o painel ou sair da tela.
+- **O microfone fecha** ao terminar, cancelar, fechar o painel, sair da tela ou sair do app, e sozinho em 30 segundos.
+- **Nome com outra grafia é a mesma pessoa.** Quem fala não escolhe entre "Vitor" e "Victor". O mesmo som, com inicial maiúscula, acha a pessoa nos pedidos e nas respostas e vira código no que vai à IA.
 - **O servidor só repassa som.** Aceita WAV mono de 16 bits, confere o cabeçalho e monta outro arquivo só com as amostras. Sem voz, responde "Não deu para ouvir" sem acordar o modelo.
 
 **Medido no laboratório** (4 processadores, sem placa de vídeo; 125 s de fala real em português do Brasil, do conjunto público FLEURS):

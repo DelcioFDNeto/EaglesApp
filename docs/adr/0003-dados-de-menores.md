@@ -210,3 +210,15 @@ A pedido do usuário, conferimos o caminho inteiro dos dados até a IA. A prova 
 - **O que fica guardado:** da conversa, nada. A sugestão (aviso, ata ou análise) some 7 dias depois de pedida, e a decisão sobre ela continua na auditoria. O registro de uso tem só o tipo do pedido e some em 90 dias; a migração `0053` tirou o tema dos avisos e o título dos encontros das linhas antigas. No aparelho, o app não guarda cópia de nada da IA.
 - **O que se pede aos serviços de fora:** a OpenAI recebe o pedido de não guardar a mensagem, o OpenRouter só usa quem não guarda, e ele deixou de receber o nome e o endereço do app. No Gemini, a cota gratuita permite ao Google usar e ler as mensagens ([termos](https://ai.google.dev/gemini-api/terms)); a tela Configurar IA avisa.
 - **O que continua sem solução num serviço de fora:** o nome de alguém que não está em lugar nenhum do app, um nome sozinho escrito em irmãos ou familiares e um endereço sem número vão como foram escritos. Com o modelo do nosso servidor, nada disso sai da VPS.
+
+---
+
+## Nota de 24/12/2026 — a voz
+
+O Asa passou a ouvir: a pessoa toca no microfone, fala, e o que ele entendeu vai para o campo de mensagem. Voz leva nomes e contatos dentro, e não há como trocá-los por códigos antes de alguém ouvir. Por isso:
+
+- **Quem ouve é só um modelo do nosso servidor,** mesmo quando um serviço de fora responde à conversa. Sem um que ouça, o microfone não aparece.
+- **Nada fica guardado:** o áudio existe na memória até virar texto. O registro de uso diz "Áudio", sem o que foi dito.
+- **A pessoa confere antes de enviar.** Do campo em diante, vale a regra do texto: nomes e contatos viram código.
+- **Nome com outra grafia** ("Victor" para quem o cadastro tem como "Vitor") também vira código, na voz e no que é digitado, se tiver a inicial maiúscula. Um nome entendido errado, com outro som, vai como foi escrito.
+- **O microfone só abre com um toque** e fecha ao terminar, cancelar, fechar o Asa ou sair do app. Sozinho, fecha em 30 segundos.

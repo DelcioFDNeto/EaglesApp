@@ -30,13 +30,13 @@ export async function proporAcao(
 	opcoes: Opcoes
 ): Promise<PropostaLida | null> {
 	const { agora, pagina } = opcoes;
-	const pessoas = await pessoasCitaveis(banco, actor, agora);
+	const pessoas = await pessoasCitaveis(banco, actor, agora, textos);
 	const conhecidos = await conhecidosDe(banco, actor, textos, agora, pessoas);
 	const contexto = contextoDaUltima(textos, agora, pagina?.perguntas, conhecidos);
 	const lidas = lerAcao(textos.at(-1)!, { ...contexto, agora, pessoas });
 	let duvida: PropostaLida | null = null;
 	for (const lida of lidas) {
-		const achada = await propor(new Pedido(banco, actor, lida.l, opcoes), lida);
+		const achada = await propor(new Pedido(banco, actor, lida.l, opcoes, textos), lida);
 		if (!achada) continue;
 		const { incerta, ...proposta } = achada;
 		const aviso = frases(proposta.aviso, lida.mais && proposta.acao && SO_UMA);

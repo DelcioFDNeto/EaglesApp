@@ -1,4 +1,5 @@
 import { MAIORIDADE, idadeEm } from '$server/pessoas/menores';
+import { outrasGrafias, semAcento, somDe } from './grafia';
 import { NOMES_BIBLICOS, PALAVRAS_COMUNS } from './nomes-biblicos';
 
 /**
@@ -29,11 +30,6 @@ export type PessoaConhecida = {
 // Achar nomes e contatos no texto
 // ---------------------------------------------------------------------------
 
-export const semAcento = (texto: string) =>
-	texto
-		.normalize('NFD')
-		.replace(/[\u0300-\u036f]/g, '')
-		.toLowerCase();
 const palavrasDe = (texto: string) => semAcento(texto).split(/[^\p{L}]+/u);
 
 const VARIANTES: Record<string, string> = {
@@ -83,6 +79,7 @@ const comMaiuscula = (palavra: string) => palavra.charAt(0).toUpperCase() + pala
 
 type Padrao = { padrao: RegExp; tamanho: number };
 type Nome = {
+	pessoa: PessoaConhecida;
 	nome: string;
 	marcador: string;
 	menor: boolean;
@@ -108,6 +105,7 @@ function lerNome(pessoa: PessoaConhecida, marcador: string, menor: boolean): Nom
 	const { nome, digitado, deFora = false } = pessoa;
 	const apelidos = apelidosDe(pessoa.apelido);
 	const lido: Nome = {
+		pessoa,
 		nome,
 		marcador,
 		menor,
@@ -151,6 +149,20 @@ function lerNome(pessoa: PessoaConhecida, marcador: string, menor: boolean): Nom
 	return lido;
 }
 
+/** Os nomes que este texto escreve de outro jeito ("Victor Sousa"), com as palavras dele junto. */
+function comOutraGrafia(texto: string, nomes: readonly Nome[]): Nome[] {
+	const trocas = outrasGrafias(
+		texto,
+		nomes.flatMap((n) => n.escritas)
+	);
+	if (trocas.length === 0) return [];
+	return nomes.flatMap(({ pessoa, marcador, menor, escritas }) => {
+		const outras = trocas.filter(([, w]) => escritas.includes(w)).map(([escrita]) => escrita);
+		if (outras.length === 0) return [];
+		return lerNome({ ...pessoa, nome: [pessoa.nome, ...outras].join(' ') }, marcador, menor);
+	});
+}
+
 /** Troca cada nome achado: primeiro os inteiros, depois duas partes juntas, depois uma só. */
 function trocarNomes(
 	texto: string,
@@ -159,7 +171,10 @@ function trocarNomes(
 	sozinhas: 'nenhuma' | 'sem as comuns' | 'todas'
 ): string {
 	const noTexto = new Set(palavrasDe(texto));
-	const possiveis = nomes.filter((n) => n.palavras.some((w) => noTexto.has(w)));
+	const possiveis = [
+		...nomes.filter((n) => n.palavras.some((w) => noTexto.has(w))),
+		...comOutraGrafia(texto, nomes)
+	];
 	const passadas = [
 		possiveis.flatMap((nome) => nome.inteiro.map((x) => ({ ...x, nome }))),
 		possiveis.flatMap((nome) => nome.sequencia.map((x) => ({ ...x, nome }))),
@@ -253,12 +268,12 @@ export function regraDosCodigos(texto: string): string | null {
 	return `Nomes e contatos estão em código: ${codigos.join(', ')}. Escreva o código igual, com os colchetes, e nenhum outro.`;
 }
 
-/** O que a pessoa escreveu, com os acentos e as maiúsculas do cadastro: "beltrana" → "Beltrana". */
+/** O que a pessoa escreveu, com a grafia do cadastro: "beltrana" → "Beltrana", "Victor" → "Vitor". */
 function comGrafia({ escritas }: Nome, escrito: string): string {
-	const doCadastro = new Map(escritas.map((w) => [semAcento(w), w]));
+	const doCadastro = new Map(escritas.map((w) => [somDe(w), w]));
 	return escrito
 		.split(/\s+/)
-		.map((w) => doCadastro.get(semAcento(w)) ?? w)
+		.map((w) => doCadastro.get(somDe(w)) ?? w)
 		.join(' ');
 }
 
@@ -306,7 +321,8 @@ export class Pseudonimos {
 
 	/**
 	 * Tira nomes e contatos de texto livre (mensagens do chat, títulos, atas), sem diferenciar
-	 * acento nem maiúscula. Prefere trocar uma palavra a mais a deixar um nome passar:
+	 * acento nem maiúscula; com a inicial maiúscula, nem a grafia ("Victor" é o Vitor). Prefere
+	 * trocar uma palavra a mais a deixar um nome passar:
 	 * - o nome inteiro e duas ou mais partes seguidas dele sempre viram código;
 	 * - cada parte com 3+ letras sozinha também vira, menos a referência bíblica
 	 *   ("João 3:16", "1 Pedro") e, de adulto, o nome bíblico ou a palavra comum

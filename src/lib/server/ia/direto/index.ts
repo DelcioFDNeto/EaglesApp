@@ -61,7 +61,7 @@ export async function responderDireto(
 	opcoes: Opcoes
 ): Promise<RespostaDireta | null> {
 	const partes: ParteDe[] = [];
-	const responder = (l: Leitura) => responderPergunta(new Pedido(banco, actor, l, opcoes));
+	const responder = (l: Leitura) => responderPergunta(new Pedido(banco, actor, l, opcoes, textos));
 	const { agora, pagina } = opcoes;
 	const conhecidos = await conhecidosDe(banco, actor, textos, agora);
 	for (const l of lerConversa(textos, agora, pagina?.perguntas, conhecidos)) {
@@ -102,7 +102,7 @@ export async function dadosDaEquipe(
 		const filtros = { periodo, tipos, minhas, daTela, este, um: daTela };
 		const inteira = { ...lida, assuntos: [assunto], sobra: [] };
 		const simples = { ...ler('', agora), assuntos: [assunto], ...filtros };
-		const pedir = (l: Leitura) => RESPOSTAS[assunto](new Pedido(banco, actor, l, opcoes));
+		const pedir = (l: Leitura) => RESPOSTAS[assunto](new Pedido(banco, actor, l, opcoes, [texto]));
 		const parte = (await pedir(inteira)) ?? (await pedir(simples));
 		// "Como ajudar amigos afastados?" não pede a lista de quem sumiu.
 		if (!parte || (parte.semPermissao && assunto === 'atencao')) continue;
