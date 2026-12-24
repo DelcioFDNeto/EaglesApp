@@ -72,7 +72,7 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Testes de ponta a ponta        | **136**, em **29** arquivos (Playwright, sem Docker)                                  |
 | JavaScript inicial             | **97,4 KB** comprimido (limite de 100 KB)                                             |
 
-**Produção:** o app no ar é o da `main` de 22/12/2026 (`0352a76`), conferido no mesmo dia. Falta publicar o que veio depois: as fotos sem localização (`0048`, só na API) e, no app e na API, o que mudou do convite à resposta, na escala (`0049`), na primeira semana (`0050`), depois do encontro (`0051`), no cadastro pelo link, no assistente, nos feriados e em quem vale a pena procurar (`0052`); e, só no app, as telas de quem lidera. A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-22122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app no ar é o da `main` de 23/12/2026 (`07ec797`), conferido em 24/12/2026. Falta publicar, no app e na API, o que veio depois: o cadastro pelo link, o assistente, os feriados e quem vale a pena procurar (`0052`). A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-24122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
