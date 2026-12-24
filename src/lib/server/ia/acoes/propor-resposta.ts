@@ -26,6 +26,7 @@ import type { OpcaoPedida, Presenca, Servir } from './pedido';
 import {
 	MAX_ENCONTROS,
 	SO_UMA,
+	VERBO,
 	alvos,
 	comoProposto,
 	daParte,
@@ -199,7 +200,9 @@ export async function proporServir(p: Pedido, pedido: Servir): Promise<Proposta 
 		.map((e) => ({ e, funcoes: minhas.get(e.id) ?? [] }))
 		.filter((x) => x.funcoes.some(citada));
 	if (dela.length === 0) {
-		if (!explicito) return null;
+		// "A dinâmica" só pode ser da escala; "não posso cantar" pode ser outra coisa.
+		const pelaFuncao = [...usou].some((w) => !VERBO.test(w));
+		if (!explicito && !pelaFuncao) return null;
 		const onde = await escalas(doEncontro.com({ minhas: true, um: false }));
 		return onde && daParte(onde);
 	}

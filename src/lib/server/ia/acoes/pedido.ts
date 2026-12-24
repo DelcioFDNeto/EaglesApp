@@ -18,7 +18,15 @@ export type NaoFaz =
 	| 'aviso'
 	| 'dinheiro'
 	| 'pessoa'
-	| 'conta';
+	| 'conta'
+	| 'subgrupo'
+	| 'acesso'
+	| 'convite'
+	| 'recado'
+	| 'fotos'
+	| 'trofeu'
+	| 'alertas'
+	| 'aparencia';
 
 export type Presenca = {
 	acao: 'presenca';
@@ -114,7 +122,7 @@ export const TIPO = `(?:${COM_NOME}|${SEM_NOME})`;
 export const REGISTRA =
 	'(?:lanca|lance|lancar|registr[ae]|registrar|anot[ae]|anotar|adicion[ae]|adicionar|cadastr[ae]|cadastrar|inclu[ia]|incluir|cri[ae]|criar|coloca|coloque|colocar)';
 export const CONFIRMA =
-	'(?:confirm[aeo]|confirmar|marca|marque|marcar|registr[ae]|registrar|anot[ae]|anotar|avis[ae]|avisar|diz|diga|dizer|fal[ae]|falar|respond[ae]|responder|coloca|coloque|colocar|bot[ae]|poe)(?: ai| la| pra mim| para mim| por mim| pro pessoal| pra lideranca)*';
+	'(?:confirm[aeo]|confirmar|marca|marque|marcar|registr[ae]|registrar|anot[ae]|anotar|avis[ae]|avisar|diz|diga|dizer|fal[ae]|falar|respond[ae]|responder|coloca|coloque|colocar|bot[ae]|poe)(?: ai| la| pra mim| para mim| por mim| (?:para|pra|pro|ao|a|o)(?: [a-z]+){1,3}(?= que ))*';
 
 // ---------------------------------------------------------------------------
 // A frase

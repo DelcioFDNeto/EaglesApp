@@ -40,7 +40,14 @@ const MUDA =
 	'(?:mud[ae]|mudar|alter[ae]|alterar|troca|troque|trocar|edit[ae]|editar|atualiz[ae]|atualizar|corrig[ei]r?|corrija|apaga|apague|apagar|exclu[iae]|excluir|delet[ae]|deletar|remov[ae]|remove|remover|cancel[ae]|cancelar|adi[ae]|adiar)';
 const DO_ENCONTRO =
 	'(?:desmarca|desmarque|desmarcar|remarca|remarque|remarcar|antecip[ae]|antecipar|transfer[ei]r?|transfira|passa|passe|passar)';
-const UM = '(?: (?:um|uma|o|a|os|as|meu|minha|novo|nova|mais um|mais uma|esse|essa|este|esta))*';
+const UM =
+	'(?: (?:um|uma|uns|umas|o|a|os|as|meus?|minhas?|novo|nova|mais um|mais uma|ess[ae]s?|est[ae]s?))*';
+const MANDA =
+	'(?:mand[ae]|mandar|envi[ae]|enviar|compartilh[ae]|compartilhar|encaminh[ae]|encaminhar)';
+const PUBLICA = '(?:publica|publique|publicar|post[ae]|postar|sobe|suba|subir)';
+const LIGA =
+	'(?:ativ[ae]|ativar|liga|ligue|ligar|habilit[ae]|habilitar|desativ[ae]|desativar|desliga|desligue|desligar|silenci[ae]|silenciar)';
+const FOTOS = '(?:fotos?|videos?)';
 
 const NAO_FACO: ReadonlyArray<[NaoFaz, RegExp]> = [
 	[
@@ -73,12 +80,50 @@ const NAO_FACO: ReadonlyArray<[NaoFaz, RegExp]> = [
 	],
 	['chamada', noComeco(`(?:faz|faca|fazer|${REGISTRA})${UM} (?:chamada|lista de presenca)`)],
 	[
+		'convite',
+		noComeco(
+			`${MANDA}${UM} convites?|(?:convid[ae]|convidar|cham[ae]|chamar)(?=(?: [a-z]+){1,6} (?:para|pra|pro|ao|no|na)(?: [oa])?(?: proxim[oa])? ${TIPO} )`
+		)
+	],
+	[
 		'pessoa',
 		noComeco(
 			`(?:${REGISTRA}|convid[ae]|convidar)${UM} (?:pessoas?|membros?|visitantes?|participantes?|integrantes?|conselheiros?|lider)`
 		)
+	],
+	// Grupo de WhatsApp e "grupo de perguntas" são outra coisa.
+	[
+		'subgrupo',
+		noComeco(
+			`(?:cri[ae]|criar|cadastr[ae]|cadastrar)(?!.* (?:whats|zap|wpp))${UM} (?:subgrupos?|grupos?(?: novo)?(?! (?:d[eoa]s?|com|para|pra|pro|n[oa]s?) ))`
+		)
+	],
+	[
+		'acesso',
+		noComeco(
+			`(?:aprov[ae]|aprovar|aceit[ae]|aceitar|liber[ae]|liberar|recus[ae]|recusar|rejeit[ae]|rejeitar)${UM} (?:pedidos? de (?:acesso|cadastro)|cadastros?|acessos?)`
+		)
+	],
+	[
+		'fotos',
+		noComeco(
+			`${PUBLICA}${UM} ${FOTOS}|(?:${MANDA}|${REGISTRA})${UM} ${FOTOS}(?= (?:d|n)[oa]s?(?: ultim[oa])? (?:${TIPO}|momentos|app) )`
+		)
+	],
+	['trofeu', noComeco(`(?:da|dar|de|entreg[ae]|entregar|${REGISTRA})${UM} trofeus?`)],
+	['alertas', noComeco(`${LIGA}${UM} (?:alertas?|notificac(?:ao|oes)|lembretes)`)],
+	[
+		'aparencia',
+		noComeco(
+			`(?:${MUDA}|${LIGA}|coloca|coloque|colocar|poe|bot[ae]|deix[ae]|deixar|usa|use|usar)(?=(?: [a-z]+){0,4} (?:tema|modo|app|tela)(?: [a-z]+){0,4} (?:escur[oa]|clar[oa]|noturno))`
+		)
 	]
 ];
+/** "Avisa o Fulano por mim". Em "avisa o Fulano que eu não vou", o pedido é a resposta dela. */
+const FALA_COM = noComeco(
+	`avis[ae]|avisar|(?:lig[ae]|ligue|ligar|fal[ae]|falar) (?:para|pra|pro|com)|${MANDA}(?: (?:um|uma|o|a))? (?:mensagem|recado|whats[a-z]*|zap) (?:para|pra|pro|ao|a)`
+);
+const QUE_EU = re('que (?:eu|nao|talvez)');
 const CONFIRMA_ALGUEM = noComeco('confirm[ae]|confirmar|marca|marque|marcar');
 const NA_ESCALA = re('escalas?|funcao|funcoes');
 const TROCA_NA_ESCALA = noComeco(
@@ -91,6 +136,10 @@ function lerNaoFaz({ frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | 
 		oque,
 		l: comFoco(lerEncontro(frase, ctx.agora), true, ctx)
 	});
+	const recado = frase.copia();
+	if (recado.tirar(FALA_COM) && tomarPessoa(recado, ctx.pessoas) && !recado.tem(QUE_EU)) {
+		return nao('recado');
+	}
 	for (const [oque, expressao] of NAO_FACO) if (frase.tirar(expressao)) return nao(oque);
 
 	const deQuem = frase.copia();

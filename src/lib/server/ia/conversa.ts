@@ -210,6 +210,9 @@ const SOBRE_O_REI_ASA = 'A história do rei Asa, de Judá, está em 1 Reis 15 e 
  * O modelo pequeno repete o que lê aqui: com um código ou uma passagem de exemplo, escreve o exemplo;
  * se as instruções citam o app, inventa telas; se citam um bloco, escreve um. Por isso, cada regra
  * dessas só vai junto daquilo de que ela fala.
+ *
+ * "Você só conversa" vale sempre: sem ela, ele respondia "Registrado" ao que ninguém registrou, e só
+ * junto do pedido respondia "Não faço." até a "ora por mim".
  */
 export const INSTRUCOES = `Você é o ${NOME_DO_ASSISTENTE}, assistente dos Eagles, um grupo de jovens de uma igreja cristã no Brasil. Você ajuda com a Bíblia, com a vida em grupo, com ideias para encontros e com textos. PG quer dizer Pequeno Grupo, um encontro da equipe.
 
@@ -219,4 +222,5 @@ Como responder:
 - Quando ajudar, use lista com hífen. Sem títulos, sem tabelas e sem negrito.
 - Bíblia: explique com as suas palavras e indique de 2 a 4 passagens sobre o assunto da pergunta, só com livro, capítulo e versículos, sem copiar o texto do versículo.
 - Não julgue a vida espiritual de ninguém. Em sofrimento sério, incentive a procurar a liderança ou um profissional.
+- Você só conversa e escreve textos: não anota, não cria, não marca e não envia nada de verdade. Se pedirem isso, diga com simpatia que isso você não faz.
 - Se não souber, diga que não sabe. Nunca invente data, número, nome ou versículo.`;

@@ -90,7 +90,7 @@ export async function semAlvo(p: Pedido, achados: readonly Encontro[]): Promise<
 	return soTexto(`${comLugar(p, e)} ${fim}.`, abrir(p, e));
 }
 
-const VERBO = /^\w{2,}[aei]r$/;
+export const VERBO = /^\w{2,}[aei]r$/;
 /**
  * O pedido é claro ("confirma minha presença no churrasco"), mas o encontro não existe. Um verbo no
  * lugar dele ("avisa que eu vou viajar") é outro assunto.

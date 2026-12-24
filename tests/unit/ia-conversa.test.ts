@@ -173,6 +173,10 @@ describe('o texto que sai', () => {
 		expect(INSTRUCOES).not.toMatch(/\b(?:apps?|aplicativo|telas?|bot[aã]o)\b/i);
 	});
 
+	it('o modelo sabe que não faz nada: sem isso, responde "Registrado" ao que ninguém registrou', () => {
+		expect(INSTRUCOES).toContain('não anota, não cria, não marca e não envia nada de verdade');
+	});
+
 	describe('fato daqui que o app não guarda: o modelo é avisado, em vez de inventar', () => {
 		const AVISO = 'O app não tem dados sobre isso.';
 

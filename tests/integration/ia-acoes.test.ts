@@ -465,6 +465,9 @@ describe('responder à escala', () => {
 		expect(acao).toMatchObject({ encontroId: ev.pg });
 		const r = await soTexto('ciclano', 'não posso servir no culto');
 		expect(r.texto).toBe('Você não está na escala dos próximos encontros.');
+		// Com o nome de uma função, só pode ser da escala.
+		const lider = await soTexto('lider', 'não vou poder fazer a dinâmica');
+		expect(lider.texto).toBe(r.texto);
 		expect(await pedir('visita', ['não posso cantar'])).toBeNull();
 	});
 
@@ -800,7 +803,25 @@ describe('o que ele ainda não faz', () => {
 			// A do último PG: no próximo ainda não há quem chamar.
 			['lider', 'faz a chamada do PG', /aba Chamada/, `/eventos/${ev.passado}?aba=chamada`],
 			['lider', 'faz a chamada do culto', /aba Chamada/, `/eventos/${ev.culto}?aba=chamada`],
-			['fulano', 'muda minha foto', /Editar perfil/, '/perfil']
+			['fulano', 'muda minha foto', /Editar perfil/, '/perfil'],
+			['lider', 'cria um grupo novo chamado Águias', /botão Criar subgrupo/, '/grupos'],
+			[
+				'lider',
+				'aprova o pedido de acesso do Fulano',
+				/tela Cadastros pelo link/,
+				'/pessoas/cadastros'
+			],
+			['lider', 'dá um troféu para o Fulano', /botão Cadastrar troféu/, '/hall-da-fama'],
+			// As do último: no próximo ninguém fotografou ainda.
+			['fulano', 'posta as fotos do PG', /em Momentos/, `/eventos/${ev.passado}#momentos`],
+			[
+				'fulano',
+				'coloca os vídeos do PG nos momentos',
+				/em Momentos/,
+				`/eventos/${ev.passado}#momentos`
+			],
+			['fulano', 'ativa as notificações', /Alertas neste aparelho/, '/notificacoes#alertas'],
+			['fulano', 'convida a Beltrana para o PG', /botão Enviar convite/, `/eventos/${ev.pg}`]
 		];
 		for (const [quem, texto, diz, href] of casos) {
 			const r = await soTexto(quem, texto);
@@ -817,12 +838,29 @@ describe('o que ele ainda não faz', () => {
 			['cancela o PG de sábado', /quem organiza/],
 			['tira o Ciclano da escala', /quem cuida/],
 			['manda um aviso para a equipe', /liderança/],
-			['cadastra uma pessoa nova', /liderança/]
+			['cadastra uma pessoa nova', /liderança/],
+			['cria um grupo novo', /liderança/],
+			['aprova o pedido de acesso do Ciclano', /liderança/],
+			['dá um troféu para o Ciclano', /liderança/]
 		] as const) {
 			const r = await soTexto('fulano', texto);
 			expect(r.texto, texto).toMatch(diz);
 			expect(r.atalhos ?? [], texto).toEqual([]);
 		}
+	});
+
+	it('lista de oração não é escala', async () => {
+		expect(await pedir('fulano', ['me coloca na lista de oração'])).toBeNull();
+		expect(await pedir('lider', ['me coloca na lista de oração'])).toBeNull();
+	});
+
+	it('a aparência muda num toque, sem tela própria', async () => {
+		const r = await soTexto('fulano', 'coloca o app no modo escuro');
+		expect(r).toMatchObject({
+			texto:
+				'Ainda não mudo a aparência. Toque na lua ou no sol: no alto da tela, no celular; no menu, no computador.',
+			atalhos: []
+		});
 	});
 
 	it('ninguém confirma por outra pessoa', async () => {

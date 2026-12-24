@@ -219,11 +219,17 @@ const SIM =
 const NAO =
 	/^(?:n|nao|agora nao|nao agora|nao quero|nao precisa|nao grava|nao obrigad[oa]|deixa|deixa (?:pra la|para la|quieto|assim)|cancela|cancelar|esquece|desisti|desisto)$/;
 
+const PRONTO = '(?:feito|pronto|gravado|salvo|enviado|criado|marcado|confirmado)';
+const JA_FOI = new RegExp(
+	`^(?:(?:ja |e )*(?:foi|gravou|salvou|enviou|mandou|criou|marcou|confirmou|concluiu|deu certo)|(?:ja )?(?:esta|ta|foi) ${PRONTO})$`
+);
+const SO_PRONTO = new RegExp(`^${PRONTO}$`);
+
 /**
- * Com um cartão esperando, "sim" e "não" escritos são sobre ele. Escrever não grava: o "sim" aponta o
- * botão. Qualquer outra coisa ("não, para domingo") segue para o Asa.
+ * Com um cartão logo acima, "sim", "não" e "já foi?" escritos são sobre ele. Escrever não grava: o
+ * "sim" aponta o botão. Qualquer outra coisa ("não, para domingo") segue para o Asa.
  */
-export function respostaEscrita(texto: string): 'sim' | 'nao' | null {
+export function respostaEscrita(texto: string): 'sim' | 'nao' | 'ja' | null {
 	if (/^(?:👍\p{Emoji_Modifier}?\s*)+$/u.test(texto.trim())) return 'sim';
 	const limpo = texto
 		.normalize('NFD')
@@ -231,5 +237,6 @@ export function respostaEscrita(texto: string): 'sim' | 'nao' | null {
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, ' ')
 		.trim();
+	if (JA_FOI.test(limpo) || (texto.includes('?') && SO_PRONTO.test(limpo))) return 'ja';
 	return SIM.test(limpo) ? 'sim' : NAO.test(limpo) ? 'nao' : null;
 }

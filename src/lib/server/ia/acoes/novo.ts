@@ -215,8 +215,8 @@ const POE_OUTRO = noComeco(
 const LIGA_A_FUNCAO = '(?:n[oa]s?|em|para|pra|pr[oa]s?|como)';
 
 export function lerEscalar({ frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | null {
-	// "Me coloca em oração" pede oração.
-	if (frase.tem(re('em (?:suas? |vossas? )?orac(?:ao|oes)'))) return null;
+	// "Me coloca em oração", "na lista de oração": pede oração.
+	if (frase.tem(re('(?:em|suas?|lista de|pedidos? de) orac(?:ao|oes)'))) return null;
 	let quem: Quem | null = null;
 	if (frase.tirar(ME_POE)) quem = { eu: true };
 	else if (!frase.tirar(POE_ALGUEM)) {

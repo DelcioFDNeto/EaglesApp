@@ -431,6 +431,8 @@ describe('o cartão do que o Asa preencheu', () => {
 		await conversa.gravar(id);
 		expect(cartao().situacao).toBe('gravando');
 		await vi.waitFor(() => expect(gravacoes).toHaveLength(1));
+		await conversa.enviar('já foi?');
+		expect(ultima()!.texto).toBe('Estou gravando agora.');
 		soltar(certo());
 		await primeiro;
 		await conversa.gravar(id);
@@ -547,6 +549,25 @@ describe('o cartão do que o Asa preencheu', () => {
 		expect(ultima()!.texto).toBe(
 			'Escolha a sua resposta. Depois, toque em Enviar resposta, no cartão acima.'
 		);
+	});
+
+	it('"já foi?" recebe a verdade do cartão, sem gastar mensagem', async () => {
+		const { enviados } = servidorCom(presenca(), certo);
+		await conversa.enviar('Confirma que eu vou');
+		await conversa.enviar('já foi?');
+		expect(ultima()!.texto).toBe('Ainda não. Falta só tocar em Enviar resposta, no cartão acima.');
+		await conversa.gravar(cartao().id);
+		await conversa.enviar('deu certo?');
+		expect(ultima()!.texto).toBe('Sim. Resposta enviada. PG da Semana: você vai.');
+		expect(enviados).toHaveLength(1);
+
+		await conversa.enviar('Confirma que eu vou');
+		conversa.dispensar(cartao().id);
+		await conversa.enviar('gravou?');
+		expect(ultima()!.texto).toBe('Não. Nada foi gravado.');
+		// Já resolvido, o cartão só responde a isso: "sim" e "não" são para o Asa.
+		await conversa.enviar('sim');
+		expect(enviados).toHaveLength(3);
 	});
 
 	it('"não" escrito dispensa, e a resposta vem depois do "não"', async () => {

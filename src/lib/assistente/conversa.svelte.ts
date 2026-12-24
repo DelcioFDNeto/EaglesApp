@@ -66,13 +66,14 @@ function escrever(
 const aberto = (m: MensagemTela | undefined): m is MensagemAcao =>
 	m?.papel === 'assistente' && m.tipo === 'acao' && m.situacao === 'aberta';
 
-/** "Sim" ou "não" ao cartão que está logo acima: o app responde sozinho, sem gastar mensagem. */
+/** "Sim", "não" ou "já foi?" ao cartão logo acima: o app responde sozinho, sem gastar mensagem. */
 function responderAoCartao(dito: string): boolean {
 	const cartao = mensagens.findLast(
 		(m) => m.papel === 'assistente' && !(m.tipo === 'resposta' && m.soAqui)
 	);
-	const resposta = aberto(cartao) && respostaEscrita(dito);
-	if (!resposta) return false;
+	if (cartao?.papel !== 'assistente' || cartao.tipo !== 'acao') return false;
+	const resposta = respostaEscrita(dito);
+	if (!resposta || (resposta !== 'ja' && !aberto(cartao))) return false;
 	const pessoa = { id: novoId(), papel: 'pessoa', texto: dito, soAqui: true } as const;
 	if (resposta === 'nao') {
 		// A resposta ao "não" vem depois dele: o cartão desce para o fim, já dispensado.
@@ -80,13 +81,26 @@ function responderAoCartao(dito: string): boolean {
 		mensagens.push(pessoa, dispensado(cartao));
 		return true;
 	}
-	const falta = faltaNaAcao(cartao.acao);
-	const botao = `${BOTAO_DA_ACAO[cartao.acao.tipo]}, no cartão acima.`;
-	const texto = falta ? `${falta.texto} Depois, toque em ${botao}` : `Falta só tocar em ${botao}`;
 	const resto = { papel: 'assistente', tipo: 'resposta', aviso: null, soAqui: true } as const;
+	const texto = resposta === 'ja' ? COMO_FICOU[cartao.situacao](cartao) : oQueFalta(cartao);
 	mensagens.push(pessoa, { id: novoId(), texto, ...resto });
 	return true;
 }
+
+/** O que falta para gravar. */
+function oQueFalta({ acao }: MensagemAcao): string {
+	const falta = faltaNaAcao(acao);
+	const botao = `${BOTAO_DA_ACAO[acao.tipo]}, no cartão acima.`;
+	return falta ? `${falta.texto} Depois, toque em ${botao}` : `Falta só tocar em ${botao}`;
+}
+
+/** "Já foi?" */
+const COMO_FICOU: Record<MensagemAcao['situacao'], (m: MensagemAcao) => string> = {
+	aberta: (m) => `Ainda não. ${oQueFalta(m)}`,
+	gravando: () => 'Estou gravando agora.',
+	feita: (m) => `Sim. ${m.texto}`,
+	dispensada: () => 'Não. Nada foi gravado.'
+};
 
 const dispensado = (m: MensagemAcao): MensagemAcao => ({
 	...m,

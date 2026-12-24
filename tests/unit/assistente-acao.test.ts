@@ -364,6 +364,10 @@ describe('quem responde escrevendo', () => {
 		'"%s" é um não',
 		(texto) => expect(respostaEscrita(texto)).toBe('nao')
 	);
+	it.each(['já foi?', 'foi?', 'deu certo?', 'gravou', 'já confirmou?', 'tá feito?', 'Confirmado?'])(
+		'"%s" pergunta se já gravou',
+		(texto) => expect(respostaEscrita(texto)).toBe('ja')
+	);
 	it.each([
 		'não vou',
 		'sim, mas muda o dia',
@@ -371,6 +375,8 @@ describe('quem responde escrevendo', () => {
 		'cancela o PG de sábado',
 		'não, para domingo',
 		'Quem vai?',
+		'já foi no retiro?',
+		'quem confirmou?',
 		'pode mudar a hora?'
 	])('"%s" segue para o Asa', (texto) => expect(respostaEscrita(texto)).toBeNull());
 });

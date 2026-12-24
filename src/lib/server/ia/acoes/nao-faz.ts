@@ -16,14 +16,20 @@ function tela({ actor }: Pedido, href: string): Atalho[] {
 	return item ? [{ rotulo: `Abrir ${item.rotulo}`, href }] : [];
 }
 
-const paginaDe = (p: Pedido, e: Encontro | undefined, aba = ''): Atalho[] => {
+/** `onde`: a aba ou a parte dela. */
+const paginaDe = (p: Pedido, e: Encontro | undefined, onde = ''): Atalho[] => {
 	if (!e) return tela(p, '/eventos');
 	const { rotulo, href } = abrir(p, e);
-	return [{ rotulo, href: `${href}${aba && `?aba=${aba}`}` }];
+	return [{ rotulo, href: href + onde }];
 };
 
-/** O de hoje ou o último que passou: no que ainda vem não há quem chamar. */
-async function daChamada(p: Pedido): Promise<Encontro | undefined> {
+/** "Convida a Beltrana para o PG", "as fotos do PG nos momentos": o que não é do título não conta. */
+const semOResto = async (p: Pedido): Promise<Pedido> =>
+	(await alvos(p)) ? p : p.com({ sobra: [] });
+
+/** O de hoje ou o último que passou: no que ainda vem não há quem chamar nem o que fotografar. */
+async function jaFoi(cru: Pedido): Promise<Encontro | undefined> {
+	const p = await semOResto(cru);
 	const achados = (await alvos(p)) ?? [];
 	const hoje = achados.find((e) => diasAte(e.inicio, p.agora) <= 0);
 	const passados = hoje || p.l.periodo ? null : await encontrosPedidos(p.com({ ultimo: true }));
@@ -72,7 +78,7 @@ const TEXTOS: Record<NaoFaz, (p: Pedido) => Promise<Proposta>> = {
 		if (!pode(p.actor, 'attendance.record')) return soTexto('A chamada é com a liderança.');
 		return soTexto(
 			'Ainda não faço a chamada. Na página do encontro, ela fica na aba Chamada.',
-			...paginaDe(p, await daChamada(p), 'chamada')
+			...paginaDe(p, await jaFoi(p), '?aba=chamada')
 		);
 	},
 	async aviso(p) {
@@ -108,6 +114,56 @@ const TEXTOS: Record<NaoFaz, (p: Pedido) => Promise<Proposta>> = {
 			'Ainda não mudo os seus dados. No seu perfil, use o botão Editar perfil; a senha muda em Alterar senha.',
 			...tela(p, '/perfil'),
 			...tela(p, '/conta/senha')
+		);
+	},
+	async subgrupo(p) {
+		return can(p.actor, 'group.manage')
+			? soTexto(
+					'Ainda não crio subgrupos. Na tela Subgrupos, use o botão Criar subgrupo.',
+					...tela(p, '/grupos')
+				)
+			: soTexto('Criar subgrupo é com a liderança.');
+	},
+	async acesso(p) {
+		return pode(p.actor, 'person.create')
+			? soTexto('Ainda não respondo pedidos de acesso. Eles ficam na tela Cadastros pelo link.', {
+					rotulo: 'Abrir Cadastros pelo link',
+					href: '/pessoas/cadastros'
+				})
+			: soTexto('Responder pedido de acesso é com a liderança.');
+	},
+	async convite(p) {
+		return soTexto(
+			'Ainda não envio convites. Na página do encontro, use o botão Enviar convite.',
+			...paginaDe(p, ((await alvos(await semOResto(p))) ?? [])[0])
+		);
+	},
+	async recado() {
+		return soTexto('Ainda não mando recado para ninguém: esse é com você.');
+	},
+	async fotos(p) {
+		return soTexto(
+			'Ainda não envio fotos. Elas ficam na página do encontro, em Momentos, e quem foi adiciona as suas ali.',
+			...paginaDe(p, await jaFoi(p), '#momentos')
+		);
+	},
+	async trofeu(p) {
+		return pode(p.actor, 'hall.manage')
+			? soTexto(
+					'Ainda não cadastro troféus. No Hall da Fama, use o botão Cadastrar troféu.',
+					...tela(p, '/hall-da-fama')
+				)
+			: soTexto('Cadastrar troféu é com a liderança.');
+	},
+	async alertas() {
+		return soTexto(
+			'Ainda não ligo nem desligo alertas. Na tela Notificações, eles ficam em Alertas neste aparelho.',
+			{ rotulo: 'Abrir Notificações', href: '/notificacoes#alertas' }
+		);
+	},
+	async aparencia() {
+		return soTexto(
+			'Ainda não mudo a aparência. Toque na lua ou no sol: no alto da tela, no celular; no menu, no computador.'
 		);
 	}
 };
