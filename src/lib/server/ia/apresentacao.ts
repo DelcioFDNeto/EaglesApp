@@ -25,7 +25,7 @@ const NO_FIM = new RegExp(
 export const semChamar = (texto: string): string =>
 	texto.trim().replace(NO_COMECO, '$1$2').replace(NO_FIM, '').trim();
 
-const SABE = `• encontros, escalas e quem confirmou
+const SABE = `• encontros, feriados, escalas e quem confirmou
 • tarefas, frequência e aniversários
 • pessoas e financeiro, dentro do que você pode ver
 • onde fica cada coisa no app`;

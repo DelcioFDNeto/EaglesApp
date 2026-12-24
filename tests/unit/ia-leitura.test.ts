@@ -72,6 +72,7 @@ describe('o assunto da pergunta', () => {
 		['Tem despesa para aprovar?', ['financeiro']],
 		['Quantos somos?', ['pessoas']],
 		['Quero ver a escala de sábado', ['escalas']],
+		['Você sabe quando é o próximo PG?', ['agenda']],
 		['Queria a escala de sábado', ['escalas']]
 	];
 	it.each(casos)('%s', (pergunta, assuntos) => {
@@ -344,6 +345,147 @@ describe('os detalhes da pergunta', () => {
 			assuntos: ['financeiro'],
 			tipos: ['retiro']
 		});
+	});
+});
+
+describe('feriados', () => {
+	const casos: Array<[pergunta: string, citados: string[], periodo: string | null]> = [
+		['Quando é o próximo feriado?', [], null],
+		['Qual o próximo feriado nacional?', [], null],
+		['Quais são os próximos feriados?', [], null],
+		['Tem feriado?', [], null],
+		['Me mostra a lista de feriados', [], null],
+		['Tem feriado em abril?', [], '2027-04-01..2027-05-01'],
+		['Vai ter algum feriado na semana que vem?', [], '2026-12-28..2027-01-04'],
+		['Quais os feriados de abril de 2028?', [], '2028-04-01..2028-05-01'],
+		['Feriados de 2027', [], '2027-01-01..2028-01-01'],
+		['Calendário de feriados do ano de 2027', [], '2027-01-01..2028-01-01'],
+		['Quantos feriados tem no ano que vem?', [], '2027-01-01..2028-01-01'],
+		['Amanhã é feriado?', [], '2026-12-24..2026-12-25'],
+		['Dia 21/4 é feriado?', [], '2027-04-21..2027-04-22'],
+		['Que feriado é sexta-feira?', [], '2026-12-25..2026-12-26'],
+		['Por que sexta é feriado?', [], '2026-12-25..2026-12-26'],
+		['Quais são os pontos facultativos de 2027?', ['ponto facultativo'], '2027-01-01..2028-01-01'],
+		['Quando é o Carnaval?', ['carnaval'], null],
+		['Que dia da semana cai o Natal?', ['natal'], null],
+		['Natal cai em que dia?', ['natal'], null],
+		['Quando é a Páscoa de 2028?', ['pascoa'], '2028-01-01..2029-01-01'],
+		['Quando foi o Carnaval?', ['carnaval'], null],
+		['Quantos dias faltam para o Natal?', ['natal'], null],
+		['Quanto tempo falta pro Carnaval?', ['carnaval'], null],
+		['Quando é a Sexta-feira Santa?', ['sexta feira santa'], null],
+		['Que dia é a quarta-feira de cinzas?', ['quarta feira de cinzas'], null],
+		['Quando é o feriado de Tiradentes?', ['tiradentes'], null],
+		['Carnaval é feriado?', ['carnaval'], null],
+		// O do estado e o da cidade não estão no app, e a resposta diz isso.
+		['Tem feriado municipal em maio?', ['local'], '2027-05-01..2027-06-01'],
+		['Quais são os feriados da cidade?', ['local'], null],
+		['Tem feriado aqui na cidade?', ['local'], null],
+		['Você sabe quando é o próximo feriado?', [], null],
+		['Sabe me dizer se amanhã é feriado?', [], '2026-12-24..2026-12-25'],
+		['Quando é o feriado do servidor público?', ['do servidor publico'], null],
+		// Só os que ainda vêm.
+		['Quantos feriados faltam este ano?', [], '2026-12-23..2027-01-01'],
+		['Quais feriados ainda tem este ano?', [], '2026-12-23..2027-01-01'],
+		['Quando é a véspera de Ano Novo?', ['vespera de ano novo'], null],
+		['Quando é a Páscoa e o Corpus Christi?', ['pascoa', 'corpus christi'], null]
+	];
+	it.each(casos)('%s', (pergunta, citados, periodo) => {
+		const [l, ...outras] = lerConversa([pergunta], AGORA);
+		expect(outras).toEqual([]);
+		expect(l).toMatchObject({ assuntos: ['feriados'], feriados: citados, sobra: [] });
+		expect(dias(l!)).toBe(periodo);
+	});
+
+	it('o próximo é um só; os próximos, uma lista', () => {
+		expect(lendo('Quando é o próximo feriado?').um).toBe(true);
+		expect(lendo('Tem feriado?').um).toBe(true);
+		expect(lendo('Quais são os próximos feriados?').um).toBe(false);
+		expect(lendo('Quando foi o último feriado?')).toMatchObject({ um: true, ultimo: true });
+	});
+
+	it('"no feriado" só diz quando: a pergunta é do encontro, da escala ou de quem vai', () => {
+		const natal = '2026-12-25..2026-12-26';
+		const casos: Array<[string, string[], string]> = [
+			['Vai ter PG no feriado?', ['agenda'], natal],
+			['O que tem no feriado?', ['agenda'], natal],
+			['Tem culto nesse feriado?', ['agenda'], natal],
+			['Quem está escalado no feriado?', ['escalas'], natal],
+			['Quem vai no próximo feriado?', ['confirmacoes'], natal],
+			['Vai ter PG no Natal?', ['agenda'], natal],
+			['Tem culto na véspera de Natal?', ['agenda'], '2026-12-24..2026-12-25'],
+			['Vai ter culto na Sexta-feira Santa?', ['agenda'], '2027-03-26..2027-03-27'],
+			['Quem serve na Páscoa?', ['escalas'], '2027-03-26..2027-03-29'],
+			// Do sábado à terça.
+			['Tem alguma coisa marcada no Carnaval?', ['agenda'], '2027-02-06..2027-02-10']
+		];
+		for (const [pergunta, assuntos, periodo] of casos) {
+			const l = lendo(pergunta);
+			expect([l.assuntos, dias(l), l.sobra], pergunta).toEqual([assuntos, periodo, []]);
+		}
+		expect(lendo('Vai ter PG no feriado?').periodo!.rotulo).toBe('na sexta, 25/12 (Natal)');
+		expect(lendo('Vai ter PG no Carnaval?').periodo!.rotulo).toBe('de 06/02 a 09/02 (Carnaval)');
+	});
+
+	it('quem pergunta do que passou fala do último feriado', () => {
+		expect(dias(lendo('Quem veio no feriado?'))).toBe('2026-11-20..2026-11-21');
+		expect(dias(lendo('Quem veio no Carnaval?'))).toBe('2026-02-14..2026-02-18');
+	});
+
+	it('feriado no nome de um encontro continua sendo do encontro', () => {
+		for (const [pergunta, sobra] of [
+			['Quando é o culto de Natal?', ['natal']],
+			['Quando é a ceia de Natal?', ['ceia', 'natal']],
+			['Quando é o PG do feriado?', ['feriado']],
+			['Quando é o culto da Sexta-feira Santa?', ['sexta', 'feira', 'santa']]
+		] as const) {
+			expect(lendo(pergunta), pergunta).toMatchObject({ assuntos: ['agenda'], sobra });
+			expect(lendo(pergunta).periodo, pergunta).toBeNull();
+		}
+	});
+
+	it('o que não é data fica para a conversa', () => {
+		for (const q of [
+			'Ideias para o feriado',
+			'O que é ponto facultativo?',
+			'O que a Bíblia diz sobre a Páscoa?',
+			'Qual o significado do Natal?',
+			'Feliz Natal!',
+			'Posso viajar no feriado?',
+			'Quem inventou o Carnaval?'
+		]) {
+			expect(lendo(q).sobra, q).not.toEqual([]);
+		}
+	});
+
+	it('"onde vejo os feriados?" pede a tela', () => {
+		expect(lendo('Onde vejo os feriados?')).toMatchObject({
+			assuntos: ['telas'],
+			telas: ['/eventos'],
+			sobra: []
+		});
+	});
+
+	it('a continuação troca o ano, o mês ou o feriado', () => {
+		const ultima = (...textos: string[]) => lerConversa(textos, AGORA).at(-1)!;
+		const outroAno = ultima('Quando é o Carnaval?', 'E em 2028?');
+		expect(outroAno).toMatchObject({ assuntos: ['feriados'], feriados: ['carnaval'] });
+		expect(dias(outroAno)).toBe('2028-01-01..2029-01-01');
+		expect(dias(ultima('Tem feriado em abril?', 'E em maio?'))).toBe('2027-05-01..2027-06-01');
+		expect(ultima('Quando é o Carnaval?', 'E a Páscoa?')).toMatchObject({
+			assuntos: ['feriados'],
+			feriados: ['pascoa']
+		});
+		expect(ultima('Tem PG no sábado?', 'E no feriado?')).toMatchObject({
+			assuntos: ['agenda'],
+			tipos: ['pg'],
+			periodo: { rotulo: 'na sexta, 25/12 (Natal)' }
+		});
+	});
+
+	it('na mesma mensagem, cada pergunta com a sua resposta', () => {
+		const lidas = lerConversa(['Quando é o próximo PG e o próximo feriado?'], AGORA);
+		expect(lidas.map((l) => l.assuntos)).toEqual([['agenda'], ['feriados']]);
 	});
 });
 

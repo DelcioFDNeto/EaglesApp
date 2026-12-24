@@ -38,7 +38,8 @@ Os de todo ano, iguais nas duas portarias: segunda e terça de Carnaval, Quarta-
 - **Sem nenhum encontro marcado,** ou com um filtro sem resultado, o calendário continua à mão. Antes, ele sumia.
 - **Corrigido no caminho:** a Semana abre no dia escolhido (abria sempre na primeira do mês), o título é "Dezembro de 2026" (era "Dezembro De 2026") e, no celular, a célula de hoje não invade mais a vizinha.
 - **Novo evento, edição e o cartão do Asa:** quando o dia escolhido é feriado, o formulário diz qual. É só um aviso: dá para marcar assim mesmo.
-- **O Asa responde, sem modelo:** "quando é o próximo feriado?", "tem feriado em abril?", "feriados de 2027", "dia 21/4 é feriado?".
+- **O Asa responde, sem modelo:** "quando é o próximo feriado?", "tem feriado em abril?", "feriados de 2027", "dia 21/4 é feriado?". O botão "Ver no calendário" abre o mês com o dia escolhido (`/eventos?dia=AAAA-MM-DD`). Perguntado por um feriado do estado ou da cidade, ele diz que o app não tem.
+- **E entende o feriado como dia:** "tem PG no feriado?", "marca um PG no feriado às 19h", "marca um culto no Natal às 10h". Em "marca um culto de Natal dia 24", o Natal continua sendo o nome do encontro.
 
 **Fica de fora:** feriados estaduais e municipais, datas comemorativas e o que cada empresa ou escola decide sobre os pontos facultativos.
 

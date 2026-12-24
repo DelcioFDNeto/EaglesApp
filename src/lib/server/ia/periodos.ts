@@ -3,6 +3,7 @@
  * relógio de Brasília (-03:00 fixo, sem horário de verão).
  */
 import { limitesDoMes, mesDe, somarMeses } from '$shared/financeiro/meses';
+import { NOME_DE_FERIADO, feriadoMaisPerto, vezDoNome } from './feriados-citados';
 import { re, type Frase } from './frase';
 
 /** `de` entra e `ate` não. O `rotulo` completa a frase: "na semana que vem", "no sábado, 26/12". */
@@ -30,6 +31,9 @@ const partesDo = (dia: number) => {
 	const d = new Date(dia * DIA_MS);
 	return { ano: d.getUTCFullYear(), mes: d.getUTCMonth() + 1, dia: d.getUTCDate() };
 };
+/** O dia em AAAA-MM-DD, e de volta. */
+export const diaEmTexto = (dia: number) => new Date(dia * DIA_MS).toISOString().slice(0, 10);
+export const diaDoTexto = (texto: string) => Date.parse(texto) / DIA_MS;
 
 /** Como aparecem na frase normalizada. */
 export const DIAS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
@@ -73,13 +77,16 @@ const NUMERO = `\\d{1,3}|${Object.keys(NUMEROS).join('|')}`;
 const lerNumero = (t: string | undefined) => (t ? (NUMEROS[t] ?? Number(t)) : null);
 
 const doisDigitos = (n: number) => String(n).padStart(2, '0');
+const diaEMes = (dia: number) => {
+	const { mes, dia: d } = partesDo(dia);
+	return `${doisDigitos(d)}/${doisDigitos(mes)}`;
+};
 
 /** "na sexta, 25/12". */
 function rotuloDoDia(dia: number): string {
 	const semana = diaDaSemana(dia);
-	const { mes, dia: d } = partesDo(dia);
 	const prep = semana === 0 || semana === 6 ? 'no' : 'na';
-	return `${prep} ${NOMES_DOS_DIAS[semana]}, ${doisDigitos(d)}/${doisDigitos(mes)}`;
+	return `${prep} ${NOMES_DOS_DIAS[semana]}, ${diaEMes(dia)}`;
 }
 
 const intervalo = (de: number, ate: number, rotulo: string): Periodo => ({
@@ -163,9 +170,46 @@ const NOME_DE_MES = MESES.join('|');
 /** "Este", "nesse", "desta". */
 export const ESTE = '(?:n?est[ea]|n?ess[ea]|dest[ea]|dess[ea])';
 const ESTE_DIA = `(?:${ESTE} )?dia`;
+/** "No feriado", "neste Carnaval": dizem quando. "O feriado" e "PG do feriado", não. */
+const diz = (oQue: string) =>
+	re(`(?:(?<= (?:n[oa]|pr[oa]|(?:para|pra|ate) [oa]) )|${ESTE} )(?:${oQue})`);
+
+const NO_FERIADO = diz('(?:proximo |ultimo )?feriad(?:o|ao)');
+export const NO_FERIADO_CITADO = diz(NOME_DE_FERIADO);
+const vezCitada = (citado: string, q: Quando) =>
+	vezDoNome(citado.replace(new RegExp(`^${ESTE} `), ''), diaEmTexto(q.hoje), q.passado);
+
+/** "No Natal", para marcar nele. O Carnaval são vários dias, e não diz qual. */
+export function lerNoFeriado(frase: Frase, q: Quando): Periodo | null {
+	const [citado] = frase.tirar(NO_FERIADO_CITADO) ?? [];
+	const [primeiro, ...outros] = citado ? vezCitada(citado, q) : [];
+	if (!primeiro || outros.some((d) => d.nome === primeiro.nome)) return null;
+	const dia = diaDoTexto(primeiro.dia);
+	return umDia(dia, `${rotuloDoDia(dia)} (${primeiro.nome})`);
+}
+
+/** O período de um feriado citado; `null` quando o app não tem a data dele. */
+export function periodoDoFeriado(citado: string, q: Quando): Periodo | null {
+	const vez = vezCitada(citado, q);
+	if (vez.length === 0) return null;
+	const dias = vez.map((d) => diaDoTexto(d.dia));
+	// O Carnaval começa no sábado, antes dos dois dias da portaria.
+	const de = Math.min(...dias) - (vez[0]!.nome === 'Carnaval' ? 2 : 0);
+	const ate = Math.max(...dias) + 1;
+	const quando = ate - de === 1 ? rotuloDoDia(de) : `de ${diaEMes(de)} a ${diaEMes(ate - 1)}`;
+	return intervalo(de, ate, `${quando} (${vez[0]!.nome})`);
+}
 
 /** Da expressão mais longa para a mais curta: "depois de amanhã" antes de "amanhã". */
 const REGRAS_DE_PERIODO: RegraDePeriodo[] = [
+	{
+		expressao: NO_FERIADO,
+		ler: (m, q) => {
+			const f = feriadoMaisPerto(diaEmTexto(q.hoje), q.passado || m[0].includes('ultimo'));
+			const dia = diaDoTexto(f.dia);
+			return umDia(dia, `${rotuloDoDia(dia)} (${f.nome})`);
+		}
+	},
 	{
 		expressao: re('depois de amanha'),
 		ler: (_, q) => umDia(q.hoje + 2, 'depois de amanhã')
@@ -232,7 +276,7 @@ const REGRAS_DE_PERIODO: RegraDePeriodo[] = [
 		ler: (_, q) => umAno(partesDo(q.hoje).ano + 1, 'no ano que vem')
 	},
 	{
-		expressao: re(`(?:${ESTE}|do|no) ano`),
+		expressao: re(`(?:${ESTE}|do|no) ano(?! novo)`),
 		ler: (_, q) => umAno(partesDo(q.hoje).ano, 'neste ano')
 	},
 	{
@@ -281,7 +325,8 @@ const REGRAS_DE_PERIODO: RegraDePeriodo[] = [
 	},
 	{
 		expressao: re(
-			`(?:(proxim|ultim)[oa] |${ESTE} )?(${DIAS.join('|')})(?: feira)?(?: (que vem|passad[oa]))?`
+			// "Sexta-feira Santa" é um dia do ano, e não a próxima sexta.
+			`(?:(proxim|ultim)[oa] |${ESTE} )?(${DIAS.join('|')})(?!(?: feira)? (?:santa|da paixao|de cinzas|de pascoa) )(?: feira)?(?: (que vem|passad[oa]))?`
 		),
 		ler: (m, q) => {
 			const alvo = DIAS.indexOf(m[2]!);
@@ -294,6 +339,15 @@ const REGRAS_DE_PERIODO: RegraDePeriodo[] = [
 		}
 	}
 ];
+
+/** "Feriados de 2027", "em 2027": o ano sozinho. O de "abril de 2027" é do mês. */
+const ANO_SOZINHO = re(
+	`(?<! (?:${NOME_DE_MES}|marco) (?:de )?)(?:(?:n|d)o ano (?:de )?|(?:em|de) )?(20\\d\\d)`
+);
+export function lerAno(frase: Frase): Periodo | null {
+	const ano = Number(frase.tirar(ANO_SOZINHO)?.[1]);
+	return ano ? umAno(ano, `em ${ano}`) : null;
+}
 
 const mesmoPeriodo = (a: Periodo, b: Periodo) => +a.de === +b.de && +a.ate === +b.ate;
 
@@ -335,6 +389,13 @@ export function lerDiaNaPonta(frase: Frase, q: Quando, ponta: 'comeco' | 'fim'):
 		if (lido) return lido;
 	}
 	return null;
+}
+
+/** O que falta de um período que já começou: "quais ainda tem este ano?". */
+export function deHojeEmDiante(p: Periodo, agora: Date): Periodo {
+	const [hoje, fim] = [numeroDoDia(agora), numeroDoDia(p.ate)];
+	const comecou = numeroDoDia(p.de) < hoje && hoje < fim;
+	return comecou ? intervalo(hoje, fim, `de hoje até ${diaEMes(fim - 1)}`) : p;
 }
 
 export const ehUmDia = (p: Periodo) => +p.ate - +p.de === DIA_MS;

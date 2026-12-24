@@ -291,7 +291,9 @@ describe('nenhum nome nos dados que vão à IA', () => {
 		['Como melhorar o saldo do culto?', ['agenda', 'financeiro'], /Culto do \[P\d+\] neste mês/],
 		['Quantos membros temos, e como cuidar deles?', ['pessoas'], /Membros do \[P\d+\]/],
 		['Quantos visitantes temos, e como cuidar deles?', ['pessoas'], /Visitante do \[P\d+\]: 0/],
-		['Ideia de presente para os aniversariantes', ['aniversarios'], /27\/12, domingo: \[P\d+\]/]
+		['Ideia de presente para os aniversariantes', ['aniversarios'], /27\/12, domingo: \[P\d+\]/],
+		['Ideias para o feriado', ['feriados'], /^Sexta-feira, 25\/12: Natal, feriado nacional\.$/],
+		['Me ajuda a planejar os feriados', ['feriados'], /^Próximos feriados:\n.*Véspera do Natal/]
 	];
 	for (const [pergunta, assuntos, tem] of PERGUNTAS) {
 		it(pergunta, async () => {

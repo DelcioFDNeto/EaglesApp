@@ -8,14 +8,26 @@
  *
  * Puro: sem banco e sem rede.
  */
+import { NOME_DE_FERIADO } from './feriados-citados';
 import { Frase, normalizar, raiz, re } from './frase';
-import { ESTE, lerPeriodo, numeroDoDia, type Periodo } from './periodos';
+import {
+	ESTE,
+	NO_FERIADO_CITADO,
+	ehUmDia,
+	deHojeEmDiante,
+	lerAno,
+	lerPeriodo,
+	numeroDoDia,
+	periodoDoFeriado,
+	type Periodo
+} from './periodos';
 
 export const ASSUNTOS = [
 	'relogio',
 	'telas',
 	'semana',
 	'agenda',
+	'feriados',
 	'escalas',
 	'confirmacoes',
 	'tarefas',
@@ -35,6 +47,8 @@ export type Leitura = {
 	estagios: string[];
 	/** Telas citadas em "como vejo…", "onde mudo…". */
 	telas: string[];
+	/** Feriados citados ("carnaval"), "ponto facultativo" ou "local", que é o do estado e da cidade. */
+	feriados: string[];
 	periodo: Periodo | null;
 	/** A pergunta é sobre a própria pessoa ("minhas", "estou", "eu"). */
 	minhas: boolean;
@@ -92,7 +106,7 @@ const LIGACAO = new Set(
 		'tem temos teve tivemos tera teremos ha havera haver houve ter vai vao vamos vou foi foram ' +
 		'ja ainda agora ai la aqui so tambem mais mesmo entao pf pfv favor gentileza ' +
 		'voce vc me nos gente nosso nossa nossos nossas ' +
-		'pode poderia consegue saber ver mostrar mostra mostre dizer diz diga ' +
+		'pode poderia consegue sabe sabes saber ver mostrar mostra mostre dizer diz diga ' +
 		'fala fale falar lista liste listar informar informa informe cade ' +
 		'oi ola opa bom boa bem tudo dia dias manha tarde noite obrigado obrigada valeu ' +
 		'algum alguma alguns algumas alguem ninguem nada algo coisa coisas todo toda todos todas cada ' +
@@ -162,7 +176,8 @@ const TELAS: Array<[RegExp, string]> = [
 	[re('avisos?|comunicados?|mensagens'), '/comunicacao'],
 	[re('subgrupos?|grupos?'), '/grupos'],
 	[re('hall da fama|hall|trofeus?|premios?|premiacao|awards'), '/hall-da-fama'],
-	[re('draft|times'), '/draft']
+	[re('draft|times'), '/draft'],
+	[re('feriad(?:os?|ao|oes)|pontos? facultativos?'), '/eventos']
 ];
 
 type Regra = { assunto: Assunto; expressao: RegExp };
@@ -333,6 +348,7 @@ const vazia = (): Leitura => ({
 	tipos: [],
 	estagios: [],
 	telas: [],
+	feriados: [],
 	periodo: null,
 	minhas: false,
 	quem: false,
@@ -360,6 +376,75 @@ const vazia = (): Leitura => ({
 	seRespondida: null
 });
 
+// ---------------------------------------------------------------------------
+// Feriados
+// ---------------------------------------------------------------------------
+
+const FERIADO = re(
+	'feriad(?:os?|ao|oes)(?: (?:naciona|federa)(?:l|is))?|pontos? facultativos?(?: federa(?:l|is))?'
+);
+const FERIADO_CITADO = re(NOME_DE_FERIADO);
+/** O app só tem os nacionais, e a resposta diz isso. */
+const DO_LUGAR = re(
+	'(?:municipa|estadua)(?:l|is)|(?:aqui )?[dn][oa] (?:(?:minha|nossa) )?(?:cidade|estado|municipio|regiao)'
+);
+const PEDE_A_DATA = re(
+	'quando|(?:em )?(?:que|qual)(?: e)?(?: o)? dia(?: da semana)?|dia da semana|cai|caem|cair|caiu|caira|calendario'
+);
+
+/**
+ * A pergunta inteira é sobre feriado: "quando é o próximo?", "tem em abril?", "que dia cai o
+ * Carnaval?". Se sobra uma palavra, ela é de outra coisa: "quando é a ceia de Natal?".
+ */
+function lerFeriado(texto: string, agora: Date, anterior: Leitura | null): Leitura | null {
+	const frase = new Frase(texto);
+	if ([DEFINICAO, COMO_VEJO, ONDE_FICA].some((x) => frase.tem(x))) return null;
+	const ultimo = frase.tirarTodas(re('ultim[oa]s?|passad[oa]s?')).length > 0;
+	const passado = ultimo || frase.tem(VERBO_NO_PASSADO);
+	const porque = frase.tirar(re('por ?que')) !== null;
+	frase.tirarTodas(PEDIDO);
+	frase.tirar(CONTAGEM);
+	frase.tirarTodas(PEDE_A_DATA);
+
+	const aindaVem = frase.tirarTodas(re('ainda|faltam?|restam?')).length > 0;
+
+	const ano = lerAno(frase);
+	const lido = lerPeriodo(frase, { hoje: numeroDoDia(agora), agora, passado });
+	if (lido === 'conflito' || (ano && lido)) return null;
+	const inteiro = ano ?? lido;
+	const periodo = inteiro && aindaVem ? deHojeEmDiante(inteiro, agora) : inteiro;
+
+	const ditos = frase.tirarTodas(FERIADO);
+	// "O que tem no Natal?" pergunta dos encontros daquele dia.
+	if (ditos.length === 0 && frase.tem(NO_FERIADO_CITADO)) return null;
+	const citados = frase.tirarTodas(FERIADO_CITADO);
+	if (ditos.length > 0 && frase.tirarTodas(DO_LUGAR).length > 0) citados.push('local');
+	const quantos = frase.tirarTodas(re('quant[oa]s?')).length > 0;
+	const plural = frase.tirarTodas(re('proxim[oa]s')).length > 0 || ditos.some((d) => /s\b/.test(d));
+	frase.tirarTodas(re('proxim[oa]'));
+	if (queSobrou(frase).length > 0) return null;
+
+	if (ditos.length + citados.length === 0) {
+		// "E em 2028?", depois de perguntar do Carnaval.
+		return ano && anterior?.assuntos.join() === 'feriados' ? { ...anterior, periodo } : null;
+	}
+	// "Por que sexta é feriado?" se responde com o nome dele.
+	if (porque && !(periodo && ehUmDia(periodo))) return null;
+	if (citados.length === 0 && ditos.every((d) => d.startsWith('ponto'))) {
+		citados.push('ponto facultativo');
+	}
+	return {
+		...vazia(),
+		assuntos: ['feriados'],
+		feriados: citados,
+		periodo,
+		um: !plural && !quantos && !periodo,
+		quantos,
+		ultimo,
+		passado
+	};
+}
+
 export type Contexto = {
 	/** A leitura da mensagem de antes, para "e na semana que vem?". */
 	anterior?: Leitura | null;
@@ -380,6 +465,8 @@ export const naPaginaDoEncontro = (): Contexto => ({
 /** Lê uma pergunta. */
 export function ler(texto: string, agora: Date, contexto: Contexto = {}): Leitura {
 	const { anterior = null, naMesmaFrase = false, naPagina = false } = contexto;
+	const deFeriado = lerFeriado(texto, agora, anterior);
+	if (deFeriado) return deFeriado;
 	const foco = contexto.foco === undefined ? deEncontro(anterior) : contexto.foco;
 	const frase = new Frase(texto);
 	const continua = naMesmaFrase || frase.tem(/^ e /);
@@ -433,13 +520,17 @@ export function ler(texto: string, agora: Date, contexto: Contexto = {}): Leitur
 	l.faltas = daFrequencia.some((p) => p.startsWith('falt'));
 
 	const sentido = [...assuntos, ...(assuntos.size === 0 ? (anterior?.assuntos ?? []) : [])];
-	const periodo = lerPeriodo(frase, {
+	const sobreQuando = {
 		hoje: numeroDoDia(agora),
 		agora,
 		passado: l.passado || sentido.some((a) => OLHAM_PARA_TRAS.has(a))
-	});
-	if (periodo === 'conflito') sobra.push('periodo');
-	else l.periodo = periodo;
+	};
+	const [noCitado] = frase.tirar(NO_FERIADO_CITADO) ?? [];
+	const periodo = lerPeriodo(frase, sobreQuando);
+	const doCitado = noCitado ? (periodoDoFeriado(noCitado, sobreQuando) ?? 'conflito') : null;
+	if (periodo === 'conflito' || doCitado === 'conflito' || (periodo && doCitado)) {
+		sobra.push('periodo');
+	} else l.periodo = periodo ?? doCitado;
 
 	l.este = frase.tirarTodas(ESTE_ENCONTRO).length > 0;
 	const citaUm = l.este || frase.tem(O_ENCONTRO);

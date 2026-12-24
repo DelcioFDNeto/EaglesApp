@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
 	cancelarPelaApi,
 	entrarComo,
+	garantirFlagLigada,
 	maisOpcoes,
 	monitorarErros,
 	verificarSemOverflow
@@ -107,6 +108,43 @@ test.describe('E2E 28 — Feriados e pontos facultativos', () => {
 		await page.getByRole('button', { name: 'Ver todos' }).click();
 		await expect(page.locator('.agenda-dia').getByText('Culto')).toBeVisible();
 
+		erros.verificar();
+	});
+
+	test('o Asa responde, e o botão dele abre o calendário no dia', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await entrarComo(page, 'ana@eagles.local');
+		await garantirFlagLigada(page, /Assistente de IA/i);
+		const ano = new Date().getFullYear() + 1;
+		const painel = page.getByRole('dialog', { name: 'Asa', exact: true });
+		const perguntar = async (texto: string, resposta: string, dia: string) => {
+			await page.getByRole('button', { name: 'Asa, assistente', exact: true }).click();
+			const campo = painel.getByRole('textbox', { name: 'Mensagem' });
+			await campo.fill(texto);
+			await campo.press('Enter');
+			await expect(painel.getByText(resposta).last()).toBeVisible();
+			await painel.getByRole('link', { name: 'Ver no calendário' }).last().click();
+			await expect(page).toHaveURL(`/eventos?dia=${ano}-${dia}`);
+			await expect(page.locator(`#dia-${ano}-${dia}`)).toHaveAttribute('aria-pressed', 'true');
+			await expect(page.locator(`#dia-${ano}-${dia}`)).toBeFocused();
+			await expect(page.locator(`#dia-${ano}-${dia}`)).toBeInViewport();
+		};
+
+		// De outra tela, e depois já no calendário.
+		await page.goto('/perfil', { waitUntil: 'networkidle' });
+		await perguntar(`Dia 21/4/${ano} é feriado?`, 'Tiradentes, feriado nacional.', '04-21');
+		await expect(page.locator('.agenda-dia')).toContainText('Tiradentes, feriado nacional');
+		await perguntar(`Quando é o Natal de ${ano}?`, 'Natal, feriado nacional', '12-25');
+		await expect(page.locator('.agenda-dia')).toContainText('Natal, feriado nacional');
+		await verificarSemOverflow(page, 'agenda-pelo-asa-320');
+
+		// Um endereço sem data de verdade abre a tela como sempre.
+		await page.goto('/eventos?dia=amanha', { waitUntil: 'networkidle' });
+		await expect(page.getByRole('button', { name: 'Lista', exact: true })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
 		erros.verificar();
 	});
 

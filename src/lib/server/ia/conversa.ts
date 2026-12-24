@@ -92,7 +92,8 @@ export function assuntosCitados(texto: string): Assunto[] {
 				t
 			),
 		pessoas: /\bquant[oa]s (?:pessoas|membros|visitantes|recorrentes|integrantes|somos)\b/.test(t),
-		aniversarios: /\baniversari[a-z]+\b|\bniver\b/.test(t)
+		aniversarios: /\baniversari[a-z]+\b|\bniver\b/.test(t),
+		feriados: /\bferiad(?:os?|ao|oes)\b|\bpontos? facultativos?\b/.test(t)
 	};
 	return ASSUNTOS.filter((a) => cita[a]);
 }

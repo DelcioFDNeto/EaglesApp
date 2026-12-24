@@ -49,7 +49,9 @@ describe('assuntos citados numa pergunta aberta', () => {
 		['Os gastos estão altos. Como economizar?', ['financeiro']],
 		['Como arrecadar para o retiro?', ['agenda', 'financeiro']],
 		['Quantos visitantes temos, e como cuidar deles?', ['pessoas']],
-		['Ideia de presente para o aniversariante', ['aniversarios']]
+		['Ideia de presente para o aniversariante', ['aniversarios']],
+		['Ideias para o próximo feriado', ['feriados']],
+		['O que é ponto facultativo?', ['feriados']]
 	];
 	for (const [texto, assuntos] of COM) {
 		it(texto, () => expect(assuntosCitados(texto)).toEqual(assuntos));

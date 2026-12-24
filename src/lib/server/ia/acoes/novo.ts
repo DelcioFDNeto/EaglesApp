@@ -4,7 +4,7 @@ import { trechosCitados } from '../biblia';
 import { Frase, noComeco, raiz, re } from '../frase';
 import { deNoite, lerHora } from '../horas';
 import { SEM_NOME, lerEncontro, type Leitura } from '../leitura';
-import { DIAS, ehUmDia, lerDiaNaPonta, lerPeriodo, type Periodo } from '../periodos';
+import { DIAS, ehUmDia, lerDiaNaPonta, lerNoFeriado, lerPeriodo, type Periodo } from '../periodos';
 import {
 	INFINITIVO,
 	NAO,
@@ -204,7 +204,8 @@ export function lerMarcar(
 	const generico = new RegExp(`^(?:${SEM_NOME})$`).test(palavra);
 	const escrita = frase.tomar(1);
 
-	const periodo = lerPeriodo(frase, quandoDe(agora));
+	const doFeriado = lerNoFeriado(frase, quandoDe(agora));
+	const periodo = lerPeriodo(frase, quandoDe(agora)) ?? doFeriado;
 	const dia = periodo && periodo !== 'conflito' && ehUmDia(periodo) ? periodo : null;
 	const hora = lerHora(frase);
 	const ate = hora && lerHora(frase);

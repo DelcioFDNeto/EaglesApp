@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import Aviso from '$ui/Aviso.svelte';
 	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
 	import BlocoData from '$ui/BlocoData.svelte';
@@ -284,12 +285,19 @@
 		}
 	}
 
+	let carregamento = Promise.resolve();
 	onMount(() => {
-		void carregar();
+		carregamento = carregar();
 		return aoMudar(() => {
 			void sessao.atualizar();
 			void carregar(true);
 		});
+	});
+
+	/** `?dia=AAAA-MM-DD`: quem vem do Asa cai no dia. */
+	afterNavigate(({ to }) => {
+		const dia = to?.url.searchParams.get('dia') ?? '';
+		if (/^\d{4}-\d{2}-\d{2}$/.test(dia) && !Number.isNaN(Date.parse(dia))) void irParaODia(dia);
 	});
 
 	function formatarData(data: string | null) {
@@ -341,11 +349,12 @@
 		verAno = true;
 	}
 
-	/** Da lista do ano para o dia, na visão em que a pessoa estava. */
+	/** O dia no calendário, na semana ou no mês em que a pessoa estava. */
 	async function irParaODia(chave: string) {
 		diaSelecionado = chave;
-		mudarVisao(visao);
+		mudarVisao(visao === 'lista' ? 'mes' : visao);
 		verAno = false;
+		await carregamento;
 		await tick();
 		const alvo = document.getElementById(`dia-${chave}`);
 		alvo?.focus({ preventScroll: true });

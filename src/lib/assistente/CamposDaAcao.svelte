@@ -359,37 +359,35 @@
 				{/each}
 			</select>
 		</div>
-		<div>
-			<div class="par">
-				<div data-campo="dia">
-					<Campo
-						id="{id}-dia"
-						tipo="date"
-						rotulo="Dia"
-						bind:valor={() => acao.dia ?? '', (v) => (acao.dia = v || null)}
-					/>
-				</div>
-				<div data-campo="hora">
-					<Campo
-						id="{id}-hora"
-						tipo="time"
-						rotulo="Começa"
-						bind:valor={() => acao.hora ?? '', (v) => (acao.hora = v || null)}
-					/>
-				</div>
+		<div class="par">
+			<div data-campo="dia">
 				<Campo
-					id="{id}-fim"
+					id="{id}-dia"
+					tipo="date"
+					rotulo="Dia"
+					bind:valor={() => acao.dia ?? '', (v) => (acao.dia = v || null)}
+				/>
+				<div role="status">
+					{#each feriadosDoDia(acao.dia ?? '') as f (f.nome)}
+						<div class="feriado"><LinhaFeriado feriado={f} /></div>
+					{/each}
+				</div>
+			</div>
+			<div data-campo="hora">
+				<Campo
+					id="{id}-hora"
 					tipo="time"
-					rotulo="Termina (opcional)"
-					ajuda={acabaNoDiaSeguinte(acao) ? 'No dia seguinte.' : undefined}
-					bind:valor={() => acao.fim ?? '', (v) => (acao.fim = v || null)}
+					rotulo="Começa"
+					bind:valor={() => acao.hora ?? '', (v) => (acao.hora = v || null)}
 				/>
 			</div>
-			<div role="status">
-				{#each feriadosDoDia(acao.dia ?? '') as f (f.nome)}
-					<div class="feriado"><LinhaFeriado feriado={f} /></div>
-				{/each}
-			</div>
+			<Campo
+				id="{id}-fim"
+				tipo="time"
+				rotulo="Termina (opcional)"
+				ajuda={acabaNoDiaSeguinte(acao) ? 'No dia seguinte.' : undefined}
+				bind:valor={() => acao.fim ?? '', (v) => (acao.fim = v || null)}
+			/>
 		</div>
 		<Campo
 			id="{id}-local"

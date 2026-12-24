@@ -317,6 +317,155 @@ afterAll(async () => {
 	await ctx?.fechar();
 });
 
+describe('feriados', () => {
+	const verDia = (dia: string) => ({ rotulo: 'Ver no calendário', href: `/eventos?dia=${dia}` });
+	const em25 = 'sexta-feira, 25/12: Natal';
+
+	it('o próximo, quanto falta e o ponto facultativo que vem antes', async () => {
+		const r = (await pergunta('fulano', 'Quando é o próximo feriado?'))!;
+		expect(r.texto).toBe(
+			[
+				`O próximo feriado nacional é ${em25}. Faltam 2 dias.`,
+				'Antes dele:',
+				'• amanhã, quinta-feira, 24/12: Véspera do Natal, ponto facultativo a partir das 13h'
+			].join('\n')
+		);
+		expect(r).toMatchObject({ topicos: ['feriados'], atalhos: [verDia('2026-12-25')] });
+		expect(await texto('fulano', 'Quando foi o último feriado?')).toBe(
+			'O último feriado nacional foi sexta-feira, 20/11: Dia Nacional de Zumbi e da Consciência Negra.'
+		);
+		expect(await texto('fulano', 'Qual o próximo ponto facultativo?')).toBe(
+			'O próximo ponto facultativo é amanhã, quinta-feira, 24/12: Véspera do Natal, ponto facultativo a partir das 13h.'
+		);
+	});
+
+	it('no dia do feriado, diz o de hoje e o que vem depois', async () => {
+		vi.setSystemTime(new Date('2026-12-25T15:00:00Z'));
+		try {
+			expect(await texto('fulano', 'Quando é o próximo feriado?')).toBe(
+				[
+					'Hoje é feriado nacional: Natal. O próximo é sexta-feira, 01/01/2027: Confraternização Universal. Faltam 7 dias.',
+					'Antes dele:',
+					'• quinta-feira, 31/12: Véspera do Ano Novo, ponto facultativo a partir das 13h'
+				].join('\n')
+			);
+			expect(await texto('fulano', 'Hoje é feriado?')).toBe(
+				'Hoje, sexta-feira, 25/12: Natal, feriado nacional.'
+			);
+		} finally {
+			vi.setSystemTime(AGORA);
+		}
+	});
+
+	it('os do mês, os do ano e quantos são', async () => {
+		const abril = (await pergunta('fulano', 'Tem feriado em abril?'))!;
+		expect(abril.texto).toBe(
+			'Feriados em abril:\n• quarta-feira, 21/04/2027: Tiradentes, feriado nacional'
+		);
+		expect(abril.atalhos).toEqual([verDia('2027-04-21')]);
+		const ano = (await texto('fulano', 'Quantos feriados tem em 2027?')).split('\n');
+		expect(ano).toHaveLength(18);
+		expect(ano[0]).toBe('Em 2027, 10 feriados nacionais e 7 pontos facultativos:');
+		expect(ano[2]).toBe('• segunda-feira, 08/02/2027: Carnaval, ponto facultativo previsto');
+		expect(await texto('fulano', 'Quantos feriados faltam este ano?')).toMatch(
+			/^De hoje até 31\/12, 1 feriado nacional e 2 pontos facultativos:\n• amanhã, /
+		);
+		const facultativos = await texto('fulano', 'Quais são os pontos facultativos de 2027?');
+		expect(facultativos).toMatch(/^Pontos facultativos em 2027:\n/);
+		expect(facultativos).not.toContain('feriado nacional');
+		const proximos = await texto('fulano', 'Quais são os próximos feriados?');
+		expect(proximos).toMatch(/^Próximos feriados:\n• amanhã, .*\n• sexta-feira, 25\/12: Natal/);
+	});
+
+	it('um dia: o nome do feriado, ou que não é, e que os da cidade não estão no app', async () => {
+		expect(await texto('fulano', 'Dia 21/4 é feriado?')).toBe(
+			'Quarta-feira, 21/04/2027: Tiradentes, feriado nacional.'
+		);
+		expect(await texto('fulano', 'Segunda é feriado?')).toBe(
+			`Segunda-feira, 28/12, não é feriado nacional nem ponto facultativo. O próximo feriado nacional é ${em25}. Faltam 2 dias.\nOs feriados do estado e da cidade não estão no app.`
+		);
+		expect(await texto('fulano', 'Tem feriado em agosto?')).toBe(
+			`Nenhum feriado nacional nem ponto facultativo em agosto. O próximo feriado nacional é ${em25}. Faltam 2 dias.\nOs feriados do estado e da cidade não estão no app.`
+		);
+		expect(await texto('fulano', 'Tem feriado municipal em maio?')).toBe(
+			'O calendário do app tem os feriados nacionais e os pontos facultativos do governo federal. Os do estado e da cidade, não.'
+		);
+	});
+
+	it('pelo nome, e o encontro com esse nome', async () => {
+		const natal = (await pergunta('fulano', 'Quando é o Natal?'))!;
+		expect(natal.texto).toBe(
+			[
+				'Natal, feriado nacional: sexta-feira, 25/12. Faltam 2 dias.',
+				'Culto de Natal: amanhã, quinta-feira, 24/12, às 19h.'
+			].join('\n')
+		);
+		expect(natal.atalhos).toEqual([
+			verDia('2026-12-25'),
+			{ rotulo: 'Abrir encontro', href: `/eventos/${ev.culto}` }
+		]);
+		expect(await texto('fulano', 'Quando é o Carnaval?')).toBe(
+			[
+				'Carnaval, ponto facultativo previsto: segunda-feira, 08/02/2027 e terça-feira, 09/02/2027. Faltam 47 dias.',
+				'Retiro de Carnaval: sábado, 06/02/2027, às 9h.'
+			].join('\n')
+		);
+		expect(await texto('fulano', 'Quando é a Páscoa?')).toBe(
+			[
+				'Páscoa: domingo, 28/03/2027. Faltam 95 dias.',
+				'Paixão de Cristo, feriado nacional: sexta-feira, 26/03/2027.'
+			].join('\n')
+		);
+		expect(await texto('fulano', 'Quando é o Carnaval?', 'E em 2028?')).toBe(
+			'Carnaval, ponto facultativo previsto: segunda-feira, 28/02/2028 e terça-feira, 29/02/2028. Faltam 432 dias.'
+		);
+		expect(await texto('fulano', 'Quando foi o Carnaval?')).toBe(
+			'Carnaval, ponto facultativo: segunda-feira, 16/02 e terça-feira, 17/02.'
+		);
+	});
+
+	it('não afirma o que o calendário não tem', async () => {
+		const de2024 = await texto('fulano', 'Quais foram os feriados de 2024?');
+		expect(de2024).toMatch(/^Feriados em 2024:\n/);
+		expect(de2024).toMatch(/\nOs pontos facultativos estão no app desde 2025\.$/);
+		// 13/02/2024 foi terça de Carnaval.
+		expect(await texto('fulano', 'Dia 13/02/2024 foi feriado?')).toBe(
+			`Terça-feira, 13/02/2024, não foi feriado nacional. O próximo feriado nacional é ${em25}. Faltam 2 dias.\nOs pontos facultativos estão no app desde 2025.\nOs feriados do estado e da cidade não estão no app.`
+		);
+		expect(await texto('fulano', 'Quando foi o Carnaval de 2024?')).toBe(
+			'Essa data não está no app: ele tem os feriados desde 2003 e os pontos facultativos desde 2025.'
+		);
+		expect(await texto('fulano', 'Quais foram os feriados de 2001?')).toBe(
+			'Essa data não está no app: ele tem os feriados desde 2003 e os pontos facultativos desde 2025.'
+		);
+	});
+
+	it('"no feriado" diz o dia: os encontros, a escala e quem vai são os dele', async () => {
+		expect(await texto('fulano', 'Vai ter PG no feriado?')).toBe(
+			'Não encontrei PG marcado na sexta, 25/12 (Natal). O próximo é PG da Semana: sábado, 26/12, às 19h30.'
+		);
+		expect(await texto('fulano', 'Tem alguma coisa marcada no Carnaval?')).toBe(
+			'Encontros de 06/02 a 09/02 (Carnaval):\n• sábado, 06/02/2027, às 9h: Retiro de Carnaval'
+		);
+	});
+
+	it('quem não vê os encontros recebe a data, sem o botão nem o encontro', async () => {
+		const { actor, opcoes } = await preparar('fulano', null);
+		const semPapel = { ...actor, assignments: [] };
+		const r = await responderDireto(ctx.db, semPapel, ['Quando é o Natal?'], opcoes);
+		expect(r).toMatchObject({
+			texto: 'Natal, feriado nacional: sexta-feira, 25/12. Faltam 2 dias.',
+			atalhos: []
+		});
+	});
+
+	it('"onde vejo os feriados?" leva à tela Eventos', async () => {
+		const r = (await pergunta('fulano', 'Onde vejo os feriados?'))!;
+		expect(r.texto).toMatch(/^É na tela Eventos: /);
+		expect(r.atalhos).toEqual([{ rotulo: 'Abrir Eventos', href: '/eventos' }]);
+	});
+});
+
 describe('agenda', () => {
 	it('o próximo encontro do tipo pedido: quando, onde, quanto falta e a resposta da pessoa', async () => {
 		const r = (await pergunta('conselheiro', 'Quando é o próximo PG?'))!;

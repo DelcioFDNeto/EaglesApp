@@ -471,6 +471,25 @@ describe('marcar encontro', () => {
 		['marca futebol sábado às 16h', ['futebol', 'Futebol', 'no sábado, 26/12', '16:00', '-', '-']],
 		['bora marcar um churrasco', ['churrasco', 'Churrasco', '-', '-', '-', '-']],
 		['marca um PG para o dia 10 às 20h', ['pg', 'PG', 'no domingo, 10/01', '20:00', '-', '-']],
+		['marca um PG no feriado às 19h', ['pg', 'PG', 'na sexta, 25/12 (Natal)', '19:00', '-', '-']],
+		[
+			'marca um culto no Natal às 10h na sede',
+			['culto', 'Culto', 'na sexta, 25/12 (Natal)', '10:00', '-', 'Sede']
+		],
+		[
+			'marca um culto na Páscoa às 9h',
+			['culto', 'Culto', 'no domingo, 28/03 (Páscoa)', '09:00', '-', '-']
+		],
+		[
+			'marca um PG na sexta-feira santa às 19h',
+			['pg', 'PG', 'na sexta, 26/03 (Paixão de Cristo)', '19:00', '-', '-']
+		],
+		// O Carnaval são vários dias: quem marca escolhe.
+		['marca um retiro no Carnaval', ['retiro', 'Retiro', '-', '-', '-', '-']],
+		[
+			'marca um culto de Natal dia 24 às 19h',
+			['culto', 'Culto de Natal', 'na quinta, 24/12', '19:00', '-', '-']
+		],
 		[
 			'coloca na agenda: culto domingo às 18h',
 			['culto', 'Culto', 'no domingo, 27/12', '18:00', '-', '-']

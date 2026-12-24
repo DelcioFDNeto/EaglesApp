@@ -20,6 +20,7 @@ import { hojeEmBrasilia, inicioDoDia, numeroDoDia } from '../periodos';
 import { Pedido, type Opcoes, type Parte, type Resposta } from './comum';
 import { financeiro } from './dinheiro';
 import { agenda, confirmacoes } from './encontros';
+import { feriados } from './feriados';
 import { aniversarios, pessoas } from './pessoas';
 import { atencao, frequencia } from './presenca';
 import { escalas, funcoesCitadas, tarefas } from './servico';
@@ -36,6 +37,7 @@ const RESPOSTAS: Record<Assunto, Resposta> = {
 	telas,
 	semana,
 	agenda,
+	feriados,
 	escalas,
 	confirmacoes,
 	tarefas,
@@ -200,6 +202,7 @@ const comMinuscula = (texto: string) => `${texto.charAt(0).toLowerCase()}${texto
 const TELA_DO_ASSUNTO: Partial<Record<Assunto, string>> = {
 	semana: '/inicio',
 	agenda: '/eventos',
+	feriados: '/eventos',
 	confirmacoes: '/eventos',
 	escalas: '/responsabilidades',
 	tarefas: '/tarefas',
