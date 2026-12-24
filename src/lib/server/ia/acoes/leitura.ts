@@ -82,7 +82,7 @@ const NAO_FACO: ReadonlyArray<[NaoFaz, RegExp]> = [
 	[
 		'convite',
 		noComeco(
-			`${MANDA}${UM} convites?|(?:convid[ae]|convidar|cham[ae]|chamar)(?=(?: [a-z]+){1,6} (?:para|pra|pro|ao|no|na)(?: [oa])?(?: proxim[oa])? ${TIPO} )`
+			`${MANDA}${UM} convites?|(?:convid[ae]|convidar|cham[ae]|chamar)(?=(?: [a-z]+){1,6} (?:para|pra|pro|ao)(?: [oa])?(?: proxim[oa])? ${TIPO} )`
 		)
 	],
 	[
@@ -107,7 +107,7 @@ const NAO_FACO: ReadonlyArray<[NaoFaz, RegExp]> = [
 	[
 		'fotos',
 		noComeco(
-			`${PUBLICA}${UM} ${FOTOS}|(?:${MANDA}|${REGISTRA})${UM} ${FOTOS}(?= (?:d|n)[oa]s?(?: ultim[oa])? (?:${TIPO}|momentos|app) )`
+			`${PUBLICA}${UM} ${FOTOS}|(?:me )?(?:${MANDA}|mostr[ae]|mostrar|${REGISTRA})${UM} ${FOTOS}(?= (?:d|n)[oa]s?(?: ultim[oa])? (?:${TIPO}|momentos|app) )`
 		)
 	],
 	['trofeu', noComeco(`(?:da|dar|de|entreg[ae]|entregar|${REGISTRA})${UM} trofeus?`)],
@@ -119,11 +119,14 @@ const NAO_FACO: ReadonlyArray<[NaoFaz, RegExp]> = [
 		)
 	]
 ];
-/** "Avisa o Fulano por mim". Em "avisa o Fulano que eu não vou", o pedido é a resposta dela. */
+/** "Avisa o pessoal que eu não vou": o pedido é a resposta da pessoa. */
+const DIZ_DE_SI = noComeco(
+	'(?:avis[ae]|avisar|fal[ae]|falar|diz|diga|dizer)(?: [a-z]+){1,5} que (?:eu|nao|talvez)'
+);
+/** "Avisa o Fulano por mim". */
 const FALA_COM = noComeco(
 	`avis[ae]|avisar|(?:lig[ae]|ligue|ligar|fal[ae]|falar) (?:para|pra|pro|com)|${MANDA}(?: (?:um|uma|o|a))? (?:mensagem|recado|whats[a-z]*|zap) (?:para|pra|pro|ao|a)`
 );
-const QUE_EU = re('que (?:eu|nao|talvez)');
 const CONFIRMA_ALGUEM = noComeco('confirm[ae]|confirmar|marca|marque|marcar');
 const NA_ESCALA = re('escalas?|funcao|funcoes');
 const TROCA_NA_ESCALA = noComeco(
@@ -136,10 +139,9 @@ function lerNaoFaz({ frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | 
 		oque,
 		l: comFoco(lerEncontro(frase, ctx.agora), true, ctx)
 	});
+	if (frase.tem(DIZ_DE_SI)) return null;
 	const recado = frase.copia();
-	if (recado.tirar(FALA_COM) && tomarPessoa(recado, ctx.pessoas) && !recado.tem(QUE_EU)) {
-		return nao('recado');
-	}
+	if (recado.tirar(FALA_COM) && tomarPessoa(recado, ctx.pessoas)) return nao('recado');
 	for (const [oque, expressao] of NAO_FACO) if (frase.tirar(expressao)) return nao(oque);
 
 	const deQuem = frase.copia();
