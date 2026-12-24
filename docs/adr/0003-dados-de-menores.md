@@ -184,3 +184,14 @@ A regra não mudou: nenhum nome, contato ou endereço vai ao modelo. Faltava cum
 - **O que não é reconhecido:** o nome de alguém que não está no app e um endereço digitado no meio de um texto. Vão como estão. Com o modelo do nosso servidor, não saem da VPS; com um serviço de fora, saem.
 - **O que fica guardado:** nada do texto. O registro de uso tem só o assunto e o provedor.
 - **Pedido de socorro:** quem escreve que quer morrer ou que sofre violência recebe na hora os telefones do CVV (188), do SAMU (192), do Disque 100 e da polícia (190). A resposta é fixa, não passa pelo modelo e não avisa a liderança: a mensagem é só da pessoa.
+
+---
+
+## Nota de 24/12/2026 — pedidos ao Asa
+
+O Asa passou a preencher pedidos ("coloca o Fulano na escala"), e a pessoa confirma com um toque. Desenho: `docs/superpowers/specs/2026-12-24-asa-acoes-design.md`. A regra dos menores não mudou.
+
+- **Quem lê o pedido é o app,** sem modelo: o texto não vai a provedor nenhum. O que ele não reconhece como pedido segue para a conversa, com códigos no lugar dos nomes (nota acima).
+- **Nome de menor não vai na resposta.** Na tarefa nova e na escala, o cartão recebe só o identificador, e quem mostra o nome é a lista de pessoas do app, que já segue a permissão de quem pede. Em título e lugar, o menor continua como "participante P3".
+- **Quem não tem acesso ao cadastro de um menor** não o encontra pelo nome no pedido: o cartão trata o nome digitado como o de quem não está no app.
+- **O que fica guardado:** o tipo do pedido no registro de uso, nunca o texto. O que a pessoa grava segue as rotas, a auditoria e as permissões das telas.

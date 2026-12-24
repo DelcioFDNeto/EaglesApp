@@ -267,3 +267,31 @@ Só o app mudou: sem migração, sem rota nova e sem mudança na API.
 
 - Unidade: `abas-do-encontro` (6 casos); `formulario-evento` ganhou 12.
 - Ponta a ponta: `24-telas-de-quem-lidera` (6). Os testes 02, 05, 14, 16, 17 e 20 passaram a abrir a aba ou "Mais opções" antes de usar o que ficou guardado, e a auditoria de acessibilidade do 13 passou a cobrir o formulário e as quatro abas.
+
+---
+
+## Atualização de 24/12/2026 — o Asa preenche, a pessoa confirma
+
+Desenho em `docs/superpowers/specs/2026-12-24-asa-acoes-design.md`. Dá para pedir ao Asa "confirma que eu vou", "não posso na recepção", "coloca o Fulano na mensagem do PG" ou "marca um PG sábado às 19h". Ele mostra um cartão preenchido, e só o toque no botão grava.
+
+Só as rotas que as telas já usavam gravam, e as regras deste módulo não mudaram: responde quem está no público ou gerencia o encontro, o que já aconteceu ou foi cancelado não recebe resposta, e ninguém entra duas vezes na mesma função. Se a rota recusar, a mensagem dela aparece no cartão.
+
+| No cartão            | Grava em                            | Quem pode                                 |
+| -------------------- | ----------------------------------- | ----------------------------------------- |
+| Resposta ao encontro | `POST /api/eventos/[id]/inscricoes` | A própria pessoa                          |
+| Resposta na escala   | `POST /api/escalas/[id]/resposta`   | A própria pessoa                          |
+| Alguém na escala     | `POST /api/escalas`                 | Quem monta a escala daquele encontro      |
+| Encontro novo        | `POST /api/eventos`                 | Quem pode criar encontro naquele subgrupo |
+
+- **O encontro que ele supõe.** Sem dizer qual, o "vou" é do encontro aberto na tela ou, em outra tela, do próximo que ainda falta responder. O nome e a data aparecem no cartão, e dá para trocar quando há mais de um.
+- **Encontro novo pelo Asa** traz o tipo, o começo e o que a pessoa disse. O que ficou de fora vale como em "Novo evento" (E-48), e o link do encontro criado aparece no cartão.
+- **As telas abertas se atualizam:** Eventos, a página do encontro, Escalas e o Início mostram o que foi gravado sem recarregar a página.
+
+### Defeito antigo corrigido no caminho
+
+- Com a tela Escalas já aberta, tocar num aviso que leva à escala de outro encontro trocava o endereço, e a tela continuava no mesmo.
+
+### Testes
+
+- Integração: `ia-acoes`.
+- Ponta a ponta: `27-asa-agindo-no-app`.

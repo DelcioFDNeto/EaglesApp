@@ -1,11 +1,11 @@
 # Planejamento de IA do Eagles App: custo zero por uso
 
-- **Versão:** 2.0 (24/12/2026). A 1.0, de 23/12/2026, está no histórico do Git (`793dca0`).
-- **Situação:** a fase 1 está pronta no código. Falta publicar e ligar o modelo na VPS (§13).
+- **Versão:** 2.1 (24/12/2026), com as ações na conversa. A 1.0, de 23/12/2026, está no histórico do Git (`793dca0`).
+- **Situação:** a fase 1 e as ações na conversa, da fase 2, estão prontas no código. Falta publicar e ligar o modelo na VPS (§13).
 - **Módulo:** M10, o assistente, que se chama **Asa**
-- **Decisões técnicas e medidas:** [`docs/superpowers/specs/2026-12-23-ia-local-design.md`](docs/superpowers/specs/2026-12-23-ia-local-design.md)
+- **Decisões técnicas e medidas:** [`2026-12-23-ia-local-design.md`](docs/superpowers/specs/2026-12-23-ia-local-design.md) e, para as ações na conversa, [`2026-12-24-asa-acoes-design.md`](docs/superpowers/specs/2026-12-24-asa-acoes-design.md)
 
-O Asa, assistente do app, abre em qualquer tela, responde na hora o que é dado da equipe e conversa com um modelo que roda na nossa VPS. Nada é cobrado por uso e, com o modelo local, nenhuma pergunta sai do servidor.
+O Asa, assistente do app, abre em qualquer tela, responde na hora o que é dado da equipe, deixa pronto o que a pessoa pede e conversa com um modelo que roda na nossa VPS. Nada é cobrado por uso e, com o modelo local, nenhuma pergunta sai do servidor.
 
 ## Sumário
 
@@ -29,6 +29,7 @@ O Asa, assistente do app, abre em qualquer tela, responde na hora o que é dado 
 ## 1. O que a equipe ganha
 
 - **Perguntar sem sair da tela.** Um botão no canto abre a conversa por cima do que a pessoa está vendo.
+- **Pedir com as próprias palavras.** "Confirma que eu vou" ou "cria uma tarefa para sábado: comprar pão" abre um cartão preenchido, e só o toque da pessoa grava.
 - **Número certo.** Agenda, escala, quem vai, tarefas, frequência, aniversários e financeiro vêm do banco, com o mesmo cálculo das telas. O modelo não faz conta.
 - **Conversa sobre a Bíblia e outros assuntos**, e textos prontos para revisar: aviso, convite e resumo de ata.
 - **Nenhuma cobrança por uso** e nenhuma chave de fora para renovar.
@@ -37,12 +38,12 @@ Continua valendo o princípio do escopo original: a IA sugere, a pessoa revisa, 
 
 ## 2. Onde estamos
 
-| Fase                                           | Situação                                 |
-| ---------------------------------------------- | ---------------------------------------- |
-| 1. Assistente em todas as telas e modelo local | Pronta no código; falta publicar e ligar |
-| 2. Agir com confirmação                        | Proposta (§12)                           |
-| 3. Conhecer os documentos da equipe            | Proposta (§12)                           |
-| 4. Ajustar com o uso                           | Depende de medir na VPS (§12)            |
+| Fase                                           | Situação                                                                        |
+| ---------------------------------------------- | ------------------------------------------------------------------------------- |
+| 1. Assistente em todas as telas e modelo local | Pronta no código; falta publicar e ligar                                        |
+| 2. Agir com confirmação                        | Ações na conversa prontas no código; o aviso de acompanhamento é proposta (§12) |
+| 3. Conhecer os documentos da equipe            | Proposta (§12)                                                                  |
+| 4. Ajustar com o uso                           | Depende de medir na VPS (§12)                                                   |
 
 ## 3. O que mudou da versão 1.0
 
@@ -96,8 +97,9 @@ A 1.0 foi conferida com o código e com medições. O objetivo ficou; estes pont
    1. É pedido de socorro?         → telefones de ajuda, na hora
    2. É só uma passagem bíblica?   → confere se existe e abre para ler
    3. "Oi, Asa", "o que você faz?" → se apresenta, com um texto pronto
-   4. É sobre a equipe?            → o banco responde, com o número das telas
-   5. O resto                      → o modelo, com códigos no lugar dos nomes
+   4. É um pedido?                 → um cartão preenchido; só o toque grava
+   5. É sobre a equipe?            → o banco responde, com o número das telas
+   6. O resto                      → o modelo, com códigos no lugar dos nomes
                        │
                        ▼
         Ollama, na mesma VPS, sem porta aberta
@@ -106,18 +108,19 @@ A 1.0 foi conferida com o código e com medições. O objetivo ficou; estes pont
 ```
 
 - **Só o que a pessoa já vê.** Cada resposta do banco usa a permissão de quem pergunta. Sem permissão, a resposta diz isso.
+- **O pedido vira um cartão.** Quem entende o pedido é o app, sem modelo, e o cartão usa as rotas e as permissões das telas. Os campos podem ser corrigidos antes do toque. O que o Asa ainda não faz, ele diz, e abre a tela certa.
 - **O modelo recebe pouco.** Só os dados dos assuntos que a pergunta cita, com códigos no lugar dos nomes. "O que a Bíblia diz sobre ansiedade?" não leva dado nenhum da equipe.
 - **A resposta aparece enquanto é escrita**, e dá para parar. Uma pergunta por vez: quem espera vê quantas pessoas há na frente.
-- **Se o modelo cair,** as perguntas sobre a equipe continuam, e aviso, convite e ata saem com o texto pronto do app. Só a conversa aberta mostra o erro, com "Tentar de novo".
+- **Se o modelo cair,** as perguntas sobre a equipe e os pedidos continuam, e aviso, convite e ata saem com o texto pronto do app. Só a conversa aberta mostra o erro, com "Tentar de novo".
 
 ## 6. O assistente em todas as telas
 
 - **Tem nome.** Ele se chama Asa: atende quando chamam ("Asa, quem está na escala?"), diz o que sabe fazer e que é um programa, não uma pessoa. O nome fica num lugar só do código (`src/lib/shared/assistente.ts`). Pergunta sobre o rei Asa continua sendo da Bíblia, e o modelo recebe onde está a história dele.
-- **Tem rosto.** É uma águia robô: inteira na boas-vindas, e só o rosto no botão do canto, no menu e na conversa. O rosto pesa 11 KB e vai na instalação do app.
+- **Tem rosto, e se mexe.** É uma águia robô: inteira na boas-vindas, onde pisca, e no cartão gravado, onde faz um joinha. No botão do canto, no menu e na conversa aparece só o rosto, e o bico mexe enquanto a resposta é escrita. O rosto pesa 11 KB e vai na instalação do app.
 - **Quem vê o botão:** quem pode usar o assistente (`ai.use_basic`), com a funcionalidade ligada. Ele some na tela do próprio Asa e durante o tour.
 - **No celular,** a conversa sobe como folha. **No computador,** abre no canto, e a tela continua à vista. Fecha com Esc, no X ou tocando fora.
 - **A conversa continua** ao trocar de tela e na tela cheia. Some ao recarregar ou sair da conta: o app não guarda o texto em lugar nenhum.
-- **As sugestões são da tela aberta.** Na página de um encontro, "quem vai?" é daquele encontro.
+- **As sugestões são da tela aberta,** com perguntas e pedidos. Na página de um encontro, "quem vai?" é daquele encontro.
 - **Não pesa na abertura do app:** a conversa só é baixada quando alguém toca no botão.
 
 ## 7. O modelo no servidor
@@ -155,8 +158,8 @@ Os fluxos da versão 1.0:
 
 - **Nomes viram código** (`[P1]`, `[P2]`) antes de chegar ao modelo, no chat, no aviso, na ata e no convite. Telefone, e-mail, CPF e link também. O endereço do encontro não vai.
 - **Menor continua como código até para quem pergunta** (ADR 0003).
-- **O texto da conversa não é gravado** no servidor nem no aparelho. O registro de uso guarda só o assunto. Conferimos que ele também não fica no log nem no disco do Ollama.
-- **Nada é feito sozinho.** Tarefa de ata, divisão de grupo e aviso só saem depois que alguém confirma.
+- **O texto da conversa não é gravado** no servidor nem no aparelho. O registro de uso guarda só o assunto ou o tipo do pedido. Conferimos que ele também não fica no log nem no disco do Ollama.
+- **Nada é feito sozinho.** Tarefa de ata, divisão de grupo e aviso só saem depois que alguém confirma. O que o Asa preenche também: escrever "sim" não grava, só o toque no botão do cartão. Nome de menor não vai na resposta do servidor: quem o mostra é a lista de pessoas do app, para quem já pode vê-lo.
 - **O que não dá para garantir:** o nome de alguém que não está no app, digitado no meio de um texto, não é reconhecido e vai como está. Com o modelo local, ele não sai da VPS; com um serviço de fora, sairia.
 
 ## 10. Como acompanhar
@@ -170,23 +173,25 @@ Os fluxos da versão 1.0:
 
 ## 11. Riscos
 
-| Risco                                  | O que já foi feito                                                                                                        |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Faltar memória na VPS                  | Limite por container, o Ollama cai primeiro, e a tela diz o que fazer                                                     |
-| O modelo inventar                      | Números e datas vêm do banco; passagem que não existe é apontada; código inventado descarta o texto                       |
-| Várias pessoas ao mesmo tempo          | Fila com aviso de quantas há na frente, e 30 mensagens por pessoa por dia. Pedido de socorro passa mesmo depois do limite |
-| Ficar lento na VPS                     | Modelo mais leve, ou nenhum: as perguntas sobre a equipe não dependem dele                                                |
-| O Easypanel não ler `COMPOSE_PROFILES` | Não foi possível conferir. O `DEPLOY.md` §2.9 traz o comando para ligar pela SSH                                          |
-| A VPS inteira parar                    | O n8n está nela e para junto. Só um monitor de fora avisa ([`docs/07`](docs/07-roadmap-proximas-ondas.md), C3)            |
+| Risco                                  | O que já foi feito                                                                                                           |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Faltar memória na VPS                  | Limite por container, o Ollama cai primeiro, e a tela diz o que fazer                                                        |
+| O modelo inventar                      | Números e datas vêm do banco; passagem que não existe é apontada; código inventado descarta o texto                          |
+| O modelo dizer que gravou algo         | Aconteceu nos testes. O pedido que o app conhece não chega ao modelo, e para o resto as instruções dizem que ele só conversa |
+| Várias pessoas ao mesmo tempo          | Fila com aviso de quantas há na frente, e 30 mensagens por pessoa por dia. Pedido de socorro passa mesmo depois do limite    |
+| Ficar lento na VPS                     | Modelo mais leve, ou nenhum: as perguntas sobre a equipe não dependem dele                                                   |
+| O Easypanel não ler `COMPOSE_PROFILES` | Não foi possível conferir. O `DEPLOY.md` §2.9 traz o comando para ligar pela SSH                                             |
+| A VPS inteira parar                    | O n8n está nela e para junto. Só um monitor de fora avisa ([`docs/07`](docs/07-roadmap-proximas-ondas.md), C3)               |
 
 ## 12. Próximas fases
 
-São propostas; nenhuma começou. O tamanho é de esforço, não de prazo.
+Da fase 2, as ações na conversa estão prontas. O resto são propostas, e nenhuma começou. O tamanho é de esforço, não de prazo.
 
 ### Fase 2: agir com confirmação
 
 - **Aviso de acompanhamento** (pequeno): quem sumiu ou veio pela terceira vez vira aviso para o conselheiro, pela rotina do próprio app. É a D3 do [`docs/07`](docs/07-roadmap-proximas-ondas.md).
-- **Ações na conversa** (médio): "cria uma tarefa para sábado" ou "confirma que eu vou" mostram um cartão preenchido, e só o toque em confirmar grava. Usa as mesmas rotas e permissões das telas.
+- **Ações na conversa** (feito em 24/12/2026): "cria uma tarefa para sábado" ou "confirma que eu vou" mostram um cartão preenchido, e só o toque grava, pelas rotas e permissões das telas. Cada pessoa responde aos encontros e à escala e conclui tarefas; quem cuida também cria tarefa, põe gente na escala e marca encontro.
+- **Entender o pedido com o modelo** (médio): o app reconhece os jeitos de falar mais comuns; o que ele não reconhece vai para a conversa. O modelo entenderia mais, e o cartão continuaria igual. Depende de medir a velocidade na VPS.
 
 ### Fase 3: conhecer os documentos da equipe
 
@@ -214,14 +219,17 @@ Sem os passos 2 a 4, o assistente já funciona em todas as telas para as pergunt
 
 ## 14. Teste de aceitação
 
-As perguntas do Anexo D da versão 1.0. "Testado" quer dizer com teste automático; na VPS, falta conferir depois de publicar.
+As perguntas do Anexo D da versão 1.0 e, no fim, as da fase 2. "Testado" quer dizer com teste automático; na VPS, falta conferir depois de publicar.
 
-| Pergunta                                  | Resposta                                                                                          |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| O botão aparece em todas as telas?        | Sim, para quem pode usar o assistente (testado no navegador)                                      |
-| O painel abre e fecha?                    | Sim, com o dedo, o mouse e o teclado (testado no navegador)                                       |
-| "Qual é o próximo PG?" traz dado real?    | Sim, do banco, mesmo sem modelo (testado)                                                         |
-| "Qual o meu saldo?" respeita a permissão? | Sim: o membro vê só a própria contribuição (testado)                                              |
-| Se o Ollama cair, o app continua?         | Sim (testado): as perguntas sobre a equipe e os textos prontos continuam; a conversa aberta avisa |
-| Menores vão como código?                  | Sim, e os adultos também (testado)                                                                |
-| O n8n consulta a API?                     | Só a saúde dela, de propósito (testado no n8n 1.60.1 e no 3.7.5, com quedas simuladas)            |
+| Pergunta                                  | Resposta                                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| O botão aparece em todas as telas?        | Sim, para quem pode usar o assistente (testado no navegador)                                            |
+| O painel abre e fecha?                    | Sim, com o dedo, o mouse e o teclado (testado no navegador)                                             |
+| "Qual é o próximo PG?" traz dado real?    | Sim, do banco, mesmo sem modelo (testado)                                                               |
+| "Qual o meu saldo?" respeita a permissão? | Sim: o membro vê só a própria contribuição (testado)                                                    |
+| Se o Ollama cair, o app continua?         | Sim (testado): as perguntas sobre a equipe e os textos prontos continuam; a conversa aberta avisa       |
+| Menores vão como código?                  | Sim, e os adultos também (testado)                                                                      |
+| O n8n consulta a API?                     | Só a saúde dela, de propósito (testado no n8n 1.60.1 e no 3.7.5, com quedas simuladas)                  |
+| Um pedido grava alguma coisa sozinho?     | Não: só o toque no botão do cartão grava (testado no navegador)                                         |
+| Um pedido respeita a permissão?           | Sim: quem não pode ouve com quem é, e a rota confere de novo na hora de gravar (testado)                |
+| Ele diz que fez o que não fez?            | O que o app conhece, não (testado). O modelo pode errar; nas frases medidas com a regra nova, não disse |
