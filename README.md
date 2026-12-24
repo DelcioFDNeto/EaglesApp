@@ -68,7 +68,7 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Telas                          | **47**                                                                                |
 | Rotas da API                   | **160** arquivos                                                                      |
 | Banco                          | **69** tabelas, **52** migrações (`0000`–`0051`)                                      |
-| Testes de unidade e integração | **2.970**, em **195** arquivos (**80** de integração com PGlite e **115** de unidade) |
+| Testes de unidade e integração | **3.062**, em **195** arquivos (**80** de integração com PGlite e **115** de unidade) |
 | Testes de ponta a ponta        | **130**, em **27** arquivos (Playwright, sem Docker)                                  |
 | JavaScript inicial             | **99,8 KB** comprimido (limite de 100 KB)                                             |
 
