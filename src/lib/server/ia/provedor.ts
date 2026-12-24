@@ -145,7 +145,7 @@ export type RespostaLlm =
 	  }
 	| {
 			ok: false;
-			motivo: 'recusa' | 'indisponivel' | 'vazia' | 'ocupado' | 'cancelada';
+			motivo: 'recusa' | 'indisponivel' | 'vazia' | 'ocupado' | 'carregando' | 'cancelada';
 			detalhe?: string;
 	  };
 

@@ -41,6 +41,7 @@ export type SemResposta = { erro: string; motivo: Motivo };
 
 const FALHOU: Record<Motivo, [oque: string, eAgora: string]> = {
 	ocupado: [`O ${NOME} está respondendo a outras pessoas.`, 'Tente de novo em um minuto.'],
+	carregando: [`O ${NOME} está acordando.`, 'Tente de novo em um minuto.'],
 	recusa: [`O ${NOME} não respondeu a esta mensagem.`, 'Tente escrever de outro jeito.'],
 	indisponivel: [`O ${NOME} não conseguiu responder agora.`, 'Tente de novo em instantes.'],
 	vazia: [`O ${NOME} não conseguiu responder agora.`, 'Tente de novo em instantes.'],

@@ -19,6 +19,8 @@ const CONTEXTO = 8192;
 const MAX_ESPERANDO = 4;
 const ESPERA_MAXIMA_MS = 60_000;
 const INTERVALO_AQUECER_MS = 60_000;
+/** O modelo sai inteiro do disco: num disco lento, passa do limite de uma pergunta. */
+const LIMITE_DA_CARGA_MS = 10 * 60_000;
 
 type Mensagem = { role: 'system' | 'user'; content: string };
 
@@ -108,6 +110,17 @@ const OCUPADO: RespostaLlm = {
 	ok: false,
 	motivo: 'ocupado',
 	detalhe: 'O modelo está atendendo outras pessoas. Tente de novo em um minuto.'
+};
+const CARREGANDO: RespostaLlm = {
+	ok: false,
+	motivo: 'carregando',
+	detalhe: 'O modelo ainda está carregando. Tente de novo em um minuto.'
+};
+const PASSOU_DO_LIMITE: RespostaLlm = {
+	ok: false,
+	motivo: 'carregando',
+	detalhe:
+		'O modelo passou do tempo limite sem responder. Se o servidor acabou de ligar, ele ainda está carregando: tente de novo em um minuto.'
 };
 
 // ---------------------------------------------------------------------------
@@ -328,11 +341,11 @@ async function conversar(
 		);
 		// Já chegou texto: fica com ele, em vez de jogar fora o que a pessoa está lendo.
 		if (!texto.trim() || p.respostaJson) {
-			return indisponivel(
-				passou
-					? 'O modelo passou do tempo limite sem responder.'
-					: 'O servidor do modelo não respondeu. Confira se ele está ligado e o endereço.'
-			);
+			return passou
+				? PASSOU_DO_LIMITE
+				: indisponivel(
+						'O servidor do modelo não respondeu. Confira se ele está ligado e o endereço.'
+					);
 		}
 	} finally {
 		clearTimeout(relogio);
@@ -355,11 +368,13 @@ export async function chamarOllama(p: ChamadaLlm): Promise<RespostaLlm> {
 	const fora = rodaForaDoServidor(base, p.config.IA_MODELO);
 	if (fora) return indisponivel(fora);
 
-	const vez = await pegarVez(filaDe(base), p.sinal, p.aoEsperar);
+	const fila = filaDe(base);
+	const vez = await pegarVez(fila, p.sinal, p.aoEsperar);
 	if (vez === 'cancelada') return { ok: false, motivo: 'cancelada' };
-	if (vez === 'ocupado') return OCUPADO;
+	if (vez === 'ocupado') return fila.aquecendo ? CARREGANDO : OCUPADO;
+	let r: RespostaLlm;
 	try {
-		return await conversar(
+		r = await conversar(
 			base,
 			[
 				{ role: 'system', content: p.system },
@@ -370,6 +385,9 @@ export async function chamarOllama(p: ChamadaLlm): Promise<RespostaLlm> {
 	} finally {
 		vez();
 	}
+	// O Ollama joga fora a carga de quem desistiu. Outra começa, para a próxima pergunta achar pronto.
+	if (r === PASSOU_DO_LIMITE) void aquecerOllama(p.config, p.system);
+	return r;
 }
 
 /**
@@ -389,7 +407,7 @@ export async function aquecerOllama(config: ConfigProvedor, system: string): Pro
 	fila.aquecendo = true;
 	try {
 		const r = await conversar(base, [{ role: 'system', content: system }], {
-			config,
+			config: { ...config, IA_TIMEOUT_MS: LIMITE_DA_CARGA_MS },
 			maxTokens: 1
 		});
 		return r.ok || r.motivo === 'vazia';

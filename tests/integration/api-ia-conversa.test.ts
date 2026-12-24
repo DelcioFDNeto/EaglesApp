@@ -34,7 +34,7 @@ const enviados: Array<{ system: string; user: string }> = [];
 let ligado = true;
 type RespostaFalsa =
 	| { ok: true; texto: string; modelo: string; tokens: number; cortada?: boolean }
-	| { ok: false; motivo: 'indisponivel' | 'recusa' | 'ocupado' };
+	| { ok: false; motivo: 'indisponivel' | 'recusa' | 'ocupado' | 'carregando' };
 /** O provedor falso responde a partir do texto que recebeu. */
 let responder: (user: string) => RespostaFalsa = () => ({
 	ok: true,
@@ -582,6 +582,7 @@ describe('chat do assistente', () => {
 		for (const [motivo, dito] of [
 			['indisponivel', 'O Asa não conseguiu responder agora. Tente de novo em instantes.'],
 			['ocupado', 'O Asa está respondendo a outras pessoas. Tente de novo em um minuto.'],
+			['carregando', 'O Asa está acordando. Tente de novo em um minuto.'],
 			['recusa', 'O Asa não respondeu a esta mensagem. Tente escrever de outro jeito.']
 		] as const) {
 			responder = () => ({ ok: false, motivo });

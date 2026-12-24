@@ -320,15 +320,21 @@ describe('quando algo dá errado', () => {
 		expect(r).toMatchObject({ ok: false, motivo: 'indisponivel' });
 	});
 
-	it('nada até o limite: desiste e libera o servidor', async () => {
+	it('nada até o limite: desiste, libera o servidor e deixa o modelo carregando para a próxima', async () => {
 		const s = await subir(() => {});
 		const r = await perguntar(config(s.url, { IA_TIMEOUT_MS: 80 }));
 		expect(r).toEqual({
 			ok: false,
-			motivo: 'indisponivel',
-			detalhe: 'O modelo passou do tempo limite sem responder.'
+			motivo: 'carregando',
+			detalhe:
+				'O modelo passou do tempo limite sem responder. Se o servidor acabou de ligar, ele ainda está carregando: tente de novo em um minuto.'
 		});
 		await ate(() => s.pedidos[0]!.fechou);
+		// Desistir da pergunta joga fora a carga: outra começa, sem ninguém esperando por ela.
+		await ate(() => s.pedidos.length === 2);
+		expect(s.pedidos[1]!.corpo.messages).toEqual([
+			{ role: 'system', content: 'Você é o assistente.' }
+		]);
 	});
 
 	it('o limite conta até o próximo pedaço, não a resposta inteira', async () => {
@@ -516,6 +522,29 @@ describe('deixar o modelo pronto antes da pergunta', () => {
 		soltar();
 		expect((await pergunta).ok).toBe(true);
 		expect(s.pedidos).toHaveLength(1);
+	});
+
+	it('tem prazo próprio: em disco lento, carregar passa do limite de uma pergunta', async () => {
+		const s = await subir(async (_, res) => {
+			await espera(200);
+			responder(res, fim({ eval_count: 1 }));
+		});
+		expect(await aquecerOllama(config(s.url, { IA_TIMEOUT_MS: 80 }), 'Instruções')).toBe(true);
+	});
+
+	it('quem cansa de esperar a carga sabe que o modelo está carregando, e não ocupado', async () => {
+		const s = await subir(() => {});
+		const carga = aquecerOllama(config(s.url), 'Instruções');
+		await ate(() => s.pedidos.length === 1);
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		const pergunta = perguntar(config(s.url));
+		await vi.advanceTimersByTimeAsync(60_000);
+		vi.useRealTimers();
+		expect(await pergunta).toMatchObject({ ok: false, motivo: 'carregando' });
+		expect(s.pedidos).toHaveLength(1);
+		expect(s.pedidos[0]!.fechou).toBe(false);
+		await abertos.pop()!();
+		expect(await carga).toBe(false);
 	});
 
 	it('servidor desligado, nuvem ou outro provedor: não faz nada', async () => {
