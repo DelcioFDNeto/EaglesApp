@@ -50,8 +50,12 @@ export const painel = {
 			abrindo = false;
 		}
 	},
+	/**
+	 * A resposta terminou. Com a conversa à vista não há o que avisar. Vale o endereço, que muda um
+	 * instante antes da tela: a resposta que chega no meio da troca também é avisada.
+	 */
 	avisarResposta(): void {
-		if (!aberto) chegouResposta = true;
+		if (!aberto && !location.pathname.startsWith('/assistente')) chegouResposta = true;
 	}
 };
 

@@ -16,6 +16,7 @@ import {
 	type MensagemTela
 } from './historico';
 import { lerEventos } from './ler-eventos';
+import { painel } from './painel.svelte';
 
 let id = $state('');
 let mensagens = $state<MensagemTela[]>([]);
@@ -41,6 +42,12 @@ function gastarUma(): void {
 
 function escrever(texto: string, aviso: string | null, atalhos?: RespostaConversa['atalhos']) {
 	mensagens.push({ id: novoId(), papel: 'assistente', tipo: 'resposta', texto, aviso, atalhos });
+}
+
+/** Tira a última pergunta antes de `ate`. O cartão de um atalho pode ter entrado depois dela. */
+function tirarPergunta(ate: number): string | null {
+	const i = mensagens.slice(0, ate).findLastIndex((m) => m.papel === 'pessoa');
+	return i < 0 ? null : mensagens.splice(i, 1)[0]!.texto;
 }
 
 /** A resposta inteira, ou por que ela não veio. A API anterior manda tudo de uma vez. */
@@ -121,6 +128,7 @@ export const conversa = {
 			}
 		}
 		encerrarPedido();
+		painel.avisarResposta();
 	},
 
 	/** Para a resposta. Se nada foi escrito ainda, devolve a pergunta, para o campo. */
@@ -129,7 +137,7 @@ export const conversa = {
 		const escrito = chegando.trim();
 		encerrarPedido();
 		gastarUma();
-		if (!escrito) return mensagens.pop()?.texto ?? null;
+		if (!escrito) return tirarPergunta(mensagens.length);
 		escrever(escrito, 'Você parou a resposta.');
 		return null;
 	},
@@ -139,7 +147,8 @@ export const conversa = {
 		const i = mensagens.findIndex((m) => m.id === idDoErro);
 		const erro = mensagens[i];
 		if (enviando || erro?.papel !== 'erro' || !erro.pergunta) return;
-		mensagens.splice(i - 1, 2);
+		mensagens.splice(i, 1);
+		tirarPergunta(i);
 		await this.enviar(erro.pergunta, erro.encontro);
 	},
 

@@ -334,14 +334,19 @@ const REGRAS_DE_PERIODO: RegraDePeriodo[] = [
 	{ expressao: re('ontem'), ler: (_, q) => umDia(q.hoje - 1, 'ontem') },
 	{
 		expressao: re(
-			`(?:proximo |ultimo |${ESTE} )?(?:fim|final) de semana(?: que vem| passado)?|(?:${ESTE} )?fds`
+			`(?:proximo |ultimo |${ESTE} )?(?:(?:fim|final) de semana|fds)(?: que vem| passado)?`
 		),
 		ler: (m, q) => {
 			const semana = diaDaSemana(q.hoje);
+			const comecou = semana === 0 || semana === 6;
 			const sabado = q.hoje + (semana === 0 ? -1 : 6 - semana);
-			const passado = /ultimo|passado/.test(m[0]);
-			return passado
-				? intervalo(sabado - 7, sabado - 5, 'no fim de semana passado')
+			const adiante = /proximo|que vem/.test(m[0]);
+			if (/ultimo|passado/.test(m[0]) || (q.passado && !adiante && !comecou)) {
+				return intervalo(sabado - 7, sabado - 5, 'no fim de semana passado');
+			}
+			// No sábado e no domingo, o "próximo" é o outro.
+			return adiante && comecou
+				? intervalo(sabado + 7, sabado + 9, 'no fim de semana que vem')
 				: intervalo(sabado, sabado + 2, 'no fim de semana');
 		}
 	},

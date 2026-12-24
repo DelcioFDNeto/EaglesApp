@@ -28,12 +28,6 @@
 			// Sem conexão: quem enviar uma pergunta recebe o aviso.
 		}
 	}
-
-	let enviava = false;
-	$effect(() => {
-		if (enviava && !conversa.enviando) painel.avisarResposta();
-		enviava = conversa.enviando;
-	});
 </script>
 
 <Gaveta bind:aberta={painel.aberto} titulo="Assistente" variante="painel">

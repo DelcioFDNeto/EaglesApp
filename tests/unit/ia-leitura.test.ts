@@ -171,6 +171,25 @@ describe('os períodos, no relógio de Brasília', () => {
 		expect(dias(lendo('O que tem na semana que vem?', domingo))).toBe('2026-12-28..2027-01-04');
 	});
 
+	it('o fim de semana: o que vem, o que já começou e o que passou', () => {
+		const sabado = new Date('2026-12-26T15:00:00.000Z');
+		const domingo = new Date('2026-12-27T15:00:00.000Z');
+		for (const agora of [sabado, domingo]) {
+			const este = '2026-12-26..2026-12-28';
+			expect(dias(lendo('O que tem no fim de semana?', agora))).toBe(este);
+			expect(dias(lendo('Quantos vieram no fim de semana?', agora))).toBe(este);
+			for (const quando of ['próximo fim de semana', 'fim de semana que vem', 'próximo fds']) {
+				const l = lendo(`O que tem no ${quando}?`, agora);
+				expect([dias(l), l.proximo], quando).toEqual(['2027-01-02..2027-01-04', false]);
+				expect(l.periodo!.rotulo).toBe('no fim de semana que vem');
+			}
+		}
+		expect(dias(lendo('O que tem no próximo fim de semana?'))).toBe('2026-12-26..2026-12-28');
+		for (const t of ['O que teve no fim de semana?', 'Quantos vieram no fim de semana?']) {
+			expect(dias(lendo(t)), t).toBe('2026-12-19..2026-12-21');
+		}
+	});
+
 	it('meia-noite é a de Brasília, não a do servidor', () => {
 		// 23h30 de quarta em Brasília já é quinta em UTC.
 		const noite = new Date('2026-12-24T02:30:00.000Z');

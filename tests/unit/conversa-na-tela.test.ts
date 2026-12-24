@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { limparAoSair } from '../../src/lib/ao-sair';
 import { conversa } from '../../src/lib/assistente/conversa.svelte';
+import { painel } from '../../src/lib/assistente/painel.svelte';
 import type { EventoDaConversa, RespostaConversa } from '../../src/lib/shared/conversa-ia';
 
 const RESPOSTA: RespostaConversa = {
@@ -55,10 +56,14 @@ const json = (corpo: unknown, status = 200) =>
 		'fetch',
 		vi.fn(async () => Response.json(corpo, { status }))
 	);
+const naTela = (pathname: string) => vi.stubGlobal('location', { pathname });
 const ultima = () => conversa.mensagens.at(-1);
 const textos = () => conversa.mensagens.map((m) => m.texto);
 
-beforeEach(() => conversa.limpar());
+beforeEach(() => {
+	naTela('/eventos');
+	limparAoSair();
+});
 afterEach(() => void vi.unstubAllGlobals());
 
 describe('a resposta chega aos poucos', () => {
@@ -183,6 +188,83 @@ describe('quando falha', () => {
 		await fim;
 		expect(ultima()).toMatchObject({ papel: 'erro', texto: 'Sem conexão. Tente de novo.' });
 		expect(conversa.enviando).toBe(false);
+	});
+});
+
+describe('um atalho usado enquanto a resposta não vem', () => {
+	const usarAtalho = () =>
+		conversa.adicionar({
+			id: 'cartao',
+			papel: 'assistente',
+			tipo: 'sugestoes',
+			texto: 'Sugestões pendentes'
+		});
+
+	it('"Parar" devolve a pergunta, e o cartão do atalho fica', async () => {
+		const s = servidor();
+		const fim = conversa.enviar('Conta uma história');
+		await s.mandar({ tipo: 'espera', naFrente: 1 });
+		usarAtalho();
+		expect(conversa.parar()).toBe('Conta uma história');
+		await fim;
+		expect(textos()).toEqual(['Sugestões pendentes']);
+	});
+
+	it('"Tentar de novo" manda a pergunta uma vez só, e o cartão fica', async () => {
+		const s = servidor();
+		const fim = conversa.enviar('Conta uma história');
+		await s.mandar({ tipo: 'espera', naFrente: 1 });
+		usarAtalho();
+		await s.mandar({ tipo: 'erro', erro: 'O assistente está ocupado.' });
+		await fim;
+
+		json(RESPOSTA);
+		await conversa.repetir(ultima()!.id);
+		expect(textos()).toEqual(['Sugestões pendentes', 'Conta uma história', 'Leia João 3:16.']);
+	});
+});
+
+describe('o aviso de que a resposta chegou', () => {
+	it('aparece com o painel fechado, e abrir apaga', async () => {
+		const s = servidor();
+		const fim = conversa.enviar('Conta uma história');
+		await s.mandar({ tipo: 'pedaco', texto: 'Era uma vez' });
+		expect(painel.chegouResposta).toBe(false);
+		await s.mandar({ tipo: 'fim', resposta: RESPOSTA });
+		await fim;
+		expect(painel.chegouResposta).toBe(true);
+		painel.aberto = true;
+		expect(painel.chegouResposta).toBe(false);
+	});
+
+	it('não aparece com a conversa à vista: no painel ou na tela do Assistente', async () => {
+		json(RESPOSTA);
+		painel.aberto = true;
+		await conversa.enviar('Um versículo?');
+		painel.aberto = false;
+		naTela('/assistente');
+		await conversa.enviar('Outro?');
+		expect(painel.chegouResposta).toBe(false);
+	});
+
+	it('quem perguntou na tela do Assistente e saiu dela também é avisado', async () => {
+		naTela('/assistente');
+		const s = servidor();
+		const fim = conversa.enviar('Conta uma história');
+		await s.mandar({ tipo: 'espera', naFrente: 1 });
+		naTela('/eventos');
+		await s.mandar({ tipo: 'fim', resposta: RESPOSTA });
+		await fim;
+		expect(painel.chegouResposta).toBe(true);
+	});
+
+	it('sair da conta com a pergunta no ar não avisa quem entrar depois', async () => {
+		const s = servidor();
+		const fim = conversa.enviar('Conta uma história');
+		await s.mandar({ tipo: 'espera', naFrente: 1 });
+		limparAoSair();
+		await fim;
+		expect(painel.chegouResposta).toBe(false);
 	});
 });
 

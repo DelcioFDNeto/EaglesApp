@@ -91,7 +91,8 @@ export async function pessoas(p: Pedido): Promise<Parte | null> {
 // Aniversários
 // ---------------------------------------------------------------------------
 
-type Aniversario = { id: string; nome: string; dia: number };
+/** `data`: "27/12, domingo", ou só "29/02" no ano que não tem esse dia. */
+type Aniversario = { id: string; nome: string; dia: number; data: string };
 
 /** O próximo aniversário de cada pessoa ativa, contado a partir de `desde`. */
 async function aniversariosDesde(p: Pedido, desde: number): Promise<Aniversario[]> {
@@ -112,17 +113,16 @@ async function aniversariosDesde(p: Pedido, desde: number): Promise<Aniversario[
 		.flatMap((x) => {
 			const m = /^\d{4}-(\d{2})-(\d{2})/.exec(x.nascimento ?? x.noPerfil ?? '');
 			if (!m) return [];
-			const em = (a: number) => Date.UTC(a, Number(m[1]) - 1, Number(m[2])) / 86_400_000;
+			const [mes, doMes] = [Number(m[1]), Number(m[2])];
+			// Como na tela, 29/02 é sempre de fevereiro: em ano comum, conta no último dia dele.
+			const em = (a: number) =>
+				Math.min(Date.UTC(a, mes - 1, doMes), Date.UTC(a, mes, 0)) / 86_400_000;
 			const dia = em(ano) >= desde ? em(ano) : em(ano + 1);
-			return [{ id: x.id, nome: x.nome, dia }];
+			const [semana, noAno] = diaDoEncontro(inicioDoDia(dia)).split(', ');
+			const data = `${m[2]}/${m[1]}`;
+			return [{ id: x.id, nome: x.nome, dia, data: data === noAno ? `${data}, ${semana}` : data }];
 		})
 		.sort((a, b) => a.dia - b.dia || a.nome.localeCompare(b.nome, 'pt-BR'));
-}
-
-/** "27/12, domingo" */
-function dataDoAniversario(dia: number): string {
-	const [semana, data] = diaDoEncontro(inicioDoDia(dia)).split(', ');
-	return `${data}, ${semana}`;
 }
 
 export async function aniversarios(p: Pedido): Promise<Parte | null> {
@@ -151,8 +151,8 @@ export async function aniversarios(p: Pedido): Promise<Parte | null> {
 			texto: deles
 				.map((a) =>
 					a.id === actor.personId
-						? `Seu aniversário é em ${dataDoAniversario(a.dia)}.`
-						: `${p.nomeDe(a.id, a.nome)} faz aniversário em ${dataDoAniversario(a.dia)}.`
+						? `Seu aniversário é em ${a.data}.`
+						: `${p.nomeDe(a.id, a.nome)} faz aniversário em ${a.data}.`
 				)
 				.join('\n'),
 			atalhos,
@@ -163,9 +163,9 @@ export async function aniversarios(p: Pedido): Promise<Parte | null> {
 	if ((l.proximo || l.um) && !l.periodo) {
 		const [primeiro, ...resto] = await aniversariosDesde(p, hoje);
 		if (!primeiro) return { texto: 'Nenhuma data de aniversário no cadastro.', atalhos };
-		const doDia = [primeiro, ...resto.filter((a) => a.dia === primeiro.dia)];
+		const { data } = primeiro;
+		const doDia = [primeiro, ...resto.filter((a) => a.data === data)];
 		const adultos = doDia.filter((a) => !p.ehMenor(a.id));
-		const data = dataDoAniversario(primeiro.dia);
 		if (adultos.length === 0) {
 			return {
 				texto: `O próximo aniversário é em ${data}. Veja de quem na tela Aniversariantes.`,
@@ -196,7 +196,7 @@ export async function aniversarios(p: Pedido): Promise<Parte | null> {
 	return {
 		texto: `${lista(
 			`Aniversariantes ${periodo.rotulo}:`,
-			adultos.map((a) => `${dataDoAniversario(a.dia)}: ${p.nomeDe(a.id, a.nome)}`),
+			adultos.map((a) => `${a.data}: ${p.nomeDe(a.id, a.nome)}`),
 			20
 		)}${resto}`,
 		atalhos

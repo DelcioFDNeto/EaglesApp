@@ -231,6 +231,17 @@ test.describe('E2E 26 — O assistente em todas as telas', () => {
 			await expect(conversa(page).getByText('Escute primeiro.')).toBeVisible();
 			await expect(aviso).toHaveCount(0);
 
+			// Quem perguntou na tela cheia e foi ver outra coisa também é avisado.
+			await page.goto('/assistente', { waitUntil: 'networkidle' });
+			const naTela = page.getByRole('textbox', { name: 'Mensagem' });
+			await naTela.fill('E um amigo com raiva?');
+			await naTela.press('Enter');
+			await expect(page.getByText('Pensando…')).toBeVisible();
+			await irPara(page, '/eventos');
+			await ollama.escrever('Ouça antes de falar.');
+			await ollama.terminar();
+			await expect(aviso).toHaveCount(1);
+
 			await ligarAssistente(master.tela, false);
 			await page.goto('/eventos', { waitUntil: 'networkidle' });
 			await expect(botao(page)).toHaveCount(0);

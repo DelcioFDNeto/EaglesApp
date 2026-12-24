@@ -888,6 +888,27 @@ describe('pessoas e aniversários', () => {
 			'Ninguém faz aniversário hoje.'
 		);
 	});
+
+	it('quem nasceu em 29/02 faz aniversário em fevereiro todo ano, como na tela', async () => {
+		const nascer = (nascimento: string) =>
+			ctx.db.update(person).set({ birthDate: nascimento }).where(eq(person.id, id.ciclano!));
+		await nascer('2000-02-29');
+		try {
+			expect(await texto('fulano', 'quem faz aniversário em fevereiro?')).toBe(
+				'Aniversariantes em fevereiro:\n• 29/02: Ciclano Souza'
+			);
+			expect(await texto('fulano', 'quando é o aniversário do Ciclano?')).toBe(
+				'Ciclano Souza faz aniversário em 29/02.'
+			);
+			vi.setSystemTime('2028-02-01T15:00:00Z');
+			expect(await texto('fulano', 'quem faz aniversário este mês?')).toBe(
+				'Aniversariantes neste mês:\n• 29/02, terça-feira: Ciclano Souza'
+			);
+		} finally {
+			vi.setSystemTime(AGORA);
+			await nascer('2000-01-10');
+		}
+	});
 });
 
 describe('outras', () => {
