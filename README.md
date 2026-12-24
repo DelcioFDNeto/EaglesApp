@@ -68,7 +68,7 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Telas                          | **47**                                                                                |
 | Rotas da API                   | **160** arquivos                                                                      |
 | Banco                          | **69** tabelas, **53** migrações (`0000`–`0052`)                                      |
-| Testes de unidade e integração | **3.169**, em **197** arquivos (**81** de integração com PGlite e **116** de unidade) |
+| Testes de unidade e integração | **3.170**, em **198** arquivos (**81** de integração com PGlite e **117** de unidade) |
 | Testes de ponta a ponta        | **136**, em **29** arquivos (Playwright, sem Docker)                                  |
 | JavaScript inicial             | **97,4 KB** comprimido (limite de 100 KB)                                             |
 
@@ -288,7 +288,7 @@ src/
 │   └── …                47 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, vigia do n8n, primeiro-master.ts, compose dev
-tests/                   197 suítes Vitest (81 integração PGlite + 116 unidade) + 29 arquivos E2E Playwright
+tests/                   198 suítes Vitest (81 integração PGlite + 117 unidade) + 29 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```
