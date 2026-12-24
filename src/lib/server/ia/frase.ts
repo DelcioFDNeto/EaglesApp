@@ -33,8 +33,10 @@ export function palavrasDe(texto: string): string[] {
 	return normalizar(texto).split(' ').filter(Boolean).map(raiz);
 }
 
-/** Uma expressão de palavras inteiras, para tirar da frase. */
+/** Uma expressão de palavras inteiras, para tirar da frase: em qualquer lugar, no começo, no fim. */
 export const re = (fonte: string) => new RegExp(`(?<= )(?:${fonte})(?= )`);
+export const noComeco = (fonte: string) => new RegExp(`(?<=^ )(?:${fonte})(?= )`);
+export const noFim = (fonte: string) => new RegExp(`(?<= )(?:${fonte})(?= $)`);
 
 /** `n`: a palavra normalizada; `de` e `ate`: o trecho do texto; `i`: a ordem dela no texto. */
 type Palavra = { n: string; de: number; ate: number; i: number };
@@ -64,6 +66,10 @@ export class Frase {
 		this.juntar();
 	}
 
+	copia(): Frase {
+		return new Frase(this.texto, [...this.palavras]);
+	}
+
 	private juntar() {
 		this.t = ` ${this.palavras.map((p) => p.n).join(' ')} `;
 	}
@@ -71,11 +77,22 @@ export class Frase {
 	/** Tira a primeira ocorrência e devolve o que casou. */
 	tirar(expressao: RegExp): RegExpMatchArray | null {
 		const m = this.t.match(expressao);
-		if (!m) return null;
-		const primeira = contar(this.t.slice(0, m.index), ' ') - 1;
-		this.palavras.splice(primeira, contar(m[0], ' ') + 1);
-		this.juntar();
+		if (m) this.recortar(contar(this.t.slice(0, m.index), ' ') - 1, contar(m[0], ' ') + 1);
 		return m;
+	}
+
+	/** Tira a primeira ocorrência e devolve como a pessoa a escreveu. */
+	tirarEscrito(expressao: RegExp): string | null {
+		const m = this.t.match(expressao);
+		return m
+			? this.recortar(contar(this.t.slice(0, m.index), ' ') - 1, contar(m[0], ' ') + 1)
+			: null;
+	}
+
+	private recortar(de: number, quantas: number): string {
+		const tiradas = new Frase(this.texto, this.palavras.splice(de, quantas));
+		this.juntar();
+		return tiradas.escrito();
 	}
 
 	/** Tira a primeira ocorrência só se a leitura dela valer; devolve a leitura. */
@@ -114,6 +131,24 @@ export class Frase {
 		});
 		const fecha = contar(escrito, '(') > contar(escrito, ')');
 		return fecha ? `${escrito})` : escrito;
+	}
+
+	/** Tira as primeiras palavras e devolve como a pessoa as escreveu. */
+	tomar(quantas: number): string {
+		return this.recortar(0, quantas);
+	}
+
+	/** Fica só com as primeiras palavras. */
+	manter(quantas: number) {
+		this.recortar(quantas, this.palavras.length);
+	}
+
+	/** Os trechos do texto que não são para reconhecer: continuam em `escrito`. */
+	esconder(trechos: ReadonlyArray<readonly [de: number, ate: number]>) {
+		this.palavras = this.palavras.map((p) =>
+			trechos.some(([de, ate]) => p.de < ate && p.ate > de) ? { ...p, n: '·' } : p
+		);
+		this.juntar();
 	}
 
 	/** Em duas: as palavras de antes e as de depois de um ponto do texto. */

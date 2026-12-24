@@ -1,0 +1,213 @@
+/** Os pedidos que criam alguma coisa: uma tarefa, um encontro, um nome na escala. */
+import { comMaiuscula } from '$shared/convite';
+import { trechosCitados } from '../biblia';
+import { Frase, noComeco, raiz, re } from '../frase';
+import { lerHora } from '../horas';
+import { SEM_NOME, lerEncontro, type Leitura } from '../leitura';
+import { DIAS, ehUmDia, lerDiaNaPonta, lerPeriodo, type Periodo } from '../periodos';
+import {
+	NAO,
+	REGISTRA,
+	TIPO,
+	citaEncontro,
+	comFoco,
+	encontroEm,
+	quandoDe,
+	semLigacao,
+	tomarPessoa,
+	tomarResponsavel,
+	type ContextoDoPedido,
+	type PedidoDeAcao,
+	type Preparada,
+	type Quem
+} from './pedido';
+
+// ---------------------------------------------------------------------------
+// Tarefa
+// ---------------------------------------------------------------------------
+
+const TAREFA = '(?:tarefas?|pendencias?|lembretes?)';
+const NOVA_TAREFA = noComeco(
+	`(?:${REGISTRA}|abr[ae]|abrir|faz|faca|fazer|bota|poe)(?: ai| pra mim| para mim)?(?: (?:uma|outra|mais uma|um|nova|novo))+ ${TAREFA}(?: nova)?|` +
+		`(?:cri[ae]|criar|anot[ae]|adicion[ae])(?: a)? tarefa|(?:nova|novo) ${TAREFA}`
+);
+const ME_LEMBRA = noComeco(
+	'(?:me (?:lembr[ae]|lembrar)|lembr[ae](?:r)?(?: eu| me)?)(?: de(?= [a-z]+[aei]r )|(?: que)(?! (?:dia|horas?) )|(?: d[oa]))|' +
+		`${NAO} (?:me deix[ae]|deix[ae] eu) esquecer(?: d[eoa])`
+);
+const LIGA_AO_TITULO = noComeco(
+	'(?:de|para|pra|pro|que|sobre|chamad[oa]|com o (?:nome|titulo)(?: de)?)(?: [oa](?= ))?'
+);
+
+/** "Para o PG de sábado": de que encontro é a tarefa. */
+function tomarEncontro(frase: Frase, agora: Date): Leitura | null {
+	const teste = frase.copia();
+	const m = teste.tirar(
+		noComeco(`(?:para|pra|pro|n[oa]|d[oa]|ao)(?: [oa])?(?: proxim[oa])? ${TIPO}`)
+	);
+	if (!m) return null;
+	const comDia = teste.copia();
+	comDia.tirar(noComeco('d[eo]'));
+	const periodo = lerDiaNaPonta(comDia, quandoDe(agora), 'comeco');
+	frase.tomar(frase.resto().length - (periodo ? comDia : teste).resto().length);
+	return { ...lerEncontro(new Frase(m[0]), agora), periodo };
+}
+
+export function lerTarefa({ texto, frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | null {
+	const { agora } = ctx;
+	const quando = quandoDe(agora);
+	const nova = frase.tirar(NOVA_TAREFA) !== null;
+	const lembrete = !nova && frase.tirar(ME_LEMBRA);
+	if (!nova && !lembrete) return null;
+	// "Me lembra do versículo" pede para contar de novo; "da reunião de sábado", para avisar.
+	const semVerbo = lembrete && / d[oa]$/.test(lembrete[0]) && !/esquecer/.test(lembrete[0]);
+	if (semVerbo && !lerPeriodo(frase.copia(), quando)) return null;
+
+	let quem: Quem | null = lembrete ? { eu: true } : null;
+	let prazo: Periodo | null = null;
+	let l: Leitura | null = null;
+	const lerComeco = (parte: Frase) => {
+		for (;;) {
+			const antes = parte.resto().length;
+			quem ??= tomarResponsavel(parte, ctx.pessoas);
+			l ??= tomarEncontro(parte, agora);
+			prazo ??= lerDiaNaPonta(parte, quando, 'comeco');
+			if (parte.resto().length === antes) return;
+		}
+	};
+
+	const doisPontos = texto.search(/:(?!\d)/);
+	const [antes, depois] = doisPontos < 0 ? [frase, null] : frase.partir(doisPontos);
+	// "Me lembra que sábado tem ensaio": a frase inteira é o lembrete.
+	const inteira = !!lembrete && / que$/.test(lembrete[0]);
+	if (!inteira) lerComeco(antes);
+	if (depois) {
+		prazo ??= lerDiaNaPonta(antes, quando, 'fim');
+		prazo ??= lerDiaNaPonta(depois, quando, 'comeco');
+	} else if (!inteira) antes.tirar(LIGA_AO_TITULO);
+	if (!inteira) prazo ??= lerDiaNaPonta(depois ?? antes, quando, 'fim');
+	const escrito = [antes, depois].flatMap((x) =>
+		x && semLigacao(x).length > 0 ? x.escrito() : []
+	);
+	const titulo = comMaiuscula(escrito.join(': ')).slice(0, 200);
+
+	// O que ficou no título também diz o dia e o encontro: vira sugestão no cartão.
+	const doTitulo = lerEncontro(new Frase(titulo), agora);
+	const { periodo } = doTitulo;
+	if (periodo && ehUmDia(periodo) && periodo.ate > agora) prazo ??= periodo;
+	const citado: Leitura = l ?? {
+		...doTitulo,
+		periodo: doTitulo.tipos.length > 0 ? periodo : null,
+		sobra: []
+	};
+	return { acao: 'tarefa', titulo, prazo, quem, l: comFoco(citado, true, ctx) };
+}
+
+// ---------------------------------------------------------------------------
+// Encontro
+// ---------------------------------------------------------------------------
+
+const NOVO = '(?: (?:um|uma|novo|nova|outro|outra|mais um|mais uma|o|a))';
+const MARCAR = noComeco(
+	`(?:(?:marca|marque|marcar|cri[ae]|criar|cadastr[ae]|cadastrar|organiz[ae]|organizar|adicion[ae]|adicionar|inclu[ia]|incluir|faz|faca|fazer|novo|nova)(?: ai| pra mim| para mim| na agenda)?${NOVO}*|` +
+		`(?:agend[ae]|agendar|program[ae]|programar)(?: ai| pra mim| para mim)?${NOVO}+|agendar)(?= ${TIPO} )`
+);
+const DITO = re('chamad[oa]|com o (?:nome|titulo)(?: de)?');
+const NO_LUGAR = re('(?:la )?(?:n[oa]s?|em)|(?=casa d[eoa] )');
+/** O "para" que sobrou de "para sexta, na casa do Fulano". */
+const SOLTA =
+	'(?:para|pra|pro|n[oa]|em|d[eoa]|ao?|as|ate|e)(?= (?:$|(?:n[oa]s?|em|para|pra|com) ))';
+
+export function lerMarcar(
+	{ texto, frase }: Preparada,
+	{ agora }: ContextoDoPedido
+): PedidoDeAcao | null {
+	if (!frase.tirar(MARCAR)) return null;
+	frase.esconder(trechosCitados(texto));
+	const palavra = frase.resto()[0]!;
+	const generico = new RegExp(`^(?:${SEM_NOME})$`).test(palavra);
+	const escrita = frase.tomar(1);
+
+	const periodo = lerPeriodo(frase, quandoDe(agora));
+	const dia = periodo && periodo !== 'conflito' && ehUmDia(periodo) ? periodo : null;
+	const hora = lerHora(frase);
+	const ate = hora && lerHora(frase);
+	// "Cria um PG sobre amizade" pede ideias, não um encontro na agenda.
+	if (!dia && !hora && frase.tem(re('sobre'))) return null;
+	frase.tirarTodas(re(SOLTA));
+
+	const doisPontos = texto.search(/:(?!\d)/);
+	const [antes, depois] = doisPontos < 0 ? [frase, null] : frase.partir(doisPontos);
+	const comNome = depois ?? antes;
+	const lugar = separarEm(comNome, NO_LUGAR) ?? (depois && separarEm(antes, NO_LUGAR));
+	const dito = !depois && separarEm(antes, DITO);
+
+	const tipo = generico ? null : raiz(palavra);
+	const nome = /^pgs?$/i.test(escrita) ? 'PG' : escrita;
+	const resto = (dito || comNome).escrito();
+	const ligado = antes.tem(noComeco('d[eoa]s?|com|para|pra|sobre'));
+	const titulo =
+		depois || dito ? resto : generico && !ligado ? resto : [nome, resto].filter(Boolean).join(' ');
+	return {
+		acao: 'encontro',
+		tipo,
+		titulo: comMaiuscula(titulo === escrita && generico ? '' : titulo).slice(0, 200),
+		dia,
+		hora,
+		fim: ate && 'hora' in ate ? ate.hora : null,
+		local: comMaiuscula(lugar?.escrito() ?? '').slice(0, 200),
+		l: lerEncontro(new Frase(''), agora)
+	};
+}
+
+/** Corta a frase na expressão: o que vem depois sai dela e volta à parte. */
+function separarEm(frase: Frase, expressao: RegExp): Frase | null {
+	const m = ` ${frase.resto().join(' ')} `.match(expressao);
+	if (!m) return null;
+	const antes = m.input!.slice(0, m.index).split(' ').length - 2;
+	const depois = frase.copia();
+	depois.tomar(antes);
+	if (m[0]) depois.tirar(expressao);
+	frase.manter(antes);
+	return depois;
+}
+
+// ---------------------------------------------------------------------------
+// Alguém na escala
+// ---------------------------------------------------------------------------
+
+const POE =
+	'(?:escal[ae]|escalar|coloca|coloque|colocar|poe|por|ponha|bot[ae]|botar|inclu[ia]|incluir|adicion[ae]|adicionar|convoca|convoque)';
+const ME_POE = noComeco(`me ${POE}|${POE} (?:eu|me)`);
+const POE_ALGUEM = noComeco(
+	`${POE} (?:alguem|gente|(?:uma|mais uma|outra) pessoa|mais alguem|outro)`
+);
+const POE_OUTRO = noComeco(
+	`${POE}(?! (?:que|uma?|d[eoa]s?|n[oa]s?|em|para|pra|pro|minhas?|meus?|ess[ae]|isso|mais|tudo|${DIAS.join('|')}|${TIPO}) )`
+);
+const LIGA_A_FUNCAO = '(?:n[oa]s?|em|para|pra|pr[oa]s?|como)';
+
+export function lerEscalar({ frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | null {
+	// "Me coloca em oração" pede oração.
+	if (frase.tem(re('em (?:suas? |vossas? )?orac(?:ao|oes)'))) return null;
+	let quem: Quem | null = null;
+	if (frase.tirar(ME_POE)) quem = { eu: true };
+	else if (!frase.tirar(POE_ALGUEM)) {
+		if (!frase.tirar(POE_OUTRO)) return null;
+		quem = tomarPessoa(frase, ctx.pessoas) ?? tomarNome(frase);
+		if (!quem) return null;
+	}
+	const naEscala = frase.tirarTodas(re('escalas?|funcao|funcoes')).length > 0;
+	const l = encontroEm(frase, ctx.agora);
+	return { acao: 'escalar', quem, naEscala, l: comFoco(l, citaEncontro(l), ctx) };
+}
+
+/** Quem não é da equipe: o nome vai até "na recepção", como foi escrito. */
+function tomarNome(frase: Frase): Quem | null {
+	const palavras = frase.resto();
+	const inicio = /^[oa]$/.test(palavras[0] ?? '') ? 1 : 0;
+	const ate = palavras.findIndex((w) => new RegExp(`^${LIGA_A_FUNCAO}$`).test(w));
+	if (ate <= inicio || ate - inicio > 5) return null;
+	frase.tomar(inicio);
+	return { eu: false, ids: [], nome: frase.tomar(ate - inicio) };
+}

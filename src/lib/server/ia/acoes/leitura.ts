@@ -1,0 +1,192 @@
+/**
+ * Entende um pedido sem modelo de linguagem: "confirma que eu vou", "cria uma tarefa para sábado:
+ * comprar pão".
+ *
+ * Só lê. Quem procura o encontro, a função, a tarefa e a pessoa no banco é `./index.ts`, e quem
+ * grava é a pessoa, no cartão. Um pedido pode ter mais de uma leitura ("não posso no sábado" é a
+ * escala ou a presença): elas vêm da mais provável para a menos, e o banco diz qual serve.
+ *
+ * Puro: sem banco e sem rede.
+ */
+import { noComeco, noFim, normalizar, raiz, re, Frase } from '../frase';
+import { gentileza, lerEncontro } from '../leitura';
+import { lerEscalar, lerMarcar, lerTarefa } from './novo';
+import {
+	CONFIRMA,
+	LIGACAO,
+	NAO,
+	PERGUNTA,
+	REGISTRA,
+	TIPO,
+	comFoco,
+	preparar,
+	tomarPessoa,
+	type ContextoDoPedido,
+	type NaoFaz,
+	type PedidoDeAcao,
+	type Preparada
+} from './pedido';
+import { lerResposta } from './resposta';
+
+export type { PedidoDeAcao } from './pedido';
+
+// ---------------------------------------------------------------------------
+// O que ele ainda não faz
+// ---------------------------------------------------------------------------
+
+const MUDA =
+	'(?:mud[ae]|mudar|alter[ae]|alterar|troca|troque|trocar|edit[ae]|editar|atualiz[ae]|atualizar|corrig[ei]r?|corrija|apaga|apague|apagar|exclu[iae]|excluir|delet[ae]|deletar|remov[ae]|remove|remover|cancel[ae]|cancelar|adi[ae]|adiar)';
+const DO_ENCONTRO =
+	'(?:desmarca|desmarque|desmarcar|remarca|remarque|remarcar|antecip[ae]|antecipar|transfer[ei]r?|transfira|passa|passe|passar)';
+const UM = '(?: (?:um|uma|o|a|os|as|meu|minha|novo|nova|mais um|mais uma|esse|essa|este|esta))*';
+
+const NAO_FACO: ReadonlyArray<[NaoFaz, RegExp]> = [
+	[
+		'conta',
+		noComeco(
+			`${MUDA}(?: a| o| os| as)? (?:minhas?|meus?)(?: (?:senha|fotos?|telefone|celular|e ?mail|endereco|nome|cadastro|dados|perfil))`
+		)
+	],
+	[
+		'tarefa',
+		noComeco(`(?:${MUDA}|reabr[ae]|reabrir)${UM}(?: prazo d[ae])? (?:tarefas?|pendencias?)`)
+	],
+	[
+		'encontro',
+		noComeco(
+			`(?:${MUDA}|${DO_ENCONTRO})${UM}(?: (?:nome|titulo|dia|data|hora|horario|local|lugar|endereco) d[eoa]s?)?(?: proxim[oa])?(?= ${TIPO} )`
+		)
+	],
+	[
+		'aviso',
+		noComeco(
+			`(?:mand[ae]|mandar|envi[ae]|enviar|publica|publique|publicar|dispar[ae]|disparar|post[ae]|postar)${UM} (?:avisos?|comunicados?|mensagens?|mensagem|recados?|notificac(?:ao|oes)|whatsapp|e ?mails?)|avis[ae] (?:o pessoal|todo mundo|a equipe|a galera|a turma|todos|os lideres)`
+		)
+	],
+	[
+		'dinheiro',
+		noComeco(
+			`${REGISTRA}${UM} (?:despesas?|gastos?|entradas?|receitas?|pagamentos?|contribuic(?:ao|oes)|ofertas?|doac(?:ao|oes)|saidas?|compras?|vendas?)`
+		)
+	],
+	['chamada', noComeco(`(?:faz|faca|fazer|${REGISTRA})${UM} (?:chamada|lista de presenca)`)],
+	[
+		'pessoa',
+		noComeco(
+			`(?:${REGISTRA}|convid[ae]|convidar)${UM} (?:pessoas?|membros?|visitantes?|participantes?|integrantes?|conselheiros?|lider)`
+		)
+	]
+];
+const TROCA_NA_ESCALA = noComeco(
+	'(?:me )?(?:troca|troque|trocar|substitu[ia]|substituir)|(?:tir[ae]|tirar|remov[ae]|remove|remover|mud[ae]|mudar|cancel[ae]|cancelar)(?! (?:a |o )?(?:minha|meu|eu) )'
+);
+
+function lerNaoFaz({ frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | null {
+	const nao = (oque: NaoFaz): PedidoDeAcao => ({
+		acao: 'nao_faz',
+		oque,
+		l: comFoco(lerEncontro(frase, ctx.agora), true, ctx)
+	});
+	for (const [oque, expressao] of NAO_FACO) if (frase.tirar(expressao)) return nao(oque);
+
+	const deQuem = frase.copia();
+	if (deQuem.tirar(noComeco(`${CONFIRMA} (?:a )?(?:presenca|ida) d[eoa]s?(?! ${TIPO} )`))) {
+		return nao('presenca');
+	}
+	const queVai = frase.copia();
+	if (
+		queVai.tirar(noComeco(`${CONFIRMA} que`)) &&
+		tomarPessoa(queVai, ctx.pessoas) &&
+		queVai.tem(noComeco(`(?:${NAO} )?(?:vai|vem|pode)`))
+	) {
+		return nao('presenca');
+	}
+	const troca = frase.copia();
+	if (troca.tirar(TROCA_NA_ESCALA)) {
+		const daEscala = troca.tem(re('escalas?|funcao|funcoes'));
+		if (daEscala || tomarPessoa(troca, ctx.pessoas)) return nao('escala');
+	}
+	return null;
+}
+
+// ---------------------------------------------------------------------------
+// Tarefa concluída
+// ---------------------------------------------------------------------------
+
+const FEITA =
+	'(?:feit[oa]s?|concluid[oa]s?|pront[oa]s?|terminad[oa]s?|finalizad[oa]s?|resolvid[oa]s?|cumprid[oa]s?|ok)';
+const A_TAREFA = '(?:(?:a|as|minha|minhas|uma|essa|esta) )*(?:tarefas?|pendencias?)';
+const CONCLUI =
+	'(?:terminei|terminar|conclui|conclua|concluir|finalizei|finaliz[ae]|finalizar|completei|completar|fiz|fechei|fech[ae]|fechar|cumpri|resolvi|encerrei|encerr[ae]|encerrar)';
+const JA_FEITA = [
+	noComeco(`(?:eu )?(?:ja )?${CONCLUI} ${A_TAREFA}`),
+	noComeco(`(?:da|dar|de) baixa (?:n[ao]s?|em|d[ao]) ${A_TAREFA.replace('(?:(?:a|', '(?:(?:')}`),
+	noComeco(`(?:marc[ao]|marque|marcar|coloca|deixa|da)(?: como| de| por)? ${FEITA} ${A_TAREFA}`)
+];
+const MARCA_COMO = noComeco(`(?:marca|marque|marcar|coloca|deixa|poe|bota) ${A_TAREFA}`);
+const ESTA_FEITA = noFim(`(?:(?:ja )?(?:esta|ta|foi|como|de|por) )?${FEITA}`);
+/** "Comprei", "abri", "fiz": o que se conta que já fez. */
+const JA_FIZ = re(
+	'(?<=^ (?:eu )?(?:ja )?(?:eu )?)(?!(?:vai|sai|cai|foi|sei|pai|lei|rei|ai|dai|ali|aqui|confirmei|respondi|faltei|servi|contribui) )(?:[a-z]{2,}(?:ei|i)|fiz|trouxe|pus)'
+);
+
+function lerConclusao({ frase, pergunta }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | null {
+	if (pergunta) return null;
+	const pronta = (explicito: boolean): PedidoDeAcao => ({
+		acao: 'concluir',
+		palavras: frase
+			.resto()
+			.filter((w) => !LIGACAO.has(w))
+			.map(raiz),
+		explicito,
+		l: lerEncontro(new Frase(''), ctx.agora)
+	});
+	if (JA_FEITA.some((x) => frase.tirar(x))) return pronta(true);
+	const marcada = frase.copia();
+	const citou = marcada.tirar(MARCA_COMO) ?? marcada.tirar(noComeco(A_TAREFA.replace('uma|', '')));
+	if (citou && marcada.tem(ESTA_FEITA)) {
+		frase.tomar(citou[0].split(' ').length);
+		frase.tirar(ESTA_FEITA);
+		return pronta(true);
+	}
+	if (frase.tirar(noComeco('(?:eu )?(?:ja )?(?:terminei|acabei) de(?= [a-z]+[aei]r )'))) {
+		return pronta(false);
+	}
+	if (!frase.tem(JA_FIZ)) return null;
+	frase.tirar(noComeco('(?:eu )?ja(?: eu)?|eu'));
+	return frase.resto().length > 1 ? pronta(false) : null;
+}
+
+// ---------------------------------------------------------------------------
+// A mensagem
+// ---------------------------------------------------------------------------
+
+/** Mais que isto é um texto, e não um pedido. */
+const MAX_PEDIDO = 400;
+const FRASES = /(?<=[?!;\n])|(?<=\.)(?=\s|$)/;
+
+/** As leituras possíveis do pedido, da mais provável para a menos; vazio quando não é um. */
+export function lerAcao(texto: string, ctx: ContextoDoPedido): PedidoDeAcao[] {
+	if (texto.length > MAX_PEDIDO) return [];
+	const frases = texto
+		.normalize('NFC')
+		.split(FRASES)
+		.map((t) => t.trim())
+		.filter((t) => normalizar(t) && !gentileza(t));
+	for (const [i, frase] of frases.entries()) {
+		// O título de uma tarefa ou de um encontro pode ter mais de uma frase.
+		const daqui = frases.slice(i).join(' ');
+		const novo = lerTarefa(preparar(daqui), ctx) ?? lerMarcar(preparar(daqui), ctx);
+		if (novo) return [novo];
+		if (preparar(frase).frase.tem(PERGUNTA)) continue;
+		const outras = frases.filter((_, j) => j !== i);
+		const resposta = lerResposta(frase, outras, ctx);
+		const unico =
+			lerNaoFaz(preparar(frase), ctx) ??
+			lerConclusao(preparar(frase), ctx) ??
+			lerEscalar(preparar(frase), ctx);
+		const lidas = unico?.acao === 'escalar' ? [...resposta, unico] : unico ? [unico] : resposta;
+		if (lidas.length > 0) return lidas;
+	}
+	return [];
+}

@@ -266,9 +266,9 @@ const ESTAGIOS = re('membros?|visitantes?|recorrentes?|integrantes?|conselheiros
 const PESSOAS = re('pessoas?|gente|participantes?');
 
 /** Encontros com nome próprio filtram pelo tipo ou pelo título; os genéricos, não. */
-const COM_NOME =
+export const COM_NOME =
 	'pgs?|cultos?|retiros?|reuniao|reunioes|ensaios?|acampamentos?|vigilias?|confraternizac[a-z]+|outsides?|conferencias?|congressos?';
-const SEM_NOME = 'encontros?|eventos?';
+export const SEM_NOME = 'encontros?|eventos?';
 const TIPOS_DE_ENCONTRO = re(COM_NOME);
 const ENCONTRO = re(SEM_NOME);
 const ESTE_ENCONTRO = re(`${ESTE}(?= (?:${COM_NOME}|${SEM_NOME}) )`);
@@ -666,22 +666,45 @@ function lerMensagem(texto: string, agora: Date, contexto: Contexto): Leitura[] 
 }
 
 /**
- * Lê a conversa (as mensagens da pessoa em ordem) e devolve o que a última pergunta. `naPagina`:
- * quantas delas, das últimas, foram feitas com a página do mesmo encontro aberta.
+ * De que se falava antes da última das mensagens da pessoa. `naPagina`: quantas delas, das últimas,
+ * foram feitas com a página do mesmo encontro aberta.
  */
-export function lerConversa(textos: readonly string[], agora: Date, naPagina = 0): Leitura[] {
-	let lidas: Leitura[] = [];
+export function contextoDaUltima(textos: readonly string[], agora: Date, naPagina = 0): Contexto {
+	let anterior: Leitura | null = null;
 	let perguntouNela = false;
-	textos.forEach((texto, i) => {
-		// "Obrigado!" no meio não muda de que se falava.
-		if (i < textos.length - 1 && gentileza(texto)) return;
-		const anterior = lidas.at(-1) ?? null;
+	const contexto = (i: number): Contexto => {
 		const nela = i >= textos.length - naPagina;
 		// Quem abriu o encontro depois da última pergunta fala dele, e não do que perguntou antes.
 		const foco = nela && !perguntouNela ? null : deEncontro(anterior);
 		const pagina = nela ? naPaginaDoEncontro() : {};
-		lidas = lerMensagem(texto, agora, { ...pagina, anterior, foco: foco ?? pagina.foco ?? null });
-		perguntouNela ||= nela;
+		return { ...pagina, anterior, foco: foco ?? pagina.foco ?? null };
+	};
+	textos.slice(0, -1).forEach((texto, i) => {
+		// "Obrigado!" no meio não muda de que se falava.
+		if (gentileza(texto)) return;
+		anterior = lerMensagem(texto, agora, contexto(i)).at(-1) ?? null;
+		perguntouNela ||= i >= textos.length - naPagina;
 	});
-	return lidas;
+	return contexto(textos.length - 1);
+}
+
+/** Lê a conversa (as mensagens da pessoa em ordem) e devolve o que a última pergunta. */
+export function lerConversa(textos: readonly string[], agora: Date, naPagina = 0): Leitura[] {
+	const ultima = textos.at(-1);
+	return ultima === undefined
+		? []
+		: lerMensagem(ultima, agora, contextoDaUltima(textos, agora, naPagina));
+}
+
+/** O encontro que um pedido cita ("no PG de sábado"). O que sobra na frase pode ser o título dele. */
+export function lerEncontro(frase: Frase, agora: Date): Leitura {
+	const l: Leitura = { ...vazia(), assuntos: ['agenda'], um: true };
+	const periodo = lerPeriodo(frase, { hoje: numeroDoDia(agora), agora, passado: false });
+	if (periodo === 'conflito') l.sobra.push(SEM_RESPOSTA_PRONTA);
+	else l.periodo = periodo;
+	l.este = frase.tirarTodas(ESTE_ENCONTRO).length > 0;
+	l.tipos = frase.tirarTodas(TIPOS_DE_ENCONTRO).map(raiz);
+	frase.tirarTodas(ENCONTRO);
+	l.proximo = frase.tirarTodas(re('proxim[oa]')).length > 0;
+	return l;
 }

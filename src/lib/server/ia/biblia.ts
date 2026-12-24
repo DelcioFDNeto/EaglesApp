@@ -332,6 +332,9 @@ function achar(texto: string, onde: Onde): Achada[] {
 	return achadas;
 }
 
+/** Onde o texto da pessoa cita a Bíblia: "Mateus 22:37" não é hora. */
+export const trechosCitados = (texto: string) => achar(texto, 'mensagem').map((a) => a.trecho);
+
 /** As passagens que o texto cita, na ordem e sem repetir, e a explicação das que não existem. */
 export function passagensCitadas(texto: string): {
 	achadas: Passagem[];

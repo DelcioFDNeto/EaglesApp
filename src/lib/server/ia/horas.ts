@@ -8,7 +8,7 @@ import { DIAS, NUMEROS } from './periodos';
  */
 export type Hora = { hora: string } | { duvida: string };
 
-const ANTES = '(?:(?:para|pra|a partir|la) )?(?:as|a|das?|pelas|pras)';
+const ANTES = '(?:(?:para|pra|a partir|la|ate) )?(?:as|a|das?|pelas|pras)';
 const NUMERO = `\\d{1,2}|${Object.keys(NUMEROS)
 	.filter((n) => NUMEROS[n]! <= 12)
 	.join('|')}`;
@@ -22,7 +22,7 @@ const E_ACABA = `(?= (?:$|(?:n[oa]s?|em|com|d[aeo]s?|pr[oa]|para|e|ate|as|hoje|a
 const FORMAS = [
 	`${ANTES} ${GRUDADA}`,
 	`${ANTES} (${NUMERO}) (?:horas?|hrs?|hs?)${MINUTOS}${PARTE}`,
-	`(?:(?:para|pra|a partir|la) )?(?:as|das|pelas|pras) (${NUMERO})${MINUTOS}${PARTE}${E_ACABA}`,
+	`(?:(?:para|pra|a partir|la|ate) )?(?:as|das|pelas|pras) (${NUMERO})${MINUTOS}${PARTE}${E_ACABA}`,
 	GRUDADA,
 	`(?<!(?:de|por|durante|ha) )(${NUMERO}) (?:horas|hrs|h)${MINUTOS}${PARTE}(?! (?:de|por|antes|depois))`
 ].map(re);
