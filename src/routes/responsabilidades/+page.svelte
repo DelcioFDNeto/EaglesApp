@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import Abas from '$ui/Abas.svelte';
@@ -84,12 +85,24 @@
 		{ valor: 'tipos' as const, rotulo: 'Tipos', contagem: tipos.length }
 	]);
 
-	onMount(() => {
-		const eventoParam = page.url.searchParams.get('eventoId');
-		if (eventoParam) {
-			eventoSelecionadoId = eventoParam;
-			aba = 'escala';
+	/** `?eventoId=` abre a escala daquele encontro. */
+	function abrirDoEndereco(): boolean {
+		const pedido = page.url.searchParams.get('eventoId');
+		if (!pedido) return false;
+		eventoSelecionadoId = pedido;
+		aba = 'escala';
+		return true;
+	}
+
+	// "Ver escala", no Asa, ou um aviso tocado com esta tela já aberta: só o endereço muda.
+	afterNavigate(({ from, to }) => {
+		if (from?.route.id === to?.route.id && abrirDoEndereco()) {
+			void carregarEscalaDoEvento(eventoSelecionadoId);
 		}
+	});
+
+	onMount(() => {
+		abrirDoEndereco();
 		void carregarTudo();
 		return aoMudar(() => {
 			void sessao.atualizar();

@@ -206,6 +206,15 @@ test.describe('E2E 27 — O Asa agindo no app', () => {
 		await tocar(page, 'Colocar na escala');
 		await expect(painel(page).getByText(/^Escala atualizada: /)).toBeVisible();
 		await expect(tela.getByRole('listitem').filter({ hasText: JOAO })).toBeVisible();
+		// "Ver escala" abre a daquele encontro mesmo para quem já está na tela.
+		await fechar(page);
+		await seletor.selectOption({ index: 0 });
+		await tela.getByRole('tab', { name: /^Minhas/ }).click();
+		await page.getByRole('button', { name: 'Asa, assistente', exact: true }).click();
+		await painel(page).getByRole('link', { name: 'Ver escala' }).click();
+		await expect(painel(page)).toHaveCount(0);
+		await expect(seletor.locator('option:checked')).toContainText('Noite do Asa');
+		await expect(tela.getByRole('listitem').filter({ hasText: JOAO })).toBeVisible();
 
 		await cancelarPelaApi(page, link!.split('/').at(-1)!);
 		erros.verificar();
