@@ -15,12 +15,12 @@ O plano 1.0 punha um modelo pequeno para responder tudo. As medições mudaram a
 
 Em 23 e 24/12/2026, num computador de 4 processadores (x86), sem placa de vídeo e com 15 GB de memória, com o Ollama 0.40.25 e as instruções do próprio app.
 
-| Modelo                        | Como se saiu                                                                                                                                                                             |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `qwen2.5:3b` (escolha da 1.0) | Errou quase todas as perguntas em português sobre a equipe e a Bíblia                                                                                                                    |
-| `qwen3.5:2b` e `qwen3.5:4b`   | Inventaram versículos                                                                                                                                                                    |
-| Gemma 4 E2B, 4 bits (QAT)     | De 14 perguntas sobre fatos da Bíblia, errou 3 e respondeu 3 pela metade. Resposta em 2 a 9 segundos. Ocupa 2,8 GB na memória, ou 3,9 GB com a parte de imagem que vem no pacote oficial |
-| Gemma 4 E4B, 4 bits (QAT)     | Das mesmas 14, acertou as 14, com um detalhe errado ou confuso em 2. Resposta em 4 a 16 segundos; aviso, convite e ata, em 8 a 21. Ocupa 4,6 GB na memória, sem a parte de imagem        |
+| Modelo                        | Como se saiu                                                                                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `qwen2.5:3b` (escolha da 1.0) | Errou quase todas as perguntas em português sobre a equipe e a Bíblia                                                                                                                                 |
+| `qwen3.5:2b` e `qwen3.5:4b`   | Inventaram versículos                                                                                                                                                                                 |
+| Gemma 4 E2B, 4 bits (QAT)     | De 14 perguntas sobre fatos da Bíblia, errou 3 e respondeu 3 pela metade. Resposta em 2 a 9 segundos. Ocupa 4 GB de memória com uma conversa cheia, num limite de 6 GB                                |
+| Gemma 4 E4B, 4 bits (QAT)     | Das mesmas 14, acertou as 14, com um detalhe errado ou confuso em 2. Resposta em 4 a 16 segundos; aviso, convite e ata, em 8 a 21. Ocupa 5,8 GB de memória com uma conversa cheia, num limite de 8 GB |
 
 Outras medidas que viraram decisão:
 
@@ -29,7 +29,9 @@ Outras medidas que viraram decisão:
 - Com menos memória do que o modelo pede, o sistema derruba o Ollama no meio da pergunta.
 - Atrás do Caddy com `encode zstd gzip`, os pedaços da resposta chegam um a um, e quem fecha a tela para o modelo em cerca de um quarto de segundo.
 
-**Não medido:** processador ARM, a VPS de verdade e os pacotes oficiais dos modelos. Os testes usaram os mesmos modelos publicados no Docker Hub. O botão **Testar** mede na máquina onde o app roda.
+A memória é a do container, com a parte de imagem que vem junto do modelo. O Ollama informa menos (4,7 GB no E4B), porque quase não conta essa parte: por isso o **Testar** diz "pelo menos".
+
+**Não medido:** processador ARM, a VPS de verdade e os pacotes oficiais dos modelos. Os testes usaram os mesmos modelos publicados no Docker Hub. Os oficiais são maiores (6,1 GB contra 5,2 no E4B; 4,3 contra 3,6 no E2B) e podem ocupar essa diferença a mais, ainda dentro dos limites. O botão **Testar** mede na máquina onde o app roda.
 
 ## 3. Decisões
 
