@@ -1,6 +1,6 @@
 /**
  * O cartão do que o Asa preencheu: o que falta, o que o toque grava (nas mesmas rotas das telas) e o
- * que fica escrito depois. Puro: a rede fica em `conversa.svelte.ts`, e os campos, em `CartaoDaAcao`.
+ * que fica escrito depois. Puro: a rede fica em `estado-conversa.svelte.ts`, e os campos, em `CartaoDaAcao`.
  *
  * O que está no cartão é o que fica gravado: nada vai sem aparecer nele.
  */

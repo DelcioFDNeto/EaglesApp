@@ -1,8 +1,8 @@
 /** A conversa do assistente do lado do app: o que aparece enquanto a resposta chega e quando ela falha. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { limparAoSair } from '../../src/lib/ao-sair';
-import { conversa } from '../../src/lib/assistente/conversa.svelte';
-import { painel } from '../../src/lib/assistente/painel.svelte';
+import { conversa } from '../../src/lib/assistente/estado-conversa.svelte';
+import { painel } from '../../src/lib/assistente/estado-painel.svelte';
 import { conquista } from '../../src/lib/conquistas/estado.svelte';
 import { aoMudar } from '../../src/lib/mudancas';
 import { toasts } from '../../src/lib/toasts.svelte';

@@ -420,6 +420,9 @@ ainda não usado (ex.: `…/inicio?v=2`).
 # Uma vez: login na conta Google do projeto
 npx firebase-tools login
 
+# Traz as bibliotecas do computador para as versões do projeto, as mesmas dos testes
+npm ci
+
 # Build + deploy (usa .firebaserc e firebase.json)
 npm run deploy:firebase
 ```
@@ -460,7 +463,7 @@ Corrija no Easypanel e faça **Deploy** de novo (a lista é lida na subida).
 
 - **API**: push na `main` → Easypanel → **Deploy** (ou ative o deploy
   automático no serviço). As migrações novas rodam sozinhas na subida.
-- **Frontend**: `npm run deploy:firebase`.
+- **Frontend**: `npm ci` e `npm run deploy:firebase`.
 - **Os dois juntos** quando a mudança mexe no contrato da API: suba a API
   primeiro, depois o frontend.
 

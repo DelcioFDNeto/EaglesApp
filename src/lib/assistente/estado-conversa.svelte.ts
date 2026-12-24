@@ -23,7 +23,7 @@ import {
 	type MensagemTela
 } from './historico';
 import { lerEventos } from './ler-eventos';
-import { painel } from './painel.svelte';
+import { painel } from './estado-painel.svelte';
 
 let id = $state('');
 let mensagens = $state<MensagemTela[]>([]);

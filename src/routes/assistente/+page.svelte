@@ -7,7 +7,7 @@
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import Conversa from '$lib/assistente/Conversa.svelte';
-	import { conversa } from '$lib/assistente/conversa.svelte';
+	import { conversa } from '$lib/assistente/estado-conversa.svelte';
 	import { novoId } from '$lib/assistente/historico';
 	import RostoDoAsa from '$lib/assistente/RostoDoAsa.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';

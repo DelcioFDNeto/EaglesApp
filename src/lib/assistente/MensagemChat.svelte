@@ -2,7 +2,7 @@
 	import Botao from '$ui/Botao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import CartaoDaAcao from './CartaoDaAcao.svelte';
-	import { conversa } from './conversa.svelte';
+	import { conversa } from './estado-conversa.svelte';
 	import { novoId, type MensagemTela } from './historico';
 	import ListaSugestoes from './ListaSugestoes.svelte';
 	import TarefasDaAta from './TarefasDaAta.svelte';
