@@ -693,6 +693,11 @@ describe('colocar na escala', () => {
 		expect(JSON.stringify(r)).not.toContain('Pedrinho');
 	});
 
+	it('menor que a pessoa não vê nas telas entra como quem não está no app', async () => {
+		const { acao } = await cartao('escalar', 'conselheiro', 'coloca o Pedrinho na recepção');
+		expect(acao).toMatchObject({ pessoaId: null, homonimos: [], nome: 'Pedrinho' });
+	});
+
 	it('só na escala de que a pessoa cuida', async () => {
 		const membro = await soTexto('fulano', 'me escala no louvor');
 		expect(membro.texto).toBe('Montar a escala é com a liderança.');
