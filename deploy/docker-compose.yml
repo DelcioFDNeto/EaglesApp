@@ -60,7 +60,7 @@ services:
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      # Assistente de IA (opcional). O que o Master salva em Assistente > Configurar IA vale
+      # Assistente de IA (opcional). O que o Master salva em Asa > Configurar IA vale
       # mais que isto. Sem nada, responde só o próprio app e nada sai da VPS.
       IA_PROVEDOR: ${IA_PROVEDOR:-deterministico}
       IA_MODELO: ${IA_MODELO:-}

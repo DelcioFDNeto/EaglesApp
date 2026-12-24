@@ -1,10 +1,12 @@
 <script lang="ts">
-	import Icone from '$ui/Icone.svelte';
+	import { ROSTO_DO_ASA } from '$ui/arte';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import { painel } from './painel.svelte';
 
 	/**
-	 * O botão do assistente, no canto de todas as telas. Quem já ocupa o canto marca
-	 * `data-no-canto`, e ele sobe; barra que atravessa o rodapé marca `data-no-rodape`, e ele sai.
+	 * O Asa no canto de todas as telas, com o topete para fora do círculo. Quem já ocupa o canto
+	 * marca `data-no-canto`, e ele sobe; barra que atravessa o rodapé marca `data-no-rodape`, e ele
+	 * sai.
 	 */
 </script>
 
@@ -12,6 +14,7 @@
 	type="button"
 	class="abrir vt-assistente"
 	class:abrindo={painel.abrindo}
+	aria-label="{NOME_DO_ASSISTENTE}, assistente"
 	aria-haspopup="dialog"
 	aria-expanded={painel.aberto}
 	aria-busy={painel.abrindo}
@@ -19,12 +22,12 @@
 	onfocus={() => painel.preparar()}
 	onclick={() => void painel.abrir()}
 >
-	<Icone nome="assistente" tamanho={22} />
-	<span class="rotulo">Assistente</span>
+	<img class="rosto" class:chamando={painel.chegouResposta} src={ROSTO_DO_ASA} alt="" />
+	<span class="rotulo">{NOME_DO_ASSISTENTE}</span>
 	{#if painel.chegouResposta}<span class="ponto"></span>{/if}
 </button>
 <p class="visualmente-oculto" role="status">
-	{painel.chegouResposta ? 'O assistente respondeu.' : ''}
+	{painel.chegouResposta ? `O ${NOME_DO_ASSISTENTE} respondeu.` : ''}
 </p>
 
 <style>
@@ -38,15 +41,13 @@
 		z-index: 24;
 		display: inline-flex;
 		align-items: center;
-		justify-content: center;
-		gap: var(--esp-2);
 		min-width: 48px;
 		height: 48px;
 		padding: 0;
-		border: 1px solid var(--cor-linha-forte);
+		border: 0;
 		border-radius: var(--raio-cheio);
-		background: var(--cor-superficie-elevada);
-		color: var(--mod-assistente);
+		background: linear-gradient(var(--cor-destaque-de), var(--cor-destaque-ate));
+		color: var(--cor-sobre-destaque);
 		box-shadow: var(--sombra-2);
 		font: inherit;
 		font-size: var(--texto-sm);
@@ -54,12 +55,34 @@
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
 		transition:
-			border-color var(--transicao),
 			opacity var(--transicao),
 			transform var(--dur-toque) var(--ease-saida);
 	}
 
-	/* No celular o ícone basta, e o nome fica para quem usa leitor de tela. */
+	/* O arco de baixo do desenho é o do círculo. Segurar o dedo é tocar no botão, e não na imagem. */
+	.rosto {
+		pointer-events: none;
+		position: absolute;
+		bottom: 0;
+		left: -2px;
+		width: 54px;
+		height: 54px;
+		transform-origin: 50% 100%;
+		transition: transform var(--dur-entrada) var(--ease-saida);
+	}
+
+	/* A resposta chegou com a conversa fechada: ele se levanta uma vez, e o ponto fica. */
+	.chamando {
+		animation: levantar 480ms var(--ease-saida);
+	}
+
+	@keyframes levantar {
+		40% {
+			transform: translateY(-5px);
+		}
+	}
+
+	/* No celular o rosto basta, e o nome fica para quem usa leitor de tela. */
 	.rotulo {
 		position: absolute;
 		width: 1px;
@@ -71,11 +94,11 @@
 
 	.ponto {
 		position: absolute;
-		top: 1px;
-		right: 1px;
+		top: 0;
+		right: -1px;
 		width: 13px;
 		height: 13px;
-		border: 2px solid var(--cor-superficie-elevada);
+		border: 2px solid var(--cor-fundo);
 		border-radius: var(--raio-cheio);
 		background: var(--cor-marca);
 	}
@@ -94,8 +117,8 @@
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.abrir:hover {
-			border-color: var(--mod-assistente);
+		.abrir:hover .rosto {
+			transform: scale(1.06);
 		}
 	}
 
@@ -112,7 +135,7 @@
 		.abrir {
 			right: var(--esp-6);
 			bottom: calc(var(--esp-6) + var(--canto-ocupado, 0px));
-			padding: 0 var(--esp-4) 0 var(--esp-3);
+			padding: 0 var(--esp-4) 0 58px;
 		}
 
 		.rotulo {
@@ -120,7 +143,6 @@
 			width: auto;
 			height: auto;
 			clip-path: none;
-			color: var(--cor-texto);
 		}
 	}
 
@@ -131,8 +153,12 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.abrir:active {
+		.abrir:active,
+		.abrir:hover .rosto {
 			transform: none;
+		}
+		.chamando {
+			animation: none;
 		}
 	}
 </style>

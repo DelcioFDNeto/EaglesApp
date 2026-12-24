@@ -14,6 +14,7 @@
 		type MetadadoProvedorIa,
 		type ProvedorIa
 	} from '$shared/integracoes';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import { textoDoTeste } from '$shared/modelo-local';
 	import ModeloLocal from './ModeloLocal.svelte';
 
@@ -116,10 +117,10 @@
 				toasts.sucesso(valor ? 'Assistente ligado.' : 'Assistente desligado.');
 				onmudou();
 			} else {
-				toasts.erro(d.erro ?? 'Não foi possível mudar a chave do Assistente.');
+				toasts.erro(d.erro ?? 'Não foi possível ligar ou desligar o assistente.');
 			}
 		} catch {
-			toasts.erro('Sem conexão para mudar a chave do Assistente.');
+			toasts.erro('Sem conexão para ligar ou desligar o assistente.');
 		} finally {
 			alternando = false;
 		}
@@ -425,7 +426,7 @@
 					ocupado={alternando}
 					onclick={() => void alternar(!ligado)}
 				/>
-				<p class="ajuda">Desligado, ninguém da equipe usa o Assistente.</p>
+				<p class="ajuda">Desligado, ninguém da equipe conversa com o {NOME_DO_ASSISTENTE}.</p>
 			</div>
 
 			<fieldset class="provedores">

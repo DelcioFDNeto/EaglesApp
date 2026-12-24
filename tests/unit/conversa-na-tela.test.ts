@@ -150,10 +150,13 @@ describe('quando falha', () => {
 	it('sem resposta nenhuma: "Tentar de novo" manda a mesma pergunta, uma vez só na conversa', async () => {
 		const s = servidor();
 		const fim = conversa.enviar('Conta uma história');
-		await s.mandar({ tipo: 'erro', erro: 'O assistente está ocupado.' });
+		await s.mandar({ tipo: 'erro', erro: 'O Asa está respondendo a outras pessoas.' });
 		await fim;
 		const erro = ultima()!;
-		expect(erro).toMatchObject({ papel: 'erro', texto: 'O assistente está ocupado.' });
+		expect(erro).toMatchObject({
+			papel: 'erro',
+			texto: 'O Asa está respondendo a outras pessoas.'
+		});
 
 		json(RESPOSTA);
 		await conversa.repetir(erro.id);
@@ -215,7 +218,7 @@ describe('um atalho usado enquanto a resposta não vem', () => {
 		const fim = conversa.enviar('Conta uma história');
 		await s.mandar({ tipo: 'espera', naFrente: 1 });
 		usarAtalho();
-		await s.mandar({ tipo: 'erro', erro: 'O assistente está ocupado.' });
+		await s.mandar({ tipo: 'erro', erro: 'O Asa está respondendo a outras pessoas.' });
 		await fim;
 
 		json(RESPOSTA);
@@ -237,7 +240,7 @@ describe('o aviso de que a resposta chegou', () => {
 		expect(painel.chegouResposta).toBe(false);
 	});
 
-	it('não aparece com a conversa à vista: no painel ou na tela do Assistente', async () => {
+	it('não aparece com a conversa à vista: no painel ou na tela cheia', async () => {
 		json(RESPOSTA);
 		painel.aberto = true;
 		await conversa.enviar('Um versículo?');

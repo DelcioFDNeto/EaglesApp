@@ -2,7 +2,7 @@
 /// <reference lib="webworker" />
 
 import { build, files, version } from '$service-worker';
-import { foraDoCache } from '$lib/cache/fora-do-cache';
+import { foraDoCache, vaiNaInstalacao } from '$lib/cache/fora-do-cache';
 
 /**
  * Service worker do Eagles App.
@@ -25,9 +25,7 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE_APP = `eagles-app-${version}`;
 const CACHE_DADOS = `eagles-dados-${version}`;
 
-// Fora da instalação: a arte das telas de entrada e a prévia de links. Quem já
-// está no app não as vê, e elas são baixadas na hora em que aparecem.
-const ARQUIVOS_FIXOS = [...build, ...files.filter((f) => !/^\/(arte\/|og-)/.test(f))];
+const ARQUIVOS_FIXOS = [...build, ...files.filter(vaiNaInstalacao)];
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(

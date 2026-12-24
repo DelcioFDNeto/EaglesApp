@@ -18,6 +18,7 @@
 		titulo,
 		modal = true,
 		variante = 'folha',
+		antes = undefined,
 		acoes = undefined,
 		children
 	}: {
@@ -25,6 +26,8 @@
 		titulo: string;
 		modal?: boolean;
 		variante?: 'folha' | 'painel';
+		/** À esquerda do título. */
+		antes?: Snippet;
 		/** Botões no topo, antes do Fechar. */
 		acoes?: Snippet;
 		children: Snippet;
@@ -151,6 +154,7 @@
 			</div>
 
 			<div class="topo">
+				{@render antes?.()}
 				<h2 id="{id}-titulo">{titulo}</h2>
 				{@render acoes?.()}
 				<button type="button" class="fechar" aria-label="Fechar" onclick={fechar}>

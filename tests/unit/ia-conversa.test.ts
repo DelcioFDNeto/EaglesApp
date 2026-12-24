@@ -17,12 +17,12 @@ const pessoa = (texto: string) => ({ papel: 'pessoa' as const, texto });
 const assistente = (texto: string) => ({ papel: 'assistente' as const, texto });
 
 it('esquema: aceita a conversa e recusa o que foge dos limites', () => {
-	expect(esquemaConversa.safeParse({ conversa: C, mensagens: [pessoa('Oi!')] }).success).toBe(true);
+	expect(esquemaConversa.safeParse({ conversa: C, mensagens: [pessoa('Oi')] }).success).toBe(true);
 	const erro = (b: unknown) => {
 		const r = esquemaConversa.safeParse(b);
 		return r.success ? null : r.error.issues[0]?.message;
 	};
-	expect(erro({ conversa: C, mensagens: [pessoa('oi')] })).toBe('Escreva a mensagem.');
+	expect(erro({ conversa: C, mensagens: [pessoa('o')] })).toBe('Escreva a mensagem.');
 	expect(erro({ conversa: C, mensagens: [pessoa('x'.repeat(501))] })).toBe(
 		'Mensagem longa demais.'
 	);
@@ -201,6 +201,28 @@ describe('o texto que sai', () => {
 			const mensagem = 'Quem falta na nossa escala?';
 			expect(montar({ mensagem, dados: 'Escala: [P1]' })).not.toContain(AVISO);
 		});
+	});
+
+	describe('o rei que tem o nome do assistente: vai junto onde está a história dele', () => {
+		const PASSAGENS = '1 Reis 15 e 2 Crônicas 14 a 16';
+
+		it.each([
+			'Quem foi o rei Asa?',
+			'quem foi asa',
+			'Asa foi um bom rei?',
+			'O que Asa fez de errado?',
+			'Me conta a história de Asa',
+			'Como foi o reinado do Asa?',
+			'Asa, me fala sobre Asa'
+		])('%s', (mensagem) => expect(montar({ mensagem })).toContain(PASSAGENS));
+
+		it.each([
+			'Asa, quem foi o rei Davi?',
+			'Asa, foi bom o culto. O que faço agora?',
+			'Oi Asa, me ajuda com uma dinâmica?',
+			'Como reformar a casa? A casa foi pintada.',
+			'O que quer dizer subir com asas como águias?'
+		])('não vai em: %s', (mensagem) => expect(montar({ mensagem })).not.toContain(PASSAGENS));
 	});
 
 	it('os códigos citados são os que foram, uma vez cada, na ordem do texto', () => {

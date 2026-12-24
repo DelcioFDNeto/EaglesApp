@@ -5,10 +5,12 @@
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Vazio from '$ui/Vazio.svelte';
+	import { ROSTO_DO_ASA } from '$ui/arte';
 	import { api } from '$lib/api';
 	import Conversa from '$lib/assistente/Conversa.svelte';
 	import { conversa } from '$lib/assistente/conversa.svelte';
 	import { novoId } from '$lib/assistente/historico';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import Atalhos, { type Atalho } from './Atalhos.svelte';
 	import ConfigurarIa from './ConfigurarIa.svelte';
 	import FolhaAnalises from './FolhaAnalises.svelte';
@@ -72,7 +74,7 @@
 			}
 			if (!res.ok) {
 				const d = await res.json().catch(() => ({}));
-				erro = d.erro ?? 'Não foi possível carregar o assistente.';
+				erro = d.erro ?? 'Não foi possível carregar a conversa.';
 				return;
 			}
 			const d = await res.json();
@@ -88,8 +90,8 @@
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
-					? 'O assistente de IA exige conexão com a internet.'
-					: 'Não foi possível carregar o assistente.';
+					? `O ${NOME_DO_ASSISTENTE} precisa de internet para responder.`
+					: 'Não foi possível carregar a conversa.';
 		} finally {
 			carregando = false;
 		}
@@ -112,14 +114,17 @@
 </script>
 
 <svelte:head>
-	<title>Assistente · Eagles</title>
+	<title>{NOME_DO_ASSISTENTE} · Eagles</title>
 </svelte:head>
 
 <main class="conteudo">
 	<div class="pilha chat">
 		<header class="topo">
-			<div>
-				<h1>Assistente</h1>
+			{#if conversa.mensagens.length > 0}
+				<img class="rosto surgir" src={ROSTO_DO_ASA} alt="" width="48" height="48" />
+			{/if}
+			<div class="nome">
+				<h1>{NOME_DO_ASSISTENTE}</h1>
 				{#if provedorIa}
 					<p class="sub">
 						{#if !provedorIa.ativo}
@@ -151,12 +156,12 @@
 		{/if}
 
 		{#if carregando}
-			<Esqueleto variante="blocos" linhas={3} rotulo="Carregando assistente" />
+			<Esqueleto variante="blocos" linhas={3} rotulo="Carregando a conversa" />
 		{:else if semPermissao}
 			<Vazio
 				icone="assistente"
 				titulo="Acesso restrito"
-				texto="Seu perfil atual não inclui permissões para o assistente de IA."
+				texto="Seu perfil não inclui conversar com o {NOME_DO_ASSISTENTE}."
 			/>
 		{:else}
 			{#if !iaAtiva}
@@ -202,6 +207,13 @@
 		justify-content: space-between;
 		gap: var(--esp-3);
 		flex-wrap: wrap;
+	}
+	.rosto {
+		flex: none;
+	}
+	.nome {
+		flex: 1;
+		min-width: 12rem;
 	}
 	.acoes-topo {
 		display: flex;

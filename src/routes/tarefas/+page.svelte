@@ -9,6 +9,7 @@
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 
 	type Tarefa = {
 		id: string;
@@ -188,7 +189,8 @@
 					<Botao variante="secundario" onclick={() => (abrirForm = true)}>Nova tarefa</Botao>
 				</div>
 				<p class="sub">
-					Dica: no Assistente, "Resumir ata" separa as tarefas da reunião e cria todas de uma vez.
+					Dica: na tela do {NOME_DO_ASSISTENTE}, "Resumir ata" separa as tarefas da reunião e cria
+					todas de uma vez.
 				</p>
 			{:else}
 				<form class="form surgir" onsubmit={criar}>

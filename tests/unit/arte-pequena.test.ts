@@ -7,7 +7,7 @@ import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { ARTE } from '../../src/lib/ui/arte';
+import { ARTE, ROSTO_DO_ASA } from '../../src/lib/ui/arte';
 
 describe('arte leve das telas internas', () => {
 	for (const [nome, a] of Object.entries(ARTE)) {
@@ -21,4 +21,11 @@ describe('arte leve das telas internas', () => {
 			expect(meta.hasAlpha).toBe(true);
 		});
 	}
+
+	it('o rosto do Asa está em toda tela: nítido em qualquer celular (3×) e até 12 KB', async () => {
+		const arquivo = join('static', ROSTO_DO_ASA);
+		expect(statSync(arquivo).size).toBeLessThanOrEqual(12 * 1024);
+		const meta = await sharp(arquivo).metadata();
+		expect([meta.format, meta.width, meta.height, meta.hasAlpha]).toEqual(['webp', 162, 162, true]);
+	});
 });

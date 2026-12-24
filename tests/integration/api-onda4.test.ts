@@ -677,7 +677,7 @@ describe('Onda 4', () => {
 		it('liderança recebe o resumo financeiro; pergunta fora dos tópicos recebe ajuda', async () => {
 			const f = await (await perguntar(tk.lider!, 'Quanto gastamos?')).json();
 			expect(f.resposta).toMatch(/^Neste mês saíram R\$/);
-			const ajuda = await (await perguntar(tk.lider!, 'Bom dia!')).json();
+			const ajuda = await (await perguntar(tk.lider!, 'Me dá uma ideia de dinâmica')).json();
 			expect(ajuda.resposta).toContain('Quando é o próximo PG?');
 		});
 

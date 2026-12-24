@@ -6,7 +6,8 @@
 export const LIMITE_DIARIO_MENSAGENS = 30;
 /** Mensagens em cada envio, a nova incluída. */
 export const MAX_HISTORICO = 12;
-/** Tamanho máximo da mensagem nova. */
+/** Tamanho da mensagem nova: "Oi" já vale. */
+export const MIN_MENSAGEM = 2;
 export const MAX_MENSAGEM = 500;
 /** Cada mensagem anterior chega ao provedor com no máximo isto. */
 export const CORTE_ANTERIOR = 3000;

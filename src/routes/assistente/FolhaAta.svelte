@@ -9,6 +9,7 @@
 		type MensagemTela,
 		type ResultadoAta
 	} from '$lib/assistente/historico';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 
 	/** Atalho "Resumir ata": o resumo e as tarefas entram na conversa. */
 	let {
@@ -61,7 +62,7 @@
 		}}
 	>
 		<p class="desc">
-			Cole os tópicos da reunião (um por linha). O assistente separa decisões e tarefas com
+			Cole os tópicos da reunião (um por linha). O {NOME_DO_ASSISTENTE} separa decisões e tarefas com
 			responsável sugerido.
 		</p>
 		{#if erro}

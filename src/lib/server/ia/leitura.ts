@@ -133,6 +133,30 @@ const LIGACAO = new Set(
 	).split(' ')
 );
 
+const AGRADECE = /^(?:obrigad[oa]|brigad[oa]|obg|valeu|vlw)$/;
+const CUMPRIMENTA = /^(?:oi+e*|ola|opa|ei|hey|alo|salve|fala|paz)$/;
+const HORA_DE_CUMPRIMENTAR =
+	/\bbom dia\b|\bboa (?:tarde|noite)\b|\be ai\b|^tudo (?:bem|bom|certo|joia)$/;
+/** O que acompanha um cumprimento ou um agradecimento sem perguntar nada. */
+const CORTESIA = new Set(
+	(
+		'bom boa dia tarde noite e ai a do senhor graca tudo bem certo joia beleza blz como vai voce vc ' +
+		'esta ta com muito mesmo demais por pela pelo ajuda gente pessoal'
+	).split(' ')
+);
+
+/** "Oi, tudo bem?" e "Muito obrigado pela ajuda!"; `null` se a mensagem diz mais alguma coisa. */
+export function gentileza(texto: string): 'cumprimento' | 'agradecimento' | null {
+	const t = normalizar(texto);
+	const palavras = t.split(' ');
+	const agradece = palavras.some((p) => AGRADECE.test(p));
+	if (!agradece && !HORA_DE_CUMPRIMENTAR.test(t) && !palavras.some((p) => CUMPRIMENTA.test(p))) {
+		return null;
+	}
+	const soIsso = palavras.every((p) => CORTESIA.has(p) || AGRADECE.test(p) || CUMPRIMENTA.test(p));
+	return soIsso ? (agradece ? 'agradecimento' : 'cumprimento') : null;
+}
+
 /** Uma expressão de palavras inteiras, para tirar da frase. */
 const re = (fonte: string) => new RegExp(`(?<= )(?:${fonte})(?= )`);
 
@@ -1005,13 +1029,17 @@ function lerMensagem(texto: string, agora: Date, contexto: Contexto): Leitura[] 
  */
 export function lerConversa(textos: readonly string[], agora: Date, naPagina = 0): Leitura[] {
 	let lidas: Leitura[] = [];
-	const primeira = textos.length - naPagina;
+	let perguntouNela = false;
 	textos.forEach((texto, i) => {
+		// "Obrigado!" no meio não muda de que se falava.
+		if (i < textos.length - 1 && gentileza(texto)) return;
 		const anterior = lidas.at(-1) ?? null;
+		const nela = i >= textos.length - naPagina;
 		// Quem abriu o encontro depois da última pergunta fala dele, e não do que perguntou antes.
-		const foco = i === primeira ? null : deEncontro(anterior);
-		const pagina = i >= primeira ? naPaginaDoEncontro() : {};
+		const foco = nela && !perguntouNela ? null : deEncontro(anterior);
+		const pagina = nela ? naPaginaDoEncontro() : {};
 		lidas = lerMensagem(texto, agora, { ...pagina, anterior, foco: foco ?? pagina.foco ?? null });
+		perguntouNela ||= nela;
 	});
 	return lidas;
 }

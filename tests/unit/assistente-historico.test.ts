@@ -27,8 +27,8 @@ describe('histórico do chat', () => {
 	});
 
 	it('enviar: só texto válido e nunca durante a espera', () => {
-		expect(podeEnviar('  oi ', false)).toBe(false);
-		expect(podeEnviar('Oi!', false)).toBe(true);
+		expect(podeEnviar('  o ', false)).toBe(false);
+		expect(podeEnviar('Oi', false)).toBe(true);
 		expect(podeEnviar('x'.repeat(501), false)).toBe(false);
 		expect(podeEnviar('Oi!', true)).toBe(false);
 	});

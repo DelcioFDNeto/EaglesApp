@@ -4,6 +4,7 @@
  * Regra RN-29: TODAS nascem desligadas (`enabled = false`). Ligar qualquer
  * controle é uma decisão consciente da liderança.
  */
+import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 
 export type DefinicaoFeatureFlag = {
 	key: string;
@@ -36,7 +37,7 @@ export const CATALOGO_FEATURE_FLAGS: DefinicaoFeatureFlag[] = [
 	},
 	{
 		key: 'ia_assistente',
-		nome: 'Assistente de IA',
+		nome: `${NOME_DO_ASSISTENTE} (assistente de IA)`,
 		descricao:
 			'Habilita sugestões assistidas respeitando rigorosamente as permissões de quem pergunta (RN-26 / RN-27).',
 		modulo: 'M10 · IA'

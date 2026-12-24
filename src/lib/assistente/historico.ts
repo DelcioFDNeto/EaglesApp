@@ -5,6 +5,7 @@ import {
 	CORTE_ANTERIOR,
 	MAX_HISTORICO,
 	MAX_MENSAGEM,
+	MIN_MENSAGEM,
 	cortar,
 	type Atalho,
 	type MensagemConversa
@@ -113,10 +114,10 @@ export function textoDaAta(r: ResultadoAta): string {
 	return partes.join('\n\n');
 }
 
-/** Texto de 3 a 500 caracteres, e nunca durante a espera de uma resposta. */
+/** Texto de 2 a 500 caracteres, e nunca durante a espera de uma resposta. */
 export function podeEnviar(texto: string, enviando: boolean): boolean {
 	const tamanho = texto.trim().length;
-	return !enviando && tamanho >= 3 && tamanho <= MAX_MENSAGEM;
+	return !enviando && tamanho >= MIN_MENSAGEM && tamanho <= MAX_MENSAGEM;
 }
 
 /** UUID v4, também onde `crypto.randomUUID` não existe (página fora de HTTPS). */

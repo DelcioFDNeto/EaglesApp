@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import Botao from '$ui/Botao.svelte';
-	import Vazio from '$ui/Vazio.svelte';
+	import { ARTE, ROSTO_DO_ASA } from '$ui/arte';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import { MAX_MENSAGEM } from '$shared/conversa-ia';
 	import { conversa } from './conversa.svelte';
 	import { podeEnviar } from './historico';
@@ -33,6 +34,8 @@
 	let compositor: HTMLElement | undefined = $state();
 	let lista: HTMLElement | undefined = $state();
 	let fim: HTMLElement | undefined = $state();
+	/** O Asa só entra quando a imagem terminou de baixar. */
+	let chegou = $state(false);
 
 	const avisoRestantes = $derived.by(() => {
 		const n = conversa.restantes;
@@ -130,14 +133,21 @@
 <div class="conversa" class:embutida>
 	<div class="lista" bind:this={lista} aria-live="polite" aria-relevant="additions">
 		{#if conversa.mensagens.length === 0}
-			<Vazio
-				aguia="mergulho"
-				titulo="Como posso ajudar?"
-				texto="Pergunte sobre o app, a Bíblia ou a equipe."
-			/>
+			<div class="oi">
+				<img
+					class:chegou
+					src={ARTE.asa.src}
+					alt=""
+					width={ARTE.asa.largura}
+					height={ARTE.asa.altura}
+					onload={() => (chegou = true)}
+				/>
+				<h2>Oi, sou o {NOME_DO_ASSISTENTE}</h2>
+				<p>Pergunte sobre o app, a Bíblia ou a equipe.</p>
+			</div>
 			{@render perguntas('Sugestões de pergunta')}
 		{:else}
-			<ol class="mensagens" aria-label="Conversa com o assistente">
+			<ol class="mensagens" aria-label="Conversa com o {NOME_DO_ASSISTENTE}">
 				{#each conversa.mensagens as m (m.id)}
 					<MensagemChat mensagem={m} />
 				{/each}
@@ -153,7 +163,10 @@
 						chegando
 					/>
 				{:else if conversa.enviando}
-					<li class="pensando"><span class="pontos" aria-hidden="true"></span>{espera}</li>
+					<li class="pensando">
+						<img src={ROSTO_DO_ASA} alt="" width="32" height="32" />
+						<span class="pontos" aria-hidden="true"></span>{espera}
+					</li>
 				{/if}
 			</ol>
 		{/if}
@@ -214,14 +227,50 @@
 	.embutida .lista {
 		flex: 1;
 		min-height: 0;
+		display: flex;
+		flex-direction: column;
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		padding-block: var(--esp-4) var(--esp-1);
 	}
-	.embutida :global(.vazio-ui) {
-		padding: var(--esp-3);
-		border: 0;
-		background: none;
+	/* No meio do espaço que sobra; sem espaço, rola desde o começo. */
+	.embutida .oi {
+		margin-top: auto;
+	}
+	.embutida .lista .sugestoes {
+		margin-bottom: auto;
+	}
+	.oi {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+		padding-top: var(--esp-2);
+	}
+	.oi img {
+		width: auto;
+		height: clamp(72px, 21dvh, 159px);
+		opacity: 0;
+	}
+	.oi .chegou {
+		opacity: 1;
+		animation: chegar 420ms var(--ease-saida);
+	}
+	@keyframes chegar {
+		from {
+			opacity: 0;
+			transform: translateY(16px) scale(0.96);
+		}
+	}
+	.oi h2 {
+		margin-top: var(--esp-2);
+		font-size: var(--texto-lg);
+		font-weight: 700;
+	}
+	.oi p {
+		margin: 0;
+		color: var(--cor-texto-2);
+		font-size: var(--texto-sm);
 	}
 	.lista .sugestoes {
 		margin-top: var(--esp-4);
@@ -287,7 +336,8 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.pontos {
+		.pontos,
+		.oi .chegou {
 			animation: none;
 		}
 	}

@@ -3,8 +3,10 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Gaveta from '$ui/Gaveta.svelte';
 	import Icone from '$ui/Icone.svelte';
+	import { ROSTO_DO_ASA } from '$ui/arte';
 	import { api } from '$lib/api';
 	import { sessao } from '$lib/sessao.svelte';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import Conversa from './Conversa.svelte';
 	import { conversa } from './conversa.svelte';
 	import { encontroDaRota, sugestoesDaTela } from './na-tela';
@@ -30,7 +32,13 @@
 	}
 </script>
 
-<Gaveta bind:aberta={painel.aberto} titulo="Assistente" variante="painel">
+<Gaveta bind:aberta={painel.aberto} titulo={NOME_DO_ASSISTENTE} variante="painel">
+	{#snippet antes()}
+		<!-- Na conversa vazia ele aparece inteiro, logo abaixo. -->
+		{#if conversa.mensagens.length > 0}
+			<img class="rosto surgir" src={ROSTO_DO_ASA} alt="" width="40" height="40" />
+		{/if}
+	{/snippet}
 	{#snippet acoes()}
 		{#if conversa.mensagens.length > 0}
 			<button
@@ -49,7 +57,7 @@
 	{/snippet}
 
 	{#if desligado}
-		<Aviso tom="aviso">O assistente foi desligado pela liderança.</Aviso>
+		<Aviso tom="aviso">A liderança desligou o assistente.</Aviso>
 	{/if}
 	<Conversa
 		{sugestoes}
@@ -60,6 +68,11 @@
 </Gaveta>
 
 <style>
+	.rosto {
+		flex: none;
+		margin-block: calc(-1 * var(--esp-1));
+		margin-right: var(--esp-1);
+	}
 	.acao {
 		display: inline-grid;
 		place-items: center;

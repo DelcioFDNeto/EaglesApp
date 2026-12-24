@@ -20,6 +20,7 @@
 	import RespostaNoInicio from '$lib/eventos/RespostaNoInicio.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import type { MinhaFuncao, Servico } from '$shared/escala';
 	import type { MomentosNovos } from '$shared/midias';
 	import { opcaoConfirma, type MinhaResposta } from '$shared/rsvp';
@@ -246,7 +247,7 @@
 		if (p.sugestoesIaPendentes && p.sugestoesIaPendentes > 0) {
 			itens.push({
 				href: '/assistente',
-				titulo: 'Sugestões do assistente',
+				titulo: `Sugestões do ${NOME_DO_ASSISTENTE}`,
 				subtitulo: 'Propostas aguardando revisão',
 				total: p.sugestoesIaPendentes
 			});

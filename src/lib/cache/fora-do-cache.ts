@@ -1,3 +1,5 @@
+import { ROSTO_DO_ASA } from '$ui/arte';
+
 /**
  * Pedidos que o service worker nunca guarda nem serve do cache:
  *   - a autenticação: uma resposta guardada poderia mostrar a tela de login de outra pessoa em
@@ -14,3 +16,10 @@ export function foraDoCache(pathname: string): boolean {
 		pathname.startsWith('/api/hall/premiacoes')
 	);
 }
+
+/**
+ * Do que não muda, o que já vem com o app. A arte das telas de entrada e a prévia de links ficam
+ * para a hora em que aparecem: quem já está no app não as vê.
+ */
+export const vaiNaInstalacao = (pathname: string): boolean =>
+	pathname === ROSTO_DO_ASA || !/^\/(arte\/|og-)/.test(pathname);

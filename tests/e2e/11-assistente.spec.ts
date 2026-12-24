@@ -19,9 +19,7 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 
 		await entrarComo(page, 'joao@eagles.local');
 		await page.goto('/assistente', { waitUntil: 'networkidle' });
-		await expect(
-			page.getByRole('heading', { level: 1, name: 'Assistente', exact: true })
-		).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: 'Asa', exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Configurar IA' })).toHaveCount(0);
 		await expect(page.getByText(VAZIA)).toBeVisible();
 
@@ -54,10 +52,7 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 		await page.locator('input[type="password"]').fill(SENHA_DEV);
 		await page.locator('button[type="submit"]').click();
 		await page.waitForURL(/\/inicio/);
-		await page
-			.getByRole('link', { name: /^Assistente/ })
-			.first()
-			.click();
+		await page.getByRole('link', { name: /^Asa/ }).first().click();
 		await page.waitForURL(/\/assistente/);
 		await expect(page.getByText(VAZIA)).toBeVisible();
 		await expect(page.getByText(/não tem permissão/i)).toHaveCount(0);
@@ -75,7 +70,7 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 		await entrarComo(page, 'joao@eagles.local');
 		await page.goto('/assistente', { waitUntil: 'networkidle' });
 		await page.getByRole('button', { name: 'Tenho alguma tarefa pendente?' }).click();
-		const conversa = page.getByRole('list', { name: 'Conversa com o assistente' });
+		const conversa = page.getByRole('list', { name: 'Conversa com o Asa' });
 		await expect(conversa.getByText(/^(Você tem \d+|Você não tem) tarefas? aberta/)).toBeVisible();
 
 		await conversa.getByRole('link', { name: 'Ver tarefas' }).click();
@@ -100,7 +95,7 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 		try {
 			await entrarComo(page, 'joao@eagles.local');
 			await page.goto('/assistente', { waitUntil: 'networkidle' });
-			const conversa = page.getByRole('list', { name: 'Conversa com o assistente' });
+			const conversa = page.getByRole('list', { name: 'Conversa com o Asa' });
 			const campo = page.getByRole('textbox', { name: 'Mensagem' });
 
 			await campo.fill('Como animar um amigo triste?');
@@ -209,7 +204,7 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 
 		await page.goto('/admin', { waitUntil: 'networkidle' });
 		await page.getByRole('tab', { name: 'Integrações' }).click();
-		await page.getByRole('link', { name: 'Configurar no Assistente' }).click();
+		await page.getByRole('link', { name: 'Configurar o Asa' }).click();
 		await page.waitForURL(/configurar=ia/);
 		await expect(page.getByRole('dialog', { name: 'Configurar IA' })).toBeVisible();
 

@@ -649,6 +649,20 @@ describe('com a página de um encontro aberta', () => {
 		});
 	});
 
+	it('"obrigado" no meio da conversa não a interrompe', () => {
+		const antes = ['Quando é o próximo culto?'];
+		const depois = 'E quem vai?';
+		for (const gentileza of ['Obrigado!', 'Valeu', 'Oi, tudo bem?']) {
+			expect(lerConversa([...antes, gentileza, depois], AGORA)).toEqual(
+				lerConversa([...antes, depois], AGORA)
+			);
+			// Agradeceu já com a página de um encontro aberta: a próxima pergunta é dele.
+			expect(lerConversa([...antes, gentileza, 'Quem vai?'], AGORA, 2)).toEqual(
+				lerConversa([...antes, 'Quem vai?'], AGORA, 1)
+			);
+		}
+	});
+
 	it('sem a página, a pergunta curta continua aberta', () => {
 		expect(lendo('Quem vai?').assuntos).toEqual([]);
 		expect(lendo('Que horas começa?').assuntos).toEqual([]);

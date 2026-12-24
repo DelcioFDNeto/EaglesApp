@@ -41,10 +41,17 @@ const TELAS = [
 	'/conta/sessoes'
 ];
 
-const botao = (page: Page) => page.getByRole('button', { name: 'Assistente', exact: true });
-const painel = (page: Page) => page.getByRole('dialog', { name: 'Assistente' });
-const conversa = (page: Page) =>
-	painel(page).getByRole('list', { name: 'Conversa com o assistente' });
+const botao = (page: Page) => page.getByRole('button', { name: 'Asa, assistente', exact: true });
+const painel = (page: Page) => page.getByRole('dialog', { name: 'Asa', exact: true });
+const conversa = (page: Page) => painel(page).getByRole('list', { name: 'Conversa com o Asa' });
+
+/** A imagem baixou e está à vista. */
+async function desenhada(imagem: Locator): Promise<void> {
+	await expect
+		.poll(() => imagem.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0))
+		.toBe(true);
+	await expect(imagem).toHaveCSS('opacity', '1');
+}
 
 /** Troca de tela pelo roteador do app, sem recarregar a página. */
 async function irPara(page: Page, tela: string): Promise<void> {
@@ -73,8 +80,8 @@ async function semEncostar(a: Locator, b: Locator): Promise<void> {
 	expect(separados, `${JSON.stringify(x)} e ${JSON.stringify(y)}`).toBe(true);
 }
 
-test.describe('E2E 26 — O assistente em todas as telas', () => {
-	test('o botão está em todas as telas de dentro, menos na do Assistente', async ({ page }) => {
+test.describe('E2E 26 — O Asa em todas as telas', () => {
+	test('o botão está em todas as telas de dentro, menos na do Asa', async ({ page }) => {
 		const erros = monitorarErros(page);
 		await entrarComo(page, 'dev@eagles.local');
 		await garantirFlagLigada(page, /Assistente de IA/i);
@@ -96,10 +103,21 @@ test.describe('E2E 26 — O assistente em todas as telas', () => {
 
 		await entrarComo(page, 'joao@eagles.local');
 		await page.goto('/inicio', { waitUntil: 'networkidle' });
+		await desenhada(botao(page).locator('img'));
 		await botao(page).click();
 		const campo = painel(page).getByRole('textbox', { name: 'Mensagem' });
 		await expect(campo).toBeFocused();
-		await page.keyboard.type('Tenho alguma tarefa pendente?');
+		// O rosto dele: inteiro na boas-vindas, e no topo depois que a conversa começa.
+		const saudacao = painel(page).getByRole('heading', { name: 'Oi, sou o Asa' });
+		await expect(saudacao).toBeVisible();
+		await desenhada(painel(page).locator('img'));
+		// Quem cumprimenta sabe com quem fala, e quem chama pelo nome recebe o dado na hora.
+		await page.keyboard.type('Oi');
+		await page.keyboard.press('Enter');
+		await expect(conversa(page).getByText(/^Oi! Sou o Asa, assistente dos Eagles\./)).toBeVisible();
+		await expect(saudacao).toHaveCount(0);
+		await desenhada(painel(page).locator('img'));
+		await page.keyboard.type('Asa, tenho alguma tarefa pendente?');
 		await page.keyboard.press('Enter');
 		const resposta = conversa(page).getByText(/^(Você tem \d+|Você não tem) tarefas? aberta/);
 		await expect(resposta).toBeVisible();
@@ -222,7 +240,7 @@ test.describe('E2E 26 — O assistente em todas as telas', () => {
 			await expect(painel(page).getByText('Pensando…')).toBeVisible();
 			await page.keyboard.press('Escape');
 			await expect(painel(page)).toBeHidden();
-			const aviso = page.getByRole('status').filter({ hasText: 'O assistente respondeu.' });
+			const aviso = page.getByRole('status').filter({ hasText: 'O Asa respondeu.' });
 			await expect(aviso).toHaveCount(0);
 			await ollama.escrever('Escute primeiro.');
 			await ollama.terminar();

@@ -420,6 +420,70 @@ describe('chat do assistente', () => {
 		expect(d.atalhos).toEqual([expect.objectContaining({ href: '/tarefas' })]);
 	});
 
+	describe('Asa', () => {
+		// Estas mensagens não gastam o limite do dia dos outros testes.
+		afterEach(async () => void (await ctx.db.delete(aiInteractionLog)));
+		const dizer = async (...textos: string[]) => {
+			const mensagens = textos.flatMap((t) => [pessoa(t), assistente('ok')]).slice(0, -1);
+			return (await conversar(tk.lider!, mensagens)).json();
+		};
+
+		it('chamado pelo nome, responde o mesmo que sem ele, e nada vai ao provedor', async () => {
+			const antes = enviados.length;
+			const { resposta, atalhos } = await dizer('Quais tarefas estão abertas?');
+			for (const chamando of [
+				'Asa, quais tarefas estão abertas?',
+				'Oi, Asa! Quais tarefas estão abertas?',
+				'quais tarefas estão abertas asa'
+			]) {
+				expect(await dizer(chamando)).toMatchObject({ resposta, atalhos, aviso: null });
+			}
+			const minhas = await dizer(
+				'Asa, quais tarefas estão abertas?',
+				'Obrigado, Asa!',
+				'E as minhas?'
+			);
+			expect(minhas.resposta).toBe('Você tem 1 tarefa aberta:\n• Preparar devocional');
+			expect((await dizer('Asa, João 3:16')).atalhos[0].rotulo).toBe('Ler João 3:16');
+			expect(enviados.length).toBe(antes);
+		});
+
+		it('cumprimenta, se apresenta e agradece sem provedor', async () => {
+			const antes = enviados.length;
+			for (const [dito, resposta] of [
+				['Oi', /^Oi! Sou o Asa/],
+				['Bom dia, Asa!', /^Bom dia! Sou o Asa/],
+				['Quem é você?', /^Sou o Asa.* um programa, e não uma pessoa/],
+				['Obrigado, Asa', /^Por nada!/]
+			] as const) {
+				expect(await dizer(dito)).toMatchObject({
+					resposta: expect.stringMatching(resposta),
+					provedor: 'deterministico',
+					aviso: null
+				});
+			}
+			expect(enviados.length).toBe(antes);
+		});
+
+		it('o rei Asa é assunto da Bíblia: a pergunta chega inteira ao provedor', async () => {
+			responder = responderOk('Foi rei de Judá.');
+			for (const pergunta of ['Quem foi Asa?', 'Asa foi um bom rei?', 'Fale do rei Asa']) {
+				const d = await dizer(pergunta);
+				expect(d.resposta).toBe('Foi rei de Judá.');
+				expect(enviados.at(-1)!.user).toContain(`Pergunta: ${pergunta}`);
+			}
+			expect(enviados.at(-1)!.system).toMatch(/^Você é o Asa, /);
+		});
+
+		it('não manda a pessoa abrir a tela em que ela já conversa', async () => {
+			responder = responderOk('Asa mostra: abra a tela Tarefas.');
+			const d = await dizer('Como eu crio uma tarefa?');
+			expect(enviados.at(-1)!.user).toMatch(/^Tarefas: /m);
+			expect(enviados.at(-1)!.user).not.toMatch(/^Asa: /m);
+			expect(d.atalhos).toEqual([{ rotulo: 'Abrir Tarefas', href: '/tarefas' }]);
+		});
+	});
+
 	describe('a Bíblia', () => {
 		it('só a referência: o app confere e abre, sem provedor', async () => {
 			const antes = enviados.length;
@@ -501,7 +565,7 @@ describe('chat do assistente', () => {
 		).json();
 		expect(d.provedor).toBe('deterministico');
 		expect(d.aviso).toBe(
-			'O assistente não conseguiu responder agora. Estes são os dados que a pergunta cita.'
+			'O Asa não conseguiu responder agora. Estes são os dados que a pergunta cita.'
 		);
 		expect(d.resposta).toContain('Ligar para o Lima sobre o retiro: Membro Joao Lima');
 	});
@@ -516,12 +580,12 @@ describe('chat do assistente', () => {
 			).length;
 		const antes = await usadas();
 		for (const [motivo, dito] of [
-			['indisponivel', 'O assistente não conseguiu responder agora. Tente de novo em instantes.'],
-			['ocupado', 'O assistente está respondendo a outras pessoas. Tente de novo em um minuto.'],
-			['recusa', 'O assistente não respondeu a esta mensagem. Tente escrever de outro jeito.']
+			['indisponivel', 'O Asa não conseguiu responder agora. Tente de novo em instantes.'],
+			['ocupado', 'O Asa está respondendo a outras pessoas. Tente de novo em um minuto.'],
+			['recusa', 'O Asa não respondeu a esta mensagem. Tente escrever de outro jeito.']
 		] as const) {
 			responder = () => ({ ok: false, motivo });
-			const r = await conversar(tk.membro!, [pessoa('Bom dia!')]);
+			const r = await conversar(tk.membro!, [pessoa('Me dá uma ideia de dinâmica')]);
 			expect(r.status).toBe(503);
 			expect((await r.json()).erro).toBe(dito);
 		}
@@ -539,7 +603,9 @@ describe('chat do assistente', () => {
 				'Nenhum modelo de IA está ligado: estes são só os dados que a pergunta cita.'
 			);
 
-			const sem = await (await conversar(tk.lider!, [pessoa('Bom dia!')])).json();
+			const sem = await (
+				await conversar(tk.lider!, [pessoa('Me dá uma ideia de dinâmica')])
+			).json();
 			expect(sem.resposta).toContain('Quando é o próximo PG?');
 			expect(sem.resposta).toContain('Configurar IA');
 			expect(sem.aviso).toBeNull();
@@ -677,7 +743,7 @@ describe('chat do assistente', () => {
 		it('o modelo para se começar a copiar as marcas do pedido', async () => {
 			let pararEm: readonly string[] | undefined;
 			aoVivo = (p) => void (pararEm = p.pararEm);
-			await eventos(await pedir(tk.lider!, 'Bom dia!'));
+			await eventos(await pedir(tk.lider!, 'Me dá uma ideia de dinâmica'));
 			expect(pararEm).toEqual(['<conversa>', '<dados>', '<telas>']);
 		});
 
@@ -688,17 +754,17 @@ describe('chat do assistente', () => {
 		});
 
 		it('pedido recusado continua com o status e o JSON de sempre', async () => {
-			const res = await pedir(tk.lider!, 'oi');
+			const res = await pedir(tk.lider!, 'o');
 			expect(res.status).toBe(400);
 			expect(await res.json()).toEqual({ erro: 'Escreva a mensagem.' });
 		});
 
 		it('o modelo falhou: o motivo vem como evento', async () => {
 			responder = () => ({ ok: false, motivo: 'ocupado' });
-			expect(await eventos(await pedir(tk.lider!, 'Bom dia!'))).toEqual([
+			expect(await eventos(await pedir(tk.lider!, 'Me dá uma ideia de dinâmica'))).toEqual([
 				{
 					tipo: 'erro',
-					erro: 'O assistente está respondendo a outras pessoas. Tente de novo em um minuto.'
+					erro: 'O Asa está respondendo a outras pessoas. Tente de novo em um minuto.'
 				}
 			]);
 		});
@@ -721,7 +787,7 @@ describe('chat do assistente', () => {
 
 	it('conta as mensagens do dia e para no limite', async () => {
 		responder = responderOk('ok');
-		const d = await (await conversar(tk.novo!, [pessoa('Bom dia!')])).json();
+		const d = await (await conversar(tk.novo!, [pessoa('Me dá uma ideia de dinâmica')])).json();
 		expect(d.restantes).toBe(29);
 		await ctx.db.insert(aiInteractionLog).values(
 			Array.from({ length: 29 }, () => ({
@@ -734,7 +800,7 @@ describe('chat do assistente', () => {
 				tokensEstimated: 0
 			}))
 		);
-		const r = await conversar(tk.novo!, [pessoa('Bom dia!')]);
+		const r = await conversar(tk.novo!, [pessoa('Me dá uma ideia de dinâmica')]);
 		expect(r.status).toBe(429);
 		expect((await r.json()).erro).toBe('Limite de 30 mensagens por dia atingido. Volte amanhã.');
 
@@ -748,7 +814,7 @@ describe('chat do assistente', () => {
 	});
 
 	it('mensagem curta demais é recusada com explicação', async () => {
-		const r = await conversar(tk.membro!, [pessoa('oi')]);
+		const r = await conversar(tk.membro!, [pessoa('o')]);
 		expect(r.status).toBe(400);
 		expect((await r.json()).erro).toBe('Escreva a mensagem.');
 	});

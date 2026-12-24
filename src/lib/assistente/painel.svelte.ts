@@ -45,7 +45,7 @@ export const painel = {
 			await baixar();
 			this.aberto = true;
 		} catch {
-			toasts.erro('Não foi possível abrir o assistente. Verifique a conexão e tente de novo.');
+			toasts.erro('Não foi possível abrir a conversa. Verifique a conexão e tente de novo.');
 		} finally {
 			abrindo = false;
 		}

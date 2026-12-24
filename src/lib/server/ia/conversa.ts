@@ -9,9 +9,11 @@ import {
 	MAX_ANTERIOR,
 	MAX_HISTORICO,
 	MAX_MENSAGEM,
+	MIN_MENSAGEM,
 	cortar,
 	type MensagemConversa
 } from '$shared/conversa-ia';
+import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 import { ASSUNTOS, hojeEmBrasilia, normalizar, type Assunto } from './leitura';
 import { regraDosCodigos } from './pseudonimos';
 
@@ -37,7 +39,7 @@ export const esquemaConversa = z
 		const erro =
 			ultima.papel !== 'pessoa'
 				? INVALIDA
-				: tamanho < 3
+				: tamanho < MIN_MENSAGEM
 					? 'Escreva a mensagem.'
 					: tamanho > MAX_MENSAGEM
 						? 'Mensagem longa demais.'
@@ -122,6 +124,13 @@ function pedeFatoDaqui(texto: string): boolean {
 	return DAQUI.test(t) && PEDE_FATO.test(t);
 }
 
+/**
+ * O assistente tem o nome de um rei de Judá. Sem dizer onde está a história dele, o modelo pequeno
+ * citou a de outros reis. A vírgula conta: em "Asa, foi bom o culto", é só o chamado.
+ */
+const REI_ASA =
+	/\brei asa\b|\b(?:foi|era|sobre|(?:hist[óo]ria|vida|reinado) d[eo]) (?:o )?asa\b|\basa (?:foi|era|fez|reinou|viveu|morreu|confiou|errou|pecou)\b/i;
+
 // ---------------------------------------------------------------------------
 // Códigos
 // ---------------------------------------------------------------------------
@@ -174,7 +183,8 @@ export function montarPergunta(p: {
 		...(p.dados ? [SOBRE_OS_DADOS] : []),
 		...(p.telas ? [SOBRE_AS_TELAS] : []),
 		...(regra ? [regra] : []),
-		...(!p.dados && pedeFatoDaqui(p.mensagem) ? [SEM_DADOS] : [])
+		...(!p.dados && pedeFatoDaqui(p.mensagem) ? [SEM_DADOS] : []),
+		...(REI_ASA.test(p.mensagem) ? [SOBRE_O_REI_ASA] : [])
 	];
 	return [...contexto, ...avisos, pergunta].join('\n\n');
 }
@@ -189,6 +199,7 @@ const SOBRE_AS_TELAS =
 	'O bloco <telas> traz as telas do app que a pessoa pode abrir. Indique a tela pelo nome e não invente botão nem caminho.';
 const SEM_DADOS =
 	'O app não tem dados sobre isso. Se a pergunta pede um fato da nossa equipe ou da nossa igreja, diga que não tem essa informação e sugira perguntar à liderança.';
+const SOBRE_O_REI_ASA = 'A história do rei Asa, de Judá, está em 1 Reis 15 e 2 Crônicas 14 a 16.';
 
 /**
  * Iguais em toda pergunta, sem data nem tela: o modelo local guarda o que já leu e começa a responder
@@ -198,7 +209,7 @@ const SEM_DADOS =
  * se as instruções citam o app, inventa telas; se citam um bloco, escreve um. Por isso, cada regra
  * dessas só vai junto daquilo de que ela fala.
  */
-export const INSTRUCOES = `Você é o assistente dos Eagles, um grupo de jovens de uma igreja cristã no Brasil. Você ajuda com a Bíblia, com a vida em grupo, com ideias para encontros e com textos. PG quer dizer Pequeno Grupo, um encontro da equipe.
+export const INSTRUCOES = `Você é o ${NOME_DO_ASSISTENTE}, assistente dos Eagles, um grupo de jovens de uma igreja cristã no Brasil. Você ajuda com a Bíblia, com a vida em grupo, com ideias para encontros e com textos. PG quer dizer Pequeno Grupo, um encontro da equipe.
 
 Como responder:
 - Em português do Brasil, com calor humano e sem enrolar. Até 120 palavras, a não ser que peçam um texto maior.
