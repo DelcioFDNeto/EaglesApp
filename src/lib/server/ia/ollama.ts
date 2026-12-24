@@ -1,0 +1,342 @@
+import { z } from 'zod';
+import { metadadoProvedorIa } from '$shared/integracoes';
+import type { ChamadaLlm, ConfigProvedor, RespostaLlm } from './provedor';
+
+/**
+ * Modelo de linguagem local (Ollama, na própria VPS).
+ *
+ * Fala com a API própria do Ollama (`/api/chat`), e não com a imitação da OpenAI (`/v1`), porque só
+ * ela aceita o tamanho do contexto. Sem placa de vídeo o padrão são 4.096 tokens, e o `/v1` corta a
+ * conversa maior sem avisar.
+ *
+ * - Uma pergunta por vez: sem placa de vídeo, duas juntas levam o dobro do tempo cada uma.
+ * - O tempo limite conta até o próximo pedaço da resposta, não até o fim dela.
+ * - Nada sai do servidor: modelo ou endereço da nuvem do Ollama é recusado.
+ */
+
+/** Cabem as instruções, a conversa inteira que o app manda e a resposta. */
+const CONTEXTO = 8192;
+const MAX_ESPERANDO = 4;
+const ESPERA_MAXIMA_MS = 60_000;
+const INTERVALO_AQUECER_MS = 60_000;
+
+type Mensagem = { role: 'system' | 'user'; content: string };
+
+/** Uma linha da resposta do Ollama. */
+type Linha = {
+	model?: string;
+	message?: { content?: string };
+	done?: boolean;
+	done_reason?: string;
+	prompt_eval_count?: number;
+	eval_count?: number;
+	error?: string;
+};
+
+/** O endereço do servidor, com ou sem o caminho que a pessoa colou junto. */
+export function baseOllama(baseUrl?: string | null): string {
+	const base = baseUrl?.trim() || metadadoProvedorIa('ollama').baseUrlPadrao || '';
+	return base.replace(/\/+$/, '').replace(/^(\w+:\/\/[^/]+.*?)\/(?:v1|api)(?:\/.*)?$/i, '$1');
+}
+
+/** Por que este modelo ou endereço tiraria a conversa do servidor. `null` quando não tira. */
+export function rodaForaDoServidor(baseUrl: string | null | undefined, modelo: string) {
+	if (/^https?:\/\/(?:[\w-]+\.)*ollama\.com(?::\d+)?$/i.test(baseOllama(baseUrl))) {
+		return 'Este endereço é da nuvem do Ollama, fora do seu servidor. Use o endereço do seu Ollama.';
+	}
+	if (/[:-]cloud$/i.test(modelo.trim())) {
+		return `O modelo “${modelo}” roda na nuvem do Ollama, fora do seu servidor. Escolha um modelo baixado.`;
+	}
+	return null;
+}
+
+export function cabecalhosOllama(config: Pick<ConfigProvedor, 'apiKey'>): Record<string, string> {
+	const chave = config.apiKey?.trim();
+	return {
+		'Content-Type': 'application/json',
+		...(chave ? { Authorization: `Bearer ${chave}` } : {})
+	};
+}
+
+const indisponivel = (detalhe: string): RespostaLlm => ({
+	ok: false,
+	motivo: 'indisponivel',
+	detalhe
+});
+
+const OCUPADO: RespostaLlm = {
+	ok: false,
+	motivo: 'ocupado',
+	detalhe: 'O modelo está atendendo outras pessoas. Tente de novo em um minuto.'
+};
+
+// ---------------------------------------------------------------------------
+// A vez de cada um
+// ---------------------------------------------------------------------------
+
+type Fila = {
+	ocupada: boolean;
+	aquecendo: boolean;
+	aquecidaEm: number;
+	esperando: Array<() => void>;
+};
+
+const filas = new Map<string, Fila>();
+
+function filaDe(base: string): Fila {
+	let fila = filas.get(base);
+	if (!fila) {
+		fila = { ocupada: false, aquecendo: false, aquecidaEm: 0, esperando: [] };
+		filas.set(base, fila);
+	}
+	return fila;
+}
+
+/** Espera a vez, por ordem de chegada. Devolve quem libera a vez, ou por que ela não veio. */
+function pegarVez(
+	fila: Fila,
+	sinal?: AbortSignal,
+	aoEsperar?: (naFrente: number) => void
+): Promise<(() => void) | 'ocupado' | 'cancelada'> {
+	const soltar = () => {
+		const proximo = fila.esperando.shift();
+		if (proximo) proximo();
+		else fila.ocupada = false;
+	};
+	if (sinal?.aborted) return Promise.resolve('cancelada');
+	if (!fila.ocupada) {
+		fila.ocupada = true;
+		return Promise.resolve(soltar);
+	}
+	if (fila.esperando.length >= MAX_ESPERANDO) return Promise.resolve('ocupado');
+
+	return new Promise((resolver) => {
+		const chamar = () => {
+			limpar();
+			resolver(soltar);
+		};
+		const sair = (porque: 'ocupado' | 'cancelada') => {
+			fila.esperando = fila.esperando.filter((e) => e !== chamar);
+			limpar();
+			resolver(porque);
+		};
+		const desistir = () => sair('cancelada');
+		const relogio = setTimeout(() => sair('ocupado'), ESPERA_MAXIMA_MS);
+		const limpar = () => {
+			clearTimeout(relogio);
+			sinal?.removeEventListener('abort', desistir);
+		};
+		sinal?.addEventListener('abort', desistir, { once: true });
+		fila.esperando.push(chamar);
+		// O próprio app deixando o modelo pronto não é gente na frente.
+		const naFrente = fila.esperando.length - (fila.aquecendo ? 1 : 0);
+		if (naFrente > 0) aoEsperar?.(naFrente);
+	});
+}
+
+// ---------------------------------------------------------------------------
+// A conversa
+// ---------------------------------------------------------------------------
+
+const SO_VALIDACAO = new Set([
+	'$schema',
+	'minLength',
+	'maxLength',
+	'minItems',
+	'maxItems',
+	'pattern',
+	'format',
+	'default',
+	'additionalProperties'
+]);
+
+/** O formato que o modelo segue. Os limites de tamanho ficam para a conferência da resposta. */
+function formatoDe(esquema: z.ZodType): unknown {
+	const enxugar = (no: unknown): unknown => {
+		if (Array.isArray(no)) return no.map(enxugar);
+		if (!no || typeof no !== 'object') return no;
+		return Object.fromEntries(
+			Object.entries(no)
+				.filter(([chave]) => !SO_VALIDACAO.has(chave))
+				.map(([chave, valor]) => [chave, enxugar(valor)])
+		);
+	};
+	return enxugar(z.toJSONSchema(esquema, { io: 'input' }));
+}
+
+/** Uma linha de JSON por pedaço, mesmo que a rede parta a linha ou a letra ao meio. */
+async function* linhasDe(corpo: ReadableStream<Uint8Array>): AsyncGenerator<Linha> {
+	const texto = new TextDecoder();
+	const leitor = corpo.getReader();
+	let resto = '';
+	try {
+		for (;;) {
+			const { done, value } = await leitor.read();
+			resto += done ? texto.decode() : texto.decode(value, { stream: true });
+			const linhas = resto.split('\n');
+			resto = done ? '' : (linhas.pop() ?? '');
+			for (const l of linhas) if (l.trim()) yield JSON.parse(l) as Linha;
+			if (done) return;
+		}
+	} finally {
+		await leitor.cancel().catch(() => {});
+	}
+}
+
+function traduzirErro(status: number, bruto: string, modelo: string): RespostaLlm {
+	let erro = bruto.trim();
+	try {
+		const lido = JSON.parse(erro) as { error?: unknown };
+		if (typeof lido.error === 'string') erro = lido.error;
+	} catch {
+		// Não veio JSON: fica o texto.
+	}
+	erro = erro.replace(/\s+/g, ' ').slice(0, 220);
+	console.error(`[IA:ollama] HTTP ${status} (modelo=${modelo}): ${erro}`);
+
+	if (status === 503) return OCUPADO;
+	if (/exceeds the available context|context length/i.test(erro)) {
+		return indisponivel('O texto é maior do que o modelo local consegue ler de uma vez.');
+	}
+	if (/system memory|out of memory|insufficient memory/i.test(erro)) {
+		return indisponivel(`O servidor não tem memória livre para o modelo “${modelo}” (${erro}).`);
+	}
+	if (status === 404) {
+		return indisponivel(`O modelo “${modelo}” ainda não foi baixado neste servidor.`);
+	}
+	if (status === 401 || status === 403) {
+		return indisponivel(`O servidor do modelo recusou o pedido${erro ? `: ${erro}` : ''}.`);
+	}
+	return indisponivel(`O servidor do modelo falhou (HTTP ${status})${erro ? `: ${erro}` : ''}.`);
+}
+
+async function conversar(
+	base: string,
+	mensagens: Mensagem[],
+	p: Omit<ChamadaLlm, 'system' | 'user'>
+): Promise<RespostaLlm> {
+	const { config, sinal: saida } = p;
+	const modelo = config.IA_MODELO;
+	const limite = new AbortController();
+	let relogio: ReturnType<typeof setTimeout> | undefined;
+	const recomecarContagem = () => {
+		clearTimeout(relogio);
+		relogio = setTimeout(() => limite.abort(), config.IA_TIMEOUT_MS);
+	};
+
+	let texto = '';
+	let ultima: Linha | null = null;
+	recomecarContagem();
+	try {
+		const res = await (p.fetchImpl ?? fetch)(`${base}/api/chat`, {
+			method: 'POST',
+			headers: cabecalhosOllama(config),
+			body: JSON.stringify({
+				model: modelo,
+				messages: mensagens,
+				stream: true,
+				think: false,
+				truncate: false,
+				...(p.respostaJson ? { format: p.esquema ? formatoDe(p.esquema) : 'json' } : {}),
+				options: {
+					num_ctx: CONTEXTO,
+					num_predict: p.maxTokens ?? 1024,
+					temperature: p.temperatura ?? 0.3
+				}
+			}),
+			signal: saida ? AbortSignal.any([saida, limite.signal]) : limite.signal
+		});
+		if (!res.ok || !res.body) {
+			return traduzirErro(res.status, await res.text().catch(() => ''), modelo);
+		}
+		for await (const linha of linhasDe(res.body)) {
+			recomecarContagem();
+			if (linha.error) return traduzirErro(500, linha.error, modelo);
+			const pedaco = linha.message?.content ?? '';
+			if (pedaco) {
+				texto += pedaco;
+				p.aoReceber?.(pedaco);
+			}
+			if (linha.done) {
+				ultima = linha;
+				break;
+			}
+		}
+	} catch (erro) {
+		if (saida?.aborted) return { ok: false, motivo: 'cancelada' };
+		const passou = limite.signal.aborted;
+		console.error(
+			`[IA:ollama] ${passou ? 'tempo limite' : 'falha'} (modelo=${modelo})`,
+			passou || !(erro instanceof Error) ? '' : erro.message
+		);
+		// Já chegou texto: fica com ele, em vez de jogar fora o que a pessoa está lendo.
+		if (!texto.trim() || p.respostaJson) {
+			return indisponivel(
+				passou
+					? 'O modelo passou do tempo limite sem responder.'
+					: 'O servidor do modelo não respondeu. Confira se ele está ligado e o endereço.'
+			);
+		}
+	} finally {
+		clearTimeout(relogio);
+	}
+
+	texto = texto.trim();
+	if (!texto) return { ok: false, motivo: 'vazia', detalhe: 'O modelo retornou resposta vazia.' };
+	return {
+		ok: true,
+		texto,
+		modelo: ultima?.model || modelo,
+		tokens: (ultima?.prompt_eval_count ?? 0) + (ultima?.eval_count ?? 0),
+		cortada: ultima?.done_reason !== 'stop'
+	};
+}
+
+export async function chamarOllama(p: ChamadaLlm): Promise<RespostaLlm> {
+	const base = baseOllama(p.config.baseUrl);
+	const fora = rodaForaDoServidor(base, p.config.IA_MODELO);
+	if (fora) return indisponivel(fora);
+
+	const vez = await pegarVez(filaDe(base), p.sinal, p.aoEsperar);
+	if (vez === 'cancelada') return { ok: false, motivo: 'cancelada' };
+	if (vez === 'ocupado') return OCUPADO;
+	try {
+		return await conversar(
+			base,
+			[
+				{ role: 'system', content: p.system },
+				{ role: 'user', content: p.user }
+			],
+			p
+		);
+	} finally {
+		vez();
+	}
+}
+
+/**
+ * Carrega o modelo e lê as instruções enquanto a pessoa ainda escreve: a primeira resposta sai
+ * segundos antes. No máximo uma vez por minuto, e nunca na frente de quem já perguntou.
+ */
+export async function aquecerOllama(config: ConfigProvedor, system: string): Promise<boolean> {
+	if (!config.ativo || config.IA_PROVEDOR !== 'ollama') return false;
+	const base = baseOllama(config.baseUrl);
+	if (rodaForaDoServidor(base, config.IA_MODELO)) return false;
+	const fila = filaDe(base);
+	if (fila.ocupada || Date.now() - fila.aquecidaEm < INTERVALO_AQUECER_MS) return false;
+
+	fila.aquecidaEm = Date.now();
+	const vez = await pegarVez(fila);
+	if (typeof vez === 'string') return false;
+	fila.aquecendo = true;
+	try {
+		const r = await conversar(base, [{ role: 'system', content: system }], {
+			config,
+			maxTokens: 1
+		});
+		return r.ok || r.motivo === 'vazia';
+	} finally {
+		fila.aquecendo = false;
+		vez();
+	}
+}

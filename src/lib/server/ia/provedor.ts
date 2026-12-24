@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PROVEDORES_IA, metadadoProvedorIa, type ProvedorIa } from '$shared/integracoes';
 import { MAX_TEXTO_CONVITE } from '$shared/convite';
 import { rodapeDadosConvite, type EntradaTextoEvento } from './motor';
+import { baseOllama, cabecalhosOllama, chamarOllama, rodaForaDoServidor } from './ollama';
 
 /**
  * Motor multi-provedor de IA do Eagles App.
@@ -14,7 +15,7 @@ import { rodapeDadosConvite, type EntradaTextoEvento } from './motor';
  *   - `anthropic`      (Anthropic / Claude Messages API)
  *   - `groq`           (Groq OpenAI-compatível)
  *   - `openrouter`     (OpenRouter OpenAI-compatível)
- *   - `ollama`         (Ollama local/VPS via /v1/chat/completions)
+ *   - `ollama`         (modelo local, na própria VPS: ver `./ollama`)
  *   - `openai_compat`  (Qualquer servidor OpenAI-compatível: DeepSeek, Mistral, LM Studio, vLLM…)
  *
  * Segurança e privacidade:
@@ -126,19 +127,38 @@ export function provedorEstaPronto(cfg: {
 export type ClienteLlm = { beta: { messages: Pick<Anthropic['beta']['messages'], 'create'> } };
 
 export type RespostaLlm =
-	| { ok: true; texto: string; modelo: string; tokens: number }
-	| { ok: false; motivo: 'recusa' | 'indisponivel' | 'vazia'; detalhe?: string };
+	/** `cortada`: parou no limite de tamanho ou no meio, sem o modelo terminar. */
+	| { ok: true; texto: string; modelo: string; tokens: number; cortada?: boolean }
+	| {
+			ok: false;
+			motivo: 'recusa' | 'indisponivel' | 'vazia' | 'ocupado' | 'cancelada';
+			detalhe?: string;
+	  };
 
-type ChamadaLlmParams = {
+export type ChamadaLlm = {
 	system: string;
 	user: string;
 	config: ConfigProvedor;
 	maxTokens?: number;
 	temperatura?: number;
 	respostaJson?: boolean;
+	/** O formato do JSON, para o modelo local seguir. */
+	esquema?: z.ZodType;
+	/** Cada pedaço da resposta, assim que chega. Só o modelo local responde aos poucos. */
+	aoReceber?: (pedaco: string) => void;
+	/** Há gente na frente, com quantas pessoas. Só o modelo local tem fila. */
+	aoEsperar?: (naFrente: number) => void;
+	/** Quem perguntou desistiu: para de gerar. */
+	sinal?: AbortSignal;
 	cliente?: ClienteLlm;
 	fetchImpl?: typeof fetch;
 };
+
+/** O prazo da chamada, ou antes se quem perguntou desistir. */
+function prazo({ config, sinal }: ChamadaLlm): AbortSignal {
+	const tempo = AbortSignal.timeout(config.IA_TIMEOUT_MS);
+	return sinal ? AbortSignal.any([sinal, tempo]) : tempo;
+}
 
 /** Extrai mensagem amigável de erro de respostas JSON ou texto de provedores (nunca inclui chaves). */
 function extrairMensagemErroProvedor(textoBruto: string): string {
@@ -162,7 +182,7 @@ function extrairMensagemErroProvedor(textoBruto: string): string {
 	return limpo.replace(/\s+/g, ' ').slice(0, 180);
 }
 
-/** Normaliza a base URL de provedores OpenAI-compatíveis (Groq, OpenAI, OpenRouter, Ollama, etc.). */
+/** Normaliza a base URL de provedores OpenAI-compatíveis (Groq, OpenAI, OpenRouter, etc.). */
 export function normalizarBaseOpenAiCompativel(
 	provedor: ProvedorIa,
 	baseUrlBruta?: string | null
@@ -185,10 +205,6 @@ export function normalizarBaseOpenAiCompativel(
 		if (/\/api\/v1$/i.test(base) || /\/v1$/i.test(base)) return base;
 		if (/\/api$/i.test(base)) return `${base}/v1`;
 		return `${base}/api/v1`;
-	}
-	if (provedor === 'ollama') {
-		base = base.replace(/\/api(?:\/chat|\/tags)?$/i, '');
-		return /\/v1$/i.test(base) ? base : `${base}/v1`;
 	}
 	return base;
 }
@@ -235,7 +251,7 @@ function extrairTextoOpenAi(conteudo: unknown): string {
 	return '';
 }
 
-async function chamarOpenAiCompativel(params: ChamadaLlmParams): Promise<RespostaLlm> {
+async function chamarOpenAiCompativel(params: ChamadaLlm): Promise<RespostaLlm> {
 	const {
 		config,
 		system,
@@ -267,7 +283,7 @@ async function chamarOpenAiCompativel(params: ChamadaLlmParams): Promise<Respost
 		max_tokens: maxTokens,
 		temperature: temperatura
 	};
-	if (respostaJson && config.IA_PROVEDOR !== 'ollama') {
+	if (respostaJson) {
 		body.response_format = { type: 'json_object' };
 	}
 
@@ -275,7 +291,7 @@ async function chamarOpenAiCompativel(params: ChamadaLlmParams): Promise<Respost
 		method: 'POST',
 		headers,
 		body: JSON.stringify(body),
-		signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
+		signal: prazo(params)
 	});
 
 	if (!res.ok) {
@@ -327,7 +343,7 @@ async function chamarOpenAiCompativel(params: ChamadaLlmParams): Promise<Respost
 	};
 }
 
-async function chamarGemini(params: ChamadaLlmParams): Promise<RespostaLlm> {
+async function chamarGemini(params: ChamadaLlm): Promise<RespostaLlm> {
 	const {
 		config,
 		system,
@@ -367,7 +383,7 @@ async function chamarGemini(params: ChamadaLlmParams): Promise<RespostaLlm> {
 			'x-goog-api-key': apiKey
 		},
 		body: JSON.stringify(body),
-		signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
+		signal: prazo(params)
 	});
 
 	if (!res.ok) {
@@ -425,7 +441,7 @@ async function chamarGemini(params: ChamadaLlmParams): Promise<RespostaLlm> {
 	};
 }
 
-async function chamarAnthropic(params: ChamadaLlmParams): Promise<RespostaLlm> {
+async function chamarAnthropic(params: ChamadaLlm): Promise<RespostaLlm> {
 	const { config, system, user, maxTokens = 4096 } = params;
 
 	// Caminho com cliente injetado (preserva compatibilidade com testes unitários existentes).
@@ -480,7 +496,7 @@ async function chamarAnthropic(params: ChamadaLlmParams): Promise<RespostaLlm> {
 			system,
 			messages: [{ role: 'user', content: user }]
 		}),
-		signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
+		signal: prazo(params)
 	});
 
 	if (!res.ok) {
@@ -530,7 +546,7 @@ async function chamarAnthropic(params: ChamadaLlmParams): Promise<RespostaLlm> {
  * Executa uma chamada padronizada ao provedor configurado.
  * Nunca lança: falhas retornam `{ ok: false }` para fallback seguro.
  */
-export async function gerarRespostaLlm(params: ChamadaLlmParams): Promise<RespostaLlm> {
+export async function gerarRespostaLlm(params: ChamadaLlm): Promise<RespostaLlm> {
 	const { config } = params;
 	if (!config.ativo || config.IA_PROVEDOR === 'deterministico') {
 		return { ok: false, motivo: 'indisponivel', detalhe: 'Nenhum provedor externo ativo.' };
@@ -545,13 +561,15 @@ export async function gerarRespostaLlm(params: ChamadaLlmParams): Promise<Respos
 			case 'openai':
 			case 'groq':
 			case 'openrouter':
-			case 'ollama':
 			case 'openai_compat':
 				return await chamarOpenAiCompativel(params);
+			case 'ollama':
+				return await chamarOllama(params);
 			default:
 				return { ok: false, motivo: 'indisponivel' };
 		}
 	} catch (erro) {
+		if (params.sinal?.aborted) return { ok: false, motivo: 'cancelada' };
 		if (erro instanceof Anthropic.AuthenticationError) {
 			console.error('[IA] credencial do provedor inválida ou ausente');
 			return { ok: false, motivo: 'indisponivel', detalhe: 'Credencial inválida.' };
@@ -621,6 +639,7 @@ export async function redigirAvisoComLlm(
 		config: opcoes.config,
 		fetchImpl: opcoes.fetchImpl,
 		respostaJson: true,
+		esquema: avisoLlmSchema,
 		temperatura: 0.4,
 		maxTokens: 1200,
 		system:
@@ -704,6 +723,7 @@ export async function gerarTextoEventoComLlm(
 		config: opcoes.config,
 		fetchImpl: opcoes.fetchImpl,
 		respostaJson: true,
+		esquema: textoEventoLlmSchema,
 		temperatura: 0.92,
 		maxTokens: 900,
 		system,
@@ -772,6 +792,7 @@ export async function resumirAtaComLlm(
 		config: opcoes.config,
 		fetchImpl: opcoes.fetchImpl,
 		respostaJson: true,
+		esquema: ataLlmSchema,
 		temperatura: 0.2,
 		maxTokens: 1600,
 		system:
@@ -897,11 +918,8 @@ export async function listarModelosIa(
 		}
 
 		if (config.IA_PROVEDOR === 'ollama') {
-			const base = normalizarBaseOpenAiCompativel('ollama', config.baseUrl).replace(/\/v1$/i, '');
-			const headers: Record<string, string> = {};
-			if (config.apiKey?.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
-			const res = await fetchImpl(`${base}/api/tags`, {
-				headers,
+			const res = await fetchImpl(`${baseOllama(config.baseUrl)}/api/tags`, {
+				headers: cabecalhosOllama(config),
 				signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
 			});
 			if (!res.ok) {
@@ -913,11 +931,13 @@ export async function listarModelosIa(
 				};
 			}
 			const data = (await res.json().catch(() => null)) as {
-				models?: Array<{ name?: string }>;
+				models?: Array<{ name?: string; remote_host?: string; capabilities?: string[] }>;
 			} | null;
+			// Só o que está baixado (nada da nuvem do Ollama) e sabe conversar.
 			const modelos = (data?.models ?? [])
+				.filter((m) => !m.remote_host && (m.capabilities?.includes('completion') ?? true))
 				.map((m) => m.name?.trim() ?? '')
-				.filter(Boolean)
+				.filter((nome) => nome && !rodaForaDoServidor(null, nome))
 				.sort();
 			return { ok: true, modelos };
 		}
