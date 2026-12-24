@@ -30,7 +30,7 @@ O Asa, assistente do app, abre em qualquer tela, responde na hora o que é dado 
 
 - **Perguntar sem sair da tela.** Um botão no canto abre a conversa por cima do que a pessoa está vendo.
 - **Pedir com as próprias palavras.** "Confirma que eu vou" ou "cria uma tarefa para sábado: comprar pão" abre um cartão preenchido, e só o toque da pessoa grava.
-- **Número certo.** Agenda, escala, quem vai, tarefas, frequência, aniversários e financeiro vêm do banco, com o mesmo cálculo das telas. O modelo não faz conta.
+- **Número certo.** Agenda, feriados, escala, quem vai, tarefas, frequência, aniversários e financeiro saem do próprio app, com o mesmo cálculo das telas. O modelo não faz conta.
 - **Conversa sobre a Bíblia e outros assuntos**, e textos prontos para revisar: aviso, convite e resumo de ata.
 - **Nenhuma cobrança por uso** e nenhuma chave de fora para renovar.
 
@@ -38,12 +38,12 @@ Continua valendo o princípio do escopo original: a IA sugere, a pessoa revisa, 
 
 ## 2. Onde estamos
 
-| Fase                                           | Situação                                                                        |
-| ---------------------------------------------- | ------------------------------------------------------------------------------- |
-| 1. Assistente em todas as telas e modelo local | Pronta no código; falta publicar e ligar                                        |
-| 2. Agir com confirmação                        | Ações na conversa prontas no código; o aviso de acompanhamento é proposta (§12) |
-| 3. Conhecer os documentos da equipe            | Proposta (§12)                                                                  |
-| 4. Ajustar com o uso                           | Depende de medir na VPS (§12)                                                   |
+| Fase                                           | Situação                                                                 |
+| ---------------------------------------------- | ------------------------------------------------------------------------ |
+| 1. Assistente em todas as telas e modelo local | Pronta no código; falta publicar e ligar                                 |
+| 2. Agir com confirmação                        | Pronta no código, menos o modelo entender o pedido, que é proposta (§12) |
+| 3. Conhecer os documentos da equipe            | Proposta (§12)                                                           |
+| 4. Ajustar com o uso                           | Depende de medir na VPS (§12)                                            |
 
 ## 3. O que mudou da versão 1.0
 
@@ -151,7 +151,7 @@ Os fluxos da versão 1.0:
 | Agente de Atendimento | Não vai para o n8n. O app responde, com a permissão de quem pergunta                                                          |
 | Resumo de ata         | Já existe no app: a ata vira tarefas depois da revisão                                                                        |
 | Convite inteligente   | Já existe no app, ao criar o encontro e na página dele                                                                        |
-| Alerta de afastamento | Fica na rotina do próprio app, que já sabe quem sumiu e quem pode ver isso (§12, fase 2)                                      |
+| Alerta de afastamento | Está na rotina do próprio app, que já sabe quem sumiu e quem pode ver isso (§12, fase 2)                                      |
 | Aprovação de despesa  | O fluxo de aprovação já existe. Um palpite do modelo sobre dinheiro não ajuda quem decide: os limites por valor já são regras |
 
 ## 9. Segurança e LGPD
@@ -185,11 +185,11 @@ Os fluxos da versão 1.0:
 
 ## 12. Próximas fases
 
-Da fase 2, as ações na conversa estão prontas. O resto são propostas, e nenhuma começou. O tamanho é de esforço, não de prazo.
+Da fase 2, as ações na conversa e o aviso de acompanhamento estão prontos. O resto são propostas, e nenhuma começou. O tamanho é de esforço, não de prazo.
 
 ### Fase 2: agir com confirmação
 
-- **Aviso de acompanhamento** (pequeno): quem sumiu ou veio pela terceira vez vira aviso para o conselheiro, pela rotina do próprio app. É a D3 do [`docs/07`](docs/07-roadmap-proximas-ondas.md).
+- **Aviso de acompanhamento** (feito em 24/12/2026): o visitante que veio a 3 encontros em 60 dias e quem completou 60 dias sem vir viram um aviso por dia para quem vê a frequência, sem nomes, pela rotina do próprio app. Os nomes ficam em Frequência, "Vale procurar". O Asa, em "quem está sumido?", segue a mesma regra.
 - **Ações na conversa** (feito em 24/12/2026): "cria uma tarefa para sábado" ou "confirma que eu vou" mostram um cartão preenchido, e só o toque grava, pelas rotas e permissões das telas. Cada pessoa responde aos encontros e à escala e conclui tarefas; quem cuida também cria tarefa, põe gente na escala e marca encontro.
 - **Entender o pedido com o modelo** (médio): o app reconhece os jeitos de falar mais comuns; o que ele não reconhece vai para a conversa. O modelo entenderia mais, e o cartão continuaria igual. Depende de medir a velocidade na VPS.
 

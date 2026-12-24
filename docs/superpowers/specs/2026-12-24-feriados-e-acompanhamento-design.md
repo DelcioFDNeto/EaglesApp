@@ -1,7 +1,7 @@
 # Feriados no calendário e aviso de acompanhamento — design
 
 **Data:** 24/12/2026
-**Situação:** em construção. Pedido: "Continue com o que falta e adicione uma feature referente ao calendário que deve ser preenchido com os pontos facultativos e feriados nacionais ao longo dos anos". O que faltava era o aviso de acompanhamento, a última parte da Fase 2 do [`PLANEJAMENTO_IA_ZERO_COST.md`](../../../PLANEJAMENTO_IA_ZERO_COST.md) (D3 do [`docs/07`](../../07-roadmap-proximas-ondas.md)).
+**Situação:** pronto no código em 24/12/2026 (`3e596af`). Pedido: "Continue com o que falta e adicione uma feature referente ao calendário que deve ser preenchido com os pontos facultativos e feriados nacionais ao longo dos anos". O que faltava era o aviso de acompanhamento, a última parte da Fase 2 do [`PLANEJAMENTO_IA_ZERO_COST.md`](../../../PLANEJAMENTO_IA_ZERO_COST.md) (D3 do [`docs/07`](../../07-roadmap-proximas-ondas.md)).
 
 ## 1. Por quê
 
@@ -48,8 +48,10 @@ Os de todo ano, iguais nas duas portarias: segunda e terça de Carnaval, Quarta-
 Uma só, no servidor, para o aviso, a tela Frequência, o Asa e as Análises.
 
 - **Visitante que voltou:** quem está como visitante e veio a 3 encontros ou mais nos últimos 60 dias.
-- **Quem sumiu:** quem já passou de visitante, não é líder nem conselheiro, e não veio a nenhum encontro nos últimos 60 dias.
-- **Sem alarme falso.** Só conta como sumido quem está cadastrado há 60 dias ou mais e poderia ter vindo a pelo menos 3 encontros com chamada feita: os da equipe toda ou os do seu subgrupo, sem os cancelados nem os que eram para outras pessoas. Antes, quem se cadastrou ontem aparecia para o Asa como "sem presença em 60 dias".
+- **Quem sumiu:** quem já passou de visitante e não veio a nenhum encontro nos últimos 60 dias. Líder e conselheiro ficam de fora, pelo papel que têm hoje: são quem acompanha. Quem saiu da equipe ou está com a conta desativada também.
+- **Sem alarme falso.** Só conta como sumido quem está cadastrado há 60 dias ou mais e poderia ter vindo a pelo menos 3 encontros com chamada feita: os da equipe toda, os do subgrupo em que estava no dia ou os que eram para ele. Encontro cancelado não conta. Antes, quem se cadastrou ontem aparecia para o Asa como "sem presença em 60 dias".
+- **Vale o dia do encontro,** e não o dia em que a chamada foi registrada.
+- **Quando ainda não dá para avaliar,** o Asa diz: "Ninguém com sinal de atenção nos últimos 60 dias. Ainda não dá para avaliar 2 pessoas: cadastro recente ou menos de 3 encontros com chamada."
 
 ## 6. Acompanhamento: abordagens
 
@@ -59,10 +61,10 @@ Uma só, no servidor, para o aviso, a tela Frequência, o Asa e as Análises.
 
 ## 7. Acompanhamento: como funciona
 
-- **Quando:** a partir das 8h, um aviso por dia no máximo, e só se houver alguém novo. Só no app e nos alertas do aparelho, e só com as notificações da equipe ligadas.
+- **Quando:** a partir das 8h, um aviso por dia no máximo, e só se houver alguém novo. Vale o que estava registrado até ontem: a chamada do PG de hoje fica para amanhã. Só no app e nos alertas do aparelho, e só com as notificações da equipe ligadas.
 - **Para quem:** quem pode ver a frequência (líderes e conselheiros). Cada um recebe a conta de quem acompanha: a equipe toda ou o seu subgrupo, e nunca sobre si mesmo.
 - **Não repete:** a pessoa entra no aviso uma vez. Volta a entrar só se vier de novo e sumir outra vez. Para isso, uma coluna nova no perfil guarda o último aviso dado, e ela é apagada com o perfil.
-- **A lista "Vale procurar"** mostra quem está na regra naquele momento, avisado ou não: primeiro os visitantes, depois quem parou de vir, com a data da última vez. Em ordem alfabética, porque não é ranking.
+- **A lista "Vale procurar"** fica no alto da Frequência e mostra quem está na regra naquele momento, avisado ou não: primeiro os visitantes, depois quem parou de vir, com a data da última vez. Em ordem alfabética, porque não é ranking. Mostra cinco nomes, e o resto a um toque. Os filtros da tela não mexem nela: é sempre dos últimos 60 dias.
 
 ## 8. Publicar
 

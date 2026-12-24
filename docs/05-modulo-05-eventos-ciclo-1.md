@@ -295,3 +295,35 @@ Só as rotas que as telas já usavam gravam, e as regras deste módulo não muda
 
 - Integração: `ia-acoes`.
 - Ponta a ponta: `27-asa-agindo-no-app`.
+
+---
+
+## Atualização de 24/12/2026 — feriados no calendário
+
+Desenho e fontes das datas em `docs/superpowers/specs/2026-12-24-feriados-e-acompanhamento-design.md`. Quem marcava um PG ou um retiro saía do app para conferir se caía num feriado.
+
+Sem migração e sem rota nova: o app calcula as datas. A API só mudou no que o Asa responde.
+
+| Tela                                                      | O que mudou                                                                                                                                                            |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/eventos`                                                | Marca no dia, lista dos feriados do mês, nome do feriado na Semana e no cartão do encontro, e "Feriados de 2026", com troca de ano. `?dia=AAAA-MM-DD` abre naquele dia |
+| `/eventos/novo`, `/eventos/[id]/editar` e o cartão do Asa | Dizem quando o dia escolhido é feriado                                                                                                                                 |
+
+| #    | Regra                                                                                                                                                                                                                                                                                                                                                                | Origem                      |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| E-52 | **O calendário traz os feriados nacionais e os pontos facultativos federais,** com marcas diferentes: traço cheio para feriado, tracejado para ponto facultativo. Quando o ponto facultativo vale só parte do dia, o horário aparece ("até as 14h").                                                                                                                 | `[REQ]` usuário, 24/12/2026 |
+| E-53 | **As datas são calculadas,** de 2003 em diante, pelas leis dos feriados e pela Páscoa. O que o governo decide a cada ano fica numa linha por portaria (`PORTARIAS`, em `src/lib/shared/feriados.ts`). Ano sem portaria mostra os pontos facultativos como "previsto". Antes de 2025, só os feriados aparecem, porque as portarias mais antigas não foram conferidas. | `[DEC]`                     |
+| E-54 | **Feriado não impede nada.** O formulário avisa, e o encontro pode ser marcado assim mesmo.                                                                                                                                                                                                                                                                          | `[DEC]`                     |
+| E-55 | **Feriado estadual, municipal e data comemorativa não entram.** Perguntado por um feriado do estado ou da cidade, o Asa diz que o app não tem.                                                                                                                                                                                                                       | `[DEC]`                     |
+
+### Defeitos antigos corrigidos no caminho
+
+- Sem nenhum encontro marcado, ou com um filtro sem resultado, o calendário sumia da tela.
+- A Semana abria sempre na primeira do mês, e não no dia escolhido.
+- No celular, a célula de hoje invadia a vizinha.
+
+### Testes
+
+- Unidade: `feriados` (6 casos, com as listas oficiais de 2025 e 2026); `ia-leitura` e `ia-acoes-leitura` ganharam casos.
+- Integração: `ia-direto` ganhou casos.
+- Ponta a ponta: `28-feriados`.
