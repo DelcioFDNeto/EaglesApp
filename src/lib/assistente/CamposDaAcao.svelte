@@ -5,10 +5,12 @@
 	import Campo from '$ui/Campo.svelte';
 	import Chips from '$ui/Chips.svelte';
 	import { api } from '$lib/api';
+	import LinhaFeriado from '$lib/eventos/LinhaFeriado.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import type { AcaoProposta, EncontroProposto, ItemDeLista } from '$shared/acoes-ia';
 	import { MAX_NOME_LIVRE } from '$shared/categorias';
 	import { MAX_MOTIVO } from '$shared/escala';
+	import { feriadosDoDia } from '$shared/feriados';
 	import { acabaNoDiaSeguinte, diaCurto, encontroDaAcao, quando } from './acao';
 
 	/**
@@ -357,30 +359,37 @@
 				{/each}
 			</select>
 		</div>
-		<div class="par">
-			<div data-campo="dia">
+		<div>
+			<div class="par">
+				<div data-campo="dia">
+					<Campo
+						id="{id}-dia"
+						tipo="date"
+						rotulo="Dia"
+						bind:valor={() => acao.dia ?? '', (v) => (acao.dia = v || null)}
+					/>
+				</div>
+				<div data-campo="hora">
+					<Campo
+						id="{id}-hora"
+						tipo="time"
+						rotulo="Começa"
+						bind:valor={() => acao.hora ?? '', (v) => (acao.hora = v || null)}
+					/>
+				</div>
 				<Campo
-					id="{id}-dia"
-					tipo="date"
-					rotulo="Dia"
-					bind:valor={() => acao.dia ?? '', (v) => (acao.dia = v || null)}
-				/>
-			</div>
-			<div data-campo="hora">
-				<Campo
-					id="{id}-hora"
+					id="{id}-fim"
 					tipo="time"
-					rotulo="Começa"
-					bind:valor={() => acao.hora ?? '', (v) => (acao.hora = v || null)}
+					rotulo="Termina (opcional)"
+					ajuda={acabaNoDiaSeguinte(acao) ? 'No dia seguinte.' : undefined}
+					bind:valor={() => acao.fim ?? '', (v) => (acao.fim = v || null)}
 				/>
 			</div>
-			<Campo
-				id="{id}-fim"
-				tipo="time"
-				rotulo="Termina (opcional)"
-				ajuda={acabaNoDiaSeguinte(acao) ? 'No dia seguinte.' : undefined}
-				bind:valor={() => acao.fim ?? '', (v) => (acao.fim = v || null)}
-			/>
+			<div role="status">
+				{#each feriadosDoDia(acao.dia ?? '') as f (f.nome)}
+					<div class="feriado"><LinhaFeriado feriado={f} /></div>
+				{/each}
+			</div>
 		</div>
 		<Campo
 			id="{id}-local"
@@ -449,6 +458,9 @@
 	.ajuda {
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-2);
+	}
+	.feriado {
+		margin-top: var(--esp-2);
 	}
 	.par {
 		display: grid;

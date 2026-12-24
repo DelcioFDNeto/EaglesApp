@@ -27,8 +27,10 @@
 		urlAbrirNoMapa
 	} from '$shared/local-evento';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
+	import { feriadosDoDia } from '$shared/feriados';
 	import { mudouLocal } from '$shared/recados-do-encontro';
 	import { opcaoConfirma } from '$shared/rsvp';
+	import LinhaFeriado from './LinhaFeriado.svelte';
 
 	export type OpcoesFormulario = {
 		podeSemGrupo: boolean;
@@ -476,14 +478,21 @@
 		{@render campoSubgrupo()}
 	{/if}
 
-	<Campo
-		id="inicio"
-		tipo="datetime-local"
-		rotulo="Começa"
-		bind:valor={() => dados.inicio, mudarInicio}
-		erro={erros.inicio}
-		obrigatorio
-	/>
+	<div>
+		<Campo
+			id="inicio"
+			tipo="datetime-local"
+			rotulo="Começa"
+			bind:valor={() => dados.inicio, mudarInicio}
+			erro={erros.inicio}
+			obrigatorio
+		/>
+		<div role="status">
+			{#each feriadosDoDia(dados.inicio.slice(0, 10)) as f (f.nome)}
+				<div class="feriado"><LinhaFeriado feriado={f} /></div>
+			{/each}
+		</div>
+	</div>
 
 	<div class="bloco-local">
 		<div>
@@ -1351,6 +1360,10 @@
 		.chip-tom {
 			min-height: var(--toque-min);
 		}
+	}
+
+	.feriado {
+		margin-top: var(--esp-2);
 	}
 
 	.bloco-local {

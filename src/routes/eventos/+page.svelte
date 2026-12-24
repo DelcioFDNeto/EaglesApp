@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import BadgeStatus, { type TomBadge } from '$ui/BadgeStatus.svelte';
 	import BlocoData from '$ui/BlocoData.svelte';
@@ -9,8 +9,12 @@
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import FeriadosDoAno from '$lib/eventos/FeriadosDoAno.svelte';
+	import LinhaFeriado from '$lib/eventos/LinhaFeriado.svelte';
+	import MarcaFeriado from '$lib/eventos/MarcaFeriado.svelte';
 	import { aoMudar } from '$lib/mudancas';
 	import { sessao } from '$lib/sessao.svelte';
+	import { descreverFeriado, feriadosDoAno, feriadosDoDia } from '$shared/feriados';
 
 	type Visao = 'lista' | 'mes' | 'semana';
 
@@ -145,6 +149,7 @@
 				chave,
 				noMes: data.getMonth() === primeiro.getMonth(),
 				hoje: chave === hojeChave,
+				feriados: feriadosDoDia(chave),
 				eventos: eventosPorDia.get(chave) ?? [],
 				aniversariantes: aniversariantesPorChave.get(chave) ?? []
 			};
@@ -160,13 +165,23 @@
 			return {
 				data,
 				chave,
+				feriados: feriadosDoDia(chave),
 				eventos: eventosPorDia.get(chave) ?? [],
 				aniversariantes: aniversariantesPorChave.get(chave) ?? []
 			};
 		});
 	});
 
+	const feriadosDoMes = $derived(
+		feriadosDoAno(referencia.getFullYear()).filter((f) =>
+			f.dia.startsWith(chaveDia(referencia).slice(0, 7))
+		)
+	);
+	let verAno = $state(false);
+	let anoDosFeriados = $state(new Date().getFullYear());
+
 	const eventosDoDiaSelecionado = $derived(eventosPorDia.get(diaSelecionado) ?? []);
+	const feriadosDoDiaSelecionado = $derived(feriadosDoDia(diaSelecionado));
 	const aniversariantesDoDiaSelecionado = $derived(
 		aniversariantesPorChave.get(diaSelecionado) ?? []
 	);
@@ -293,13 +308,12 @@
 		return evento.status === 'scheduled' && evento.encerrado ? 'completed' : evento.status;
 	}
 
+	/** O mês e a semana abrem no dia escolhido; sem escolha, no de hoje. */
 	function mudarVisao(nova: Visao) {
 		visao = nova;
-		if (nova === 'semana') {
-			referencia = inicioDaSemana(referencia);
-		} else if (nova === 'mes') {
-			referencia = inicioDoMes(referencia);
-		}
+		const dia = new Date(`${diaSelecionado}T12:00:00`);
+		if (nova === 'semana') referencia = inicioDaSemana(dia);
+		else if (nova === 'mes') referencia = inicioDoMes(dia);
 	}
 
 	function navegar(direcao: -1 | 1) {
@@ -307,6 +321,7 @@
 			const nova = new Date(referencia);
 			nova.setDate(nova.getDate() + 7 * direcao);
 			referencia = nova;
+			diaSelecionado = chaveDia(nova);
 			return;
 		}
 
@@ -321,12 +336,36 @@
 		diaSelecionado = chaveDia(agora);
 	}
 
+	function abrirAno() {
+		anoDosFeriados = referencia.getFullYear();
+		verAno = true;
+	}
+
+	/** Da lista do ano para o dia, na visão em que a pessoa estava. */
+	async function irParaODia(chave: string) {
+		diaSelecionado = chave;
+		mudarVisao(visao);
+		verAno = false;
+		await tick();
+		const alvo = document.getElementById(`dia-${chave}`);
+		alvo?.focus({ preventScroll: true });
+		alvo?.scrollIntoView({ block: 'center' });
+	}
+
 	function rotuloDiaLongo(data: Date) {
 		return data.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
 	}
 </script>
 
-{#snippet cartaoEvento(e: any, compacto = false)}
+{#snippet botaoDoAno()}
+	<button type="button" class="ver-ano" onclick={abrirAno}>
+		Feriados de {referencia.getFullYear()}
+	</button>
+{/snippet}
+
+<!-- `naLista`: sem o dia por perto, é o cartão que diz se é feriado. -->
+{#snippet cartaoEvento(e: any, { compacto = false, naLista = false } = {})}
+	{@const dia = naLista ? diaDoEvento(e) : null}
 	<li>
 		<a class="evento-item ingresso" href={`/eventos/${e.id}`}>
 			<span class="canhoto">
@@ -371,6 +410,9 @@
 							{e.location}
 						</span>
 					{/if}
+					{#each dia ? feriadosDoDia(chaveDia(dia)) : [] as f (f.nome)}
+						<LinhaFeriado feriado={f} />
+					{/each}
 				</div>
 			</div>
 			<Icone nome="chevron_direita" tamanho={16} class="seta-icone" />
@@ -404,16 +446,14 @@
 			</Aviso>
 		{/if}
 
-		{#if !carregando && (eventos.length > 0 || tipos.length > 0)}
+		{#if !carregando}
 			<div class="controles-agenda">
-				{#if eventos.length > 0}
-					<Segmentos
-						opcoes={OPCOES_VISAO}
-						valor={visao}
-						rotuloGrupo="Modo de visualização da agenda"
-						aoTrocar={mudarVisao}
-					/>
-				{/if}
+				<Segmentos
+					opcoes={OPCOES_VISAO}
+					valor={visao}
+					rotuloGrupo="Modo de visualização da agenda"
+					aoTrocar={mudarVisao}
+				/>
 
 				{#if tipos.length > 0}
 					<div class="filtros-tipo" role="group" aria-label="Filtrar por tipo de evento">
@@ -451,7 +491,7 @@
 
 		{#if carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando eventos" />
-		{:else if eventos.length === 0}
+		{:else if visao === 'lista' && eventos.length === 0}
 			<Vazio
 				aguia="mergulho"
 				icone="eventos"
@@ -464,7 +504,7 @@
 					<Botao href="/eventos/novo">Criar evento</Botao>
 				{/if}
 			</Vazio>
-		{:else if eventosFiltrados.length === 0}
+		{:else if visao === 'lista' && eventosFiltrados.length === 0}
 			<Vazio
 				icone="busca"
 				titulo="Nenhum evento deste tipo"
@@ -476,7 +516,7 @@
 			{#if proximos.length > 0}
 				<ul class="lista-eventos">
 					{#each proximos as e (e.id)}
-						{@render cartaoEvento(e)}
+						{@render cartaoEvento(e, { naLista: true })}
 					{/each}
 				</ul>
 			{:else}
@@ -493,7 +533,7 @@
 					{#if verAnteriores}
 						<ul class="lista-eventos">
 							{#each anteriores as e (e.id)}
-								{@render cartaoEvento(e)}
+								{@render cartaoEvento(e, { naLista: true })}
 							{/each}
 						</ul>
 					{/if}
@@ -521,8 +561,17 @@
 							<Icone nome="chevron_direita" tamanho={18} />
 						</button>
 					</div>
-					<button type="button" class="hoje" onclick={irHoje}>Hoje</button>
+					<button type="button" class="ir-hoje" onclick={irHoje}>Hoje</button>
 				</div>
+
+				{#if tipoFiltro && eventosFiltrados.length === 0}
+					<p class="sem-eventos">
+						Nenhum encontro com o filtro escolhido.
+						<button type="button" class="link-acao" onclick={() => (tipoFiltro = '')}>
+							Ver todos
+						</button>
+					</p>
+				{/if}
 
 				{#if visao === 'mes'}
 					<div class="dias-semana" aria-hidden="true">
@@ -533,20 +582,31 @@
 
 					<div class="grade-mes" role="group" aria-label="Dias de {tituloPeriodo}">
 						{#each diasDoMes as dia (dia.chave)}
+							{@const nacional = dia.feriados.find((f) => f.tipo === 'nacional')}
 							<button
 								type="button"
+								id="dia-{dia.chave}"
 								class="dia"
 								class:fora={!dia.noMes}
+								class:feriado-nacional={nacional}
 								class:hoje={dia.hoje}
 								class:selecionado={dia.chave === diaSelecionado}
 								class:aniversario={dia.aniversariantes.length > 0}
 								aria-pressed={dia.chave === diaSelecionado}
-								aria-label={`${rotuloDiaLongo(dia.data)}, ${dia.eventos.length} ${
-									dia.eventos.length === 1 ? 'evento' : 'eventos'
-								}${dia.aniversariantes.length > 0 ? `, aniversário de ${dia.aniversariantes.map((a) => a.nome).join(', ')}` : ''}`}
+								aria-label={[
+									rotuloDiaLongo(dia.data),
+									...dia.feriados.map(descreverFeriado),
+									`${dia.eventos.length} ${dia.eventos.length === 1 ? 'evento' : 'eventos'}`,
+									...(dia.aniversariantes.length > 0
+										? [`aniversário de ${dia.aniversariantes.map((a) => a.nome).join(', ')}`]
+										: [])
+								].join(', ')}
 								onclick={() => (diaSelecionado = dia.chave)}
 							>
 								<span class="numero tabular">{dia.data.getDate()}</span>
+								{#if dia.feriados.length > 0}
+									<MarcaFeriado feriado={nacional ?? dia.feriados[0]!} />
+								{/if}
 								{#if dia.eventos.length > 0}
 									<span class="pontos" aria-hidden="true">
 										{#each dia.eventos.slice(0, 3) as evento (evento.id)}
@@ -574,10 +634,26 @@
 						{/each}
 					</div>
 
+					<div class="folhinha">
+						{#if feriadosDoMes.length > 0}
+							<ul aria-label="Feriados de {tituloPeriodo}">
+								{#each feriadosDoMes as f (f.dia + f.nome)}
+									<li>
+										<strong class="tabular">{Number(f.dia.slice(8))}</strong>
+										<LinhaFeriado feriado={f} />
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						{@render botaoDoAno()}
+					</div>
+
 					<div class="agenda-dia">
 						<h3>{rotuloDiaSelecionado}</h3>
 						<p class="visualmente-oculto" role="status" aria-live="polite" aria-atomic="true">
-							{rotuloDiaSelecionado}: {eventosDoDiaSelecionado.length === 0
+							{rotuloDiaSelecionado}: {feriadosDoDiaSelecionado
+								.map((f) => `${descreverFeriado(f)}, `)
+								.join('')}{eventosDoDiaSelecionado.length === 0
 								? 'nenhum evento'
 								: eventosDoDiaSelecionado.length === 1
 									? '1 evento'
@@ -587,6 +663,9 @@
 									? 'aniversariante'
 									: 'aniversariantes'}{/if}.
 						</p>
+						{#each feriadosDoDiaSelecionado as f (f.nome)}
+							<LinhaFeriado feriado={f} />
+						{/each}
 						{#if aniversariantesDoDiaSelecionado.length > 0}
 							<div class="bloco-aniversariantes">
 								<h4 class="titulo-aniversariantes">
@@ -634,7 +713,10 @@
 					<div class="semana">
 						{#each diasDaSemana as dia (dia.chave)}
 							<section class="dia-semana" aria-labelledby={`dia-${dia.chave}`}>
-								<h3 id={`dia-${dia.chave}`}>{rotuloDiaLongo(dia.data)}</h3>
+								<h3 id="dia-{dia.chave}" tabindex="-1">{rotuloDiaLongo(dia.data)}</h3>
+								{#each dia.feriados as f (f.nome)}
+									<LinhaFeriado feriado={f} />
+								{/each}
 								{#if dia.aniversariantes.length > 0}
 									<div class="bloco-aniversariantes">
 										<h4 class="titulo-aniversariantes">🎂 Aniversariantes</h4>
@@ -669,18 +751,21 @@
 								{:else if dia.eventos.length > 0}
 									<ul class="lista-eventos">
 										{#each dia.eventos as e (e.id)}
-											{@render cartaoEvento(e, true)}
+											{@render cartaoEvento(e, { compacto: true })}
 										{/each}
 									</ul>
 								{/if}
 							</section>
 						{/each}
 					</div>
+					{@render botaoDoAno()}
 				{/if}
 			</section>
 		{/if}
 	</div>
 </main>
+
+<FeriadosDoAno bind:aberta={verAno} bind:ano={anoDosFeriados} aoEscolher={irParaODia} />
 
 <style>
 	.link-secundario {
@@ -810,12 +895,17 @@
 	.navegacao h2 {
 		margin: 0;
 		font-size: var(--texto-base);
-		text-transform: capitalize;
 		white-space: nowrap;
 	}
 
+	.navegacao h2::first-letter,
+	.agenda-dia h3::first-letter,
+	.dia-semana h3::first-letter {
+		text-transform: uppercase;
+	}
+
 	.nav-botao,
-	.hoje {
+	.ir-hoje {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -836,18 +926,18 @@
 			transform var(--dur-toque) var(--ease-saida);
 	}
 
-	.hoje {
+	.ir-hoje {
 		padding: 0 var(--esp-3);
 	}
 
 	.nav-botao:active,
-	.hoje:active {
+	.ir-hoje:active {
 		transform: scale(0.95);
 	}
 
 	@media (hover: hover) and (pointer: fine) {
 		.nav-botao:hover,
-		.hoje:hover {
+		.ir-hoje:hover {
 			background: var(--cor-superficie-2);
 			border-color: var(--cor-texto-3);
 			color: var(--cor-texto);
@@ -962,7 +1052,6 @@
 	.dia-semana h3 {
 		margin: 0;
 		font-size: var(--texto-sm);
-		text-transform: capitalize;
 		color: var(--cor-texto-2);
 	}
 
@@ -1191,6 +1280,46 @@
 		}
 	}
 
+	/* --- Feriados no calendário --- */
+
+	.dia.feriado-nacional:not(.hoje, .fora) .numero {
+		color: var(--cor-aviso);
+		font-weight: 800;
+	}
+
+	.folhinha ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.folhinha li {
+		display: flex;
+		align-items: baseline;
+		gap: var(--esp-2);
+		font-size: var(--texto-sm);
+	}
+
+	.folhinha li strong {
+		min-width: 2ch;
+		text-align: right;
+	}
+
+	.ver-ano {
+		align-self: flex-start;
+		min-height: var(--toque-min);
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--cor-marca);
+		font: inherit;
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+		cursor: pointer;
+	}
+
 	/* --- Aniversariantes no calendário --- */
 
 	.dia.aniversario {
@@ -1289,7 +1418,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		.pill:active,
 		.nav-botao:active,
-		.hoje:active,
+		.ir-hoje:active,
 		.dia:active,
 		.evento-item:active {
 			transform: none;

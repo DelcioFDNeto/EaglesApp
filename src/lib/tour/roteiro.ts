@@ -182,7 +182,7 @@ export function montarRoteiroTour(
 			capitulo: 'Eventos',
 			titulo: 'Visão em calendário mensal',
 			descricao:
-				'Dentro de Eventos você alterna facilmente entre Lista, Mês e Semana para visualizar o calendário da equipe e aniversariantes no mesmo lugar.',
+				'Dentro de Eventos, alterne entre Lista, Mês e Semana. O calendário traz os encontros, os aniversariantes e os feriados do ano.',
 			icone: 'calendario',
 			tom: 'eventos',
 			rota: '/eventos',

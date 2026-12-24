@@ -6,7 +6,6 @@
 	import Marca from './Marca.svelte';
 	import Icone from './Icone.svelte';
 	import Gaveta from './Gaveta.svelte';
-	import PaletaComandos from './PaletaComandos.svelte';
 	import MenuLateral from './nav/MenuLateral.svelte';
 	import BarraInferior from './nav/BarraInferior.svelte';
 	import MapaModulos from './nav/MapaModulos.svelte';
@@ -17,6 +16,7 @@
 	import { recentes } from '$lib/recentes.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tema } from '$lib/tema.svelte';
+	import { toasts } from '$lib/toasts.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
 	import { comTransicao, trocarTemaComRevelacao } from '$lib/transicoes';
 	import { iniciais } from '$shared/nome';
@@ -161,7 +161,25 @@
 		);
 	}
 
+	// --- Busca rápida -------------------------------------------------------
+	// Só o computador a abre: baixa na primeira vez, fora do JS inicial (RNF-03).
+	let TelaPaleta = $state.raw<typeof import('./PaletaComandos.svelte').default | null>(null);
+
+	async function alternarPaleta() {
+		try {
+			TelaPaleta ??= (await import('./PaletaComandos.svelte')).default;
+			paletaAberta = !paletaAberta;
+		} catch {
+			toasts.erro('Não foi possível abrir a busca. Verifique a conexão e tente de novo.');
+		}
+	}
+
 	function aoTeclar(e: KeyboardEvent) {
+		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+			e.preventDefault();
+			void alternarPaleta();
+			return;
+		}
 		// "[" recolhe/abre o menu (atalho de teclado: sem animação, por regra).
 		if (e.key !== '[' || e.ctrlKey || e.metaKey || e.altKey || editavel(e.target)) return;
 		if (!window.matchMedia('(min-width: 960px)').matches) return;
@@ -224,7 +242,7 @@
 		{naoLidas}
 		temaEscuro={tema.efetivo === 'escuro'}
 		aoTema={alternarTema}
-		aoBuscar={() => (paletaAberta = true)}
+		aoBuscar={alternarPaleta}
 		aoTour={iniciarTour}
 		aoSair={sair}
 		{saindo}
@@ -303,7 +321,7 @@
 	/>
 </Gaveta>
 
-<PaletaComandos bind:aberta={paletaAberta} aoTour={iniciarTour} />
+{#if TelaPaleta}<TelaPaleta bind:aberta={paletaAberta} aoTour={iniciarTour} />{/if}
 {#if TelaTour}<TelaTour />{/if}
 {#if TelaPainel}<TelaPainel />{/if}
 
