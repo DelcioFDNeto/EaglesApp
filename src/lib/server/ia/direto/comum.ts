@@ -12,6 +12,7 @@ import { diaDoEncontro, horaDoEncontro } from '$shared/convite';
 import { MAIORIDADE, idadeEm } from '$shared/idade';
 import { numeroDoDia, palavrasDe, type Leitura } from '../leitura';
 import type { PessoaConhecida, Pseudonimos } from '../pseudonimos';
+import type { Encontro } from './encontros';
 
 /** `completo`: o rótulo quando há outro botão com o mesmo nome ("Abrir PG da Semana"). */
 type AtalhoDaParte = Atalho & { completo?: string };
@@ -25,24 +26,40 @@ export type Parte = {
 	usou?: readonly string[];
 };
 
+/** O encontro da página aberta, e quantas das últimas mensagens da pessoa foram feitas nela. */
+export type Pagina = { encontro: Encontro; perguntas: number };
+
+export type Opcoes = {
+	agora: Date;
+	p: Pseudonimos;
+	equipe: readonly PessoaConhecida[];
+	pagina?: Pagina | null;
+};
+
 /** `null`: esta parte do app não entendeu a pergunta, e ela fica para a conversa. */
 export type Resposta = (pedido: Pedido) => Promise<Parte | null>;
 
 export class Pedido {
 	/** Tipos de encontro citados e o que o leitor não reconheceu: cada resposta diz o que usou. */
 	readonly palavras: readonly string[];
+	readonly agora: Date;
+	/** O encontro da página aberta, se houver uma. */
+	readonly aberto: Encontro | null;
+	/** O texto vai à IA: nome e contato viram código, e o endereço fica de fora (ADR 0003). */
+	readonly paraIa: boolean;
+	private readonly p: Pseudonimos;
 	private readonly nascimentos: ReadonlyMap<string, string | null>;
 
 	constructor(
 		readonly banco: Database,
 		readonly actor: Actor,
-		readonly agora: Date,
 		readonly l: Leitura,
-		private readonly p: Pseudonimos,
-		equipe: readonly PessoaConhecida[],
-		/** O texto vai à IA: nome e contato viram código, e o endereço fica de fora (ADR 0003). */
-		readonly paraIa = false
+		{ agora, p, equipe, pagina, paraIa = false }: Opcoes & { paraIa?: boolean }
 	) {
+		this.agora = agora;
+		this.p = p;
+		this.aberto = pagina?.encontro ?? null;
+		this.paraIa = paraIa;
 		this.palavras = [...l.tipos, ...l.sobra];
 		this.nascimentos = new Map(equipe.map((x) => [x.id, x.nascimento]));
 	}

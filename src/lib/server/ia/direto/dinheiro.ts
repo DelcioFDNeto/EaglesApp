@@ -11,7 +11,7 @@ import { limitesDoMes, mesDe, rotuloMes } from '$shared/financeiro/meses';
 import type { Periodo } from '../leitura';
 import { palavrasDe } from '../leitura';
 import { contar, enumerar, pessoasCitadas, quando, type Parte, type Pedido } from './comum';
-import { encontros, comPalavras } from './encontros';
+import { comPalavras, daPagina, encontros } from './encontros';
 
 const FINANCEIRO = { rotulo: 'Ver financeiro', href: '/financeiro' };
 const CONTRIBUICOES = { rotulo: 'Ver contribuições', href: '/financeiro/contribuicoes' };
@@ -44,7 +44,7 @@ export async function financeiro(p: Pedido): Promise<Parte | null> {
 	if (l.contribuicao) return contribuintes(p);
 	// "Quem gastou mais?" não tem resposta pronta.
 	if (l.quem) return null;
-	if (p.palavras.length > 0) return (await doEncontro(p)) ?? (await daCategoria(p));
+	if (p.palavras.length > 0 || l.daTela) return (await doEncontro(p)) ?? (await daCategoria(p));
 	if (l.saldo || (!l.periodo && !l.movimento)) return saldo(p);
 	return doPeriodo(p, l.periodo ?? esteMes(p));
 }
@@ -123,8 +123,13 @@ async function aprovacoes(p: Pedido): Promise<Parte> {
 
 /** "Quanto deu o bazar?" */
 async function doEncontro(p: Pedido): Promise<Parte | null> {
-	const todos = [...(await encontros(p, 'passados')), ...(await encontros(p, 'proximos'))];
-	const achados = comPalavras(todos, p.palavras);
+	const aberto = daPagina(p.com({ este: true }));
+	const achados = aberto
+		? [aberto]
+		: comPalavras(
+				[...(await encontros(p, 'passados')), ...(await encontros(p, 'proximos'))],
+				p.palavras
+			);
 	if (achados.length === 0) return null;
 	const resultados = new Map(
 		(await resultadosPorEvento(p.banco, p.actor.teamId)).map((r) => [r.eventoId, r])

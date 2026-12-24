@@ -94,9 +94,16 @@ let ctx: BancoDeTeste;
 const id: Record<string, string> = {};
 const tk: Record<string, string> = {};
 
-function chamar(token: string, body: unknown, cabecalhos: Record<string, string> = {}) {
+function chamar(
+	token: string,
+	body: unknown,
+	cabecalhos: Record<string, string> = {},
+	pagina = ''
+) {
+	const url = new URL(`https://app.eagles.test/api/ia/conversa${pagina}`);
 	return {
-		request: new Request('https://app.eagles.test/api/ia/conversa', {
+		url,
+		request: new Request(url, {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json',
@@ -539,6 +546,80 @@ describe('chat do assistente', () => {
 		} finally {
 			ligado = true;
 		}
+	});
+
+	describe('com a página de um encontro aberta', () => {
+		const ev: Record<string, string> = {};
+		const naPagina = (token: string, textos: string[], pagina: string) =>
+			conversaRoute.POST(
+				chamar(token, { conversa: C1, mensagens: textos.map(pessoa) }, {}, pagina)
+			);
+		beforeAll(async () => {
+			const [tipo] = await ctx.db.select().from(eventType).where(eq(eventType.slug, 'pg'));
+			for (const [chave, title, dias] of [
+				['antes', 'PG da varanda', 2],
+				['aberto', 'PG da praça', 9]
+			] as const) {
+				const [e] = await ctx.db
+					.insert(event)
+					.values({
+						teamId: ctx.teamId,
+						eventTypeId: tipo!.id,
+						title,
+						startsAt: new Date(Date.now() + dias * 86_400_000)
+					})
+					.returning({ id: event.id });
+				ev[chave] = e!.id;
+			}
+		});
+		afterAll(async () => {
+			for (const e of Object.values(ev)) await ctx.db.delete(event).where(eq(event.id, e));
+		});
+
+		it('a pergunta curta é dele, e nada vai ao provedor', async () => {
+			const antes = enviados.length;
+			const r = await naPagina(tk.lider!, ['Quem vai?'], `?encontro=${ev.aberto}&nela=1`);
+			expect(await r.json()).toMatchObject({
+				provedor: 'deterministico',
+				resposta: expect.stringMatching(/^PG da praça \(/),
+				atalhos: [{ rotulo: 'Abrir encontro', href: `/eventos/${ev.aberto}` }]
+			});
+			expect(enviados.length).toBe(antes);
+		});
+
+		it('sem dizer quantas foram feitas nela, só a última foi', async () => {
+			const textos = ['Quando é o próximo PG?', 'E quem vai?'];
+			const so = await (await naPagina(tk.lider!, textos, `?encontro=${ev.aberto}`)).json();
+			expect(so.resposta).toMatch(/^PG da praça/);
+			const duas = `?encontro=${ev.aberto}&nela=2`;
+			expect((await (await naPagina(tk.lider!, textos, duas)).json()).resposta).toMatch(
+				/^PG da varanda/
+			);
+			const demais = `?encontro=${ev.aberto}&nela=99`;
+			expect((await (await naPagina(tk.lider!, textos, demais)).json()).resposta).toMatch(
+				/^PG da varanda/
+			);
+		});
+
+		it('na pergunta aberta, os dados são só dele, e o título nunca entra nas instruções', async () => {
+			responder = responderOk('Que tal uma roda de conversa?');
+			const texto = 'Me ajuda a preparar a dinâmica deste encontro';
+			await naPagina(tk.lider!, [texto], `?encontro=${ev.aberto}&nela=1`);
+			expect(dadosEnviados()).toContain('PG da praça');
+			expect(dadosEnviados()).not.toContain('PG da varanda');
+			expect(enviados.at(-1)!.system).not.toContain('praça');
+			await naPagina(tk.lider!, [texto], '');
+			expect(dadosEnviados()).toContain('PG da varanda');
+		});
+
+		it('endereço estranho é ignorado, como se não houvesse página', async () => {
+			responder = responderOk('Não sei de qual encontro você fala.');
+			for (const pagina of ['?encontro=abc', `?encontro=${id.lider}`, '?nela=2']) {
+				const r = await naPagina(tk.lider!, ['Quem vai?'], pagina);
+				expect(await r.json()).toMatchObject({ ok: true, provedor: 'anthropic' });
+				expect(dadosEnviados()).toBeNull();
+			}
+		});
 	});
 
 	describe('aos poucos', () => {

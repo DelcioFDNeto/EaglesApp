@@ -10,6 +10,7 @@ import { criarPessoaComPapel } from './helpers/financeiro';
 import { setTestDatabase } from '../../src/lib/server/db';
 import { resetEnvCache } from '../../src/lib/server/env';
 import { responderDireto, type RespostaDireta } from '../../src/lib/server/ia/direto';
+import { encontroDaPagina } from '../../src/lib/server/ia/direto/encontros';
 import { Pseudonimos, nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
 import { loadActor } from '../../src/lib/server/policy/actor';
 import { salvarConfigContribuicao } from '../../src/lib/server/financeiro/config-contribuicao';
@@ -41,13 +42,20 @@ let ctx: BancoDeTeste;
 const id: Record<string, string> = {};
 const ev: Record<string, string> = {};
 
-async function pergunta(quem: string, ...textos: string[]): Promise<RespostaDireta | null> {
+async function perguntar(
+	quem: string,
+	textos: string[],
+	aberto: { evento: string; perguntas: number } | null = null
+): Promise<RespostaDireta | null> {
 	const actor = (await loadActor(ctx.db, id[quem]!))!;
 	const equipe = await nomesConhecidos(ctx.db, ctx.teamId);
 	const p = new Pseudonimos();
 	p.conhecer(equipe);
-	return responderDireto(ctx.db, actor, textos, { agora: new Date(), p, equipe });
+	const encontro = aberto && (await encontroDaPagina(ctx.db, actor, ev[aberto.evento]!));
+	const pagina = encontro && { encontro, perguntas: aberto.perguntas };
+	return responderDireto(ctx.db, actor, textos, { agora: new Date(), p, equipe, pagina });
 }
+const pergunta = (quem: string, ...textos: string[]) => perguntar(quem, textos);
 /** O texto da resposta; falha se a pergunta ficou aberta. */
 async function texto(quem: string, ...textos: string[]): Promise<string> {
 	const r = await pergunta(quem, ...textos);
@@ -996,5 +1004,147 @@ describe('outras', () => {
 		expect((await pergunta('visita', 'quem faz aniversário este mês?'))!.semPermissao).toEqual([
 			'aniversarios'
 		]);
+	});
+});
+
+describe('com a página de um encontro aberta', () => {
+	/** Todas as perguntas foram feitas nela. */
+	async function naPagina(evento: string, quem: string, ...textos: string[]): Promise<string> {
+		const r = await perguntar(quem, textos, { evento, perguntas: textos.length });
+		if (!r) throw new Error(`"${textos.at(-1)}" ficou sem resposta direta`);
+		return r.texto;
+	}
+	const PG = 'PG da Semana (sábado, 26/12, às 19h30)';
+
+	it('responde dele, mesmo quando há outro antes', async () => {
+		expect(await naPagina('pg', 'ciclano', 'Quem vai?')).toMatch(
+			/^PG da Semana \(sábado, 26\/12, às 19h30\)\nVão \(2, mais 2 convidados\): Fulano de Tal e participante P\d+\.\nNão vai \(1\): você\.$/
+		);
+		expect(await naPagina('pg', 'lider', 'Que horas começa?')).toBe(
+			[
+				'PG da Semana: sábado, 26/12, às 19h30. Faltam 3 dias.',
+				'Local: Rua das Acácias, 100 - Centro (Casa do Fulano)',
+				'Você ainda não respondeu se vai.'
+			].join('\n')
+		);
+		expect(await naPagina('pg', 'fulano', 'Quem é o responsável?')).toBe(
+			`Responsável por ${PG}: Beltrana Lima.`
+		);
+		expect(await naPagina('pg', 'fulano', 'Quem está na escala?')).toMatch(
+			/^PG da Semana \(.*\):\n• Divisão das comidas: participante P\d+\n• Louvor: Ciclano Souza\n• Dinâmica: ninguém ainda$/
+		);
+		expect(await naPagina('pg', 'ciclano', 'Eu já confirmei?')).toBe(`${PG}\nVocê não vai.`);
+		expect(await naPagina('pg', 'fulano', 'Me fala deste encontro')).toContain(
+			'PG da Semana: sábado, 26/12'
+		);
+	});
+
+	it('a pessoa ou a função citada também é dele', async () => {
+		expect(await naPagina('pg', 'fulano', 'O Ciclano vai?')).toBe(
+			`${PG}\nCiclano Souza disse que não vai.`
+		);
+		expect(await naPagina('pg', 'fulano', 'Quem vai?', 'E o Ciclano?')).toBe(
+			`${PG}\nCiclano Souza disse que não vai.`
+		);
+		expect(await naPagina('pg', 'fulano', 'Quem canta?')).toBe(`Louvor: Ciclano Souza, em ${PG}.`);
+		expect(await texto('fulano', 'Quem canta?')).toContain('Culto de Natal');
+		expect(await naPagina('pg', 'fulano', 'O Fulano está na escala?')).toBe(
+			`Você não está na escala de ${PG}.`
+		);
+		expect(await naPagina('pg', 'ciclano', 'Qual a minha função neste encontro?')).toBe(
+			'Você está na escala:\n• sábado, 26/12, às 19h30: Louvor em PG da Semana (você disse que não pode)'
+		);
+		expect(await naPagina('pg', 'fulano', 'Qual a minha função neste encontro?')).toBe(
+			`Você não está na escala de ${PG}.`
+		);
+	});
+
+	it('quem veio, no que já passou', async () => {
+		expect(await naPagina('pgAntigo', 'lider', 'Quem veio?')).toBe(
+			'PG de novembro (sexta-feira, 20/11, às 19h30): 2 pessoas vieram.\nCiclano Souza e Fulano de Tal.'
+		);
+		expect(await texto('lider', 'Quem veio?')).toContain('PG de dezembro');
+		expect(await naPagina('pgAntigo', 'fulano', 'Quem veio?')).toBe(
+			'Quem veio e quem faltou só aparece para quem acompanha a frequência.'
+		);
+		expect(await naPagina('pgPassado', 'ciclano', 'Eu vim neste encontro?')).toBe(
+			'PG de dezembro (sexta-feira, 18/12, às 19h30): você faltou.'
+		);
+		expect(await naPagina('pg', 'lider', 'Quem veio?')).toBe(`${PG} ainda não aconteceu.`);
+		expect(await naPagina('bazar', 'lider', 'Quem faltou?')).toBe(
+			'Bazar da águia (sábado, 05/12, às 15h) não teve chamada.'
+		);
+	});
+
+	it('a pergunta que cita outro é do outro', async () => {
+		expect(await naPagina('pg', 'lider', 'Quando é o próximo culto?')).toContain('Culto de Natal');
+		expect(await naPagina('pg', 'lider', 'Quem vai no culto?')).toContain('Culto de Natal');
+		expect(await naPagina('pg', 'lider', 'Quando é a noite de jogos?')).toContain('Noite de jogos');
+		expect(await naPagina('pg', 'lider', 'Quais os próximos encontros?')).toMatch(
+			/^Próximos encontros:\n• .*Culto de Natal/
+		);
+		expect(await naPagina('pg', 'lider', 'Quando é o próximo culto?', 'E quem vai?')).toContain(
+			'Culto de Natal'
+		);
+		expect(
+			await naPagina('pg', 'lider', 'Quem vai no próximo culto?', 'E neste encontro?')
+		).toContain(PG);
+	});
+
+	it('o tipo dito sem "este" só é dele no sentido da pergunta', async () => {
+		expect(await naPagina('pgPassado', 'lider', 'Quem vai no PG?')).toContain(PG);
+		expect(await naPagina('pgAntigo', 'lider', 'Quem veio no PG?')).toContain('PG de novembro');
+		expect(await naPagina('pgPassado', 'lider', 'Quem vai nesse PG?')).toContain('PG de dezembro');
+	});
+
+	it('tarefas e dinheiro dele', async () => {
+		const [t] = await ctx.db
+			.insert(tarefa)
+			.values({
+				teamId: ctx.teamId,
+				titulo: 'Levar as cadeiras',
+				eventId: ev.pg,
+				responsavelPersonId: id.fulano,
+				criadoPorPersonId: id.lider!
+			})
+			.returning({ id: tarefa.id });
+		expect(await naPagina('pg', 'lider', 'Quais as tarefas deste encontro?')).toBe(
+			'1 tarefa aberta de PG da Semana:\n• Levar as cadeiras: Fulano de Tal'
+		);
+		expect(await naPagina('culto', 'lider', 'Tarefas deste encontro')).toBe(
+			'Nenhuma tarefa aberta de Culto de Natal.'
+		);
+		await ctx.db.delete(tarefa).where(eq(tarefa.id, t!.id));
+
+		expect(
+			(await naPagina('bazar', 'lider', 'Quanto gastamos neste evento?')).replace(/\u00a0/g, ' ')
+		).toBe(
+			'Bazar da águia (sábado, 05/12, às 15h): entraram R$ 200,00 e saíram R$ 30,00. Resultado: R$ 170,00.'
+		);
+		expect(await naPagina('pg', 'lider', 'Quanto deu este evento?')).toContain(
+			'não tem nada lançado'
+		);
+	});
+
+	it('cancelado, diz isso', async () => {
+		for (const t of ['Quem vai?', 'Que horas é?', 'Quem está na escala?']) {
+			expect(await naPagina('cancelado', 'lider', t)).toBe(
+				'Culto cancelado (domingo, 27/12, às 19h30) foi cancelado.'
+			);
+		}
+		expect(await naPagina('cancelado', 'lider', 'Quando é o próximo culto?')).toContain(
+			'Culto de Natal'
+		);
+	});
+
+	it('o que a pessoa não vê não entra na conversa', async () => {
+		const pagina = { evento: 'norte', perguntas: 1 };
+		expect(await perguntar('ciclano', ['Quem vai?'], pagina)).toBeNull();
+		expect((await perguntar('fulano', ['Quem vai?'], pagina))!.texto).toContain('Noite de jogos');
+	});
+
+	it('o que foi perguntado antes de abrir a página fica para trás', async () => {
+		const textos = ['Quando é o próximo culto?', 'E quem vai?'];
+		expect((await perguntar('lider', textos, { evento: 'pg', perguntas: 1 }))!.texto).toContain(PG);
 	});
 });

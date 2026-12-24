@@ -455,3 +455,211 @@ describe('duas perguntas numa mensagem', () => {
 		expect(lidas[0]!.sobra).toContain('triste');
 	});
 });
+
+describe('"este", "nesse", "deste"', () => {
+	it('antes do dia, só reforça', () => {
+		expect(lendo('Quem vai neste sábado?')).toMatchObject({
+			assuntos: ['confirmacoes'],
+			sobra: []
+		});
+		expect(dias(lendo('O que tem nesse sábado?'))).toBe('2026-12-26..2026-12-27');
+	});
+
+	it('antes do encontro, é o de que se falava', () => {
+		const falando = (depois: string) =>
+			lerConversa(['Quando é o próximo culto?', depois], AGORA).at(-1)!;
+		expect(falando('Quem vai nesse encontro?')).toMatchObject({
+			assuntos: ['confirmacoes'],
+			tipos: ['culto'],
+			proximo: true,
+			sobra: []
+		});
+		expect(falando('Quem é o responsável?')).toMatchObject({
+			assuntos: ['agenda'],
+			tipos: ['culto'],
+			responsavel: true
+		});
+		expect(lendo('Quem vai nesse PG?')).toMatchObject({
+			assuntos: ['confirmacoes'],
+			tipos: ['pg'],
+			sobra: []
+		});
+	});
+
+	it('quantas pessoas num encontro são as que vão, não o número de encontros', () => {
+		expect(lendo('Quantas pessoas no próximo PG?').assuntos).toEqual(['confirmacoes']);
+		expect(lendo('Quantas pessoas neste encontro?').assuntos).toEqual(['confirmacoes']);
+		expect(lendo('Quantos encontros temos em janeiro?').assuntos).toEqual(['agenda']);
+	});
+});
+
+describe('continuar no encontro de que se falava', () => {
+	const depois = (...textos: string[]) => lerConversa(textos, AGORA).at(-1)!;
+
+	it('quem prega nele', () => {
+		expect(depois('Quando é o próximo culto?', 'E quem prega?')).toMatchObject({
+			assuntos: [],
+			quem: true,
+			tipos: ['culto'],
+			proximo: true,
+			sobra: ['prega']
+		});
+	});
+	it('quem veio e quem faltou no mesmo', () => {
+		for (const faltou of ['E quem faltou?', 'Quem faltou?']) {
+			expect(depois('Quem veio no PG de novembro?', faltou)).toMatchObject({
+				assuntos: ['frequencia'],
+				faltas: true,
+				tipos: ['pg'],
+				periodo: { rotulo: 'em novembro' }
+			});
+		}
+		expect(depois('Quando foi o último culto?', 'Quem veio?')).toMatchObject({
+			assuntos: ['frequencia'],
+			tipos: ['culto'],
+			ultimo: true
+		});
+	});
+	it('"que horas é?" é a hora dele; "que horas são?", a do relógio', () => {
+		expect(depois('Quando é o próximo culto?', 'Que horas é?')).toMatchObject({
+			assuntos: ['agenda'],
+			tipos: ['culto']
+		});
+		expect(depois('Quando é o próximo culto?', 'Que horas são?').assuntos).toEqual(['relogio']);
+		expect(lendo('Que horas é?').assuntos).toEqual(['relogio']);
+	});
+	it('quem vai não é do que já passou', () => {
+		expect(depois('Quem veio no último PG?', 'E quem vai?').assuntos).toEqual([]);
+	});
+	it('quantas pessoas no que passou são as que vieram', () => {
+		expect(lendo('Quantas pessoas no último PG?').assuntos).toEqual(['frequencia']);
+		expect(lendo('Quantas pessoas foram no PG de novembro?').assuntos).toEqual(['frequencia']);
+	});
+	it.each(['Quantos visitantes no encontro?', 'Quanto gastamos com eventos?'])(
+		'%s: sem dizer qual, não há número pronto',
+		(pergunta) => {
+			expect(lendo(pergunta).sobra).not.toEqual([]);
+		}
+	);
+});
+
+describe('com a página de um encontro aberta', () => {
+	/** Todas as perguntas foram feitas nela. */
+	const naPagina = (...textos: string[]) => lerConversa(textos, AGORA, textos.length).at(-1)!;
+
+	it.each([
+		['Quem vai?', 'confirmacoes'],
+		['Quantos vão?', 'confirmacoes'],
+		['Quem confirmou?', 'confirmacoes'],
+		['Quem ainda não respondeu?', 'confirmacoes'],
+		['Eu já confirmei?', 'confirmacoes'],
+		['Quem está na escala?', 'escalas'],
+		['Falta alguém na escala?', 'escalas'],
+		['Que horas começa?', 'agenda'],
+		['Onde é?', 'agenda'],
+		['Quem é o responsável?', 'agenda'],
+		['Quem veio?', 'frequencia'],
+		['Quem faltou?', 'frequencia'],
+		['Quem vai neste encontro?', 'confirmacoes'],
+		['Quando é esse PG?', 'agenda'],
+		['Tarefas deste encontro', 'tarefas'],
+		['Quanto gastamos neste evento?', 'financeiro'],
+		['Quem vai no encontro?', 'confirmacoes'],
+		['Me fala deste encontro', 'agenda'],
+		['Quanto falta?', 'agenda'],
+		['Quantos dias faltam?', 'agenda'],
+		['Quantas pessoas neste encontro?', 'confirmacoes']
+	])('%s é dele', (pergunta, assunto) => {
+		const l = naPagina(pergunta);
+		expect([l.assuntos, l.daTela, l.sobra]).toEqual([[assunto], true, []]);
+	});
+
+	it.each([
+		'Quais são os próximos eventos?',
+		'O que tem essa semana?',
+		'Quando é o próximo PG?',
+		'Quem veio no último PG?',
+		'Quem vai no sábado?',
+		'Quais eventos temos?',
+		'Qual o saldo do caixa?',
+		'Quanto gastamos este mês?',
+		'Quais são as minhas escalas?',
+		'Tenho alguma tarefa pendente?',
+		'Quem está sumido?',
+		'Como está a frequência?'
+	])('%s não é dele', (pergunta) => {
+		expect(naPagina(pergunta).daTela).toBe(false);
+	});
+
+	it('com o tipo dito, quem responde confere se é ele', () => {
+		expect(naPagina('Quem vai no PG?')).toMatchObject({ tipos: ['pg'], daTela: true, este: false });
+		expect(naPagina('Quem vai nesse PG?')).toMatchObject({
+			tipos: ['pg'],
+			daTela: true,
+			este: true
+		});
+		expect(naPagina('Tem PG?').daTela).toBe(false);
+	});
+
+	it('o nome de alguém ou de uma função também é dele', () => {
+		expect(naPagina('O Fulano vai?')).toMatchObject({
+			assuntos: ['confirmacoes'],
+			daTela: true,
+			sobra: ['fulano']
+		});
+		expect(naPagina('Quem prega?')).toMatchObject({ daTela: true, quem: true, sobra: ['prega'] });
+		expect(naPagina('Quem vai?', 'E o Ciclano?')).toMatchObject({
+			assuntos: ['confirmacoes'],
+			daTela: true,
+			sobra: ['ciclano']
+		});
+	});
+
+	it('"e neste?", depois de falar de outro, volta para ele', () => {
+		const l = naPagina('Quem vai no próximo culto?', 'E neste encontro?');
+		expect(l).toMatchObject({
+			assuntos: ['confirmacoes'],
+			tipos: [],
+			proximo: false,
+			daTela: true
+		});
+		expect(naPagina('Quem vai?', 'E no sábado?')).toMatchObject({
+			assuntos: ['confirmacoes'],
+			daTela: false,
+			periodo: { rotulo: 'no sábado, 26/12' }
+		});
+	});
+
+	it('sem a página, a pergunta curta continua aberta', () => {
+		expect(lendo('Quem vai?').assuntos).toEqual([]);
+		expect(lendo('Que horas começa?').assuntos).toEqual([]);
+		expect(lendo('Quem vai no próximo PG?').daTela).toBe(false);
+	});
+
+	it('duas perguntas, e a continuação, falam do mesmo', () => {
+		const duas = lerConversa(['Que horas começa e quem vai?'], AGORA, 1);
+		expect(duas.map((l) => [l.assuntos, l.daTela])).toEqual([
+			[['agenda'], true],
+			[['confirmacoes'], true]
+		]);
+		expect(naPagina('Que horas começa?', 'E quem vai?')).toMatchObject({
+			assuntos: ['confirmacoes'],
+			daTela: true
+		});
+	});
+
+	it('falando de outro encontro nesta página, a conversa segue nele', () => {
+		expect(naPagina('Quando é o próximo culto?', 'Quem vai?')).toMatchObject({
+			tipos: ['culto'],
+			proximo: true,
+			daTela: false
+		});
+	});
+
+	it('a conversa de outra tela não puxa a pergunta desta', () => {
+		const [l] = lerConversa(['Quando é o próximo culto?', 'E quem vai?'], AGORA, 1);
+		expect(l).toMatchObject({ assuntos: ['confirmacoes'], tipos: [], daTela: true });
+		const [dinheiro] = lerConversa(['Quanto gastamos em outubro?', 'E em novembro?'], AGORA, 1);
+		expect(dinheiro).toMatchObject({ assuntos: ['financeiro'], daTela: false });
+	});
+});

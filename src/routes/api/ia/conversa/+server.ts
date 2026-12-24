@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { and, count, eq, gte } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '$server/db';
 import { aiInteractionLog } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
@@ -12,6 +13,7 @@ import {
 	responderConversa,
 	respostaPronta,
 	type Escuta,
+	type PaginaAberta,
 	type Respondida,
 	type SemResposta
 } from '$server/ia/responder';
@@ -25,9 +27,9 @@ import { LIMITE_DIARIO_MENSAGENS, type RespostaConversa } from '$shared/conversa
  * registro de uso guarda só os assuntos.
  *
  * Com `Accept: text/event-stream`, a resposta do modelo sai enquanto ele escreve, e quem fecha a
- * tela para o modelo também.
+ * tela para o modelo também. Com `?encontro=`, a pergunta foi feita na página dele: "quem vai?".
  */
-export const POST = async ({ request, locals }) => {
+export const POST = async ({ request, locals, url }) => {
 	const banco = db();
 	const auth = await autenticarAtor(request, banco, locals?.actor);
 	if (!auth) return json({ erro: 'Não autenticado' }, { status: 401 });
@@ -66,7 +68,11 @@ export const POST = async ({ request, locals }) => {
 	const responder = async (escuta: Escuta = {}): Promise<RespostaConversa | SemResposta> => {
 		const r = cuidado
 			? respostaPronta(cuidado.texto, cuidado.atalhos)
-			: await responderConversa(banco, actor, entrada, { agora, ...escuta });
+			: await responderConversa(banco, actor, entrada, {
+					agora,
+					aberta: paginaAberta(url),
+					...escuta
+				});
 		if ('erro' in r) {
 			// A falha não gasta o limite do dia. Parar no meio gasta: o modelo já trabalhou.
 			if (r.motivo === 'cancelada') await registrar(banco, actor, respostaPronta('', []));
@@ -92,6 +98,18 @@ export const POST = async ({ request, locals }) => {
 		enviar('erro' in r ? { tipo: 'erro', erro: r.erro } : { tipo: 'fim', resposta: r });
 	});
 };
+
+const esquemaPagina = z.object({
+	encontro: z.string().uuid(),
+	/** Quantas das últimas mensagens da pessoa foram feitas nela, com a nova. */
+	nela: z.coerce.number().int().min(1).catch(1)
+});
+
+/** Vai no endereço porque é só contexto: o que vier estranho é ignorado, não recusado. */
+function paginaAberta(url: URL): PaginaAberta | null {
+	const lida = esquemaPagina.safeParse(Object.fromEntries(url.searchParams));
+	return lida.success ? { encontroId: lida.data.encontro, perguntas: lida.data.nela } : null;
+}
 
 type Banco = ReturnType<typeof db>;
 

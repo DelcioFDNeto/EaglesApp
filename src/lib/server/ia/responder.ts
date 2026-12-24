@@ -22,6 +22,7 @@ import {
 } from './conversa';
 import { lembreteDeCuidado } from './cuidado';
 import { dadosDaEquipe, responderDireto, type RespostaDireta } from './direto';
+import { encontroDaPagina } from './direto/encontros';
 import { gerarRespostaLlm, type ChamadaLlm, type RespostaLlm } from './provedor';
 import { Pseudonimos, codigosEnviados, nomesConhecidos } from './pseudonimos';
 
@@ -29,6 +30,8 @@ export type Respondida = Omit<RespostaConversa, 'ok' | 'restantes'> & { tokens: 
 type Motivo = Extract<RespostaLlm, { ok: false }>['motivo'];
 /** Quem acompanha a resposta aos poucos: os pedaços, já com os nomes, e quantos há na frente. */
 export type Escuta = Pick<ChamadaLlm, 'aoReceber' | 'aoEsperar' | 'sinal'>;
+/** A página de encontro aberta, e quantas das últimas mensagens da pessoa foram feitas nela. */
+export type PaginaAberta = { encontroId: string; perguntas: number };
 /** O modelo falhou e não há dado para mostrar no lugar. */
 export type SemResposta = { erro: string; motivo: Motivo };
 
@@ -82,7 +85,13 @@ export async function responderConversa(
 	banco: Database,
 	actor: Actor,
 	{ conversa, mensagens }: EntradaConversa,
-	{ agora, aoReceber, aoEsperar, sinal }: { agora: Date } & Escuta
+	{
+		agora,
+		aberta,
+		aoReceber,
+		aoEsperar,
+		sinal
+	}: { agora: Date; aberta?: PaginaAberta | null } & Escuta
 ): Promise<Respondida | SemResposta> {
 	const nova = mensagens.at(-1)!.texto.trim();
 	const biblia = responderSobreBiblia(nova);
@@ -95,11 +104,16 @@ export async function responderConversa(
 	p.conhecer(equipe);
 
 	const daPessoa = mensagens.filter((m) => m.papel === 'pessoa').map((m) => m.texto);
-	const direta = await responderDireto(banco, actor, daPessoa, { agora, p, equipe });
+	const encontro = aberta && (await encontroDaPagina(banco, actor, aberta.encontroId));
+	const pagina = encontro && {
+		encontro,
+		perguntas: Math.min(aberta.perguntas, daPessoa.length)
+	};
+	const opcoes = { agora, p, equipe, pagina };
+	const direta = await responderDireto(banco, actor, daPessoa, opcoes);
 	if (direta) return daEquipe(direta);
 
-	const citados = (paraIa: boolean) =>
-		dadosDaEquipe(banco, actor, nova, { agora, p, equipe, paraIa });
+	const citados = (paraIa: boolean) => dadosDaEquipe(banco, actor, nova, { ...opcoes, paraIa });
 	const lembrete = lembreteDeCuidado(nova);
 	const config = await carregarConfigIa(banco, actor.teamId);
 	if (!config.ativo) {

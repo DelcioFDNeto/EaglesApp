@@ -1,5 +1,5 @@
 /** Frequência e quem precisa de atenção. A conta é a da tela Frequência (`presenca/frequencia.ts`). */
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { groupMember, person, presence } from '$server/db/schema';
 import { can, groupsWhere } from '$server/policy/policy';
 import {
@@ -23,7 +23,14 @@ import {
 	type Parte,
 	type Pedido
 } from './comum';
-import { abrir, comLugar, encontrosPedidos, semEncontro, type Encontro } from './encontros';
+import {
+	abrir,
+	comLugar,
+	daPagina,
+	encontrosPedidos,
+	semEncontro,
+	type Encontro
+} from './encontros';
 
 const DIA_MS = 86_400_000;
 const PERFIL = { rotulo: 'Ver meu perfil', href: '/perfil' };
@@ -50,8 +57,18 @@ export async function frequencia(p: Pedido): Promise<Parte | null> {
 	const grupos = groupsWhere(actor, 'attendance.report');
 	if (!propria && !global && grupos.length === 0) return semAcesso(p, 'a frequência');
 
+	const aberto = daPagina(p.com({ passado: true }), l.tipos);
+	if (aberto && aberto.inicio > p.agora) {
+		return {
+			texto: `${comLugar(p, aberto)} ainda não aconteceu.`,
+			atalhos: [abrir(p, aberto)],
+			usou: p.palavras
+		};
+	}
 	if (l.minhas) {
-		if (p.palavras.length > 0) return null;
+		if (l.sobra.length > 0) return null;
+		if (aberto && propria) return daChamadaDele(p, aberto, actor.personId);
+		if (l.tipos.length > 0) return null;
 		return propria ? daPessoa(p, { id: actor.personId, nome: '' }) : semAcesso(p, 'a frequência');
 	}
 
@@ -145,6 +162,16 @@ async function chamadaPedida(p: Pedido): Promise<Encontro | null> {
 	return ordenados.find((e) => comChamada.has(e.id)) ?? ordenados[0]!;
 }
 
+/** "Eu vim neste encontro?" */
+async function daChamadaDele(p: Pedido, e: Encontro, personId: string): Promise<Parte> {
+	const [r] = await p.banco
+		.select({ status: presence.status })
+		.from(presence)
+		.where(and(eq(presence.eventId, e.id), eq(presence.personId, personId)));
+	const dito = !r ? 'você não está na chamada' : veio(r) ? 'você veio' : 'você faltou';
+	return { texto: `${comLugar(p, e)}: ${dito}.`, atalhos: [abrir(p, e)], usou: p.palavras };
+}
+
 async function daChamada(p: Pedido, e: Encontro, pessoas: readonly Citada[]): Promise<Parte> {
 	const { l, actor } = p;
 	const atalhos = [abrir(p, e)];
@@ -164,7 +191,7 @@ async function daChamada(p: Pedido, e: Encontro, pessoas: readonly Citada[]): Pr
 		const linhas = pessoas.map(({ id, nome }) => {
 			const r = registros.find((x) => x.id === id);
 			const dito = !r ? 'não está na chamada' : veio(r) ? 'veio' : 'faltou';
-			return `${p.nomeDe(id, nome)} ${dito}.`;
+			return `${comMaiuscula(p.nomeDe(id, nome))} ${dito}.`;
 		});
 		return pronta([onde, ...linhas].join('\n'));
 	}

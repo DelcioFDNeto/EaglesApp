@@ -4,6 +4,7 @@ import { escala, eventRegistration, person, responsabilidade } from '$server/db/
 import { can, groupsWhere } from '$server/policy/policy';
 import { encontroAberto, presencaDeQuemEstaNaEscala } from '$server/responsabilidades/resposta';
 import { listarTarefas } from '$server/tarefas/regras';
+import { comMaiuscula } from '$shared/convite';
 import { precisaDeOutraPessoa, situacaoNaEscala, type SituacaoNaEscala } from '$shared/escala';
 import { diaDe } from '$shared/financeiro/meses';
 import { palavrasDe } from '../leitura';
@@ -17,7 +18,15 @@ import {
 	type Parte,
 	type Pedido
 } from './comum';
-import { comLugar, encontrosPedidos, nomeDoTipo, semEncontro, type Encontro } from './encontros';
+import {
+	cancelado,
+	comLugar,
+	daPagina,
+	encontrosPedidos,
+	nomeDoTipo,
+	semEncontro,
+	type Encontro
+} from './encontros';
 
 const VER_ESCALAS = { rotulo: 'Ver escalas', href: '/responsabilidades' };
 const VER_TAREFAS = { rotulo: 'Ver tarefas', href: '/tarefas' };
@@ -174,8 +183,11 @@ export async function escalas(p: Pedido): Promise<Parte | null> {
 		p,
 		doEncontro.filter((w) => !l.tipos.includes(w))
 	);
-	const achados = await encontrosPedidos(p, pessoas.length > 0 ? l.tipos : doEncontro);
+	const palavras = pessoas.length > 0 ? l.tipos : doEncontro;
+	const achados = await encontrosPedidos(p, palavras);
 	if (!achados) return null;
+	const fim = cancelado(p, achados);
+	if (fim) return fim;
 	if (achados.length === 0 && doEncontro.length > 0 && pessoas.length === 0 && !l.minhas) {
 		const doTitulo = l.sobra.filter((w) => !usou.has(w));
 		return { ...(await semEncontro(p.com({ sobra: doTitulo }))), usou: p.palavras };
@@ -205,7 +217,7 @@ export async function escalas(p: Pedido): Promise<Parte | null> {
 	if (l.minhas || pessoas.length > 0) {
 		const ids = new Set(l.minhas ? [actor.personId] : pessoas.map((x) => x.id));
 		const deles = itens.filter((i) => i.personId && ids.has(i.personId) && serve(i, funcoes));
-		return pronta(funcoesDe(p, deles, l.minhas ? null : pessoas));
+		return pronta(funcoesDe(p, deles, l.minhas ? null : pessoas, daPagina(p, palavras)));
 	}
 	if (funcoes.length > 0) return pronta(quemFaz(p, itens, funcoes, soUm ? alvo[0] : undefined));
 
@@ -236,12 +248,21 @@ const cuidaDeAlguma = ({ actor }: Pedido) =>
 	can(actor, 'responsibility.manage') || groupsWhere(actor, 'responsibility.manage').length > 0;
 
 /** Onde a própria pessoa, ou quem ela citou, serve. `pessoas` nula: a própria. */
-function funcoesDe(p: Pedido, itens: readonly Item[], pessoas: readonly Citada[] | null): string {
+function funcoesDe(
+	p: Pedido,
+	itens: readonly Item[],
+	pessoas: readonly Citada[] | null,
+	so: Encontro | null
+): string {
 	const { l } = p;
-	const passado = l.passado || l.ultimo;
-	const quem = pessoas ? enumerar(pessoas.map((x) => p.nomeDe(x.id, x.nome))) : 'Você';
+	const passado = so ? so.inicio < p.agora : l.passado || l.ultimo;
+	const quem = comMaiuscula(
+		pessoas ? enumerar(pessoas.map((x) => p.nomeDe(x.id, x.nome))) : 'você'
+	);
 	if (itens.length === 0) {
-		const onde = l.periodo?.rotulo ?? (passado ? 'até aqui' : 'dos próximos encontros');
+		const onde = so
+			? `de ${comLugar(p, so)}`
+			: (l.periodo?.rotulo ?? (passado ? 'até aqui' : 'dos próximos encontros'));
 		return `${quem} não ${passado ? 'aparece' : pessoas && pessoas.length > 1 ? 'estão' : 'está'} na escala ${onde}.`;
 	}
 	const mostrar = l.um || l.ultimo ? itens.slice(0, 1) : itens;
@@ -367,7 +388,9 @@ export async function tarefas(p: Pedido): Promise<Parte | null> {
 
 	let itens = await listarTarefas(p.banco, actor, { status: 'aberta', somenteMinhas: l.minhas });
 	let pessoas: Citada[] = [];
-	if (p.palavras.length > 0) {
+	const encontro = daPagina(p);
+	if (encontro) itens = itens.filter((t) => t.evento?.id === encontro.id);
+	else if (p.palavras.length > 0) {
 		pessoas = await pessoasCitadas(p, p.palavras);
 		const doTexto = itens.filter((t) => {
 			const palavras = new Set(
@@ -399,10 +422,11 @@ export async function tarefas(p: Pedido): Promise<Parte | null> {
 			: ['tarefa aberta', 'tarefas abertas'];
 	const nomes = enumerar(pessoas.map((x) => p.nomeDe(x.id, x.nome)));
 	const pronta = (texto: string): Parte => ({ texto, atalhos: [VER_TAREFAS], usou: p.palavras });
+	const deste = encontro ? ` de ${p.escrito(encontro.titulo)}` : '';
 	if (itens.length === 0) {
-		if (l.minhas) return pronta(`Você não tem ${tipo}.`);
+		if (l.minhas) return pronta(`Você não tem ${tipo}${deste}.`);
 		const deQue = l.tipos.length > 0 ? ` de ${enumerar(l.tipos.map(nomeDoTipo))}` : '';
-		return pronta(nomes ? `Nenhuma ${tipo} com ${nomes}.` : `Nenhuma ${tipo}${deQue}.`);
+		return pronta(nomes ? `Nenhuma ${tipo} com ${nomes}.` : `Nenhuma ${tipo}${deste || deQue}.`);
 	}
 
 	const total = contar(itens.length, tipo!, tipos!);
@@ -411,7 +435,7 @@ export async function tarefas(p: Pedido): Promise<Parte | null> {
 		itens.length > 1 && nAtrasadas > 0 ? `, ${contar(nAtrasadas, 'atrasada', 'atrasadas')}` : '';
 	const titulo = nomes
 		? `Tarefas de ${nomes} (${itens.length}${atraso}):`
-		: `${l.minhas ? 'Você tem ' : ''}${total}${atraso}:`;
+		: `${l.minhas ? 'Você tem ' : ''}${total}${deste}${atraso}:`;
 	return pronta(
 		lista(
 			titulo,

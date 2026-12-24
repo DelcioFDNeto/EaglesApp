@@ -1,13 +1,14 @@
 /** Agenda e presença confirmada: o que está marcado, quando, onde e quem vai. */
-import { and, asc, count, desc, eq, gte, inArray, lt, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, lt, ne, type SQL } from 'drizzle-orm';
+import type { Database } from '$server/db';
 import { event, eventRegistration, eventType, group, person, presence } from '$server/db/schema';
 import { quemFaltaResponder } from '$server/eventos/convidados';
 import { respostaAoEncontro } from '$server/eventos/minha-resposta';
 import { carregarPublico, filtroVisibilidadeEventos } from '$server/eventos/publico';
 import { lerOpcoes } from '$server/eventos/regras';
-import { can, groupsWhere } from '$server/policy/policy';
+import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import { encontroAberto } from '$server/responsabilidades/resposta';
-import { horaDoEncontro } from '$shared/convite';
+import { comMaiuscula, horaDoEncontro } from '$shared/convite';
 import { chavesQueConfirmam, textoDaResposta } from '$shared/rsvp';
 import { numeroDoDia, palavrasDe } from '../leitura';
 import {
@@ -48,12 +49,13 @@ export const podeVerEncontros = ({ actor }: Pedido) =>
 	can(actor, 'event.view', { personId: actor.personId }) ||
 	groupsWhere(actor, 'event.view').length > 0;
 
-/** Os encontros que a pessoa vê, sem os cancelados: os do período, os que vêm ou os que passaram. */
-export async function encontros(
-	{ banco, actor, agora, l }: Pedido,
-	quais: 'periodo' | 'proximos' | 'passados'
+/** Os encontros que a pessoa vê, entre os que servem. */
+async function buscar(
+	banco: Database,
+	actor: Actor,
+	servem: SQL | undefined,
+	ordem: SQL = asc(event.startsAt)
 ): Promise<Encontro[]> {
-	const passados = quais === 'passados';
 	const linhas = await banco
 		.select({
 			id: event.id,
@@ -76,21 +78,9 @@ export async function encontros(
 		.innerJoin(eventType, eq(eventType.id, event.eventTypeId))
 		.leftJoin(group, eq(group.id, event.groupId))
 		.where(
-			and(
-				eq(event.teamId, actor.teamId),
-				ne(event.status, 'cancelled'),
-				quais === 'periodo'
-					? and(gte(event.startsAt, l.periodo!.de), lt(event.startsAt, l.periodo!.ate))
-					: passados
-						? and(
-								lt(event.startsAt, agora),
-								gte(event.startsAt, new Date(agora.getTime() - 731 * DIA_MS))
-							)
-						: gte(event.startsAt, agora),
-				await filtroVisibilidadeEventos(banco, actor)
-			)
+			and(eq(event.teamId, actor.teamId), servem, await filtroVisibilidadeEventos(banco, actor))
 		)
-		.orderBy(passados ? desc(event.startsAt) : asc(event.startsAt))
+		.orderBy(ordem)
 		.limit(400);
 	const todas = (...textos: Array<string | null>) =>
 		new Set(textos.flatMap((t) => (t ? palavrasDe(t) : [])));
@@ -100,6 +90,34 @@ export async function encontros(
 		palavras: todas(e.titulo, tipo, tipoSlug, grupo, e.local)
 	}));
 }
+
+/** Os do período, os que vêm ou os que passaram, sem os cancelados. */
+export async function encontros(
+	{ banco, actor, agora, l }: Pedido,
+	quais: 'periodo' | 'proximos' | 'passados'
+): Promise<Encontro[]> {
+	const passados = quais === 'passados';
+	const [de, ate] =
+		quais === 'periodo'
+			? [l.periodo!.de, l.periodo!.ate]
+			: passados
+				? [new Date(agora.getTime() - 731 * DIA_MS), agora]
+				: [agora, null];
+	return buscar(
+		banco,
+		actor,
+		and(
+			ne(event.status, 'cancelled'),
+			gte(event.startsAt, de),
+			ate ? lt(event.startsAt, ate) : undefined
+		),
+		passados ? desc(event.startsAt) : asc(event.startsAt)
+	);
+}
+
+/** O da página aberta, mesmo cancelado; `null` se a pessoa não o vê. */
+export const encontroDaPagina = async (banco: Database, actor: Actor, id: string) =>
+	(await buscar(banco, actor, eq(event.id, id)))[0] ?? null;
 
 /** Como cada tipo de encontro se escreve, para dizer que ele não foi encontrado. */
 const NOMES_DE_TIPO: Record<string, [nome: string, marcado: string]> = {
@@ -134,6 +152,27 @@ export const comLugar = (p: Pedido, e: Encontro) =>
 const olhaParaTras = ({ l }: Pedido) => l.passado || l.ultimo;
 
 /**
+ * O encontro da página aberta, quando a pergunta é dele. "Quem vai no PG?" na página de um PG que
+ * já passou é do próximo; "nesse PG", não.
+ */
+export function daPagina(p: Pedido, palavras: readonly string[] = p.palavras): Encontro | null {
+	const { aberto, l } = p;
+	if (!aberto || !l.daTela || comPalavras([aberto], palavras).length === 0) return null;
+	const noSentido = aberto.inicio < p.agora === olhaParaTras(p);
+	return palavras.length === 0 || l.este || noSentido ? aberto : null;
+}
+
+/** Do encontro cancelado, que só a página aberta traz, não há mais o que dizer. */
+export const cancelado = (p: Pedido, achados: readonly Encontro[]): Parte | null =>
+	achados[0]?.status === 'cancelled'
+		? {
+				texto: `${comLugar(p, achados[0])} foi cancelado.`,
+				atalhos: [abrir(p, achados[0])],
+				usou: p.palavras
+			}
+		: null;
+
+/**
  * Os encontros de que a pergunta fala. `[]` quando não há nenhum; `null` quando ela cita uma
  * palavra que não é de encontro nenhum, e então a pergunta não é esta.
  */
@@ -141,6 +180,8 @@ export async function encontrosPedidos(
 	p: Pedido,
 	palavras: readonly string[] = p.palavras
 ): Promise<Encontro[] | null> {
+	const este = daPagina(p, palavras);
+	if (este) return [este];
 	const direcao = p.l.periodo ? 'periodo' : olhaParaTras(p) ? 'passados' : 'proximos';
 	const achados = comPalavras(await encontros(p, direcao), palavras);
 	if (achados.length > 0 || palavras.every((w) => p.l.tipos.includes(w))) return achados;
@@ -225,6 +266,8 @@ export async function agenda(p: Pedido): Promise<Parte | null> {
 	const achados = await encontrosPedidos(p);
 	if (!achados) return null;
 	if (achados.length === 0) return semEncontro(p);
+	const fim = cancelado(p, achados);
+	if (fim) return fim;
 	if (l.responsavel) return responsavel(p, achados[0]!);
 	if (l.um || l.ultimo) return umEncontro(p, achados[0]!);
 
@@ -333,6 +376,8 @@ export async function confirmacoes(p: Pedido): Promise<Parte | null> {
 	const achados = await encontrosPedidos(p);
 	if (!achados) return null;
 	if (achados.length === 0) return semEncontro(p);
+	const fim = cancelado(p, achados);
+	if (fim) return fim;
 
 	const alvo = l.periodo && !l.um ? achados.slice(0, 3) : achados.slice(0, 1);
 	if (l.minhas) return minhasRespostas(p, alvo);
@@ -444,6 +489,8 @@ async function confirmacoesDe(p: Pedido, pessoas: readonly Citada[]): Promise<Pa
 	const achados = await encontrosPedidos(p, p.l.tipos);
 	if (!achados) return null;
 	if (achados.length === 0) return semEncontro(p.com({ sobra: [] }));
+	const fim = cancelado(p, achados);
+	if (fim) return fim;
 	const e = achados[0]!;
 	const inscricoes = await inscricoesDe(p, e.id);
 	const opcoes = lerOpcoes(e.rsvpOptions);
@@ -457,7 +504,7 @@ async function confirmacoesDe(p: Pedido, pessoas: readonly Citada[]): Promise<Pa
 				: i.option === 'nao_vou'
 					? 'disse que não vai'
 					: `respondeu "${p.escrito(opcoes.find((o) => o.key === i.option)?.label ?? i.option)}"`;
-		return `${p.nomeDe(id, nome)} ${dito}.`;
+		return `${comMaiuscula(p.nomeDe(id, nome))} ${dito}.`;
 	});
 	return {
 		texto: [comLugar(p, e), ...linhas].join('\n'),

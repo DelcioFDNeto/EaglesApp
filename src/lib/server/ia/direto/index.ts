@@ -19,12 +19,12 @@ import {
 	inicioDoDia,
 	ler,
 	lerConversa,
+	naPaginaDoEncontro,
 	numeroDoDia,
 	type Assunto,
 	type Leitura
 } from '../leitura';
-import type { PessoaConhecida, Pseudonimos } from '../pseudonimos';
-import { Pedido, type Parte, type Resposta } from './comum';
+import { Pedido, type Opcoes, type Parte, type Resposta } from './comum';
 import { financeiro } from './dinheiro';
 import { agenda, confirmacoes } from './encontros';
 import { aniversarios, pessoas } from './pessoas';
@@ -57,19 +57,17 @@ const RESPOSTAS: Record<Assunto, Resposta> = {
 const COM_FUNCAO: ReadonlySet<Assunto> = new Set(['agenda', 'confirmacoes']);
 
 type ParteDe = Parte & { assunto: Assunto };
-type Opcoes = { agora: Date; p: Pseudonimos; equipe: readonly PessoaConhecida[] };
 
 /** `textos`: as mensagens da pessoa nesta conversa, a nova por último. */
 export async function responderDireto(
 	banco: Database,
 	actor: Actor,
 	textos: readonly string[],
-	{ agora, p, equipe }: Opcoes
+	opcoes: Opcoes
 ): Promise<RespostaDireta | null> {
 	const partes: ParteDe[] = [];
-	const responder = (l: Leitura) =>
-		responderPergunta(new Pedido(banco, actor, agora, l, p, equipe));
-	for (const l of lerConversa(textos, agora)) {
+	const responder = (l: Leitura) => responderPergunta(new Pedido(banco, actor, l, opcoes));
+	for (const l of lerConversa(textos, opcoes.agora, opcoes.pagina?.perguntas)) {
 		const lidas =
 			(await responder(l)) ??
 			(l.senao && (!l.seRespondida || (await responder(l.seRespondida)))
@@ -96,17 +94,18 @@ export async function dadosDaEquipe(
 	banco: Database,
 	actor: Actor,
 	texto: string,
-	{ agora, p, equipe, paraIa }: Opcoes & { paraIa: boolean }
+	opcoes: Opcoes & { paraIa: boolean }
 ): Promise<RespostaDireta | null> {
-	const lida = ler(texto, agora);
+	const { agora, p, pagina, paraIa } = opcoes;
+	const lida = ler(texto, agora, pagina ? naPaginaDoEncontro() : {});
 	const partes: ParteDe[] = [];
 	for (const assunto of assuntosCitados(texto)) {
 		// Os filtros que o app entendeu valem; as palavras que ele não conhece são da pergunta aberta.
-		const { periodo, tipos, minhas } = lida;
+		const { periodo, tipos, minhas, daTela, este } = lida;
+		const filtros = { periodo, tipos, minhas, daTela, este, um: daTela };
 		const inteira = { ...lida, assuntos: [assunto], sobra: [] };
-		const simples = { ...ler('', agora), assuntos: [assunto], periodo, tipos, minhas };
-		const pedir = (l: Leitura) =>
-			RESPOSTAS[assunto](new Pedido(banco, actor, agora, l, p, equipe, paraIa));
+		const simples = { ...ler('', agora), assuntos: [assunto], ...filtros };
+		const pedir = (l: Leitura) => RESPOSTAS[assunto](new Pedido(banco, actor, l, opcoes));
 		const parte = (await pedir(inteira)) ?? (await pedir(simples));
 		// "Como ajudar amigos afastados?" não pede a lista de quem sumiu.
 		if (!parte || (parte.semPermissao && assunto === 'atencao')) continue;
@@ -135,22 +134,28 @@ function atalhosDe(partes: readonly Parte[]): Atalho[] {
 /** "Comprar", "trazer", "abrir": o que se faz numa tarefa. */
 const INFINITIVO = /^\w{2,}[aei]r$/;
 
-async function assuntosDe(pedido: Pedido): Promise<Leitura['assuntos']> {
+/** O pedido com o assunto que só dá para saber aqui: "quem prega?" é da escala. */
+async function comAssunto(pedido: Pedido): Promise<Pedido> {
 	const { assuntos, quem, minhas, sobra } = pedido.l;
-	// "Onde vejo os aniversariantes?" pergunta da tela, não da lista.
-	if (assuntos.includes('telas')) return ['telas'];
+	if (assuntos.includes('telas')) return pedido;
 	// "Quem ora por mim?" é pedido, não consulta à escala.
 	if (quem && !minhas && sobra.length > 0 && assuntos.every((a) => COM_FUNCAO.has(a))) {
-		if ((await funcoesCitadas(pedido)).funcoes.length > 0) return ['escalas'];
-		// "Quem vai comprar o gelo?": pode ser o título de uma tarefa.
-		if (assuntos.length === 0 && sobra.some((w) => INFINITIVO.test(w))) return ['tarefas'];
+		if ((await funcoesCitadas(pedido)).funcoes.length > 0) {
+			return pedido.com({ assuntos: ['escalas'] });
+		}
+		// "Quem vai comprar o gelo?": pode ser o título de uma tarefa, de qualquer encontro.
+		if (sobra.some((w) => INFINITIVO.test(w)) && (assuntos.length === 0 || pedido.l.daTela)) {
+			return pedido.com({ assuntos: ['tarefas'], daTela: false });
+		}
 	}
-	return assuntos;
+	return pedido;
 }
 
 /** `null` quando o app não entendeu alguma palavra da pergunta. */
-async function responderPergunta(pedido: Pedido): Promise<ParteDe[] | null> {
-	const assuntos = await assuntosDe(pedido);
+async function responderPergunta(cru: Pedido): Promise<ParteDe[] | null> {
+	const pedido = await comAssunto(cru);
+	// "Onde vejo os aniversariantes?" pergunta da tela, não da lista.
+	const assuntos: Assunto[] = pedido.l.assuntos.includes('telas') ? ['telas'] : pedido.l.assuntos;
 	if (assuntos.length === 0) return null;
 	const partes: ParteDe[] = [];
 	for (const assunto of assuntos) {
