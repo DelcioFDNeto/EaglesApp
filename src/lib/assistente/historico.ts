@@ -23,7 +23,13 @@ export type ResultadoAta = {
  * os resultados dos atalhos guardam também o que o cartão mostra.
  */
 export type MensagemTela =
-	| { id: string; papel: 'pessoa'; texto: string }
+	| {
+			id: string;
+			papel: 'pessoa';
+			texto: string;
+			/** O encontro da página aberta quando ela perguntou. */
+			encontro?: string;
+	  }
 	| {
 			id: string;
 			papel: 'assistente';
@@ -57,6 +63,7 @@ export type MensagemTela =
 			texto: string;
 			/** A pergunta que ficou sem resposta, quando adianta mandar de novo. */
 			pergunta?: string;
+			encontro?: string;
 	  };
 
 /** As últimas mensagens (sem os erros), cortadas, com a nova no fim: no máximo 12. */
@@ -73,6 +80,20 @@ export function historicoParaEnvio(
 			.map((m) => ({ papel: m.papel, texto: cortar(m.texto, CORTE_ANTERIOR) })),
 		{ papel: 'pessoa', texto: nova }
 	];
+}
+
+/**
+ * O endereço do envio. Na página de um encontro, diz qual é e quantas das últimas perguntas, com a
+ * nova, foram feitas nela. Vai no endereço porque a API antiga recusaria um campo novo no corpo.
+ */
+export function enderecoDoEnvio(
+	anteriores: readonly MensagemTela[],
+	encontro: string | undefined
+): string {
+	if (!encontro) return '/api/ia/conversa';
+	const perguntas = anteriores.filter((m) => m.papel === 'pessoa');
+	const fora = perguntas.findLastIndex((m) => m.encontro !== encontro);
+	return `/api/ia/conversa?encontro=${encontro}&nela=${perguntas.length - fora}`;
 }
 
 /** A ata como volta ao assistente: o resumo, depois decisões e tarefas com hífen. */

@@ -4,7 +4,7 @@ import { financeCategory, financeTransaction } from '$server/db/schema';
 import { calcularResumoFinanceiro, formatarCentavos } from '$server/financeiro/calculos';
 import { montarContribuicoes } from '$server/financeiro/contribuicoes';
 import { montarPainel, resultadosPorEvento } from '$server/financeiro/painel';
-import { escopoFinanceiro } from '$server/financeiro/visibilidade';
+import { escopoFinanceiro, semAcessoAoFinanceiro } from '$server/financeiro/visibilidade';
 import { can } from '$server/policy/policy';
 import { comMaiuscula } from '$shared/convite';
 import { limitesDoMes, mesDe, rotuloMes } from '$shared/financeiro/meses';
@@ -23,7 +23,8 @@ const veTudo = ({ actor }: Pedido) =>
 
 export async function financeiro(p: Pedido): Promise<Parte | null> {
 	const { l, actor } = p;
-	const proprio = escopoFinanceiro(actor).proprio;
+	// O que é da pessoa, ela vê com qualquer acesso ao financeiro (`podeVerMovimentacao`).
+	const proprio = !semAcessoAoFinanceiro(escopoFinanceiro(actor));
 
 	if (l.meuDinheiro) {
 		if (p.palavras.length > 0) return null;

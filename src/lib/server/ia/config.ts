@@ -163,8 +163,7 @@ export async function lerResumoConfigIaMaster(banco: Database, teamId: string) {
 }
 
 /** Metadados públicos (sem URL nem chave) exibidos no Assistente. */
-export async function lerStatusPublicoIa(banco: Database, teamId: string) {
-	const cfg = await carregarConfigIa(banco, teamId);
+export function statusPublicoIa(cfg: ConfigProvedor) {
 	const meta = metadadoProvedorIa(cfg.IA_PROVEDOR);
 	return {
 		provedor: cfg.ativo ? cfg.IA_PROVEDOR : ('deterministico' as ProvedorIa),

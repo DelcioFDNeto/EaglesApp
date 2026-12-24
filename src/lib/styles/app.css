@@ -342,11 +342,15 @@ input[type='radio'] {
 .vt-barra {
 	view-transition-name: barra-inferior;
 }
+.vt-assistente {
+	view-transition-name: assistente;
+}
 
 /* O tema revela a página inteira de uma vez: sem pedaços separados. */
 html[data-vt='tema'] .vt-conteudo,
 html[data-vt='tema'] .vt-menu,
-html[data-vt='tema'] .vt-barra {
+html[data-vt='tema'] .vt-barra,
+html[data-vt='tema'] .vt-assistente {
 	view-transition-name: none;
 }
 
@@ -361,14 +365,16 @@ html[data-vt='tema'] .vt-barra {
 	animation-timing-function: var(--ease-saida);
 }
 
-/* Menu e barra ficam parados: só o "depois", ao vivo — o indicador ativo
-   desliza dentro dele com a própria transição CSS. */
+/* Menu, barra e botão do assistente ficam parados: só o "depois", ao vivo — o
+   indicador ativo desliza dentro dele com a própria transição CSS. */
 html:not([data-vt='menu'])::view-transition-old(menu-lateral),
-::view-transition-old(barra-inferior) {
+::view-transition-old(barra-inferior),
+::view-transition-old(assistente) {
 	display: none;
 }
 html:not([data-vt='menu'])::view-transition-new(menu-lateral),
-::view-transition-new(barra-inferior) {
+::view-transition-new(barra-inferior),
+::view-transition-new(assistente) {
 	animation: none;
 }
 

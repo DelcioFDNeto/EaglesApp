@@ -185,7 +185,6 @@
 		background: var(--cor-superficie);
 		border: 1px solid var(--cor-linha);
 		border-bottom-left-radius: var(--raio-sm);
-		box-shadow: inset 3px 0 0 var(--mod-assistente);
 	}
 	.cartao {
 		width: min(36rem, 100%);

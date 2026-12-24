@@ -13,6 +13,8 @@ import { responderDireto, type RespostaDireta } from '../../src/lib/server/ia/di
 import { encontroDaPagina } from '../../src/lib/server/ia/direto/encontros';
 import { Pseudonimos, nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
 import { loadActor } from '../../src/lib/server/policy/actor';
+import { sugestoesDaTela } from '../../src/lib/assistente/na-tela';
+import { itensNavegacao } from '../../src/lib/navegacao';
 import { salvarConfigContribuicao } from '../../src/lib/server/financeiro/config-contribuicao';
 import {
 	contributionRule,
@@ -800,6 +802,10 @@ describe('financeiro', () => {
 		expect(await texto('ciclano', 'tô devendo contribuição?')).toBe(
 			'Falta a sua contribuição de dezembro/2026: R$ 20,00. Em atraso: novembro/2026.'
 		);
+		// Como na tela, quem cuida só de um subgrupo também vê a sua.
+		expect(await texto('conselheiro', 'estou em dia com a contribuição?')).toBe(
+			'Você não está na lista de contribuição mensal.'
+		);
 	});
 
 	it('recebemos e pagamos são jeitos de dizer entrou e saiu', async () => {
@@ -1147,4 +1153,29 @@ describe('com a página de um encontro aberta', () => {
 		const textos = ['Quando é o próximo culto?', 'E quem vai?'];
 		expect((await perguntar('lider', textos, { evento: 'pg', perguntas: 1 }))!.texto).toContain(PG);
 	});
+});
+
+describe('sugestões do painel', () => {
+	it.each(['lider', 'conselheiro', 'fulano'])(
+		'%s: toda sugestão de toda tela tem resposta na hora, dentro do que a pessoa vê',
+		async (quem) => {
+			const actor = (await loadActor(ctx.db, id[quem]!))!;
+			const permissoes = [...new Set(actor.assignments.flatMap((a) => [...a.permissions]))];
+			const telas = [...itensNavegacao(permissoes).map((i) => i.href), '/menu'];
+			const falhas: string[] = [];
+			for (const tela of telas) {
+				for (const s of sugestoesDaTela(tela, permissoes)) {
+					const r = await perguntar(quem, [s]);
+					if (!r || r.semPermissao.length > 0) falhas.push(`${tela}: ${s}`);
+				}
+			}
+			for (const evento of ['pg', 'pgPassado', 'culto']) {
+				for (const s of sugestoesDaTela(`/eventos/${ev[evento]}`, permissoes)) {
+					const r = await perguntar(quem, [s], { evento, perguntas: 1 });
+					if (!r || r.semPermissao.length > 0) falhas.push(`${evento}: ${s}`);
+				}
+			}
+			expect(falhas).toEqual([]);
+		}
+	);
 });

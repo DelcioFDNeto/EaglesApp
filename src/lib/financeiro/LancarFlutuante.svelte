@@ -41,7 +41,7 @@
 </script>
 
 {#if permissoes && disponivel}
-	<button type="button" class="lancar" aria-label={rotulo} onclick={() => abrir()}>
+	<button type="button" class="lancar" data-no-canto aria-label={rotulo} onclick={() => abrir()}>
 		<Icone nome="plus" tamanho={26} />
 	</button>
 	<FolhaLancamento bind:aberta {permissoes} {inicial} {aoSalvar} />

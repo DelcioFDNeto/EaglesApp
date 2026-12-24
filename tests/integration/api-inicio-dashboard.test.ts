@@ -553,6 +553,7 @@ describe('§22 — Dashboard por papel em GET /api/inicio', () => {
 			despesasPendentes: 1
 		});
 		expect(d.dashboard.pendencias.sugestoesIaPendentes).toBeUndefined();
+		expect(d.assistente).toBe(false);
 
 		// Ao ligar `ia_assistente`, sugestões pendentes passam a aparecer respeitando escopo
 		const resFlag = await flagsRoute.PUT({
@@ -570,6 +571,7 @@ describe('§22 — Dashboard por papel em GET /api/inicio', () => {
 		} as any);
 		const dComIa = await resComIa.json();
 		expect(dComIa.dashboard.pendencias.sugestoesIaPendentes).toBe(2);
+		expect(dComIa.assistente).toBe(true);
 	});
 
 	it('Conselheiro recebe frequência, subgrupos e pendências operacionais, mas NUNCA recebe financeiro nem despesas pendentes', async () => {
@@ -645,5 +647,7 @@ describe('§22 — Dashboard por papel em GET /api/inicio', () => {
 		expect(d.notificacoesNaoLidas).toBe(0);
 		expect(d.dashboard).toEqual({ perfil: 'visitante' });
 		expect(Object.keys(d.dashboard)).toEqual(['perfil']);
+		// O assistente está ligado, mas a pessoa não pode usar.
+		expect(d.assistente).toBe(false);
 	});
 });

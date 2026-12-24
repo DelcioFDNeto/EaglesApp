@@ -1,5 +1,6 @@
 /** A conversa do assistente do lado do app: o que aparece enquanto a resposta chega e quando ela falha. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { limparAoSair } from '../../src/lib/ao-sair';
 import { conversa } from '../../src/lib/assistente/conversa.svelte';
 import type { EventoDaConversa, RespostaConversa } from '../../src/lib/shared/conversa-ia';
 
@@ -183,4 +184,47 @@ describe('quando falha', () => {
 		expect(ultima()).toMatchObject({ papel: 'erro', texto: 'Sem conexão. Tente de novo.' });
 		expect(conversa.enviando).toBe(false);
 	});
+});
+
+describe('na página de um encontro', () => {
+	/** Os endereços chamados, sem o da API. */
+	function enderecos() {
+		const fetchFalso = vi.fn(async (_url: string) => Response.json(RESPOSTA));
+		vi.stubGlobal('fetch', fetchFalso);
+		return () => fetchFalso.mock.calls.map(([url]) => url.replace(/^.*\/api\/ia\/conversa/, ''));
+	}
+
+	it('o envio diz qual está aberto e quantas perguntas seguidas foram feitas nele', async () => {
+		const chamados = enderecos();
+		await conversa.enviar('Quais os próximos eventos?');
+		await conversa.enviar('Quem vai?', 'a');
+		await conversa.enviar('E quem não vai?', 'a');
+		await conversa.enviar('Quem vai?', 'b');
+		await conversa.enviar('Obrigado');
+		await conversa.enviar('Quem vai?', 'b');
+		expect(chamados()).toEqual([
+			'',
+			'?encontro=a&nela=1',
+			'?encontro=a&nela=2',
+			'?encontro=b&nela=1',
+			'',
+			'?encontro=b&nela=1'
+		]);
+	});
+
+	it('tentar de novo é no mesmo encontro, sem contar a que falhou', async () => {
+		json({ erro: 'Fora do ar.' }, 503);
+		await conversa.enviar('Quem vai?', 'a');
+		const chamados = enderecos();
+		await conversa.repetir(ultima()!.id);
+		expect(chamados()).toEqual(['?encontro=a&nela=1']);
+		expect(textos()).toEqual(['Quem vai?', 'Leia João 3:16.']);
+	});
+});
+
+it('quem sai da conta não deixa a conversa para o próximo', async () => {
+	json(RESPOSTA);
+	await conversa.enviar('Um versículo?');
+	limparAoSair();
+	expect([conversa.mensagens.length, conversa.restantes]).toEqual([0, null]);
 });

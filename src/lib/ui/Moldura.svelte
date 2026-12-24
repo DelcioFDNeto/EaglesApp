@@ -10,6 +10,8 @@
 	import MenuLateral from './nav/MenuLateral.svelte';
 	import BarraInferior from './nav/BarraInferior.svelte';
 	import MapaModulos from './nav/MapaModulos.svelte';
+	import BotaoAssistente from '$lib/assistente/BotaoAssistente.svelte';
+	import { painel } from '$lib/assistente/painel.svelte';
 	import { rotaDaTrocaDeSenha } from '$lib/destino';
 	import { estaAtivo, itensBarraInferior, itensNavegacao } from '$lib/navegacao';
 	import { recentes } from '$lib/recentes.svelte';
@@ -41,6 +43,15 @@
 	const pendencias = $derived(sessao.dados?.pendencias ?? null);
 	const proximoEvento = $derived(sessao.dados?.proximoEvento ?? null);
 	const trocarSenha = $derived(sessao.dados?.trocarSenha === true && caminho !== '/conta/senha');
+
+	// Na tela do Assistente a conversa já está aberta; no tour, o canto é do cartão dele.
+	const comAssistente = $derived(
+		sessao.dados?.assistente === true &&
+			!sessao.dados.trocarSenha &&
+			!tour.ativo &&
+			!estaAtivo(caminho, '/assistente')
+	);
+	const TelaPainel = $derived(comAssistente ? painel.tela : null);
 
 	const menuAtivo = $derived(
 		caminho === '/menu' ||
@@ -124,6 +135,7 @@
 			gavetaAberta = false;
 		}
 		paletaAberta = false;
+		painel.aberto = false;
 		caminhoRecente = to?.url.pathname ?? null;
 		tituloRecente = '';
 		tick().then(registrarRecente);
@@ -198,7 +210,7 @@
 
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 
-<div class="moldura" class:recolhida>
+<div class="moldura" class:recolhida class:com-assistente={comAssistente}>
 	<!-- Desktop: menu lateral fixo -->
 	<MenuLateral
 		{itens}
@@ -263,6 +275,8 @@
 		{@render children()}
 	</div>
 
+	{#if comAssistente}<BotaoAssistente />{/if}
+
 	<!-- Celular: barra inferior -->
 	<BarraInferior
 		itens={naBarra}
@@ -291,6 +305,7 @@
 
 <PaletaComandos bind:aberta={paletaAberta} aoTour={iniciarTour} />
 {#if TelaTour}<TelaTour />{/if}
+{#if TelaPainel}<TelaPainel />{/if}
 
 <style>
 	.moldura {
@@ -488,8 +503,19 @@
 		}
 	}
 
+	.moldura {
+		--fim-da-area: var(--esp-4);
+	}
+
+	/* O fim da tela rola até passar do botão do canto. */
+	.com-assistente {
+		--fim-da-area: calc(48px + var(--esp-6));
+	}
+
 	.area {
-		padding-bottom: calc(var(--altura-barra) + env(safe-area-inset-bottom, 0px) + var(--esp-4));
+		padding-bottom: calc(
+			var(--altura-barra) + env(safe-area-inset-bottom, 0px) + var(--fim-da-area)
+		);
 	}
 
 	/* ---------------- Desktop ---------------- */
@@ -505,8 +531,8 @@
 			display: none;
 		}
 
-		.area {
-			padding-bottom: var(--esp-7);
+		.moldura:not(.com-assistente) {
+			--fim-da-area: var(--esp-7);
 		}
 
 		.faixa-senha {

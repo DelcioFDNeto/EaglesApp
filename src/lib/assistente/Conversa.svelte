@@ -15,11 +15,14 @@
 	let {
 		sugestoes,
 		podeConversar,
+		encontro = undefined,
 		embutida = false,
 		atalhos = undefined
 	}: {
 		sugestoes: readonly string[];
 		podeConversar: boolean;
+		/** O da página aberta por baixo do painel: "quem vai?" é dele. */
+		encontro?: string;
 		embutida?: boolean;
 		/** Entre a conversa e o campo. */
 		atalhos?: Snippet;
@@ -76,16 +79,24 @@
 		);
 	});
 
+	/** Quem abre um encontro no meio da conversa vê o que dá para perguntar dele. */
+	const chegouAoEncontro = $derived(
+		encontro !== undefined &&
+			!conversa.enviando &&
+			conversa.mensagens.findLast((m) => m.papel === 'pessoa')?.encontro !== encontro
+	);
+
 	/** Quem usa teclado continua no campo. No celular não: abriria o teclado por cima da resposta. */
+	const temTeclado = () => matchMedia('(pointer: fine)').matches;
 	function voltarAoCampo() {
-		if (matchMedia('(pointer: fine)').matches) campo?.focus();
+		if (temTeclado()) campo?.focus();
 	}
 
 	async function enviar(mensagem: string) {
 		if (!podeConversar || !podeEnviar(mensagem, conversa.enviando)) return;
 		texto = '';
 		voltarAoCampo();
-		await conversa.enviar(mensagem);
+		await conversa.enviar(mensagem, encontro);
 	}
 
 	function parar(e: MouseEvent) {
@@ -104,6 +115,18 @@
 	}
 </script>
 
+{#snippet perguntas(rotulo: string)}
+	{#if podeConversar}
+		<ul class="sugestoes" aria-label={rotulo}>
+			{#each sugestoes as s (s)}
+				<li>
+					<button type="button" class="sugestao" onclick={() => enviar(s)}>{s}</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
+
 <div class="conversa" class:embutida>
 	<div class="lista" bind:this={lista} aria-live="polite" aria-relevant="additions">
 		{#if conversa.mensagens.length === 0}
@@ -112,15 +135,7 @@
 				titulo="Como posso ajudar?"
 				texto="Pergunte sobre o app, a Bíblia ou a equipe."
 			/>
-			{#if podeConversar}
-				<ul class="sugestoes" aria-label="Sugestões de pergunta">
-					{#each sugestoes as s (s)}
-						<li>
-							<button type="button" class="sugestao" onclick={() => enviar(s)}>{s}</button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
+			{@render perguntas('Sugestões de pergunta')}
 		{:else}
 			<ol class="mensagens" aria-label="Conversa com o assistente">
 				{#each conversa.mensagens as m (m.id)}
@@ -146,6 +161,9 @@
 	</div>
 
 	{@render atalhos?.()}
+	{#if conversa.mensagens.length > 0 && chegouAoEncontro}
+		{@render perguntas('Sobre este encontro')}
+	{/if}
 
 	{#if avisoRestantes}
 		<p class="restantes" role="status" aria-live="polite">{avisoRestantes}</p>
@@ -168,6 +186,7 @@
 			bind:value={texto}
 			onkeydown={aoTeclar}
 			disabled={!podeConversar}
+			data-foco-inicial={temTeclado() ? '' : undefined}
 		></textarea>
 		<Botao
 			tipo={daParaParar ? 'button' : 'submit'}
@@ -197,6 +216,15 @@
 		min-height: 0;
 		overflow-y: auto;
 		overscroll-behavior: contain;
+		padding-block: var(--esp-4) var(--esp-1);
+	}
+	.embutida :global(.vazio-ui) {
+		padding: var(--esp-3);
+		border: 0;
+		background: none;
+	}
+	.lista .sugestoes {
+		margin-top: var(--esp-4);
 	}
 	.sugestoes {
 		list-style: none;

@@ -1,13 +1,20 @@
 /**
  * A conversa com o assistente: só na memória do app. Sobrevive à troca de
- * tela, some ao recarregar a página e ao sair da conta (`sessao.limpar`).
+ * tela, some ao recarregar a página e ao sair da conta (`aoSair`).
  * Nada vai para o armazenamento do aparelho nem fica no servidor.
  *
  * A resposta aparece enquanto é escrita (`chegando`); no fim, vira mensagem.
  */
+import { aoSair } from '$lib/ao-sair';
 import { api } from '$lib/api';
 import type { RespostaConversa } from '$shared/conversa-ia';
-import { historicoParaEnvio, novoId, podeEnviar, type MensagemTela } from './historico';
+import {
+	enderecoDoEnvio,
+	historicoParaEnvio,
+	novoId,
+	podeEnviar,
+	type MensagemTela
+} from './historico';
 import { lerEventos } from './ler-eventos';
 
 let id = $state('');
@@ -76,16 +83,18 @@ export const conversa = {
 		return restantes;
 	},
 
-	async enviar(texto: string): Promise<void> {
+	/** `encontro`: o da página aberta, para "quem vai?" ser dele. */
+	async enviar(texto: string, encontro?: string): Promise<void> {
 		if (!podeEnviar(texto, enviando)) return;
 		id ||= novoId();
 		const pergunta = texto.trim();
+		const endereco = enderecoDoEnvio(mensagens, encontro);
 		const corpo = { conversa: id, mensagens: historicoParaEnvio(mensagens, pergunta) };
-		mensagens.push({ id: novoId(), papel: 'pessoa', texto: pergunta });
+		mensagens.push({ id: novoId(), papel: 'pessoa', texto: pergunta, encontro });
 		const este = (pedido = new AbortController());
 		enviando = true;
 		try {
-			const res = await api.post('/api/ia/conversa', corpo, {
+			const res = await api.post(endereco, corpo, {
 				headers: { Accept: 'text/event-stream, application/json' },
 				signal: este.signal
 			});
@@ -97,7 +106,7 @@ export const conversa = {
 					id: novoId(),
 					papel: 'erro',
 					texto: erro,
-					...(tentarDeNovo ? { pergunta } : {})
+					...(tentarDeNovo ? { pergunta, encontro } : {})
 				});
 			} else {
 				restantes = r.restantes;
@@ -108,7 +117,7 @@ export const conversa = {
 			if (chegando.trim()) escrever(chegando.trim(), 'A conexão caiu antes do fim.');
 			else {
 				const texto = 'Sem conexão. Tente de novo.';
-				mensagens.push({ id: novoId(), papel: 'erro', texto, pergunta });
+				mensagens.push({ id: novoId(), papel: 'erro', texto, pergunta, encontro });
 			}
 		}
 		encerrarPedido();
@@ -131,7 +140,7 @@ export const conversa = {
 		const erro = mensagens[i];
 		if (enviando || erro?.papel !== 'erro' || !erro.pergunta) return;
 		mensagens.splice(i - 1, 2);
-		await this.enviar(erro.pergunta);
+		await this.enviar(erro.pergunta, erro.encontro);
 	},
 
 	adicionar(m: MensagemTela): void {
@@ -150,3 +159,5 @@ export const conversa = {
 		restantes = null;
 	}
 };
+
+aoSair(() => conversa.limpar());

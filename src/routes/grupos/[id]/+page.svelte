@@ -366,7 +366,7 @@
 				</ul>
 
 				{#if selecionados.length > 0}
-					<section class="painel mover" aria-labelledby="titulo-mover">
+					<section class="painel mover" data-no-rodape aria-labelledby="titulo-mover">
 						<h2 id="titulo-mover">
 							Mover {selecionados.length}
 							{selecionados.length === 1 ? 'pessoa' : 'pessoas'}

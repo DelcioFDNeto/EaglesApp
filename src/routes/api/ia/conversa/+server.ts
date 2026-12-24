@@ -4,9 +4,10 @@ import { z } from 'zod';
 import { db } from '$server/db';
 import { aiInteractionLog } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
-import { can, groupsWhere, type Actor } from '$server/policy/policy';
+import type { Actor } from '$server/policy/policy';
 import { dataLocal } from '$server/eventos/recorrencia';
 import { emEventos } from '$server/http/eventos';
+import { podeConversar } from '$server/ia/acesso';
 import { esquemaConversa } from '$server/ia/conversa';
 import { responderComCuidado } from '$server/ia/cuidado';
 import {
@@ -41,10 +42,7 @@ export const POST = async ({ request, locals, url }) => {
 			{ status: 403 }
 		);
 	}
-	const podeUsar =
-		can(actor, 'ai.use_basic', { personId: actor.personId }) ||
-		groupsWhere(actor, 'ai.use_basic').length > 0;
-	if (!podeUsar) {
+	if (!podeConversar(actor)) {
 		return json({ erro: 'Você não tem permissão para usar o assistente.' }, { status: 403 });
 	}
 

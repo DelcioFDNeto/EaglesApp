@@ -4,7 +4,10 @@ import { db } from '$server/db';
 import { aiSuggestion } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
-import { lerStatusPublicoIa } from '$server/ia/config';
+import { podeConversar } from '$server/ia/acesso';
+import { carregarConfigIa, statusPublicoIa } from '$server/ia/config';
+import { INSTRUCOES } from '$server/ia/conversa';
+import { aquecerOllama } from '$server/ia/ollama';
 import { ehMaster } from '$server/lideranca/regras';
 
 /**
@@ -19,9 +22,7 @@ export const GET = async ({ request, locals }) => {
 	}
 
 	const { actor } = auth;
-	const basico =
-		can(actor, 'ai.use_basic', { personId: actor.personId }) ||
-		groupsWhere(actor, 'ai.use_basic').length > 0;
+	const basico = podeConversar(actor);
 	const analitico =
 		can(actor, 'ai.use_analytics') || groupsWhere(actor, 'ai.use_analytics').length > 0;
 	const financeiro = can(actor, 'ai.use_finance') && can(actor, 'finance.view_all');
@@ -30,10 +31,12 @@ export const GET = async ({ request, locals }) => {
 		return json({ erro: 'Sem permissão para usar o assistente de IA.' }, { status: 403 });
 	}
 
-	const [iaAtiva, provedorIa] = await Promise.all([
+	const [iaAtiva, config] = await Promise.all([
 		flagAtiva(banco, actor.teamId, 'ia_assistente'),
-		lerStatusPublicoIa(banco, actor.teamId)
+		carregarConfigIa(banco, actor.teamId)
 	]);
+	// Quem abre o assistente vai perguntar: o modelo local já carrega. Ninguém espera por isso.
+	if (iaAtiva && basico) void aquecerOllama(config, INSTRUCOES).catch(() => {});
 
 	const todas = await banco
 		.select()
@@ -51,7 +54,7 @@ export const GET = async ({ request, locals }) => {
 
 	return json({
 		iaAtiva,
-		provedorIa,
+		provedorIa: statusPublicoIa(config),
 		ehMaster: ehMaster(actor),
 		permissoesIa: {
 			basico,
