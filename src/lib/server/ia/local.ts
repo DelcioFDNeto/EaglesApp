@@ -1,5 +1,8 @@
 import { statfs } from 'node:fs/promises';
 import { cpus, freemem, totalmem } from 'node:os';
+import { and, eq } from 'drizzle-orm';
+import type { Database } from '$server/db';
+import { featureFlag } from '$server/db/schema';
 import type { ProvedorIa } from '$shared/integracoes';
 import {
 	MODELOS_LOCAIS,
@@ -9,6 +12,7 @@ import {
 	type Servidor,
 	type SituacaoLocal
 } from '$shared/modelo-local';
+import { carregarConfigIa } from './config';
 import { INSTRUCOES, MARCAS_DO_PEDIDO, montarPergunta } from './conversa';
 import {
 	baseOllama,
@@ -94,6 +98,22 @@ export async function situacaoLocal(
 			...parado
 		};
 	}
+}
+
+/**
+ * Para o vigia (DEPLOY.md): o modelo do nosso servidor está pronto para responder? `null` quando
+ * ninguém depende dele, com o assistente desligado ou outro jeito de responder.
+ */
+export async function modeloDePe(banco: Database): Promise<boolean | null> {
+	const [usa] = await banco
+		.select({ teamId: featureFlag.teamId })
+		.from(featureFlag)
+		.where(and(eq(featureFlag.key, 'ia_assistente'), eq(featureFlag.enabled, true)))
+		.limit(1);
+	const config = usa && (await carregarConfigIa(banco, usa.teamId));
+	if (!config?.ativo || config.IA_PROVEDOR !== 'ollama') return null;
+	const r = await modelosBaixados(config, { limiteMs: LIMITE_SITUACAO_MS }).catch(() => null);
+	return Boolean(r?.ok && r.modelos.some((m) => m.nome === nomeCompleto(config.IA_MODELO)));
 }
 
 // ---------------------------------------------------------------------------

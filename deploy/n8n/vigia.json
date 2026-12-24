@@ -1,0 +1,125 @@
+{
+	"name": "Vigia do Eagles App",
+	"nodes": [
+		{
+			"parameters": {
+				"content": "## Vigia do Eagles App\n\nA cada 5 minutos, pergunta ao app se ele e o modelo do servidor estão de pé. Manda e-mail quando algum cai e quando volta.\n\n**Falta você fazer:**\n\n1. Em **Avisar por e-mail**, escolha a conta SMTP (a mesma do app serve) e troque os dois endereços.\n2. Ative o fluxo.\n\nSe preferir Telegram ou WhatsApp, troque o último bloco: o assunto está em `{{ $json.assunto }}` e a mensagem em `{{ $json.texto }}`.\n\nEle roda na mesma VPS: se ela inteira parar, o vigia para junto.",
+				"height": 420,
+				"width": 420,
+				"color": 7
+			},
+			"id": "5b0c1f8e-0c0b-4c39-9a52-2f0f3d1b7a01",
+			"name": "Leia antes",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [-460, -120]
+		},
+		{
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "minutes",
+							"minutesInterval": 5
+						}
+					]
+				}
+			},
+			"id": "5b0c1f8e-0c0b-4c39-9a52-2f0f3d1b7a02",
+			"name": "A cada 5 minutos",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.1,
+			"position": [20, 0]
+		},
+		{
+			"parameters": {
+				"url": "https://api.164-152-195-199.sslip.io/api/health?ia=1",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					},
+					"timeout": 20000
+				}
+			},
+			"id": "5b0c1f8e-0c0b-4c39-9a52-2f0f3d1b7a03",
+			"name": "Perguntar ao app",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.1,
+			"position": [240, 0],
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"jsCode": "// Guarda o que viu da última vez e só manda adiante o que mudou.\n// Duas falhas seguidas valem como queda: um deploy no meio não gera aviso.\nconst memoria = $getWorkflowStaticData('global');\nconst r = $input.first().json;\nconst quando = new Date().toLocaleString('pt-BR', {\n\ttimeZone: 'America/Sao_Paulo',\n\tday: '2-digit',\n\tmonth: '2-digit',\n\thour: '2-digit',\n\tminute: '2-digit'\n});\n\nconst appDePe = r.statusCode === 200 && r.body?.status === 'ok';\nconst erro = String(r.error?.message ?? r.error ?? '').slice(0, 200);\nconst motivo =\n\tr.body?.banco === false\n\t\t? 'A API está no ar, mas o banco de dados não respondeu.'\n\t\t: r.statusCode\n\t\t\t? `O endereço da API respondeu com o código ${r.statusCode}.`\n\t\t\t: `Nada respondeu no endereço da API${erro ? ` (${erro})` : ''}.`;\n\nconst vigiados = {\n\tapp: {\n\t\t// `null`: não dá para saber agora.\n\t\tdePe: appDePe,\n\t\tcaiu: {\n\t\t\tassunto: 'Eagles App fora do ar',\n\t\t\ttexto: `O app parou de responder. ${motivo}\\n\\nNo Easypanel, abra o serviço da API e veja o log. Se ele estiver parado, faça o deploy de novo.`\n\t\t},\n\t\tvoltou: { assunto: 'Eagles App voltou', texto: 'O app voltou a responder.' }\n\t},\n\tmodelo: {\n\t\tdePe: appDePe ? r.body.ia !== false : null,\n\t\tcaiu: {\n\t\t\tassunto: 'Assistente sem o modelo do servidor',\n\t\t\ttexto:\n\t\t\t\t'O modelo que roda no nosso servidor não respondeu. As perguntas sobre os dados da equipe continuam funcionando, e aviso, convite e ata saem com o texto pronto do app. A conversa aberta fica parada até ele voltar.\\n\\nNo Easypanel, veja se o container \"ollama\" está de pé. No app, Assistente > Configurar IA mostra o motivo.'\n\t\t},\n\t\tvoltou: {\n\t\t\tassunto: 'Assistente completo de novo',\n\t\t\ttexto: 'O modelo que roda no nosso servidor voltou a responder.'\n\t\t}\n\t}\n};\n\nconst avisos = [];\nfor (const [nome, v] of Object.entries(vigiados)) {\n\tconst antes = (memoria[nome] ??= { falhas: 0, desde: null, avisado: false });\n\tif (v.dePe === null) continue;\n\tif (v.dePe) {\n\t\tif (antes.avisado) {\n\t\t\tavisos.push({ ...v.voltou, texto: `${v.voltou.texto}\\n\\nPrimeira falha: ${antes.desde}. Voltou: ${quando}, horário de Brasília.` });\n\t\t}\n\t\tmemoria[nome] = { falhas: 0, desde: null, avisado: false };\n\t\tcontinue;\n\t}\n\tantes.falhas++;\n\tantes.desde ??= quando;\n\tif (antes.falhas >= 2 && !antes.avisado) {\n\t\tantes.avisado = true;\n\t\tavisos.push({\n\t\t\t...v.caiu,\n\t\t\ttexto: `${v.caiu.texto}\\n\\nPrimeira falha: ${antes.desde}, horário de Brasília. Quando voltar, chega outro e-mail.`\n\t\t});\n\t}\n}\nreturn avisos.map((json) => ({ json }));\n"
+			},
+			"id": "5b0c1f8e-0c0b-4c39-9a52-2f0f3d1b7a04",
+			"name": "Ver o que mudou",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [460, 0]
+		},
+		{
+			"parameters": {
+				"fromEmail": "troque@exemplo.com",
+				"toEmail": "troque@exemplo.com",
+				"subject": "={{ $json.assunto }}",
+				"emailFormat": "text",
+				"text": "={{ $json.texto }}",
+				"options": {
+					"appendAttribution": false
+				}
+			},
+			"id": "5b0c1f8e-0c0b-4c39-9a52-2f0f3d1b7a05",
+			"name": "Avisar por e-mail",
+			"type": "n8n-nodes-base.emailSend",
+			"typeVersion": 2.1,
+			"position": [680, 0],
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 5000
+		}
+	],
+	"connections": {
+		"A cada 5 minutos": {
+			"main": [
+				[
+					{
+						"node": "Perguntar ao app",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Perguntar ao app": {
+			"main": [
+				[
+					{
+						"node": "Ver o que mudou",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ver o que mudou": {
+			"main": [
+				[
+					{
+						"node": "Avisar por e-mail",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	},
+	"settings": {
+		"executionOrder": "v1",
+		"timezone": "America/Sao_Paulo"
+	},
+	"pinData": {}
+}

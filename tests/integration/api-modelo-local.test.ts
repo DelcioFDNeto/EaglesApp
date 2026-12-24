@@ -12,6 +12,7 @@ import { tokenPara } from './helpers/token';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
 	auditLog,
+	featureFlag,
 	person as personTable,
 	personRole as personRoleTable,
 	userAccount as userAccountTable
@@ -23,6 +24,8 @@ import { pararBaixa } from '../../src/lib/server/ia/local';
 import * as localRoute from '../../src/routes/api/admin/integracoes/ia/local/+server';
 import * as baixarRoute from '../../src/routes/api/admin/integracoes/ia/baixar/+server';
 import * as testarRoute from '../../src/routes/api/admin/integracoes/ia/testar/+server';
+import * as iaRoute from '../../src/routes/api/admin/integracoes/ia/+server';
+import * as healthRoute from '../../src/routes/api/health/+server';
 
 let ctx: BancoDeTeste;
 const id: Record<string, string> = {};
@@ -35,7 +38,7 @@ let puxou: string[] = [];
 
 const linha = (corpo: unknown) => `${JSON.stringify(corpo)}\n`;
 
-function req(token: string | null, method: 'POST' | 'DELETE', body?: unknown) {
+function req(token: string | null, method: 'POST' | 'PUT' | 'DELETE', body?: unknown) {
 	const url = new URL('https://app.eagles.test/api/admin/integracoes/ia');
 	return {
 		request: new Request(url, {
@@ -235,6 +238,51 @@ describe('modelo local (só o Master)', () => {
 			resposta: 'Receba com um sorriso.',
 			cargaMs: 2000,
 			memoria: 3_900_000_000
+		});
+	});
+
+	describe('o vigia pergunta pelo modelo sem entrar na conta', () => {
+		const saude = async (consulta: string) => {
+			const url = new URL(`https://app.eagles.test/api/health${consulta}`);
+			const res = await healthRoute.GET({ request: new Request(url), url } as any);
+			expect(res.status).toBe(200);
+			return res.json();
+		};
+		const salvar = async (corpo: object) => {
+			const res = await iaRoute.PUT(req(tk.master!, 'PUT', corpo));
+			expect(res.status).toBe(200);
+		};
+		const ligar = (enabled: boolean) =>
+			ctx.db
+				.insert(featureFlag)
+				.values({ teamId: ctx.teamId, key: 'ia_assistente', enabled })
+				.onConflictDoUpdate({
+					target: [featureFlag.teamId, featureFlag.key],
+					set: { enabled }
+				});
+
+		it('diz se ele está pronto, e só quando perguntam', async () => {
+			await ligar(true);
+			await salvar(local());
+			expect(await saude('?ia=1')).toMatchObject({ status: 'ok', banco: true, ia: true });
+			expect(Object.keys(await saude('')).sort()).toEqual(['banco', 'latenciaMs', 'status']);
+		});
+
+		it('modelo que ninguém baixou, ou Ollama parado, conta como fora', async () => {
+			await ligar(true);
+			await salvar(local({ modelo: 'gemma4:e4b-it-qat' }));
+			expect((await saude('?ia=1')).ia).toBe(false);
+			await salvar(local({ baseUrl: 'http://127.0.0.1:9' }));
+			expect((await saude('?ia=1')).ia).toBe(false);
+		});
+
+		it('não vigia o que ninguém usa', async () => {
+			await ligar(true);
+			await salvar({ provedor: 'deterministico' });
+			expect((await saude('?ia=1')).ia).toBeNull();
+			await salvar(local({ baseUrl: 'http://127.0.0.1:9' }));
+			await ligar(false);
+			expect((await saude('?ia=1')).ia).toBeNull();
 		});
 	});
 });
