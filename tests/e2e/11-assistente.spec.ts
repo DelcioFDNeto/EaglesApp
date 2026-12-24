@@ -63,6 +63,27 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 		erros.verificar();
 	});
 
+	test('pergunta da equipe: responde na hora, leva à tela e a conversa continua', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		await garantirFlagLigada(page, /Assistente de IA/i);
+
+		await entrarComo(page, 'joao@eagles.local');
+		await page.goto('/assistente', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Tenho alguma tarefa pendente?' }).click();
+		const conversa = page.getByRole('list', { name: 'Conversa com o assistente' });
+		await expect(conversa.getByText(/^(Você tem \d+|Você não tem) tarefas? aberta/)).toBeVisible();
+
+		await conversa.getByRole('link', { name: 'Ver tarefas' }).click();
+		await page.waitForURL(/\/tarefas/);
+		await page.goBack();
+		await expect(conversa.getByText(/^(Você tem \d+|Você não tem) tarefas? aberta/)).toBeVisible();
+
+		erros.verificar();
+	});
+
 	test('atalhos: o membro redige um aviso pela conversa e não vê as análises', async ({ page }) => {
 		const erros = monitorarErros(page);
 		await entrarComo(page, 'ana@eagles.local');

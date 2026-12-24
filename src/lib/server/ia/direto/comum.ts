@@ -1,0 +1,158 @@
+/**
+ * O que as respostas diretas dividem: o pedido, a forma da resposta e o jeito de escrever datas,
+ * listas e nomes. Nenhum número ou nome aqui passa por modelo de linguagem.
+ */
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+import type { Database } from '$server/db';
+import { person } from '$server/db/schema';
+import { naoEhMaster } from '$server/lideranca/regras';
+import type { Actor } from '$server/policy/policy';
+import type { Atalho } from '$shared/conversa-ia';
+import { diaDoEncontro, horaDoEncontro } from '$shared/convite';
+import { MAIORIDADE, idadeEm } from '$shared/idade';
+import { numeroDoDia, palavrasDe, type Leitura } from '../leitura';
+import type { PessoaConhecida, Pseudonimos } from '../perguntas';
+
+/** `completo`: o rótulo quando há outro botão com o mesmo nome ("Abrir PG da Semana"). */
+type AtalhoDaParte = Atalho & { completo?: string };
+
+export type Parte = {
+	texto: string;
+	atalhos?: AtalhoDaParte[];
+	/** Faltou permissão para o que foi perguntado. */
+	semPermissao?: true;
+	/** Palavras da pergunta que a resposta levou em conta. Se sobrar alguma, ela não serve. */
+	usou?: readonly string[];
+};
+
+/** `null`: esta parte do app não entendeu a pergunta, e ela fica para a conversa. */
+export type Resposta = (pedido: Pedido) => Promise<Parte | null>;
+
+export class Pedido {
+	/** Tipos de encontro citados e o que o leitor não reconheceu: cada resposta diz o que usou. */
+	readonly palavras: readonly string[];
+	private readonly nascimentos: ReadonlyMap<string, string | null>;
+
+	constructor(
+		readonly banco: Database,
+		readonly actor: Actor,
+		readonly agora: Date,
+		readonly l: Leitura,
+		private readonly p: Pseudonimos,
+		equipe: readonly PessoaConhecida[]
+	) {
+		this.palavras = [...l.tipos, ...l.sobra];
+		this.nascimentos = new Map(equipe.map((x) => [x.id, x.nascimento]));
+	}
+
+	com(mudancas: Partial<Leitura>): Pedido {
+		const novo = Object.create(Pedido.prototype) as Pedido;
+		const l = { ...this.l, ...mudancas };
+		return Object.assign(novo, this, { l, palavras: [...l.tipos, ...l.sobra] });
+	}
+
+	ehMenor(id: string): boolean {
+		const nascimento = this.nascimentos.get(id) ?? null;
+		return nascimento !== null && idadeEm(nascimento, this.agora) < MAIORIDADE;
+	}
+
+	/** "você", o nome, ou "participante P3" quando é de menor (ADR 0003). */
+	nomeDe(id: string, nome: string): string {
+		if (id === this.actor.personId) return 'você';
+		return this.p.nomeVisivel(id, nome, this.nascimentos.get(id) ?? null);
+	}
+
+	/** Título, tarefa ou endereço como foi escrito, sem nome de menor. */
+	semMenores(texto: string): string {
+		return this.p.semMenores(texto);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Datas
+// ---------------------------------------------------------------------------
+
+const anoDe = (d: Date) => new Date(d.getTime() - 3 * 3_600_000).getUTCFullYear();
+
+/** "sexta-feira, 25/12", com o ano quando não é este. */
+export function dia(d: Date, agora: Date): string {
+	const ano = anoDe(d);
+	return `${diaDoEncontro(d)}${ano === anoDe(agora) ? '' : `/${ano}`}`;
+}
+
+/** "hoje, às 19h", "amanhã, quinta-feira, 24/12, às 19h" ou "sábado, 26/12, às 19h30". */
+export function quando(d: Date, agora: Date): string {
+	const hora = `às ${horaDoEncontro(d)}`;
+	const dias = diasAte(d, agora);
+	if (dias === 0) return `hoje, ${hora}`;
+	return `${dias === 1 ? 'amanhã, ' : ''}${dia(d, agora)}, ${hora}`;
+}
+
+export const diasAte = (d: Date, agora: Date) => numeroDoDia(d) - numeroDoDia(agora);
+
+export const dentro = (d: Date, periodo: { de: Date; ate: Date }) =>
+	d >= periodo.de && d < periodo.ate;
+
+// ---------------------------------------------------------------------------
+// Listas
+// ---------------------------------------------------------------------------
+
+/** "Fulano", "Fulano e Beltrana", "Fulano, Beltrana e Ciclano". */
+export function enumerar(itens: readonly string[], max = 40): string {
+	const mostrados = itens.slice(0, max);
+	const resto = itens.length - mostrados.length;
+	if (resto > 0) return `${mostrados.join(', ')} e mais ${resto}`;
+	if (mostrados.length < 2) return mostrados.join('');
+	return `${mostrados.slice(0, -1).join(', ')} e ${mostrados.at(-1)}`;
+}
+
+/** Uma linha por item, com o que ficou de fora dito no fim. */
+export function lista(titulo: string, itens: readonly string[], max = 12): string {
+	const resto = itens.length - max;
+	return [
+		titulo,
+		...itens.slice(0, max).map((i) => `• ${i}`),
+		...(resto > 0 ? [`E mais ${resto}.`] : [])
+	].join('\n');
+}
+
+export const contar = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
+// ---------------------------------------------------------------------------
+// Pessoas citadas
+// ---------------------------------------------------------------------------
+
+export type Citada = { id: string; nome: string };
+
+/**
+ * Quem a pergunta cita pelo nome, só entre adultos: nome de menor não é reconhecido aqui. Todas as
+ * palavras têm de estar no mesmo nome; mais de uma pessoa pode servir.
+ */
+export async function pessoasCitadas(
+	{ banco, actor, agora }: Pedido,
+	palavras: readonly string[]
+): Promise<Citada[]> {
+	if (palavras.length === 0) return [];
+	const equipe = await banco
+		.select({ id: person.id, nome: person.fullName, nascimento: person.birthDate })
+		.from(person)
+		.where(and(eq(person.teamId, actor.teamId), isNull(person.deletedAt), naoEhMaster(person.id)));
+	return equipe.filter((x) => {
+		if (x.nascimento !== null && idadeEm(x.nascimento, agora) < MAIORIDADE) return false;
+		const nome = new Set(palavrasDe(x.nome));
+		return palavras.every((w) => w.length > 2 && nome.has(w));
+	});
+}
+
+/** O nome de cada pessoa pelo id. */
+export async function nomesPorId(
+	banco: Database,
+	ids: readonly string[]
+): Promise<Map<string, string>> {
+	if (ids.length === 0) return new Map();
+	const linhas = await banco
+		.select({ id: person.id, nome: person.fullName })
+		.from(person)
+		.where(inArray(person.id, [...new Set(ids)]));
+	return new Map(linhas.map((x) => [x.id, x.nome]));
+}

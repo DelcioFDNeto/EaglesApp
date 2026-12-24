@@ -3,7 +3,7 @@
  * quando entende cada palavra; o que sobra diz que a pergunta é aberta.
  */
 import { describe, expect, it } from 'vitest';
-import { continuar, ler, type Leitura } from '../../src/lib/server/ia/leitura';
+import { ler, lerConversa, type Leitura } from '../../src/lib/server/ia/leitura';
 
 /** Quarta-feira, 23/12/2026, 12h em Brasília. */
 const AGORA = new Date('2026-12-23T15:00:00.000Z');
@@ -229,6 +229,79 @@ describe('os detalhes da pergunta', () => {
 		expect(lendo('Tem despesa para aprovar?').aprovar).toBe(true);
 		expect(lendo('Quando foi o retiro?')).toMatchObject({ passado: true, um: true });
 	});
+	it('a hora do encontro não é a hora de agora', () => {
+		expect(lendo('Que horas é o PG de sábado?')).toMatchObject({
+			assuntos: ['agenda'],
+			tipos: ['pg'],
+			sobra: []
+		});
+		expect(lendo('Que horas são os ensaios?').assuntos).toEqual(['agenda']);
+		expect(lendo('Que horas são?').assuntos).toEqual(['relogio']);
+		expect(lendo('Que horas são agora?').assuntos).toEqual(['relogio']);
+	});
+
+	it('título que o leitor não conhece vira agenda com sobra; endereço da igreja, não', () => {
+		expect(lendo('Quando é a noite de jogos?')).toMatchObject({
+			assuntos: ['agenda'],
+			sobra: ['jogo']
+		});
+		expect(lendo('Qual o endereço da igreja?').assuntos).toEqual([]);
+		// Nem depois de falar de um encontro.
+		const depois = lerConversa(['Quando é o próximo PG?', 'Qual o endereço da igreja?'], AGORA);
+		expect(depois[0]!.sobra).toContain('igreja');
+	});
+
+	it('"endereço do PG" e "horário do culto" pedem um encontro só', () => {
+		for (const q of ['Endereço do PG', 'Horário do culto', 'Data do retiro', 'Local do ensaio']) {
+			expect(lendo(q), q).toMatchObject({ assuntos: ['agenda'], um: true, sobra: [] });
+		}
+		expect(lendo('Faltam quantos dias para o retiro?')).toMatchObject({
+			assuntos: ['agenda'],
+			um: true,
+			sobra: []
+		});
+	});
+
+	it('pedido de explicação ou de ação não é consulta', () => {
+		for (const q of ['Para que serve a escala?', 'Me escala no louvor', 'Me coloca na escala']) {
+			expect(lendo(q).sobra, q).not.toEqual([]);
+		}
+	});
+
+	it('"quem está devendo?" é da contribuição; com "tarefa", não', () => {
+		expect(lendo('Quem está devendo?')).toMatchObject({
+			assuntos: ['financeiro'],
+			contribuicao: true,
+			atrasadas: true,
+			quem: true
+		});
+		expect(lendo('Tô devendo alguma coisa?')).toMatchObject({
+			assuntos: ['financeiro'],
+			meuDinheiro: true
+		});
+		expect(lendo('Quem está devendo tarefa?').assuntos).toEqual(['tarefas']);
+	});
+
+	it('de quem é o dinheiro', () => {
+		expect(lendo('Qual o meu saldo?').meuDinheiro).toBe(true);
+		expect(lendo('Tô devendo contribuição?').meuDinheiro).toBe(true);
+		expect(lendo('Quais as minhas tarefas e o saldo do caixa?').meuDinheiro).toBe(false);
+		expect(lendo('Quem está devendo contribuição?').meuDinheiro).toBe(false);
+	});
+
+	it('dinheiro: o saldo, o que entrou, o que saiu ou a contribuição', () => {
+		expect(lendo('Qual o saldo do caixa?')).toMatchObject({ saldo: true, movimento: null });
+		expect(lendo('Quanto gastamos este mês?')).toMatchObject({ saldo: false, movimento: 'saiu' });
+		expect(lendo('Quanto arrecadamos em novembro?').movimento).toBe('entrou');
+		expect(lendo('Quais as entradas e saídas do mês?').movimento).toBeNull();
+		expect(lendo('Quem está devendo contribuição?')).toMatchObject({
+			contribuicao: true,
+			quem: true,
+			atrasadas: true
+		});
+		expect(lendo('Quem gastou mais?').contribuicao).toBe(false);
+	});
+
 	it('telas citadas', () => {
 		expect(lendo('Onde troco minha foto?')).toMatchObject({
 			assuntos: ['telas'],
@@ -251,7 +324,12 @@ describe('os detalhes da pergunta', () => {
 });
 
 describe('continuação', () => {
-	const seguir = (...textos: string[]) => continuar(textos, AGORA);
+	/** A leitura da última mensagem, quando ela é uma pergunta só. */
+	const seguir = (...textos: string[]) => {
+		const lidas = lerConversa(textos, AGORA);
+		expect(lidas).toHaveLength(1);
+		return lidas[0]!;
+	};
 
 	it('"e na semana que vem?" mantém o assunto e troca o período', () => {
 		const l = seguir('O que tem essa semana?', 'E na semana que vem?');
@@ -279,5 +357,86 @@ describe('continuação', () => {
 			'sobre',
 			'medo'
 		]);
+	});
+	it('"e quem vai?" e "e quem está na escala?" falam do encontro de antes', () => {
+		expect(seguir('Quando é o próximo PG?', 'e quem vai?')).toMatchObject({
+			assuntos: ['confirmacoes'],
+			tipos: ['pg'],
+			um: true
+		});
+		expect(seguir('O que tem no sábado?', 'E quem está na escala?')).toMatchObject({
+			assuntos: ['escalas'],
+			periodo: { rotulo: 'no sábado, 26/12' }
+		});
+		// O título do encontro continua valendo, para o banco achar o mesmo.
+		expect(seguir('Quando é o retiro de carnaval?', 'e quem vai?')).toMatchObject({
+			assuntos: ['confirmacoes'],
+			tipos: ['retiro'],
+			sobra: ['carnaval']
+		});
+	});
+});
+
+describe('duas perguntas numa mensagem', () => {
+	const assuntos = (texto: string) => lerConversa([texto], AGORA).map((l) => l.assuntos);
+
+	it('cada uma com o seu assunto e os seus filtros', () => {
+		const [pg, saldo] = lerConversa(['Quando é o próximo PG e qual o saldo atual?'], AGORA);
+		expect(pg).toMatchObject({ assuntos: ['agenda'], tipos: ['pg'], um: true });
+		expect(saldo).toMatchObject({ assuntos: ['financeiro'], tipos: [], um: false });
+		expect(assuntos('Quais as minhas tarefas? Quem faz aniversário hoje?')).toEqual([
+			['tarefas'],
+			['aniversarios']
+		]);
+	});
+	it('as partes de uma frase falam do mesmo encontro; as de frases separadas, não', () => {
+		const tres = lerConversa(['Qual o próximo PG, quem vai e quem está na escala?'], AGORA);
+		expect(tres.map((l) => l.assuntos)).toEqual([['agenda'], ['confirmacoes'], ['escalas']]);
+		for (const l of tres) expect(l).toMatchObject({ tipos: ['pg'], um: true });
+		expect(assuntos('Me fala dos próximos encontros e das minhas escalas')).toEqual([
+			['agenda'],
+			['escalas']
+		]);
+		const [, escalas] = lerConversa(['O que tem hoje? Quais as minhas escalas?'], AGORA);
+		expect(escalas!.periodo).toBeNull();
+	});
+	it('o mesmo assunto com dois encontros ou dois meses', () => {
+		const quem = lerConversa(['Quem vai no PG e no culto?'], AGORA);
+		expect(quem.map((l) => [l.assuntos, l.tipos])).toEqual([
+			[['confirmacoes'], ['pg']],
+			[['confirmacoes'], ['culto']]
+		]);
+		const gastos = lerConversa(['Quanto gastamos em outubro e em novembro?'], AGORA);
+		expect(gastos.map((l) => [l.assuntos, dias(l)])).toEqual([
+			[['financeiro'], '2026-10-01..2026-11-01'],
+			[['financeiro'], '2026-11-01..2026-12-01']
+		]);
+	});
+	it('lista de assuntos separada por vírgula: "minhas" vale para todos', () => {
+		const [l, ...resto] = lerConversa(['Quais as minhas tarefas, escalas e encontros?'], AGORA);
+		expect(resto).toEqual([]);
+		expect(l).toMatchObject({ assuntos: ['agenda', 'escalas', 'tarefas'], minhas: true });
+	});
+	it('cumprimento não conta como parte', () => {
+		expect(assuntos('Oi, qual o próximo PG e o saldo?')).toEqual([['agenda'], ['financeiro']]);
+	});
+	it('depois da escala, "quem não respondeu" é a escala', () => {
+		expect(assuntos('Quem está na escala e quem não respondeu?')).toEqual([['escalas']]);
+		const [l] = lerConversa(['Como está a escala de sábado?', 'E quem não respondeu?'], AGORA);
+		expect(l).toMatchObject({
+			assuntos: ['escalas'],
+			semResposta: true,
+			periodo: { rotulo: 'no sábado, 26/12' }
+		});
+	});
+	it('a mesma pergunta em duas partes continua uma só', () => {
+		expect(assuntos('Oi! Quando é o próximo PG?')).toEqual([['agenda']]);
+		expect(assuntos('Quem prega e quem canta no culto?')).toHaveLength(1);
+		expect(assuntos('Quem vai e quantos confirmaram no PG?')).toEqual([['confirmacoes']]);
+	});
+	it('desabafo junto da pergunta: a mensagem inteira fica aberta', () => {
+		const lidas = lerConversa(['Estou triste. Quando é o próximo PG?'], AGORA);
+		expect(lidas).toHaveLength(1);
+		expect(lidas[0]!.sobra).toContain('triste');
 	});
 });

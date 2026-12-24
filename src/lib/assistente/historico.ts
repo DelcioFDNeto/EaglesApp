@@ -6,6 +6,7 @@ import {
 	MAX_HISTORICO,
 	MAX_MENSAGEM,
 	cortar,
+	type Atalho,
 	type MensagemConversa
 } from '$shared/conversa-ia';
 
@@ -23,7 +24,15 @@ export type ResultadoAta = {
  */
 export type MensagemTela =
 	| { id: string; papel: 'pessoa'; texto: string }
-	| { id: string; papel: 'assistente'; tipo: 'resposta'; texto: string; aviso: string | null }
+	| {
+			id: string;
+			papel: 'assistente';
+			tipo: 'resposta';
+			texto: string;
+			aviso: string | null;
+			/** Botões para as telas de que a resposta fala. */
+			atalhos?: Atalho[];
+	  }
 	| {
 			id: string;
 			papel: 'assistente';

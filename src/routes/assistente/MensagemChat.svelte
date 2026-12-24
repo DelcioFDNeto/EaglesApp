@@ -124,6 +124,13 @@
 		{#if mensagem.aviso}
 			<p class="aviso">{mensagem.aviso}</p>
 		{/if}
+		{#if mensagem.atalhos?.length}
+			<div class="acoes telas">
+				{#each mensagem.atalhos as a (a.href)}
+					<Botao variante="secundario" tamanho="compacto" href={a.href}>{a.rotulo}</Botao>
+				{/each}
+			</div>
+		{/if}
 	</li>
 {/if}
 
@@ -199,6 +206,9 @@
 	}
 	.balao .acoes {
 		margin-top: var(--esp-1);
+	}
+	.balao .telas {
+		margin-top: var(--esp-3);
 	}
 	.link-acao {
 		min-height: var(--toque-min);

@@ -143,6 +143,9 @@ function partesDoNome(nome: string): string[] {
 // Pseudônimos
 // ---------------------------------------------------------------------------
 
+/** Alguém da equipe, como a limpeza de texto livre conhece. */
+export type PessoaConhecida = { id: string; nome: string; nascimento: string | null };
+
 /**
  * Registro de pessoas citadas no contexto. Cada pessoa vira `[Pn]`; o nome
  * real fica no servidor e só volta na resposta final. Menor aparece como
@@ -206,7 +209,21 @@ export class Pseudonimos {
 		return saida;
 	}
 
-	conhecer(pessoas: ReadonlyArray<{ id: string; nome: string; nascimento: string | null }>): void {
+	/** Título ou endereço como foi escrito, com os nomes de menores trocados por "participante Pn". */
+	semMenores(texto: string): string {
+		const menores = new Pseudonimos();
+		menores.nomes = this.nomes.filter((n) => n.menor);
+		if (menores.nomes.length === 0) return texto;
+		const limpo = menores.limparTexto(texto) ?? '';
+		return this.revelar(limpo, new Set(menores.nomes.map((n) => n.marcador)));
+	}
+
+	/** O nome como a pessoa que pergunta o vê: de menor, "participante Pn". */
+	nomeVisivel(id: string, nome: string, nascimento: string | null): string {
+		return this.revelar(this.marcar(id, nome, nascimento));
+	}
+
+	conhecer(pessoas: readonly PessoaConhecida[]): void {
 		for (const p of pessoas) this.marcar(p.id, p.nome, p.nascimento);
 	}
 
@@ -343,10 +360,7 @@ async function escalas(banco: Database, actor: Actor, p: Pseudonimos) {
 }
 
 /** Pessoas ativas da equipe: a lista que a limpeza de texto livre conhece. */
-export async function pessoasDaEquipe(
-	banco: Database,
-	teamId: string
-): Promise<Array<{ id: string; nome: string; nascimento: string | null }>> {
+export async function pessoasDaEquipe(banco: Database, teamId: string): Promise<PessoaConhecida[]> {
 	return banco
 		.select({ id: person.id, nome: person.fullName, nascimento: person.birthDate })
 		.from(person)
@@ -389,7 +403,7 @@ async function tarefas(banco: Database, actor: Actor, p: Pseudonimos) {
 }
 
 /** Pessoas no alcance analítico do ator, sem menores que não autorizaram IA. */
-async function pessoasNoAlcance(
+export async function pessoasNoAlcance(
 	banco: Database,
 	actor: Actor,
 	permissao: 'ai.use_analytics' | 'person.view'
@@ -420,9 +434,17 @@ async function pessoasNoAlcance(
 	return noEscopo;
 }
 
-async function atencao(banco: Database, actor: Actor, p: Pseudonimos) {
+/** Quem vale a pena procurar; `null` sem permissão. */
+export async function sinaisDaEquipe(
+	banco: Database,
+	actor: Actor
+): Promise<{
+	/** Sem nenhuma chamada em 60 dias, a falta de presença não diz nada. */
+	houveChamada: boolean;
+	pessoas: Array<PessoaConhecida & { sinal: string; presencas60dias: number }>;
+} | null> {
 	const pessoas = await pessoasNoAlcance(banco, actor, 'ai.use_analytics');
-	if (!pessoas) return SEM_PERMISSAO;
+	if (!pessoas) return null;
 	const desde = new Date(Date.now() - 60 * 86_400_000);
 	const ids = pessoas.map((x) => x.id);
 	const presencas =
@@ -448,14 +470,30 @@ async function atencao(banco: Database, actor: Actor, p: Pseudonimos) {
 		}))
 	});
 	const porId = new Map(pessoas.map((x) => [x.id, x]));
-	return sinais.map((s) => {
-		const x = porId.get(s.personId)!;
-		return {
-			pessoa: p.marcar(x.id, x.nome, x.nascimento),
-			tipo: s.tipo === 'afastamento' ? 'sem presença em 60 dias' : 'visitante frequente (3+ vezes)',
-			presencas60dias: conta.get(x.id) ?? 0
-		};
-	});
+	return {
+		houveChamada: presencas.length > 0,
+		pessoas: sinais.map((s) => {
+			const { id, nome, nascimento } = porId.get(s.personId)!;
+			return {
+				id,
+				nome,
+				nascimento,
+				sinal:
+					s.tipo === 'afastamento' ? 'sem presença em 60 dias' : 'visitante frequente (3+ vezes)',
+				presencas60dias: conta.get(id) ?? 0
+			};
+		})
+	};
+}
+
+async function atencao(banco: Database, actor: Actor, p: Pseudonimos) {
+	const sinais = await sinaisDaEquipe(banco, actor);
+	if (!sinais) return SEM_PERMISSAO;
+	return sinais.pessoas.map((s) => ({
+		pessoa: p.marcar(s.id, s.nome, s.nascimento),
+		tipo: s.sinal,
+		presencas60dias: s.presencas60dias
+	}));
 }
 
 async function frequencia(banco: Database, actor: Actor) {

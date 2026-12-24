@@ -1,11 +1,12 @@
 /**
- * Chat do Assistente — o caminho com LLM externo NÃO vaza dado: o que sai do
- * servidor é só o que a pessoa vê, dos assuntos que ela citou, com nomes
- * trocados por códigos. O provedor é substituído por um falso que registra o
- * que receberia — nenhuma chamada de rede acontece.
+ * Chat do Assistente — o que o banco sabe responder não vai ao provedor; e o caminho com LLM
+ * NÃO vaza dado: o que sai do servidor é só o que a pessoa vê, dos assuntos que ela citou, com
+ * nomes trocados por códigos. O provedor é substituído por um falso que registra o que
+ * receberia — nenhuma chamada de rede acontece.
  */
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { desc } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
 import {
@@ -185,6 +186,61 @@ describe('chat do assistente com LLM externo', () => {
 		await ctx?.fechar();
 	});
 
+	it('pergunta de dados: o banco responde e o provedor não recebe nada', async () => {
+		const antes = enviados.length;
+		const d = await (await conversar(tk.lider!, [pessoa('Quais tarefas estão abertas?')])).json();
+		expect(enviados.length).toBe(antes);
+		expect(d).toMatchObject({
+			ok: true,
+			provedor: 'deterministico',
+			modelo: null,
+			aviso: null,
+			topicos: ['tarefas'],
+			semPermissao: [],
+			atalhos: [{ rotulo: 'Ver tarefas', href: '/tarefas' }]
+		});
+		expect(d.resposta).toContain('2 tarefas abertas');
+		expect(d.resposta).toContain('Membro Joao Lima');
+
+		// Conta no limite do dia, e o registro guarda só o assunto.
+		const e = await (await conversar(tk.lider!, [pessoa('Qual o saldo?')])).json();
+		expect(e.restantes).toBe(d.restantes - 1);
+		const [registro] = await ctx.db
+			.select()
+			.from(aiInteractionLog)
+			.orderBy(desc(aiInteractionLog.createdAt))
+			.limit(1);
+		expect(registro).toMatchObject({
+			kind: 'pergunta',
+			provider: 'deterministico',
+			promptSummary: 'Pergunta sobre: financeiro',
+			tokensEstimated: 0
+		});
+	});
+
+	it('pergunta de dados sem permissão também não vai ao provedor', async () => {
+		const antes = enviados.length;
+		const d = await (await conversar(tk.membro!, [pessoa('Qual o saldo do caixa?')])).json();
+		expect(enviados.length).toBe(antes);
+		expect(d.semPermissao).toEqual(['financeiro']);
+		expect(d.resposta).toMatch(/não tem permissão/);
+		expect(d.resposta).not.toContain('123,45');
+	});
+
+	it('a continuação usa as mensagens da pessoa, e o que o assistente disse não muda a pergunta', async () => {
+		const antes = enviados.length;
+		const d = await (
+			await conversar(tk.lider!, [
+				pessoa('Quais tarefas estão abertas?'),
+				assistente('Quer ver o saldo do caixa?'),
+				pessoa('E as minhas?')
+			])
+		).json();
+		expect(enviados.length).toBe(antes);
+		expect(d.topicos).toEqual(['tarefas']);
+		expect(d.resposta).toBe('Você tem 1 tarefa aberta:\n• Preparar devocional');
+	});
+
 	it('o contexto enviado é pseudonimizado, sem contato, e o servidor revela os nomes na volta', async () => {
 		// O falso cita a primeira pessoa que recebeu: só código enviado vira nome.
 		responder = (user) => ({
@@ -193,7 +249,9 @@ describe('chat do assistente com LLM externo', () => {
 			modelo: 'modelo-teste',
 			tokens: 42
 		});
-		const d = await (await conversar(tk.lider!, [pessoa('Quais tarefas estão abertas?')])).json();
+		const d = await (
+			await conversar(tk.lider!, [pessoa('Me ajuda a organizar as tarefas abertas?')])
+		).json();
 
 		const enviado = enviados.at(-1)!.user;
 		expect(enviado).not.toMatch(/Joao|Ana Souza|Lima/);
@@ -221,7 +279,9 @@ describe('chat do assistente com LLM externo', () => {
 	it('assunto sem permissão vai como "sem_permissao" e nenhum dado dele sai', async () => {
 		responder = responderOk('ok');
 		const d = await (
-			await conversar(tk.membro!, [pessoa('Quais as minhas tarefas e o saldo do caixa?')])
+			await conversar(tk.membro!, [
+				pessoa('Me ajuda a organizar as minhas tarefas e o saldo do caixa?')
+			])
 		).json();
 		expect(d.semPermissao).toEqual(['financeiro']);
 		const contexto = contextoEnviado()!;
@@ -234,7 +294,7 @@ describe('chat do assistente com LLM externo', () => {
 
 	it('menor entra nos dados enviados só como código, sem pedir consentimento', async () => {
 		responder = responderOk('ok');
-		await conversar(tk.lider!, [pessoa('Quem está sumido?')]);
+		await conversar(tk.lider!, [pessoa('Como ajudar quem está sumido?')]);
 		expect(enviados.at(-1)!.user).not.toContain('Pedrinho');
 		expect(JSON.stringify(contextoEnviado())).not.toContain('Pedrinho');
 		const atencao = contextoEnviado()!.topicos.atencao as unknown[];
@@ -302,7 +362,7 @@ describe('chat do assistente com LLM externo', () => {
 
 	it('provedor fora do ar: cai no determinístico e avisa', async () => {
 		responder = () => ({ ok: false, motivo: 'indisponivel' });
-		const d = await (await conversar(tk.lider!, [pessoa('Qual o saldo?')])).json();
+		const d = await (await conversar(tk.lider!, [pessoa('Como melhorar o saldo?')])).json();
 		expect(d.provedor).toBe('deterministico');
 		expect(d.aviso).toContain('indisponível');
 		expect(d.resposta).toContain('R$');

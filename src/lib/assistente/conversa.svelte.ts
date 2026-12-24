@@ -45,7 +45,8 @@ export const conversa = {
 					papel: 'assistente',
 					tipo: 'resposta',
 					texto: r.resposta,
-					aviso: r.aviso
+					aviso: r.aviso,
+					atalhos: r.atalhos
 				});
 			} else {
 				mensagens.push({

@@ -662,8 +662,11 @@ describe('Onda 4', () => {
 			const d = await (await perguntar(tk.membro2!, 'Quais são minhas tarefas pendentes?')).json();
 			expect(d.provedor).toBe('deterministico');
 			expect(d.resposta).toContain('Fechar o relatório');
-			expect(d.resposta).toContain('Membro Lucas'); // marcador revelado no servidor
+			expect(d.resposta).toContain('Você tem 1 tarefa aberta');
 			expect(d.resposta).not.toContain('[P');
+			const todas = await (await perguntar(tk.lider!, 'Quais tarefas estão abertas?')).json();
+			expect(todas.resposta).toContain('Membro Lucas');
+			expect(todas.resposta).not.toContain('[P');
 
 			const f = await (await perguntar(tk.membro!, 'Qual o saldo do caixa?')).json();
 			expect(f.semPermissao).toEqual(['financeiro']);
@@ -673,17 +676,18 @@ describe('Onda 4', () => {
 
 		it('liderança recebe o resumo financeiro; pergunta fora dos tópicos recebe ajuda', async () => {
 			const f = await (await perguntar(tk.lider!, 'Quanto gastamos?')).json();
-			expect(f.resposta).toMatch(/despesas R\$/);
+			expect(f.resposta).toMatch(/^Neste mês saíram R\$/);
 			const ajuda = await (await perguntar(tk.lider!, 'Bom dia!')).json();
 			expect(ajuda.resposta).toContain('Posso responder');
 		});
 
 		it('agenda e escopo de pessoas por subgrupo', async () => {
 			const a = await (await perguntar(tk.membro!, 'Quando é o próximo encontro?')).json();
-			expect(a.resposta).toContain('Próximos encontros');
+			expect(a.resposta).toMatch(/^PG A semanal: /);
 			const p = await (await perguntar(tk.conselheiroB!, 'Quantos visitantes temos?')).json();
-			expect(p.resposta).toContain('seus subgrupos');
-			expect(p.resposta).toMatch(/2 pessoa/); // Bia e Davi no PG B
+			expect(p.resposta).toBe('Visitante: 1 pessoa nos seus subgrupos.'); // Davi
+			const n = await (await perguntar(tk.conselheiroB!, 'Quantas pessoas temos?')).json();
+			expect(n.resposta).toMatch(/^São 2 pessoas nos seus subgrupos:/); // Bia e Davi no PG B
 		});
 	});
 

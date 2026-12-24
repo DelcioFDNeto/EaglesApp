@@ -61,8 +61,18 @@ export type Leitura = {
 	responsavel: boolean;
 	/** "despesa para aprovar". */
 	aprovar: boolean;
+	/** Dinheiro: "saldo", "caixa"; o que entrou ou o que saiu; a contribuição mensal. */
+	saldo: boolean;
+	movimento: 'entrou' | 'saiu' | null;
+	contribuicao: boolean;
+	/** "Meu saldo", "minha contribuição": o dinheiro da pessoa, não o da equipe. */
+	meuDinheiro: boolean;
 	/** Palavras que o app não reconheceu, no singular e sem acento. */
 	sobra: string[];
+	/** Outra leitura possível, para quando esta não tiver resposta. */
+	senao: Leitura | null;
+	/** `senao` só vale se esta pergunta, a de antes, teve resposta. */
+	seRespondida: Leitura | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -85,6 +95,7 @@ export function normalizar(texto: string): string {
 
 /** Singular aproximado, igual dos dois lados da comparação ("comidas" e "comida"). */
 export function raiz(palavra: string): string {
+	if (palavra === 'pgs') return 'pg';
 	if (palavra.length <= 3) return palavra;
 	return palavra.replace(/oes$/, 'ao').replace(/(?<=[aeiou])s$/, '');
 }
@@ -142,6 +153,10 @@ class Frase {
 	}
 	resto(): string[] {
 		return this.t.split(' ').filter((p) => p && !LIGACAO.has(p));
+	}
+	/** Não sobrou nada, ou só a preposição: "no", "em". */
+	acabou(): boolean {
+		return /^ (?:(?:n[oa]s?|em|d[eoa]) )?$/.test(this.t);
 	}
 }
 
@@ -484,17 +499,23 @@ const FORTES: Regra[] = [
 	{
 		assunto: 'escalas',
 		expressao: re(
-			'escalas?|escalad[oa]s?|servir|sirvo|serve|servem|servindo|funcao|funcoes|responsabilidades?'
+			'escalas?|escalad[oa]s?|servir|sirvo|serve|servem|servindo|servi|serviu|serviram|servimos|funcao|funcoes|responsabilidades?'
 		)
 	},
 	{
 		assunto: 'financeiro',
 		expressao: re(
 			'saldos?|caixa|dinheiro|gastos?|gastamos|gastou|gastaram|despesas?|arrecad[a-z]+|financeiro|financas|receitas?|' +
-				'em conta|contribuicao|contribuicoes|contribui|contribuiu|contribuiram|contribuimos|(?:ja )?entrou|(?:ja )?saiu|entradas?|saidas?'
+				'em conta|contribuicao|contribuicoes|contribui|contribuiu|contribuiram|contribuimos|(?:ja )?entrou|(?:ja )?saiu|entradas?|saidas?|' +
+				'recebemos|receberam|pagamos|paguei|pagou|pagaram|quanto (?:que )?(?:deu|rendeu)|rendeu|lucro|lucramos|prejuizo'
 		)
 	},
-	{ assunto: 'agenda', expressao: re('agenda|calendario|programacao|compromissos?|atividades?') }
+	{
+		assunto: 'agenda',
+		expressao: re(
+			'agenda|calendario|programacao|compromissos?|atividades?|e (?:os |meus )?(?:proximos )?(?:encontros|eventos)'
+		)
+	}
 ];
 
 /**
@@ -507,13 +528,18 @@ const QUEM_ACOMPANHAR = re(
 );
 const SUMIDOS = re('sumid[oa]s?|sumiu|sumiram|afastad[oa]s?|afastou|afastaram');
 
+/** "Que horas é o PG?" é do encontro; só a frase que acaba aí pergunta a hora de agora. */
 const RELOGIO = re(
-	'(?:que|qual) (?:dia|data) (?:e|eh) hoje|hoje e que dia|que horas (?:sao|e)(?: agora)?'
+	'(?:que|qual) (?:dia|data) (?:e|eh) hoje|hoje e que dia|que horas (?:sao|e)(?: agora)?(?= $)'
 );
 /** "O que é o PG?" pede explicação. "O que é que tem hoje?", não. */
-const DEFINICAO = re('o que (?:(?:e|sao)(?! que)|significam?|quer dizer)');
+const DEFINICAO = re(
+	'o que (?:(?:e|sao)(?! que)|significam?|quer dizer)|(?:para|pra) que (?:serve|servem)'
+);
+/** "Me escala no louvor" pede para o app fazer, e ele só responde. */
+const PEDE_ACAO = re('me (?:escala|escale|coloca|coloque|poe|bota|tira|tire|inscreve|inscreva)');
 const CONTAGEM = re(
-	'(?:quant[oa]s? (?:dias |semanas |tempo )?)?faltam?(?: muito| quanto)? (?:para|pra|pro|ate)(?! fazer| responder| confirmar)'
+	'(?:quant[oa]s? (?:dias |semanas |tempo )?)?faltam?(?: muito| quantos? (?:dias|semanas)| quanto)? (?:para|pra|pro|ate)(?! fazer| responder| confirmar)'
 );
 const RESPONSAVEL = re(
 	'responsavel|responsaveis|organiza|organizam|organizando|organizador|coordena|coordenando'
@@ -521,13 +547,14 @@ const RESPONSAVEL = re(
 const APROVAR = re('aprovar|aprovacao|aprovacoes|aprovad[oa]s?');
 
 /** Quem respondeu, quem falta: só são o assunto quando nada mais é ("não respondeu a escala"). */
+const A_PRESENCA = '(?: (?:a |minha )?presencas?)?';
 const NAO_RESPONDEU = re(
-	'(?:ainda )?nao (?:respondeu|responderam|confirmou|confirmaram)|faltam? (?:responder|confirmar)|sem (?:responder|confirmar|resposta)'
+	`(?:(?:ainda )?nao (?:respondeu|responderam|confirmou|confirmaram)|faltam? (?:responder|confirmar)|sem (?:responder|confirmar|resposta))${A_PRESENCA}`
 );
 const FALTA_GENTE = re('falta(?:m|ndo)? (?:alguem|gente|pessoas?)');
 const NAO_VAI = re('nao (?:vai|vao|pode|podem|poderao|podera|vem|vira|virao)(?: ir| vir)?');
 const CONFIRMACOES = re(
-	'(?:confirmou|confirmaram|confirmei|confirmad[oa]s?|confirmacao|confirmacoes|respondeu|responderam|respondi)(?: (?:a |minha )?presencas?)?|rsvp'
+	`(?:confirmou|confirmaram|confirmei|confirmad[oa]s?|confirmacao|confirmacoes|respondeu|responderam|respondi)${A_PRESENCA}|rsvp`
 );
 const FREQUENCIA = re(
 	'listas? de presencas?|frequencias?|presencas?|faltas?|faltei|faltou|faltaram|vim|veio|vieram|compareceu|compareceram|presentes?|chamadas?|participei|participou|participaram|assiduidade'
@@ -536,7 +563,8 @@ const QUEM_VAI = re(
 	'quem (?:e que )?(?:ja )?(?:vai|vao|vem)|quant[oa]s?(?: pessoas)? (?:vai|vao|vem|irao)'
 );
 const QUANTOS_SOMOS = re('quant[oa]s (?:nos )?somos');
-const ATRASADAS = re('atrasad[oa]s?|vencid[oa]s?|(?:em )?atraso|devendo');
+const ATRASADAS = re('atrasad[oa]s?|vencid[oa]s?|(?:em )?atraso');
+const DEVENDO = re('devendo');
 const PENDENTES = re('pendentes?');
 const ESTAGIOS = re('membros?|visitantes?|recorrentes?|integrantes?|conselheiros?|lideres');
 const PESSOAS = re('pessoas?|gente|participantes?');
@@ -548,7 +576,12 @@ const TIPOS_DE_ENCONTRO = re(
 const ENCONTRO = re('encontros?|eventos?');
 
 const PRIMEIRA_PESSOA = re('minhas?|meus?|eu|estou|to|tenho|mim');
-const NA_PRIMEIRA_PESSOA = /\b(sirvo|vim|faltei|participei|confirmei|respondi)\b/;
+const MEU_DINHEIRO =
+	/\b(?:meus?|minhas?) (?:saldos?|caixa|dinheiro|financeiro|despesas?|gastos?|entradas?|saidas?)\b/;
+/** Falam de um encontro: "e quem vai?" continua o mesmo. */
+const DE_ENCONTRO: ReadonlySet<Assunto> = new Set(['agenda', 'escalas', 'confirmacoes']);
+const NA_PRIMEIRA_PESSOA =
+	/\b(?:sirvo|servi|vim|faltei|participei|confirmei|respondi|paguei|(?:tenho|preciso)(?: que| de| pra| para)? fazer)\b/;
 /** "Eu quero saber…" fala de quem pergunta, não do que é perguntado. */
 const PEDIDO = re(
 	'(?:eu )?(?:quero|queria|gostaria|preciso)(?: de)? (?:saber|ver)|(?:eu )?(?:quero|queria)(?= (?:a|as|o|os|minhas?|meus?) )|(?:me )?(?:mostra|mostre|diz|diga|fala|fale|lista|liste)(?: pra mim)?'
@@ -556,7 +589,20 @@ const PEDIDO = re(
 
 /** Perguntas que olham para trás: "em janeiro" é o que já passou. */
 const OLHAM_PARA_TRAS: ReadonlySet<Assunto> = new Set(['frequencia', 'financeiro']);
-const VERBO_NO_PASSADO = re('foi|foram|teve|tivemos|aconteceu|aconteceram|rolou|houve|fizemos');
+const VERBO_NO_PASSADO = re(
+	'foi|foram|teve|tivemos|aconteceu|aconteceram|rolou|houve|fizemos|servi|serviu|serviram|servimos'
+);
+
+function lerDinheiro(citado: string): Pick<Leitura, 'saldo' | 'movimento' | 'contribuicao'> {
+	const entrou = /arrecad|receita|entr|receb/.test(citado);
+	const saiu = /gast|despesa|sai|\bpag/.test(citado);
+	const contribuicao = /contribui/.test(citado);
+	return {
+		saldo: /saldo|caixa|dinheiro|em conta/.test(citado),
+		movimento: entrou === saiu || contribuicao ? null : entrou ? 'entrou' : 'saiu',
+		contribuicao
+	};
+}
 
 /** Listas novas a cada pergunta: compartilhadas, uma pergunta deixaria rastro na outra. */
 const vazia = (): Leitura => ({
@@ -579,13 +625,28 @@ const vazia = (): Leitura => ({
 	faltas: false,
 	responsavel: false,
 	aprovar: false,
-	sobra: []
+	saldo: false,
+	movimento: null,
+	contribuicao: false,
+	meuDinheiro: false,
+	sobra: [],
+	senao: null,
+	seRespondida: null
 });
 
 /** Lê uma pergunta. `anterior` é a leitura da mensagem de antes, para "e na semana que vem?". */
-export function ler(texto: string, agora: Date, anterior: Leitura | null = null): Leitura {
+export function ler(
+	texto: string,
+	agora: Date,
+	anterior: Leitura | null = null,
+	naMesmaFrase = false
+): Leitura {
 	const frase = new Frase(texto);
-	const continua = frase.tem(/^ e /);
+	const continua = naMesmaFrase || frase.tem(/^ e /);
+	const antesEraEncontro =
+		anterior !== null &&
+		anterior.assuntos.length > 0 &&
+		anterior.assuntos.every((a) => DE_ENCONTRO.has(a));
 	const assuntos = new Set<Assunto>();
 	const l = vazia();
 	const sobra: string[] = [];
@@ -594,6 +655,7 @@ export function ler(texto: string, agora: Date, anterior: Leitura | null = null)
 	if (frase.tirarTodas(re('por ?que|porque')).length > 0) sobra.push('porque');
 	if (frase.tirar(RELOGIO)) return { ...l, assuntos: ['relogio'], sobra: frase.resto().map(raiz) };
 	if (frase.tirar(DEFINICAO)) sobra.push('definicao');
+	if (frase.tirar(PEDE_ACAO)) sobra.push('acao');
 	l.passado = frase.tem(VERBO_NO_PASSADO);
 	frase.tirarTodas(PEDIDO);
 	const contagem = frase.tirar(CONTAGEM) !== null;
@@ -607,7 +669,9 @@ export function ler(texto: string, agora: Date, anterior: Leitura | null = null)
 	// O assunto primeiro: ele diz se "em janeiro" é o que passou ou o que vem.
 	const fortes = new Set<Assunto>();
 	for (const { assunto, expressao } of FORTES) {
-		if (frase.tirarTodas(expressao).length > 0) fortes.add(assunto);
+		const achadas = frase.tirarTodas(expressao);
+		if (achadas.length > 0) fortes.add(assunto);
+		if (assunto === 'financeiro') Object.assign(l, lerDinheiro(achadas.join(' ')));
 	}
 	for (const a of fortes) assuntos.add(a);
 
@@ -640,7 +704,11 @@ export function ler(texto: string, agora: Date, anterior: Leitura | null = null)
 
 	l.tipos = frase.tirarTodas(TIPOS_DE_ENCONTRO).map(raiz);
 	const temEncontro = frase.tirarTodas(ENCONTRO).length > 0 || l.tipos.length > 0;
-	l.atrasadas = frase.tirarTodas(ATRASADAS).length > 0;
+	// "Os encontros da igreja" são os da equipe; o endereço e os membros da igreja, não.
+	const daIgreja = !temEncontro && !fortes.has('agenda') && frase.tem(re('igreja'));
+	if (daIgreja) sobra.push('igreja');
+	const devendo = frase.tirarTodas(DEVENDO).length > 0;
+	l.atrasadas = frase.tirarTodas(ATRASADAS).length > 0 || devendo;
 	const pendentes = frase.tirarTodas(PENDENTES).length > 0;
 	const estagios = frase.tirarTodas(ESTAGIOS).map(raiz);
 	const somos = frase.tirar(QUANTOS_SOMOS) !== null;
@@ -657,7 +725,7 @@ export function ler(texto: string, agora: Date, anterior: Leitura | null = null)
 	const quando =
 		frase.tirarTodas(
 			re(
-				'quando|(?:a )?que horas|que dia|qual (?:e )?(?:o )?(?:dia|horario|local|lugar|endereco)|onde'
+				'quando|(?:a )?que horas|que dia|qual (?:e )?(?:o )?dia|horario|endereco|local|lugar|data|onde'
 			)
 		).length > 0;
 	l.um = !plural && (l.proximo || quando || contagem || (ondeFica && temEncontro));
@@ -667,19 +735,35 @@ export function ler(texto: string, agora: Date, anterior: Leitura | null = null)
 		NA_PRIMEIRA_PESSOA.test(normalizar(texto)) ||
 		(!l.quem && /\bcontribui\b/.test(normalizar(texto)));
 
+	/** "Onde?" e "quem vai?" sozinhos falam do encontro da pergunta de antes. */
+	let incompleta = false;
 	// O que só é o assunto quando nada mais é.
 	if (assuntos.size === 0) {
-		if (confirmacoes || l.semResposta || l.naoVai || (quemVai && (temEncontro || l.periodo))) {
+		const temQual = temEncontro || l.periodo !== null;
+		const daEscala = continua && antesEraEncontro && anterior.assuntos.includes('escalas');
+		if (daEscala && !temEncontro && (l.semResposta || l.naoVai)) assuntos.add('escalas');
+		else if (
+			confirmacoes ||
+			l.semResposta ||
+			l.naoVai ||
+			(quemVai && (temQual || antesEraEncontro))
+		) {
 			assuntos.add('confirmacoes');
+			incompleta = quemVai !== null;
 		} else if (l.faltaGente) assuntos.add('escalas');
 		else if (l.aprovar) assuntos.add('financeiro');
-		else if (l.atrasadas || pendentes) assuntos.add('tarefas');
+		else if (devendo) {
+			assuntos.add('financeiro');
+			l.contribuicao = true;
+		} else if (l.atrasadas || pendentes) assuntos.add('tarefas');
 		else if (temEncontro || contagem) assuntos.add('agenda');
 		else if (somos || estagios.length > 0 || (pessoas && l.quantos)) assuntos.add('pessoas');
 	}
-	// "Quem é o responsável" só o app sabe de encontro e de tarefa.
+	l.meuDinheiro = (l.contribuicao && l.minhas) || MEU_DINHEIRO.test(normalizar(texto));
+
+	// O app só sabe quem é o responsável por encontro, tarefa e função da escala.
 	l.responsavel = responsavel.length > 0;
-	if (l.responsavel && !assuntos.has('agenda') && !assuntos.has('tarefas')) {
+	if (assuntos.size > 0 && !assuntos.has('agenda') && !assuntos.has('tarefas')) {
 		sobra.push(...responsavel.map(raiz));
 	}
 	if (assuntos.has('pessoas')) l.estagios = estagios;
@@ -689,13 +773,45 @@ export function ler(texto: string, agora: Date, anterior: Leitura | null = null)
 	if (telas) assuntos.add('telas');
 
 	l.sobra = [...sobra, ...frase.resto().map(raiz)];
+	// "Quando é a noite de jogos?": o que sobrou pode ser o título de um encontro.
+	if (assuntos.size === 0 && quando && !daIgreja && (l.sobra.length > 0 || antesEraEncontro)) {
+		assuntos.add('agenda');
+		incompleta = l.sobra.length === 0;
+	}
 	l.assuntos = ASSUNTOS.filter((a) => assuntos.has(a));
+
+	const semFiltro = !temEncontro && !l.periodo && !l.proximo && !l.ultimo;
+	if (
+		antesEraEncontro &&
+		(continua || incompleta) &&
+		semFiltro &&
+		l.assuntos.length > 0 &&
+		l.assuntos.every((a) => DE_ENCONTRO.has(a))
+	) {
+		const { tipos, periodo: dele, um, proximo, ultimo, passado } = anterior;
+		return {
+			...l,
+			...{ tipos, periodo: dele, um: um || l.um, proximo, ultimo, passado },
+			sobra: [...l.sobra, ...anterior.sobra]
+		};
+	}
+
+	const antesEntendida =
+		anterior !== null && anterior.sobra.length === 0 && anterior.assuntos.length > 0;
+	// "E do Ciclano?", "e a noite de jogos?": a mesma pergunta, com outro nome.
+	if (antesEntendida && continua && semFiltro && l.assuntos.length === 0 && l.sobra.length > 0) {
+		const comOutroNome: Leitura = { ...anterior, minhas: false, sobra: l.sobra };
+		if (anterior.tipos.length === 0) return comOutroNome;
+		// O nome pode ser de alguém naquele encontro ou de outro encontro.
+		return { ...comOutroNome, senao: { ...comOutroNome, tipos: [] } };
+	}
 
 	// Continuação: sem assunto próprio, ou só com o encontro trocado ("e no culto?").
 	const soEncontro = l.assuntos.length === 1 && l.assuntos[0] === 'agenda' && fortes.size === 0;
 	const algo = l.periodo !== null || temEncontro || l.minhas || l.proximo || l.ultimo;
 	if (l.sobra.length === 0 && (l.assuntos.length === 0 || (continua && soEncontro && !quando))) {
-		if (anterior && anterior.sobra.length === 0 && anterior.assuntos.length > 0 && algo) {
+		if (l.periodo) l.assuntos = ['agenda'];
+		if (anterior && algo && (anterior.assuntos.length > 0 || continua)) {
 			const mesmo = l.periodo === null && !l.proximo && !l.ultimo;
 			return {
 				...anterior,
@@ -704,17 +820,61 @@ export function ler(texto: string, agora: Date, anterior: Leitura | null = null)
 				minhas: l.minhas || anterior.minhas,
 				um: l.proximo || (mesmo && anterior.um),
 				proximo: l.proximo || (mesmo && anterior.proximo),
-				ultimo: l.ultimo || (mesmo && anterior.ultimo)
+				ultimo: l.ultimo || (mesmo && anterior.ultimo),
+				// Continuar uma pergunta aberta ("ideias para o culto", "e para o PG?") não é consulta.
+				...(antesEntendida ? {} : { senao: l, seRespondida: anterior })
 			};
 		}
-		if (l.periodo) l.assuntos = ['agenda'];
 	}
 	return l;
 }
 
-/** Lê a conversa: as mensagens da pessoa em ordem, a nova por último. */
-export function continuar(textos: readonly string[], agora: Date): Leitura {
-	let atual: Leitura | null = null;
-	for (const t of textos) atual = ler(t, agora, atual);
-	return atual ?? ler('', agora);
+const FRASES = /[?!;\n]+|\.(?=\s|$)/;
+/** Onde uma frase começa outra pergunta: "…, quem vai", "… e qual o saldo", "… e no culto". */
+const PARTES =
+	/(?:,\s*(?:e\s+)?|\s+e\s+)(?=(?:quem|qual|quais|quant[oa]s?|quando|onde|como|que|d?[oa]s?|n[oa]s?|em|minhas?|meus?)\s)/i;
+
+/** "No sábado, quem prega?": a primeira parte só diz quando. */
+function soDizQuando(parte: string, agora: Date): boolean {
+	const frase = new Frase(parte);
+	const periodo = lerPeriodo(frase, { hoje: numeroDoDia(agora), agora, passado: false });
+	return periodo !== null && frase.acabou();
+}
+
+const todosDiferentes = (itens: readonly string[]) =>
+	itens.every(Boolean) && new Set(itens).size === itens.length;
+
+/**
+ * Uma mensagem com mais de uma pergunta vira uma leitura para cada: assuntos diferentes, ou o
+ * mesmo com dois encontros ou dois períodos. Se alguma parte não for entendida, vale a inteira.
+ */
+function lerMensagem(texto: string, agora: Date, anterior: Leitura | null): Leitura[] {
+	const inteira = [ler(texto, agora, anterior)];
+	const lidas: Leitura[] = [];
+	for (const frase of texto.split(FRASES)) {
+		let antes: Leitura | null = null;
+		const partes = frase.split(PARTES).filter((t) => normalizar(t));
+		if (partes.length > 1 && soDizQuando(partes[0]!, agora)) return inteira;
+		for (const parte of partes) {
+			const l = ler(parte, agora, antes, antes !== null);
+			// "Oi" e "tudo bem" não perguntam nada.
+			if (l.assuntos.length === 0 && l.sobra.length === 0) continue;
+			if (l.assuntos.length === 0) return inteira;
+			lidas.push(l);
+			antes = l;
+		}
+	}
+	if (lidas.length < 2) return inteira;
+	const separadas =
+		new Set(lidas.map((l) => l.assuntos.join())).size > 1 ||
+		todosDiferentes(lidas.map((l) => l.tipos.join())) ||
+		todosDiferentes(lidas.map((l) => l.periodo?.rotulo ?? ''));
+	return separadas ? lidas : inteira;
+}
+
+/** Lê a conversa (as mensagens da pessoa em ordem) e devolve o que a última pergunta. */
+export function lerConversa(textos: readonly string[], agora: Date): Leitura[] {
+	let lidas: Leitura[] = [];
+	for (const t of textos) lidas = lerMensagem(t, agora, lidas.at(-1) ?? null);
+	return lidas;
 }
