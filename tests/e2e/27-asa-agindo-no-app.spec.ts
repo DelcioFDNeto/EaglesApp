@@ -33,6 +33,20 @@ async function pedir(page: Page, texto: string): Promise<void> {
 /** Tira o painel da frente, para mexer na tela de baixo. */
 const fechar = (page: Page) => painel(page).getByRole('button', { name: 'Fechar' }).click();
 
+/** Quantas vezes o braço do Asa sobe daqui em diante, nesta tela. */
+async function contarJoinhas(page: Page): Promise<() => Promise<number>> {
+	await page.evaluate(() => {
+		const { dataset } = document.documentElement;
+		dataset.joinhas = '0';
+		document.addEventListener('animationstart', (e) => {
+			if (e.animationName.endsWith('subir-o-braco')) {
+				dataset.joinhas = String(Number(dataset.joinhas) + 1);
+			}
+		});
+	});
+	return () => page.evaluate(() => Number(document.documentElement.dataset.joinhas));
+}
+
 /** A resposta da pessoa ao próximo encontro, como está guardada. */
 async function respostaGuardada(page: Page): Promise<string | null> {
 	const res = await page.request.get('/api/inicio', { headers: await autorizacao(page) });
@@ -150,8 +164,12 @@ test.describe('E2E 27 — O Asa agindo no app', () => {
 			painel(page).getByText(/^Encontro marcado: Noite do Asa \(E2E\), sábado,/)
 		).toBeVisible();
 		await expect(tela.getByRole('link', { name: /Noite do Asa \(E2E\)/ })).toBeVisible();
+		const link = await painel(page)
+			.getByRole('link', { name: 'Ver encontro' })
+			.getAttribute('href');
 
 		await page.goto('/tarefas', { waitUntil: 'networkidle' });
+		const joinhas = await contarJoinhas(page);
 		await pedir(page, 'Cria uma tarefa para sábado: comprar pão');
 		const criar = cartao(page, 'Criar tarefa');
 		// "Enter" no teclado do celular não grava antes de a pessoa conferir o resto.
@@ -164,10 +182,18 @@ test.describe('E2E 27 — O Asa agindo no app', () => {
 		).toBeVisible();
 		const tarefa = tela.getByRole('listitem').filter({ hasText: 'Comprar pão para a noite (E2E)' });
 		await expect(tarefa).toBeVisible();
+		// O joinha é uma vez só, e quem pede menos movimento o vê parado, já no lugar.
+		await expect.poll(joinhas).toBe(1);
+		await expect(painel(page).locator('.asa.mexe')).toHaveCount(0);
+		await fechar(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await pedir(page, 'Terminei a tarefa do pão');
 		await tocar(page, 'Concluir tarefa');
 		await expect(painel(page).getByText(/^Tarefa concluída: /)).toBeVisible();
 		await expect(tarefa).toHaveCount(0);
+		await expect(painel(page).locator('.asa.joinha')).toHaveCount(2);
+		await expect(painel(page).locator('.asa.joinha').last()).toHaveCSS('opacity', '1');
+		expect(await joinhas()).toBe(1);
 
 		await page.goto('/responsabilidades', { waitUntil: 'networkidle' });
 		await tela.getByRole('tab', { name: 'Escala por encontro' }).click();
@@ -181,6 +207,7 @@ test.describe('E2E 27 — O Asa agindo no app', () => {
 		await expect(painel(page).getByText(/^Escala atualizada: /)).toBeVisible();
 		await expect(tela.getByRole('listitem').filter({ hasText: JOAO })).toBeVisible();
 
+		await cancelarPelaApi(page, link!.split('/').at(-1)!);
 		erros.verificar();
 	});
 });
