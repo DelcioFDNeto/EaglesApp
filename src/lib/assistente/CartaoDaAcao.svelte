@@ -6,7 +6,7 @@
 	import { faltaNaAcao } from './acao';
 	import AsaInteiro, { prepararJoinha } from './AsaInteiro.svelte';
 	import CamposDaAcao from './CamposDaAcao.svelte';
-	import { conversa } from './conversa.svelte';
+	import { conversa } from './estado-conversa.svelte';
 	import type { MensagemAcao } from './historico';
 
 	/** O que o Asa preencheu, para a pessoa conferir, corrigir e gravar. */

@@ -4,7 +4,7 @@
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import { MAX_MENSAGEM } from '$shared/conversa-ia';
 	import AsaInteiro from './AsaInteiro.svelte';
-	import { conversa } from './conversa.svelte';
+	import { conversa } from './estado-conversa.svelte';
 	import { podeEnviar } from './historico';
 	import MensagemChat from './MensagemChat.svelte';
 	import RostoDoAsa from './RostoDoAsa.svelte';

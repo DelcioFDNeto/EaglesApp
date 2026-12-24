@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ROSTO_DO_ASA } from '$ui/arte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
-	import { painel } from './painel.svelte';
+	import { painel } from './estado-painel.svelte';
 
 	/**
 	 * O Asa no canto de todas as telas, com o topete para fora do círculo. Quem já ocupa o canto

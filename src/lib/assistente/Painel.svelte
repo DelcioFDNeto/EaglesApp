@@ -7,9 +7,9 @@
 	import { sessao } from '$lib/sessao.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import Conversa from './Conversa.svelte';
-	import { conversa } from './conversa.svelte';
+	import { conversa } from './estado-conversa.svelte';
 	import { encontroDaRota, sugestoesDaTela } from './na-tela';
-	import { painel } from './painel.svelte';
+	import { painel } from './estado-painel.svelte';
 	import RostoDoAsa from './RostoDoAsa.svelte';
 
 	/** O assistente por cima da tela atual: a mesma conversa da tela dele, sem sair de onde se está. */

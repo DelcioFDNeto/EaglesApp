@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ROSTO_DO_ASA } from '$ui/arte';
-	import { conversa } from './conversa.svelte';
+	import { conversa } from './estado-conversa.svelte';
 
 	/**
 	 * O rosto do Asa dentro da conversa. O bico acompanha a resposta: fechado enquanto ele pensa,

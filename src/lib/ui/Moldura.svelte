@@ -10,7 +10,7 @@
 	import BarraInferior from './nav/BarraInferior.svelte';
 	import MapaModulos from './nav/MapaModulos.svelte';
 	import BotaoAssistente from '$lib/assistente/BotaoAssistente.svelte';
-	import { painel } from '$lib/assistente/painel.svelte';
+	import { painel } from '$lib/assistente/estado-painel.svelte';
 	import { rotaDaTrocaDeSenha } from '$lib/destino';
 	import { estaAtivo, itensBarraInferior, itensNavegacao } from '$lib/navegacao';
 	import { recentes } from '$lib/recentes.svelte';
