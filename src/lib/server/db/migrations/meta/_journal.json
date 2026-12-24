@@ -365,6 +365,13 @@
       "when": 1800000000000,
       "tag": "0051_conquistas",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1800100000000,
+      "tag": "0052_aviso_acompanhamento",
+      "breakpoints": true
     }
   ]
 }

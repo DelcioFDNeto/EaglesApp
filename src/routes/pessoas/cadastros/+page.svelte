@@ -10,6 +10,7 @@
 	import type { PedidoDeAcesso } from '$lib/cadastro/pedidos';
 	import { toasts } from '$lib/toasts.svelte';
 	import { anosDeEntrada, rotuloEdicaoOutside, type EdicaoOutside } from '$shared/cadastro';
+	import { iniciais } from '$shared/nome';
 	import { haQuantosDias } from '$shared/tempo';
 
 	type Pendente = {
@@ -314,14 +315,7 @@
 								{#each pendentes as p (p.id)}
 									<li>
 										<a href={`/pessoas/cadastros/${p.id}`} class="item">
-											<span class="avatar" aria-hidden="true">
-												{p.nome
-													.split(' ')
-													.slice(0, 2)
-													.map((x) => x[0])
-													.join('')
-													.toUpperCase()}
-											</span>
+											<span class="avatar" aria-hidden="true">{iniciais(p.nome)}</span>
 											<span class="item-texto">
 												<strong>{p.nome}</strong>
 												<span class="detalhe">

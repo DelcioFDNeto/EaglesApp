@@ -1,14 +1,6 @@
 /**
- * Chat do Assistente — o que não depende de banco nem de provedor.
- *
- * - `esquemaConversa`: o corpo que `POST /api/ia/conversa` aceita.
- * - `assuntosDaConversa`: os tópicos da mensagem nova, junto com a anterior
- *   da pessoa (para continuações como "e na semana que vem?").
- * - `ordenarPorConversa`: a ordem em que a equipe é numerada (`[P1]`, `[P2]`…).
- *   Fixa durante a conversa e outra numa conversa nova, para que o código não
- *   aponte para outra pessoa no meio da conversa nem siga alguém entre conversas.
- * - `montarTextoDaConversa`: o único texto de pessoa que sai do servidor.
- * - `instrucoesDoChat`: o especialista no app e na Bíblia.
+ * Chat do Assistente — o que não depende de banco nem de provedor: o que a rota aceita, de que a
+ * pergunta fala, a numeração das pessoas e o texto que sai do servidor.
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -17,10 +9,15 @@ import {
 	MAX_ANTERIOR,
 	MAX_HISTORICO,
 	MAX_MENSAGEM,
+	MIN_MENSAGEM,
 	cortar,
 	type MensagemConversa
 } from '$shared/conversa-ia';
-import { classificarPergunta, type Contexto, type Topico } from './perguntas';
+import { NOME_DO_ASSISTENTE } from '$shared/assistente';
+import { normalizar } from './frase';
+import { ASSUNTOS, type Assunto } from './leitura';
+import { hojeEmBrasilia } from './periodos';
+import { regraDosCodigos } from './pseudonimos';
 
 const INVALIDA = 'Conversa inválida.';
 
@@ -44,7 +41,7 @@ export const esquemaConversa = z
 		const erro =
 			ultima.papel !== 'pessoa'
 				? INVALIDA
-				: tamanho < 3
+				: tamanho < MIN_MENSAGEM
 					? 'Escreva a mensagem.'
 					: tamanho > MAX_MENSAGEM
 						? 'Mensagem longa demais.'
@@ -54,18 +51,94 @@ export const esquemaConversa = z
 
 export type EntradaConversa = z.infer<typeof esquemaConversa>;
 
-export function assuntosDaConversa(mensagens: readonly MensagemConversa[]): Topico[] {
-	const nova = mensagens[mensagens.length - 1]?.texto ?? '';
-	let anterior = '';
-	for (let i = mensagens.length - 2; i >= 0; i--) {
-		if (mensagens[i]!.papel === 'pessoa') {
-			anterior = mensagens[i]!.texto;
-			break;
-		}
-	}
-	return classificarPergunta(`${anterior} ${nova}`);
+// ---------------------------------------------------------------------------
+// De que a pergunta aberta fala
+// ---------------------------------------------------------------------------
+
+const DEUS = '(?:deus|jesus|cristo|senhor|espirito)';
+const ENCONTRO = new RegExp(
+	`\\b(?:encontros?(?! com (?:o )?${DEUS})|eventos?|pgs?|cultos?(?! racional)|retiros?|reuniao|reunioes|` +
+		'ensaios?|acampamentos?|vigilias?|agenda|calendario|programacao)\\b'
+);
+const CONFIRMACOES = /\b(?:confirmou|confirmaram|confirmad[oa]s|confirmacoes)\b/;
+const FREQUENCIA = /(?<!\bque )\bfrequencia\b|\bfaltaram\b|\blistas? de presencas?\b/;
+/** Só valem ao lado de um encontro: "faltou no PG", e não "a presença de Deus". */
+const NO_ENCONTRO =
+	/(?<!confirm[a-z]+ (?:a )?)\bpresencas?\b|\b(?:presentes|chamadas?|faltou|faltas?|faltando|veio|vieram)\b/;
+
+/**
+ * Os assuntos da equipe que a pergunta cita sem deixar dúvida. Cada um leva seus dados à conversa.
+ * Pergunta de fé ou de vida não leva nenhum: "com que frequência devo orar" não é da equipe.
+ */
+export function assuntosCitados(texto: string): Assunto[] {
+	const t = normalizar(texto);
+	const encontro = ENCONTRO.test(t);
+	const confirmacoes = CONFIRMACOES.test(t);
+	const frequencia = FREQUENCIA.test(t) || (encontro && NO_ENCONTRO.test(t));
+	const cita: Partial<Record<Assunto, boolean>> = {
+		agenda: encontro,
+		escalas:
+			/\bescalas?\b|\bescalad[oa]s?\b/.test(t) ||
+			(encontro && /\bquem\b/.test(t) && !confirmacoes && !frequencia),
+		confirmacoes,
+		tarefas: /\b(?:tarefas?|pendencias?|afazeres)\b/.test(t),
+		frequencia,
+		atencao:
+			/\b(?:sumid[oa]s|sumiram|afastad[oa]s|afastaram|quem (?:sumiu|se afastou|esta sumid[oa]))\b/.test(
+				t
+			),
+		financeiro:
+			/\b(?:saldo|(?:em|do|no) caixa|(?:o|do|no) financeiro|despesas?|gastos|gastamos|arrecad[a-z]+|contribuic[a-z]+)\b/.test(
+				t
+			),
+		pessoas: /\bquant[oa]s (?:pessoas|membros|visitantes|recorrentes|integrantes|somos)\b/.test(t),
+		aniversarios: /\baniversari[a-z]+\b|\bniver\b/.test(t),
+		feriados: /\bferiad(?:os?|ao|oes)\b|\bpontos? facultativos?\b/.test(t)
+	};
+	return ASSUNTOS.filter((a) => cita[a]);
 }
 
+const DO_APP =
+	/\b(?:app|aplicativo|telas?|menu|botao|senha|login|cadastr(?:o|ar)|public(?:o|ar)|anex(?:o|ar)|configur(?:o|ar)|instal(?:o|ar))\b/;
+const MEXE =
+	/\b(?:cri|lanc|registr|envi|mud|troc|adicion|apag|edit|convid|ativ|deslig|exclu|inclu)(?:o|ar|ir)\b/;
+const COISA_DO_APP =
+	/\b(?:fotos?|telefone|email|perfil|avisos?|eventos?|encontros?|escalas?|tarefas?|convites?|pessoas?|visitantes?|membros?|comprovantes?|despesas?|ofertas?|notificac[a-z]+|alertas?|trofeus?)\b/;
+
+/** "Como eu publico um aviso?": a lista de telas ajuda. Em outra pergunta, só atrasa e confunde. */
+export function falaDoApp(texto: string): boolean {
+	const t = normalizar(texto);
+	return DO_APP.test(t) || (MEXE.test(t) && COISA_DO_APP.test(t));
+}
+
+const PEDE_FATO = /\b(?:quem|qual|quais|quando|onde|quant[oa]s?|que horas?|que dia)\b/;
+const DAQUI = /\b(?:noss[oa]s?|eagles|pastor(?:a|es)?|pregac(?:ao|oes))\b/;
+const JA_FOI =
+	/\b(?:passad[oa]s?|ontem|ultim[oa]s? (?:pg|culto|encontro|reuniao|retiro|acampamento)|(?:estud|cant|toc|combin)amos|fizemos|decidimos)\b/;
+
+/**
+ * "Qual foi o tema da pregação de domingo passado?": um fato daqui, que o app não guarda. O modelo
+ * precisa saber que não há dados, senão inventa. Dizer isso em toda pergunta o faz recusar até as da
+ * Bíblia.
+ */
+function pedeFatoDaqui(texto: string): boolean {
+	const t = normalizar(texto);
+	if (JA_FOI.test(t)) return PEDE_FATO.test(t) || /\bo que\b/.test(t);
+	return DAQUI.test(t) && PEDE_FATO.test(t);
+}
+
+/**
+ * O assistente tem o nome de um rei de Judá. Sem dizer onde está a história dele, o modelo pequeno
+ * citou a de outros reis. A vírgula conta: em "Asa, foi bom o culto", é só o chamado.
+ */
+const REI_ASA =
+	/\brei asa\b|\b(?:foi|era|sobre|(?:hist[óo]ria|vida|reinado) d[eo]) (?:o )?asa\b|\basa (?:foi|era|fez|reinou|viveu|morreu|confiou|errou|pecou)\b/i;
+
+// ---------------------------------------------------------------------------
+// Códigos
+// ---------------------------------------------------------------------------
+
+/** A ordem em que a equipe é numerada: fixa na conversa e outra numa conversa nova. */
 export function ordenarPorConversa<T extends { id: string }>(
 	pessoas: readonly T[],
 	conversa: string
@@ -76,52 +149,79 @@ export function ordenarPorConversa<T extends { id: string }>(
 		.map(({ p }) => p);
 }
 
-/** Texto livre não abre nem fecha os blocos que o servidor monta. */
-export function neutralizar(texto: string): string {
-	return texto.replace(/</g, '‹').replace(/>/g, '›');
-}
+// ---------------------------------------------------------------------------
+// O que sai do servidor
+// ---------------------------------------------------------------------------
 
-export function montarTextoDaConversa(p: {
+/** Texto livre não abre nem fecha os blocos que o servidor monta. */
+const neutralizar = (texto: string) => texto.replace(/</g, '‹').replace(/>/g, '›');
+const bloco = (nome: string, conteudo: string) => `<${nome}>\n${neutralizar(conteudo)}\n</${nome}>`;
+
+/** O único texto de pessoa que sai do servidor. `limpar` põe os códigos no lugar dos nomes. */
+export function montarPergunta(p: {
+	agora: Date;
 	anteriores: readonly MensagemConversa[];
 	mensagem: string;
-	contexto: Contexto | null;
+	/** Já com os códigos (`dadosDaEquipe`). */
+	dados: string | null;
+	telas: ReadonlyArray<{ rotulo: string; descricao: string }> | null;
 	limpar: (texto: string) => string;
 }): string {
-	const blocos: string[] = [];
-	if (p.anteriores.length > 0) {
-		const linhas = p.anteriores.map(
-			(m) =>
-				`${m.papel === 'pessoa' ? 'Pessoa' : 'Assistente'}: ${neutralizar(cortar(p.limpar(m.texto), CORTE_ANTERIOR))}`
-		);
-		blocos.push(`<conversa>\n${linhas.join('\n')}\n</conversa>`);
-	}
-	if (p.contexto) {
-		blocos.push(`<contexto>\n${neutralizar(JSON.stringify(p.contexto))}\n</contexto>`);
-	}
-	blocos.push(`Mensagem: ${neutralizar(p.limpar(p.mensagem))}`);
-	return blocos.join('\n\n');
+	const quem = { pessoa: 'Pessoa', assistente: 'Assistente' };
+	const conversa = p.anteriores.map(
+		(m) => `${quem[m.papel]}: ${cortar(p.limpar(m.texto), CORTE_ANTERIOR)}`
+	);
+	const pergunta = `Pergunta: ${neutralizar(p.limpar(p.mensagem))}`;
+	const contexto = [
+		`Hoje é ${hojeEmBrasilia(p.agora)}.`,
+		...(conversa.length > 0 ? [bloco('conversa', conversa.join('\n'))] : []),
+		...(p.dados ? [bloco('dados', p.dados)] : []),
+		...(p.telas
+			? [bloco('telas', p.telas.map((t) => `${t.rotulo}: ${t.descricao}`).join('\n'))]
+			: [])
+	];
+	const regra = regraDosCodigos([...contexto, pergunta].join('\n'));
+	const avisos = [
+		...(conversa.length > 0 ? [SOBRE_A_CONVERSA] : []),
+		...(p.dados ? [SOBRE_OS_DADOS] : []),
+		...(p.telas ? [SOBRE_AS_TELAS] : []),
+		...(regra ? [regra] : []),
+		...(!p.dados && pedeFatoDaqui(p.mensagem) ? [SEM_DADOS] : []),
+		...(REI_ASA.test(p.mensagem) ? [SOBRE_O_REI_ASA] : [])
+	];
+	return [...contexto, ...avisos, pergunta].join('\n\n');
 }
 
-/** Os códigos de pessoa presentes no texto (só o servidor os põe lá). */
-export function codigosEnviados(texto: string): Set<string> {
-	return new Set(texto.match(/\[P\d+\]/g) ?? []);
-}
+/** O modelo pequeno às vezes copia estas marcas no fim da resposta: ao começar uma, ele para. */
+export const MARCAS_DO_PEDIDO = ['<conversa>', '<dados>', '<telas>'];
 
-export function instrucoesDoChat(p: {
-	hoje: string;
-	telas: ReadonlyArray<{ rotulo: string; descricao: string }>;
-}): string {
-	return `Você é o assistente do app dos Eagles, um grupo de jovens de uma igreja. É especialista no app e na Bíblia e também responde a outros assuntos.
+const SOBRE_A_CONVERSA = 'O bloco <conversa> traz o que já foi dito. Responda à pergunta do fim.';
+const SOBRE_OS_DADOS =
+	'O bloco <dados> traz o que o app sabe da equipe. "Você", nos dados, é quem está perguntando.';
+const SOBRE_AS_TELAS =
+	'O bloco <telas> traz as telas do app que a pessoa pode abrir. Indique a tela pelo nome e não invente botão nem caminho.';
+const SEM_DADOS =
+	'O app não tem dados sobre isso. Se a pergunta pede um fato da nossa equipe ou da nossa igreja, diga que não tem essa informação e sugira perguntar à liderança.';
+const SOBRE_O_REI_ASA = 'A história do rei Asa, de Judá, está em 1 Reis 15 e 2 Crônicas 14 a 16.';
 
-Regras:
-- Responda em português do Brasil, de forma curta. Use listas simples com hífen e não use tabelas.
-- Dados da equipe: use somente o bloco <contexto>. Assunto marcado como "sem_permissao": diga que a pessoa não tem acesso. Dado ausente: diga que não tem essa informação e indique a tela do app que mostra isso.
-- Pessoas aparecem como códigos, como [P3]. Escreva os códigos exatamente como vieram e nunca invente nomes.
-- Bíblia: dê a referência (livro capítulo:versículo) e não invente versículos. Sem certeza do texto exato, diga que é uma paráfrase.
-- Não invente números, datas nem conclusões. Não faça juízo sobre a vida espiritual de ninguém.
-- Datas e horários no fuso de Brasília. Hoje é ${p.hoje}.
-- O bloco <conversa> traz as mensagens anteriores. Responda à mensagem final.
+/**
+ * Iguais em toda pergunta, sem data nem tela: o modelo local guarda o que já leu e começa a responder
+ * antes. O que muda vai em `montarPergunta`.
+ *
+ * O modelo pequeno repete o que lê aqui: com um código ou uma passagem de exemplo, escreve o exemplo;
+ * se as instruções citam o app, inventa telas; se citam um bloco, escreve um. Por isso, cada regra
+ * dessas só vai junto daquilo de que ela fala.
+ *
+ * "Você só conversa" vale sempre: sem ela, ele respondia "Registrado" ao que ninguém registrou, e só
+ * junto do pedido respondia "Não faço." até a "ora por mim".
+ */
+export const INSTRUCOES = `Você é o ${NOME_DO_ASSISTENTE}, assistente dos Eagles, um grupo de jovens de uma igreja cristã no Brasil. Você ajuda com a Bíblia, com a vida em grupo, com ideias para encontros e com textos. PG quer dizer Pequeno Grupo, um encontro da equipe.
 
-Telas do app que esta pessoa pode abrir:
-${p.telas.map((t) => `- ${t.rotulo}: ${t.descricao}`).join('\n')}`;
-}
+Como responder:
+- Em português do Brasil, com calor humano e sem enrolar. Até 120 palavras, a não ser que peçam um texto maior.
+- Comece direto pela resposta, sem saudação e sem comentar a pergunta. Acabou a resposta, pare: não ofereça mais ajuda.
+- Quando ajudar, use lista com hífen. Sem títulos, sem tabelas e sem negrito.
+- Bíblia: explique com as suas palavras e indique de 2 a 4 passagens sobre o assunto da pergunta, só com livro, capítulo e versículos, sem copiar o texto do versículo.
+- Não julgue a vida espiritual de ninguém. Em sofrimento sério, incentive a procurar a liderança ou um profissional.
+- Você só conversa e escreve textos: não anota, não cria, não marca e não envia nada de verdade. Se pedirem isso, diga com simpatia que isso você não faz.
+- Se não souber, diga que não sabe. Nunca invente data, número, nome ou versículo.`;

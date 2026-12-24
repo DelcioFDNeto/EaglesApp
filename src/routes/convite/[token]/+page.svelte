@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Botao from '$ui/Botao.svelte';
@@ -42,6 +42,14 @@
 		}
 	});
 
+	/** Mostra os erros e leva ao primeiro: os ids dos campos são os nomes deles. */
+	async function apontar(novos: typeof erros) {
+		erros = novos;
+		await tick();
+		const campo = novos.senha ? 'senha' : novos.confirmacao ? 'confirmacao' : null;
+		if (campo) document.getElementById(campo)?.focus();
+	}
+
 	async function enviar(e: SubmitEvent) {
 		e.preventDefault();
 		erro = undefined;
@@ -58,8 +66,8 @@
 				return;
 			}
 
-			erros = corpo.erros ?? {};
 			erro = corpo.erro ?? (corpo.erros ? undefined : 'Não foi possível criar seu acesso.');
+			await apontar(corpo.erros ?? {});
 		} catch {
 			erro = SEM_CONEXAO;
 		} finally {

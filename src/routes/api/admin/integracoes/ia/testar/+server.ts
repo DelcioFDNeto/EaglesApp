@@ -4,11 +4,13 @@ import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can } from '$server/policy/policy';
 import { ehMaster } from '$server/lideranca/regras';
 import { resolverConfigIaParaTeste, salvarConfigIaSchema } from '$server/ia/config';
+import { medirModeloLocal } from '$server/ia/local';
 import { testarConexaoIa } from '$server/ia/provedor';
 
 /**
  * Testa conectividade e credenciais do provedor de IA (exclusivo Master).
  * Aceita dados não salvos do formulário e reaproveita a chave salva quando omitida.
+ * O modelo do nosso servidor responde a uma pergunta de verdade: o tempo depende da máquina.
  */
 export const POST = async ({ request, locals }) => {
 	const banco = db();
@@ -35,6 +37,9 @@ export const POST = async ({ request, locals }) => {
 		return json({ ok: false, erro: resolvido.erro }, { status: 400 });
 	}
 
-	const teste = await testarConexaoIa(resolvido.config);
+	const teste =
+		resolvido.config.IA_PROVEDOR === 'ollama'
+			? await medirModeloLocal(resolvido.config)
+			: await testarConexaoIa(resolvido.config);
 	return json(teste, { status: teste.ok ? 200 : 502 });
 };

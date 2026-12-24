@@ -6,17 +6,20 @@
 	import Marca from './Marca.svelte';
 	import Icone from './Icone.svelte';
 	import Gaveta from './Gaveta.svelte';
-	import PaletaComandos from './PaletaComandos.svelte';
 	import MenuLateral from './nav/MenuLateral.svelte';
 	import BarraInferior from './nav/BarraInferior.svelte';
 	import MapaModulos from './nav/MapaModulos.svelte';
+	import BotaoAssistente from '$lib/assistente/BotaoAssistente.svelte';
+	import { painel } from '$lib/assistente/painel.svelte';
 	import { rotaDaTrocaDeSenha } from '$lib/destino';
 	import { estaAtivo, itensBarraInferior, itensNavegacao } from '$lib/navegacao';
 	import { recentes } from '$lib/recentes.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tema } from '$lib/tema.svelte';
+	import { toasts } from '$lib/toasts.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
 	import { comTransicao, trocarTemaComRevelacao } from '$lib/transicoes';
+	import { iniciais } from '$shared/nome';
 
 	/**
 	 * Moldura das telas com sessão: menu lateral no desktop; faixa da marca,
@@ -41,6 +44,15 @@
 	const proximoEvento = $derived(sessao.dados?.proximoEvento ?? null);
 	const trocarSenha = $derived(sessao.dados?.trocarSenha === true && caminho !== '/conta/senha');
 
+	// Na tela do Assistente a conversa já está aberta; no tour, o canto é do cartão dele.
+	const comAssistente = $derived(
+		sessao.dados?.assistente === true &&
+			!sessao.dados.trocarSenha &&
+			!tour.ativo &&
+			!estaAtivo(caminho, '/assistente')
+	);
+	const TelaPainel = $derived(comAssistente ? painel.tela : null);
+
 	const menuAtivo = $derived(
 		caminho === '/menu' ||
 			gavetaAberta ||
@@ -54,14 +66,7 @@
 			: 'Notificações'
 	);
 
-	const iniciais = $derived(
-		(sessao.dados?.nome ?? '')
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((p) => p[0]!.toUpperCase())
-			.join('')
-	);
+	const letras = $derived(iniciais(sessao.dados?.nome ?? ''));
 
 	// --- Visitados recentemente -------------------------------------------
 	// O título de um detalhe chega depois dos dados ("Pessoa" → "Ana Souza"):
@@ -130,6 +135,7 @@
 			gavetaAberta = false;
 		}
 		paletaAberta = false;
+		painel.aberto = false;
 		caminhoRecente = to?.url.pathname ?? null;
 		tituloRecente = '';
 		tick().then(registrarRecente);
@@ -155,7 +161,25 @@
 		);
 	}
 
+	// --- Busca rápida -------------------------------------------------------
+	// Só o computador a abre: baixa na primeira vez, fora do JS inicial (RNF-03).
+	let TelaPaleta = $state.raw<typeof import('./PaletaComandos.svelte').default | null>(null);
+
+	async function alternarPaleta() {
+		try {
+			TelaPaleta ??= (await import('./PaletaComandos.svelte')).default;
+			paletaAberta = !paletaAberta;
+		} catch {
+			toasts.erro('Não foi possível abrir a busca. Verifique a conexão e tente de novo.');
+		}
+	}
+
 	function aoTeclar(e: KeyboardEvent) {
+		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+			e.preventDefault();
+			void alternarPaleta();
+			return;
+		}
 		// "[" recolhe/abre o menu (atalho de teclado: sem animação, por regra).
 		if (e.key !== '[' || e.ctrlKey || e.metaKey || e.altKey || editavel(e.target)) return;
 		if (!window.matchMedia('(min-width: 960px)').matches) return;
@@ -204,7 +228,7 @@
 
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 
-<div class="moldura" class:recolhida>
+<div class="moldura" class:recolhida class:com-assistente={comAssistente}>
 	<!-- Desktop: menu lateral fixo -->
 	<MenuLateral
 		{itens}
@@ -212,13 +236,13 @@
 		{recolhida}
 		aoAlternar={(e) => alternarMenu(e.detail > 0)}
 		nome={sessao.dados?.nome ?? null}
-		{iniciais}
+		iniciais={letras}
 		{proximoEvento}
 		{pendencias}
 		{naoLidas}
 		temaEscuro={tema.efetivo === 'escuro'}
 		aoTema={alternarTema}
-		aoBuscar={() => (paletaAberta = true)}
+		aoBuscar={alternarPaleta}
 		aoTour={iniciarTour}
 		aoSair={sair}
 		{saindo}
@@ -250,7 +274,7 @@
 				{/if}
 			</a>
 			{#if sessao.dados}
-				<a href="/perfil" class="avatar" aria-label="Meu perfil">{iniciais}</a>
+				<a href="/perfil" class="avatar" aria-label="Meu perfil">{letras}</a>
 			{/if}
 		</div>
 	</header>
@@ -268,6 +292,8 @@
 		{/if}
 		{@render children()}
 	</div>
+
+	{#if comAssistente}<BotaoAssistente />{/if}
 
 	<!-- Celular: barra inferior -->
 	<BarraInferior
@@ -295,8 +321,9 @@
 	/>
 </Gaveta>
 
-<PaletaComandos bind:aberta={paletaAberta} aoTour={iniciarTour} />
+{#if TelaPaleta}<TelaPaleta bind:aberta={paletaAberta} aoTour={iniciarTour} />{/if}
 {#if TelaTour}<TelaTour />{/if}
+{#if TelaPainel}<TelaPainel />{/if}
 
 <style>
 	.moldura {
@@ -494,8 +521,19 @@
 		}
 	}
 
+	.moldura {
+		--fim-da-area: var(--esp-4);
+	}
+
+	/* O fim da tela rola até passar do botão do canto. */
+	.com-assistente {
+		--fim-da-area: calc(48px + var(--esp-6));
+	}
+
 	.area {
-		padding-bottom: calc(var(--altura-barra) + env(safe-area-inset-bottom, 0px) + var(--esp-4));
+		padding-bottom: calc(
+			var(--altura-barra) + env(safe-area-inset-bottom, 0px) + var(--fim-da-area)
+		);
 	}
 
 	/* ---------------- Desktop ---------------- */
@@ -511,8 +549,8 @@
 			display: none;
 		}
 
-		.area {
-			padding-bottom: var(--esp-7);
+		.moldura:not(.com-assistente) {
+			--fim-da-area: var(--esp-7);
 		}
 
 		.faixa-senha {

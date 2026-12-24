@@ -8,7 +8,10 @@
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { aoMudar } from '$lib/mudancas';
+	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 
 	type Tarefa = {
 		id: string;
@@ -56,7 +59,15 @@
 		gruposGerenciaveis === null ? grupos : grupos.filter((g) => gruposGerenciaveis!.includes(g.id))
 	);
 
-	onMount(async () => {
+	onMount(() => {
+		void abrir();
+		return aoMudar(() => {
+			void sessao.atualizar();
+			void carregar();
+		});
+	});
+
+	async function abrir() {
 		await carregar();
 		if (podeCriar) {
 			const [rp, rg] = await Promise.all([api.get('/api/pessoas'), api.get('/api/grupos')]);
@@ -65,7 +76,7 @@
 			if (rg.ok) grupos = (await rg.json()).grupos ?? [];
 			if (!criaSemGrupo && gruposDoForm.length > 0) novoGrupo = gruposDoForm[0]!.id;
 		}
-	});
+	}
 
 	async function carregar() {
 		erro = undefined;
@@ -188,7 +199,8 @@
 					<Botao variante="secundario" onclick={() => (abrirForm = true)}>Nova tarefa</Botao>
 				</div>
 				<p class="sub">
-					Dica: no Assistente, "Resumir ata" separa as tarefas da reunião e cria todas de uma vez.
+					Dica: na tela do {NOME_DO_ASSISTENTE}, "Resumir ata" separa as tarefas da reunião e cria
+					todas de uma vez.
 				</p>
 			{:else}
 				<form class="form surgir" onsubmit={criar}>

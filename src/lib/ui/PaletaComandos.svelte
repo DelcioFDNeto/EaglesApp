@@ -10,7 +10,7 @@
 	import { pularProximaTransicao } from '$lib/transicoes';
 
 	/**
-	 * Paleta de comandos (Ctrl+K / ⌘K).
+	 * Paleta de comandos (Ctrl+K / ⌘K, que a Moldura ouve).
 	 * Regra rígida de performance e ergonomia (remove-animations / Raycast):
 	 * abre e fecha em 0ms — zero animação em atalhos repetidos dezenas de vezes.
 	 *
@@ -174,11 +174,6 @@
 	});
 
 	function aoTeclarJanela(e: KeyboardEvent) {
-		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-			e.preventDefault();
-			aberta = !aberta;
-			return;
-		}
 		if (!aberta) return;
 		if (e.key === 'Escape') {
 			e.preventDefault();

@@ -7,6 +7,8 @@
  * inferior (celular) e a tela "Mais" não divergirem.
  */
 
+import { NOME_DO_ASSISTENTE } from '$shared/assistente';
+
 export type NomeIcone =
 	| 'inicio'
 	| 'eventos'
@@ -188,12 +190,12 @@ export function itensNavegacao(permissoes: readonly string[]): ItemNav[] {
 		},
 		tem(permissoes, 'ai.use_basic', 'ai.use_analytics', 'ai.use_finance') && {
 			href: '/assistente',
-			rotulo: 'Assistente',
-			rotuloCurto: 'Assistente',
+			rotulo: NOME_DO_ASSISTENTE,
+			rotuloCurto: NOME_DO_ASSISTENTE,
 			icone: 'assistente',
 			secao: 'cuidar',
 			tom: 'assistente',
-			descricao: 'Converse sobre o app, a Bíblia e a equipe'
+			descricao: 'Assistente para conversar sobre o app, a Bíblia e a equipe'
 		},
 		tem(permissoes, 'rbac.manage') && {
 			href: '/lideranca',

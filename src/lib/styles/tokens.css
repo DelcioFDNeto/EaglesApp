@@ -20,14 +20,14 @@
 /* --- Fonte Archivo (títulos, métricas, marca) — auto-hospedada ------------ */
 @font-face {
 	font-family: 'Archivo';
-	src: url('/fonts/Archivo-Regular.ttf') format('truetype');
+	src: url('/fonts/Archivo-Regular.woff2') format('woff2');
 	font-weight: 400 500;
 	font-style: normal;
 	font-display: swap;
 }
 @font-face {
 	font-family: 'Archivo';
-	src: url('/fonts/Archivo-Bold.ttf') format('truetype');
+	src: url('/fonts/Archivo-Bold.woff2') format('woff2');
 	font-weight: 600 800;
 	font-style: normal;
 	font-display: swap;
@@ -90,7 +90,7 @@
 	--mod-pessoas: #15803d;
 	--mod-frequencia: #1d4ed8;
 	--mod-financeiro: #a16207;
-	--mod-assistente: #a21caf;
+	--mod-assistente: #0e7490;
 	--mod-lideranca: #741221;
 	--mod-calendario: #db2777;
 	--mod-hall: #8b6914;
@@ -206,7 +206,7 @@
 		--mod-pessoas: #86efac;
 		--mod-frequencia: #93c5fd;
 		--mod-financeiro: #fcd34d;
-		--mod-assistente: #f0abfc;
+		--mod-assistente: #67e8f9;
 		--mod-lideranca: #f47a84;
 		--mod-calendario: #f472b6;
 		--mod-hall: #e9c46a;
@@ -271,7 +271,7 @@
 	--mod-pessoas: #86efac;
 	--mod-frequencia: #93c5fd;
 	--mod-financeiro: #fcd34d;
-	--mod-assistente: #f0abfc;
+	--mod-assistente: #67e8f9;
 	--mod-lideranca: #f47a84;
 	--mod-calendario: #f472b6;
 	--mod-hall: #e9c46a;

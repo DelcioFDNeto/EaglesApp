@@ -6,6 +6,7 @@
 	import Gaveta from '$ui/Gaveta.svelte';
 	import { api } from '$lib/api';
 	import { novoId, type MensagemTela, type ResultadoAviso } from '$lib/assistente/historico';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 
 	/** Atalho "Redigir aviso": o formulário de sempre; o rascunho entra na conversa. */
 	let {
@@ -54,7 +55,7 @@
 				}
 			}
 		} catch {
-			erro = 'Erro ao conectar com o assistente.';
+			erro = `O ${NOME_DO_ASSISTENTE} não conseguiu escrever. Verifique a conexão e tente de novo.`;
 		} finally {
 			gerando = false;
 		}

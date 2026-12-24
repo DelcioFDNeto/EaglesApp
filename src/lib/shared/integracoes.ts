@@ -6,6 +6,8 @@
  * Nenhuma credencial ou segredo vive aqui.
  */
 
+import { MODELOS_LOCAIS } from './modelo-local';
+
 export const PROVEDORES_IA = [
 	'deterministico',
 	'gemini',
@@ -23,6 +25,8 @@ export type MetadadoProvedorIa = {
 	id: ProvedorIa;
 	rotulo: string;
 	descricao: string;
+	/** As mensagens saem do nosso servidor. */
+	sai: boolean;
 	modeloPadrao: string;
 	modelosSugeridos: readonly string[];
 	baseUrlPadrao: string | null;
@@ -35,8 +39,10 @@ export type MetadadoProvedorIa = {
 export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 	{
 		id: 'deterministico',
-		rotulo: 'Motor local (sem IA externa)',
-		descricao: 'Responde apenas com regras locais no servidor. Nenhum dado sai da VPS.',
+		rotulo: 'O próprio app',
+		descricao:
+			'Responde na hora com os dados da equipe: agenda, escala, tarefas, contribuições e caixa. Não conversa sobre outros assuntos.',
+		sai: false,
 		modeloPadrao: 'local',
 		modelosSugeridos: [],
 		baseUrlPadrao: null,
@@ -49,6 +55,7 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 		id: 'gemini',
 		rotulo: 'Google Gemini',
 		descricao: 'API oficial do Google AI Studio (rápido e com camada gratuita disponível).',
+		sai: true,
 		modeloPadrao: 'gemini-flash-latest',
 		modelosSugeridos: [
 			'gemini-flash-latest',
@@ -67,6 +74,7 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 		id: 'openai',
 		rotulo: 'OpenAI (GPT)',
 		descricao: 'Modelos GPT oficiais da OpenAI via Chat Completions.',
+		sai: true,
 		modeloPadrao: 'gpt-4o-mini',
 		modelosSugeridos: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'],
 		baseUrlPadrao: 'https://api.openai.com/v1',
@@ -79,6 +87,7 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 		id: 'anthropic',
 		rotulo: 'Anthropic (Claude)',
 		descricao: 'Modelos Claude via API oficial da Anthropic.',
+		sai: true,
 		modeloPadrao: 'claude-sonnet-4-5',
 		modelosSugeridos: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-opus-4-5'],
 		baseUrlPadrao: 'https://api.anthropic.com',
@@ -91,6 +100,7 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 		id: 'groq',
 		rotulo: 'Groq',
 		descricao: 'Inferência ultrarrápida para modelos abertos (Llama, GPT-OSS, Qwen).',
+		sai: true,
 		modeloPadrao: 'llama-3.3-70b-versatile',
 		modelosSugeridos: [
 			'llama-3.3-70b-versatile',
@@ -109,6 +119,7 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 		id: 'openrouter',
 		rotulo: 'OpenRouter',
 		descricao: 'Gateway único para centenas de modelos (Gemini, GPT, Claude, DeepSeek, Llama).',
+		sai: true,
 		modeloPadrao: 'google/gemini-2.5-flash',
 		modelosSugeridos: [
 			'google/gemini-2.5-flash',
@@ -125,10 +136,12 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 	},
 	{
 		id: 'ollama',
-		rotulo: 'Ollama (self-hosted)',
-		descricao: 'Modelos locais rodando na própria VPS/Easypanel ou servidor privado.',
-		modeloPadrao: 'llama3.2',
-		modelosSugeridos: ['llama3.2', 'qwen2.5:7b', 'gemma3:4b', 'mistral', 'phi4'],
+		rotulo: 'Modelo no nosso servidor',
+		descricao:
+			'Além dos dados da equipe, conversa e escreve textos. Nada sai do servidor, e não há custo por uso. Cada resposta leva alguns segundos.',
+		sai: false,
+		modeloPadrao: MODELOS_LOCAIS[0].nome,
+		modelosSugeridos: MODELOS_LOCAIS.map((m) => m.nome),
 		baseUrlPadrao: 'http://ollama:11434',
 		exigeChave: false,
 		exigeBaseUrl: true,
@@ -140,6 +153,7 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 		rotulo: 'Provedor OpenAI-compatível',
 		descricao:
 			'Qualquer endpoint compatível com /chat/completions (DeepSeek, Mistral, LM Studio, vLLM).',
+		sai: true,
 		modeloPadrao: 'deepseek-chat',
 		modelosSugeridos: ['deepseek-chat', 'mistral-small-latest'],
 		baseUrlPadrao: '',
@@ -149,6 +163,9 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 		placeholderChave: 'Bearer token (se o serviço exigir)'
 	}
 ];
+
+/** O modelo local, sem placa de vídeo, pode passar de 30 segundos lendo uma conversa longa. */
+export const tempoLimitePadraoMs = (id: ProvedorIa) => (id === 'ollama' ? 120_000 : 30_000);
 
 export function metadadoProvedorIa(id: string): MetadadoProvedorIa {
 	return CATALOGO_PROVEDORES_IA.find((p) => p.id === id) ?? CATALOGO_PROVEDORES_IA[0]!;

@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, asc, eq, gte, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
 import {
@@ -10,13 +10,13 @@ import {
 	group as groupTable,
 	groupMember,
 	person as personTable,
-	personProfile,
-	presence
+	personProfile
 } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { acompanhar, noAlcance } from '$server/presenca/acompanhamento';
 import {
 	detectarSinaisDeAtencao,
 	resumirFinanceiroEmTexto,
@@ -145,7 +145,51 @@ export const POST = async ({ request, locals }) => {
 		);
 	}
 
-	const sessentaDiasAtras = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+	// ADR 0003 (emenda de 10/12/2026): o menor entra nas duas análises sem pedir
+	// consentimento, sempre pseudonimizado pelo motor.
+	const equipe = await acompanhar(banco, actor.teamId);
+
+	if (tipo === 'sinais_atencao') {
+		// RN-26: conselheiro vê apenas pessoas dos próprios grupos.
+		const pessoas = noAlcance(actor, 'ai.use_analytics', equipe);
+		const saida = detectarSinaisDeAtencao(pessoas);
+
+		const [sugestao] = await banco
+			.insert(aiSuggestion)
+			.values({
+				teamId: actor.teamId,
+				kind: 'sinais_atencao',
+				requestedByPersonId: actor.personId,
+				inputSnapshot: {
+					pessoasAvaliadas: pessoas.length,
+					janelaDias: 60
+				},
+				output: saida,
+				status: 'pendente',
+				expiresAt
+			})
+			.returning();
+
+		await banco.insert(aiInteractionLog).values({
+			teamId: actor.teamId,
+			actorPersonId: actor.personId,
+			kind: 'sinais_atencao',
+			permissionUsed: 'ai.use_analytics',
+			provider: 'deterministico',
+			promptSummary: `Sinais de atenção (${pessoas.length} pessoas no escopo)`,
+			tokensEstimated: pessoas.length * 6
+		});
+
+		return json({ ok: true, sugestao, resultado: saida }, { status: 201 });
+	}
+
+	// divisao_grupos (RF-10.4 / F4 / RN-09 / RN-27)
+	if (!can(actor, 'group.manage')) {
+		return json(
+			{ erro: 'Apenas líderes com permissão de gestão de grupos podem gerar proposta de divisão.' },
+			{ status: 403 }
+		);
+	}
 
 	const pessoasRaw = await banco
 		.select({
@@ -153,7 +197,6 @@ export const POST = async ({ request, locals }) => {
 			nome: personTable.fullName,
 			birthDate: personTable.birthDate,
 			profileBirthDate: personProfile.birthDate,
-			status: personProfile.status,
 			relationshipStatus: personProfile.relationshipStatus,
 			siblings: personProfile.siblings,
 			familyTies: personProfile.familyTies,
@@ -172,82 +215,9 @@ export const POST = async ({ request, locals }) => {
 		.orderBy(asc(personTable.fullName));
 
 	// RN-26: conselheiro vê apenas pessoas dos próprios grupos
-	const noEscopo = analyticsGlobal
+	const pessoasVisiveis = analyticsGlobal
 		? pessoasRaw
 		: pessoasRaw.filter((p) => p.groupId !== null && gruposAnalytics.includes(p.groupId));
-
-	// ADR 0003 (emenda de 10/12/2026): o menor entra na análise sem pedir
-	// consentimento, sempre pseudonimizado pelo motor.
-	const pessoasVisiveis = noEscopo;
-
-	const idsVisiveis = pessoasVisiveis.map((p) => p.id);
-	const presencasRecentes =
-		idsVisiveis.length > 0
-			? await banco
-					.select({ personId: presence.personId, status: presence.status })
-					.from(presence)
-					.where(
-						and(
-							inArray(presence.personId, idsVisiveis),
-							gte(presence.registeredAt, sessentaDiasAtras)
-						)
-					)
-			: [];
-
-	const mapaPresenca = new Map<string, number>();
-	for (const pr of presencasRecentes) {
-		if (pr.status === 'present' || pr.status === 'late') {
-			mapaPresenca.set(pr.personId, (mapaPresenca.get(pr.personId) ?? 0) + 1);
-		}
-	}
-
-	if (tipo === 'sinais_atencao') {
-		const saida = detectarSinaisDeAtencao({
-			pessoas: pessoasVisiveis.map((p) => ({
-				id: p.id,
-				nome: p.nome,
-				birthDate: p.birthDate,
-				status: p.status ?? 'visitante',
-				presencasUltimos60Dias: mapaPresenca.get(p.id) ?? 0
-			}))
-		});
-
-		const [sugestao] = await banco
-			.insert(aiSuggestion)
-			.values({
-				teamId: actor.teamId,
-				kind: 'sinais_atencao',
-				requestedByPersonId: actor.personId,
-				inputSnapshot: {
-					pessoasAvaliadas: pessoasVisiveis.length,
-					janelaDias: 60
-				},
-				output: saida,
-				status: 'pendente',
-				expiresAt
-			})
-			.returning();
-
-		await banco.insert(aiInteractionLog).values({
-			teamId: actor.teamId,
-			actorPersonId: actor.personId,
-			kind: 'sinais_atencao',
-			permissionUsed: 'ai.use_analytics',
-			provider: 'deterministico',
-			promptSummary: `Sinais de atenção (${pessoasVisiveis.length} pessoas no escopo)`,
-			tokensEstimated: pessoasVisiveis.length * 6
-		});
-
-		return json({ ok: true, sugestao, resultado: saida }, { status: 201 });
-	}
-
-	// divisao_grupos (RF-10.4 / F4 / RN-09 / RN-27)
-	if (!can(actor, 'group.manage')) {
-		return json(
-			{ erro: 'Apenas líderes com permissão de gestão de grupos podem gerar proposta de divisão.' },
-			{ status: 403 }
-		);
-	}
 
 	const grupos = await banco
 		.select({ id: groupTable.id, name: groupTable.name })
@@ -256,13 +226,14 @@ export const POST = async ({ request, locals }) => {
 		.where(and(eq(groupTable.teamId, actor.teamId), isNull(groupTable.archivedAt)))
 		.orderBy(asc(groupTable.name));
 
+	const vezes = new Map(equipe.map((p) => [p.id, p.vezes]));
 	const saida = sugerirDivisaoGrupos({
 		grupos,
 		pessoas: pessoasVisiveis.map((p) => ({
 			id: p.id,
 			nome: p.nome,
 			birthDate: p.birthDate ?? p.profileBirthDate,
-			frequencia: mapaPresenca.get(p.id) ?? 0,
+			frequencia: vezes.get(p.id) ?? 0,
 			grupoAtualId: p.groupId,
 			relationshipStatus: p.relationshipStatus,
 			siblings: p.siblings,

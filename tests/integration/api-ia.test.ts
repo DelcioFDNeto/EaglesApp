@@ -5,7 +5,9 @@
  * `ai_interaction_log` e `audit_log`.
  */
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { setTestDatabase } from '../../src/lib/server/db';
@@ -23,12 +25,14 @@ import {
 	personProfile,
 	personRole as personRoleTable,
 	presence,
+	setting,
 	userAccount as userAccountTable,
 	groupMemberHistory
 } from '../../src/lib/server/db/schema';
 import { hashPassword } from '../../src/lib/server/auth/password';
 import { tokenPara } from './helpers/token';
 import { resetEnvCache } from '../../src/lib/server/env';
+import { INSTRUCOES } from '../../src/lib/server/ia/conversa';
 
 import * as flagsRoute from '../../src/routes/api/admin/flags/+server';
 import * as statusRoute from '../../src/routes/api/ia/status/+server';
@@ -181,24 +185,34 @@ describe('M10 — Assistente de IA (RN-26, RN-27, RN-29 e LGPD)', () => {
 			{ groupId: pgVerdeId, personId: pessoaOutroGrupoId, roleKey: 'membro' }
 		]);
 
-		// Cria um evento e presenças para diferenciar frequências
+		// Três encontros com presenças, para diferenciar frequências, e a equipe cadastrada há tempo:
+		// com menos do que isso, a falta de presença não diz nada.
+		await ctx.db.update(personTable).set({ createdAt: new Date(Date.now() - 200 * 86_400_000) });
 		const [tipo] = await ctx.db
 			.insert(eventTypeTable)
 			.values({ teamId: ctx.teamId, name: 'PG', slug: 'pg' })
 			.returning({ id: eventTypeTable.id });
-		const [ev] = await ctx.db
+		const evs = await ctx.db
 			.insert(eventTable)
-			.values({
-				teamId: ctx.teamId,
-				eventTypeId: tipo!.id,
-				title: 'PG Semanal',
-				startsAt: new Date()
-			})
+			.values(
+				[0, 7, 14].map((dias) => ({
+					teamId: ctx.teamId,
+					eventTypeId: tipo!.id,
+					title: 'PG Semanal',
+					startsAt: new Date(Date.now() - dias * 86_400_000)
+				}))
+			)
 			.returning({ id: eventTable.id });
-		await ctx.db.insert(presence).values([
-			{ eventId: ev!.id, personId: liderId, status: 'present', registrationMethod: 'manual' },
-			{ eventId: ev!.id, personId: conselheiroId, status: 'present', registrationMethod: 'manual' }
-		]);
+		await ctx.db.insert(presence).values(
+			evs.flatMap((ev) =>
+				[liderId, conselheiroId].map((personId) => ({
+					eventId: ev.id,
+					personId,
+					status: 'present',
+					registrationMethod: 'manual'
+				}))
+			)
+		);
 
 		// Cria movimentação financeira para teste de resumo financeiro
 		const [cat] = await ctx.db
@@ -256,6 +270,50 @@ describe('M10 — Assistente de IA (RN-26, RN-27, RN-29 e LGPD)', () => {
 			locals: {}
 		} as any);
 		expect(resAnalisar.status).toBe(403);
+	});
+
+	it('abrir o assistente já carrega o modelo local, com as instruções da conversa', async () => {
+		const pedidos: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+		const ollama = createServer(async (r, res) => {
+			let corpo = '';
+			for await (const parte of r) corpo += String(parte);
+			pedidos.push(JSON.parse(corpo));
+			res.end(JSON.stringify({ message: { content: 'ok' }, done: true, done_reason: 'length' }));
+		});
+		await new Promise<void>((ok) => ollama.listen(0, '127.0.0.1', ok));
+		const ligar = (enabled: boolean) =>
+			flagsRoute.PUT({
+				request: req('PUT', '/api/admin/flags', tokenLider, { key: 'ia_assistente', enabled }),
+				locals: {}
+			} as any);
+		const abrir = async () => {
+			const res = await statusRoute.GET({
+				request: req('GET', '/api/ia/status', tokenMembro),
+				locals: {}
+			} as any);
+			expect((await res.json()).provedorIa.provedor).toBe('ollama');
+		};
+		try {
+			const { port } = ollama.address() as AddressInfo;
+			await ctx.db.insert(setting).values({
+				teamId: ctx.teamId,
+				key: 'ia_config',
+				scopeType: 'global',
+				value: { provedor: 'ollama', modelo: 'teste', baseUrl: `http://127.0.0.1:${port}` }
+			});
+			await abrir();
+			await new Promise((ok) => setTimeout(ok, 60));
+			expect(pedidos).toHaveLength(0);
+
+			await ligar(true);
+			await abrir();
+			await vi.waitFor(() => expect(pedidos).toHaveLength(1));
+			expect(pedidos[0]!.messages).toEqual([{ role: 'system', content: INSTRUCOES }]);
+		} finally {
+			await ligar(false);
+			await ctx.db.delete(setting).where(eq(setting.key, 'ia_config'));
+			await new Promise((ok) => ollama.close(ok));
+		}
 	});
 
 	it('respeita escopo de permissões por papel (RN-26) após ligar `ia_assistente`', async () => {

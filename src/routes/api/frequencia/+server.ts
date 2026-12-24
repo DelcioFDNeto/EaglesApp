@@ -4,6 +4,7 @@ import { db } from '$server/db';
 import { eventType, group } from '$server/db/schema';
 import { autenticarAtor, isUuid } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
+import { paraProcurar } from '$server/presenca/acompanhamento';
 import {
 	carregarDados,
 	eventosDaEquipe,
@@ -25,6 +26,9 @@ import {
  *   ?grupo=<id>    — encontros vinculados a um subgrupo específico: resumo,
  *                    confirmação × presença, evolução por mês e integrantes.
  *   ?de=&ate=      — período (AAAA-MM-DD). Padrão: últimos 90 dias.
+ *
+ * `procurar` é a lista "Vale procurar", de quem a pessoa acompanha: sempre dos últimos
+ * 60 dias, sejam quais forem os filtros.
  *
  * Exige `attendance.report` (global, ou no subgrupo pedido). Membros comuns
  * recebem 403 (persona negativa "o fiscal").
@@ -74,9 +78,12 @@ export const GET = async ({ request, url, locals }) => {
 	// Papel restrito a um único subgrupo: mostra direto o relatório dele.
 	if (!grupoId && !global && grupos.length === 1) grupoId = grupos[0]!.id;
 
-	const dados = await carregarDados(banco, actor.teamId, periodo);
+	const [dados, procurar] = await Promise.all([
+		carregarDados(banco, actor.teamId, periodo),
+		paraProcurar(banco, actor)
+	]);
 	const indice = indexar(dados);
-	const base = { periodo, grupos, tipos, podeVerEquipe: global };
+	const base = { periodo, grupos, tipos, podeVerEquipe: global, procurar };
 
 	if (grupoId) {
 		if (!isUuid(grupoId)) return json({ erro: 'Subgrupo inválido.' }, { status: 400 });

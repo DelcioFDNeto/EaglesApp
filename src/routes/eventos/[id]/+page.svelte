@@ -27,6 +27,7 @@
 	import QuemFaltaResponder from '$lib/eventos/QuemFaltaResponder.svelte';
 	import RespostaDaEscala from '$lib/eventos/RespostaDaEscala.svelte';
 	import OfertaDoApp from '$lib/alertas/OfertaDoApp.svelte';
+	import { aoMudar } from '$lib/mudancas';
 	import { sessao } from '$lib/sessao.svelte';
 	import type { MudancaDoEncontro, PessoaSemResposta } from '$shared/recados-do-encontro';
 	import { linhasDaEscala, type MinhaFuncao } from '$shared/escala';
@@ -342,22 +343,13 @@
 			if (res.ok) {
 				const data = await res.json();
 				evento = data.evento;
-				categorias = data.categorias ?? null;
-				inscricoes = data.inscricoes ?? [];
-				semResposta = data.semResposta ?? null;
-				minhaInscricao = data.minhaInscricao ?? null;
-				minhasFuncoes = data.minhasFuncoes ?? [];
+				mostrarRespostas(data);
 				checkinQrAtivo = Boolean(data.checkinQrAtivo);
 				iaAtiva = Boolean(data.iaAtiva);
 				avisaMudancas = Boolean(data.avisaMudancas);
 				meuCheckin = data.meuCheckin ?? null;
 				if (data.permissoesEvento) {
 					permissoesEvento = data.permissoesEvento;
-				}
-				if (minhaInscricao) {
-					selecionandoOpcao = minhaInscricao.option ?? '';
-					qtdConvidados = minhaInscricao.guests ?? 0;
-					notasInscricao = minhaInscricao.notes ?? '';
 				}
 			} else {
 				const data = await res.json().catch(() => ({}));
@@ -387,8 +379,23 @@
 		carregando = false;
 	}
 
-	/** A escala mudou aqui: só categorias, escala e o número do menu, sem recarregar a página. */
-	async function recarregarCategorias() {
+	/** Quem respondeu e quem faz o quê. */
+	function mostrarRespostas(data: any) {
+		categorias = data.categorias ?? null;
+		inscricoes = data.inscricoes ?? [];
+		semResposta = data.semResposta ?? null;
+		minhasFuncoes = data.minhasFuncoes ?? [];
+		// A mesma resposta de antes não apaga o que a pessoa está escrevendo no formulário.
+		if (minhaInscricao?.updatedAt === data.minhaInscricao?.updatedAt) return;
+		minhaInscricao = data.minhaInscricao ?? null;
+		selecionandoOpcao = minhaInscricao?.option ?? '';
+		qtdConvidados = minhaInscricao?.guests ?? 0;
+		notasInscricao = minhaInscricao?.notes ?? '';
+		editandoRsvp = false;
+	}
+
+	/** Só respostas, escala e o número do menu, sem recarregar a página. */
+	async function recarregarRespostas() {
 		if (!evento) return;
 		void sessao.atualizar();
 		const [resEvento, resEscalas] = await Promise.allSettled([
@@ -396,9 +403,7 @@
 			api.get(`/api/escalas?eventoId=${encodeURIComponent(evento.id)}`)
 		]);
 		if (resEvento.status === 'fulfilled' && resEvento.value.ok) {
-			const data = await resEvento.value.json();
-			categorias = data.categorias ?? null;
-			minhasFuncoes = data.minhasFuncoes ?? [];
+			mostrarRespostas(await resEvento.value.json());
 		}
 		if (resEscalas.status === 'fulfilled' && resEscalas.value.ok) {
 			const dataEscalas = await resEscalas.value.json();
@@ -410,7 +415,7 @@
 	function guardarFuncao(funcao: MinhaFuncao) {
 		minhasFuncoes = minhasFuncoes.map((f) => (f.escalaId === funcao.escalaId ? funcao : f));
 		if (funcao.situacao === 'pode') oferecendo = true;
-		void recarregarCategorias();
+		void recarregarRespostas();
 	}
 
 	async function carregarQrAtivo(eventoId = evento?.id) {
@@ -778,8 +783,13 @@
 		}
 
 		carregarEvento();
+		const pararDeOuvir = aoMudar(() => {
+			void recarregarRespostas();
+			void carregarPresencas();
+		});
 
 		return () => {
+			pararDeOuvir();
 			pararCamera();
 			if (timerCopiado) clearTimeout(timerCopiado);
 			for (const url of blobUrlsAbertas) {
@@ -1211,7 +1221,7 @@
 			ehPg={Boolean(evento.ehPg)}
 			{categorias}
 			podeGerenciar={Boolean(permissoesEvento.podeGerenciarEscala)}
-			aoMudar={recarregarCategorias}
+			aoMudar={recarregarRespostas}
 		/>
 	{/if}
 {/snippet}

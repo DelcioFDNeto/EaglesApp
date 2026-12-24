@@ -7,11 +7,20 @@
 	import Interruptor from '$ui/Interruptor.svelte';
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
-	import { CATALOGO_PROVEDORES_IA, metadadoProvedorIa, type ProvedorIa } from '$shared/integracoes';
+	import {
+		CATALOGO_PROVEDORES_IA,
+		metadadoProvedorIa,
+		tempoLimitePadraoMs,
+		type MetadadoProvedorIa,
+		type ProvedorIa
+	} from '$shared/integracoes';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
+	import { textoDoTeste } from '$shared/modelo-local';
+	import ModeloLocal from './ModeloLocal.svelte';
 
 	/**
-	 * Configurar IA (só o Master): liga o Assistente, escolhe o provedor e
-	 * testa a conexão. Usa as rotas de sempre de Integrações e das chaves.
+	 * Configurar IA (só o Master): liga o Assistente, escolhe quem responde e testa. O que roda aqui
+	 * (o próprio app e o modelo do nosso servidor) vem antes dos serviços de fora.
 	 * A chave de API nunca volta em aberto: só a versão mascarada.
 	 */
 	let { aberta = $bindable(false), onmudou }: { aberta: boolean; onmudou: () => void } = $props();
@@ -35,10 +44,24 @@
 	let salvando = $state(false);
 	let testando = $state(false);
 	let buscandoModelos = $state(false);
-	let retorno = $state<{ tom: 'sucesso' | 'erro' | 'info'; texto: string } | null>(null);
+	let retorno = $state<{
+		tom: 'sucesso' | 'aviso' | 'erro' | 'info';
+		texto: string;
+		resposta?: string;
+	} | null>(null);
+	let modeloLocal = $state<ReturnType<typeof ModeloLocal>>();
+	/** O modelo local escolhido já está no servidor. */
+	let baixado = $state<boolean | null>(null);
+	let procurando = $state(false);
 
+	const daqui = CATALOGO_PROVEDORES_IA.filter((p) => !p.sai);
+	const deFora = CATALOGO_PROVEDORES_IA.filter((p) => p.sai);
 	const meta = $derived(metadadoProvedorIa(provedor));
-	const externo = $derived(provedor !== 'deterministico');
+	const tempos = $derived(
+		[...new Set([15_000, 30_000, 60_000, 90_000, 120_000, Number(timeoutMs)])].sort((a, b) => a - b)
+	);
+	const textoDoTempo = (ms: number) =>
+		`${ms === 120_000 ? '2 minutos' : `${ms / 1000} segundos`}${ms === tempoLimitePadraoMs(provedor) ? ' (padrão)' : ''}`;
 
 	$effect(() => {
 		if (aberta) void carregar();
@@ -53,7 +76,7 @@
 		chaveMascarada = ia.chaveMascarada ?? null;
 		origem = ia.origem ?? 'padrao';
 		esforco = ia.esforco === 'low' || ia.esforco === 'high' ? ia.esforco : 'medium';
-		timeoutMs = Number(ia.timeoutMs ?? 30_000);
+		timeoutMs = Number(ia.timeoutMs ?? tempoLimitePadraoMs(provedor));
 		apiKey = '';
 		limparChave = false;
 	}
@@ -94,10 +117,10 @@
 				toasts.sucesso(valor ? 'Assistente ligado.' : 'Assistente desligado.');
 				onmudou();
 			} else {
-				toasts.erro(d.erro ?? 'Não foi possível mudar a chave do Assistente.');
+				toasts.erro(d.erro ?? 'Não foi possível ligar ou desligar o assistente.');
 			}
 		} catch {
-			toasts.erro('Sem conexão para mudar a chave do Assistente.');
+			toasts.erro('Sem conexão para ligar ou desligar o assistente.');
 		} finally {
 			alternando = false;
 		}
@@ -109,6 +132,7 @@
 		const m = metadadoProvedorIa(novo);
 		modelo = m.modeloPadrao;
 		baseUrl = m.exigeBaseUrl ? (m.baseUrlPadrao ?? '') : '';
+		timeoutMs = tempoLimitePadraoMs(novo);
 		apiKey = '';
 		limparChave = false;
 		modelosRemotos = [];
@@ -123,11 +147,15 @@
 			apiKey: apiKey.trim() || undefined,
 			limparChave: limparChave || undefined,
 			esforco,
-			timeoutMs: Number(timeoutMs) || 30_000
+			timeoutMs: Number(timeoutMs) || undefined
 		};
 	}
 
 	async function salvar() {
+		if (provedor === 'ollama' && baixado === false) {
+			retorno = { tom: 'erro', texto: 'Baixe o modelo antes de salvar.' };
+			return;
+		}
 		salvando = true;
 		retorno = null;
 		try {
@@ -155,18 +183,28 @@
 		try {
 			const res = await api.post('/api/admin/integracoes/ia/testar', payload());
 			const d = await res.json().catch(() => ({}));
-			retorno =
-				res.ok && d.ok
-					? {
-							tom: 'sucesso',
-							texto: `Conectado em ${d.latenciaMs} ms (${d.modelo}): “${d.resposta ?? 'OK'}”`
-						}
-					: { tom: 'erro', texto: d.erro ?? 'Falha ao conectar com o provedor de IA.' };
+			if (!res.ok || !d.ok) {
+				retorno = { tom: 'erro', texto: d.erro ?? 'Falha ao conectar com o provedor de IA.' };
+			} else if (provedor === 'ollama') {
+				const { lento, texto } = textoDoTeste(d);
+				retorno = { tom: lento ? 'aviso' : 'sucesso', texto, resposta: d.resposta };
+			} else {
+				retorno = {
+					tom: 'sucesso',
+					texto: `Conectado em ${d.latenciaMs} ms (${d.modelo}): “${d.resposta ?? 'OK'}”`
+				};
+			}
 		} catch {
 			retorno = { tom: 'erro', texto: 'Erro de rede ao testar o provedor de IA.' };
 		} finally {
 			testando = false;
 		}
+	}
+
+	async function procurarOllama() {
+		procurando = true;
+		await modeloLocal?.olhar();
+		procurando = false;
 	}
 
 	async function buscarModelos() {
@@ -204,6 +242,167 @@
 	}
 </script>
 
+{#snippet opcao(p: MetadadoProvedorIa)}
+	<label class="provedor" class:escolhido={provedor === p.id}>
+		<input
+			type="radio"
+			name="ia-provedor"
+			value={p.id}
+			checked={provedor === p.id}
+			onchange={() => escolher(p.id)}
+		/>
+		<span class="nome">{p.rotulo}</span>
+		<span class="descricao">{p.descricao}</span>
+	</label>
+{/snippet}
+
+{#snippet removerChave()}
+	<label class="check">
+		<input type="checkbox" bind:checked={limparChave} />
+		<span>Remover chave salva</span>
+	</label>
+{/snippet}
+
+{#snippet doServidor()}
+	<div class="configuracao">
+		<ModeloLocal
+			bind:this={modeloLocal}
+			bind:modelo
+			bind:pronto={baixado}
+			pedido={payload}
+			avisar={(texto) => (retorno = texto ? { tom: 'sucesso', texto } : null)}
+		/>
+		<details>
+			<summary>Avançado</summary>
+			<div class="avancado-corpo">
+				<Campo
+					id="ia-base-url"
+					rotulo="Endereço do Ollama"
+					autocomplete="off"
+					bind:valor={baseUrl}
+					placeholder={meta.baseUrlPadrao ?? ''}
+					ajuda="Com a instalação do DEPLOY.md, fica como está."
+				/>
+				<Campo
+					id="ia-api-key"
+					rotulo="Token (opcional)"
+					tipo="password"
+					autocomplete="new-password"
+					bind:valor={apiKey}
+					placeholder={temChave
+						? `Token salvo (${chaveMascarada ?? '••••'}). Em branco, continua`
+						: ''}
+					ajuda="Só se houver um proxy com senha na frente do Ollama."
+				/>
+				{#if temChave}{@render removerChave()}{/if}
+				<Botao variante="secundario" onclick={procurarOllama} carregando={procurando}>
+					Procurar neste endereço
+				</Botao>
+				{@render tempoLimite()}
+			</div>
+		</details>
+	</div>
+{/snippet}
+
+{#snippet doServico()}
+	<div class="configuracao">
+		<Campo
+			id="ia-api-key"
+			rotulo={meta.exigeChave ? 'Chave de API' : 'Chave ou token (opcional)'}
+			tipo="password"
+			autocomplete="new-password"
+			bind:valor={apiKey}
+			placeholder={temChave
+				? `Chave salva (${chaveMascarada ?? '••••'}). Deixe em branco para manter`
+				: meta.placeholderChave}
+			ajuda={temChave
+				? `Chave atual protegida (${chaveMascarada ?? '••••'}), ${origem === 'banco' ? 'salva no banco' : 'vinda do servidor'}.`
+				: 'Nunca aparece de novo depois de salva.'}
+		/>
+		{#if temChave && !meta.exigeChave}{@render removerChave()}{/if}
+
+		<div class="linha-modelo">
+			<Campo
+				id="ia-modelo"
+				rotulo="Modelo"
+				autocomplete="off"
+				bind:valor={modelo}
+				placeholder={meta.modeloPadrao}
+				obrigatorio
+			/>
+			<Botao variante="secundario" onclick={buscarModelos} carregando={buscandoModelos}>
+				Buscar modelos
+			</Botao>
+		</div>
+		{#if modelosRemotos.length > 0}
+			<div class="campo-livre">
+				<label for="ia-modelo-remoto">Modelos desta conta ({modelosRemotos.length})</label>
+				<select id="ia-modelo-remoto" bind:value={modelo}>
+					{#each modelosRemotos as m (m)}
+						<option value={m}>{m}</option>
+					{/each}
+				</select>
+			</div>
+		{:else if meta.modelosSugeridos.length > 0}
+			<div class="sugeridos" role="group" aria-label="Modelos sugeridos">
+				{#each meta.modelosSugeridos as s (s)}
+					<button
+						type="button"
+						class="pilula"
+						class:ativa={modelo === s}
+						aria-pressed={modelo === s}
+						onclick={() => (modelo = s)}
+					>
+						{s}
+					</button>
+				{/each}
+			</div>
+		{/if}
+
+		{#if meta.exigeBaseUrl || meta.permiteBaseUrlPersonalizada}
+			<Campo
+				id="ia-base-url"
+				rotulo={meta.exigeBaseUrl ? 'URL do servidor' : 'URL personalizada (opcional)'}
+				autocomplete="off"
+				bind:valor={baseUrl}
+				placeholder={meta.baseUrlPadrao || 'https://api.exemplo.com/v1'}
+				obrigatorio={meta.exigeBaseUrl}
+				ajuda={meta.exigeBaseUrl
+					? undefined
+					: `Em branco, usa o endereço oficial (${meta.baseUrlPadrao}).`}
+			/>
+		{/if}
+
+		<details>
+			<summary>Avançado</summary>
+			<div class="avancado-corpo">
+				{#if provedor === 'anthropic'}
+					<div class="campo-livre">
+						<label for="ia-esforco">Esforço</label>
+						<select id="ia-esforco" bind:value={esforco}>
+							<option value="low">Baixo (mais rápido)</option>
+							<option value="medium">Médio (padrão)</option>
+							<option value="high">Alto</option>
+						</select>
+					</div>
+				{/if}
+				{@render tempoLimite()}
+			</div>
+		</details>
+	</div>
+{/snippet}
+
+{#snippet tempoLimite()}
+	<div class="campo-livre">
+		<label for="ia-timeout">Tempo limite de resposta</label>
+		<select id="ia-timeout" bind:value={timeoutMs}>
+			{#each tempos as ms (ms)}
+				<option value={ms}>{textoDoTempo(ms)}</option>
+			{/each}
+		</select>
+	</div>
+{/snippet}
+
 <Gaveta bind:aberta titulo="Configurar IA">
 	{#if carregando}
 		<Esqueleto variante="blocos" linhas={3} rotulo="Carregando configuração da IA" />
@@ -227,134 +426,46 @@
 					ocupado={alternando}
 					onclick={() => void alternar(!ligado)}
 				/>
-				<p class="ajuda">Desligado, ninguém da equipe usa o Assistente.</p>
+				<p class="ajuda">Desligado, ninguém da equipe conversa com o {NOME_DO_ASSISTENTE}.</p>
 			</div>
 
 			<fieldset class="provedores">
 				<legend>Quem responde</legend>
-				{#each CATALOGO_PROVEDORES_IA as p (p.id)}
-					<label class="provedor" class:escolhido={provedor === p.id}>
-						<input
-							type="radio"
-							name="ia-provedor"
-							value={p.id}
-							checked={provedor === p.id}
-							onchange={() => escolher(p.id)}
-						/>
-						<span class="nome">{p.rotulo}</span>
-						<span class="descricao">{p.descricao}</span>
-					</label>
-				{/each}
-			</fieldset>
-
-			{#if externo}
-				<Campo
-					id="ia-api-key"
-					rotulo={meta.exigeChave ? 'Chave de API' : 'Chave ou token (opcional)'}
-					tipo="password"
-					autocomplete="new-password"
-					bind:valor={apiKey}
-					placeholder={temChave
-						? `Chave salva (${chaveMascarada ?? '••••'}). Deixe em branco para manter`
-						: meta.placeholderChave}
-					ajuda={temChave
-						? `Chave atual protegida (${chaveMascarada ?? '••••'}), ${origem === 'banco' ? 'salva no banco' : 'vinda do servidor'}.`
-						: 'Nunca aparece de novo depois de salva.'}
-				/>
-				{#if temChave && !meta.exigeChave}
-					<label class="check">
-						<input type="checkbox" bind:checked={limparChave} />
-						<span>Remover chave salva</span>
-					</label>
-				{/if}
-
-				<div class="linha-modelo">
-					<Campo
-						id="ia-modelo"
-						rotulo="Modelo"
-						autocomplete="off"
-						bind:valor={modelo}
-						placeholder={meta.modeloPadrao}
-						obrigatorio
-					/>
-					<Botao variante="secundario" onclick={buscarModelos} carregando={buscandoModelos}>
-						Buscar modelos
-					</Botao>
-				</div>
-				{#if modelosRemotos.length > 0}
-					<div class="campo-livre">
-						<label for="ia-modelo-remoto">Modelos desta conta ({modelosRemotos.length})</label>
-						<select id="ia-modelo-remoto" bind:value={modelo}>
-							{#each modelosRemotos as m (m)}
-								<option value={m}>{m}</option>
-							{/each}
-						</select>
-					</div>
-				{:else if meta.modelosSugeridos.length > 0}
-					<div class="sugeridos" role="group" aria-label="Modelos sugeridos">
-						{#each meta.modelosSugeridos as s (s)}
-							<button
-								type="button"
-								class="pilula"
-								class:ativa={modelo === s}
-								aria-pressed={modelo === s}
-								onclick={() => (modelo = s)}
-							>
-								{s}
-							</button>
-						{/each}
-					</div>
-				{/if}
-
-				{#if meta.exigeBaseUrl || meta.permiteBaseUrlPersonalizada}
-					<Campo
-						id="ia-base-url"
-						rotulo={meta.exigeBaseUrl ? 'URL do servidor' : 'URL personalizada (opcional)'}
-						autocomplete="off"
-						bind:valor={baseUrl}
-						placeholder={meta.baseUrlPadrao || 'https://api.exemplo.com/v1'}
-						obrigatorio={meta.exigeBaseUrl}
-						ajuda={provedor === 'ollama'
-							? 'Na mesma VPS/Easypanel, use o serviço interno (ex.: http://ollama:11434) ou uma URL HTTPS com proxy.'
-							: meta.exigeBaseUrl
-								? undefined
-								: `Em branco, usa o endereço oficial (${meta.baseUrlPadrao ?? '—'}).`}
-					/>
-				{/if}
-
-				<details class="avancado">
-					<summary>Avançado</summary>
-					<div class="avancado-corpo">
-						{#if provedor === 'anthropic'}
-							<div class="campo-livre">
-								<label for="ia-esforco">Esforço</label>
-								<select id="ia-esforco" bind:value={esforco}>
-									<option value="low">Baixo (mais rápido)</option>
-									<option value="medium">Médio (padrão)</option>
-									<option value="high">Alto</option>
-								</select>
-							</div>
-						{/if}
-						<div class="campo-livre">
-							<label for="ia-timeout">Tempo limite de resposta</label>
-							<select id="ia-timeout" bind:value={timeoutMs}>
-								<option value={15000}>15 segundos</option>
-								<option value={30000}>30 segundos (padrão)</option>
-								<option value={60000}>60 segundos (modelos locais ou de raciocínio)</option>
-								<option value={90000}>90 segundos</option>
-							</select>
-						</div>
+				{#each daqui as p (p.id)}{@render opcao(p)}{/each}
+				{#if provedor === 'ollama'}{@render doServidor()}{/if}
+				<details open={meta.sai}>
+					<summary>Usar um serviço de fora</summary>
+					<div class="de-fora">
+						<p class="ajuda">
+							As mensagens saem do nosso servidor. O nome de quem está no app, telefone, e-mail, CPF
+							e link vão como códigos.
+						</p>
+						{#each deFora as p (p.id)}{@render opcao(p)}{/each}
+						{#if meta.sai}{@render doServico()}{/if}
 					</div>
 				</details>
-			{/if}
+			</fieldset>
 
+			{#if testando && provedor === 'ollama'}
+				<p class="ajuda" role="status">
+					Fazendo uma pergunta ao modelo. A primeira vez pode levar cerca de um minuto.
+				</p>
+			{/if}
 			{#if retorno}
 				<Aviso tom={retorno.tom}>{retorno.texto}</Aviso>
+				{#if retorno.resposta}
+					<details>
+						<summary>Ver a resposta do teste</summary>
+						<p class="resposta">{retorno.resposta}</p>
+					</details>
+				{/if}
 			{/if}
 
 			<div class="acoes">
-				{#if externo}
-					<Botao variante="secundario" onclick={testar} carregando={testando}>Testar conexão</Botao>
+				{#if provedor === 'ollama' ? baixado : meta.sai}
+					<Botao variante="secundario" onclick={testar} carregando={testando}>
+						{provedor === 'ollama' ? 'Testar' : 'Testar conexão'}
+					</Botao>
 				{/if}
 				<Botao tipo="submit" carregando={salvando}>Salvar</Botao>
 			</div>
@@ -478,13 +589,49 @@
 		outline: 2px solid var(--cor-foco);
 		outline-offset: 2px;
 	}
-	.avancado summary {
+	.de-fora {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+		padding-top: var(--esp-1);
+	}
+	.resposta {
+		margin: 0;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.configuracao {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-4);
+		padding: var(--esp-2) 0;
+	}
+	summary {
 		min-height: var(--toque-min);
 		display: flex;
 		align-items: center;
 		font-size: var(--texto-sm);
+		gap: var(--esp-2);
+		width: fit-content;
 		font-weight: 600;
 		cursor: pointer;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary::after {
+		content: '';
+		width: 7px;
+		height: 7px;
+		margin-top: -4px;
+		border: solid currentColor;
+		border-width: 0 2px 2px 0;
+		transform: rotate(45deg);
+		transition: transform var(--dur-rapida) var(--ease-saida);
+	}
+	details[open] > summary::after {
+		margin-top: 3px;
+		transform: rotate(-135deg);
 	}
 	.avancado-corpo {
 		display: flex;

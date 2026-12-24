@@ -10,20 +10,22 @@
 	 * As camadas do fundo são decorativas e ficam paradas: só se deslocam um
 	 * pouco quando a pessoa anda uma etapa (`passo`, a "câmera" anda e para) e
 	 * mudam de composição no final. Nada em loop. A águia em mergulho atravessa o
-	 * fundo uma vez, na abertura do cadastro.
+	 * fundo uma vez, na abertura do cadastro. `luz` (0 a 1) abre a luz do alto a
+	 * cada parte pronta da ficha.
 	 */
 	type Cena = 'abertura' | 'etapas' | 'final' | 'entrada';
 
 	let {
 		cena = 'etapas',
 		passo = 0,
+		luz = 1,
 		children
-	}: { cena?: Cena; passo?: number; children: Snippet } = $props();
+	}: { cena?: Cena; passo?: number; luz?: number; children: Snippet } = $props();
 
 	onMount(() => ativarArena());
 </script>
 
-<div class="arena tema-escuro" data-cena={cena} style="--passo: {passo}">
+<div class="arena tema-escuro" data-cena={cena} style="--passo: {passo}; --luz: {luz}">
 	<div class="cenario" aria-hidden="true">
 		<div class="luz"></div>
 		<img
@@ -88,8 +90,11 @@
 		background:
 			radial-gradient(ellipse 60% 55% at 50% 0%, rgb(200 32 47 / 0.3), transparent 70%),
 			radial-gradient(ellipse 90% 70% at 50% 10%, rgb(88 15 32 / 0.55), transparent 75%);
+		opacity: calc(0.5 + var(--luz) * 0.5);
 		transform: translate3d(calc(var(--passo) * 12px), 0, 0);
-		transition: transform 900ms var(--ease-movimento);
+		transition:
+			transform 900ms var(--ease-movimento),
+			opacity 600ms var(--ease-saida);
 	}
 
 	.silhueta,

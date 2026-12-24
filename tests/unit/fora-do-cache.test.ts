@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { foraDoCache } from '../../src/lib/cache/fora-do-cache';
+import { foraDoCache, vaiNaInstalacao } from '../../src/lib/cache/fora-do-cache';
+import { ROSTO_DO_ASA } from '../../src/lib/ui/arte';
 
 describe('o que o service worker nunca guarda', () => {
 	it('a autenticação', () => {
@@ -16,5 +17,22 @@ describe('o que o service worker nunca guarda', () => {
 		for (const caminho of ['/api/hall/resultados/2026', '/api/hall/trofeus', '/hall-da-fama']) {
 			expect(foraDoCache(caminho), caminho).toBe(false);
 		}
+	});
+});
+
+describe('o que o app baixa ao instalar', () => {
+	it('o rosto do Asa vai junto, porque está em toda tela', () => {
+		expect(vaiNaInstalacao(ROSTO_DO_ASA)).toBe(true);
+	});
+	it('as outras artes e a prévia de links ficam para quando aparecem', () => {
+		for (const caminho of [
+			'/arte/asa.webp',
+			'/arte/p/asa-320.webp',
+			'/arte/pena.webp',
+			'/og-eagles.jpg'
+		]) {
+			expect(vaiNaInstalacao(caminho), caminho).toBe(false);
+		}
+		expect(vaiNaInstalacao('/icone-192.png')).toBe(true);
 	});
 });

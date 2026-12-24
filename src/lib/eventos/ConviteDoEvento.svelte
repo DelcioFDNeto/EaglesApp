@@ -17,6 +17,7 @@
 		textoPadraoConvite,
 		type DadosConvite
 	} from '$shared/convite';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import { linkWhatsapp } from '$shared/whatsapp';
 
 	let {
@@ -266,7 +267,7 @@
 			});
 			const data = await res.json().catch(() => ({}));
 			if (!res.ok || !data.texto) {
-				erro = data.erro ?? 'Não foi possível gerar o texto com IA agora.';
+				erro = data.erro ?? `O ${NOME_DO_ASSISTENTE} não conseguiu escrever agora. Tente de novo.`;
 				return;
 			}
 			if (atual && !anterioresIa.includes(atual)) {
@@ -278,7 +279,7 @@
 			if (data.aviso) toasts.info(data.aviso);
 			else toasts.sucesso('Nova versão gerada! Revise e clique em Salvar texto.');
 		} catch {
-			erro = 'Sem conexão. Não foi possível gerar o texto com IA agora.';
+			erro = `Sem conexão. O ${NOME_DO_ASSISTENTE} não conseguiu escrever agora.`;
 		} finally {
 			gerandoIa = false;
 		}
@@ -362,7 +363,7 @@
 					<label for="texto-convite">Texto do convite</label>
 					{#if iaAtiva}
 						<div class="barra-ia">
-							<div class="tons-ia" role="group" aria-label="Tom do convite com IA">
+							<div class="tons-ia" role="group" aria-label="Tom do convite">
 								{#each TONS_IA as t (t.valor)}
 									<button
 										type="button"
@@ -381,7 +382,7 @@
 								carregando={gerandoIa}
 								onclick={gerarTextoComIa}
 							>
-								{variacaoIa > 0 ? 'Gerar outra versão' : 'Gerar com IA'}
+								{variacaoIa > 0 ? 'Gerar outra versão' : `Escrever com o ${NOME_DO_ASSISTENTE}`}
 							</Botao>
 						</div>
 					{/if}

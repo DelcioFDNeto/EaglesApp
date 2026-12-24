@@ -11,7 +11,7 @@ web (PWA instalável + empacotamento Android via Capacitor)
 ## Users
 
 - **Conselheiros (operadores centrais, escopo `global` abaixo dos líderes):** a rotina dos Eagles e dos PGs: cadastrar e convidar, montar eventos e escalas, chamada e frequência, lançamentos no financeiro, avisos e o Hall da Fama.
-- **Membros Eagles (maior volume, escopo `self`):** celular, 1–3×/semana, sinal móvel fraco. Próximo PG, resposta em um toque (presença e escala), responsabilidades e tarefas próprias, subgrupos, contribuições, assistente e Hall da Fama.
+- **Membros Eagles (maior volume, escopo `self`):** celular, 1–3×/semana, sinal móvel fraco. Próximo PG, resposta em um toque (presença e escala), responsabilidades e tarefas próprias, subgrupos, contribuições, o Asa (assistente) e Hall da Fama.
 - **Líderes (no máximo 2, mandato de 2 anos, escopo `global`):** panorama da comunidade, frequência, criação e arquivamento de subgrupos, transparência financeira e aprovação de despesas, contas de acesso, papéis, chaves de funcionalidade e auditoria.
 - **Master (desenvolvedor, invisível à equipe):** instalação inicial, nomeação dos líderes, integrações (IA, WhatsApp e alertas) e manutenção técnica.
 - **Visitantes e Participantes Recorrentes:** primeiro contato rápido, sem obrigatoriedade de conta ou app. Com conta, o visitante vê e responde só os eventos abertos a ele.
@@ -39,18 +39,18 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs e eventos, 
 - **Arquitetura:** SPA estático (adapter-static) no Firebase Hosting + API Node (adapter-node) na VPS Oracle + PostgreSQL 16 + serviço de mídias isolado. SvelteKit 2 / Svelte 5 / TypeScript estrito.
 - **Módulos prontos no código:** M01 a M11 (fundação, pessoas e Draft, papéis e permissões, subgrupos, eventos e PGs, presença e frequência, escalas e tarefas, comunicação, financeiro, assistente de IA, administração) e o Hall da Fama com o Eagles Awards. O que está publicado fica registrado no [`DEPLOY.md`](DEPLOY.md).
 - **Cinco funcionalidades nascem desligadas:** check-in por QR Code, aprovação de despesas, notificações, assistente de IA e campos personalizados.
-- **Qualidade:** 1.896 testes de unidade e integração, 113 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
-- **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 98,1 KB.
+- **Qualidade:** 3.169 testes de unidade e integração, 136 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
+- **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 97,4 KB.
 - **Uso sem internet: limitado.** O app abre, mas só o Início, o perfil e os aparelhos conectados têm cópia no aparelho, e ela vale por 5 minutos. As outras telas precisam da rede. A cópia é apagada ao sair da conta. Melhorar isso está nas propostas de [`docs/07`](docs/07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades), §6.
 - **Negação por padrão no servidor**; toda rota declara permissão.
-- **Privacidade:** mínimo de 16 anos, cadastro reduzido para menores sem consentimento do responsável, consentimentos registrados e revogáveis, fotos guardadas sem a localização do celular, e exclusão definitiva que tira o nome da pessoa dos registros, menos de textos escritos à mão e do termo assinado ([ADR 0003](docs/adr/0003-dados-de-menores.md)).
+- **Privacidade:** a ficha diz, antes da primeira pergunta e antes do envio, quem guarda os dados, para quê e quem vê o quê; mínimo de 16 anos, cadastro reduzido para menores sem consentimento do responsável, consentimentos registrados e revogáveis, fotos guardadas sem a localização do celular, e exclusão definitiva que tira o nome da pessoa dos registros, menos de textos escritos à mão e do termo assinado ([ADR 0003](docs/adr/0003-dados-de-menores.md)).
 - **WCAG 2.2 AA** é a meta em todas as telas do produto.
 
 ## Brand Commitments
 
 - Identificação: _Eagles_ na interface, manifesto PWA, prévia Open Graph; _Eagles App_ na documentação.
 - Voz e tom (pt-BR): humana, clara, acolhedora e direta — nunca jargão técnico, tom policialesco ou mensagens genéricas de sistema.
-- Ativos de marca: emblema da águia da logo sobre `#A91825`; águias ilustradas nas telas de entrada, nas telas vazias e no Hall da Fama (`static/arte/`); ícones PWA, `apple-touch-icon`, `favicon`, imagem Open Graph.
+- Ativos de marca: emblema da águia da logo sobre `#A91825`; águias ilustradas nas telas de entrada, nas telas vazias e no Hall da Fama, e o Asa, a águia robô que dá rosto ao assistente (`static/arte/`); ícones PWA, `apple-touch-icon`, `favicon`, imagem Open Graph.
 
 ## Product Principles
 
@@ -82,7 +82,7 @@ São 47. Quase todas são **modo Operate** (sistema, painel, formulário), dentr
 | Rota                   | Quem abre                         | O que faz                                                                                                                                                                                                                                                                                                                                     |
 | ---------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/inicio`              | Todos                             | Resumo conforme o papel: próximo encontro, com a resposta à presença e à escala num toque, primeiros passos de quem acabou de chegar, obrigado a quem serviu, fotos novas, indicadores, pendências, responsabilidades e último aviso                                                                                                          |
-| `/eventos`             | Todos                             | Agenda em lista, mês e semana, com filtro por tipo e aniversariantes no calendário                                                                                                                                                                                                                                                            |
+| `/eventos`             | Todos                             | Agenda em lista, mês e semana, com filtro por tipo, aniversariantes, feriados nacionais e pontos facultativos no calendário. `?dia=AAAA-MM-DD` abre naquele dia                                                                                                                                                                               |
 | `/eventos/[id]`        | Público do evento e quem gerencia | Resposta à presença e à escala, convite, categorias do PG, quem falta responder, chamada, check-in por QR Code (se ligado), Momentos, anexos, mapa e "Salvar na agenda"; depois de mudar ou cancelar, o recado para o grupo. Para quem lidera, em abas (Encontro, Escala, Respostas e Chamada), e na hora do encontro a chamada abre primeiro |
 | `/eventos/novo`        | Líder, Conselheiro                | Criar evento com nome, começo e local, ou duplicar um existente. Tipo, público, repetição e o resto ficam em "Mais opções"                                                                                                                                                                                                                    |
 | `/eventos/[id]/editar` | Líder, Conselheiro                | O mesmo formulário, para editar; na série, "só este" ou "este e os próximos"                                                                                                                                                                                                                                                                  |
@@ -110,21 +110,21 @@ São 47. Quase todas são **modo Operate** (sistema, painel, formulário), dentr
 
 ### Cuidar
 
-| Rota                        | Quem abre                                    | O que faz                                                                                                  |
-| --------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `/pessoas`                  | Líder, Conselheiro                           | Lista, busca, cadastro rápido e convite                                                                    |
-| `/pessoas/[id]`             | Quem pode ver a pessoa                       | Ficha: caminhada, Draft, subgrupo, frequência, dados do cadastro, consentimentos, histórico e cargo        |
-| `/pessoas/cadastros`        | Líder, Conselheiro                           | Pedidos de acesso, fichas para revisar, link da equipe, onde as pessoas moram e edições do Outside         |
-| `/pessoas/cadastros/[id]`   | Líder, Conselheiro                           | Uma ficha recebida: possíveis duplicados, aprovar, juntar ou descartar                                     |
-| `/frequencia`               | Líder, Conselheiro                           | Frequência da equipe, por subgrupo e por mês                                                               |
-| `/financeiro`               | Todos menos o visitante                      | Painel; o membro vê só a própria contribuição e os próprios lançamentos                                    |
-| `/financeiro/lancamentos`   | Todos menos o visitante                      | Lançamentos mês a mês, estorno, comprovante e resumo para o WhatsApp                                       |
-| `/financeiro/contribuicoes` | Todos menos o visitante                      | Contribuição mensal; para quem vê tudo, a situação de cada pessoa                                          |
-| `/financeiro/eventos`       | Líder, Conselheiro                           | Resultado de cada evento                                                                                   |
-| `/financeiro/eventos/[id]`  | Líder, Conselheiro                           | O que entrou, o que saiu e o resultado de um evento                                                        |
-| `/financeiro/aprovacoes`    | Líder, Conselheiro                           | Despesas esperando decisão                                                                                 |
-| `/financeiro/ajustes`       | Líder                                        | Saldo inicial, contas, contribuição mensal, categorias e etapas da aprovação                               |
-| `/assistente`               | Todos menos o visitante, com a função ligada | Chat com IA e atalhos: redigir aviso, resumir ata, análises e sugestões pendentes. O Master configura a IA |
+| Rota                        | Quem abre                                    | O que faz                                                                                                                                                                                                                                                           |
+| --------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/pessoas`                  | Líder, Conselheiro                           | Lista, busca, cadastro rápido e convite                                                                                                                                                                                                                             |
+| `/pessoas/[id]`             | Quem pode ver a pessoa                       | Ficha: caminhada, Draft, subgrupo, frequência, dados do cadastro, consentimentos, histórico e cargo                                                                                                                                                                 |
+| `/pessoas/cadastros`        | Líder, Conselheiro                           | Pedidos de acesso, fichas para revisar, link da equipe, onde as pessoas moram e edições do Outside                                                                                                                                                                  |
+| `/pessoas/cadastros/[id]`   | Líder, Conselheiro                           | Uma ficha recebida: possíveis duplicados, aprovar, juntar ou descartar                                                                                                                                                                                              |
+| `/frequencia`               | Líder, Conselheiro                           | "Vale procurar", com o visitante que voltou e quem parou de vir nos últimos 60 dias, e a frequência da equipe, por subgrupo e por mês                                                                                                                               |
+| `/financeiro`               | Todos menos o visitante                      | Painel; o membro vê só a própria contribuição e os próprios lançamentos                                                                                                                                                                                             |
+| `/financeiro/lancamentos`   | Todos menos o visitante                      | Lançamentos mês a mês, estorno, comprovante e resumo para o WhatsApp                                                                                                                                                                                                |
+| `/financeiro/contribuicoes` | Todos menos o visitante                      | Contribuição mensal; para quem vê tudo, a situação de cada pessoa                                                                                                                                                                                                   |
+| `/financeiro/eventos`       | Líder, Conselheiro                           | Resultado de cada evento                                                                                                                                                                                                                                            |
+| `/financeiro/eventos/[id]`  | Líder, Conselheiro                           | O que entrou, o que saiu e o resultado de um evento                                                                                                                                                                                                                 |
+| `/financeiro/aprovacoes`    | Líder, Conselheiro                           | Despesas esperando decisão                                                                                                                                                                                                                                          |
+| `/financeiro/ajustes`       | Líder                                        | Saldo inicial, contas, contribuição mensal, categorias e etapas da aprovação                                                                                                                                                                                        |
+| `/assistente`               | Todos menos o visitante, com a função ligada | A conversa com o Asa em tela cheia, com o cartão preenchido do que a pessoa pede (só o toque grava), e os atalhos: redigir aviso, resumir ata, análises e sugestões pendentes. Nas outras telas, a mesma conversa abre pelo botão do canto. O Master configura a IA |
 
 ### Administrar
 
@@ -144,15 +144,15 @@ São 47. Quase todas são **modo Operate** (sistema, painel, formulário), dentr
 
 ### Sem sessão (cenário Arena)
 
-| Rota                  | O que faz                                                                                                  |
-| --------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `/`                   | Leva para `/inicio` ou `/entrar`                                                                           |
-| `/entrar`             | Entrar com e-mail ou telefone e senha                                                                      |
-| `/convite/[token]`    | Aceitar o convite de uso único e criar a senha                                                             |
-| `/cadastro/[token]`   | Cadastro pelo link da equipe, em 9 etapas (3 para quem tem 16 ou 17 anos), com o cartão de jogador ao vivo |
-| `/esqueci-senha`      | Pedir o link de nova senha, com o e-mail ou o telefone de entrar                                           |
-| `/resetar-senha`      | Criar a nova senha pelo link                                                                               |
-| `/solicitar-cadastro` | Pedir acesso (maiores de 18): nome, e-mail e WhatsApp (opcional). Líderes e conselheiros respondem         |
+| Rota                  | O que faz                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`                   | Leva para `/inicio` ou `/entrar`                                                                                                                 |
+| `/entrar`             | Entrar com e-mail ou telefone e senha                                                                                                            |
+| `/convite/[token]`    | Aceitar o convite de uso único e criar a senha                                                                                                   |
+| `/cadastro/[token]`   | Cadastro pelo link da equipe, em três partes (uma para quem tem 16 ou 17 anos), com a carta de jogador se completando e o aviso de quem vê o quê |
+| `/esqueci-senha`      | Pedir o link de nova senha, com o e-mail ou o telefone de entrar                                                                                 |
+| `/resetar-senha`      | Criar a nova senha pelo link                                                                                                                     |
+| `/solicitar-cadastro` | Pedir acesso (maiores de 18): nome, e-mail e WhatsApp (opcional). Líderes e conselheiros respondem                                               |
 
 ### Fora do app
 

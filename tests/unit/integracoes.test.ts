@@ -10,11 +10,11 @@ import {
 	listarModelosIa,
 	normalizarBaseGemini,
 	normalizarBaseOpenAiCompativel,
-	redigirAvisoComLlm,
-	resumirAtaComLlm,
 	testarConexaoIa,
 	type ConfigProvedor
 } from '../../src/lib/server/ia/provedor';
+import { NomesEscondidos } from '../../src/lib/server/ia/pseudonimos';
+import { redigirAvisoComLlm, resumirAtaComLlm } from '../../src/lib/server/ia/redacao';
 import {
 	listarGruposWhatsapp,
 	mascararDestinoWhatsapp,
@@ -107,16 +107,17 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 		expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('AIzaSyTESTKEY9999');
 	});
 
-	it('chama Ollama normalizando /v1/chat/completions sem exigir API key', async () => {
+	it('chama o Ollama pela rota própria dele, sem exigir API key', async () => {
 		const fetchMock = vi.fn(
 			async () =>
 				new Response(
 					JSON.stringify({
 						model: 'llama3.2',
-						choices: [{ message: { content: 'Resposta local do Ollama' } }],
-						usage: { total_tokens: 18 }
+						message: { role: 'assistant', content: 'Resposta local do Ollama' },
+						done: true,
+						done_reason: 'stop'
 					}),
-					{ status: 200, headers: { 'Content-Type': 'application/json' } }
+					{ status: 200, headers: { 'Content-Type': 'application/x-ndjson' } }
 				)
 		);
 
@@ -135,7 +136,7 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 		expect(res.resposta).toContain('Resposta local do Ollama');
 
 		const [urlChamada, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-		expect(urlChamada).toBe('http://ollama:11434/v1/chat/completions');
+		expect(urlChamada).toBe('http://ollama:11434/api/chat');
 		expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
 	});
 
@@ -171,7 +172,11 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 
 		const aviso = await redigirAvisoComLlm(
 			{ tema: 'Retiro', detalhes: 'Sábado 8h no sítio', tom: 'acolhedor' },
-			{ config: cfg, fetchImpl: fetchAviso as unknown as typeof fetch }
+			{
+				config: cfg,
+				nomes: new NomesEscondidos([]),
+				fetchImpl: fetchAviso as unknown as typeof fetch
+			}
 		);
 		expect(aviso.ok).toBe(true);
 		if (aviso.ok) {
@@ -203,6 +208,7 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 
 		const ata = await resumirAtaComLlm('Decidimos fazer o retiro sábado. Lucas reserva ônibus.', {
 			config: cfg,
+			nomes: new NomesEscondidos([]),
 			fetchImpl: fetchAta as unknown as typeof fetch
 		});
 		expect(ata.ok).toBe(true);
@@ -268,7 +274,7 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 		}
 	});
 
-	it('normaliza URLs base parciais/duplicadas para Gemini, Groq, OpenAI, OpenRouter e Ollama', () => {
+	it('normaliza URLs base parciais/duplicadas para Gemini, Groq, OpenAI e OpenRouter', () => {
 		expect(normalizarBaseGemini('https://generativelanguage.googleapis.com/v1beta/')).toBe(
 			'https://generativelanguage.googleapis.com'
 		);
@@ -286,9 +292,6 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 		);
 		expect(normalizarBaseOpenAiCompativel('openrouter', 'https://openrouter.ai')).toBe(
 			'https://openrouter.ai/api/v1'
-		);
-		expect(normalizarBaseOpenAiCompativel('ollama', 'http://ollama:11434/api/chat')).toBe(
-			'http://ollama:11434/v1'
 		);
 	});
 

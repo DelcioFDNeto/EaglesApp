@@ -16,6 +16,7 @@ import { conferirMidiasEmPreparo } from './midias/momentos';
 import { iniciarFila, pararFila } from './notificacoes/fila';
 import { gerarLembretesAniversario, gerarLembretesAutomaticos } from './notificacoes/motor';
 import { horaEmSaoPaulo } from './notificacoes/silencio';
+import { avisarQuemProcurar } from './presenca/acompanhamento';
 import { agradecerQuemServiu } from './responsabilidades/servico';
 import { estenderSeriesAtivas } from './eventos/recorrencia';
 
@@ -210,7 +211,8 @@ export function iniciarManutencao(banco: () => Database): void {
 		} catch (erro) {
 			console.error('[MANUTENÇÃO] falha ao gerar lembretes automáticos', erro);
 		}
-		// Aniversariantes do dia e obrigado a quem serviu ontem: a partir das 8h (BRT), uma vez só.
+		// Aniversariantes do dia, obrigado a quem serviu ontem e quem vale a pena procurar: a partir das
+		// 8h (BRT), uma vez só.
 		if (horaEmSaoPaulo() >= 8) {
 			try {
 				const totalAniv = await gerarLembretesAniversario(banco());
@@ -225,6 +227,12 @@ export function iniciarManutencao(banco: () => Database): void {
 				if (obrigados > 0) console.log(`[MANUTENÇÃO] ${obrigados} obrigado(s) a quem serviu`);
 			} catch (erro) {
 				console.error('[MANUTENÇÃO] falha ao agradecer quem serviu', erro);
+			}
+			try {
+				const avisos = await avisarQuemProcurar(banco());
+				if (avisos > 0) console.log(`[MANUTENÇÃO] ${avisos} aviso(s) de quem vale a pena procurar`);
+			} catch (erro) {
+				console.error('[MANUTENÇÃO] falha ao avisar quem vale a pena procurar', erro);
 			}
 		}
 	};

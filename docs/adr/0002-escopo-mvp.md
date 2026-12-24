@@ -52,3 +52,7 @@ A estratégia de **lançamento gradual com 1 PG piloto** definida neste ADR cont
 - **Correção da nota acima:** não existe uma chave `financeiro`. O acesso ao módulo é pelas permissões `finance.*`, e a única chave dele é `aprovacao_despesas`. A chave `ia_assistente` existe e continua valendo.
 - **IA:** a base determinística ficou. O Assistente ganhou uma conversa e um provedor externo opcional, que o Master configura no app.
 - **Além dos 11 módulos:** cadastro pelo link, Hall da Fama e Eagles Awards, convite e Momentos dos eventos, categorias do PG e aniversariantes. A lista completa está no [roteiro](../07-roadmap-proximas-ondas.md).
+
+## Atualização de implementação (24/12/2026)
+
+- **IA:** o Assistente abre em todas as telas. O que é dado da equipe, o banco responde, sem modelo; a conversa e os textos podem usar um modelo no nosso servidor, sem cobrança por uso ([desenho](../superpowers/specs/2026-12-23-ia-local-design.md)). Continua atrás da chave `ia_assistente`, desligada por padrão.

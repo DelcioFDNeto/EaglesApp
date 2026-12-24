@@ -99,7 +99,7 @@ Desenho em `docs/superpowers/specs/2026-12-10-eventos-convite-categorias-momento
 ## Atualização de 11/12/2026 — IA no convite/descrição, CEP, Google Maps e QoL
 
 - **Banco (`0040_eventos_local_url`):** coluna opcional `event.location_url` (link do Google Maps/Waze, propagada em séries recorrentes e auditada).
-- **IA variada (`POST /api/eventos/ia-texto`):** gera versões inéditas de convite e descrição de evento (tons `acolhedor`, `animado` e `direto`) usando o provedor de IA configurado na equipe (com fallback local rotativo que evita repetir versões anteriores), exigindo `event.manage` e a flag `ia_assistente` ligada.
+- **IA variada (`POST /api/eventos/ia-texto`):** gera versões inéditas de convite e descrição de evento (tons `acolhedor`, `animado` e `direto`) usando o provedor de IA configurado na equipe (com fallback local rotativo que evita repetir versões anteriores), exigindo `event.manage` e a flag `ia_assistente` ligada. Desde 24/12/2026, nomes e contatos vão ao modelo como códigos, e quem escreve a data, o lugar e o mapa do convite é o app.
 - **Localização e QoL:** busca de endereço por CEP no servidor (`GET /api/eventos/cep/[cep]` via ViaCEP), campo opcional de link do Google Maps (com extração automática do endereço quando `Local` está vazio e inclusão de `🗺️ Mapa:` no convite), locais recentes em 1 toque (`GET /api/eventos/opcoes`), atalhos de duração (`+1h30`, `+2h`, `+3h`), botão **Duplicar** (`/eventos/novo?duplicar=…`) e **Salvar na agenda** (Google Agenda + download `.ics` RFC 5545) + **Abrir no Maps** na tela do evento.
 
 ---
@@ -267,3 +267,63 @@ Só o app mudou: sem migração, sem rota nova e sem mudança na API.
 
 - Unidade: `abas-do-encontro` (6 casos); `formulario-evento` ganhou 12.
 - Ponta a ponta: `24-telas-de-quem-lidera` (6). Os testes 02, 05, 14, 16, 17 e 20 passaram a abrir a aba ou "Mais opções" antes de usar o que ficou guardado, e a auditoria de acessibilidade do 13 passou a cobrir o formulário e as quatro abas.
+
+---
+
+## Atualização de 24/12/2026 — o Asa preenche, a pessoa confirma
+
+Desenho em `docs/superpowers/specs/2026-12-24-asa-acoes-design.md`. Dá para pedir ao Asa "confirma que eu vou", "não posso na recepção", "coloca o Fulano na mensagem do PG" ou "marca um PG sábado às 19h". Ele mostra um cartão preenchido, e só o toque no botão grava.
+
+Só as rotas que as telas já usavam gravam, e as regras deste módulo não mudaram: responde quem está no público ou gerencia o encontro, o que já aconteceu ou foi cancelado não recebe resposta, e ninguém entra duas vezes na mesma função. Se a rota recusar, a mensagem dela aparece no cartão.
+
+| No cartão            | Grava em                            | Quem pode                                 |
+| -------------------- | ----------------------------------- | ----------------------------------------- |
+| Resposta ao encontro | `POST /api/eventos/[id]/inscricoes` | A própria pessoa                          |
+| Resposta na escala   | `POST /api/escalas/[id]/resposta`   | A própria pessoa                          |
+| Alguém na escala     | `POST /api/escalas`                 | Quem monta a escala daquele encontro      |
+| Encontro novo        | `POST /api/eventos`                 | Quem pode criar encontro naquele subgrupo |
+
+- **O encontro que ele supõe.** Sem dizer qual, o "vou" é do encontro aberto na tela ou, em outra tela, do próximo que ainda falta responder. O nome e a data aparecem no cartão, e dá para trocar quando há mais de um.
+- **Encontro novo pelo Asa** traz o tipo, o começo e o que a pessoa disse. O que ficou de fora vale como em "Novo evento" (E-48), e o link do encontro criado aparece no cartão.
+- **As telas abertas se atualizam:** Eventos, a página do encontro, Escalas e o Início mostram o que foi gravado sem recarregar a página.
+
+### Defeito antigo corrigido no caminho
+
+- Com a tela Escalas já aberta, tocar num aviso que leva à escala de outro encontro trocava o endereço, e a tela continuava no mesmo.
+
+### Testes
+
+- Integração: `ia-acoes`.
+- Ponta a ponta: `27-asa-agindo-no-app`.
+
+---
+
+## Atualização de 24/12/2026 — feriados no calendário
+
+Desenho e fontes das datas em `docs/superpowers/specs/2026-12-24-feriados-e-acompanhamento-design.md`. Quem marcava um PG ou um retiro saía do app para conferir se caía num feriado.
+
+Sem migração e sem rota nova: o app calcula as datas. A API só mudou no que o Asa responde.
+
+| Tela                                                      | O que mudou                                                                                                                                                            |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/eventos`                                                | Marca no dia, lista dos feriados do mês, nome do feriado na Semana e no cartão do encontro, e "Feriados de 2026", com troca de ano. `?dia=AAAA-MM-DD` abre naquele dia |
+| `/eventos/novo`, `/eventos/[id]/editar` e o cartão do Asa | Dizem quando o dia escolhido é feriado                                                                                                                                 |
+
+| #    | Regra                                                                                                                                                                                                                                                                                                                                                                | Origem                      |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| E-52 | **O calendário traz os feriados nacionais e os pontos facultativos federais,** com marcas diferentes: traço cheio para feriado, tracejado para ponto facultativo. Quando o ponto facultativo vale só parte do dia, o horário aparece ("até as 14h").                                                                                                                 | `[REQ]` usuário, 24/12/2026 |
+| E-53 | **As datas são calculadas,** de 2003 em diante, pelas leis dos feriados e pela Páscoa. O que o governo decide a cada ano fica numa linha por portaria (`PORTARIAS`, em `src/lib/shared/feriados.ts`). Ano sem portaria mostra os pontos facultativos como "previsto". Antes de 2025, só os feriados aparecem, porque as portarias mais antigas não foram conferidas. | `[DEC]`                     |
+| E-54 | **Feriado não impede nada.** O formulário avisa, e o encontro pode ser marcado assim mesmo.                                                                                                                                                                                                                                                                          | `[DEC]`                     |
+| E-55 | **Feriado estadual, municipal e data comemorativa não entram.** Perguntado por um feriado do estado ou da cidade, o Asa diz que o app não tem.                                                                                                                                                                                                                       | `[DEC]`                     |
+
+### Defeitos antigos corrigidos no caminho
+
+- Sem nenhum encontro marcado, ou com um filtro sem resultado, o calendário sumia da tela.
+- A Semana abria sempre na primeira do mês, e não no dia escolhido.
+- No celular, a célula de hoje invadia a vizinha.
+
+### Testes
+
+- Unidade: `feriados` (6 casos, com as listas oficiais de 2025 e 2026); `ia-leitura` e `ia-acoes-leitura` ganharam casos.
+- Integração: `ia-direto` ganhou casos.
+- Ponta a ponta: `28-feriados`.

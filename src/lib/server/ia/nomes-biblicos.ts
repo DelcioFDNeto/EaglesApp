@@ -1,9 +1,9 @@
 /**
- * Palavras que a limpeza de texto livre deixa passar quando aparecem sozinhas,
- * para que perguntas sobre a Bíblia cheguem inteiras ao provedor: nomes
- * bíblicos e palavras comuns que também são sobrenomes. Com outra parte do
- * mesmo nome ao lado ("Pedro Henrique"), continuam virando código, e o nome de
- * menor não usa esta lista (ADR 0003). Decisão de 07/12/2026, registrada em
+ * Palavras que a limpeza de texto livre deixa passar quando aparecem sozinhas, para que perguntas
+ * sobre a Bíblia cheguem inteiras ao provedor: nomes bíblicos e palavras comuns que também são
+ * sobrenomes, ou que alguém escreve na escala no lugar do nome ("Todos"). Com outra parte do mesmo
+ * nome ao lado ("Pedro Henrique"), continuam virando código, e o nome de menor não usa esta lista
+ * (ADR 0003). Decisão de 07/12/2026, registrada em
  * docs/superpowers/specs/2026-12-07-chat-ia-design.md.
  *
  * Tudo em minúsculas e sem acento.
@@ -152,6 +152,7 @@ export const PALAVRAS_COMUNS: ReadonlySet<string> = new Set([
 	'cordeiro',
 	'cruz',
 	'deus',
+	'equipe',
 	'esperanca',
 	'espirito',
 	'fonte',
@@ -178,8 +179,11 @@ export const PALAVRAS_COMUNS: ReadonlySet<string> = new Set([
 	'santo',
 	'santos',
 	'siao',
+	'todos',
 	'trindade',
 	'verdade',
 	'vida',
-	'videira'
+	'videira',
+	'visitante',
+	'visitantes'
 ]);

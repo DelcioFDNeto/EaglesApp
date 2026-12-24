@@ -10,6 +10,8 @@
  */
 
 import { formatarCentavos, type ResumoFinanceiro } from '$server/financeiro/calculos';
+import type { Acompanhada } from '$server/presenca/acompanhamento';
+import type { Sinal } from '$shared/acompanhamento';
 
 /** Calcula se uma data de nascimento (YYYY-MM-DD) corresponde a menor de 18 anos. */
 export function ehMenorDeIdade(
@@ -590,62 +592,30 @@ export function sugerirDivisaoGrupos(params: {
 }
 
 /**
- * RF-10.5 — Destaca pessoas que podem precisar de cuidado pastoral (sem ranking público).
+ * RF-10.5 — Destaca pessoas que podem precisar de cuidado pastoral (sem ranking público). Quem
+ * entra é decisão de `$server/presenca/acompanhamento`.
  */
-export function detectarSinaisDeAtencao(params: {
-	pessoas: Array<{
-		id: string;
-		nome: string;
-		birthDate?: string | null;
-		status: string;
-		presencasUltimos60Dias: number;
-	}>;
-}): {
+export function detectarSinaisDeAtencao(
+	pessoas: Array<Pick<Acompanhada, 'id' | 'nome' | 'nascimento' | 'vezes' | 'sinal'>>
+): {
 	resumo: string;
 	sinais: Array<{
 		personId: string;
 		rotulo: string;
 		menor: boolean;
-		tipo: 'visitante_pronto' | 'afastamento';
+		tipo: Sinal;
 		mensagem: string;
 	}>;
 } {
-	const sinais: Array<{
-		personId: string;
-		rotulo: string;
-		menor: boolean;
-		tipo: 'visitante_pronto' | 'afastamento';
-		mensagem: string;
-	}> = [];
-
-	params.pessoas.forEach((p, idx) => {
-		const s = sanitizarPessoaParaIa(p, idx);
-		// Fluxo F1: visitante com 3+ presenças em 60 dias → sinaliza convite (nunca promove sozinho)
-		if (p.status === 'visitante' && p.presencasUltimos60Dias >= 3) {
-			sinais.push({
-				personId: p.id,
-				rotulo: s.rotulo,
-				menor: s.menor,
-				tipo: 'visitante_pronto',
-				mensagem: `${s.rotulo} já participou ${p.presencasUltimos60Dias} vezes nos últimos 60 dias — vale conversar sobre convidá-lo para o grupo.`
-			});
-		} else if (
-			// Já passou da porta de entrada (recorrente, membro ou um estágio criado
-			// pela liderança, Onda 3). Conselheiro/líder legados ficam de fora: são
-			// quem acompanha, não quem é acompanhado.
-			p.status !== 'visitante' &&
-			p.status !== 'conselheiro' &&
-			p.status !== 'lider' &&
-			p.presencasUltimos60Dias === 0
-		) {
-			sinais.push({
-				personId: p.id,
-				rotulo: s.rotulo,
-				menor: s.menor,
-				tipo: 'afastamento',
-				mensagem: `${s.rotulo} não tem presença registrada nos últimos 60 dias — vale mandar uma mensagem para saber como está.`
-			});
-		}
+	const sinais = pessoas.flatMap((p, idx) => {
+		if (!p.sinal) return [];
+		const { rotulo, menor } = sanitizarPessoaParaIa({ ...p, birthDate: p.nascimento }, idx);
+		// Fluxo F1: o visitante que voltou é um convite a fazer; o app nunca promove sozinho.
+		const mensagem =
+			p.sinal === 'visitante_pronto'
+				? `${rotulo} já participou ${p.vezes} vezes nos últimos 60 dias — vale conversar sobre convidá-lo para o grupo.`
+				: `${rotulo} não tem presença registrada nos últimos 60 dias — vale mandar uma mensagem para saber como está.`;
+		return [{ personId: p.id, rotulo, menor, tipo: p.sinal, mensagem }];
 	});
 
 	return {
@@ -770,6 +740,12 @@ function fraseQuando(
 		return `${fds ? 'Neste' : 'Nesta'} ${DIAS_SEMANA[inicio.diaDaSemana]}`;
 	}
 	return `No dia ${dois(inicio.dia)}/${dois(inicio.mes)}`;
+}
+
+/** O dia do encontro como o convite fala: "Hoje", "Neste sábado", "No dia 14/01". */
+export function diaDoConvite(inicio?: string | null, agora: Date = new Date()): string | null {
+	const d = inicio ? new Date(inicio) : null;
+	return d && !Number.isNaN(d.getTime()) ? fraseQuando(partesBr(d), partesBr(agora)) : null;
 }
 
 function normalizarComparacao(texto: string): string {

@@ -9,6 +9,7 @@
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 
 	const grupoId = page.params.id ?? '';
 
@@ -366,7 +367,7 @@
 				</ul>
 
 				{#if selecionados.length > 0}
-					<section class="painel mover" aria-labelledby="titulo-mover">
+					<section class="painel mover" data-no-rodape aria-labelledby="titulo-mover">
 						<h2 id="titulo-mover">
 							Mover {selecionados.length}
 							{selecionados.length === 1 ? 'pessoa' : 'pessoas'}
@@ -415,7 +416,7 @@
 								<span><strong>{mv.pessoa.nome}</strong> {descreverMovimento(mv)}</span>
 								<span class="detalhe">
 									{data(mv.em)}{#if mv.por}&nbsp;· por {mv.por}{/if}{#if mv.origem === 'ia'}&nbsp;·
-										sugestão da IA aceita{/if}
+										sugestão do {NOME_DO_ASSISTENTE} aceita{/if}
 								</span>
 								{#if mv.motivo}<span class="motivo">{mv.motivo}</span>{/if}
 							</div>

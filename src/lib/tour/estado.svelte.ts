@@ -196,12 +196,8 @@ export const tour = {
 			concluidoVersao += 1;
 			toasts.sucesso('Tour concluído! Você pode refazê-lo quando quiser.');
 		}
-		if (
-			opcoes.voltarAoInicio &&
-			typeof window !== 'undefined' &&
-			window.location.pathname !== '/inicio'
-		) {
-			await goto('/inicio');
-		}
+		// Sem conferir o endereço: se a última parada ainda está abrindo, ele é o
+		// de antes, e a pessoa acabaria nela em vez do Início.
+		if (opcoes.voltarAoInicio) await goto('/inicio');
 	}
 };

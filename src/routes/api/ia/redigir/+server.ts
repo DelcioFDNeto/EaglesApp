@@ -6,7 +6,8 @@ import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { redigirAviso, resumirAtaComTarefas } from '$server/ia/motor';
 import { carregarConfigIa } from '$server/ia/config';
-import { redigirAvisoComLlm, resumirAtaComLlm } from '$server/ia/provedor';
+import { NomesEscondidos, nomesConhecidos } from '$server/ia/pseudonimos';
+import { redigirAvisoComLlm, resumirAtaComLlm } from '$server/ia/redacao';
 
 const redigirSchema = z.discriminatedUnion('modo', [
 	z.object({
@@ -69,6 +70,10 @@ export const POST = async ({ request, locals }) => {
 	const dados = resultado.data;
 	const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 	const configIa = await carregarConfigIa(banco, actor.teamId);
+	const opcoesIa = async () => ({
+		config: configIa,
+		nomes: new NomesEscondidos(await nomesConhecidos(banco, actor.teamId))
+	});
 
 	if (dados.modo === 'aviso') {
 		let saida = redigirAviso(dados);
@@ -77,14 +82,13 @@ export const POST = async ({ request, locals }) => {
 		let avisoFallback: string | null = null;
 
 		if (configIa.ativo) {
-			const llm = await redigirAvisoComLlm(dados, { config: configIa });
+			const llm = await redigirAvisoComLlm(dados, await opcoesIa());
 			if (llm.ok) {
 				saida = llm.resultado;
 				provedorUsado = configIa.IA_PROVEDOR;
 				tokens = llm.tokens || tokens;
 			} else {
-				avisoFallback =
-					'O provedor de IA externo não respondeu agora; o rascunho foi gerado pelo motor local.';
+				avisoFallback = 'A IA não respondeu agora. O próprio app escreveu este rascunho.';
 			}
 		}
 
@@ -123,14 +127,13 @@ export const POST = async ({ request, locals }) => {
 	let avisoFallback: string | null = null;
 
 	if (configIa.ativo) {
-		const llm = await resumirAtaComLlm(dados.textoAta, { config: configIa });
+		const llm = await resumirAtaComLlm(dados.textoAta, await opcoesIa());
 		if (llm.ok) {
 			saida = llm.resultado;
 			provedorUsado = configIa.IA_PROVEDOR;
 			tokens = llm.tokens || tokens;
 		} else {
-			avisoFallback =
-				'O provedor de IA externo não respondeu agora; a ata foi organizada pelo motor local.';
+			avisoFallback = 'A IA não respondeu agora. O próprio app organizou a ata.';
 		}
 	}
 

@@ -89,7 +89,7 @@
 			{ d: 'M8 4.6 11.4 8 8 11.4 4.6 8Z' }
 		],
 		financeiro: [{ r: [2, 3.5, 12, 9, 1.4] }, { c: [8, 8, 1.8] }],
-		assistente: [{ r: [2.5, 2.5, 11, 11, 2] }, { d: 'M5.5 6h5M5.5 8.5h5M5.5 11h3' }],
+		assistente: [],
 		lideranca: [{ d: 'M2.5 12.5h11M3.5 12.5 2.5 5l3.2 2.6L8 3.5l2.3 4.1L13.5 5l-1 7.5' }],
 		admin: [
 			{ c: [8, 8, 2.2] },
@@ -202,6 +202,8 @@
 </script>
 
 <script lang="ts">
+	import { ROSTO_DO_ASA } from './arte';
+
 	let {
 		nome,
 		tamanho = 20,
@@ -220,6 +222,7 @@
 	stroke-width="1.45"
 	stroke-linecap="round"
 	stroke-linejoin="round"
+	overflow={nome === 'assistente' ? 'visible' : undefined}
 >
 	{#each FORMAS[nome] ?? [] as f, i (i)}
 		{#if 'd' in f}
@@ -230,4 +233,8 @@
 			<rect x={f.r[0]} y={f.r[1]} width={f.r[2]} height={f.r[3]} rx={f.r[4]} />
 		{/if}
 	{/each}
+	{#if nome === 'assistente'}
+		<!-- O Asa tem rosto: passa do quadro dos traços e enche o ladrilho. -->
+		<image href={ROSTO_DO_ASA} x="-6" y="-6" width="28" height="28" />
+	{/if}
 </svg>

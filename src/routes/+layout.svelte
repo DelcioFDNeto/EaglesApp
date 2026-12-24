@@ -28,7 +28,9 @@
 
 	// Troca de tela: o conteúdo entra na direção em que a pessoa andou (ver
 	// transicoes.ts e app.css). Menu e barra ficam parados.
+	let trocas = 0;
 	onNavigate((navegacao) => {
+		const esta = ++trocas;
 		const pular = consumirPuloTransicao();
 		const de = navegacao.from?.url.pathname;
 		const para = navegacao.to?.url.pathname;
@@ -40,6 +42,9 @@
 			// O tipo vai no <html> antes da foto do "antes".
 			document.documentElement.dataset.vt = tipo;
 			const transicao = document.startViewTransition(async () => {
+				// Voltou antes de a troca começar: a tela certa já está aberta, e o SvelteKit, que só
+				// esperava por nós, poria esta por cima.
+				if (esta !== trocas) return;
 				resolver();
 				await navegacao.complete;
 			});

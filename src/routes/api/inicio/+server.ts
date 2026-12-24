@@ -29,12 +29,8 @@ import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import type { Database } from '$server/db';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { avisoDeLideranca } from '$server/lideranca/mandatos';
-import {
-	carregarPublico,
-	filtroVisibilidadeEventos,
-	grupoAtualDaPessoa,
-	podeResponderPresenca
-} from '$server/eventos/publico';
+import { filtroVisibilidadeEventos } from '$server/eventos/publico';
+import { respostaAoEncontro } from '$server/eventos/minha-resposta';
 import {
 	estagiosQueSaoMembro,
 	carregarDados,
@@ -56,37 +52,6 @@ import { obrigadoDaPessoa } from '$server/responsabilidades/servico';
 import { situacaoNaEscala, type SituacaoNaEscala } from '$shared/escala';
 
 const DIA_MS = 86_400_000;
-
-/** As opções e a resposta da própria pessoa; `null` para quem só vê o encontro. */
-async function respostaAoEncontro(
-	banco: Database,
-	actor: Actor,
-	evento: {
-		id: string;
-		groupId: string | null;
-		audienceScope: string;
-		rsvpEnabled: boolean;
-		rsvpOptions: unknown;
-	}
-) {
-	if (!evento.rsvpEnabled) return null;
-	const [publico, meuGrupoId, [minha]] = await Promise.all([
-		carregarPublico(banco, evento),
-		grupoAtualDaPessoa(banco, actor.personId),
-		banco
-			.select({ option: eventRegistration.option, guests: eventRegistration.guests })
-			.from(eventRegistration)
-			.where(
-				and(
-					eq(eventRegistration.eventId, evento.id),
-					eq(eventRegistration.personId, actor.personId)
-				)
-			)
-			.limit(1)
-	]);
-	if (!podeResponderPresenca(actor, evento, publico, meuGrupoId)) return null;
-	return { opcoes: evento.rsvpOptions, minha: minha ?? null };
-}
 
 /**
  * Dados iniciais da tela /inicio para a pessoa autenticada.
@@ -287,15 +252,20 @@ export const GET = async ({ request, locals }) => {
 
 	const papeis = [...new Set(actor.assignments.map((a) => a.roleKey))];
 	const permissoes = [...new Set(actor.assignments.flatMap((a) => [...a.permissions]))];
+	const podeUsarIa =
+		can(actor, 'ai.use_basic', { personId: actor.personId }) ||
+		groupsWhere(actor, 'ai.use_basic').length > 0;
 
-	const [avisoLideranca, passos, chegada, obrigado, novos, dashboard] = await Promise.all([
-		avisoDeLideranca(banco, actor),
-		primeirosPassos(banco, actor),
-		chegadaDaPessoa(banco, actor, agora, Boolean(proximoEvento?.resposta)),
-		obrigadoDaPessoa(banco, actor, agora),
-		momentosNovos(banco, actor, visibilidade, agora),
-		montarDashboard(banco, actor, agora)
-	]);
+	const [avisoLideranca, passos, chegada, obrigado, novos, dashboard, assistente] =
+		await Promise.all([
+			avisoDeLideranca(banco, actor),
+			primeirosPassos(banco, actor),
+			chegadaDaPessoa(banco, actor, agora, Boolean(proximoEvento?.resposta)),
+			obrigadoDaPessoa(banco, actor, agora),
+			momentosNovos(banco, actor, visibilidade, agora),
+			montarDashboard(banco, actor, agora),
+			podeUsarIa && flagAtiva(banco, actor.teamId, 'ia_assistente')
+		]);
 
 	return json({
 		pessoaId: pessoa.id,
@@ -313,6 +283,8 @@ export const GET = async ({ request, locals }) => {
 		obrigado,
 		momentosNovos: novos,
 		dashboard,
+		// O botão do assistente, em todas as telas.
+		assistente,
 		// Senha provisória do suporte: a moldura lembra de criar a própria.
 		trocarSenha: contaPropria?.trocarSenha ?? false
 	});

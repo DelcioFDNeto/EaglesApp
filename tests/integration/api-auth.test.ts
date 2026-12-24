@@ -342,6 +342,35 @@ describe('M01 — autenticação via API (JWT + sessão no banco)', () => {
 			expect((await deNovo.json()).estado).toBe('invalido');
 		});
 
+		it('convite válido não gasta tentativa: a equipe inteira entra pelo mesmo Wi-Fi', async () => {
+			const convidadoId = await criarPessoa('Beltrana Convidada', null, null);
+			const { token: conviteToken } = await issueInvite(ctx.db, {
+				teamId: ctx.teamId,
+				personId: convidadoId,
+				createdByPersonId: liderId
+			});
+			const caminho = `/api/auth/convite/${conviteToken}`;
+			const params = { token: conviteToken };
+
+			for (let i = 0; i < 12; i++) {
+				const ver = await conviteRoute.GET(evento('GET', caminho, { params }));
+				expect((await ver.json()).estado).toBe('valido');
+				const curta = await conviteRoute.POST(
+					evento('POST', caminho, { params, body: { senha: '123', confirmacao: '123' } })
+				);
+				expect(curta.status).toBe(400);
+			}
+		});
+
+		it('convite inventado continua contando: a 11ª tentativa espera', async () => {
+			const tentar = (i: number) =>
+				conviteRoute.GET(evento('GET', `/api/auth/convite/x${i}`, { params: { token: `x${i}` } }));
+			for (let i = 0; i < 10; i++) expect((await (await tentar(i)).json()).estado).toBe('invalido');
+			const bloqueado = await tentar(11);
+			expect(bloqueado.status).toBe(429);
+			expect((await bloqueado.json()).estado).toBe('bloqueado');
+		});
+
 		it('recusa token inventado', async () => {
 			const res = await conviteRoute.GET(
 				evento('GET', '/api/auth/convite/xyz', { params: { token: 'xyz' } })

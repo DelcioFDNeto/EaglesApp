@@ -1,27 +1,29 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Botao from '$ui/Botao.svelte';
+	import { formatarTelefone } from '$shared/telefone';
 	import CartaoRevelado from './CartaoRevelado.svelte';
 	import type { Ficha } from './estado';
 
 	/**
 	 * Fim do cadastro: o título confirma, o cartão é revelado e, quando ele
-	 * termina de virar, chegam a mensagem, os próximos passos e as ações.
+	 * termina de virar, chegam os próximos passos e as ações. O celular que vai
+	 * receber o convite fica à vista: é a última chance de ver que está errado.
 	 */
 	let { ficha, menor, onrecomecar }: { ficha: Ficha; menor: boolean; onrecomecar: () => void } =
 		$props();
 
-	const passos = $derived(
+	const passos = $derived<Array<{ texto: string; celular?: string | null }>>(
 		menor
 			? [
-					'A liderança confere sua ficha',
-					'Ela fala com seu responsável',
-					'Vocês combinam os próximos passos'
+					{ texto: 'A liderança confere sua ficha' },
+					{ texto: 'Ela fala com seu responsável' },
+					{ texto: 'Vocês combinam os próximos passos' }
 				]
 			: [
-					'A liderança confere sua ficha',
-					'Você recebe o convite no WhatsApp',
-					'Você entra no app e encontra seu PG'
+					{ texto: 'A liderança confere sua ficha' },
+					{ texto: 'O convite chega no WhatsApp', celular: formatarTelefone(ficha.telefone) },
+					{ texto: 'Você entra no app e vê os próximos encontros' }
 				]
 	);
 
@@ -31,7 +33,7 @@
 	onMount(() => titulo?.focus());
 </script>
 
-<div class="final">
+<main class="final">
 	<h1 class="titulo" tabindex="-1" bind:this={titulo}>
 		<svg class="visto" viewBox="0 0 52 52" width="30" height="30" aria-hidden="true">
 			<circle cx="26" cy="26" r="24" />
@@ -43,27 +45,29 @@
 	<CartaoRevelado {ficha} {menor} />
 
 	<div class="depois">
-		<p class="mensagem">
-			{menor
-				? 'A liderança vai conferir e falar com seu responsável pessoalmente.'
-				: 'A liderança vai conferir e te mandar pelo WhatsApp o convite para entrar no app.'}
-		</p>
-
 		<section class="proximos" aria-labelledby="titulo-proximos">
 			<h2 id="titulo-proximos">O que acontece agora</h2>
 			<ol>
-				{#each passos as passo, i (passo)}
-					<li><span class="numero" aria-hidden="true">{i + 1}</span>{passo}</li>
+				{#each passos as passo, i (passo.texto)}
+					<li>
+						<span class="numero" aria-hidden="true">{i + 1}</span>
+						<span>
+							{passo.texto}
+							{#if passo.celular}<strong>{passo.celular}</strong>{/if}
+						</span>
+					</li>
 				{/each}
 			</ol>
 		</section>
 
 		<div class="acoes">
-			<Botao href="/entrar" largura="cheia">Já tenho acesso. Entrar</Botao>
-			<Botao variante="texto" largura="cheia" onclick={onrecomecar}>Voltar ao início</Botao>
+			<Botao variante="secundario" largura="cheia" onclick={onrecomecar}>
+				Preencher a de outra pessoa
+			</Botao>
+			<Botao variante="texto" largura="cheia" href="/entrar">Já tenho acesso. Entrar</Botao>
 		</div>
 	</div>
-</div>
+</main>
 
 <style>
 	.final {
@@ -138,13 +142,6 @@
 		animation: arena-subir 500ms var(--ease-saida) 1300ms both;
 	}
 
-	.mensagem {
-		text-align: center;
-		color: var(--cor-texto-2);
-		max-width: 36ch;
-		margin-inline: auto;
-	}
-
 	.proximos {
 		display: flex;
 		flex-direction: column;
@@ -172,6 +169,12 @@
 		align-items: center;
 		gap: var(--esp-3);
 		color: var(--cor-texto-2);
+	}
+
+	/* O número inteiro na mesma linha: é o que a pessoa vai conferir. */
+	.proximos strong {
+		color: var(--cor-texto);
+		white-space: nowrap;
 	}
 
 	.numero {
@@ -223,11 +226,6 @@
 
 		.depois {
 			grid-area: 3 / 2;
-		}
-
-		.mensagem {
-			margin-inline: 0;
-			text-align: left;
 		}
 	}
 

@@ -7,14 +7,16 @@
 	 *   - senão: uma (grupo de rádio, setas movem e escolhem). Tocar de novo na
 	 *     escolhida desmarca, quando `podeLimpar`.
 	 *
-	 * Formatos: `cartoes` (com ícone; `minimo` ≥ 200 px deixa o ícone ao lado do
-	 * texto, para frases longas), `redondos` (dias da semana) e `pilulas`.
+	 * Formatos: `cartoes` (ícone em cima), `linhas` (ícone ao lado, duas colunas;
+	 * com número ímpar de opções, a primeira ocupa a linha toda), `redondos` (dias
+	 * da semana) e `pilulas`.
 	 *
-	 * Movimento: ao marcar, o cartão dá um "pop" e o visto se desenha. Ao
-	 * desmarcar, só a cor volta. São dezenas de toques: nada além disso.
+	 * Movimento: comprime no toque e volta, e o visto se desenha no canto. É
+	 * transição, não animação: um toque no meio parte de onde está. O visto fica
+	 * por cima da borda, então marcar nunca empurra as outras opções.
 	 */
 	type Opcao = { chave: string; rotulo: string };
-	type Formato = 'cartoes' | 'redondos' | 'pilulas';
+	type Formato = 'cartoes' | 'linhas' | 'redondos' | 'pilulas';
 
 	let {
 		id,
@@ -27,6 +29,7 @@
 		icones = undefined,
 		minimo = 140,
 		ajuda = undefined,
+		erro = undefined,
 		podeLimpar = true
 	}: {
 		id: string;
@@ -39,6 +42,7 @@
 		icones?: Record<string, string>;
 		minimo?: number;
 		ajuda?: string;
+		erro?: string;
 		podeLimpar?: boolean;
 	} = $props();
 
@@ -74,14 +78,20 @@
 </script>
 
 <fieldset
+	{id}
 	class="escolhas {formato}"
-	class:largo={minimo >= 200}
-	aria-describedby={ajuda ? `${id}-ajuda` : undefined}
+	aria-describedby={[ajuda && `${id}-ajuda`, erro && `${id}-erro`].filter(Boolean).join(' ') ||
+		undefined}
 	style="--minimo: {minimo}px"
 >
 	<legend>{rotulo}</legend>
 	{#if ajuda}<p id={`${id}-ajuda`} class="ajuda">{ajuda}</p>{/if}
-	<div class="lista" role={multiplo ? 'group' : 'radiogroup'} aria-label={rotulo}>
+	<div
+		class="lista"
+		role={multiplo ? 'group' : 'radiogroup'}
+		aria-label={rotulo}
+		aria-invalid={erro && !multiplo ? 'true' : undefined}
+	>
 		{#each opcoes as o, i (o.chave)}
 			{@const marcado = ativo(o.chave)}
 			{@const icone = icones?.[o.chave]}
@@ -95,18 +105,20 @@
 				onclick={() => tocar(o.chave)}
 				onkeydown={(e) => teclar(e, i)}
 			>
-				{#if icone && formato === 'cartoes'}
+				{#if icone}
 					<svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d={icone} /></svg>
 				{/if}
 				<span class="texto">{o.rotulo}</span>
 				{#if formato !== 'redondos'}
-					<span class="selo" aria-hidden="true">
-						<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
-					</span>
+					<svg class="selo" viewBox="0 0 20 20" aria-hidden="true">
+						<circle cx="10" cy="10" r="10" />
+						<path d="M6 10.5l2.6 2.6L14 7.8" />
+					</svg>
 				{/if}
 			</button>
 		{/each}
 	</div>
+	{#if erro}<p id={`${id}-erro`} class="erro surgir" role="alert">{erro}</p>{/if}
 </fieldset>
 
 <style>
@@ -134,6 +146,12 @@
 		margin-top: calc(-1 * var(--esp-1));
 	}
 
+	.erro {
+		font-size: var(--texto-sm);
+		font-weight: 500;
+		color: var(--cor-erro);
+	}
+
 	.opcao {
 		position: relative;
 		min-height: var(--toque-min);
@@ -148,7 +166,7 @@
 			background-color var(--transicao),
 			border-color var(--transicao),
 			color var(--transicao),
-			transform 100ms var(--ease-saida);
+			transform 160ms var(--ease-saida);
 	}
 
 	.opcao:active {
@@ -170,93 +188,12 @@
 	.opcao[aria-checked='true'] {
 		border-color: #ef5a66;
 		background: rgb(200 32 47 / 0.18);
-		animation: pop 260ms var(--ease-saida);
-	}
-
-	/* "Pop" só ao marcar: a animação vale enquanto o estado marcado vale. */
-	@keyframes pop {
-		0% {
-			transform: scale(0.96);
-		}
-		55% {
-			transform: scale(1.03);
-		}
-		100% {
-			transform: scale(1);
-		}
-	}
-
-	/* --- Selo com o visto: desenha-se ao marcar ---------------------------- */
-	.selo {
-		display: inline-grid;
-		place-items: center;
-		flex: none;
-		width: 20px;
-		height: 20px;
-		border-radius: var(--raio-cheio);
-		border: 1.5px solid var(--cor-linha-forte);
-		transition:
-			background-color var(--transicao),
-			border-color var(--transicao);
-	}
-
-	.selo svg {
-		width: 13px;
-		height: 13px;
-		fill: none;
-		stroke: #ffffff;
-		stroke-width: 2.2;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-
-	.selo path {
-		stroke-dasharray: 14;
-		stroke-dashoffset: 14;
-		transition: stroke-dashoffset 240ms var(--ease-saida) 60ms;
-	}
-
-	[aria-pressed='true'] .selo,
-	[aria-checked='true'] .selo {
-		background: #c8202f;
-		border-color: #c8202f;
-	}
-
-	[aria-pressed='true'] .selo path,
-	[aria-checked='true'] .selo path {
-		stroke-dashoffset: 0;
-	}
-
-	/* --- Cartões com ícone -------------------------------------------------- */
-	.cartoes .lista {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(var(--minimo), 100%), 1fr));
-		gap: var(--esp-2);
-	}
-
-	.cartoes .opcao {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--esp-2);
-		min-height: 84px;
-		padding: var(--esp-3) var(--esp-3) var(--esp-3);
-		padding-right: 36px;
-		border-radius: var(--raio-lg);
-		text-align: left;
-		font-size: var(--texto-sm);
-		line-height: 1.3;
-	}
-
-	.cartoes .selo {
-		position: absolute;
-		top: 10px;
-		right: 10px;
 	}
 
 	.icone {
-		width: 26px;
-		height: 26px;
+		flex: none;
+		width: 24px;
+		height: 24px;
 		fill: none;
 		stroke: var(--cor-texto-2);
 		stroke-width: 1.75;
@@ -270,16 +207,89 @@
 		stroke: #ef5a66;
 	}
 
-	/* Frases longas: ícone ao lado do texto. */
-	.largo .opcao {
-		flex-direction: row;
-		align-items: center;
-		min-height: 60px;
-		gap: var(--esp-3);
+	/* --- O visto, no canto da opção: aparece e se desenha ao marcar -------- */
+	.selo {
+		position: absolute;
+		top: -6px;
+		right: -4px;
+		width: 20px;
+		height: 20px;
+		opacity: 0;
+		transform: scale(0.9);
+		transition:
+			opacity 160ms var(--ease-saida),
+			transform 160ms var(--ease-saida);
+		pointer-events: none;
 	}
 
-	.largo .icone {
-		flex: none;
+	.selo circle {
+		fill: #c8202f;
+	}
+
+	.selo path {
+		fill: none;
+		stroke: #ffffff;
+		stroke-width: 2.2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		stroke-dasharray: 14;
+		stroke-dashoffset: 14;
+	}
+
+	[aria-pressed='true'] .selo,
+	[aria-checked='true'] .selo {
+		opacity: 1;
+		transform: none;
+	}
+
+	/* Só na ida: ao desmarcar, o visto some junto com o selo. */
+	[aria-pressed='true'] .selo path,
+	[aria-checked='true'] .selo path {
+		stroke-dashoffset: 0;
+		transition: stroke-dashoffset var(--dur-indicador) var(--ease-saida) 40ms;
+	}
+
+	/* --- Cartões: ícone em cima --------------------------------------------- */
+	.cartoes .lista {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(var(--minimo), 100%), 1fr));
+		gap: var(--esp-2);
+	}
+
+	.cartoes .opcao {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		min-height: 72px;
+		padding: var(--esp-2);
+		border-radius: var(--raio-lg);
+		font-size: var(--texto-sm);
+		line-height: 1.3;
+	}
+
+	/* --- Linhas: ícone ao lado do texto, duas colunas ----------------------- */
+	.linhas .lista {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--esp-2);
+	}
+
+	.linhas .opcao {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 54px;
+		padding: 6px var(--esp-3);
+		border-radius: var(--raio-lg);
+		text-align: left;
+		font-size: var(--texto-sm);
+		line-height: 1.25;
+	}
+
+	.linhas .opcao:first-child:nth-last-child(odd) {
+		grid-column: 1 / -1;
 	}
 
 	/* --- Redondos: os 7 dias numa linha (≥ 44 px mesmo em 360 px) ----------- */
@@ -303,7 +313,6 @@
 		background: #c8202f;
 		border-color: #c8202f;
 		color: #ffffff;
-		font-weight: 800;
 	}
 
 	/* --- Pílulas ------------------------------------------------------------ */
@@ -314,42 +323,20 @@
 	}
 
 	.pilulas .opcao {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
+		min-width: 50px;
 		padding: 0 var(--esp-4);
 		border-radius: var(--raio-cheio);
 		font-size: var(--texto-sm);
 	}
 
-	/* O selo só ocupa espaço quando marcado: o texto não pula (largura muda na hora). */
-	.pilulas .selo {
-		order: -1;
-		width: 0;
-		height: 18px;
-		border: 0;
-		overflow: hidden;
-		opacity: 0;
-		transition: opacity var(--transicao);
-	}
-
-	.pilulas [aria-pressed='true'] .selo,
-	.pilulas [aria-checked='true'] .selo {
-		width: 18px;
-		opacity: 1;
-	}
-
 	@media (prefers-reduced-motion: reduce) {
-		.opcao:active {
+		.opcao:active,
+		.selo {
 			transform: none;
 		}
 
-		.opcao[aria-pressed='true'],
-		.opcao[aria-checked='true'] {
-			animation: none;
-		}
-
-		.selo path {
+		[aria-pressed='true'] .selo path,
+		[aria-checked='true'] .selo path {
 			transition: none;
 		}
 	}

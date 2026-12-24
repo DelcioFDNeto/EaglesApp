@@ -26,9 +26,28 @@ describe('histórico do chat', () => {
 		expect(env[0]).toEqual({ papel: 'pessoa', texto: 'm9' });
 	});
 
+	it('o que ficou só no aparelho não vai: nem o "sim" ao cartão, nem o que ele respondeu', () => {
+		const m = [
+			{ id: '1', papel: 'pessoa', texto: 'Confirma que eu vou' },
+			{ id: '2', papel: 'pessoa', texto: 'sim', soAqui: true },
+			{
+				id: '3',
+				papel: 'assistente',
+				tipo: 'resposta',
+				texto: 'Falta só tocar no botão.',
+				aviso: null,
+				soAqui: true
+			}
+		] as const;
+		expect(historicoParaEnvio(m, 'Quem vai?').map((x) => x.texto)).toEqual([
+			'Confirma que eu vou',
+			'Quem vai?'
+		]);
+	});
+
 	it('enviar: só texto válido e nunca durante a espera', () => {
-		expect(podeEnviar('  oi ', false)).toBe(false);
-		expect(podeEnviar('Oi!', false)).toBe(true);
+		expect(podeEnviar('  o ', false)).toBe(false);
+		expect(podeEnviar('Oi', false)).toBe(true);
 		expect(podeEnviar('x'.repeat(501), false)).toBe(false);
 		expect(podeEnviar('Oi!', true)).toBe(false);
 	});

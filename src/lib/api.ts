@@ -287,6 +287,8 @@ export type Inicio = {
 	papeis: string[];
 	permissoes: string[];
 	notificacoesNaoLidas?: number;
+	/** A pessoa pode conversar com o assistente; ausente enquanto a API publicada for a antiga. */
+	assistente?: boolean;
 	proximoEvento: {
 		id: string;
 		title: string;

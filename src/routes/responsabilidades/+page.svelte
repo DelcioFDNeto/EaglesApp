@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import Abas from '$ui/Abas.svelte';
@@ -11,6 +12,7 @@
 	import { api } from '$lib/api';
 	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import RespostaDaEscala from '$lib/eventos/RespostaDaEscala.svelte';
+	import { aoMudar } from '$lib/mudancas';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { linhasDaEscala, precisaDeOutraPessoa, type MinhaFuncao } from '$shared/escala';
@@ -83,17 +85,34 @@
 		{ valor: 'tipos' as const, rotulo: 'Tipos', contagem: tipos.length }
 	]);
 
-	onMount(async () => {
-		const eventoParam = page.url.searchParams.get('eventoId');
-		if (eventoParam) {
-			eventoSelecionadoId = eventoParam;
-			aba = 'escala';
+	/** `?eventoId=` abre a escala daquele encontro. */
+	function abrirDoEndereco(): boolean {
+		const pedido = page.url.searchParams.get('eventoId');
+		if (!pedido) return false;
+		eventoSelecionadoId = pedido;
+		aba = 'escala';
+		return true;
+	}
+
+	// "Ver escala", no Asa, ou um aviso tocado com esta tela já aberta: só o endereço muda.
+	afterNavigate(({ from, to }) => {
+		if (from?.route.id === to?.route.id && abrirDoEndereco()) {
+			void carregarEscalaDoEvento(eventoSelecionadoId);
 		}
-		await carregarTudo();
 	});
 
-	async function carregarTudo() {
-		carregando = true;
+	onMount(() => {
+		abrirDoEndereco();
+		void carregarTudo();
+		return aoMudar(() => {
+			void sessao.atualizar();
+			void carregarTudo(true);
+		});
+	});
+
+	/** `noLugar`: o que está na tela só troca quando o novo chega. */
+	async function carregarTudo(noLugar = false) {
+		carregando = !noLugar;
 		erro = undefined;
 		try {
 			const [resMinhas, resTipos, resEventos, resTiposEvento] = await Promise.all([

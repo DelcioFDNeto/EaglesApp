@@ -6,7 +6,8 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
         └──────────HTTPS──▶ Caddy (nexus-itam-cluster-caddy-1 + Let's Encrypt) na VPS 164.152.195.199
                                  └──▶ eagles_eagles-api-api-1:3000  (adapter-node: build-api/, via Easypanel Compose)
                                         ├──▶ db:5432 (Postgres 16, só na rede interna)
-                                        └──▶ midias:4000 (limpa fotos e vídeos; sem internet e sem banco, §2.8)
+                                        ├──▶ midias:4000 (limpa fotos e vídeos; sem internet e sem banco, §2.8)
+                                        └──▶ ollama:11434 (modelo de IA, opcional; sem porta e sem banco, §2.9)
 ```
 
 - **Frontend**: Firebase Hosting, publicado em `https://eagles-app-pg.web.app` (também `https://eagles-app-pg.firebaseapp.com`, projeto `eagles-app-pg`).
@@ -21,20 +22,33 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 ---
 
-## Estado da produção (conferido em 22/12/2026)
+## Estado da produção (conferido em 24/12/2026)
 
-- **App (Firebase Hosting):** está no ar a versão gerada em 22/12/2026, às 12h08 (horário de Brasília), a partir da `main` em `0352a76`. Conferido comparando o código publicado com um build dessa revisão.
-- **API na VPS:** a versão **não foi conferida**. O último registro é de 01/12/2026 (`6e587db`), com as migrações `0000` a `0020`. Para saber se ela acompanha o app, abra este endereço no navegador, sem entrar na conta: <https://api.164-152-195-199.sslip.io/api/cadastro/pedidos>. Se aparecer "Não autenticado", a API é de 22/12/2026 ou mais nova. Se aparecer erro 404, ela é mais antiga que o app: publique a API (§5).
+- **App (Firebase Hosting):** está no ar a versão gerada em 23/12/2026, às 15h21 (horário de Brasília), a partir da `main` em `07ec797`, com o [PR nº 12](https://github.com/DelcioFDNeto/EaglesApp/pull/12). Conferido comparando o código publicado com um build dessa revisão.
+- **API na VPS:** a versão **não foi conferida**. O último registro é de 01/12/2026 (`6e587db`), com as migrações `0000` a `0020`. Para saber qual está no ar, abra estes endereços no navegador, nesta ordem, sem entrar na conta. O primeiro que responder como na tabela diz a versão:
+
+| Endereço                                                    | Se aparecer                | A API é                             |
+| ----------------------------------------------------------- | -------------------------- | ----------------------------------- |
+| <https://api.164-152-195-199.sslip.io/api/health?ia=1>      | `"ia"` no meio da resposta | a de 24/12/2026, ou mais nova       |
+| <https://api.164-152-195-199.sslip.io/api/conquistas>       | `GET method not allowed`   | a de 23/12/2026, igual ao app no ar |
+| <https://api.164-152-195-199.sslip.io/api/cadastro/pedidos> | `Não autenticado`          | a de 22/12/2026                     |
+| Nenhum dos três                                             | página de erro             | mais antiga que isso                |
+
 - **Serviço de mídias (§2.8):** também não conferido. Para testar, envie uma foto nos Momentos de um evento.
 
-**Falta publicar,** feito depois disso:
+**Falta publicar na API, se ela for mais antiga que o app no ar.** O app já traz a parte dele. Nada quebra, mas:
 
-- As fotos sem localização (migração `0048`): só mudam a API.
-- Do convite à resposta: muda o app e a API, sem migração. Publique os dois no mesmo dia, a API primeiro. Com só um no ar nada quebra, mas a resposta no Início e a lista de quem falta não aparecem. Com só a API no ar, mudar ou cancelar um encontro já avisa as pessoas, se as notificações estiverem ligadas, e a tela ainda não diz isso a quem muda.
-- Ninguém esquece (migração `0049`): muda o app e a API. Publique junto com o item acima, a API primeiro. Com só um no ar nada quebra, mas ninguém consegue responder à escala. Com só a API no ar, quem está escalado e responde "Não vou" já gera o aviso a quem cuida da escala, se as notificações estiverem ligadas.
-- Primeira semana (migração `0050`): muda o app e a API. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra. Com só o app, a senha continua sendo pedida a cada 30 dias, a recuperação continua só por e-mail e os primeiros passos não aparecem.
-- Vontade de voltar (migração `0051`): muda o app e a API. Publique junto com os itens acima, a API primeiro. Com só um no ar nada quebra, mas as fotos novas, o obrigado e as listas do perfil não aparecem. Com só a API no ar, o aviso de obrigado já sai para quem serviu, se as notificações estiverem ligadas.
-- Telas de quem lidera: só o app, sem migração. Vai junto quando o app for publicado.
+- Fotos sem localização (migração `0048`): as fotos de comprovantes, termos e anexos continuam com o lugar em que foram tiradas.
+- Do convite à resposta (sem migração): a resposta no Início e a lista de quem falta não aparecem.
+- Ninguém esquece (migração `0049`): ninguém consegue responder à escala.
+- Primeira semana (migração `0050`): a senha continua sendo pedida a cada 30 dias, a recuperação continua só por e-mail e os primeiros passos não aparecem.
+- Vontade de voltar (migração `0051`): as fotos novas, o obrigado e as listas do perfil não aparecem.
+
+**Falta publicar no app e na API,** a API primeiro e os dois no mesmo dia:
+
+- Cadastro que a pessoa termina: muda o app e a API, sem migração. Com só o app no ar, a ficha nova funciona inteira, mas os limites continuam os antigos: 15 fichas por hora na mesma rede, e abrir o link conta como tentativa.
+- O Asa (assistente) em todas as telas e modelo local (§2.9): muda o app, a API e o compose, sem migração. Com só um no ar nada quebra. Com só o app, o botão não aparece (quem o libera é a API nova), as respostas são as antigas e a tela do modelo local avisa que não conseguiu ver o servidor. Com só a API, as respostas novas já valem na tela antiga, sem o cartão dos pedidos ("confirma que eu vou"), que depende dos dois. O modelo local continua desligado até alguém escrever `COMPOSE_PROFILES=ia`.
+- Feriados no calendário e quem vale a pena procurar (migração `0052`): muda o app e a API. Com só um no ar nada quebra. Com só o app, o calendário já traz os feriados, e "Vale procurar" não aparece. Com só a API, o aviso de quem procurar já sai para líderes e conselheiros, se as notificações estiverem ligadas, mas a Frequência ainda não mostra os nomes. O primeiro aviso conta todo mundo que já está na regra; os seguintes, só quem é novo.
 
 Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
 
@@ -103,18 +117,20 @@ tráfego entra só pelo domínio, em HTTPS.
 
 Cole o conteúdo de [`deploy/.env.example`](deploy/.env.example) e preencha:
 
-| Variável                                                   | Valor                                                                                                                                                                  |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                                                                                                                                 |
-| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)                                                                                                         |
-| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                                                                                                                                 |
-| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK)                                                                                                   |
-| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                                                                                                                                 |
-| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha"). Sem elas, o link vai pelo WhatsApp, se o envio direto estiver ligado, ou o pedido fica com a liderança |
-| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                                                                                        |
-| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                                                                                       |
-| `IA_PROVEDOR` / `ANTHROPIC_API_KEY`                        | opcional: `anthropic` + chave liga o assistente com Claude. O Master também configura a IA pelo app, em Assistente → Configurar IA                                     |
-| `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite, a foto do Eagles Awards para quem não tem cadastro e as fotos e vídeos dos eventos (§2.8)        |
+| Variável                                                   | Valor                                                                                                                                                                          |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POSTGRES_PASSWORD`                                        | `openssl rand -hex 24`                                                                                                                                                         |
+| `JWT_SECRET`                                               | `openssl rand -hex 32` (**obrigatória**, mínimo 32 caracteres)                                                                                                                 |
+| `FRONTEND_URL`                                             | `https://<ID>.web.app`                                                                                                                                                         |
+| `CORS_ORIGINS`                                             | `https://<ID>.firebaseapp.com,https://localhost` (o segundo é o APK)                                                                                                           |
+| `PUBLIC_API_URL`                                           | `https://api.164-152-195-199.sslip.io`                                                                                                                                         |
+| `SMTP_USER` / `SMTP_PASS`                                  | conta e **senha de app** do Gmail (para "esqueci minha senha"). Sem elas, o link vai pelo WhatsApp, se o envio direto estiver ligado, ou o pedido fica com a liderança         |
+| `BACKUP_SENHA`                                             | `openssl rand -base64 24` (**obrigatória**; guarde fora da VPS)                                                                                                                |
+| `BACKUP_B2_CONTA` / `BACKUP_B2_CHAVE` / `BACKUP_B2_BUCKET` | cópia externa do backup — ver §7                                                                                                                                               |
+| `COMPOSE_PROFILES`                                         | opcional: `ia` sobe o modelo de IA na própria VPS, sem custo por uso (§2.9)                                                                                                    |
+| `IA_PROVEDOR` e a chave dele                               | opcional: liga o assistente com um serviço de fora. Mais simples pelo app: Asa → Configurar IA, só o Master. O que for salvo lá vale mais que as variáveis                     |
+| `APP_ENCRYPTION_KEY`                                       | opcional: cifra as chaves que o Master salva pelo app. Vazia, a cifra sai do `JWT_SECRET`. Decida antes de salvar a primeira: trocar depois obriga a digitar as chaves de novo |
+| `MIDIAS_CHAVE` / `MIDIAS_LINK_SEGREDO`                     | `openssl rand -hex 32` cada uma, diferentes: ligam a arte do convite, a foto do Eagles Awards para quem não tem cadastro e as fotos e vídeos dos eventos (§2.8)                |
 
 Sem `JWT_SECRET`, `POSTGRES_PASSWORD`, `FRONTEND_URL`, `PUBLIC_API_URL` ou
 `BACKUP_SENHA`, o compose se recusa a subir e diz qual falta.
@@ -247,8 +263,8 @@ guardado como chega.
 Como ele fica isolado no compose:
 
 - rede `midias` com `internal: true`: o serviço não sai para a internet e não
-  enxerga o banco; só a API fala com ele (a API fica nas redes `default` e
-  `midias`);
+  enxerga o banco; só a API fala com ele (a API fica nas redes `default`,
+  `midias` e `ia`);
 - nenhuma porta publicada, disco só leitura fora de `/dados` e `/tmp`,
   `cap_drop: ALL`, `no-new-privileges`, até 1 CPU, 768 MB e 128 processos;
 - a API se identifica com `MIDIAS_CHAVE`; os links de foto e vídeo que ela
@@ -294,6 +310,95 @@ Depois do deploy:
    uma rede `internal` nem um serviço com `networks:` explícito. Se a API sumir
    do domínio, reverta na `main` o commit que trouxe o serviço de mídias
    (`git revert`), faça o deploy de novo e anote o que o painel mostrou.
+
+### 2.9 Modelo local (o assistente sem custo por uso)
+
+**É opcional.** O Asa, assistente do app, já responde sem modelo o que está no banco:
+agenda, escala, quem vai, contribuições, aniversários. Também preenche os pedidos
+("confirma que eu vou"). O modelo local acrescenta a conversa aberta e os textos
+(aviso, convite, ata), sem pagar por uso e sem mandar nada para fora da VPS. Ele roda
+no container `ollama`, que só sobe se você pedir.
+
+| Modelo                            | Memória da VPS | Para baixar | Nos nossos testes                                                                                                         |
+| --------------------------------- | -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `gemma4:e4b-it-qat` (recomendado) | 12 GB          | 6,1 GB      | Respostas em 4 a 16 segundos. De 14 perguntas sobre fatos da Bíblia, acertou as 14, com um detalhe errado ou confuso em 2 |
+| `gemma4:e2b-it-qat` (mais leve)   | 8 GB           | 4,3 GB      | Respostas em 2 a 9 segundos. Das mesmas 14, errou 3 e respondeu 3 pela metade                                             |
+
+Os tempos são de um computador com 4 processadores e sem placa de vídeo, com o
+modelo já carregado; carregar leva mais uns 15 segundos. Na VPS podem ser outros:
+o botão **Testar** mostra. Depois de ligar o servidor, o modelo sai inteiro do
+disco, e num disco lento isso leva minutos. Quem pergunta nesse meio-tempo lê "O
+Asa está acordando", e o app segue carregando. O Ollama ocupa mais uns 5 GB do disco, e o app não
+começa a baixar um modelo se forem sobrar menos de 5 GB para o banco e as fotos.
+
+**Ligar:**
+
+1. Publique a API e o app (§5).
+2. No app, com a conta Master: **Asa** → **Configurar IA** → **Modelo no
+   nosso servidor**. Mesmo sem o Ollama, a tela mostra os processadores, a
+   memória e o disco da VPS. Compare com a tabela.
+3. No Easypanel, aba **Environment**, escreva `COMPOSE_PROFILES=ia` e clique em
+   **Deploy**. Para o modelo mais leve, `IA_MEMORIA=6g` basta. O primeiro deploy
+   demora: ele baixa o Ollama (2,6 GB em servidor ARM, 3,5 GB nos outros).
+4. De volta à tela, **Procurar de novo**, escolha o modelo e **Baixar**. Pode
+   fechar a tela: quem baixa é o servidor.
+5. **Testar**. Se a velocidade servir, **Salvar**, com "Assistente ligado" em Sim.
+
+**Se o Ollama não aparecer depois do deploy.** Conferimos com o Docker Compose
+que `COMPOSE_PROFILES` no `.env` sobe o container; **não verificamos** se o
+Easypanel faz o mesmo. Pela SSH da VPS:
+
+```bash
+cd "$(docker inspect eagles_eagles-api-api-1 --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}')" && docker compose -p eagles_eagles-api --profile ia up -d ollama
+```
+
+**Como ele fica isolado:**
+
+- rede `ia`, só dele e da API: nenhuma porta publicada e nenhum caminho até o
+  banco. Ela tem saída para a internet porque é assim que os modelos são baixados;
+- os modelos da nuvem do Ollama ficam desligados no container, e o app também os
+  recusa;
+- sem privilégios de sistema; os outros containers passam na frente no
+  processador e, se faltar memória na VPS, ele é o primeiro a cair;
+- as mensagens não ficam gravadas: conferimos o log e o disco dele na versão
+  `0.40.25`.
+
+**No dia a dia:**
+
+| Quero                               | Como                                                                                                                                                                                                                                                                |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Saber se caiu                       | O vigia avisa por e-mail (§2.10)                                                                                                                                                                                                                                    |
+| Resolver "não coube na memória"     | Aumente `IA_MEMORIA` e faça o deploy, ou escolha o modelo mais leve                                                                                                                                                                                                 |
+| Que ele não demore depois de parado | O modelo sai da memória após 30 minutos sem perguntas, e abrir o assistente já o chama de volta. `IA_NA_MEMORIA=-1` o deixa sempre pronto, com a memória sempre ocupada                                                                                             |
+| Ver os modelos e apagar um          | `docker exec eagles_eagles-api-ollama-1 ollama ls` e `ollama rm <nome>` no lugar de `ls`                                                                                                                                                                            |
+| Trocar a versão do Ollama           | Mude o número nos dois `docker-compose.yml`, rode `npm test` e publique                                                                                                                                                                                             |
+| Desligar                            | Em Configurar IA, escolha outro jeito de responder. Depois, deixe `COMPOSE_PROFILES` vazia e faça o deploy. Se o container continuar, `docker rm -f eagles_eagles-api-ollama-1`. Os modelos seguem no disco até `docker volume rm eagles_eagles-api_eagles_modelos` |
+
+Com o modelo fora do ar, o assistente continua respondendo o que está no banco, e
+aviso, convite e ata saem com o texto pronto do app. Os modelos não entram no
+backup: é só baixar de novo.
+
+### 2.10 Vigia (n8n)
+
+O fluxo [`deploy/n8n/vigia.json`](deploy/n8n/vigia.json) pergunta à API, a cada 5
+minutos, se ela, o banco e o modelo local estão de pé, e manda um e-mail quando
+algo cai e outro quando volta. Uma falha isolada, como a de um deploy, não gera
+aviso. Ele só usa o endereço público de saúde (`/api/health?ia=1`), que não pede
+senha nem devolve dado da equipe.
+
+1. No n8n, crie um fluxo e, no menu **⋯**, escolha **Import from file** com o
+   `vigia.json`.
+2. No bloco **Avisar por e-mail**, escolha ou crie a conta SMTP (a do Gmail que o
+   app usa serve: `smtp.gmail.com`, porta 465, SSL ligado e a senha de app) e
+   troque os dois endereços.
+3. Ative em **Publish** (nas versões antigas, a chave **Inactive**).
+
+Para receber no Telegram ou no WhatsApp, troque o último bloco. Provamos o fluxo
+nas versões 1.60.1 e 3.7.5 do n8n, com quedas simuladas da API, do banco e do
+modelo.
+
+O n8n está na mesma VPS: se ela inteira parar, o vigia para junto. Para esse
+caso, só um monitor de fora, apontado para o mesmo endereço.
 
 ---
 
@@ -498,6 +603,7 @@ no logout. As outras telas não têm cópia: precisam da rede. Código em
 - Segredos só no Easypanel, nunca no repositório. `.env.production` é público por natureza.
 - Trocar `JWT_SECRET` desconecta todo mundo (todos os tokens deixam de valer).
 - O Postgres não tem porta publicada: só a API o alcança.
+- O modelo local também não tem porta: só a API fala com ele, e ele não alcança o banco (§2.9).
 - Atrás do proxy reverso (Caddy ou Traefik), a API usa o IP real do cliente (`X-Forwarded-For`,
   `XFF_DEPTH=1`) para o limite de tentativas. Se um dia houver outro proxy na
   frente (ex.: Cloudflare), aumente `XFF_DEPTH` para 2.

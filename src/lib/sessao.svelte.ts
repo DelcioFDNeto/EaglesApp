@@ -1,8 +1,8 @@
 import { goto } from '$app/navigation';
+import { limparAoSair } from '$lib/ao-sair';
 import { api, apiCache, limparCacheFotos, type Inicio } from '$lib/api';
 import { limparCacheLocal } from '$lib/cache/sync';
 import type { Pendencias } from '$lib/navegacao';
-import { conversa } from '$lib/assistente/conversa.svelte';
 import { recentes } from '$lib/recentes.svelte';
 import { renovarSessao } from '$lib/renovar-sessao';
 
@@ -28,6 +28,8 @@ type DadosSessao = {
 	proximoEvento: ProximoEvento | null;
 	/** Senha provisória do suporte: a moldura lembra de criar a própria. */
 	trocarSenha: boolean;
+	/** O botão do assistente aparece. */
+	assistente: boolean;
 };
 
 type CamposInicio = Pick<
@@ -40,6 +42,7 @@ type CamposInicio = Pick<
 	| 'dashboard'
 	| 'proximoEvento'
 	| 'trocarSenha'
+	| 'assistente'
 >;
 
 let dados = $state<DadosSessao | null>(null);
@@ -96,7 +99,8 @@ function aplicarInicio(inicio: CamposInicio) {
 		proximoEvento: evento
 			? { id: evento.id, titulo: evento.title, inicio: evento.startsAt, local: evento.location }
 			: null,
-		trocarSenha: inicio.trocarSenha === true
+		trocarSenha: inicio.trocarSenha === true,
+		assistente: inicio.assistente === true
 	};
 	if (typeof inicio.notificacoesNaoLidas !== 'number') {
 		sincronizarNaoLidasSilencioso();
@@ -221,7 +225,7 @@ export const sessao = {
 	/** Limpa dados da sessão anterior (troca de conta ou expiração em aparelho compartilhado). */
 	async limpar() {
 		recentes.limpar();
-		conversa.limpar();
+		limparAoSair();
 		limparCacheFotos();
 		dados = null;
 		naoLidas = 0;

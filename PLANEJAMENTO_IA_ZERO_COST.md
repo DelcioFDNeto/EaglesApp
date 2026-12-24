@@ -1,708 +1,235 @@
-# PLANEJAMENTO DE IA — EAGLES APP
+# Planejamento de IA do Eagles App: custo zero por uso
 
-## Estratégia Zero Cost, Desempenho Máximo e Assistente Popup Integrado
+- **Versão:** 2.1 (24/12/2026), com as ações na conversa. A 1.0, de 23/12/2026, está no histórico do Git (`793dca0`).
+- **Situação:** a fase 1 e as ações na conversa, da fase 2, estão prontas no código. Falta publicar e ligar o modelo na VPS (§13).
+- **Módulo:** M10, o assistente, que se chama **Asa**
+- **Decisões técnicas e medidas:** [`2026-12-23-ia-local-design.md`](docs/superpowers/specs/2026-12-23-ia-local-design.md) e, para as ações na conversa, [`2026-12-24-asa-acoes-design.md`](docs/superpowers/specs/2026-12-24-asa-acoes-design.md)
 
-**Versão:** 1.0  
-**Data:** 23 de dezembro de 2026  
-**Status:** Proposta para aderência imediata  
-**Aplicável a:** Módulo M10 — Assistente de IA do Eagles App
-
----
+O Asa, assistente do app, abre em qualquer tela, responde na hora o que é dado da equipe, deixa pronto o que a pessoa pede e conversa com um modelo que roda na nossa VPS. Nada é cobrado por uso e, com o modelo local, nenhuma pergunta sai do servidor.
 
 ## Sumário
 
-1. [Contexto e Objetivos](#1-contexto-e-objetivos)
-2. [Estado Atual do Módulo IA (M10)](#2-estado-atual-do-módulo-ia-m10)
-3. [Estratégia Zero Cost — Por Que e Como](#3-estratégia-zero-cost—por-que-e-como)
-4. [Arquitetura de Desempenho Máximo](#4-arquitetura-de-desempenho-máximo)
-5. [Assistente Popup no Canto da Tela](#5-assistente-popup-no-canto-da-tela)
-6. [Agente n8n Self-Hosted](#6-agente-n8n-self-hosted)
-7. [Modelo Opensource via Ollama (Hugging Face)](#7-modelo-opensource-via-ollama-hugging-face)
-8. [Roadmap de Implementação em 4 Fases](#8-roadmap-de-implementação-em-4-fases)
-9. [Otimizações de Desempenho do Modelo](#9-otimizações-de-desempenho-do-modelo)
-10. [Segurança, Privacidade e LGPD](#10-segurança-privacidade-e-lgpd)
-11. [Monitoramento e Métricas de Desempenho](#11-monitoramento-e-métricas-de-desempenho)
-12. [Exemplos de Configuração Pronta](#12-exemplos-de-configuração-pronta)
-13. [Riscos e Mitigações](#13-riscos-e-mitigações)
-14. [Anexos](#14-anexos)
+1. [O que a equipe ganha](#1-o-que-a-equipe-ganha)
+2. [Onde estamos](#2-onde-estamos)
+3. [O que mudou da versão 1.0](#3-o-que-mudou-da-versão-10)
+4. [Quanto custa](#4-quanto-custa)
+5. [Como funciona](#5-como-funciona)
+6. [O assistente em todas as telas](#6-o-assistente-em-todas-as-telas)
+7. [O modelo no servidor](#7-o-modelo-no-servidor)
+8. [O n8n](#8-o-n8n)
+9. [Segurança e LGPD](#9-segurança-e-lgpd)
+10. [Como acompanhar](#10-como-acompanhar)
+11. [Riscos](#11-riscos)
+12. [Próximas fases](#12-próximas-fases)
+13. [Como ligar](#13-como-ligar)
+14. [Teste de aceitação](#14-teste-de-aceitação)
 
 ---
 
-## 1. Contexto e Objetivos
+## 1. O que a equipe ganha
 
-O Eagles App já possui um módulo de IA (M10) maduro, seguro e determinístico, mas atualmente restrito a uma tela cheia (`/assistente`) e dependente de configuração externa para respostas gerativas. O objetivo deste plano é:
+- **Perguntar sem sair da tela.** Um botão no canto abre a conversa por cima do que a pessoa está vendo.
+- **Pedir com as próprias palavras.** "Confirma que eu vou" ou "cria uma tarefa para sábado: comprar pão" abre um cartão preenchido, e só o toque da pessoa grava.
+- **Número certo.** Agenda, feriados, escala, quem vai, tarefas, frequência, aniversários e financeiro saem do próprio app, com o mesmo cálculo das telas. O modelo não faz conta.
+- **Conversa sobre a Bíblia e outros assuntos**, e textos prontos para revisar: aviso, convite e resumo de ata.
+- **Nenhuma cobrança por uso** e nenhuma chave de fora para renovar.
 
-- **Extrair o máximo de desempenho** do modelo de IA dentro do aplicativo, sem adicionar custos operacionais.
-- **Tornar o assistente acessível em qualquer tela** por meio de um popup flutuante no canto da tela.
-- **Construir um agente capaz de agir**, não apenas responder, integrando o app ao n8n self-hosted.
-- **Manter custo zero** usando apenas a infraestrutura já existente (VPS, PostgreSQL, Docker) e modelos opensource do Hugging Face rodados localmente via Ollama.
+Continua valendo o princípio do escopo original: a IA sugere, a pessoa revisa, o sistema executa.
 
-O princípio norteador continua o mesmo do escopo original: *IA sugere, humano revisa, sistema executa*. Nada acontece sem intervenção humana em ações administrativas sensíveis.
+## 2. Onde estamos
 
----
+| Fase                                           | Situação                                                                 |
+| ---------------------------------------------- | ------------------------------------------------------------------------ |
+| 1. Assistente em todas as telas e modelo local | Pronta no código; falta publicar e ligar                                 |
+| 2. Agir com confirmação                        | Pronta no código, menos o modelo entender o pedido, que é proposta (§12) |
+| 3. Conhecer os documentos da equipe            | Proposta (§12)                                                           |
+| 4. Ajustar com o uso                           | Depende de medir na VPS (§12)                                            |
 
-## 2. Estado Atual do Módulo IA (M10)
+## 3. O que mudou da versão 1.0
 
-### 2.1 O que já está entregue
+A 1.0 foi conferida com o código e com medições. O objetivo ficou; estes pontos mudaram.
 
-O módulo de IA está implementado em `src/lib/server/ia/` e exposto por rotas em `src/routes/api/ia/`. Seus componentes são:
+### O rumo
 
-| Componente | Função |
-|---|---|
-| `motor.ts` | Motor **determinístico local**: redação de avisos, resumo de ata, sugestão de divisão de grupos, detecção de sinais de atenção, resumo financeiro, geração local de textos de evento. Zero custo, zero dependência externa. |
-| `provedor.ts` | Cliente multi-provedor LLM: Gemini, OpenAI, Anthropic, Groq, OpenRouter, **Ollama**, OpenAI-compatível. Fallback automático para o motor local se o provedor falhar. |
-| `conversa.ts` | Estrutura do chat: pseudonimização `[P1]`, `[P2]`, instruções do sistema, neutralização de HTML. |
-| `perguntas.ts` | Classificação de tópicos (agenda, escalas, tarefas, frequência, atenção, financeiro, pessoas), coleta de dados com RBAC por tópico, resposta determinística. |
-| `config.ts` | Configuração persistida no banco (`setting` com `ia_config`), chave cifrada AES-256-GCM, prioridade banco > variáveis de ambiente. |
+| Na 1.0                                                            | Agora                                                                             | Por quê                                                                                                                               |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| O modelo responde tudo, inclusive "qual o próximo PG?"            | O banco responde o que é dado da equipe; o modelo fica com a conversa e os textos | É na hora, o número é o da tela e funciona com o modelo desligado                                                                     |
+| `qwen2.5:3b`, "suficiente para 90% das perguntas"                 | Gemma 4 E4B, ou E2B se a memória for pouca                                        | Testado em português, o `qwen2.5:3b` errou quase todas as perguntas sobre a equipe e a Bíblia                                         |
+| O n8n recebe a pergunta com o acesso da pessoa e consulta a API   | O n8n vigia o app e avisa quando algo cai (§8)                                    | Fora do app não há a troca de nomes por código nem o registro de uso, e o acesso da pessoa circularia por outro sistema               |
+| pgvector para a memória e os documentos                           | Busca de texto em português do próprio Postgres, quando houver documentos (§12)   | A imagem do banco (`postgres:16-alpine`) não traz o pgvector, e um segundo modelo só para indexar disputaria a memória com o primeiro |
+| Cache de respostas e roteador entre dois modelos                  | Nenhum dos dois                                                                   | O que se repete é pergunta de dados, e essa o banco já responde. Dois modelos dobrariam a memória                                     |
+| Contexto da tela escrito nas instruções, com o título do encontro | A pergunta curta ("quem vai?") é do encontro aberto, sem o título nas instruções  | Quem cria um encontro poderia pôr ordens ao modelo no título                                                                          |
 
-**Rotas da API existentes:**
-- `POST /api/ia/conversa` — chat principal (exige flag `ia_assistente` + `ai.use_basic`)
-- `POST /api/ia/redigir` — redação de aviso ou resumo de ata
-- `POST /api/ia/analisar` — sinais de atenção, divisão de grupos, resumo financeiro
-- `POST /api/ia/sugestoes/[id]/decidir` — decisão humana sobre sugestão da IA
-- `GET /api/ia/status` — status da feature flag, provedor ativo, permissões
+### O que não funcionaria como estava escrito
 
-### 2.2 Pontos fortes
+- **`IA_BASE_URL=http://localhost:11434`:** dentro do container da API, `localhost` é ela mesma. O certo é `http://ollama:11434`, que já vem como padrão.
+- **As variáveis de IA não chegavam à API:** o `docker-compose.yml` de produção não as repassava. Agora repassa.
+- **Uma rede separada para o Ollama e o n8n:** a API não faz parte dela, e um não acharia o outro.
+- **Reserva de placa de vídeo NVIDIA:** sem uma placa, o container nem sobe. O modelo escolhido roda no processador.
+- **Um segundo n8n com `N8N_BASIC_AUTH_*`:** a VPS já tem o n8n, e ele [deixou de aceitar esse login na versão 1.0](https://docs.n8n.io/1-0-preview/).
+- **O exemplo do popup** mandava a última mensagem duas vezes e guardava a conversa num lugar diferente do da tela do Assistente. Agora é a mesma conversa nos dois.
+- **"Resumo de ata em tarefas" e "Convite inteligente":** já existiam no app, com revisão antes de salvar.
 
-1. **Segurança por design**: pseudonimização obrigatória de menores e adultos (`[P1]`), RBAC por tópico (a IA só vê o que o usuário já vê nas telas), nada é gravado em texto plano no servidor, auditoria de uso (`aiInteractionLog`) registra só tópicos e tokens estimados.
-2. **Determinístico por padrão**: funciona sem chave de API, sem custo, sem dependência externa. Fallback imediato se o LLM falhar.
-3. **Decisão humana obrigatória**: sugestões de divisão de grupos viram `aiSuggestion` com status `pendente`, exigindo confirmação explícita (RN-27).
-4. **Multi-provedor já preparado**: suporta Ollama self-hosted na VPS, OpenRouter, Groq, Gemini, OpenAI, Anthropic — sem mudar código.
+### O que estava errado no assistente e foi corrigido
 
-### 2.3 Limitações atuais
+- Aviso, ata e convite mandavam o texto inteiro ao provedor de IA, com nomes (também de menores), contatos e endereço.
+- O Ollama cortava calado a conversa longa e respondia sobre um pedaço dela.
+- O saldo e a escala do motor antigo não batiam com os das telas.
+- O nome de um menor que já saiu da equipe ainda aparecia em encontros antigos.
 
-| Limite | Impacto |
-|---|---|
-| **Tela cheia apenas** (`/assistente`) | Alta fricção: o usuário precisa navegar até o assistente para perguntar algo rápido. |
-| **Sem memória persistente** | Conversa some ao recarregar a página ou sair da conta. |
-| **Sem RAG** | A IA não conhece documentos da equipe (atas, manuais, estatuto) além do que é enviado na mensagem. |
-| **Sem ações autônomas** | A IA só responde texto; não pode criar tarefas, responder RSVPs ou lançar no financeiro sem intervenção humana. |
-| **Classificação por palavra-chave** | Frases complexas podem não classificar corretamente se não baterem nas regex. |
-| **Sem popup / widget flutuante** | Não há acesso rápido no contexto de outra tela. |
+## 4. Quanto custa
 
----
+| Item                     | Custo por uso                                                                                                                                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Perguntas sobre a equipe | Nenhum: é o banco que já existe                                                                                                                                                                                               |
+| Conversa e textos        | Nenhum: Ollama e [Gemma 4, de licença Apache 2.0](https://opensource.googleblog.com/2026/03/gemma-4-expanding-the-gemmaverse-with-apache-20.html), na mesma VPS                                                               |
+| Vigia                    | Nenhum: roda no n8n que você já tem                                                                                                                                                                                           |
+| O que pode virar custo   | Memória. O modelo recomendado pede uma VPS com 12 GB; o leve, 8 GB. Não sabemos quanto a atual tem: a tela **Configurar IA** mostra. Se faltar, dá para ficar sem modelo, e as perguntas sobre a equipe continuam respondidas |
 
-## 3. Estratégia Zero Cost — Por Que e Como
-
-O Eagles App já opera em uma VPS própria com PostgreSQL 16, Docker e Easypanel. Não há justificativa para pagar por API de IA externa quando é possível rodar modelos opensource localmente com desempenho suficiente para o uso da equipe.
-
-### 3.1 Pilares da estratégia zero cost
-
-| Pilar | Solução | Custo mensal |
-|---|---|---|
-| Modelo LLM | **Ollama** + modelo opensource do Hugging Face (`qwen2.5:3b`, `llama3.2:3b`, `gemma3:4b`) rodando na mesma VPS | R$ 0 |
-| Orquestração de agente | **n8n** self-hosted via Docker (edição fair-code gratuita para auto-hospedagem) | R$ 0 |
-| Banco de dados / memória | PostgreSQL existente (já usado pelo app) + pgvector para embeddings (extensão nativa) | R$ 0 |
-| Armazenamento de vetores | `pgvector` no Postgres já instalado — não precisa de novo banco | R$ 0 |
-| WhatsApp | Links `wa.me` (já implementados) ou Evolution API self-hosted | R$ 0 |
-| Hospedagem | VPS já existente (Oracle Cloud / Easypanel) | R$ 0 adicional |
-
-### 3.2 Por que Ollama + modelo local?
-
-- **Privacidade total**: dados de membros, financeiro e menores nunca saem da VPS. Essencial para uma igreja e para LGPD.
-- **Zero custo por token**: não há cobrança por requisição, independentemente do volume.
-- **Baixa latência local**: sem ida e volta para servidores externos, as respostas são mais rápidas para perguntas simples.
-- **Controle total**: você escolhe o modelo, a versão, a quantização e pode trocar a qualquer momento.
-
-### 3.3 Por que n8n?
-
-O n8n permite criar **agentes com ferramentas**: o modelo de IA não apenas responde texto, pode chamar endpoints da API do EaglesApp (consultar saldo, criar tarefa, listar eventos), disparar notificações e até enviar mensagens pelo WhatsApp via webhook. Tudo visual, sem necessidade de escrever código complexo para cada novo fluxo.
-
----
-
-## 4. Arquitetura de Desempenho Máximo
-
-Para extrair o máximo de desempenho de um modelo rodando localmente em uma VPS modesta, a arquitetura deve ser cuidadosamente projetada. Abaixo o diagrama conceitual e os componentes.
-
-### 4.1 Diagrama de arquitetura
+## 5. Como funciona
 
 ```text
-┌─────────────────────────────────────────────────────────────────────┐
-│                    NAVEGADOR / PWA / APK (CLIENTE)                   │
-│  ┌─────────────┐                                                    │
-│  │  Popup IA   │◄── Assistente flutuante em todas as telas autenticadas │
-│  │  (canto)    │                                                    │
-│  └──────┬──────┘                                                    │
-└─────────┼───────────────────────────────────────────────────────────┘
-          │ HTTPS / fetch (JWT)
-          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                    EAGLES APP (SvelteKit + Node)                     │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐              │
-│  │ Rotas /api/ia│  │  Policy/RBAC │  │ Pseudonimiza │              │
-│  │   (conversa) │  │   por tópico │  │   [P1],[P2]  │              │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘              │
-└─────────┼─────────────────┼─────────────────┼───────────────────────┘
-          │                 │                 │
-          │        ┌────────▼────────┐        │
-          │        │  Roteador de IA │        │
-          │        │  (Ollama local) │        │
-          │        └────────┬────────┘        │
-          │                 │                 │
-          ▼                 ▼                 ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                 INFRAESTRUTURA ZERO COST (VPS / Easypanel)          │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐              │
-│  │   Ollama     │  │    n8n       │  │ PostgreSQL   │              │
-│  │  (LLM local) │  │  (Agente)    │  │  + pgvector  │              │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘              │
-│         │                 │                 │                        │
-│         ▼                 ▼                 ▼                        │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐              │
-│  │  Modelo      │  │  Workflows   │  │ Embeddings   │              │
-│  │  qwen2.5:3b  │  │  (memória,   │  │  (RAG de     │              │
-│  │  (Hugging    │  │   alertas,   │  │  atas,       │              │
-│  │   Face)      │  │   WhatsApp)  │  │  estatuto)   │              │
-│  └──────────────┘  └──────────────┘  └──────────────┘              │
-└─────────────────────────────────────────────────────────────────────┘
+        A pessoa pergunta, em qualquer tela
+                       │
+                       ▼
+             API do Eagles App ── confere a permissão e o limite do dia
+                       │
+   1. É pedido de socorro?         → telefones de ajuda, na hora
+   2. É só uma passagem bíblica?   → confere se existe e abre para ler
+   3. "Oi, Asa", "o que você faz?" → se apresenta, com um texto pronto
+   4. É um pedido?                 → um cartão preenchido; só o toque grava
+   5. É sobre a equipe?            → o banco responde, com o número das telas
+   6. O resto                      → o modelo, com códigos no lugar dos nomes
+                       │
+                       ▼
+        Ollama, na mesma VPS, sem porta aberta
+
+  n8n ── a cada 5 minutos ──▶ /api/health?ia=1 ── caiu ou voltou ──▶ e-mail
 ```
 
-### 4.2 Componentes críticos de desempenho
-
-1. **Roteador híbrido de IA**: perguntas simples (agenda, frequência) vão para o modelo leve local (`qwen2.5:3b`). Perguntas complexas (análise financeira, divisão de grupos) podem ser roteadas para um modelo maior ou para o motor determinístico existente.
-2. **Cache de respostas frequentes**: perguntas como "qual é o próximo PG?" ou "qual o saldo do caixa?" são respondidas com base em dados estruturados do banco, não precisam de LLM a cada vez.
-3. **Contexto enxuto**: o sistema envia apenas os tópicos classificados e o mínimo de dados necessário (pseudonimizados), reduzindo o número de tokens processados pelo modelo local.
-4. **Streaming opcional**: se a VPS tiver recursos, usar streaming de tokens no Ollama para percepção de resposta mais rápida.
-
----
-
-## 5. Assistente Popup no Canto da Tela
-
-O popup é um componente Svelte leve que fica fixo no canto inferior direito de **todas as telas autenticadas**. Ele reutiliza 100% das rotas de IA já existentes (`/api/ia/conversa`, `/api/ia/status`).
-
-### 5.1 Especificação funcional
-
-- **Disparo**: botão flutuante (FAB) visível quando o usuário está autenticado e a flag `ia_assistente` está ativa.
-- **Abertura**: clique no FAB abre um painel lateral compacto (largura ~360px, altura ~520px).
-- **Contexto consciente**: ao abrir, o popup pode enviar automaticamente a rota atual (ex: "Estou na tela de financeiro — posso ajudar com saldo ou contribuições?").
-- **Persistência de sessão da conversa**: a conversa atual sobrevive à navegação entre telas (não some ao mudar de página).
-- **Fechamento**: clique fora do painel ou tecla `Esc`.
-
-### 5.2 Localização do componente
-
-Criar: `src/lib/ui/PopupAssistente.svelte`  
-Integrar em: `src/lib/ui/Moldura.svelte` (ou layout principal), logo antes de fechar o `<main>`.
-
-### 5.3 Exemplo de código (resumo)
-
-```svelte
-<script lang="ts">
-	import { page } from '$app/state';
-	import { api } from '$lib/api';
-	import Botao from '$ui/Botao.svelte';
-
-	let aberto = $state(false);
-	let digitando = $state('');
-	let mensagens = $state<{ papel: string; texto: string }[]>([]);
-	let enviando = $state(false);
-	let conversaId = $state('');
-
-	const podeVer = $derived(
-		!page.url.pathname.startsWith('/entrar') &&
-		!page.url.pathname.startsWith('/convite') &&
-		!page.url.pathname.startsWith('/cadastro')
-	);
-
-	async function carregarStatus() {
-		try {
-			const res = await api.get('/api/ia/status');
-			if (!res.ok) return;
-			const d = await res.json();
-			if (!d.iaAtiva) {
-				// popup desabilitado silenciosamente
-			}
-		} catch {
-			// silencioso: não quebra o app
-		}
-	}
-
-	async function enviar() {
-		if (!digitando.trim() || enviando) return;
-		const texto = digitando.trim();
-		digitando = '';
-		enviando = true;
-
-		mensagens.push({ papel: 'usuario', texto });
-		if (!conversaId) conversaId = crypto.randomUUID();
-
-		try {
-			const res = await api.post('/api/ia/conversa', {
-				conversa: conversaId,
-				mensagens: [...mensagens, { papel: 'pessoa', texto }].map(m => ({
-					papel: m.papel === 'usuario' ? 'pessoa' : 'assistente',
-					texto: m.texto
-				}))
-			});
-			const d = await res.json();
-			mensagens.push({
-				papel: 'assistente',
-				texto: d.resposta ?? 'Sem resposta.'
-			});
-		} catch {
-			mensagens.push({ papel: 'assistente', texto: 'Sem conexão. Tente novamente.' });
-		} finally {
-			enviando = false;
-		}
-	}
-</script>
-
-<!-- Estilos e markup do popup ... -->
-```
-
-### 5.4 Comportamento contextual (diferencial de desempenho)
-
-Quando o popup é aberto na tela `/eventos/[id]`, o sistema pode injetar no system prompt:
-
-```
-O usuário está na página do evento "Encontro de Quinta". 
-Ele pode perguntar sobre data, local, quem está escalado, próximos passos.
-Responda apenas com base nos dados do evento e na permissão do usuário.
-```
-
-Isso faz o modelo parecer muito mais inteligente sem precisar de um modelo maior.
-
----
-
-## 6. Agente n8n Self-Hosted
-
-O n8n transforma o assistente de "responde texto" para **agente que executa ações**.
-
-### 6.1 Arquitetura do agente
-
-```
-App (popup) ──▶ Webhook n8n ──▶ Agente LLM (Ollama) ──▶ Ferramentas ──▶ Resposta
-                                      │
-                                      ├──▶ HTTP Request: GET /api/inicio
-                                      ├──▶ HTTP Request: GET /api/financeiro
-                                      ├──▶ HTTP Request: POST /api/tarefas
-                                      └──▶ Webhook: WhatsApp (Evolution API)
-```
-
-### 6.2 Workflows sugeridos para o EaglesApp
-
-| Workflow | Trigger | Funcionamento | Valor |
-|---|---|---|---|
-| **Agente de Atendimento** | Webhook `/webhook/ia-eagles` | LLM recebe pergunta → consulta API Eagles via HTTP Request → responde com dados reais | O usuário pergunta "qual o saldo?" e o agente consulta o financeiro de verdade |
-| **Resumo de Ata Automático** | Webhook (texto da ata colado no app) | LLM extrai decisões e tarefas → cria tarefas em `/api/tarefas` → notifica responsáveis | Após uma reunião, a ata vira tarefas automaticamente (sujeito a aprovação humana) |
-| **Alerta de Afastamento** | Cron (diário 08:00) | Consulta presenças 60 dias → LLM identifica sumidos → envia aviso para conselheiros | Acompanhamento pastoral proativo sem trabalho manual |
-| **Convite Inteligente** | Webhook (novo evento criado) | LLM redige convite com tom escolhido → salva no evento → opcional envia WhatsApp | Convite pronto em segundos, sem digitação manual |
-| **Aprovação de Despesa** | Webhook (nova despesa pendente) | LLM analisa categoria e valor → sugere aprovação/rejeição com base em regras → notifica líder | Fluxo financeiro mais rápido, com decisão humana final |
-
-### 6.3 Configuração do n8n na VPS
-
-Docker Compose sugerido (`deploy/n8n/docker-compose.yml`):
-
-```yaml
-version: '3.8'
-services:
-  n8n:
-    image: n8nio/n8n
-    container_name: n8n-eagles
-    ports:
-      - "127.0.0.1:5678:5678"  # apenas acesso interno, sem porta pública
-    environment:
-      - N8N_HOST=localhost
-      - N8N_PORT=5678
-      - N8N_PROTOCOL=http
-      - N8N_BASIC_AUTH_ACTIVE=true
-      - N8N_BASIC_AUTH_USER=admin
-      - N8N_BASIC_AUTH_PASSWORD=troque-esta-senha
-      - N8N_ENCRYPTION_KEY=troque-por-uma-chave-longa-aleatoria
-    volumes:
-      - ./n8n-data:/home/node/.n8n
-    restart: unless-stopped
-    networks:
-      - eagles-internal
-
-networks:
-  eagles-internal:
-    driver: bridge
-```
-
-O n8n acessa a API do EaglesApp via `http://eagles-app:5173` (mesma rede Docker) ou pela URL pública interna, com o JWT do usuário passado no webhook.
-
----
-
-## 7. Modelo Opensource via Ollama (Hugging Face)
-
-O Ollama já é suportado nativamente pelo módulo de IA (`src/lib/server/ia/provedor.ts`). Basta configurar as variáveis de ambiente.
-
-### 7.1 Modelos recomendados (Hugging Face → Ollama)
-
-| Modelo | Tamanho | Uso ideal | RAM mínima | Desempenho |
-|---|---|---|---|---|
-| `qwen2.5:3b` | ~1.9 GB | Chat rápido, redação de avisos, perguntas simples | 4 GB | Excelente custo-benefício |
-| `llama3.2:3b` | ~2 GB | Chat geral, resumo de ata, classificação | 4 GB | Muito rápido, bom português |
-| `gemma3:4b` | ~2.6 GB | Seguimento de instruções, RAG simples | 6 GB | Boa razão e instruções |
-| `qwen2.5:7b` | ~4.4 GB | Análise financeira, divisão de grupos | 8 GB | Mais capaz, mais lento |
-| `llama3.1:8b` | ~4.7 GB | Agente com ferramentas (n8n) | 8 GB | Melhor para agente n8n |
-
-**Recomendação para início:** `qwen2.5:3b` (leve, rápido, suficiente para 90% das perguntas da equipe).  
-**Para o agente n8n:** `llama3.1:8b` ou `qwen2.5:7b` (melhor raciocínio para chamar ferramentas).
-
-### 7.2 Deploy do Ollama na VPS
-
-Docker Compose (`deploy/ollama/docker-compose.yml`):
-
-```yaml
-version: '3.8'
-services:
-  ollama:
-    image: ollama/ollama:latest
-    container_name: ollama-eagles
-    ports:
-      - "127.0.0.1:11434:11434"  # apenas localhost, sem exposição pública
-    volumes:
-      - ./ollama-data:/root/.ollama
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]  # remover se não tiver GPU
-    restart: unless-stopped
-```
+- **Só o que a pessoa já vê.** Cada resposta do banco usa a permissão de quem pergunta. Sem permissão, a resposta diz isso.
+- **O pedido vira um cartão.** Quem entende o pedido é o app, sem modelo, e o cartão usa as rotas e as permissões das telas. Os campos podem ser corrigidos antes do toque. O que o Asa ainda não faz, ele diz, e abre a tela certa.
+- **O modelo recebe pouco.** Só os dados dos assuntos que a pergunta cita, com códigos no lugar dos nomes. "O que a Bíblia diz sobre ansiedade?" não leva dado nenhum da equipe.
+- **A resposta aparece enquanto é escrita**, e dá para parar. Uma pergunta por vez: quem espera vê quantas pessoas há na frente.
+- **Se o modelo cair,** as perguntas sobre a equipe e os pedidos continuam, e aviso, convite e ata saem com o texto pronto do app. Só a conversa aberta mostra o erro, com "Tentar de novo".
 
-Depois de subir, baixar o modelo:
+## 6. O assistente em todas as telas
 
-```bash
-docker exec ollama-eagles ollama pull qwen2.5:3b
-docker exec ollama-eagles ollama pull llama3.1:8b  # opcional, para agente n8n
-```
+- **Tem nome.** Ele se chama Asa: atende quando chamam ("Asa, quem está na escala?"), diz o que sabe fazer e que é um programa, não uma pessoa. O nome fica num lugar só do código (`src/lib/shared/assistente.ts`). Pergunta sobre o rei Asa continua sendo da Bíblia, e o modelo recebe onde está a história dele.
+- **Tem rosto, e se mexe.** É uma águia robô: inteira na boas-vindas, onde pisca, e no cartão gravado, onde faz um joinha. No botão do canto, no menu e na conversa aparece só o rosto, e o bico mexe enquanto a resposta é escrita. O rosto pesa 11 KB e vai na instalação do app.
+- **Quem vê o botão:** quem pode usar o assistente (`ai.use_basic`), com a funcionalidade ligada. Ele some na tela do próprio Asa e durante o tour.
+- **No celular,** a conversa sobe como folha. **No computador,** abre no canto, e a tela continua à vista. Fecha com Esc, no X ou tocando fora.
+- **A conversa continua** ao trocar de tela e na tela cheia. Some ao recarregar ou sair da conta: o app não guarda o texto em lugar nenhum.
+- **As sugestões são da tela aberta,** com perguntas e pedidos. Na página de um encontro, "quem vai?" é daquele encontro.
+- **Não pesa na abertura do app:** a conversa só é baixada quando alguém toca no botão.
 
-### 7.3 Configuração do EaglesApp (`.env` ou Easypanel)
+## 7. O modelo no servidor
 
-```env
-IA_PROVEDOR=ollama
-IA_BASE_URL=http://localhost:11434
-IA_MODELO=qwen2.5:3b
-IA_ESFORCO=medium
-IA_TIMEOUT_MS=30000
-```
+| Modelo                            | Memória da VPS | Para baixar | Nas 14 perguntas sobre fatos da Bíblia               | Resposta        |
+| --------------------------------- | -------------- | ----------- | ---------------------------------------------------- | --------------- |
+| `gemma4:e4b-it-qat` (recomendado) | 12 GB          | 6,1 GB      | Acertou as 14, com um detalhe errado ou confuso em 2 | 4 a 16 segundos |
+| `gemma4:e2b-it-qat` (mais leve)   | 8 GB           | 4,3 GB      | Errou 3 e respondeu 3 pela metade                    | 2 a 9 segundos  |
 
-Se quiser usar dois modelos (leve para chat, pesado para agente), o roteador pode ser implementado no backend escolhendo o modelo com base no tópico da pergunta.
+Medido num computador com 4 processadores e sem placa de vídeo. **Não foi medido na VPS** nem em processador ARM: o botão **Testar**, em Configurar IA, mede lá.
 
----
+- **Tudo pela tela.** Em Asa → Configurar IA, o Master vê a máquina, baixa o modelo, testa e salva.
+- **Isolado.** Rede só dele e da API, sem porta aberta, sem caminho até o banco e sem privilégios. Se faltar memória na VPS, ele cai antes da API e do banco.
+- **Só modelo que roda aqui.** Os modelos da nuvem do Ollama são recusados.
 
-## 8. Roadmap de Implementação em 4 Fases
+O modelo erra. Por isso número, data e passagem bíblica são sempre do app, e o texto dele é rascunho para revisar.
 
-### Fase 1 — Fundação Zero Cost e Popup (Dias 0–15)
+## 8. O n8n
 
-**Objetivo:** Assistente flutuante funcionando em todas as telas, modelo local rodando na VPS, custo zero.
+O fluxo [`deploy/n8n/vigia.json`](deploy/n8n/vigia.json) está pronto para importar. A cada 5 minutos ele confere a API, o banco e o modelo, e manda um e-mail quando algo cai e outro quando volta. Usa só o endereço público de saúde, sem senha e sem dado da equipe.
 
-| Tarefa | Detalhe | Responsável |
-|---|---|---|
-| Criar componente `PopupAssistente.svelte` | FAB no canto inferior direito, painel de chat compacto | Frontend |
-| Integrar popup na `Moldura.svelte` | Aparece em todas as telas autenticadas | Frontend |
-| Subir Ollama na VPS | Docker Compose, rede interna, sem porta pública | DevOps / Infra |
-| Baixar modelo `qwen2.5:3b` | Via `ollama pull` | DevOps |
-| Configurar `IA_PROVEDOR=ollama` | No `.env` / Easypanel | DevOps |
-| Testar ponta a ponta | Perguntas simples: "qual o próximo PG?", "qual meu saldo?" | QA |
+O n8n também já pode mandar o WhatsApp do app: em Administração → Integrações, a opção "Webhook HTTP genérico" entrega cada mensagem a um fluxo dele.
 
-**Entregável da Fase 1:** Popup IA acessível em qualquer tela, respondendo com modelo local, custo zero.
+Os fluxos da versão 1.0:
 
-### Fase 2 — Agente n8n e Ferramentas (Dias 15–30)
+| Fluxo da 1.0          | Situação                                                                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Agente de Atendimento | Não vai para o n8n. O app responde, com a permissão de quem pergunta                                                          |
+| Resumo de ata         | Já existe no app: a ata vira tarefas depois da revisão                                                                        |
+| Convite inteligente   | Já existe no app, ao criar o encontro e na página dele                                                                        |
+| Alerta de afastamento | Está na rotina do próprio app, que já sabe quem sumiu e quem pode ver isso (§12, fase 2)                                      |
+| Aprovação de despesa  | O fluxo de aprovação já existe. Um palpite do modelo sobre dinheiro não ajuda quem decide: os limites por valor já são regras |
 
-**Objetivo:** O assistente pode consultar dados reais do app e disparar ações simples.
+## 9. Segurança e LGPD
 
-| Tarefa | Detalhe | Responsável |
-|---|---|---|
-| Subir n8n na VPS | Docker Compose, mesmo host/rede do Ollama | DevOps |
-| Criar workflow "Agente de Atendimento" | Webhook → LLM → HTTP Request API Eagles → resposta | Automação |
-| Conectar popup ao n8n | Rota alternativa quando se quer agente com ferramentas | Frontend + Automação |
-| Criar workflow "Alerta de Afastamento" | Cron diário → presenças 60d → LLM → aviso conselheiros | Automação |
-| Testar ações simples | Consultar saldo, listar eventos próximos | QA |
+- **Nomes viram código** (`[P1]`, `[P2]`) antes de chegar ao modelo, no chat, no aviso, na ata e no convite. Telefone, e-mail, CPF e link também. O endereço do encontro não vai.
+- **Menor continua como código até para quem pergunta** (ADR 0003).
+- **O texto da conversa não é gravado** no servidor nem no aparelho. O registro de uso guarda só o assunto ou o tipo do pedido. Conferimos que ele também não fica no log nem no disco do Ollama.
+- **Nada é feito sozinho.** Tarefa de ata, divisão de grupo e aviso só saem depois que alguém confirma. O que o Asa preenche também: escrever "sim" não grava, só o toque no botão do cartão. Nome de menor não vai na resposta do servidor: quem o mostra é a lista de pessoas do app, para quem já pode vê-lo.
+- **O que não dá para garantir:** o nome de alguém que não está no app, digitado no meio de um texto, não é reconhecido e vai como está. Com o modelo local, ele não sai da VPS; com um serviço de fora, sairia.
 
-**Entregável da Fase 2:** Agente que consulta a API do EaglesApp e responde com dados reais, não apenas texto genérico.
+## 10. Como acompanhar
 
-### Fase 3 — Memória, RAG e Ações Assistidas (Dias 30–60)
+| O quê                       | Onde                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| O app ou o modelo caiu      | E-mail do vigia                                                                 |
+| Tempo e memória do modelo   | Asa → Configurar IA → **Testar**                                                |
+| Memória e processador       | Painel do Easypanel, container `ollama`                                         |
+| Quantas perguntas, por quem | Tabela `ai_interaction_log`: assunto e provedor, sem o texto. Ainda não há tela |
 
-**Objetivo:** O assistente conhece documentos da equipe e sugere ações que exigem aprovação humana.
+## 11. Riscos
 
-| Tarefa | Detalhe | Responsável |
-|---|---|---|
-| Ativar `pgvector` no PostgreSQL | Extensão nativa, sem novo banco | DevOps / DBA |
-| Ingestão de documentos | Atas, estatuto, manuais → embeddings no pgvector | Conteúdo |
-| Criar workflow RAG | Pergunta → buscar chunks no pgvector → contexto para LLM → resposta | Automação |
-| Criar workflow "Resumo de Ata → Tarefas" | LLM extrai tarefas → `aiSuggestion` pendente → líder aprova | Automação |
-| Persistir histórico de conversa | Opcional, com consentimento LGPD | Backend |
+| Risco                                  | O que já foi feito                                                                                                           |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Faltar memória na VPS                  | Limite por container, o Ollama cai primeiro, e a tela diz o que fazer                                                        |
+| O modelo inventar                      | Números e datas vêm do banco; passagem que não existe é apontada; código inventado descarta o texto                          |
+| O modelo dizer que gravou algo         | Aconteceu nos testes. O pedido que o app conhece não chega ao modelo, e para o resto as instruções dizem que ele só conversa |
+| Várias pessoas ao mesmo tempo          | Fila com aviso de quantas há na frente, e 30 mensagens por pessoa por dia. Pedido de socorro passa mesmo depois do limite    |
+| Ficar lento na VPS                     | Modelo mais leve, ou nenhum: as perguntas sobre a equipe não dependem dele                                                   |
+| O Easypanel não ler `COMPOSE_PROFILES` | Não foi possível conferir. O `DEPLOY.md` §2.9 traz o comando para ligar pela SSH                                             |
+| A VPS inteira parar                    | O n8n está nela e para junto. Só um monitor de fora avisa ([`docs/07`](docs/07-roadmap-proximas-ondas.md), C3)               |
 
-**Entregável da Fase 3:** Assistente que conhece documentos da equipe e sugere tarefas a partir de atas (com aprovação humana).
+## 12. Próximas fases
 
-### Fase 4 — Otimização e Escala (Dias 60–90)
+Da fase 2, as ações na conversa e o aviso de acompanhamento estão prontos. O resto são propostas, e nenhuma começou. O tamanho é de esforço, não de prazo.
 
-**Objetivo:** Máximo desempenho, monitoramento, ajuste fino.
+### Fase 2: agir com confirmação
 
-| Tarefa | Detalhe | Responsável |
-|---|---|---|
-| Implementar roteador híbrido | Perguntas simples → modelo leve; complexas → modelo maior | Backend |
-| Cache de respostas frequentes | Reduzir chamadas ao LLM para perguntas repetidas | Backend |
-| Monitor de desempenho | Latência, tokens, taxa de erro, uso de RAM da VPS | DevOps |
-| Ajuste de quantização | Testar modelos quantizados (Q4_K_M, Q8_0) para melhor custo/RAM | DevOps |
-| Documentação do operador | Como trocar modelo, como adicionar workflow n8n | Documentação |
+- **Aviso de acompanhamento** (feito em 24/12/2026): o visitante que veio a 3 encontros em 60 dias e quem completou 60 dias sem vir viram um aviso por dia para quem vê a frequência, sem nomes, pela rotina do próprio app. Os nomes ficam em Frequência, "Vale procurar". O Asa, em "quem está sumido?", segue a mesma regra.
+- **Ações na conversa** (feito em 24/12/2026): "cria uma tarefa para sábado" ou "confirma que eu vou" mostram um cartão preenchido, e só o toque grava, pelas rotas e permissões das telas. Cada pessoa responde aos encontros e à escala e conclui tarefas; quem cuida também cria tarefa, põe gente na escala e marca encontro.
+- **Entender o pedido com o modelo** (médio): o app reconhece os jeitos de falar mais comuns; o que ele não reconhece vai para a conversa. O modelo entenderia mais, e o cartão continuaria igual. Depende de medir a velocidade na VPS.
 
-**Entregável da Fase 4:** Sistema otimizado, monitorado e pronto para uso intensivo pela equipe.
+### Fase 3: conhecer os documentos da equipe
 
----
+- **Perguntar sobre atas, manuais e estatuto** (grande): guardar os documentos no app, com quem pode ver cada um, e achar o trecho com a busca em português do Postgres. A resposta mostra de onde saiu.
+- **Texto da Bíblia dentro do app** (médio): hoje a passagem abre no site da Bíblia. Depende de escolher uma tradução cuja licença permita.
 
-## 9. Otimizações de Desempenho do Modelo
+Guardar o histórico das conversas ficou de fora: o texto pode ter pedido de oração e desabafo.
 
-Para extrair o máximo de um modelo rodando localmente em hardware modesto, aplicar as seguintes otimizações:
+### Fase 4: ajustar com o uso
 
-### 9.1 Escolha do modelo e quantização
+- **Medir na VPS** (pequeno): tempo e memória de verdade, e decidir entre o recomendado e o leve.
+- **Tela de uso para o Master** (pequeno): quantas perguntas, de que assunto e quantas ficaram sem resposta.
 
-- **Comece com `qwen2.5:3b` quantizado (Q4_K_M)**: cabe em ~4 GB de RAM, responde rápido o suficiente para chat.
-- **Se a VPS tiver 8 GB+ RAM**: usar `qwen2.5:7b` ou `llama3.1:8b` para o agente n8n (melhor raciocínio para chamar ferramentas).
-- **Evite modelos grandes (70B)** numa VPS sem GPU dedicada: a latência será inaceitável para uso interativo.
+## 13. Como ligar
 
-### 9.2 Redução de tokens de entrada
-
-O módulo já envia apenas o necessário (tópicos classificados, dados pseudonimizados). Reforçar:
-
-- **Limite o histórico da conversa**: já existe `MAX_HISTORICO = 12` e `CORTE_ANTERIOR = 3000`. Manter esses limites no popup.
-- **Não envie documentos inteiros**: use RAG com pgvector para enviar apenas chunks relevantes.
-- **System prompt enxuto**: instruções curtas e diretas, sem texto de exemplo desnecessário.
-
-### 9.3 Roteador híbrido (backlog)
-
-Implementar no backend um roteador que escolha o modelo com base na complexidade:
-
-```typescript
-function escolherModelo(topicos: Topico[], tamanhoContexto: number): 'leve' | 'pesado' {
-  const simples = ['agenda', 'frequencia', 'pessoas'];
-  const complexo = ['financeiro', 'divisao_grupos', 'resumo_financeiro', 'atencao'];
-  
-  if (topicos.some(t => complexo.includes(t)) || tamanhoContexto > 4000) {
-    return 'pesado'; // qwen2.5:7b ou llama3.1:8b
-  }
-  return 'leve'; // qwen2.5:3b
-}
-```
-
-### 9.4 Cache semântico simples
-
-Perguntas como "qual é o próximo PG?" não precisam de LLM a cada vez. O sistema pode:
-
-1. Verificar se a pergunta é idêntica (ou muito similar) a uma feita recentemente pelo mesmo usuário.
-2. Se sim, retornar a resposta em cache (válida por, ex., 10 minutos).
-3. Caso contrário, chamar o LLM normalmente.
-
-Isso reduz drasticamente o uso da CPU da VPS para perguntas repetitivas.
-
-### 9.5 Streaming de tokens
-
-Se o Ollama estiver na mesma rede/local, habilitar streaming no frontend para que o usuário veja o texto sendo digitado em tempo real, melhorando a percepção de desempenho mesmo que o tempo total seja o mesmo.
-
----
-
-## 10. Segurança, Privacidade e LGPD
-
-O plano zero cost **não reduz** os padrões de segurança existentes. Pelo contrário, reforça-os.
-
-### 10.1 Princípios mantidos
-
-- **Dados nunca saem da VPS**: modelo local, nenhum dado enviado para APIs externas.
-- **Pseudonimização obrigatória**: menores e adultos continuam como `[P1]`, `[P2]` no contexto enviado ao modelo.
-- **RBAC por tópico**: a IA só acessa o que o usuário já tem permissão de ver nas telas.
-- **Decisão humana obrigatória**: nenhuma ação administrativa (criar tarefa, mover grupo, aprovar despesa) acontece sem confirmação explícita via `aiSuggestion`.
-- **Auditoria de uso**: `aiInteractionLog` continua registrando provedor, tópicos e tokens estimados (nunca o texto da conversa).
-
-### 10.2 Cuidados específicos com o modelo local
-
-- **O modelo não armazena memória permanente**: Ollama não "aprende" com as conversas do EaglesApp. Cada chamada é stateless.
-- **Não incluir dados sensíveis no system prompt**: o system prompt deve ser genérico; os dados específicos vêm apenas do contexto da pergunta do usuário autorizado.
-- **Logs do Ollama**: desabilitar ou anonimizar logs de requisição se contiverem dados do usuário.
-
-### 10.3 LGPD e menores de idade
-
-Conforme ADR 0003:
-- Menores de 18 anos aparecem como código no contexto da IA.
-- Nome de menor nunca vai ao modelo, mesmo com exceções de palavras bíblicas.
-- Revogação de consentimento remove dados imediatamente (já implementado no motor).
-
----
-
-## 11. Monitoramento e Métricas de Desempenho
-
-Como não há serviço externo para alertar, o próprio EaglesApp deve monitorar a IA.
-
-### 11.1 Métricas sugeridas
-
-| Métrica | Como coletar | Alvo |
-|---|---|---|
-| Latência média de resposta | `Date.now()` antes/depois da chamada ao Ollama | < 3s para modelo leve |
-| Taxa de erro (falha no provedor) | Contar respostas `{ ok: false }` de `/api/ia/conversa` | < 5% |
-| Tokens estimados por dia | `aiInteractionLog.tokensEstimated` | Acompanhar tendência |
-| Uso de RAM da VPS (Ollama) | `docker stats` ou métricas do Easypanel | < 70% da RAM disponível |
-| Uso de CPU da VPS | Métricas do container Ollama | < 80% em pico |
-| Satisfação implícita | Taxa de "Nova conversa" após resposta | Acompanhar |
-
-### 11.2 Alertas simples
-
-- Se o Ollama estiver fora do ar → fallback automático para motor determinístico (já existe no `provedor.ts`).
-- Se a latência ultrapassar 10s → logar aviso para revisão do modelo ou hardware.
-- Se o uso de RAM ultrapassar 85% → notificar o Master para considerar modelo menor ou upgrade da VPS.
-
-Esses alertas podem ser enviados pelo próprio n8n (workflow de monitoramento) ou por e-mail simples via Nodemailer (já usado pelo app).
-
----
-
-## 12. Exemplos de Configuração Pronta
-
-### 12.1 `.env` do EaglesApp (produção)
-
-```env
-# IA — Ollama local (Zero Cost)
-IA_PROVEDOR=ollama
-IA_BASE_URL=http://localhost:11434
-IA_MODELO=qwen2.5:3b
-IA_ESFORCO=medium
-IA_TIMEOUT_MS=30000
-
-# Segurança da sessão (já existentes)
-SESSION_TTL_DAYS=30
-MAX_LOGIN_ATTEMPTS=5
-
-# Backup externo (já planejado no roadmap)
-BACKUP_B2_KEY_ID=sua_chave
-BACKUP_B2_KEY_SECRET=seu_segredo
-BACKUP_DESTINO=b2://bucket/eagles-backup
-```
-
-### 12.2 Docker Compose unificado (Ollama + n8n)
-
-```yaml
-version: '3.8'
-services:
-  ollama:
-    image: ollama/ollama:latest
-    container_name: ollama-eagles
-    ports:
-      - "127.0.0.1:11434:11434"
-    volumes:
-      - ./ollama-data:/root/.ollama
-    restart: unless-stopped
-    networks:
-      - eagles-internal
-
-  n8n:
-    image: n8nio/n8n
-    container_name: n8n-eagles
-    ports:
-      - "127.0.0.1:5678:5678"
-    environment:
-      - N8N_HOST=localhost
-      - N8N_PORT=5678
-      - N8N_PROTOCOL=http
-      - N8N_BASIC_AUTH_ACTIVE=true
-      - N8N_BASIC_AUTH_USER=admin
-      - N8N_BASIC_AUTH_PASSWORD=TROQUE_ISSO
-      - N8N_ENCRYPTION_KEY=TROQUE_ISSO_POR_CHAVE_LONGA
-    volumes:
-      - ./n8n-data:/home/node/.n8n
-    restart: unless-stopped
-    networks:
-      - eagles-internal
-
-networks:
-  eagles-internal:
-    driver: bridge
-```
-
-Subir com:
-```bash
-docker compose -f deploy/ia/docker-compose.yml up -d
-```
-
-### 12.3 Payload do webhook (EaglesApp → n8n)
-
-```json
-{
-  "evento": "pergunta_ia",
-  "pessoaId": "uuid-da-pessoa",
-  "teamId": "uuid-eagles",
-  "pergunta": "Qual o saldo do caixa este mês?",
-  "contexto": {
-    "telaAtual": "/financeiro",
-    "permissoes": ["finance.view_all", "ai.use_finance"],
-    "timestamp": "2026-12-23T10:00:00-03:00"
-  }
-}
-```
-
-### 12.4 Resposta do n8n para o app
-
-```json
-{
-  "resposta": "Nos últimos 90 dias, o caixa está positivo em R$ 3.450,00. Arrecadado: R$ 8.200,00 | Despesas: R$ 4.750,00.",
-  "provedor": "ollama",
-  "modelo": "qwen2.5:3b",
-  "tokens": 145,
-  "acaoExecutada": "consulta_financeiro"
-}
-```
-
----
-
-## 13. Riscos e Mitigações
-
-| Risco | Probabilidade | Impacto | Mitigação |
-|---|---|---|---|
-| Ollama fica sem memória (OOM) | Média | Alta (assistente fora do ar) | Usar modelo menor (`qwen2.5:3b`), limitar contexto, monitorar RAM |
-| Resposta incorreta do LLM (alucinação) | Média | Média | Fallback para motor determinístico, decisões humanas obrigatórias, system prompt rigoroso |
-| VPS fica lenta com Ollama + n8n + app | Média | Média | Separar containers, limitar CPU/RAM no Docker, usar modelo quantizado |
-| Usuário envia dado sensível no chat | Baixa | Alta | Pseudonimização já existente, avisar no popup que dados de menores vão como código |
-| n8n exposto acidentalmente na internet | Baixa | Alta | Ouvir apenas em `127.0.0.1`, não publicar porta, usar rede interna do Docker |
-
----
-
-## 14. Anexos
-
-### Anexos A — Código completo do Popup Assistente
-
-Ver seção 5 acima. O arquivo final deve ser criado em `src/lib/ui/PopupAssistente.svelte`.
-
-### Anexo B — Exemplo de workflow n8n (JSON para importar)
-
-Estrutura sugerida para importar no n8n:
-
-1. Webhook (`n8n-nodes-base.webhook`) → path: `ia-eagles`
-2. LLM Chat Ollama (`@n8n/n8n-nodes-langchain.lmChatOllama`) → modelo: `qwen2.5:3b`
-3. Agente com ferramentas HTTP Request
-4. HTTP Request (`n8n-nodes-base.httpRequest`) → consultar `https://api.eagles.local/api/inicio`
-5. Responder Webhook (`n8n-nodes-base.respondToWebhook`)
-
-### Anexo C — Comandos rápidos de deploy
-
-```bash
-# 1. Subir Ollama
-docker compose -f deploy/ollama/docker-compose.yml up -d
-docker exec ollama-eagles ollama pull qwen2.5:3b
-
-# 2. Configurar no EaglesApp (Easypanel ou .env)
-IA_PROVEDOR=ollama
-IA_BASE_URL=http://localhost:11434
-IA_MODELO=qwen2.5:3b
-
-# 3. Subir n8n
-docker compose -f deploy/n8n/docker-compose.yml up -d
-
-# 4. Reiniciar API do EaglesApp para pegar novas variáveis
-```
-
-### Anexo D — Perguntas de validação (teste de aceitação)
-
-- [ ] O FAB do assistente aparece em todas as telas autenticadas?
-- [ ] O popup abre e fecha corretamente?
-- [ ] Pergunta "qual é o próximo PG?" retorna resposta com dados reais?
-- [ ] Pergunta "qual o meu saldo?" respeita RBAC (membro vê só o próprio)?
-- [ ] Se o Ollama cair, o app responde com o motor determinístico sem quebrar?
-- [ ] Menores aparecem como `[P1]` no contexto da IA?
-- [ ] O n8n consegue consultar a API do EaglesApp com sucesso?
-
----
-
-**Fim do documento.**
-
-Este plano está pronto para execução imediata. Toda a infraestrutura necessária (VPS, PostgreSQL, Docker) já existe no projeto; basta adicionar Ollama e n8n, criar o componente popup e configurar as variáveis de ambiente. Custo operacional mensal: **R$ 0 adicional**.
+O passo a passo está no [`DEPLOY.md`](DEPLOY.md): §2.9 para o modelo e §2.10 para o vigia. Em resumo:
+
+1. Publicar a API e depois o app.
+2. Em Configurar IA, ver a memória da VPS e escolher o modelo.
+3. No Easypanel, escrever `COMPOSE_PROFILES=ia` e fazer o deploy.
+4. De volta à tela: baixar, testar e salvar.
+5. No n8n, importar o vigia, escolher a conta de e-mail e ativar.
+
+Sem os passos 2 a 4, o assistente já funciona em todas as telas para as perguntas sobre a equipe.
+
+## 14. Teste de aceitação
+
+As perguntas do Anexo D da versão 1.0 e, no fim, as da fase 2. "Testado" quer dizer com teste automático; na VPS, falta conferir depois de publicar.
+
+| Pergunta                                  | Resposta                                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| O botão aparece em todas as telas?        | Sim, para quem pode usar o assistente (testado no navegador)                                            |
+| O painel abre e fecha?                    | Sim, com o dedo, o mouse e o teclado (testado no navegador)                                             |
+| "Qual é o próximo PG?" traz dado real?    | Sim, do banco, mesmo sem modelo (testado)                                                               |
+| "Qual o meu saldo?" respeita a permissão? | Sim: o membro vê só a própria contribuição (testado)                                                    |
+| Se o Ollama cair, o app continua?         | Sim (testado): as perguntas sobre a equipe e os textos prontos continuam; a conversa aberta avisa       |
+| Menores vão como código?                  | Sim, e os adultos também (testado)                                                                      |
+| O n8n consulta a API?                     | Só a saúde dela, de propósito (testado no n8n 1.60.1 e no 3.7.5, com quedas simuladas)                  |
+| Um pedido grava alguma coisa sozinho?     | Não: só o toque no botão do cartão grava (testado no navegador)                                         |
+| Um pedido respeita a permissão?           | Sim: quem não pode ouve com quem é, e a rota confere de novo na hora de gravar (testado)                |
+| Ele diz que fez o que não fez?            | O que o app conhece, não (testado). O modelo pode errar; nas frases medidas com a regra nova, não disse |

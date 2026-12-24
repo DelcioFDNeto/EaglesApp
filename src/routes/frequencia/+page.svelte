@@ -2,12 +2,14 @@
 	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import BarraProgresso from '$ui/BarraProgresso.svelte';
+	import Botao from '$ui/Botao.svelte';
 	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import GraficoMensal from '$ui/GraficoMensal.svelte';
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import type { ParaProcurar } from '$shared/acompanhamento';
 
 	type Periodo = 30 | 90 | 365;
 	const PERIODOS = [
@@ -18,9 +20,16 @@
 
 	let dados = $state<any>(null);
 	let carregando = $state(true);
+	/** Já houve uma resposta: antes dela, a lista de cima empurraria os filtros. */
+	let carregou = $state(false);
 	let erro = $state<string | undefined>(undefined);
 	let periodo = $state<Periodo>(90);
 	let selecao = $state<string>('');
+
+	/** Dos últimos 60 dias, sejam quais forem os filtros. */
+	const procurar = $derived<ParaProcurar[]>(dados?.procurar ?? []);
+	const A_VISTA = 5;
+	let todosParaProcurar = $state(false);
 
 	const tituloEscopo = $derived(
 		dados?.escopo === 'subgrupo'
@@ -70,6 +79,7 @@
 			erro = 'Sem conexão. Não foi possível carregar a frequência.';
 		} finally {
 			carregando = false;
+			carregou = true;
 		}
 	}
 
@@ -78,6 +88,21 @@
 		v === null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 	const dataCurta = (s: string | null) =>
 		s ? new Date(s).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }) : null;
+
+	function situacao({ sinal, vezes, ultima }: ParaProcurar): string {
+		const quando = ultima && new Date(ultima);
+		const dia = quando
+			? quando.toLocaleDateString('pt-BR', {
+					day: 'numeric',
+					month: 'long',
+					year: quando.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+				})
+			: null;
+		if (sinal === 'visitante_pronto') {
+			return `Visitante, veio ${vezes} vezes, a última em ${dia}`;
+		}
+		return dia ? `Última presença em ${dia}` : 'Nenhuma presença registrada';
+	}
 </script>
 
 <svelte:head>
@@ -94,41 +119,71 @@
 			</p>
 		</header>
 
-		<div class="filtros" role="group" aria-label="Filtros">
-			{#if dados?.podeVerEquipe || (dados?.grupos?.length ?? 0) > 1}
-				<label class="filtro-escopo">
-					<span class="visualmente-oculto">Encontros</span>
-					<select bind:value={selecao} onchange={carregar}>
-						{#if dados?.podeVerEquipe}
-							<optgroup label="Equipe toda (membros ativos)">
-								{#each dados?.tipos ?? [] as t (t.id)}
-									<option value={`tipo:${t.id}`}>{t.nome}</option>
-								{/each}
-								<option value="tipo:todos">Todos os eventos da equipe</option>
-							</optgroup>
-						{/if}
-						{#if (dados?.grupos?.length ?? 0) > 0}
-							<optgroup label="Subgrupos">
-								{#each dados?.grupos ?? [] as g (g.id)}
-									<option value={`grupo:${g.id}`}>{g.nome}</option>
-								{/each}
-							</optgroup>
-						{/if}
-					</select>
-				</label>
-			{/if}
+		{#if procurar.length > 0}
+			<section class="bloco" aria-labelledby="titulo-procurar">
+				<h2 id="titulo-procurar">Vale procurar</h2>
+				<p class="legenda">
+					Visitantes que vieram 3 vezes ou mais e quem não veio nenhuma vez, nos últimos 60 dias.
+				</p>
+				<ul class="procurar">
+					{#each todosParaProcurar ? procurar : procurar.slice(0, A_VISTA) as p (p.id)}
+						<li>
+							<div class="linha-nome"><a href={`/pessoas/${p.id}`}>{p.nome}</a></div>
+							<span class="detalhe">{situacao(p)}</span>
+						</li>
+					{/each}
+				</ul>
+				{#if procurar.length > A_VISTA}
+					<div class="ver-mais">
+						<Botao
+							variante="texto"
+							onclick={() => (todosParaProcurar = !todosParaProcurar)}
+							aria-expanded={todosParaProcurar}
+						>
+							{todosParaProcurar ? 'Ver menos' : `Ver mais ${procurar.length - A_VISTA}`}
+						</Botao>
+					</div>
+				{/if}
+			</section>
+		{/if}
 
-			<Segmentos
-				papel="radiogroup"
-				opcoes={PERIODOS}
-				valor={periodo}
-				rotuloGrupo="Período"
-				aoTrocar={(v) => {
-					periodo = v;
-					carregar();
-				}}
-			/>
-		</div>
+		{#if carregou}
+			<div class="filtros" role="group" aria-label="Filtros">
+				{#if dados?.podeVerEquipe || (dados?.grupos?.length ?? 0) > 1}
+					<label class="filtro-escopo">
+						<span class="visualmente-oculto">Encontros</span>
+						<select bind:value={selecao} onchange={carregar}>
+							{#if dados?.podeVerEquipe}
+								<optgroup label="Equipe toda (membros ativos)">
+									{#each dados?.tipos ?? [] as t (t.id)}
+										<option value={`tipo:${t.id}`}>{t.nome}</option>
+									{/each}
+									<option value="tipo:todos">Todos os eventos da equipe</option>
+								</optgroup>
+							{/if}
+							{#if (dados?.grupos?.length ?? 0) > 0}
+								<optgroup label="Subgrupos">
+									{#each dados?.grupos ?? [] as g (g.id)}
+										<option value={`grupo:${g.id}`}>{g.nome}</option>
+									{/each}
+								</optgroup>
+							{/if}
+						</select>
+					</label>
+				{/if}
+
+				<Segmentos
+					papel="radiogroup"
+					opcoes={PERIODOS}
+					valor={periodo}
+					rotuloGrupo="Período"
+					aoTrocar={(v) => {
+						periodo = v;
+						carregar();
+					}}
+				/>
+			</div>
+		{/if}
 
 		{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
 
@@ -375,17 +430,33 @@
 		font-size: var(--texto-lg);
 	}
 
-	/* --- Lista de medidores --- */
+	/* --- Vale procurar e lista de medidores --- */
 
+	.procurar,
 	.medidores {
 		list-style: none;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-4);
 		margin-top: var(--esp-2);
 	}
 
+	.procurar {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+		gap: var(--esp-3) var(--esp-6);
+	}
+
+	/* O botão só tem texto: sem o recuo dele, alinha com os nomes. */
+	.ver-mais :global(.botao) {
+		margin-left: calc(-1 * var(--esp-3));
+	}
+
+	.medidores {
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-4);
+	}
+
+	.procurar li,
 	.medidores li {
 		display: flex;
 		flex-direction: column;

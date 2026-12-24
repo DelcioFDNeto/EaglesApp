@@ -1,20 +1,21 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import Conversa from '$lib/assistente/Conversa.svelte';
 	import { conversa } from '$lib/assistente/conversa.svelte';
-	import { novoId, podeEnviar } from '$lib/assistente/historico';
-	import { MAX_MENSAGEM } from '$shared/conversa-ia';
+	import { novoId } from '$lib/assistente/historico';
+	import RostoDoAsa from '$lib/assistente/RostoDoAsa.svelte';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import Atalhos, { type Atalho } from './Atalhos.svelte';
 	import ConfigurarIa from './ConfigurarIa.svelte';
 	import FolhaAnalises from './FolhaAnalises.svelte';
 	import FolhaAta from './FolhaAta.svelte';
 	import FolhaAviso from './FolhaAviso.svelte';
-	import MensagemChat from './MensagemChat.svelte';
 
 	/**
 	 * Assistente: um chat especialista no app e na Bíblia, que também conhece
@@ -46,8 +47,6 @@
 		financeiro: false,
 		podeAplicarGrupos: false
 	});
-	let texto = $state('');
-	let compositor: HTMLElement | undefined = $state();
 	let configurar = $state(false);
 	let abriuPeloLink = false;
 	let folhaAviso = $state(false);
@@ -57,18 +56,12 @@
 	const podeConversar = $derived(iaAtiva && permissoesIa.basico);
 	const sugestoes = $derived([
 		'Quais são os próximos eventos?',
+		'Confirmar minha presença',
 		'Tenho alguma tarefa pendente?',
 		...(provedorIa?.ativo ? ['O que a Bíblia diz sobre ansiedade?'] : []),
 		...(permissoesIa.analitico ? ['Quem está sumido?'] : []),
 		...(permissoesIa.financeiro ? ['Qual o saldo do caixa?'] : [])
 	]);
-	const avisoRestantes = $derived.by(() => {
-		const n = conversa.restantes;
-		if (n === null || n > 5) return null;
-		if (n === 0) return 'Acabaram as mensagens de hoje. Volte amanhã.';
-		return n === 1 ? 'Resta 1 mensagem hoje.' : `Restam ${n} mensagens hoje.`;
-	});
-
 	/** `silencioso`: recarrega sem trocar a tela pelo esqueleto (depois de configurar). */
 	async function carregarStatus(silencioso = false) {
 		if (!silencioso) carregando = true;
@@ -82,7 +75,7 @@
 			}
 			if (!res.ok) {
 				const d = await res.json().catch(() => ({}));
-				erro = d.erro ?? 'Não foi possível carregar o assistente.';
+				erro = d.erro ?? 'Não foi possível carregar a conversa.';
 				return;
 			}
 			const d = await res.json();
@@ -98,17 +91,11 @@
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
-					? 'O assistente de IA exige conexão com a internet.'
-					: 'Não foi possível carregar o assistente.';
+					? `O ${NOME_DO_ASSISTENTE} precisa de internet para responder.`
+					: 'Não foi possível carregar a conversa.';
 		} finally {
 			carregando = false;
 		}
-	}
-
-	async function enviar(mensagem: string) {
-		if (!podeConversar || !podeEnviar(mensagem, conversa.enviando)) return;
-		texto = '';
-		await conversa.enviar(mensagem);
 	}
 
 	function abrirAtalho(a: Atalho) {
@@ -124,41 +111,30 @@
 			});
 	}
 
-	function aoTeclar(e: KeyboardEvent) {
-		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-			e.preventDefault();
-			void enviar(texto);
-		}
-	}
-
-	// A última mensagem (ou o "Pensando…") fica à vista, logo acima do campo.
-	$effect(() => {
-		void conversa.mensagens.length;
-		void conversa.enviando;
-		if (conversa.mensagens.length === 0) return;
-		const suave = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-		void tick().then(() =>
-			compositor?.scrollIntoView({ block: 'nearest', behavior: suave ? 'smooth' : 'auto' })
-		);
-	});
-
 	onMount(() => void carregarStatus());
 </script>
 
 <svelte:head>
-	<title>Assistente · Eagles</title>
+	<title>{NOME_DO_ASSISTENTE} · Eagles</title>
 </svelte:head>
 
 <main class="conteudo">
 	<div class="pilha chat">
 		<header class="topo">
-			<div>
-				<h1>Assistente</h1>
+			{#if conversa.mensagens.length > 0}
+				<span class="rosto surgir"><RostoDoAsa tamanho={48} /></span>
+			{/if}
+			<div class="nome">
+				<h1>{NOME_DO_ASSISTENTE}</h1>
 				{#if provedorIa}
 					<p class="sub">
-						{provedorIa.ativo
-							? `Especialista no app e na Bíblia · ${provedorIa.rotulo}`
-							: 'Sem IA externa: respondo com os dados do app.'}
+						{#if !provedorIa.ativo}
+							Respondo com os dados do app.
+						{:else if provedorIa.provedor === 'ollama'}
+							Respondo sobre o app e a Bíblia. Nada do que você escreve sai do nosso servidor.
+						{:else}
+							Respondo sobre o app e a Bíblia, com {provedorIa.rotulo}.
+						{/if}
 					</p>
 				{/if}
 			</div>
@@ -181,12 +157,12 @@
 		{/if}
 
 		{#if carregando}
-			<Esqueleto variante="blocos" linhas={3} rotulo="Carregando assistente" />
+			<Esqueleto variante="blocos" linhas={3} rotulo="Carregando a conversa" />
 		{:else if semPermissao}
 			<Vazio
 				icone="assistente"
 				titulo="Acesso restrito"
-				texto="Seu perfil atual não inclui permissões para o assistente de IA."
+				texto="Seu perfil não inclui conversar com o {NOME_DO_ASSISTENTE}."
 			/>
 		{:else}
 			{#if !iaAtiva}
@@ -197,67 +173,13 @@
 				</Aviso>
 			{/if}
 
-			<div class="area-conversa" aria-live="polite" aria-relevant="additions">
-				{#if conversa.mensagens.length === 0}
-					<Vazio
-						aguia="mergulho"
-						titulo="Como posso ajudar?"
-						texto="Pergunte sobre o app, a Bíblia ou a equipe."
-					/>
-					{#if podeConversar}
-						<ul class="sugestoes" aria-label="Sugestões de pergunta">
-							{#each sugestoes as s (s)}
-								<li>
-									<button type="button" class="sugestao" onclick={() => enviar(s)}>{s}</button>
-								</li>
-							{/each}
-						</ul>
+			<Conversa {sugestoes} {podeConversar}>
+				{#snippet atalhos()}
+					{#if iaAtiva}
+						<Atalhos permissoes={permissoesIa} onabrir={abrirAtalho} />
 					{/if}
-				{:else}
-					<ol class="mensagens" aria-label="Conversa com o assistente">
-						{#each conversa.mensagens as m (m.id)}
-							<MensagemChat mensagem={m} />
-						{/each}
-						{#if conversa.enviando}
-							<li class="pensando"><span class="pontos" aria-hidden="true"></span>Pensando…</li>
-						{/if}
-					</ol>
-				{/if}
-			</div>
-
-			{#if iaAtiva}
-				<Atalhos permissoes={permissoesIa} onabrir={abrirAtalho} />
-			{/if}
-
-			{#if avisoRestantes}
-				<p class="restantes" role="status" aria-live="polite">{avisoRestantes}</p>
-			{/if}
-
-			<form
-				class="compositor"
-				bind:this={compositor}
-				onsubmit={(e) => {
-					e.preventDefault();
-					void enviar(texto);
-				}}
-			>
-				<textarea
-					aria-label="Mensagem"
-					placeholder="Escreva sua mensagem"
-					rows="1"
-					maxlength={MAX_MENSAGEM}
-					bind:value={texto}
-					onkeydown={aoTeclar}
-					disabled={!podeConversar}
-				></textarea>
-				<Botao
-					tipo="submit"
-					desabilitado={!podeConversar || !podeEnviar(texto, conversa.enviando)}
-					carregando={conversa.enviando}
-				>
-					Enviar
-				</Botao>
-			</form>
+				{/snippet}
+			</Conversa>
 		{/if}
 	</div>
 </main>
@@ -287,6 +209,14 @@
 		gap: var(--esp-3);
 		flex-wrap: wrap;
 	}
+	.rosto {
+		display: flex;
+		flex: none;
+	}
+	.nome {
+		flex: 1;
+		min-width: 12rem;
+	}
 	.acoes-topo {
 		display: flex;
 		flex-wrap: wrap;
@@ -296,110 +226,5 @@
 		margin: var(--esp-1) 0 0;
 		color: var(--cor-texto-2);
 		font-size: var(--texto-sm);
-	}
-	.sugestoes {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: var(--esp-2);
-	}
-	.sugestao {
-		min-height: var(--toque-min);
-		padding: var(--esp-2) var(--esp-4);
-		border-radius: var(--raio-cheio);
-		border: 1px solid var(--cor-linha-forte);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
-		font: inherit;
-		font-size: var(--texto-sm);
-		cursor: pointer;
-		transition:
-			background var(--dur-rapida) var(--ease-movimento),
-			border-color var(--dur-rapida) var(--ease-movimento);
-	}
-	.sugestao:hover {
-		border-color: var(--cor-marca-borda);
-		background: var(--cor-marca-suave);
-	}
-	.sugestao:focus-visible {
-		outline: 2px solid var(--cor-foco);
-		outline-offset: 2px;
-	}
-	.mensagens {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-3);
-	}
-	.pensando {
-		align-self: flex-start;
-		display: inline-flex;
-		align-items: center;
-		gap: var(--esp-2);
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-	}
-	.pontos {
-		width: 1.5rem;
-		height: 0.5rem;
-		background: radial-gradient(circle, var(--mod-assistente) 2px, transparent 3px) 0 50% / 0.5rem
-			0.5rem repeat-x;
-		animation: pulsar 1.2s ease-in-out infinite;
-	}
-	@keyframes pulsar {
-		50% {
-			opacity: 0.35;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.pontos {
-			animation: none;
-		}
-	}
-	.restantes {
-		margin: 0;
-		text-align: center;
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-	}
-	.compositor {
-		display: flex;
-		align-items: flex-end;
-		gap: var(--esp-2);
-		padding: var(--esp-2);
-		background: var(--cor-superficie);
-		border: 1px solid var(--cor-linha-forte);
-		border-radius: var(--raio-lg);
-	}
-	.compositor:focus-within {
-		border-color: var(--cor-foco);
-	}
-	.compositor textarea {
-		flex: 1;
-		min-width: 0;
-		min-height: var(--toque-min);
-		max-height: 10rem;
-		padding: var(--esp-2);
-		border: 0;
-		background: transparent;
-		color: inherit;
-		font: inherit;
-		resize: none;
-		field-sizing: content;
-	}
-	.compositor textarea:focus {
-		outline: none;
-	}
-
-	@media (forced-colors: active) {
-		.compositor textarea:focus {
-			outline: 1px solid CanvasText;
-			outline-offset: 0;
-		}
 	}
 </style>

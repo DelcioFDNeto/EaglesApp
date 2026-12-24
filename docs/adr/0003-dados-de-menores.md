@@ -5,6 +5,7 @@
 - **Decisor:** usuário (D-03)
 - **Emenda:** 10/12/2026 — só os consentimentos de dados cadastrais e foto (ver o fim)
 - **Nota:** 10/12/2026 — fotos e vídeos dos eventos (Momentos) sem regra extra para menores (ver o fim)
+- **Nota:** 24/12/2026 — o que chega ao modelo de IA, em cada função (ver o fim)
 - **Revisada em:** 2026-08-18 — ver "Revisão" ao final
 - **Criticidade:** alta — obrigação legal, não preferência de produto
 
@@ -170,3 +171,27 @@ Decisão do usuário (`docs/superpowers/specs/2026-12-22-fotos-sem-localizacao-d
 - **Termo novo:** a foto é refeita antes de ser guardada, e a que não abre é recusada.
 - **Termos já guardados:** a API limpa sozinha depois do deploy, e só os que têm esses dados. A imagem continua legível, a troca não tem volta e o registro na tabela `consent` não muda.
 - **Termo em PDF** continua como veio.
+
+---
+
+## Nota de 24/12/2026 — o que chega ao modelo de IA
+
+A regra não mudou: nenhum nome, contato ou endereço vai ao modelo. Faltava cumpri-la fora do chat. Até aqui, o aviso, a ata e o convite mandavam ao provedor de IA o texto como a liderança escreveu, com nomes (também de menores), contatos e o endereço do encontro. Desenho: `docs/superpowers/specs/2026-12-23-ia-local-design.md`.
+
+- **Vale para tudo:** chat, aviso, ata, convite e descrição de evento, com qualquer provedor, inclusive o modelo do nosso servidor.
+- **Quem vira código:** quem está na equipe, quem já saiu e quem só foi escrito na escala. Telefone, e-mail, CPF e link também viram código. Data, lugar e mapa do convite são escritos pelo app.
+- **Na volta:** no chat, o menor continua como "participante P3", até para quem pergunta e mesmo depois de sair da equipe. No aviso, na ata e no convite, o nome volta do jeito que a pessoa escreveu, porque o texto é dela.
+- **O que não é reconhecido:** o nome de alguém que não está no app e um endereço digitado no meio de um texto. Vão como estão. Com o modelo do nosso servidor, não saem da VPS; com um serviço de fora, saem.
+- **O que fica guardado:** nada do texto. O registro de uso tem só o assunto e o provedor.
+- **Pedido de socorro:** quem escreve que quer morrer ou que sofre violência recebe na hora os telefones do CVV (188), do SAMU (192), do Disque 100 e da polícia (190). A resposta é fixa, não passa pelo modelo e não avisa a liderança: a mensagem é só da pessoa.
+
+---
+
+## Nota de 24/12/2026 — pedidos ao Asa
+
+O Asa passou a preencher pedidos ("coloca o Fulano na escala"), e a pessoa confirma com um toque. Desenho: `docs/superpowers/specs/2026-12-24-asa-acoes-design.md`. A regra dos menores não mudou.
+
+- **Quem lê o pedido é o app,** sem modelo: o texto não vai a provedor nenhum. O que ele não reconhece como pedido segue para a conversa, com códigos no lugar dos nomes (nota acima).
+- **Nome de menor não vai na resposta.** Na tarefa nova e na escala, o cartão recebe só o identificador, e quem mostra o nome é a lista de pessoas do app, que já segue a permissão de quem pede. Em título e lugar, o menor continua como "participante P3".
+- **Quem não tem acesso ao cadastro de um menor** não o encontra pelo nome no pedido: o cartão trata o nome digitado como o de quem não está no app.
+- **O que fica guardado:** o tipo do pedido no registro de uso, nunca o texto. O que a pessoa grava segue as rotas, a auditoria e as permissões das telas.

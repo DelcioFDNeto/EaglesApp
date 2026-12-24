@@ -80,7 +80,7 @@ describe.each(ARQUIVOS)('%s: serviço de mídias isolado', (arquivo) => {
 		expect(api).toContain('MIDIAS_URL: http://midias:4000');
 		expect(api).toContain('MIDIAS_CHAVE: ${MIDIAS_CHAVE:-}');
 		expect(api).toContain('MIDIAS_LINK_SEGREDO: ${MIDIAS_LINK_SEGREDO:-}');
-		expect(lista(api, 'networks').sort()).toEqual(['default', 'midias']);
+		expect(lista(api, 'networks').sort()).toEqual(['default', 'ia', 'midias']);
 	});
 
 	it('o banco não entra na rede midias', () => {

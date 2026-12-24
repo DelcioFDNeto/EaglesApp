@@ -10,7 +10,15 @@ export const ARTE = {
 	mergulho: { src: '/arte/p/aguia-mergulho-160.webp', largura: 80, altura: 84 },
 	estrela: { src: '/arte/p/aguia-com-estrela-176.webp', largura: 88, altura: 83 },
 	// O emblema da faixa da carta de jogador (cadastro e Perfil).
-	emblema: { src: '/arte/p/aguia-logo-56.webp', largura: 28, altura: 29 }
+	emblema: { src: '/arte/p/aguia-logo-56.webp', largura: 28, altura: 29 },
+	// O Asa, o assistente, quando a conversa está vazia.
+	asa: { src: '/arte/p/asa-320.webp', largura: 160, altura: 159 }
 } as const;
+
+/**
+ * O rosto do Asa, no botão, no menu e na conversa. Tem o triplo do tamanho exibido e vai na
+ * instalação do app: aparece em toda tela.
+ */
+export const ROSTO_DO_ASA = '/arte/p/asa-rosto-162.webp';
 
 export type NomeArte = keyof typeof ARTE;

@@ -26,8 +26,11 @@
 		normalizarCep,
 		urlAbrirNoMapa
 	} from '$shared/local-evento';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
+	import { feriadosDoDia } from '$shared/feriados';
 	import { mudouLocal } from '$shared/recados-do-encontro';
 	import { opcaoConfirma } from '$shared/rsvp';
+	import LinhaFeriado from './LinhaFeriado.svelte';
 
 	export type OpcoesFormulario = {
 		podeSemGrupo: boolean;
@@ -262,7 +265,8 @@
 			});
 			const d = await res.json().catch(() => ({}));
 			if (!res.ok || !d.texto) {
-				erroIaDescricao = d.erro ?? 'Não foi possível gerar a descrição agora.';
+				erroIaDescricao =
+					d.erro ?? `O ${NOME_DO_ASSISTENTE} não conseguiu escrever agora. Tente de novo.`;
 				return;
 			}
 			if (anterior && !anterioresDescricao.includes(anterior)) {
@@ -273,7 +277,7 @@
 			variacaoDescricao += 1;
 			if (d.aviso) toasts.info(d.aviso);
 		} catch {
-			erroIaDescricao = 'Sem conexão para gerar a descrição agora.';
+			erroIaDescricao = `Sem conexão. O ${NOME_DO_ASSISTENTE} não conseguiu escrever agora.`;
 		} finally {
 			gerandoDescricao = false;
 		}
@@ -474,14 +478,21 @@
 		{@render campoSubgrupo()}
 	{/if}
 
-	<Campo
-		id="inicio"
-		tipo="datetime-local"
-		rotulo="Começa"
-		bind:valor={() => dados.inicio, mudarInicio}
-		erro={erros.inicio}
-		obrigatorio
-	/>
+	<div>
+		<Campo
+			id="inicio"
+			tipo="datetime-local"
+			rotulo="Começa"
+			bind:valor={() => dados.inicio, mudarInicio}
+			erro={erros.inicio}
+			obrigatorio
+		/>
+		<div role="status">
+			{#each feriadosDoDia(dados.inicio.slice(0, 10)) as f (f.nome)}
+				<div class="feriado"><LinhaFeriado feriado={f} /></div>
+			{/each}
+		</div>
+	</div>
 
 	<div class="bloco-local">
 		<div>
@@ -675,7 +686,7 @@
 					<label for="descricao">Descrição</label>
 					{#if opcoes.iaAtiva}
 						<div class="barra-ia">
-							<div class="tons-ia" role="group" aria-label="Tom da descrição com IA">
+							<div class="tons-ia" role="group" aria-label="Tom da descrição">
 								{#each TONS_IA as t (t.valor)}
 									<button
 										type="button"
@@ -694,7 +705,9 @@
 								carregando={gerandoDescricao}
 								onclick={sugerirDescricaoComIa}
 							>
-								{variacaoDescricao > 0 ? 'Gerar outra versão' : 'Sugerir com IA'}
+								{variacaoDescricao > 0
+									? 'Gerar outra versão'
+									: `Escrever com o ${NOME_DO_ASSISTENTE}`}
 							</Botao>
 						</div>
 					{/if}
@@ -1347,6 +1360,10 @@
 		.chip-tom {
 			min-height: var(--toque-min);
 		}
+	}
+
+	.feriado {
+		margin-top: var(--esp-2);
 	}
 
 	.bloco-local {

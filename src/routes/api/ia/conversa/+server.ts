@@ -1,49 +1,37 @@
 import { json } from '@sveltejs/kit';
 import { and, count, eq, gte } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '$server/db';
 import { aiInteractionLog } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
-import { can, groupsWhere } from '$server/policy/policy';
+import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import { dataLocal } from '$server/eventos/recorrencia';
+import { emEventos } from '$server/http/eventos';
+import { esquemaConversa } from '$server/ia/conversa';
+import { responderComCuidado } from '$server/ia/cuidado';
 import {
-	AJUDA,
-	Pseudonimos,
-	coletarContexto,
-	hojeEmBrasilia,
-	pessoasDaEquipe,
-	responderDeterministico,
-	type Contexto
-} from '$server/ia/perguntas';
-import {
-	assuntosDaConversa,
-	codigosEnviados,
-	esquemaConversa,
-	instrucoesDoChat,
-	montarTextoDaConversa,
-	ordenarPorConversa
-} from '$server/ia/conversa';
-import { gerarRespostaLlm } from '$server/ia/provedor';
-import { carregarConfigIa } from '$server/ia/config';
-import { itensNavegacao } from '$lib/navegacao';
+	responderConversa,
+	respostaPronta,
+	type Escuta,
+	type PaginaAberta,
+	type Respondida,
+	type SemResposta
+} from '$server/ia/responder';
 import { LIMITE_DIARIO_MENSAGENS, type RespostaConversa } from '$shared/conversa-ia';
-import type { ProvedorIa } from '$shared/integracoes';
 
 /**
- * Chat do Assistente (desenho: docs/superpowers/specs/2026-12-07-chat-ia-design.md).
+ * Chat do Assistente (desenhos: docs/superpowers/specs/2026-12-07-chat-ia-design.md e
+ * 2026-12-23-ia-local-design.md). Quem responde a quê está em `$server/ia/responder`.
  *
- * Exige a flag `ia_assistente` (RN-29) e `ai.use_basic` (RN-26). Cada mensagem
- * leva ao provedor só o que a pessoa vê nas telas, e só dos assuntos que ela
- * citou: sem assunto, nenhum dado da equipe sai. Todo texto troca nomes por
- * códigos (ADR 0003), e só os códigos que o servidor enviou voltam como nome.
- * Sem provedor, ou com falha, responde o motor determinístico.
+ * Exige a flag `ia_assistente` (RN-29) e `ai.use_basic` (RN-26). Nada da conversa é gravado: o
+ * registro de uso guarda só os assuntos.
  *
- * Nada da conversa é gravado: o registro de uso guarda só os assuntos.
+ * Com `Accept: text/event-stream`, a resposta do modelo sai enquanto ele escreve, e quem fecha a
+ * tela para o modelo também. Com `?encontro=`, a pergunta foi feita na página dele: "quem vai?".
+ * Com `?acoes=1`, um pedido ("confirma que eu vou") volta preenchido em `acao`. Esta rota não
+ * grava nada dele: quem grava é a pessoa, no cartão, pelas rotas das telas.
  */
-
-const SEM_PROVEDOR =
-	'Perguntas sobre a Bíblia e outros assuntos precisam de um provedor de IA, que o Master configura no Assistente.';
-
-export const POST = async ({ request, locals }) => {
+export const POST = async ({ request, locals, url }) => {
 	const banco = db();
 	const auth = await autenticarAtor(request, banco, locals?.actor);
 	if (!auth) return json({ erro: 'Não autenticado' }, { status: 401 });
@@ -66,9 +54,70 @@ export const POST = async ({ request, locals }) => {
 	if (!parsed.success) {
 		return json({ erro: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }, { status: 400 });
 	}
-	const { conversa, mensagens } = parsed.data;
+	const entrada = parsed.data;
 
-	const inicioDoDia = new Date(`${dataLocal(new Date())}T00:00:00-03:00`);
+	const agora = new Date();
+	const usadas = await usadasHoje(banco, actor, agora);
+	// Pedido de socorro tem resposta mesmo depois do limite do dia.
+	const cuidado = responderComCuidado(entrada.mensagens.at(-1)!.texto);
+	if (!cuidado && usadas >= LIMITE_DIARIO_MENSAGENS) {
+		return json(
+			{ erro: `Limite de ${LIMITE_DIARIO_MENSAGENS} mensagens por dia atingido. Volte amanhã.` },
+			{ status: 429 }
+		);
+	}
+
+	const responder = async (escuta: Escuta = {}): Promise<RespostaConversa | SemResposta> => {
+		const r = cuidado
+			? respostaPronta(cuidado.texto, cuidado.atalhos)
+			: await responderConversa(banco, actor, entrada, {
+					agora,
+					aberta: paginaAberta(url),
+					acoes: url.searchParams.get('acoes') === '1',
+					...escuta
+				});
+		if ('erro' in r) {
+			// A falha não gasta o limite do dia. Parar no meio gasta: o modelo já trabalhou.
+			if (r.motivo === 'cancelada') await registrar(banco, actor, respostaPronta('', []));
+			return r;
+		}
+		await registrar(banco, actor, r);
+		const { tokens: _, pedido: __, ...resposta } = r;
+		const restantes = Math.max(0, LIMITE_DIARIO_MENSAGENS - usadas - 1);
+		return { ok: true, ...resposta, restantes };
+	};
+
+	// O app antigo não pede eventos e recebe a resposta de uma vez.
+	if (!request.headers.get('accept')?.includes('text/event-stream')) {
+		const r = await responder();
+		return 'erro' in r ? json({ erro: r.erro }, { status: 503 }) : json(r);
+	}
+	return emEventos(async (enviar, sinal) => {
+		const r = await responder({
+			aoEsperar: (naFrente) => enviar({ tipo: 'espera', naFrente }),
+			aoReceber: (texto) => enviar({ tipo: 'pedaco', texto }),
+			sinal
+		});
+		enviar('erro' in r ? { tipo: 'erro', erro: r.erro } : { tipo: 'fim', resposta: r });
+	});
+};
+
+const esquemaPagina = z.object({
+	encontro: z.string().uuid(),
+	/** Quantas das últimas mensagens da pessoa foram feitas nela, com a nova. */
+	nela: z.coerce.number().int().min(1).catch(1)
+});
+
+/** Vai no endereço porque é só contexto: o que vier estranho é ignorado, não recusado. */
+function paginaAberta(url: URL): PaginaAberta | null {
+	const lida = esquemaPagina.safeParse(Object.fromEntries(url.searchParams));
+	return lida.success ? { encontroId: lida.data.encontro, perguntas: lida.data.nela } : null;
+}
+
+type Banco = ReturnType<typeof db>;
+
+async function usadasHoje(banco: Banco, actor: Actor, agora: Date): Promise<number> {
+	const inicioDoDia = new Date(`${dataLocal(agora)}T00:00:00-03:00`);
 	const [uso] = await banco
 		.select({ total: count() })
 		.from(aiInteractionLog)
@@ -79,92 +128,14 @@ export const POST = async ({ request, locals }) => {
 				gte(aiInteractionLog.createdAt, inicioDoDia)
 			)
 		);
-	const usadas = Number(uso?.total ?? 0);
-	if (usadas >= LIMITE_DIARIO_MENSAGENS) {
-		return json(
-			{ erro: `Limite de ${LIMITE_DIARIO_MENSAGENS} mensagens por dia atingido. Volte amanhã.` },
-			{ status: 429 }
-		);
-	}
+	return Number(uso?.total ?? 0);
+}
 
-	const config = await carregarConfigIa(banco, actor.teamId);
-	const topicos = assuntosDaConversa(mensagens);
-
-	// A equipe inteira, numa ordem que só esta conversa usa: o mesmo código é a
-	// mesma pessoa a conversa toda, e nome digitado em qualquer mensagem vira código.
-	const p = new Pseudonimos();
-	p.conhecer(ordenarPorConversa(await pessoasDaEquipe(banco, actor.teamId), conversa));
-
-	const contexto: Contexto | null =
-		topicos.length > 0 ? await coletarContexto(banco, actor, topicos, p) : null;
-	const semPermissao = topicos.filter((t) => contexto?.topicos[t] === 'sem_permissao');
-
-	let provedor: ProvedorIa = 'deterministico';
-	let modelo: string | null = null;
-	let aviso: string | null = null;
-	let tokens = 0;
-	let resposta: string | null = null;
-
-	if (config.ativo) {
-		const user = montarTextoDaConversa({
-			anteriores: mensagens.slice(0, -1),
-			mensagem: mensagens[mensagens.length - 1]!.texto.trim(),
-			contexto,
-			limpar: (t) => p.limparTexto(t) ?? ''
-		});
-		const permissoes = [...new Set(actor.assignments.flatMap((a) => [...a.permissions]))];
-		const telas = itensNavegacao(permissoes).map((i) => ({
-			rotulo: i.rotulo,
-			descricao: i.descricao
-		}));
-		const r = await gerarRespostaLlm({
-			system: instrucoesDoChat({ hoje: hojeEmBrasilia(), telas }),
-			user,
-			config,
-			maxTokens: 2500
-		});
-		if (r.ok) {
-			provedor = config.IA_PROVEDOR;
-			modelo = r.modelo;
-			tokens = r.tokens;
-			resposta = p.revelar(r.texto, codigosEnviados(user));
-		} else {
-			const base =
-				r.motivo === 'recusa'
-					? 'O assistente externo não respondeu a esta mensagem'
-					: 'O assistente externo está indisponível agora';
-			aviso = contexto ? `${base}; segue a resposta direta dos dados.` : `${base}.`;
-		}
-	}
-
-	if (resposta === null) {
-		resposta = contexto
-			? p.revelar(responderDeterministico(contexto))
-			: `${AJUDA}\n\n${SEM_PROVEDOR}`;
-	}
-
-	await registrar(banco, actor, provedor, topicos, tokens);
-
-	const corpo: RespostaConversa = {
-		ok: true,
-		resposta,
-		topicos,
-		semPermissao,
-		provedor,
-		modelo,
-		aviso,
-		restantes: LIMITE_DIARIO_MENSAGENS - usadas - 1
-	};
-	return json(corpo);
-};
-
-/** Log de uso da IA: quais tópicos, nunca o texto da conversa (pode ter dado pessoal). */
+/** Log de uso da IA: que assuntos ou pedido, nunca o texto da conversa (pode ter dado pessoal). */
 async function registrar(
-	banco: ReturnType<typeof db>,
-	actor: { teamId: string; personId: string },
-	provedor: string,
-	topicos: readonly string[],
-	tokens: number
+	banco: Banco,
+	actor: Actor,
+	{ provedor, topicos, tokens, pedido }: Respondida
 ) {
 	await banco.insert(aiInteractionLog).values({
 		teamId: actor.teamId,
@@ -172,8 +143,11 @@ async function registrar(
 		kind: 'pergunta',
 		permissionUsed: 'ai.use_basic',
 		provider: provedor,
-		promptSummary:
-			topicos.length > 0 ? `Pergunta sobre: ${topicos.join(', ')}` : 'Pergunta fora dos tópicos',
+		promptSummary: pedido
+			? `Pedido: ${pedido}`
+			: topicos.length > 0
+				? `Pergunta sobre: ${topicos.join(', ')}`
+				: 'Pergunta fora dos tópicos',
 		tokensEstimated: tokens
 	});
 }

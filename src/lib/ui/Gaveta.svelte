@@ -9,16 +9,27 @@
 	 * dentro (focus trap), aplica `inert` ao fundo, fecha com `Esc` e devolve o
 	 * foco ao gatilho ao fechar. Quando `modal={false}` (ex.: durante o Tour
 	 * Guiado no celular), abre via `show()` para permanecer abaixo do cartão do tour.
+	 *
+	 * `variante="painel"`: altura fixa, com o conteúdo rolando por dentro; no
+	 * computador, fica no canto e a tela continua à vista.
 	 */
 	let {
 		aberta = $bindable(false),
 		titulo,
 		modal = true,
+		variante = 'folha',
+		antes = undefined,
+		acoes = undefined,
 		children
 	}: {
 		aberta: boolean;
 		titulo: string;
 		modal?: boolean;
+		variante?: 'folha' | 'painel';
+		/** À esquerda do título. */
+		antes?: Snippet;
+		/** Botões no topo, antes do Fechar. */
+		acoes?: Snippet;
 		children: Snippet;
 	} = $props();
 
@@ -41,7 +52,10 @@
 				if (modal) {
 					gatilhoAntes = document.activeElement as HTMLElement | null;
 					dialogo.showModal();
-					void tick().then(() => painelEl?.focus({ preventScroll: true }));
+					void tick().then(() => {
+						const primeiro = painelEl?.querySelector<HTMLElement>('[data-foco-inicial]');
+						(primeiro ?? painelEl)?.focus({ preventScroll: true });
+					});
 				} else {
 					dialogo.show();
 				}
@@ -116,6 +130,7 @@
 <dialog
 	bind:this={dialogo}
 	class="gaveta"
+	class:fixa={variante === 'painel'}
 	aria-labelledby="{id}-titulo"
 	aria-modal={modal ? 'true' : undefined}
 	onclose={() => (aberta = false)}
@@ -139,7 +154,9 @@
 			</div>
 
 			<div class="topo">
+				{@render antes?.()}
 				<h2 id="{id}-titulo">{titulo}</h2>
+				{@render acoes?.()}
 				<button type="button" class="fechar" aria-label="Fechar" onclick={fechar}>
 					<Icone nome="fechar" tamanho={18} />
 				</button>
@@ -244,12 +261,13 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--esp-3);
+		gap: var(--esp-1);
 		padding: var(--esp-1) var(--esp-4) var(--esp-3);
 		border-bottom: 1px solid var(--cor-linha-sutil);
 	}
 
 	h2 {
+		flex: 1;
 		font-size: var(--texto-lg);
 		font-weight: 700;
 	}
@@ -286,6 +304,56 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		padding: var(--esp-4);
+	}
+
+	.fixa .painel {
+		height: min(86dvh, 720px);
+	}
+
+	.fixa .corpo {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--esp-3);
+		overflow: hidden;
+		padding: 0 var(--esp-3) var(--esp-3);
+	}
+
+	@media (min-width: 960px) {
+		.fixa .camada {
+			justify-content: flex-end;
+			padding: var(--esp-5);
+		}
+
+		.fixa .fundo {
+			background: transparent;
+		}
+
+		.fixa .painel {
+			width: 408px;
+			height: min(620px, 100%);
+			max-height: none;
+			border: 1px solid var(--cor-linha);
+			border-radius: var(--raio-lg);
+			transform-origin: bottom right;
+			transition:
+				opacity var(--dur-entrada) var(--ease-saida),
+				transform var(--dur-entrada) var(--ease-saida);
+
+			@starting-style {
+				opacity: 0;
+				transform: translateY(var(--esp-3)) scale(0.98);
+			}
+		}
+
+		.fixa .alca-area {
+			display: none;
+		}
+
+		.fixa .topo {
+			padding-top: var(--esp-3);
+		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {

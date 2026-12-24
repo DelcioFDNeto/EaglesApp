@@ -46,7 +46,7 @@ test.describe('E2E 16 — Eventos: IA variada, Google Maps, duração, agenda e 
 		await expect(page.getByRole('link', { name: /Testar no Maps/i })).toBeVisible();
 
 		// 3. Sugerir descrição com IA e gerar uma segunda versão diferente.
-		await page.getByRole('button', { name: 'Sugerir com IA' }).click();
+		await page.getByRole('button', { name: 'Escrever com o Asa' }).click();
 		const campoDesc = page.getByLabel('Descrição', { exact: true });
 		await expect(campoDesc).not.toHaveValue('');
 		const desc1 = await campoDesc.inputValue();
@@ -74,7 +74,7 @@ test.describe('E2E 16 — Eventos: IA variada, Google Maps, duração, agenda e 
 		const textoPadrao = await campoConvite.inputValue();
 
 		const pedidoDaIa = page.waitForRequest('**/api/eventos/ia-texto');
-		await secaoConvite.getByRole('button', { name: 'Gerar com IA' }).click();
+		await secaoConvite.getByRole('button', { name: 'Escrever com o Asa' }).click();
 		await expect(campoConvite).not.toHaveValue(textoPadrao);
 		const convite1 = await campoConvite.inputValue();
 		expect(convite1).toContain(`🗺️ Mapa: ${mapsUrl}`);

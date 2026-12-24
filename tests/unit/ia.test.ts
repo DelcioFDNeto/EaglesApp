@@ -8,6 +8,7 @@ import {
 	sanitizarPessoaParaIa,
 	sugerirDivisaoGrupos
 } from '../../src/lib/server/ia/motor';
+import { sinalDe } from '../../src/lib/server/presenca/acompanhamento';
 
 describe('M10 — Motor assistivo de IA (puro)', () => {
 	const ref = new Date('2026-11-26T12:00:00Z');
@@ -102,13 +103,18 @@ describe('M10 — Motor assistivo de IA (puro)', () => {
 	});
 
 	it('detecta sinais de atenção (visitante pronto e membro afastado) (RF-10.5)', () => {
-		const res = detectarSinaisDeAtencao({
-			pessoas: [
-				{ id: 'v1', nome: 'Visitante Fiel', status: 'visitante', presencasUltimos60Dias: 4 },
-				{ id: 'm1', nome: 'Membro Sumido', status: 'membro', presencasUltimos60Dias: 0 },
-				{ id: 'm2', nome: 'Membro Ativo', status: 'membro', presencasUltimos60Dias: 5 }
-			]
+		const pessoa = (id: string, nome: string, status: string, vezes: number) => ({
+			id,
+			nome,
+			nascimento: null,
+			vezes,
+			sinal: sinalDe(status, vezes)
 		});
+		const res = detectarSinaisDeAtencao([
+			pessoa('v1', 'Visitante Fiel', 'visitante', 4),
+			pessoa('m1', 'Membro Sumido', 'membro', 0),
+			pessoa('m2', 'Membro Ativo', 'membro', 5)
+		]);
 
 		expect(res.sinais).toHaveLength(2);
 		expect(res.sinais.some((s) => s.personId === 'v1' && s.tipo === 'visitante_pronto')).toBe(true);

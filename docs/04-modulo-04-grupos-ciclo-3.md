@@ -42,7 +42,7 @@
 
 ## Fica para depois (situação em 22/12/2026)
 
-- ✅ Tela de revisar a sugestão da IA para reorganizar (§6). Feito: fica no Assistente, em "Sugestões pendentes", para aplicar ou descartar.
+- ✅ Tela de revisar a sugestão da IA para reorganizar (§6). Feito: fica na tela do Asa, o assistente, em "Sugestões pendentes", para aplicar ou descartar.
 - A função dentro do PG (`group_member.role_key`) continua sem tela para mudar; o detalhe do subgrupo só a mostra. É a proposta D11 do [roteiro](07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades).
 
 ## Testes

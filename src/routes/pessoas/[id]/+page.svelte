@@ -14,6 +14,7 @@
 	import CamposPersonalizados from '$lib/pessoas/CamposPersonalizados.svelte';
 	import ConsentimentosPessoa from '$lib/pessoas/ConsentimentosPessoa.svelte';
 	import SeletorEntradaEquipe from '$lib/pessoas/SeletorEntradaEquipe.svelte';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import { ATRIBUTOS_VAZIOS, type AtributosPessoa } from '$shared/atributos';
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
@@ -418,7 +419,7 @@
 				detalhe: [
 					g.de && g.para ? `vindo de ${g.de}` : g.de ? `estava em ${g.de}` : null,
 					g.por ? `por ${g.por}` : null,
-					g.origem === 'ia' ? 'sugestão da IA aceita' : null
+					g.origem === 'ia' ? `sugestão do ${NOME_DO_ASSISTENTE} aceita` : null
 				],
 				motivo: g.motivo as string | null
 			}))

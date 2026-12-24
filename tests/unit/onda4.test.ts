@@ -18,8 +18,9 @@ import {
 	planoDeEtapas,
 	podeDecidirEtapa
 } from '../../src/lib/server/financeiro/aprovacao';
-import { Pseudonimos, classificarPergunta } from '../../src/lib/server/ia/perguntas';
+import { Pseudonimos } from '../../src/lib/server/ia/pseudonimos';
 import { detectarSinaisDeAtencao } from '../../src/lib/server/ia/motor';
+import { sinalDe } from '../../src/lib/server/presenca/acompanhamento';
 import {
 	configProvedor,
 	gerarRespostaLlm,
@@ -120,16 +121,6 @@ describe('plano de etapas de aprovação', () => {
 });
 
 describe('perguntas ao assistente', () => {
-	it('classifica por tópicos, sem diferenciar acento', () => {
-		expect(classificarPergunta('Quando é o próximo PG?')).toEqual(['agenda']);
-		expect(classificarPergunta('Quem está sumido e qual o SALDO?')).toEqual([
-			'atencao',
-			'financeiro'
-		]);
-		expect(classificarPergunta('Tenho tarefas atrasadas?')).toEqual(['tarefas']);
-		expect(classificarPergunta('Bom dia')).toEqual([]);
-	});
-
 	it('pseudônimos: marcador estável, menor nunca revelado, nome some do texto livre', () => {
 		const p = new Pseudonimos();
 		const joao = p.marcar('1', 'Bruno Lima', '1990-01-01');
@@ -141,7 +132,8 @@ describe('perguntas ao assistente', () => {
 		expect(p.limparTexto('Ligar para BRUNO')).toBe(`Ligar para ${joao}`);
 		expect(p.limparTexto('Pedrinho vem?')).toBe(`${menor} vem?`); // ADR 0003: nunca nome
 		expect(p.revelar(`${menor} vem?`)).toBe('participante P2 vem?');
-		expect(p.revelar(`${joao} e ${menor}`)).toBe('Bruno Lima e participante P2');
+		// "Bruno" foi o que a pessoa escreveu: "Bruno Lima" podia ser outro.
+		expect(p.revelar(`${joao} e ${menor}`)).toBe('Bruno e participante P2');
 		expect(p.revelar('[P99]')).toBe('[P99]');
 	});
 
@@ -159,6 +151,28 @@ describe('provedor externo (Claude)', () => {
 		expect(configProvedor({}).ativo).toBe(false);
 		const c = configProvedor({ IA_PROVEDOR: 'anthropic' });
 		expect(c).toMatchObject({ ativo: true, IA_MODELO: 'claude-opus-5-5', IA_ESFORCO: 'medium' });
+	});
+
+	it('variável vazia conta como ausente: é assim que o compose manda as que ninguém preencheu', () => {
+		const vazias = {
+			IA_MODELO: '',
+			IA_BASE_URL: '',
+			IA_API_KEY: '',
+			IA_ESFORCO: '',
+			IA_TIMEOUT_MS: '',
+			OLLAMA_BASE_URL: ''
+		};
+		expect(configProvedor({ ...vazias, IA_PROVEDOR: 'ollama' })).toEqual(
+			configProvedor({ IA_PROVEDOR: 'ollama' })
+		);
+		expect(configProvedor({ ...vazias, IA_PROVEDOR: '' })).toEqual(configProvedor({}));
+	});
+
+	it('um valor errado volta ao padrão dele, sem desligar o resto', () => {
+		expect(
+			configProvedor({ IA_PROVEDOR: 'ollama', IA_ESFORCO: 'alto', IA_TIMEOUT_MS: '10' })
+		).toEqual(configProvedor({ IA_PROVEDOR: 'ollama' }));
+		expect(configProvedor({ IA_PROVEDOR: 'olama', IA_MODELO: 'gemma4:e2b' }).ativo).toBe(false);
 	});
 
 	function clienteFalso(resposta: unknown, capturar: unknown[] = []): ClienteLlm {
@@ -235,19 +249,17 @@ describe('sinais de atenção com estágios configuráveis (Onda 3)', () => {
 		const pessoa = (id: string, status: string, presencas: number) => ({
 			id,
 			nome: `Pessoa ${id}`,
-			birthDate: '1990-01-01',
-			status,
-			presencasUltimos60Dias: presencas
+			nascimento: '1990-01-01',
+			vezes: presencas,
+			sinal: sinalDe(status, presencas)
 		});
-		const { sinais } = detectarSinaisDeAtencao({
-			pessoas: [
-				pessoa('a', 'participou_do_outside', 0),
-				pessoa('b', 'conselheiro', 0),
-				pessoa('c', 'visitante', 0),
-				pessoa('d', 'visitante', 3),
-				pessoa('e', 'membro', 0)
-			]
-		});
+		const { sinais } = detectarSinaisDeAtencao([
+			pessoa('a', 'participou_do_outside', 0),
+			pessoa('b', 'conselheiro', 0),
+			pessoa('c', 'visitante', 0),
+			pessoa('d', 'visitante', 3),
+			pessoa('e', 'membro', 0)
+		]);
 		expect(sinais.map((s) => [s.personId, s.tipo])).toEqual([
 			['a', 'afastamento'],
 			['d', 'visitante_pronto'],

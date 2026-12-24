@@ -8,11 +8,8 @@ import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { criarPessoaComPapel, req } from './helpers/financeiro';
 import { setTestDatabase } from '../../src/lib/server/db';
 import { resetEnvCache } from '../../src/lib/server/env';
-import {
-	coletarContexto,
-	Pseudonimos,
-	responderDeterministico
-} from '../../src/lib/server/ia/perguntas';
+import { responderDireto } from '../../src/lib/server/ia/direto';
+import { Pseudonimos, nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
 import { gerarLembretesAutomaticos } from '../../src/lib/server/notificacoes/motor';
 import { anonimizarPessoaDefinitivamente } from '../../src/lib/server/pessoas/remocao';
 import { loadActor } from '../../src/lib/server/policy/actor';
@@ -1020,9 +1017,11 @@ it('o texto da escala para o grupo deixa de fora quem não pode', async () => {
 describe('o assistente', () => {
 	const sobreAEscala = async (quem: Pessoa) => {
 		const actor = (await loadActor(ctx.db, quem.id))!;
+		const equipe = await nomesConhecidos(ctx.db, ctx.teamId);
 		const p = new Pseudonimos();
-		const contexto = await coletarContexto(ctx.db, actor, ['escalas'], p);
-		return { dados: contexto.topicos.escalas, texto: p.revelar(responderDeterministico(contexto)) };
+		p.conhecer(equipe);
+		const opcoes = { agora: new Date(), p, equipe };
+		return (await responderDireto(ctx.db, actor, ['Quem está na escala?'], opcoes))!.texto;
 	};
 
 	it('sabe quem não pode, sem levar o motivo, e esquece o encontro cancelado', async () => {
@@ -1034,11 +1033,10 @@ describe('o assistente', () => {
 			fulano
 		);
 
-		const { dados, texto } = await sobreAEscala(lider);
-		expect(dados).toHaveLength(2);
-		expect(JSON.stringify(dados)).not.toContain('viajar');
-		expect(texto).toContain('Louvor com Fulano de Tal (não pode)');
-		expect(texto).toMatch(/Louvor com Ciclano Souza$/m);
+		const texto = await sobreAEscala(lider);
+		expect(texto).toContain('• Louvor: Fulano de Tal (não pode)');
+		expect(texto).toMatch(/• Louvor: Ciclano Souza$/m);
+		expect(texto).not.toContain('viajar');
 		expect(texto).not.toContain('Cancelado');
 	});
 });

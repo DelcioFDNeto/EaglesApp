@@ -834,6 +834,34 @@ describe('cadastro pelo link', () => {
 		});
 	});
 
+	describe('muita gente na mesma rede (C-13)', () => {
+		const abrir = (t: string) => publicoRoute.GET(chamar({ params: { token: t } }));
+		/** 17 anos: a ficha mínima, sem foto nem CEP, para enviar muitas de uma vez. */
+		const fichaMinima = (i: number) => ({
+			nome: `Beltrano Teste ${i}`,
+			nascimento: `${ano - 17}-01-01`,
+			responsavel: { nome: 'Beltrana Teste', telefone: '(91) 95555-0009' }
+		});
+
+		it('abrir o link certo não conta como tentativa', async () => {
+			for (let i = 0; i < 45; i++) expect((await abrir(token)).status).toBe(200);
+		});
+
+		it('link errado conta: a 31ª abertura em 10 minutos espera', async () => {
+			for (let i = 0; i < 30; i++) expect((await abrir(`errado-${i}`)).status).toBe(404);
+			expect((await abrir('errado-31')).status).toBe(429);
+		});
+
+		it('60 pessoas enviam pelo mesmo Wi-Fi na mesma hora; a 61ª espera', async () => {
+			await ctx.db.delete(cadastroRecebido);
+			for (let i = 1; i <= 60; i++) expect((await enviar(fichaMinima(i))).status).toBe(201);
+			const res = await enviar(fichaMinima(61));
+			expect(res.status).toBe(429);
+			expect((await res.json()).erro).toContain('Tente de novo em uma hora');
+			await ctx.db.delete(cadastroRecebido);
+		});
+	});
+
 	it('desativar o link fecha o cadastro', async () => {
 		await linkRoute.DELETE(chamar({ token: tk.lider, method: 'DELETE' }));
 		expect((await enviar(ficha({ nome: 'Tarde Demais' }))).status).toBe(404);

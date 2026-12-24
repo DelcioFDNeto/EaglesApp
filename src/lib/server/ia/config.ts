@@ -8,7 +8,12 @@ import {
 	mascararSegredo,
 	validarUrlIntegracao
 } from '$server/segredos';
-import { PROVEDORES_IA, metadadoProvedorIa, type ProvedorIa } from '$shared/integracoes';
+import {
+	PROVEDORES_IA,
+	metadadoProvedorIa,
+	tempoLimitePadraoMs,
+	type ProvedorIa
+} from '$shared/integracoes';
 import { configProvedor, provedorEstaPronto, type ConfigProvedor } from './provedor';
 
 /**
@@ -30,16 +35,18 @@ type IaSettingBanco = {
 	timeoutMs: number;
 };
 
-export const salvarConfigIaSchema = z.object({
-	provedor: z.enum(PROVEDORES_IA),
-	modelo: z.string().trim().max(160).optional(),
-	baseUrl: z.string().trim().max(500).nullable().optional(),
-	/** Se omitido ou vazio, mantém a chave já salva (a menos que `limparChave: true`). */
-	apiKey: z.string().trim().max(500).optional(),
-	limparChave: z.boolean().optional(),
-	esforco: z.enum(['low', 'medium', 'high']).default('medium'),
-	timeoutMs: z.coerce.number().int().min(5_000).max(120_000).default(30_000)
-});
+export const salvarConfigIaSchema = z
+	.object({
+		provedor: z.enum(PROVEDORES_IA),
+		modelo: z.string().trim().max(160).optional(),
+		baseUrl: z.string().trim().max(500).nullable().optional(),
+		/** Se omitido ou vazio, mantém a chave já salva (a menos que `limparChave: true`). */
+		apiKey: z.string().trim().max(500).optional(),
+		limparChave: z.boolean().optional(),
+		esforco: z.enum(['low', 'medium', 'high']).default('medium'),
+		timeoutMs: z.coerce.number().int().min(5_000).max(120_000).optional()
+	})
+	.transform((c) => ({ ...c, timeoutMs: c.timeoutMs ?? tempoLimitePadraoMs(c.provedor) }));
 
 export type EntradaConfigIa = z.infer<typeof salvarConfigIaSchema>;
 
@@ -83,7 +90,7 @@ function parseBanco(value: unknown): IaSettingBanco | null {
 		timeoutMs:
 			typeof v.timeoutMs === 'number' && v.timeoutMs >= 5_000 && v.timeoutMs <= 120_000
 				? Math.floor(v.timeoutMs)
-				: 30_000
+				: tempoLimitePadraoMs(provedor)
 	};
 }
 
@@ -163,8 +170,7 @@ export async function lerResumoConfigIaMaster(banco: Database, teamId: string) {
 }
 
 /** Metadados públicos (sem URL nem chave) exibidos no Assistente. */
-export async function lerStatusPublicoIa(banco: Database, teamId: string) {
-	const cfg = await carregarConfigIa(banco, teamId);
+export function statusPublicoIa(cfg: ConfigProvedor) {
 	const meta = metadadoProvedorIa(cfg.IA_PROVEDOR);
 	return {
 		provedor: cfg.ativo ? cfg.IA_PROVEDOR : ('deterministico' as ProvedorIa),

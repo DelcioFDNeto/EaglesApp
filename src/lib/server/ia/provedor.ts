@@ -1,8 +1,12 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import { PROVEDORES_IA, metadadoProvedorIa, type ProvedorIa } from '$shared/integracoes';
-import { MAX_TEXTO_CONVITE } from '$shared/convite';
-import { rodapeDadosConvite, type EntradaTextoEvento } from './motor';
+import {
+	PROVEDORES_IA,
+	metadadoProvedorIa,
+	tempoLimitePadraoMs,
+	type ProvedorIa
+} from '$shared/integracoes';
+import { chamarOllama, modelosBaixados } from './ollama';
 
 /**
  * Motor multi-provedor de IA do Eagles App.
@@ -14,7 +18,7 @@ import { rodapeDadosConvite, type EntradaTextoEvento } from './motor';
  *   - `anthropic`      (Anthropic / Claude Messages API)
  *   - `groq`           (Groq OpenAI-compatível)
  *   - `openrouter`     (OpenRouter OpenAI-compatível)
- *   - `ollama`         (Ollama local/VPS via /v1/chat/completions)
+ *   - `ollama`         (modelo local, na própria VPS: ver `./ollama`)
  *   - `openai_compat`  (Qualquer servidor OpenAI-compatível: DeepSeek, Mistral, LM Studio, vLLM…)
  *
  * Segurança e privacidade:
@@ -23,13 +27,15 @@ import { rodapeDadosConvite, type EntradaTextoEvento } from './motor';
  *   - Qualquer falha retorna `{ ok: false }` para fallback automático ao motor determinístico.
  */
 
+/**
+ * Vazia ou errada, a variável vale como ausente, e só ela: o compose manda `VAR=` para as que
+ * ninguém preencheu.
+ */
 const envSchema = z.object({
-	IA_PROVEDOR: z.enum(PROVEDORES_IA).default('deterministico'),
-	IA_MODELO: z.string().trim().min(1).optional(),
-	IA_BASE_URL: z.string().trim().optional(),
-	IA_API_KEY: z.string().trim().optional(),
-	IA_ESFORCO: z.enum(['low', 'medium', 'high']).default('medium'),
-	IA_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(120_000).default(30_000)
+	IA_PROVEDOR: z.enum(PROVEDORES_IA).catch('deterministico'),
+	IA_MODELO: z.string().trim().min(1).optional().catch(undefined),
+	IA_ESFORCO: z.enum(['low', 'medium', 'high']).catch('medium'),
+	IA_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(120_000).optional().catch(undefined)
 });
 
 export type ConfigProvedor = {
@@ -81,8 +87,7 @@ function baseUrlDoAmbiente(
 export function configProvedor(
 	ambiente: Record<string, string | undefined> = process.env
 ): ConfigProvedor {
-	const parsed = envSchema.safeParse(ambiente);
-	const raw = parsed.success ? parsed.data : envSchema.parse({});
+	const raw = envSchema.parse(ambiente);
 	const meta = metadadoProvedorIa(raw.IA_PROVEDOR);
 	const modelo =
 		raw.IA_MODELO || (raw.IA_PROVEDOR === 'anthropic' ? 'claude-opus-5-5' : meta.modeloPadrao);
@@ -96,7 +101,7 @@ export function configProvedor(
 		IA_PROVEDOR: raw.IA_PROVEDOR,
 		IA_MODELO: modelo,
 		IA_ESFORCO: raw.IA_ESFORCO,
-		IA_TIMEOUT_MS: raw.IA_TIMEOUT_MS,
+		IA_TIMEOUT_MS: raw.IA_TIMEOUT_MS ?? tempoLimitePadraoMs(raw.IA_PROVEDOR),
 		baseUrl,
 		apiKey,
 		ativo
@@ -126,19 +131,50 @@ export function provedorEstaPronto(cfg: {
 export type ClienteLlm = { beta: { messages: Pick<Anthropic['beta']['messages'], 'create'> } };
 
 export type RespostaLlm =
-	| { ok: true; texto: string; modelo: string; tokens: number }
-	| { ok: false; motivo: 'recusa' | 'indisponivel' | 'vazia'; detalhe?: string };
+	/**
+	 * `cortada`: parou no limite de tamanho ou no meio, sem o modelo terminar. `cargaMs`: quanto o
+	 * modelo local levou para carregar antes de responder.
+	 */
+	| {
+			ok: true;
+			texto: string;
+			modelo: string;
+			tokens: number;
+			cortada?: boolean;
+			cargaMs?: number;
+	  }
+	| {
+			ok: false;
+			motivo: 'recusa' | 'indisponivel' | 'vazia' | 'ocupado' | 'carregando' | 'cancelada';
+			detalhe?: string;
+	  };
 
-type ChamadaLlmParams = {
+export type ChamadaLlm = {
 	system: string;
 	user: string;
 	config: ConfigProvedor;
 	maxTokens?: number;
 	temperatura?: number;
 	respostaJson?: boolean;
+	/** O formato do JSON, para o modelo local seguir. */
+	esquema?: z.ZodType;
+	/** Marcas do pedido que não cabem na resposta: o modelo local, que às vezes as copia, para nelas. */
+	pararEm?: readonly string[];
+	/** Cada pedaço da resposta, assim que chega. Só o modelo local responde aos poucos. */
+	aoReceber?: (pedaco: string) => void;
+	/** Quantas pessoas há na frente, a cada mudança, até 0, que é a vez. Só o modelo local tem fila. */
+	aoEsperar?: (naFrente: number) => void;
+	/** Quem perguntou desistiu: para de gerar. */
+	sinal?: AbortSignal;
 	cliente?: ClienteLlm;
 	fetchImpl?: typeof fetch;
 };
+
+/** O prazo da chamada, ou antes se quem perguntou desistir. */
+function prazo({ config, sinal }: ChamadaLlm): AbortSignal {
+	const tempo = AbortSignal.timeout(config.IA_TIMEOUT_MS);
+	return sinal ? AbortSignal.any([sinal, tempo]) : tempo;
+}
 
 /** Extrai mensagem amigável de erro de respostas JSON ou texto de provedores (nunca inclui chaves). */
 function extrairMensagemErroProvedor(textoBruto: string): string {
@@ -162,7 +198,7 @@ function extrairMensagemErroProvedor(textoBruto: string): string {
 	return limpo.replace(/\s+/g, ' ').slice(0, 180);
 }
 
-/** Normaliza a base URL de provedores OpenAI-compatíveis (Groq, OpenAI, OpenRouter, Ollama, etc.). */
+/** Normaliza a base URL de provedores OpenAI-compatíveis (Groq, OpenAI, OpenRouter, etc.). */
 export function normalizarBaseOpenAiCompativel(
 	provedor: ProvedorIa,
 	baseUrlBruta?: string | null
@@ -185,10 +221,6 @@ export function normalizarBaseOpenAiCompativel(
 		if (/\/api\/v1$/i.test(base) || /\/v1$/i.test(base)) return base;
 		if (/\/api$/i.test(base)) return `${base}/v1`;
 		return `${base}/api/v1`;
-	}
-	if (provedor === 'ollama') {
-		base = base.replace(/\/api(?:\/chat|\/tags)?$/i, '');
-		return /\/v1$/i.test(base) ? base : `${base}/v1`;
 	}
 	return base;
 }
@@ -235,7 +267,7 @@ function extrairTextoOpenAi(conteudo: unknown): string {
 	return '';
 }
 
-async function chamarOpenAiCompativel(params: ChamadaLlmParams): Promise<RespostaLlm> {
+async function chamarOpenAiCompativel(params: ChamadaLlm): Promise<RespostaLlm> {
 	const {
 		config,
 		system,
@@ -267,7 +299,7 @@ async function chamarOpenAiCompativel(params: ChamadaLlmParams): Promise<Respost
 		max_tokens: maxTokens,
 		temperature: temperatura
 	};
-	if (respostaJson && config.IA_PROVEDOR !== 'ollama') {
+	if (respostaJson) {
 		body.response_format = { type: 'json_object' };
 	}
 
@@ -275,7 +307,7 @@ async function chamarOpenAiCompativel(params: ChamadaLlmParams): Promise<Respost
 		method: 'POST',
 		headers,
 		body: JSON.stringify(body),
-		signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
+		signal: prazo(params)
 	});
 
 	if (!res.ok) {
@@ -327,7 +359,7 @@ async function chamarOpenAiCompativel(params: ChamadaLlmParams): Promise<Respost
 	};
 }
 
-async function chamarGemini(params: ChamadaLlmParams): Promise<RespostaLlm> {
+async function chamarGemini(params: ChamadaLlm): Promise<RespostaLlm> {
 	const {
 		config,
 		system,
@@ -367,7 +399,7 @@ async function chamarGemini(params: ChamadaLlmParams): Promise<RespostaLlm> {
 			'x-goog-api-key': apiKey
 		},
 		body: JSON.stringify(body),
-		signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
+		signal: prazo(params)
 	});
 
 	if (!res.ok) {
@@ -425,7 +457,7 @@ async function chamarGemini(params: ChamadaLlmParams): Promise<RespostaLlm> {
 	};
 }
 
-async function chamarAnthropic(params: ChamadaLlmParams): Promise<RespostaLlm> {
+async function chamarAnthropic(params: ChamadaLlm): Promise<RespostaLlm> {
 	const { config, system, user, maxTokens = 4096 } = params;
 
 	// Caminho com cliente injetado (preserva compatibilidade com testes unitários existentes).
@@ -480,7 +512,7 @@ async function chamarAnthropic(params: ChamadaLlmParams): Promise<RespostaLlm> {
 			system,
 			messages: [{ role: 'user', content: user }]
 		}),
-		signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
+		signal: prazo(params)
 	});
 
 	if (!res.ok) {
@@ -530,7 +562,7 @@ async function chamarAnthropic(params: ChamadaLlmParams): Promise<RespostaLlm> {
  * Executa uma chamada padronizada ao provedor configurado.
  * Nunca lança: falhas retornam `{ ok: false }` para fallback seguro.
  */
-export async function gerarRespostaLlm(params: ChamadaLlmParams): Promise<RespostaLlm> {
+export async function gerarRespostaLlm(params: ChamadaLlm): Promise<RespostaLlm> {
 	const { config } = params;
 	if (!config.ativo || config.IA_PROVEDOR === 'deterministico') {
 		return { ok: false, motivo: 'indisponivel', detalhe: 'Nenhum provedor externo ativo.' };
@@ -545,13 +577,15 @@ export async function gerarRespostaLlm(params: ChamadaLlmParams): Promise<Respos
 			case 'openai':
 			case 'groq':
 			case 'openrouter':
-			case 'ollama':
 			case 'openai_compat':
 				return await chamarOpenAiCompativel(params);
+			case 'ollama':
+				return await chamarOllama(params);
 			default:
 				return { ok: false, motivo: 'indisponivel' };
 		}
 	} catch (erro) {
+		if (params.sinal?.aborted) return { ok: false, motivo: 'cancelada' };
 		if (erro instanceof Anthropic.AuthenticationError) {
 			console.error('[IA] credencial do provedor inválida ou ausente');
 			return { ok: false, motivo: 'indisponivel', detalhe: 'Credencial inválida.' };
@@ -571,235 +605,6 @@ export async function gerarRespostaLlm(params: ChamadaLlmParams): Promise<Respos
 				: 'Não foi possível conectar ao servidor do provedor de IA.'
 		};
 	}
-}
-
-function extrairJson<T>(texto: string, schema: z.ZodType<T>): T | null {
-	const limpo = texto
-		.trim()
-		.replace(/^```(?:json)?\s*/i, '')
-		.replace(/\s*```$/i, '')
-		.trim();
-	const inicio = limpo.indexOf('{');
-	const fim = limpo.lastIndexOf('}');
-	if (inicio === -1 || fim <= inicio) return null;
-	try {
-		const bruto = JSON.parse(limpo.slice(inicio, fim + 1));
-		const parsed = schema.safeParse(bruto);
-		return parsed.success ? parsed.data : null;
-	} catch {
-		return null;
-	}
-}
-
-const avisoLlmSchema = z.object({
-	tituloSugerido: z.string().trim().min(2).max(160),
-	textoApp: z.string().trim().min(5).max(4000),
-	textoWhatsapp: z.string().trim().min(5).max(4000)
-});
-
-/**
- * Redige um aviso natural (versão app + versão WhatsApp) usando o LLM configurado.
- */
-export async function redigirAvisoComLlm(
-	params: {
-		tema: string;
-		detalhes: string;
-		tom: 'acolhedor' | 'objetivo' | 'lembrete';
-		publico?: string;
-	},
-	opcoes: { config: ConfigProvedor; fetchImpl?: typeof fetch }
-): Promise<
-	| {
-			ok: true;
-			resultado: { tituloSugerido: string; textoApp: string; textoWhatsapp: string };
-			modelo: string;
-			tokens: number;
-	  }
-	| { ok: false }
-> {
-	const res = await gerarRespostaLlm({
-		config: opcoes.config,
-		fetchImpl: opcoes.fetchImpl,
-		respostaJson: true,
-		temperatura: 0.4,
-		maxTokens: 1200,
-		system:
-			'Você redige comunicados claros, acolhedores e sem clichês em português do Brasil para os Eagles (grupo de jovens de igreja). ' +
-			'Responda APENAS com um objeto JSON válido contendo exatamente as chaves: "tituloSugerido", "textoApp", "textoWhatsapp". ' +
-			'No "textoWhatsapp", use formatação leve do WhatsApp (*negrito* quando ajudar), sem excesso de emojis. ' +
-			'Não invente datas, horários, valores ou locais que não estejam nos detalhes fornecidos.',
-		user: JSON.stringify({
-			tema: params.tema,
-			detalhes: params.detalhes,
-			tom: params.tom,
-			publico: params.publico || 'toda a equipe'
-		})
-	});
-
-	if (!res.ok) return { ok: false };
-	const parsed = extrairJson(res.texto, avisoLlmSchema);
-	if (!parsed) return { ok: false };
-	return { ok: true, resultado: parsed, modelo: res.modelo, tokens: res.tokens };
-}
-
-const textoEventoLlmSchema = z.object({
-	texto: z.string().trim().min(15).max(MAX_TEXTO_CONVITE)
-});
-
-/**
- * Gera texto inédito de convite ou descrição de evento usando o LLM configurado
- * da equipe. Usa o texto base como referência de estilo, mas obriga a variar
- * abertura, vocabulário e estrutura em relação às versões anteriores.
- */
-export async function gerarTextoEventoComLlm(
-	entrada: EntradaTextoEvento,
-	opcoes: { config: ConfigProvedor; fetchImpl?: typeof fetch }
-): Promise<{ ok: true; texto: string; modelo: string; tokens: number } | { ok: false }> {
-	const rodape = entrada.tipo === 'convite' ? rodapeDadosConvite(entrada) : [];
-	const guiasTom: Record<EntradaTextoEvento['tom'], string> = {
-		acolhedor: 'acolhedor, leve, próximo e caloroso (foco em comunhão, amizade e Palavra)',
-		animado: 'animado, vibrante e convidativo, com energia jovem sem soar forçado',
-		direto: 'curto, claro e objetivo (2 a 3 linhas antes das informações), sem rodeios'
-	};
-
-	const evitar = [
-		...(entrada.anteriores ?? []),
-		...(entrada.textoAnterior ? [entrada.textoAnterior] : [])
-	]
-		.map((t) => t.trim())
-		.filter(Boolean)
-		.slice(-5);
-
-	const system =
-		entrada.tipo === 'convite'
-			? 'Você escreve convites naturais e acolhedores em português do Brasil para os Eagles (comunidade jovem cristã). ' +
-				'Responda APENAS com um objeto JSON válido contendo exatamente a chave: { "texto": "..." }. ' +
-				'Use o textoBase (se fornecido) apenas como inspiração de estilo e identidade ("águias", clima leve, convidar amigos), ' +
-				'MAS SEMPRE crie uma versão NOVA e claramente diferente em abertura, frases e fechamento. ' +
-				'NUNCA repita nem parafraseie quase igual nenhum texto listado em "evitar". ' +
-				'Preserve no final do texto, EXATAMENTE como fornecidas, todas as linhas de "rodapeObrigatorio" (se houver), sem inventar data, horário, local ou link. ' +
-				'Use no máximo 2 a 3 emojis no parágrafo de abertura (além dos emojis do rodapé). Máximo 1800 caracteres.'
-			: 'Você escreve descrições claras e convidativas em português do Brasil para eventos dos Eagles (comunidade jovem cristã). ' +
-				'Responda APENAS com um objeto JSON válido contendo exatamente a chave: { "texto": "..." }. ' +
-				'Escreva entre 2 e 4 frases naturais (sem listas extensas nem clichês) explicando o clima do encontro e incentivando a confirmação de presença. ' +
-				'SEMPRE crie uma versão nova e diferente de qualquer texto listado em "evitar". ' +
-				'Não invente horários, endereços, valores ou atividades que não estejam nos dados fornecidos. Máximo 900 caracteres.';
-
-	const user = JSON.stringify({
-		tipo: entrada.tipo,
-		titulo: entrada.titulo,
-		tipoEvento: entrada.tipoEvento ?? (entrada.ehPg ? 'PG (Pequeno Grupo)' : null),
-		ehPg: Boolean(entrada.ehPg),
-		tom: `${entrada.tom} — ${guiasTom[entrada.tom]}`,
-		local: entrada.local ?? null,
-		localUrl: entrada.localUrl ?? null,
-		descricaoAtual: entrada.descricao ?? null,
-		textoBase: entrada.textoBase ?? null,
-		rodapeObrigatorio: rodape,
-		evitar,
-		variacao: entrada.variacao ?? 0
-	});
-
-	const res = await gerarRespostaLlm({
-		config: opcoes.config,
-		fetchImpl: opcoes.fetchImpl,
-		respostaJson: true,
-		temperatura: 0.92,
-		maxTokens: 900,
-		system,
-		user
-	});
-
-	if (!res.ok) return { ok: false };
-	const parsed = extrairJson(res.texto, textoEventoLlmSchema);
-	if (!parsed) return { ok: false };
-
-	let texto = parsed.texto.trim();
-	// Garante que nenhuma linha do rodapé (data, horário, local, link do Maps) foi perdida pelo LLM.
-	if (entrada.tipo === 'convite' && rodape.length > 0) {
-		const faltantes = rodape.filter((linha) => !texto.includes(linha));
-		if (faltantes.length > 0) {
-			texto = `${texto}\n${faltantes.join('\n')}`.trim();
-		}
-	}
-
-	const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
-	if (evitar.some((ant) => norm(ant) === norm(texto))) {
-		return { ok: false };
-	}
-
-	return {
-		ok: true,
-		texto: Array.from(texto).slice(0, MAX_TEXTO_CONVITE).join(''),
-		modelo: res.modelo,
-		tokens: res.tokens
-	};
-}
-
-const ataLlmSchema = z.object({
-	resumo: z.string().trim().min(5).max(3000),
-	decisoes: z.array(z.string().trim().min(2).max(400)).max(30),
-	tarefas: z
-		.array(
-			z.object({
-				descricao: z.string().trim().min(2).max(300),
-				responsavelSugerido: z.string().trim().max(80).nullable().optional().default(null)
-			})
-		)
-		.max(30)
-});
-
-/**
- * Resume uma ata de reunião e extrai decisões + lista de tarefas usando o LLM configurado.
- */
-export async function resumirAtaComLlm(
-	textoAta: string,
-	opcoes: { config: ConfigProvedor; fetchImpl?: typeof fetch }
-): Promise<
-	| {
-			ok: true;
-			resultado: {
-				resumo: string;
-				decisoes: string[];
-				tarefas: Array<{ descricao: string; responsavelSugerido: string | null }>;
-			};
-			modelo: string;
-			tokens: number;
-	  }
-	| { ok: false }
-> {
-	const res = await gerarRespostaLlm({
-		config: opcoes.config,
-		fetchImpl: opcoes.fetchImpl,
-		respostaJson: true,
-		temperatura: 0.2,
-		maxTokens: 1600,
-		system:
-			'Você organiza atas de reunião em português do Brasil para o app Eagles. ' +
-			'Responda APENAS com um JSON válido com exatamente as chaves: ' +
-			'"resumo" (string curta de 1 a 3 frases), ' +
-			'"decisoes" (array de strings com decisões tomadas), ' +
-			'"tarefas" (array de objetos { "descricao": string, "responsavelSugerido": string | null }). ' +
-			'Não invente decisões nem tarefas que não estejam na ata.',
-		user: textoAta
-	});
-
-	if (!res.ok) return { ok: false };
-	const parsed = extrairJson(res.texto, ataLlmSchema);
-	if (!parsed) return { ok: false };
-	return {
-		ok: true,
-		resultado: {
-			resumo: parsed.resumo,
-			decisoes: parsed.decisoes,
-			tarefas: parsed.tarefas.map((t) => ({
-				descricao: t.descricao,
-				responsavelSugerido: t.responsavelSugerido ?? null
-			}))
-		},
-		modelo: res.modelo,
-		tokens: res.tokens
-	};
 }
 
 /**
@@ -823,7 +628,7 @@ export async function testarConexaoIa(
 			latenciaMs: 0,
 			provedor: 'deterministico',
 			modelo: 'local',
-			resposta: 'Motor local ativo (nenhuma conexão externa necessária).'
+			resposta: 'O próprio app responde, sem depender de ninguém.'
 		};
 	}
 
@@ -897,29 +702,10 @@ export async function listarModelosIa(
 		}
 
 		if (config.IA_PROVEDOR === 'ollama') {
-			const base = normalizarBaseOpenAiCompativel('ollama', config.baseUrl).replace(/\/v1$/i, '');
-			const headers: Record<string, string> = {};
-			if (config.apiKey?.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
-			const res = await fetchImpl(`${base}/api/tags`, {
-				headers,
-				signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
-			});
-			if (!res.ok) {
-				const msg = extrairMensagemErroProvedor(await res.text().catch(() => ''));
-				return {
-					ok: false,
-					modelos: [],
-					erro: `Ollama retornou HTTP ${res.status}${msg ? `: ${msg}` : '.'}`
-				};
-			}
-			const data = (await res.json().catch(() => null)) as {
-				models?: Array<{ name?: string }>;
-			} | null;
-			const modelos = (data?.models ?? [])
-				.map((m) => m.name?.trim() ?? '')
-				.filter(Boolean)
-				.sort();
-			return { ok: true, modelos };
+			const r = await modelosBaixados(config, { fetchImpl });
+			return r.ok
+				? { ok: true, modelos: r.modelos.map((m) => m.nome) }
+				: { ok: false, modelos: [], erro: r.erro };
 		}
 
 		if (config.IA_PROVEDOR === 'anthropic') {

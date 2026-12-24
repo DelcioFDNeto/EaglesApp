@@ -1,5 +1,6 @@
 import type { NomeIcone } from '$ui/Icone.svelte';
 import type { TomModulo } from '$lib/navegacao';
+import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 
 /**
  * Roteiro dinâmico do Tour Guiado do Eagles App.
@@ -181,7 +182,7 @@ export function montarRoteiroTour(
 			capitulo: 'Eventos',
 			titulo: 'Visão em calendário mensal',
 			descricao:
-				'Dentro de Eventos você alterna facilmente entre Lista, Mês e Semana para visualizar o calendário da equipe e aniversariantes no mesmo lugar.',
+				'Dentro de Eventos, alterne entre Lista, Mês e Semana. O calendário traz os encontros, os aniversariantes e os feriados do ano.',
 			icone: 'calendario',
 			tom: 'eventos',
 			rota: '/eventos',
@@ -423,10 +424,10 @@ export function montarRoteiroTour(
 	if (tem(permissoes, 'ai.use_basic', 'ai.use_analytics', 'ai.use_finance')) {
 		passos.push({
 			id: 'assistente',
-			capitulo: 'Assistente',
-			titulo: 'Assistente dos Eagles',
+			capitulo: NOME_DO_ASSISTENTE,
+			titulo: `${NOME_DO_ASSISTENTE}, assistente dos Eagles`,
 			descricao:
-				'Tire dúvidas sobre o aplicativo, peça apoio para estudos bíblicos, dinâmicas ou consultas rápidas com o assistente integrado.',
+				'Pergunte sobre a agenda, a sua escala, o app ou a Bíblia, ou peça: “confirma que eu vou”. Ele preenche, e só o seu toque grava. O botão no canto abre a conversa sem sair de onde você está.',
 			icone: 'assistente',
 			tom: 'assistente',
 			rota: '/assistente',

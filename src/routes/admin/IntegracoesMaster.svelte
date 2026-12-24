@@ -7,6 +7,7 @@
 	import Interruptor from '$ui/Interruptor.svelte';
 	import { api } from '$lib/api';
 	import { toasts } from '$lib/toasts.svelte';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import {
 		CATALOGO_PROVEDORES_WHATSAPP,
 		metadadoProvedorWhatsapp,
@@ -20,7 +21,7 @@
 	 *   1. Conexão direta com WhatsApp (Evolution API, Meta Cloud API, UAZAPI, Webhook);
 	 *   2. Chaves Web Push (VAPID) para alertas reais no navegador/PWA.
 	 *
-	 * A IA é configurada no Assistente (`/assistente?configurar=ia`); aqui fica só o link.
+	 * A IA é configurada na tela do assistente (`/assistente?configurar=ia`); aqui fica só o link.
 	 *
 	 * Chaves e tokens são cifrados no servidor e nunca retornam em aberto.
 	 */
@@ -344,17 +345,17 @@
 		<Aviso tom="erro">{erroGeral}</Aviso>
 		<Botao variante="secundario" onclick={carregar}>Tentar novamente</Botao>
 	{:else}
-		<!-- 1. IA: a configuração mora no Assistente -->
+		<!-- 1. IA: a configuração mora na tela do assistente -->
 		<article class="bloco" aria-labelledby="sec-ia">
 			<div class="bloco-topo">
 				<div>
 					<h2 id="sec-ia">Inteligência Artificial</h2>
-					<p class="desc">A IA agora é configurada no Assistente.</p>
+					<p class="desc">A IA é configurada na tela do {NOME_DO_ASSISTENTE}.</p>
 				</div>
 			</div>
 			<div>
 				<Botao variante="secundario" href="/assistente?configurar=ia"
-					>Configurar no Assistente</Botao
+					>Configurar o {NOME_DO_ASSISTENTE}</Botao
 				>
 			</div>
 		</article>
