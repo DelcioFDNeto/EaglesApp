@@ -8,7 +8,7 @@ const upload = vi.fn();
 const put = vi.fn();
 vi.mock('../../src/lib/api', () => ({ api: { upload, put } }));
 
-const { enviarFotoDePerfil } = await import('../../src/lib/foto-de-perfil');
+const { enviarFotoDePerfil, erroDoArquivo } = await import('../../src/lib/foto/de-perfil');
 
 const foto = (bytes = 10, type = 'image/jpeg') =>
 	new File([new Uint8Array(bytes)], 'eu.jpg', { type });
@@ -21,6 +21,28 @@ beforeEach(() => {
 	put.mockReset().mockResolvedValue(resposta(200, { ok: true }));
 });
 
+describe('o arquivo escolhido', () => {
+	it.each([
+		['vazio', foto(0), 'O arquivo selecionado está vazio.'],
+		[
+			'de outro formato',
+			foto(10, 'application/pdf'),
+			'Escolha uma imagem nos formatos JPEG, PNG ou WebP.'
+		]
+	])('%s: nem abre', (_caso, arquivo, erro) => {
+		expect(erroDoArquivo(arquivo)).toBe(erro);
+	});
+
+	it.each([
+		['JPEG', foto()],
+		['maior que o limite do servidor: o recorte é que vai', foto(3 * 1024 * 1024 + 1)],
+		['HEIC, que alguns aparelhos abrem', foto(10, 'image/heic')],
+		['sem o tipo, como alguns navegadores entregam', foto(10, '')]
+	])('%s: dá para tentar', (_caso, arquivo) => {
+		expect(erroDoArquivo(arquivo)).toBeNull();
+	});
+});
+
 describe('enviar a foto de perfil', () => {
 	it('envia, coloca no perfil e devolve o endereço', async () => {
 		expect(await enviarFotoDePerfil(foto())).toBe(URL_DA_FOTO);
@@ -28,19 +50,6 @@ describe('enviar a foto de perfil', () => {
 		expect(rota).toBe('/api/arquivos');
 		expect((corpo as FormData).get('scope')).toBe('perfil_foto');
 		expect(put).toHaveBeenCalledWith('/api/pessoas/me', { fotoUrl: URL_DA_FOTO });
-	});
-
-	it.each([
-		['vazio', foto(0), 'O arquivo selecionado está vazio.'],
-		[
-			'de outro formato',
-			foto(10, 'application/pdf'),
-			'Escolha uma imagem nos formatos JPEG, PNG ou WebP.'
-		],
-		['grande demais', foto(3 * 1024 * 1024 + 1), 'A imagem excede o limite máximo de 3 MB.']
-	])('arquivo %s nem sai do aparelho', async (_caso, arquivo, erro) => {
-		await expect(enviarFotoDePerfil(arquivo)).rejects.toThrow(erro);
-		expect(upload).not.toHaveBeenCalled();
 	});
 
 	it('o servidor diz por que recusou', async () => {

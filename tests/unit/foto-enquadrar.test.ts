@@ -12,7 +12,7 @@ import {
 	transformacao,
 	type Enquadramento,
 	type Medidas
-} from '../../src/lib/cadastro/enquadrar';
+} from '../../src/lib/foto/enquadrar';
 
 const RETRATO: Medidas = { largura: 600, altura: 800 };
 const PAISAGEM: Medidas = { largura: 800, altura: 600 };

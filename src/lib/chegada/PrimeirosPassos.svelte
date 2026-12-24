@@ -15,7 +15,8 @@
 	import { lembretesChegam } from '$lib/alertas/oferta';
 	import PassosNoIphone from '$lib/alertas/PassosNoIphone.svelte';
 	import { conquista } from '$lib/conquistas/estado.svelte';
-	import { enviarFotoDePerfil, FORMATOS_DA_FOTO } from '$lib/foto-de-perfil';
+	import { FORMATOS_DA_FOTO } from '$lib/foto/de-perfil';
+	import FolhaDaFoto from '$lib/foto/FolhaDaFoto.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { dispensarChegada, type Preparo } from './preparo';
@@ -83,6 +84,7 @@
 	let recusados = $state<ChavePasso[]>([]);
 	let erro = $state<{ chave: ChavePasso; texto: string } | null>(null);
 	let foto = $state<string | null>(null);
+	let folhaDaFoto = $state<FolhaDaFoto>();
 	let passosAbertos = $state(false);
 
 	const passos = $derived(
@@ -160,11 +162,14 @@
 		const arquivo = campo.files?.[0];
 		campo.value = '';
 		if (!arquivo) return;
-		void tentar('foto', async () => {
-			foto = await enviarFotoDePerfil(arquivo);
-			aoColocarFoto();
-			await concluir('foto');
-		});
+		const problema = folhaDaFoto!.abrir(arquivo);
+		erro = problema ? { chave: 'foto', texto: problema } : null;
+	}
+
+	async function fotoNoPerfil(url: string) {
+		foto = url;
+		aoColocarFoto();
+		await concluir('foto');
 	}
 
 	function instalar() {
@@ -189,7 +194,7 @@
 	<span class="marcador" aria-hidden="true"></span>
 	<span class="texto">
 		<strong>{TEXTOS[chave].titulo}</strong>
-		<span>{fazendo === 'foto' && chave === 'foto' ? 'Enviando a foto…' : TEXTOS[chave].texto}</span>
+		<span>{TEXTOS[chave].texto}</span>
 	</span>
 	{#if fazendo === chave}
 		<span class="giro" aria-hidden="true"></span>
@@ -315,6 +320,8 @@
 		</div>
 	</section>
 {/if}
+
+<FolhaDaFoto bind:this={folhaDaFoto} aoEnviar={fotoNoPerfil} />
 
 <style>
 	.chegada {

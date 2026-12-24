@@ -1,30 +1,14 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { abrirFoto, abrirRecorte, recortarFoto } from '$lib/imagem';
-	import {
-		ZOOM_MAX,
-		aproximar,
-		centralizarEm,
-		enquadramentoInicial,
-		levarPara,
-		mover,
-		posicaoNaFoto,
-		recorte,
-		tamanhoBase,
-		transformacao,
-		type Enquadramento,
-		type FotoEmUso,
-		type Ponto
-	} from '../enquadrar';
+	import { enquadramentoInicial, recorte, type FotoEmUso } from '$lib/foto/enquadrar';
+	import QuadroDaFoto from '$lib/foto/QuadroDaFoto.svelte';
+	import { FOTO_NAO_ABRE, abrirFoto, abrirRecorte, recortarFoto } from '$lib/imagem';
 	import type { Erros, Ficha } from '../estado';
 	import { ICONES } from '../icones';
 
 	/**
-	 * A foto da pessoa, com o rosto onde ela quiser: arrastar move, dois dedos ou
-	 * o controle aproximam, tocar centraliza. Pelo teclado, três controles.
-	 *
-	 * A foto segue o dedo sem transição; só o toque que centraliza anima. O
-	 * recorte vai para a ficha quando o dedo solta, e é ele que o servidor recebe.
+	 * A foto da pessoa, enquadrada por ela. O recorte vai para a ficha quando o dedo solta, e é ele
+	 * que o servidor recebe.
 	 */
 	let {
 		ficha = $bindable(),
@@ -34,13 +18,8 @@
 
 	let lendo = $state(false);
 	let erroAbrir = $state('');
-	/** O quadro anda animado: só depois de um toque ou pelo teclado. */
-	let suave = $state(false);
-	let quadroEl: HTMLElement | undefined = $state();
 
 	const erro = $derived(erroAbrir || erros.foto);
-	const base = $derived(foto ? tamanhoBase(foto.aberta) : null);
-	const posicao = $derived(foto ? posicaoNaFoto(foto.quadro, foto.aberta) : null);
 
 	// Voltou à etapa sem a foto original na memória (rascunho): parte do recorte guardado.
 	$effect(() => {
@@ -64,11 +43,10 @@
 		try {
 			const aberta = await abrirFoto(arquivo);
 			foto?.aberta.fechar();
-			suave = false;
 			foto = { aberta, quadro: enquadramentoInicial(aberta) };
 			guardar();
 		} catch {
-			erroAbrir = 'Não conseguimos abrir essa foto. Tente outra, em JPG ou PNG.';
+			erroAbrir = FOTO_NAO_ABRE;
 		} finally {
 			lendo = false;
 		}
@@ -78,146 +56,10 @@
 	function guardar() {
 		if (foto) ficha.foto = recortarFoto(foto.aberta, recorte(foto.quadro, foto.aberta));
 	}
-
-	function ajustar(quadro: Enquadramento) {
-		if (foto) foto = { ...foto, quadro };
-	}
-
-	// --- Dedos e mouse --------------------------------------------------------
-	/** Cada dedo no quadro, em fração do lado a partir do centro. */
-	const dedos = new Map<number, Ponto>();
-	let percorrido = 0;
-	let usouDois = false;
-
-	const distancia = (a: Ponto, b: Ponto) => Math.hypot(a.x - b.x, a.y - b.y);
-	const meio = (a: Ponto, b: Ponto): Ponto => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-
-	function pontoDe(e: PointerEvent): Ponto {
-		const c = quadroEl!.getBoundingClientRect();
-		return { x: (e.clientX - c.left) / c.width - 0.5, y: (e.clientY - c.top) / c.height - 0.5 };
-	}
-
-	function encostar(e: PointerEvent) {
-		if (!foto || dedos.size === 2) return;
-		quadroEl!.setPointerCapture(e.pointerId);
-		if (dedos.size === 0) {
-			percorrido = 0;
-			usouDois = false;
-		} else {
-			usouDois = true;
-		}
-		suave = false;
-		dedos.set(e.pointerId, pontoDe(e));
-	}
-
-	function arrastar(e: PointerEvent) {
-		const antes = dedos.get(e.pointerId);
-		if (!foto || !antes) return;
-		const agora = pontoDe(e);
-		const outro = [...dedos].find(([id]) => id !== e.pointerId)?.[1];
-		const [de, para] = outro ? [meio(antes, outro), meio(agora, outro)] : [antes, agora];
-		let quadro = mover(foto.quadro, { x: para.x - de.x, y: para.y - de.y }, 1, foto.aberta);
-		if (outro) {
-			const abertura = distancia(agora, outro) / Math.max(0.01, distancia(antes, outro));
-			quadro = aproximar(quadro, quadro.zoom * abertura, foto.aberta, para);
-		}
-		ajustar(quadro);
-		percorrido += distancia(antes, agora);
-		dedos.set(e.pointerId, agora);
-	}
-
-	function soltar(e: PointerEvent) {
-		const ponto = dedos.get(e.pointerId);
-		if (!foto || !ponto) return;
-		dedos.delete(e.pointerId);
-		if (dedos.size > 0) return;
-		// Tocou sem arrastar: aquele ponto vem para o centro.
-		if (e.type === 'pointerup' && !usouDois && percorrido < 0.02) {
-			suave = true;
-			ajustar(centralizarEm(foto.quadro, ponto, foto.aberta));
-		}
-		guardar();
-	}
-
-	/** Os controles do teclado: 0 a 100 em cada eixo. */
-	function deslizar(eixo: 'x' | 'y', valor: string) {
-		if (!foto) return;
-		suave = true;
-		ajustar(levarPara(foto.quadro, { [eixo]: Number(valor) / 100 }, foto.aberta));
-	}
 </script>
 
-{#if foto && base && posicao}
-	<div class="ajuste">
-		<!-- O gesto é um atalho: os controles logo abaixo fazem o mesmo. -->
-		<div
-			class="quadro"
-			data-pousa
-			role="presentation"
-			bind:this={quadroEl}
-			onpointerdown={encostar}
-			onpointermove={arrastar}
-			onpointerup={soltar}
-			onpointercancel={soltar}
-		>
-			<img
-				class="foto-previa"
-				class:suave
-				src={foto.aberta.url}
-				alt="Prévia da sua foto"
-				draggable="false"
-				style="width: {base.largura}%; height: {base.altura}%; transform: {transformacao(
-					foto.quadro,
-					foto.aberta
-				)}"
-			/>
-			<span class="mira" aria-hidden="true"></span>
-		</div>
-		<div class="so-teclado">
-			{#if posicao.x !== null}
-				<label class="visualmente-oculto" for="foto-x">Mover a foto para os lados</label>
-				<input
-					id="foto-x"
-					type="range"
-					min="0"
-					max="100"
-					value={Math.round(posicao.x * 100)}
-					oninput={(e) => deslizar('x', e.currentTarget.value)}
-					onchange={guardar}
-				/>
-			{/if}
-			{#if posicao.y !== null}
-				<label class="visualmente-oculto" for="foto-y">Mover a foto para cima ou para baixo</label>
-				<input
-					id="foto-y"
-					type="range"
-					min="0"
-					max="100"
-					value={Math.round(posicao.y * 100)}
-					oninput={(e) => deslizar('y', e.currentTarget.value)}
-					onchange={guardar}
-				/>
-			{/if}
-		</div>
-		<p class="dica">Arraste a foto para centralizar o rosto.</p>
-		<label class="zoom">
-			<span>Aproximar</span>
-			<input
-				type="range"
-				min="1"
-				max={ZOOM_MAX}
-				step="0.05"
-				value={foto.quadro.zoom}
-				style="--pct: {((foto.quadro.zoom - 1) / (ZOOM_MAX - 1)) * 100}%"
-				aria-valuetext="{foto.quadro.zoom.toFixed(1).replace('.', ',')} vezes"
-				oninput={(e) => {
-					suave = false;
-					if (foto) ajustar(aproximar(foto.quadro, Number(e.currentTarget.value), foto.aberta));
-				}}
-				onchange={guardar}
-			/>
-		</label>
-	</div>
+{#if foto}
+	<QuadroDaFoto bind:foto aoAjustar={guardar} />
 {:else}
 	<div class="vazia">
 		<span class="circulo" class:ocupado={lendo} aria-hidden="true">
@@ -265,138 +107,6 @@
 {/snippet}
 
 <style>
-	.ajuste {
-		position: relative;
-		display: grid;
-		justify-items: center;
-		gap: var(--esp-2);
-	}
-
-	/* O quadrado é o que vai para a ficha; o círculo, o que aparece na carta. */
-	.quadro {
-		position: relative;
-		width: min(100%, 288px);
-		aspect-ratio: 1;
-		overflow: hidden;
-		border-radius: 24px;
-		background: #1d0d11;
-		cursor: grab;
-		touch-action: none;
-		user-select: none;
-		-webkit-user-select: none;
-	}
-
-	.quadro:active {
-		cursor: grabbing;
-	}
-
-	/* Pelo teclado, o foco está no controle escondido: o contorno vai no quadro. */
-	.ajuste:has(.so-teclado input:focus-visible) .quadro {
-		outline: 2px solid var(--cor-foco);
-		outline-offset: 3px;
-	}
-
-	.foto-previa {
-		position: absolute;
-		left: 0;
-		top: 0;
-		max-width: none;
-		transform-origin: 0 0;
-		pointer-events: none;
-	}
-
-	.foto-previa.suave {
-		transition: transform 200ms var(--ease-saida);
-	}
-
-	.mira {
-		position: absolute;
-		inset: 0;
-		border: 3px solid #ef5a66;
-		border-radius: 50%;
-		box-shadow: 0 0 0 80px rgb(20 8 11 / 0.62);
-		pointer-events: none;
-	}
-
-	.so-teclado input {
-		position: absolute;
-		top: 0;
-		width: 1px;
-		height: 1px;
-		margin: -1px;
-		padding: 0;
-		overflow: hidden;
-		clip-path: inset(50%);
-	}
-
-	.dica {
-		font-size: var(--texto-sm);
-		color: var(--cor-texto-2);
-	}
-
-	.zoom {
-		display: flex;
-		align-items: center;
-		gap: var(--esp-3);
-		width: min(100%, 288px);
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		color: var(--cor-texto-2);
-	}
-
-	.zoom input {
-		flex: 1;
-		min-width: 0;
-		height: var(--toque-min);
-		margin: 0;
-		appearance: none;
-		-webkit-appearance: none;
-		background: transparent;
-		cursor: pointer;
-	}
-
-	.zoom input::-webkit-slider-runnable-track {
-		height: 6px;
-		border-radius: var(--raio-cheio);
-		background: linear-gradient(90deg, #ef5a66 var(--pct), rgb(244 238 238 / 0.16) var(--pct));
-	}
-
-	.zoom input::-moz-range-track {
-		height: 6px;
-		border-radius: var(--raio-cheio);
-		background: rgb(244 238 238 / 0.16);
-	}
-
-	.zoom input::-moz-range-progress {
-		height: 6px;
-		border-radius: var(--raio-cheio);
-		background: #ef5a66;
-	}
-
-	.zoom input::-webkit-slider-thumb {
-		-webkit-appearance: none;
-		width: 26px;
-		height: 26px;
-		margin-top: -10px;
-		border: 0;
-		border-radius: 50%;
-		background: #f4eeee;
-	}
-
-	.zoom input::-moz-range-thumb {
-		width: 26px;
-		height: 26px;
-		border: 0;
-		border-radius: 50%;
-		background: #f4eeee;
-	}
-
-	.zoom input:focus-visible {
-		outline: 2px solid var(--cor-foco);
-		outline-offset: 2px;
-		border-radius: var(--raio);
-	}
-
 	/* --- Sem foto ainda ----------------------------------------------------- */
 	.vazia {
 		display: grid;
@@ -518,7 +228,6 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.foto-previa.suave,
 		.botao-foto {
 			transition: none;
 		}

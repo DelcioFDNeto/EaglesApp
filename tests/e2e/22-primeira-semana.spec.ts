@@ -151,7 +151,11 @@ test.describe('E2E 22 — Primeira semana', () => {
 			mimeType: 'image/png',
 			buffer: await pngDeTeste()
 		});
+		const folha = tela.getByRole('dialog', { name: 'Sua foto' });
+		await expect(cartao.getByText('1 de 4')).toBeAttached();
+		await folha.getByRole('button', { name: 'Usar esta foto' }).click();
 		await expect(cartao.getByText('2 de 4')).toBeVisible();
+		await expect(cartao.getByRole('heading', { name: 'Primeiros passos' })).toBeFocused();
 		await expect(cartao.getByRole('alert')).toHaveCount(0);
 		await expect(cartao.getByRole('img', { name: 'Foto de Beltrana' })).toBeVisible();
 
