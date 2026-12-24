@@ -1,7 +1,12 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import { PROVEDORES_IA, metadadoProvedorIa, type ProvedorIa } from '$shared/integracoes';
-import { baseOllama, cabecalhosOllama, chamarOllama, rodaForaDoServidor } from './ollama';
+import {
+	PROVEDORES_IA,
+	metadadoProvedorIa,
+	tempoLimitePadraoMs,
+	type ProvedorIa
+} from '$shared/integracoes';
+import { chamarOllama, modelosBaixados } from './ollama';
 
 /**
  * Motor multi-provedor de IA do Eagles App.
@@ -28,7 +33,7 @@ const envSchema = z.object({
 	IA_BASE_URL: z.string().trim().optional(),
 	IA_API_KEY: z.string().trim().optional(),
 	IA_ESFORCO: z.enum(['low', 'medium', 'high']).default('medium'),
-	IA_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(120_000).default(30_000)
+	IA_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(120_000).optional()
 });
 
 export type ConfigProvedor = {
@@ -95,7 +100,7 @@ export function configProvedor(
 		IA_PROVEDOR: raw.IA_PROVEDOR,
 		IA_MODELO: modelo,
 		IA_ESFORCO: raw.IA_ESFORCO,
-		IA_TIMEOUT_MS: raw.IA_TIMEOUT_MS,
+		IA_TIMEOUT_MS: raw.IA_TIMEOUT_MS ?? tempoLimitePadraoMs(raw.IA_PROVEDOR),
 		baseUrl,
 		apiKey,
 		ativo
@@ -125,8 +130,18 @@ export function provedorEstaPronto(cfg: {
 export type ClienteLlm = { beta: { messages: Pick<Anthropic['beta']['messages'], 'create'> } };
 
 export type RespostaLlm =
-	/** `cortada`: parou no limite de tamanho ou no meio, sem o modelo terminar. */
-	| { ok: true; texto: string; modelo: string; tokens: number; cortada?: boolean }
+	/**
+	 * `cortada`: parou no limite de tamanho ou no meio, sem o modelo terminar. `cargaMs`: quanto o
+	 * modelo local levou para carregar antes de responder.
+	 */
+	| {
+			ok: true;
+			texto: string;
+			modelo: string;
+			tokens: number;
+			cortada?: boolean;
+			cargaMs?: number;
+	  }
 	| {
 			ok: false;
 			motivo: 'recusa' | 'indisponivel' | 'vazia' | 'ocupado' | 'cancelada';
@@ -610,7 +625,7 @@ export async function testarConexaoIa(
 			latenciaMs: 0,
 			provedor: 'deterministico',
 			modelo: 'local',
-			resposta: 'Motor local ativo (nenhuma conexão externa necessária).'
+			resposta: 'O próprio app responde, sem depender de ninguém.'
 		};
 	}
 
@@ -684,28 +699,10 @@ export async function listarModelosIa(
 		}
 
 		if (config.IA_PROVEDOR === 'ollama') {
-			const res = await fetchImpl(`${baseOllama(config.baseUrl)}/api/tags`, {
-				headers: cabecalhosOllama(config),
-				signal: AbortSignal.timeout(config.IA_TIMEOUT_MS)
-			});
-			if (!res.ok) {
-				const msg = extrairMensagemErroProvedor(await res.text().catch(() => ''));
-				return {
-					ok: false,
-					modelos: [],
-					erro: `Ollama retornou HTTP ${res.status}${msg ? `: ${msg}` : '.'}`
-				};
-			}
-			const data = (await res.json().catch(() => null)) as {
-				models?: Array<{ name?: string; remote_host?: string; capabilities?: string[] }>;
-			} | null;
-			// Só o que está baixado (nada da nuvem do Ollama) e sabe conversar.
-			const modelos = (data?.models ?? [])
-				.filter((m) => !m.remote_host && (m.capabilities?.includes('completion') ?? true))
-				.map((m) => m.name?.trim() ?? '')
-				.filter((nome) => nome && !rodaForaDoServidor(null, nome))
-				.sort();
-			return { ok: true, modelos };
+			const r = await modelosBaixados(config, { fetchImpl });
+			return r.ok
+				? { ok: true, modelos: r.modelos.map((m) => m.nome) }
+				: { ok: false, modelos: [], erro: r.erro };
 		}
 
 		if (config.IA_PROVEDOR === 'anthropic') {

@@ -197,7 +197,13 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 			'aria-checked',
 			'true'
 		);
-		await expect(folha.getByText('Motor local (sem IA externa)')).toBeVisible();
+		await expect(folha.getByRole('radio', { name: /O próprio app/ })).toBeChecked();
+		// Os serviços de fora ficam à parte, com o aviso do que sai do servidor.
+		await expect(folha.getByRole('radio', { name: /Google Gemini/ })).toBeHidden();
+		await folha.getByText('Usar um serviço de fora').click();
+		await expect(folha.getByText('As mensagens saem do nosso servidor')).toBeVisible();
+		await folha.getByRole('radio', { name: /Google Gemini/ }).click();
+		await expect(folha.getByLabel('Chave de API')).toBeVisible();
 		await folha.getByRole('button', { name: 'Fechar' }).click();
 		await expect(folha).toHaveCount(0);
 
@@ -208,5 +214,65 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 		await expect(page.getByRole('dialog', { name: 'Configurar IA' })).toBeVisible();
 
 		erros.verificar();
+	});
+
+	test('master: baixa o modelo no nosso servidor, testa e passa a usar', async ({ page }) => {
+		const ollama = await ollamaFalso();
+		try {
+			await entrarComo(page, 'dev@eagles.local');
+			await garantirFlagLigada(page, /Assistente de IA/i);
+			await page.goto('/assistente?configurar=ia', { waitUntil: 'networkidle' });
+			const folha = page.getByRole('dialog', { name: 'Configurar IA' });
+			const escolherLocal = () =>
+				folha.getByRole('radio', { name: /Modelo no nosso servidor/ }).click();
+			await escolherLocal();
+
+			// Sem o Ollama instalado, a tela diz o que falta, e a máquina aparece do mesmo jeito.
+			await expect(folha.getByText('O Ollama não respondeu')).toBeVisible();
+			await expect(folha.getByText(/processador.*GB de memória/)).toBeVisible();
+
+			await folha.getByText('Avançado').click();
+			await folha.getByLabel('Endereço do Ollama').fill(ollama.url);
+			await folha.getByRole('button', { name: 'Procurar de novo' }).click();
+			await expect(folha.getByRole('radio', { name: /gemma4:e2b/ })).toBeChecked();
+			await expect(folha.getByText('Ainda não baixado')).toHaveCount(2);
+
+			await folha.getByRole('button', { name: 'Salvar' }).click();
+			await expect(folha.getByText('Baixe o modelo antes de salvar.')).toBeVisible();
+
+			await folha.getByRole('button', { name: 'Baixar gemma4:e2b' }).click();
+			await ollama.baixou(1_800_000_000, 7_200_000_000);
+			await expect(folha.getByText('1,8 GB de 7,2 GB (25%)')).toBeVisible();
+
+			// Fechar não para o download.
+			await folha.getByRole('button', { name: 'Fechar' }).click();
+			await expect(folha).toHaveCount(0);
+			await ollama.baixou(3_600_000_000, 7_200_000_000);
+			await page.getByRole('button', { name: 'Configurar IA' }).click();
+			await escolherLocal();
+			await folha.getByText('Avançado').click();
+			await folha.getByLabel('Endereço do Ollama').fill(ollama.url);
+			await folha.getByRole('button', { name: 'Procurar de novo' }).click();
+			await expect(folha.getByText(/3,6 GB de 7,2 GB \(50%\)/)).toBeVisible();
+			await ollama.terminarDeBaixar(7_200_000_000);
+			await expect(folha.getByText('gemma4:e2b está pronto. Teste e depois salve.')).toBeVisible();
+			await expect(folha.getByText('Baixado, 7,2 GB')).toBeVisible();
+
+			await folha.getByRole('button', { name: 'Testar' }).click();
+			await ollama.escrever('Receba com um sorriso.');
+			await ollama.terminar();
+			await expect(
+				folha.getByText(/Respondeu em \d+ segundos?, .*3,6 GB de memória/)
+			).toBeVisible();
+
+			await folha.getByRole('button', { name: 'Salvar' }).click();
+			await expect(folha.getByText('Configuração de IA salva com segurança.')).toBeVisible();
+			await folha.getByRole('button', { name: 'Fechar' }).click();
+			await expect(page.getByText('Nada do que você escreve sai do nosso servidor.')).toBeVisible();
+			await verificarSemOverflow(page, 'assistente com modelo local');
+		} finally {
+			await usarModelo(page, null);
+			await ollama.fechar();
+		}
 	});
 });

@@ -110,6 +110,7 @@ describe('o pedido ao modelo local', () => {
 			texto: 'Oi, tudo bem?',
 			modelo: 'gemma4:e2b',
 			tokens: 52,
+			cargaMs: 0,
 			cortada: false
 		});
 		expect(s.pedidos).toHaveLength(1);

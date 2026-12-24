@@ -72,7 +72,7 @@ export const PUT = async ({ request, locals, getClientAddress }) => {
 		ia: resultado.resumo,
 		mensagem:
 			resultado.resumo.provedor === 'deterministico'
-				? 'Assistente definido para o motor local (sem IA externa).'
+				? 'Agora quem responde é o próprio app.'
 				: 'Configuração de IA salva com segurança.'
 	});
 };

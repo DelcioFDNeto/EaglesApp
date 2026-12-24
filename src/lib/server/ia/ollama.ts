@@ -30,6 +30,8 @@ type Linha = {
 	done_reason?: string;
 	prompt_eval_count?: number;
 	eval_count?: number;
+	/** Em nanossegundos. */
+	load_duration?: number;
 	error?: string;
 };
 
@@ -56,6 +58,44 @@ export function cabecalhosOllama(config: Pick<ConfigProvedor, 'apiKey'>): Record
 		'Content-Type': 'application/json',
 		...(chave ? { Authorization: `Bearer ${chave}` } : {})
 	};
+}
+
+/** O `{"error": "..."}` do Ollama, numa linha só. */
+function lerErro(bruto: string): string {
+	let erro = bruto.trim();
+	try {
+		const lido = JSON.parse(erro) as { error?: unknown };
+		if (typeof lido.error === 'string') erro = lido.error;
+	} catch {
+		// Não veio JSON: fica o texto.
+	}
+	return erro.replace(/\s+/g, ' ').slice(0, 220);
+}
+
+/** Os baixados que conversam: nada da nuvem do Ollama, nem modelo que só indexa texto. */
+export async function modelosBaixados(
+	config: ConfigProvedor,
+	{ fetchImpl = fetch, limiteMs = config.IA_TIMEOUT_MS } = {}
+): Promise<
+	{ ok: true; modelos: Array<{ nome: string; tamanho: number }> } | { ok: false; erro: string }
+> {
+	const res = await fetchImpl(`${baseOllama(config.baseUrl)}/api/tags`, {
+		headers: cabecalhosOllama(config),
+		signal: AbortSignal.timeout(limiteMs)
+	});
+	if (!res.ok) {
+		const erro = lerErro(await res.text().catch(() => ''));
+		return { ok: false, erro: `Ollama retornou HTTP ${res.status}${erro ? `: ${erro}` : '.'}` };
+	}
+	const dados = (await res.json().catch(() => null)) as {
+		models?: Array<{ name?: string; size?: number; remote_host?: string; capabilities?: string[] }>;
+	} | null;
+	const modelos = (dados?.models ?? [])
+		.filter((m) => !m.remote_host && (m.capabilities?.includes('completion') ?? true))
+		.map((m) => ({ nome: m.name?.trim() ?? '', tamanho: m.size ?? 0 }))
+		.filter((m) => m.nome && !rodaForaDoServidor(null, m.nome))
+		.sort((a, b) => a.nome.localeCompare(b.nome));
+	return { ok: true, modelos };
 }
 
 const indisponivel = (detalhe: string): RespostaLlm => ({
@@ -182,7 +222,7 @@ function formatoDe(esquema: z.ZodType): unknown {
 }
 
 /** Uma linha de JSON por pedaço, mesmo que a rede parta a linha ou a letra ao meio. */
-async function* linhasDe(corpo: ReadableStream<Uint8Array>): AsyncGenerator<Linha> {
+export async function* linhasDe<T>(corpo: ReadableStream<Uint8Array>): AsyncGenerator<T> {
 	const texto = new TextDecoder();
 	const leitor = corpo.getReader();
 	let resto = '';
@@ -192,7 +232,7 @@ async function* linhasDe(corpo: ReadableStream<Uint8Array>): AsyncGenerator<Linh
 			resto += done ? texto.decode() : texto.decode(value, { stream: true });
 			const linhas = resto.split('\n');
 			resto = done ? '' : (linhas.pop() ?? '');
-			for (const l of linhas) if (l.trim()) yield JSON.parse(l) as Linha;
+			for (const l of linhas) if (l.trim()) yield JSON.parse(l) as T;
 			if (done) return;
 		}
 	} finally {
@@ -201,14 +241,7 @@ async function* linhasDe(corpo: ReadableStream<Uint8Array>): AsyncGenerator<Linh
 }
 
 function traduzirErro(status: number, bruto: string, modelo: string): RespostaLlm {
-	let erro = bruto.trim();
-	try {
-		const lido = JSON.parse(erro) as { error?: unknown };
-		if (typeof lido.error === 'string') erro = lido.error;
-	} catch {
-		// Não veio JSON: fica o texto.
-	}
-	erro = erro.replace(/\s+/g, ' ').slice(0, 220);
+	const erro = lerErro(bruto);
 	console.error(`[IA:ollama] HTTP ${status} (modelo=${modelo}): ${erro}`);
 
 	if (status === 503) return OCUPADO;
@@ -266,7 +299,7 @@ async function conversar(
 		if (!res.ok || !res.body) {
 			return traduzirErro(res.status, await res.text().catch(() => ''), modelo);
 		}
-		for await (const linha of linhasDe(res.body)) {
+		for await (const linha of linhasDe<Linha>(res.body)) {
 			recomecarContagem();
 			if (linha.error) return traduzirErro(500, linha.error, modelo);
 			const pedaco = linha.message?.content ?? '';
@@ -305,7 +338,8 @@ async function conversar(
 		texto,
 		modelo: ultima?.model || modelo,
 		tokens: (ultima?.prompt_eval_count ?? 0) + (ultima?.eval_count ?? 0),
-		cortada: ultima?.done_reason !== 'stop'
+		cortada: ultima?.done_reason !== 'stop',
+		cargaMs: Math.round((ultima?.load_duration ?? 0) / 1e6)
 	};
 }
 

@@ -129,6 +129,7 @@ export type AuditAction =
 	| 'feature_flag.alterada'
 	// Integrações (exclusivo Master)
 	| 'integracao.ia_alterada'
+	| 'integracao.modelo_baixado'
 	| 'integracao.whatsapp_alterada'
 	| 'integracao.push_alterada'
 	| 'whatsapp.enviado';

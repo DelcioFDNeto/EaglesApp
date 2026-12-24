@@ -122,9 +122,13 @@
 				<h1>Assistente</h1>
 				{#if provedorIa}
 					<p class="sub">
-						{provedorIa.ativo
-							? `Especialista no app e na Bíblia · ${provedorIa.rotulo}`
-							: 'Sem IA externa: respondo com os dados do app.'}
+						{#if !provedorIa.ativo}
+							Respondo com os dados do app.
+						{:else if provedorIa.provedor === 'ollama'}
+							Respondo sobre o app e a Bíblia. Nada do que você escreve sai do nosso servidor.
+						{:else}
+							Respondo sobre o app e a Bíblia, com {provedorIa.rotulo}.
+						{/if}
 					</p>
 				{/if}
 			</div>

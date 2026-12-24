@@ -132,6 +132,7 @@ const ROTULOS: Record<string, { rotulo: string; tom: TomAuditoria }> = {
 	'settings.feature_flag_updated': { rotulo: 'Funcionalidade ligada ou desligada', tom: 'neutro' },
 	'feature_flag.alterada': { rotulo: 'Funcionalidade ligada ou desligada', tom: 'neutro' },
 	'integracao.ia_alterada': { rotulo: 'Provedor de IA configurado', tom: 'atencao' },
+	'integracao.modelo_baixado': { rotulo: 'Modelo de IA baixado para o servidor', tom: 'atencao' },
 	'integracao.whatsapp_alterada': { rotulo: 'Conexão WhatsApp configurada', tom: 'atencao' },
 	'integracao.push_alterada': { rotulo: 'Chaves Web Push atualizadas', tom: 'atencao' },
 	'whatsapp.enviado': { rotulo: 'Mensagem enviada via WhatsApp', tom: 'neutro' }
