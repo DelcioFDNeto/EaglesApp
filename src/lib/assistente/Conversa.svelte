@@ -1,11 +1,16 @@
 <script lang="ts">
-	import { tick, type Snippet } from 'svelte';
+	import { onDestroy, tick, type Snippet } from 'svelte';
+	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
+	import Icone from '$ui/Icone.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import { MAX_MENSAGEM } from '$shared/conversa-ia';
 	import AsaInteiro from './AsaInteiro.svelte';
+	import BarraDaVoz from './BarraDaVoz.svelte';
 	import { conversa } from './estado-conversa.svelte';
-	import { podeEnviar } from './historico';
+	import { painel } from './estado-painel.svelte';
+	import { Voz } from './estado-voz.svelte';
+	import { naSuaFrente, podeEnviar } from './historico';
 	import MensagemChat from './MensagemChat.svelte';
 	import RostoDoAsa from './RostoDoAsa.svelte';
 
@@ -32,6 +37,7 @@
 
 	let texto = $state('');
 	let campo: HTMLTextAreaElement | undefined = $state();
+	let microfone: HTMLButtonElement | undefined = $state();
 	let compositor: HTMLElement | undefined = $state();
 	let lista: HTMLElement | undefined = $state();
 	let fim: HTMLElement | undefined = $state();
@@ -57,7 +63,7 @@
 	const daParaParar = $derived(conversa.enviando && segundos >= 1);
 	const espera = $derived.by(() => {
 		const n = conversa.naFrente;
-		if (n > 0) return n === 1 ? '1 pessoa na sua frente…' : `${n} pessoas na sua frente…`;
+		if (n > 0) return naSuaFrente(n);
 		return segundos < 8 ? 'Pensando…' : 'Ainda pensando… Pode usar o app enquanto isso.';
 	});
 
@@ -108,9 +114,43 @@
 		if (temTeclado()) campo?.focus();
 	}
 
+	// --- A voz ------------------------------------------------------------------
+	/** O que veio da voz e a pessoa ainda não enviou: nome de gente é onde o Asa mais erra. */
+	let daVoz = $state(false);
+	const voz = new Voz((dito) => {
+		texto = [texto.trim(), dito].filter(Boolean).join(' ');
+		daVoz = true;
+	});
+	const aVista = $derived(!embutida || painel.aberto);
+	$effect(() => {
+		if (aVista) void voz.conferir();
+		else voz.cancelar();
+	});
+	onDestroy(() => voz.cancelar());
+
+	/** Quando a barra sai, o foco volta a quem está no lugar dela. */
+	let falando = false;
+	$effect(() => {
+		const parou = voz.situacao === 'parada';
+		if (parou && falando && aVista) {
+			void tick().then(() => (temTeclado() ? campo : microfone)?.focus({ preventScroll: true }));
+		}
+		falando = !parou;
+	});
+
+	const nota = $derived.by(() => {
+		if (voz.situacao !== 'parada') return 'Sua voz vai só ao nosso servidor e não fica guardada.';
+		const letras = texto.trim().length;
+		if (letras > MAX_MENSAGEM) {
+			return `Ficou com ${letras} letras, e cabem ${MAX_MENSAGEM}. Encurte antes de enviar.`;
+		}
+		return daVoz && letras > 0 ? 'Confira antes de enviar.' : null;
+	});
+
 	async function enviar(mensagem: string) {
 		if (!podeConversar || !podeEnviar(mensagem, conversa.enviando)) return;
 		texto = '';
+		daVoz = false;
 		voltarAoCampo();
 		await conversa.enviar(mensagem, encontro);
 	}
@@ -149,7 +189,10 @@
 			<div class="oi">
 				<div class="figura"><AsaInteiro gesto="oi" /></div>
 				<h2>Oi, sou o {NOME_DO_ASSISTENTE}</h2>
-				<p>Pergunte sobre o app, a Bíblia ou a equipe, ou peça: “confirma que eu vou”.</p>
+				<p>
+					Pergunte sobre o app, a Bíblia ou a equipe, ou peça: “confirma que eu vou”.
+					{#if voz.disponivel}Se preferir falar, toque no microfone.{/if}
+				</p>
 			</div>
 			{@render perguntas('Sugestões de pergunta')}
 		{:else}
@@ -196,27 +239,58 @@
 			void enviar(texto);
 		}}
 	>
-		<textarea
-			bind:this={campo}
-			aria-label="Mensagem"
-			placeholder="Escreva sua mensagem"
-			rows="1"
-			maxlength={MAX_MENSAGEM}
-			bind:value={texto}
-			onkeydown={aoTeclar}
-			disabled={!podeConversar}
-			data-foco-inicial={temTeclado() ? '' : undefined}
-		></textarea>
-		<Botao
-			tipo={daParaParar ? 'button' : 'submit'}
-			variante={daParaParar ? 'secundario' : 'primario'}
-			onclick={daParaParar ? parar : undefined}
-			desabilitado={!podeConversar || (!conversa.enviando && !podeEnviar(texto, false))}
-			carregando={conversa.enviando && !daParaParar}
-		>
-			{daParaParar ? 'Parar' : 'Enviar'}
-		</Botao>
+		{#if voz.situacao !== 'parada'}
+			<BarraDaVoz {voz} />
+		{:else}
+			<textarea
+				bind:this={campo}
+				aria-label="Mensagem"
+				placeholder="Escreva sua mensagem"
+				rows="1"
+				maxlength={MAX_MENSAGEM}
+				bind:value={texto}
+				onkeydown={aoTeclar}
+				disabled={!podeConversar}
+				data-foco-inicial={temTeclado() ? '' : undefined}
+			></textarea>
+			{#if voz.disponivel && podeConversar}
+				<button
+					type="button"
+					class="falar"
+					bind:this={microfone}
+					aria-label="Falar"
+					title="Falar"
+					disabled={conversa.enviando}
+					onclick={() => void voz.comecar()}
+				>
+					<Icone nome="microfone" />
+				</button>
+			{/if}
+			<Botao
+				tipo={daParaParar ? 'button' : 'submit'}
+				variante={daParaParar ? 'secundario' : 'primario'}
+				onclick={daParaParar ? parar : undefined}
+				desabilitado={!podeConversar || (!conversa.enviando && !podeEnviar(texto, false))}
+				carregando={conversa.enviando && !daParaParar}
+			>
+				{daParaParar ? 'Parar' : 'Enviar'}
+			</Botao>
+		{/if}
 	</form>
+	{#if voz.erro}
+		<Aviso tom="erro">
+			<div class="falhou">
+				<p>{voz.erro}</p>
+				{#if voz.daParaRepetir}
+					<Botao variante="secundario" tamanho="compacto" onclick={() => void voz.repetir()}>
+						Tentar de novo
+					</Botao>
+				{/if}
+			</div>
+		</Aviso>
+	{:else if nota}
+		<p class="nota" role="status">{nota}</p>
+	{/if}
 </div>
 
 <style>
@@ -378,6 +452,51 @@
 	}
 	.compositor textarea:focus {
 		outline: none;
+	}
+	.falar {
+		flex: none;
+		display: inline-grid;
+		place-items: center;
+		width: var(--toque-min);
+		height: var(--toque-min);
+		border: 0;
+		border-radius: var(--raio);
+		background: transparent;
+		color: var(--cor-texto-2);
+		cursor: pointer;
+		transition:
+			background-color var(--transicao),
+			color var(--transicao);
+	}
+	.falar:focus-visible {
+		outline: 2px solid var(--cor-foco);
+		outline-offset: 2px;
+	}
+	.falar:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.falar:hover:not(:disabled) {
+			background: var(--cor-superficie-2);
+			color: var(--cor-texto);
+		}
+	}
+	/* Perto do campo a que se refere. */
+	.nota {
+		margin: calc(-1 * var(--esp-1)) 0 0;
+		padding-inline: var(--esp-2);
+		color: var(--cor-texto-2);
+		font-size: var(--texto-sm);
+	}
+	.falhou {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--esp-2);
+	}
+	.falhou p {
+		margin: 0;
 	}
 
 	@media (forced-colors: active) {

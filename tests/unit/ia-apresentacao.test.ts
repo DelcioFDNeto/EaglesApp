@@ -146,6 +146,42 @@ describe('o que ele diz de si', () => {
 		}
 	});
 
+	it('diz como falar em vez de escrever, sem prometer o que o modelo ligado não faz', () => {
+		for (const pergunta of [
+			'Você ouve áudio?',
+			'vc escuta audio',
+			'Asa, você me ouve?',
+			'Você consegue me ouvir?',
+			'Você entende áudio?',
+			'Você aceita mensagem de voz?',
+			'O Asa escuta?',
+			'Posso mandar áudio?',
+			'Posso te mandar um áudio?',
+			'Dá para mandar áudio?',
+			'Dá pra falar com você por voz?',
+			'Posso falar por áudio?',
+			'Como mando um áudio?',
+			'Como eu falo com você por voz?',
+			'Oi Asa, posso gravar um áudio para você?'
+		]) {
+			const texto = diz(pergunta);
+			expect([pergunta, texto]).toEqual([pergunta, expect.stringMatching(/microfone/)]);
+			expect(texto).toMatch(/você confere antes de enviar/);
+			expect(texto).toMatch(/só ao nosso servidor e não fica guardada/);
+			expect(texto).toMatch(/Se ele não aparece/);
+		}
+		for (const outra of [
+			'Deus me ouve?',
+			'Você me entende?',
+			'Posso falar com você?',
+			'Como ouvir a voz de Deus?',
+			'Quem cuida do áudio no PG?',
+			'Posso mandar o áudio do louvor para o Fulano?'
+		]) {
+			expect([outra, diz(outra)]).toEqual([outra, null]);
+		}
+	});
+
 	it('no app que mostra o cartão, diz o que preenche e quem grava', () => {
 		const fazer = ['a sua resposta a um encontro', 'encontro novo'];
 		const texto = responderSobreSi('O que você faz?', true, fazer);

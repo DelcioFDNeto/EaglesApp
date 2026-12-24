@@ -439,7 +439,8 @@
 					<div class="de-fora">
 						<p class="ajuda">
 							As mensagens saem do nosso servidor. Os nomes que o app conhece, telefone, e-mail,
-							documento, endereço e link vão como códigos.
+							documento, endereço e link vão como códigos. A voz não sai: quem ouve é sempre um
+							modelo do nosso servidor, se houver um baixado que ouça.
 						</p>
 						{#each deFora as p (p.id)}{@render opcao(p)}{/each}
 						{#if meta.sai}{@render doServico()}{/if}

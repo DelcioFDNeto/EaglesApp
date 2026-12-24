@@ -147,6 +147,10 @@ export function podeEnviar(texto: string, enviando: boolean): boolean {
 	return !enviando && tamanho >= MIN_MENSAGEM && tamanho <= MAX_MENSAGEM;
 }
 
+/** Na fila do modelo local. */
+export const naSuaFrente = (pessoas: number): string =>
+	pessoas === 1 ? '1 pessoa na sua frente…' : `${pessoas} pessoas na sua frente…`;
+
 /** UUID v4, também onde `crypto.randomUUID` não existe (página fora de HTTPS). */
 export function novoId(): string {
 	if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();

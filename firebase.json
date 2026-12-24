@@ -16,7 +16,7 @@
 					{ "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
 					{
 						"key": "Permissions-Policy",
-						"value": "geolocation=(), microphone=(), payment=(), usb=()"
+						"value": "geolocation=(), microphone=(self), payment=(), usb=()"
 					},
 					{ "key": "Cache-Control", "value": "no-cache" }
 				]

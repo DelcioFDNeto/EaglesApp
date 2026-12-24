@@ -6,6 +6,7 @@
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import { api } from '$lib/api';
+	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import {
 		MODELOS_LOCAIS,
 		avisoDeMemoria,
@@ -52,7 +53,7 @@
 	const baixando = $derived(
 		baixa !== null && baixa.etapa !== 'pronto' && baixa.etapa !== 'erro' ? baixa : null
 	);
-	const baixados = $derived(new Map(situacao?.modelos.map((m) => [m.nome, m.tamanho])));
+	const baixados = $derived(new Map(situacao?.modelos.map((m) => [m.nome, m])));
 	const opcoes = $derived([
 		...MODELOS_LOCAIS.map(({ nome, resumo, download }) => ({ nome, resumo, download })),
 		...(situacao?.modelos ?? [])
@@ -168,7 +169,7 @@
 		<fieldset class="modelos" bind:this={lista}>
 			<legend>Modelo</legend>
 			{#each opcoes as o (o.nome)}
-				{@const tamanho = baixados.get(o.nome)}
+				{@const baixado = baixados.get(o.nome)}
 				<label class="modelo">
 					<input
 						type="radio"
@@ -180,8 +181,13 @@
 					<span class="nome">{o.nome}</span>
 					<span class="detalhe">
 						{#if o.resumo}<span>{o.resumo}</span>{/if}
-						{#if tamanho !== undefined}
-							<span class="baixado">Baixado, {gb(tamanho)}</span>
+						{#if baixado}
+							<span class="baixado">Baixado, {gb(baixado.tamanho)}</span>
+							<span>
+								{baixado.ouve
+									? `Ouve: a equipe pode falar com o ${NOME_DO_ASSISTENTE} pelo microfone.`
+									: 'Não ouve: com ele, a equipe só escreve.'}
+							</span>
 						{:else if baixando?.modelo === o.nome}
 							<span>Baixando agora</span>
 						{:else}

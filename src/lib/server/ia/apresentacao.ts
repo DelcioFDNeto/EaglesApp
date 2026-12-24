@@ -3,6 +3,7 @@
  * costuma ser "Oi, Asa" ou "O que você faz?", e um modelo inventaria o que o app sabe fazer.
  */
 import { NOME_DO_ASSISTENTE as NOME } from '$shared/assistente';
+import { MAX_SEGUNDOS } from '$shared/audio-ia';
 import { normalizar } from './frase';
 import { gentileza } from './leitura';
 
@@ -88,6 +89,24 @@ const SOBRE_SI = new RegExp(
 		`${ELE} eh? (?:um |uma )?(?:robo|bot|ia|inteligencia artificial|programa|maquina|pessoa|human[oa]|gente|real)(?: de verdade| mesmo)?`
 	].join('|')})$`
 );
+const UM_AUDIO = '(?:uma? )?(?:audios?|mensage(?:m|ns) de (?:voz|audio))';
+const POR_VOZ = '(?:por|em) (?:voz|audio)';
+/** Também só a mensagem inteira: "Deus me ouve?" e "quem cuida do áudio?" são outra conversa. */
+const SOBRE_OUVIR = new RegExp(
+	`^(?:${[
+		`${ELE} (?:tambem )?(?:me )?(?:ouve|escuta|(?:consegue|pode|sabe) (?:me )?(?:ouvir|escutar))(?: ${UM_AUDIO}| a? ?minha voz)?`,
+		`${ELE} (?:tambem )?(?:entende|aceita|recebe) ${UM_AUDIO}`,
+		`(?:como )?(?:(?:eu )?(?:posso|consigo|faco (?:para|pra))|da (?:para|pra)) (?:te )?(?:mandar|enviar|gravar) ${UM_AUDIO}(?: (?:para|pra) ${ELE})?`,
+		`como (?:eu )?(?:te )?(?:mando|envio|gravo) ${UM_AUDIO}(?: (?:para|pra) ${ELE})?`,
+		`(?:como )?(?:(?:eu )?(?:posso|consigo|faco (?:para|pra))|da (?:para|pra)) falar (?:com ${ELE} )?${POR_VOZ}`,
+		`como (?:eu )?falo (?:com ${ELE} )?${POR_VOZ}`
+	].join('|')})$`
+);
+/** Vale com qualquer modelo ligado: quem mostra o microfone é a tela, quando ele ouve. */
+const COMO_FALAR = paragrafos(
+	`Quando aparece um microfone ao lado do campo de mensagem, ouço, sim. Toque nele, fale por até ${MAX_SEGUNDOS} segundos e toque em Pronto: eu passo para texto, e você confere antes de enviar. Sua voz vai só ao nosso servidor e não fica guardada.`,
+	'Se ele não aparece, o modelo de IA que está ligado não ouve, ou este aparelho não grava.'
+);
 const CUMPRIMENTO_NA_FRENTE = /^(?:(?:oi+e*|ola|opa|e ai|ei|hey|bom dia|boa tarde|boa noite) )+/;
 
 function devolver(cumprimento: string): string {
@@ -110,5 +129,7 @@ export function responderSobreSi(
 	if (oi) {
 		return `${devolver(t)} Sou o ${NOME}, assistente dos Eagles. ${oQuePedir(comModelo, fazer)}`;
 	}
-	return SOBRE_SI.test(t.replace(CUMPRIMENTO_NA_FRENTE, '')) ? quemSou(comModelo, fazer) : null;
+	const pergunta = t.replace(CUMPRIMENTO_NA_FRENTE, '');
+	if (SOBRE_OUVIR.test(pergunta)) return COMO_FALAR;
+	return SOBRE_SI.test(pergunta) ? quemSou(comModelo, fazer) : null;
 }

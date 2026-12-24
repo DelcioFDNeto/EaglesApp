@@ -22,7 +22,8 @@ const INTERVALO_AQUECER_MS = 60_000;
 /** O modelo sai inteiro do disco: num disco lento, passa do limite de uma pergunta. */
 const LIMITE_DA_CARGA_MS = 10 * 60_000;
 
-type Mensagem = { role: 'system' | 'user'; content: string };
+/** `images` leva também o som, em base64: o Ollama reconhece o arquivo pelo começo dele. */
+type Mensagem = { role: 'system' | 'user'; content: string; images?: string[] };
 
 /** Uma linha da resposta do Ollama. */
 type Linha = {
@@ -74,13 +75,13 @@ function lerErro(bruto: string): string {
 	return erro.replace(/\s+/g, ' ').slice(0, 220);
 }
 
+export type ModeloBaixado = { nome: string; tamanho: number; ouve?: true };
+
 /** Os baixados que conversam: nada da nuvem do Ollama, nem modelo que só indexa texto. */
 export async function modelosBaixados(
 	config: ConfigProvedor,
 	{ fetchImpl = fetch, limiteMs = config.IA_TIMEOUT_MS } = {}
-): Promise<
-	{ ok: true; modelos: Array<{ nome: string; tamanho: number }> } | { ok: false; erro: string }
-> {
+): Promise<{ ok: true; modelos: ModeloBaixado[] } | { ok: false; erro: string }> {
 	const res = await fetchImpl(`${baseOllama(config.baseUrl)}/api/tags`, {
 		headers: cabecalhosOllama(config),
 		signal: AbortSignal.timeout(limiteMs)
@@ -94,7 +95,11 @@ export async function modelosBaixados(
 	} | null;
 	const modelos = (dados?.models ?? [])
 		.filter((m) => !m.remote_host && (m.capabilities?.includes('completion') ?? true))
-		.map((m) => ({ nome: m.name?.trim() ?? '', tamanho: m.size ?? 0 }))
+		.map((m) => ({
+			nome: m.name?.trim() ?? '',
+			tamanho: m.size ?? 0,
+			...(m.capabilities?.includes('audio') && { ouve: true as const })
+		}))
 		.filter((m) => m.nome && !rodaForaDoServidor(null, m.nome))
 		.sort((a, b) => a.nome.localeCompare(b.nome));
 	return { ok: true, modelos };
@@ -363,7 +368,10 @@ async function conversar(
 	};
 }
 
-export async function chamarOllama(p: ChamadaLlm): Promise<RespostaLlm> {
+async function pedirNaVez(
+	mensagens: Mensagem[],
+	p: Omit<ChamadaLlm, 'system' | 'user'>
+): Promise<RespostaLlm> {
 	const base = baseOllama(p.config.baseUrl);
 	const fora = rodaForaDoServidor(base, p.config.IA_MODELO);
 	if (fora) return indisponivel(fora);
@@ -374,27 +382,45 @@ export async function chamarOllama(p: ChamadaLlm): Promise<RespostaLlm> {
 	if (vez === 'ocupado') return fila.aquecendo ? CARREGANDO : OCUPADO;
 	let r: RespostaLlm;
 	try {
-		r = await conversar(
-			base,
-			[
-				{ role: 'system', content: p.system },
-				{ role: 'user', content: p.user }
-			],
-			p
-		);
+		r = await conversar(base, mensagens, p);
 	} finally {
 		vez();
 	}
 	// O Ollama joga fora a carga de quem desistiu. Outra começa, para a próxima pergunta achar pronto.
-	if (r === PASSOU_DO_LIMITE) void aquecerOllama(p.config, p.system);
+	if (r === PASSOU_DO_LIMITE) {
+		void aquecerOllama(p.config, mensagens.find((m) => m.role === 'system')?.content);
+	}
 	return r;
 }
 
+export const chamarOllama = (p: ChamadaLlm): Promise<RespostaLlm> =>
+	pedirNaVez(
+		[
+			{ role: 'system', content: p.system },
+			{ role: 'user', content: p.user }
+		],
+		p
+	);
+
 /**
- * Carrega o modelo e lê as instruções enquanto a pessoa ainda escreve: a primeira resposta sai
- * segundos antes. No máximo uma vez por minuto, e nunca na frente de quem já perguntou.
+ * O que foi dito num WAV. Vai pela porta da conversa e com o mesmo contexto: a de transcrição do
+ * Ollama usa outro, e o modelo recarregaria a cada troca entre ouvir e responder.
  */
-export async function aquecerOllama(config: ConfigProvedor, system: string): Promise<boolean> {
+export const ouvirOllama = (
+	audio: Uint8Array,
+	{ instrucao, ...p }: Omit<ChamadaLlm, 'system' | 'user'> & { instrucao: string }
+): Promise<RespostaLlm> =>
+	pedirNaVez(
+		[{ role: 'user', content: instrucao, images: [Buffer.from(audio).toString('base64')] }],
+		p
+	);
+
+/**
+ * Carrega o modelo e lê as instruções, se houver, enquanto a pessoa ainda escreve ou fala: a
+ * primeira resposta sai segundos antes. No máximo uma vez por minuto, e nunca na frente de quem já
+ * perguntou.
+ */
+export async function aquecerOllama(config: ConfigProvedor, system?: string): Promise<boolean> {
 	if (!config.ativo || config.IA_PROVEDOR !== 'ollama') return false;
 	const base = baseOllama(config.baseUrl);
 	if (rodaForaDoServidor(base, config.IA_MODELO)) return false;
@@ -406,7 +432,7 @@ export async function aquecerOllama(config: ConfigProvedor, system: string): Pro
 	if (typeof vez === 'string') return false;
 	fila.aquecendo = true;
 	try {
-		const r = await conversar(base, [{ role: 'system', content: system }], {
+		const r = await conversar(base, system ? [{ role: 'system', content: system }] : [], {
 			config: { ...config, IA_TIMEOUT_MS: LIMITE_DA_CARGA_MS },
 			maxTokens: 1
 		});

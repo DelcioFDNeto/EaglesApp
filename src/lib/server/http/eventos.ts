@@ -1,6 +1,4 @@
 /** Resposta que sai aos poucos: um `data:` de JSON por vez (Server-Sent Events). */
-import type { EventoDaConversa } from '$shared/conversa-ia';
-
 /** Proxy e operadora derrubam conexão calada; a linha que começa com ":" ninguém lê. */
 const SINAL_DE_VIDA_MS = 15_000;
 
@@ -8,8 +6,11 @@ const SINAL_DE_VIDA_MS = 15_000;
  * `trabalhar` manda os eventos por `enviar`; `sinal` aborta quando quem lê vai embora. O status já
  * saiu como 200 quando algo falha, então o erro também é um evento.
  */
-export function emEventos(
-	trabalhar: (enviar: (evento: EventoDaConversa) => void, sinal: AbortSignal) => Promise<void>
+export function emEventos<E>(
+	trabalhar: (
+		enviar: (evento: E | { tipo: 'erro'; erro: string }) => void,
+		sinal: AbortSignal
+	) => Promise<void>
 ): Response {
 	const saiu = new AbortController();
 	const bytes = new TextEncoder();
@@ -18,7 +19,7 @@ export function emEventos(
 			const escrever = (texto: string) => {
 				if (!saiu.signal.aborted) controle.enqueue(bytes.encode(texto));
 			};
-			const enviar = (evento: EventoDaConversa) => escrever(`data: ${JSON.stringify(evento)}\n\n`);
+			const enviar = (evento: unknown) => escrever(`data: ${JSON.stringify(evento)}\n\n`);
 			const vivo = setInterval(() => escrever(': ainda aqui\n\n'), SINAL_DE_VIDA_MS);
 			void trabalhar(enviar, saiu.signal)
 				.catch((erro) => {

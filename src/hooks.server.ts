@@ -156,7 +156,11 @@ const handleSeguranca: Handle = async ({ event, resolve }) => {
 	response.headers.set('X-Content-Type-Options', 'nosniff');
 	response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 	response.headers.set('X-Frame-Options', 'DENY');
-	response.headers.set('Permissions-Policy', 'geolocation=(), microphone=(), payment=(), usb=()');
+	// O microfone é só para falar com o Asa; o mesmo valor está no firebase.json, que serve o app.
+	response.headers.set(
+		'Permissions-Policy',
+		'geolocation=(), microphone=(self), payment=(), usb=()'
+	);
 
 	// HSTS só sob HTTPS — em desenvolvimento (http://localhost) prenderia o
 	// navegador a um esquema que a máquina local não serve.

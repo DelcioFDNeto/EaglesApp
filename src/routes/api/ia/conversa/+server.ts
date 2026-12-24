@@ -1,11 +1,9 @@
 import { json } from '@sveltejs/kit';
-import { and, count, eq, gte } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
 import { aiInteractionLog } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere, type Actor } from '$server/policy/policy';
-import { dataLocal } from '$server/eventos/recorrencia';
 import { emEventos } from '$server/http/eventos';
 import { esquemaConversa } from '$server/ia/conversa';
 import { responderComCuidado } from '$server/ia/cuidado';
@@ -17,7 +15,12 @@ import {
 	type Respondida,
 	type SemResposta
 } from '$server/ia/responder';
-import { LIMITE_DIARIO_MENSAGENS, type RespostaConversa } from '$shared/conversa-ia';
+import { usosHoje } from '$server/ia/uso';
+import {
+	LIMITE_DIARIO_MENSAGENS,
+	type EventoDaConversa,
+	type RespostaConversa
+} from '$shared/conversa-ia';
 
 /**
  * Chat do Assistente (desenhos: docs/superpowers/specs/2026-12-07-chat-ia-design.md e
@@ -57,7 +60,7 @@ export const POST = async ({ request, locals, url }) => {
 	const entrada = parsed.data;
 
 	const agora = new Date();
-	const usadas = await usadasHoje(banco, actor, agora);
+	const usadas = await usosHoje(banco, actor.personId, 'pergunta', agora);
 	// Pedido de socorro tem resposta mesmo depois do limite do dia.
 	const cuidado = responderComCuidado(entrada.mensagens.at(-1)!.texto);
 	if (!cuidado && usadas >= LIMITE_DIARIO_MENSAGENS) {
@@ -92,7 +95,7 @@ export const POST = async ({ request, locals, url }) => {
 		const r = await responder();
 		return 'erro' in r ? json({ erro: r.erro }, { status: 503 }) : json(r);
 	}
-	return emEventos(async (enviar, sinal) => {
+	return emEventos<EventoDaConversa>(async (enviar, sinal) => {
 		const r = await responder({
 			aoEsperar: (naFrente) => enviar({ tipo: 'espera', naFrente }),
 			aoReceber: (texto) => enviar({ tipo: 'pedaco', texto }),
@@ -115,21 +118,6 @@ function paginaAberta(url: URL): PaginaAberta | null {
 }
 
 type Banco = ReturnType<typeof db>;
-
-async function usadasHoje(banco: Banco, actor: Actor, agora: Date): Promise<number> {
-	const inicioDoDia = new Date(`${dataLocal(agora)}T00:00:00-03:00`);
-	const [uso] = await banco
-		.select({ total: count() })
-		.from(aiInteractionLog)
-		.where(
-			and(
-				eq(aiInteractionLog.actorPersonId, actor.personId),
-				eq(aiInteractionLog.kind, 'pergunta'),
-				gte(aiInteractionLog.createdAt, inicioDoDia)
-			)
-		);
-	return Number(uso?.total ?? 0);
-}
 
 /** Log de uso da IA: que assuntos ou pedido, nunca o texto da conversa (pode ter dado pessoal). */
 async function registrar(
