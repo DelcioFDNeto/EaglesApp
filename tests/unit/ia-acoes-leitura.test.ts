@@ -47,6 +47,8 @@ describe('presença', () => {
 		['marca presença pra mim no culto', ['vou', 'culto']],
 		['vou na noite de jogos', ['vou', '+noite +jogo']],
 		['vou sim, se Deus quiser, no próximo PG', ['vou', 'pg']],
+		['vou poder ir no PG', ['vou', 'pg']],
+		['vou conseguir participar do culto sim', ['vou', 'culto']],
 		['não vou no PG', ['nao_vou', 'pg']],
 		['n vou poder ir ao culto', ['nao_vou', 'culto']],
 		['ñ vou no PG', ['nao_vou', 'pg']],

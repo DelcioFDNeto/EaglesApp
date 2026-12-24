@@ -13,6 +13,7 @@ import type { Actor } from '$server/policy/policy';
 import type { Atalho } from '$shared/conversa-ia';
 import { horaDoEncontro } from '$shared/convite';
 import { itensNavegacao } from '$lib/navegacao';
+import { conhecidosDe } from '../acoes/contexto';
 import { assuntosCitados } from '../conversa';
 import { ler, lerConversa, naPaginaDoEncontro, type Assunto, type Leitura } from '../leitura';
 import { hojeEmBrasilia, inicioDoDia, numeroDoDia } from '../periodos';
@@ -59,7 +60,9 @@ export async function responderDireto(
 ): Promise<RespostaDireta | null> {
 	const partes: ParteDe[] = [];
 	const responder = (l: Leitura) => responderPergunta(new Pedido(banco, actor, l, opcoes));
-	for (const l of lerConversa(textos, opcoes.agora, opcoes.pagina?.perguntas)) {
+	const { agora, pagina } = opcoes;
+	const conhecidos = await conhecidosDe(banco, actor, textos, agora);
+	for (const l of lerConversa(textos, agora, pagina?.perguntas, conhecidos)) {
 		const lidas =
 			(await responder(l)) ??
 			(l.senao && (!l.seRespondida || (await responder(l.seRespondida)))

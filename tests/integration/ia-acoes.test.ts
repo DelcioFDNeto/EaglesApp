@@ -9,6 +9,7 @@ import { cenario, em } from './helpers/equipe';
 import { setTestDatabase } from '../../src/lib/server/db';
 import { resetEnvCache } from '../../src/lib/server/env';
 import { proporAcao, type PropostaLida } from '../../src/lib/server/ia/acoes';
+import { responderDireto } from '../../src/lib/server/ia/direto';
 import { encontroDaPagina } from '../../src/lib/server/ia/direto/encontros';
 import { Pseudonimos, nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
 import { loadActor } from '../../src/lib/server/policy/actor';
@@ -42,14 +43,24 @@ const guardar = (onde: Record<string, string>, chaves: string[], linhas: Array<{
 
 type Aberto = { evento: string; perguntas?: number } | null;
 
-async function pedir(quem: string, textos: string[], aberto: Aberto = null) {
+async function preparar(quem: string, aberto: Aberto) {
 	const actor = (await loadActor(ctx.db, id[quem]!))!;
 	const equipe = await nomesConhecidos(ctx.db, ctx.teamId);
 	const p = new Pseudonimos();
 	p.conhecer(equipe);
 	const encontro = aberto && (await encontroDaPagina(ctx.db, actor, ev[aberto.evento]!));
 	const pagina = encontro && { encontro, perguntas: aberto.perguntas ?? 1 };
-	return proporAcao(ctx.db, actor, textos, { agora: new Date(), p, equipe, pagina });
+	return { actor, opcoes: { agora: new Date(), p, equipe, pagina } };
+}
+
+async function pedir(quem: string, textos: string[], aberto: Aberto = null) {
+	const { actor, opcoes } = await preparar(quem, aberto);
+	return proporAcao(ctx.db, actor, textos, opcoes);
+}
+/** O que o banco responde a uma mensagem que não é pedido. */
+async function perguntar(quem: string, textos: string[], aberto: Aberto = null) {
+	const { actor, opcoes } = await preparar(quem, aberto);
+	return (await responderDireto(ctx.db, actor, textos, opcoes))?.texto ?? null;
 }
 
 type Cartao<T> = PropostaLida & { acao: Extract<AcaoProposta, { tipo: T }> };
@@ -821,6 +832,62 @@ describe('o que ele ainda não faz', () => {
 		expect(r.texto).toMatch(/aba Chamada/);
 		const membro = await soTexto('fulano', 'confirma o Ciclano no PG');
 		expect(membro.texto).toBe('Cada pessoa confirma a própria presença, na página do encontro.');
+	});
+});
+
+describe('depois de um pedido', () => {
+	it.each([
+		['fulano', 'Confirma que eu vou no PG', 'quem mais vai?'],
+		['fulano', 'não posso fazer a dinâmica do PG, vou viajar', 'quem vai?'],
+		['lider', 'Coloca o Ciclano na recepção do PG', 'quem vai?'],
+		['lider', 'Cria uma tarefa para o Ciclano no PG: levar o som', 'quem vai?'],
+		['lider', 'Marca um PG para sábado às 19h na casa do Fulano', 'quem vai?'],
+		['lider', 'Cancela o PG de sábado', 'quem vai?'],
+		['lider', 'Confirma que eu vou no PG', 'e o Ciclano?']
+	])('a pergunta é do mesmo encontro (%s: "%s")', async (quem, antes, texto) => {
+		expect(await perguntar(quem, [antes, texto])).toMatch(
+			/^PG da Semana \(sábado, 26\/12, às 19h30\)\n(?:Vai|Vão|Ciclano)/
+		);
+	});
+
+	it('outro pedido também', async () => {
+		const { acao } = await cartao('escalar', 'lider', [
+			'Coloca o Ciclano na recepção do PG',
+			'coloca o Fulano Pereira no louvor'
+		]);
+		expect(acao).toMatchObject({ encontroId: ev.pg, funcaoId: f.louvor, pessoaId: id.outro });
+		// O próximo que espera a resposta dela é o culto.
+		for (const antes of [
+			'Coloca o Ciclano na recepção do PG',
+			'Coloca o Ciclano para tocar no PG',
+			'Quem faz a recepção no PG?'
+		]) {
+			const nao = await cartao('presenca', 'lider', [antes, 'não vou']);
+			expect(nao.acao.encontroId, antes).toBe(ev.pg);
+		}
+	});
+
+	it('na página de um encontro, continua nele', async () => {
+		const textos = (texto: string) => ['Coloca o Ciclano na escala', texto];
+		const aberto = { evento: 'pg2', perguntas: 2 };
+		const { acao } = await cartao('presenca', 'lider', textos('não vou poder ir'), aberto);
+		expect(acao.encontros.map((e) => e.id)).toEqual([ev.pg2]);
+		expect(await perguntar('lider', textos('quem vai?'), aberto)).toContain('02/01/2027');
+	});
+
+	it('o que não é de encontro nenhum não muda de assunto', async () => {
+		for (const [quem, pedido] of [
+			['lider', 'Cria uma tarefa para sexta: comprar copos'],
+			['fulano', 'terminei a tarefa do gelo'],
+			['fulano', 'muda minha senha']
+		] as const) {
+			const textos = ['Quando é o próximo PG?', pedido, 'quem vai?'];
+			expect(await perguntar(quem, textos), pedido).toMatch(/^PG da Semana \(sábado, 26\/12/);
+		}
+	});
+
+	it('encontro que não está na agenda continua sem resposta', async () => {
+		expect(await perguntar('fulano', ['me inscreve no churrasco', 'quem vai?'])).toBeNull();
 	});
 });
 

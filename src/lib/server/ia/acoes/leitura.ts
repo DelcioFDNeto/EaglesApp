@@ -8,8 +8,8 @@
  *
  * Puro: sem banco e sem rede.
  */
-import { noComeco, noFim, normalizar, raiz, re, Frase } from '../frase';
-import { gentileza, lerEncontro } from '../leitura';
+import { noComeco, noFim, normalizar, palavrasDe, raiz, re, Frase } from '../frase';
+import { gentileza, lerEncontro, type Leitura } from '../leitura';
 import { lerEscalar, lerMarcar, lerTarefa } from './novo';
 import {
 	CONFIRMA,
@@ -18,6 +18,7 @@ import {
 	PERGUNTA,
 	REGISTRA,
 	TIPO,
+	citaEncontro,
 	comFoco,
 	preparar,
 	semLigacao,
@@ -211,4 +212,28 @@ export function lerAcao(texto: string, ctx: ContextoDoPedido): PedidoDeAcao[] {
 		if (lidas.length > 0) return lidas;
 	}
 	return [];
+}
+
+/** O encontro de que fala um pedido, para a mensagem que vem depois dele (`Conhecidos`). */
+export function encontroDoPedido(texto: string, ctx: ContextoDoPedido): Leitura | null | undefined {
+	const [lida] = lerAcao(texto, ctx);
+	if (!lida) return undefined;
+	const { l } = lida;
+	switch (lida.acao) {
+		case 'presenca':
+			return { ...l, assuntos: ['confirmacoes'] };
+		case 'servir':
+		case 'escalar':
+			return { ...l, assuntos: ['escalas'] };
+		case 'encontro': {
+			const tipos = lida.tipo ? [lida.tipo] : [];
+			const doTitulo = palavrasDe(lida.titulo).filter((w) => !tipos.includes(w));
+			return { ...l, tipos, periodo: lida.dia, sobra: doTitulo };
+		}
+		case 'tarefa':
+		case 'nao_faz':
+			return citaEncontro(l) ? l : null;
+		case 'concluir':
+			return lida.explicito ? null : undefined;
+	}
 }

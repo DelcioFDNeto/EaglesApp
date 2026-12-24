@@ -496,6 +496,22 @@ describe('quem vai', () => {
 		);
 	});
 
+	it('depois de falar de uma função, é do encontro dela', async () => {
+		expect(await texto('lider', 'quem faz a recepção no PG?', 'quem vai?')).toMatch(
+			/^PG da Semana \(sábado, 26\/12, às 19h30\)\nVão \(2/
+		);
+	});
+
+	it('"quem mais" é "quem"', async () => {
+		for (const [mais, igual] of [
+			['quem mais vai no PG?', 'quem vai no PG?'],
+			['quem mais confirmou no PG?', 'quem confirmou no PG?'],
+			['quem mais está na escala do PG?', 'quem está na escala do PG?']
+		] as const) {
+			expect(await texto('lider', mais), mais).toBe(await texto('lider', igual));
+		}
+	});
+
 	it('quem não vai', async () => {
 		expect(await texto('lider', 'quem não vai no PG?')).toBe(
 			'PG da Semana (sábado, 26/12, às 19h30)\nNão vai (1): Ciclano Souza.'

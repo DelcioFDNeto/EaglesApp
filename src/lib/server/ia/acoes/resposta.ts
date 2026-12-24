@@ -119,7 +119,7 @@ const TALVEZ = re(
 	`(?:que )?(?:talvez(?: eu)?(?: (?:va|vou|apareca|consiga ir))?|(?:eu )?acho que (?:eu )?vou|(?:eu )?(?:ainda )?${NAO} sei(?: ainda)? se (?:eu )?(?:vou|posso|consigo)(?: ir)?|(?:eu )?vou (?:tentar|ver se (?:consigo|posso|da))(?: (?:${IR}))?|(?:to|estou) (?:na|em) duvida)`
 );
 const VOU = re(
-	`(?:que )?(?:eu )?(?:vou(?: sim)?(?: (?:${IR}))?|irei|estarei(?: la| presente)?|(?:posso|consigo|quero|pretendo|vou poder|vou conseguir) (?:${IR})|(?:podem? )?cont(?:ar?|em|e) comigo|(?:to|estou) dentro|(?:minha )?presenca confirmada|confirmad[oa]|confirmo|confirm[ae]r?)`
+	`(?:que )?(?:eu )?(?:(?:posso|consigo|quero|pretendo|vou poder|vou conseguir) (?:${IR})|vou(?: sim)?(?: (?:${IR}))?|irei|estarei(?: la| presente)?|(?:podem? )?cont(?:ar?|em|e) comigo|(?:to|estou) dentro|(?:minha )?presenca confirmada|confirmad[oa]|confirmo|confirm[ae]r?)`
 );
 /** Dito assim, sem mais nada, pode ser resposta a qualquer pergunta: só vale com um encontro. */
 const SOLTO =

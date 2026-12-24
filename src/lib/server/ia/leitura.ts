@@ -254,6 +254,8 @@ const CONFIRMACOES = re(
 const FREQUENCIA = re(
 	'listas? de presencas?|frequencias?|presencas?|faltas?|faltei|faltou|faltaram|vim|veio|vieram|compareceu|compareceram|presentes?|chamadas?|participei|participou|participaram|assiduidade'
 );
+/** "Quem mais vai?" pergunta o mesmo que "quem vai?". */
+const QUEM_MAIS = re('(?<= quem )mais');
 const QUEM_VAI = re(
 	'quem (?:e que )?(?:ja )?(?:vai|vao|vem)|quant[oa]s?(?: pessoas)? (?:vai|vao|vem|irao)'
 );
@@ -393,6 +395,7 @@ export function ler(texto: string, agora: Date, contexto: Contexto = {}): Leitur
 	if (frase.tirar(PEDE_ACAO)) sobra.push('acao');
 	l.passado = frase.tem(VERBO_NO_PASSADO);
 	frase.tirarTodas(PEDIDO);
+	frase.tirar(QUEM_MAIS);
 	const contagem =
 		frase.tirar(CONTAGEM) !== null || (foco !== null && frase.tirar(QUANTO_FALTA) !== null);
 
@@ -665,11 +668,27 @@ function lerMensagem(texto: string, agora: Date, contexto: Contexto): Leitura[] 
 	return separadas ? lidas : inteira;
 }
 
+/** O que só se entende conhecendo as pessoas e as funções da equipe (`acoes/contexto.ts`). */
+export type Conhecidos = {
+	/**
+	 * O encontro de que fala um pedido ("coloca o Fulano na recepção do PG"): `null` quando ele não é
+	 * de encontro nenhum, `undefined` quando a mensagem não pede nada.
+	 */
+	doPedido: (texto: string, contexto: Contexto) => Leitura | null | undefined;
+	/** "Quem faz a recepção no PG?" e, depois, "quem vai?": a recepção não é o nome do encontro. */
+	semFuncoes: (l: Leitura) => Leitura;
+};
+
 /**
  * De que se falava antes da última das mensagens da pessoa. `naPagina`: quantas delas, das últimas,
  * foram feitas com a página do mesmo encontro aberta.
  */
-export function contextoDaUltima(textos: readonly string[], agora: Date, naPagina = 0): Contexto {
+export function contextoDaUltima(
+	textos: readonly string[],
+	agora: Date,
+	naPagina = 0,
+	conhecidos?: Conhecidos
+): Contexto {
 	let anterior: Leitura | null = null;
 	let perguntouNela = false;
 	const contexto = (i: number): Contexto => {
@@ -677,23 +696,31 @@ export function contextoDaUltima(textos: readonly string[], agora: Date, naPagin
 		// Quem abriu o encontro depois da última pergunta fala dele, e não do que perguntou antes.
 		const foco = nela && !perguntouNela ? null : deEncontro(anterior);
 		const pagina = nela ? naPaginaDoEncontro() : {};
-		return { ...pagina, anterior, foco: foco ?? pagina.foco ?? null };
+		const deAntes = foco && (conhecidos?.semFuncoes(foco) ?? foco);
+		return { ...pagina, anterior, foco: deAntes ?? pagina.foco ?? null };
 	};
 	textos.slice(0, -1).forEach((texto, i) => {
-		// "Obrigado!" no meio não muda de que se falava.
+		// "Obrigado!" no meio não muda de que se falava, nem "terminei a tarefa do gelo".
 		if (gentileza(texto)) return;
-		anterior = lerMensagem(texto, agora, contexto(i)).at(-1) ?? null;
+		const pedido = conhecidos?.doPedido(texto, contexto(i));
+		if (pedido === null) return;
+		anterior = pedido ?? lerMensagem(texto, agora, contexto(i)).at(-1) ?? null;
 		perguntouNela ||= i >= textos.length - naPagina;
 	});
 	return contexto(textos.length - 1);
 }
 
 /** Lê a conversa (as mensagens da pessoa em ordem) e devolve o que a última pergunta. */
-export function lerConversa(textos: readonly string[], agora: Date, naPagina = 0): Leitura[] {
+export function lerConversa(
+	textos: readonly string[],
+	agora: Date,
+	naPagina = 0,
+	conhecidos?: Conhecidos
+): Leitura[] {
 	const ultima = textos.at(-1);
 	return ultima === undefined
 		? []
-		: lerMensagem(ultima, agora, contextoDaUltima(textos, agora, naPagina));
+		: lerMensagem(ultima, agora, contextoDaUltima(textos, agora, naPagina, conhecidos));
 }
 
 /** O encontro que um pedido cita ("no PG de sábado"). O que sobra na frase pode ser o título dele. */

@@ -1,5 +1,6 @@
 /** Escalas e tarefas: quem faz o quê, e o que falta. */
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
+import type { Database } from '$server/db';
 import { escala, eventRegistration, person, responsabilidade } from '$server/db/schema';
 import { can, groupsWhere } from '$server/policy/policy';
 import { presencaDeQuemEstaNaEscala } from '$server/responsabilidades/resposta';
@@ -63,11 +64,9 @@ const VERBOS = new Set(
 	)
 );
 
-/** As funções da equipe que a pergunta cita, e as palavras que ela gastou com isso. */
-export async function funcoesCitadas(
-	p: Pedido
-): Promise<{ funcoes: Funcao[]; todas: Funcao[]; usou: Set<string> }> {
-	const todas = await p.banco
+/** As funções da equipe, na ordem da tela. */
+export const funcoesDaEquipe = (banco: Database, teamId: string): Promise<Funcao[]> =>
+	banco
 		.select({
 			id: responsabilidade.id,
 			nome: responsabilidade.nome,
@@ -75,11 +74,14 @@ export async function funcoesCitadas(
 			ativo: responsabilidade.ativo
 		})
 		.from(responsabilidade)
-		.where(eq(responsabilidade.teamId, p.actor.teamId))
+		.where(eq(responsabilidade.teamId, teamId))
 		.orderBy(asc(responsabilidade.ordem), asc(responsabilidade.nome));
+
+/** As funções que estas palavras citam, e as que elas gastaram com isso. */
+export function citadasEm(todas: readonly Funcao[], palavras: readonly string[]) {
 	const usou = new Set<string>();
 	const funcoes = new Set<Funcao>();
-	for (const w of p.l.sobra) {
+	for (const w of palavras) {
 		const procuradas = [w, ...(DITAS.get(w) ?? [])];
 		for (const f of todas) {
 			const nome = palavrasDe(f.nome);
@@ -88,8 +90,14 @@ export async function funcoesCitadas(
 			usou.add(w);
 		}
 	}
-	if (funcoes.size > 0) for (const w of p.l.sobra) if (VERBOS.has(w)) usou.add(w);
-	return { funcoes: [...funcoes], todas, usou };
+	if (funcoes.size > 0) for (const w of palavras) if (VERBOS.has(w)) usou.add(w);
+	return { funcoes: [...funcoes], usou };
+}
+
+/** As da pergunta. */
+export async function funcoesCitadas({ banco, actor, l }: Pedido) {
+	const todas = await funcoesDaEquipe(banco, actor.teamId);
+	return { todas, ...citadasEm(todas, l.sobra) };
 }
 
 // ---------------------------------------------------------------------------

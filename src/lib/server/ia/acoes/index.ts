@@ -5,18 +5,13 @@
  * sabe, dentro do que a pessoa pode fazer nas telas. Nada é gravado: quem grava é ela, no cartão,
  * pelas rotas das telas, que conferem tudo de novo.
  */
-import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '$server/db';
-import { groupMember, person } from '$server/db/schema';
-import { naoEhMaster } from '$server/lideranca/regras';
 import { can, type Actor } from '$server/policy/policy';
-import { MAIORIDADE, idadeEm } from '$shared/idade';
 import { Pedido, type Opcoes } from '../direto/comum';
-import { palavrasDe } from '../frase';
 import { contextoDaUltima } from '../leitura';
+import { conhecidosDe, pessoasCitaveis } from './contexto';
 import { lerAcao, type PedidoDeAcao } from './leitura';
 import { naoFaz } from './nao-faz';
-import type { PessoaCitavel } from './pedido';
 import { proporEncontro, proporEscala } from './propor-encontro';
 import { proporPresenca, proporServir } from './propor-resposta';
 import { proporConclusao, proporTarefa } from './propor-tarefa';
@@ -35,11 +30,10 @@ export async function proporAcao(
 	opcoes: Opcoes
 ): Promise<PropostaLida | null> {
 	const { agora, pagina } = opcoes;
-	const lidas = lerAcao(textos.at(-1)!, {
-		...contextoDaUltima(textos, agora, pagina?.perguntas),
-		agora,
-		pessoas: await pessoasCitaveis(banco, actor, agora)
-	});
+	const pessoas = await pessoasCitaveis(banco, actor, agora);
+	const conhecidos = await conhecidosDe(banco, actor, textos, agora, pessoas);
+	const contexto = contextoDaUltima(textos, agora, pagina?.perguntas, conhecidos);
+	const lidas = lerAcao(textos.at(-1)!, { ...contexto, agora, pessoas });
 	let duvida: PropostaLida | null = null;
 	for (const lida of lidas) {
 		const achada = await propor(new Pedido(banco, actor, lida.l, opcoes), lida);
@@ -81,30 +75,4 @@ function propor(p: Pedido, lida: PedidoDeAcao): Promise<Proposta | null> {
 		case 'nao_faz':
 			return naoFaz(p, lida.oque);
 	}
-}
-
-/** Quem um pedido pode citar pelo nome: os adultos, e os menores que a pessoa vê nas telas. */
-async function pessoasCitaveis(
-	banco: Database,
-	actor: Actor,
-	agora: Date
-): Promise<PessoaCitavel[]> {
-	const equipe = await banco
-		.select({
-			id: person.id,
-			nome: person.fullName,
-			nascimento: person.birthDate,
-			groupId: groupMember.groupId
-		})
-		.from(person)
-		.leftJoin(groupMember, eq(groupMember.personId, person.id))
-		.where(and(eq(person.teamId, actor.teamId), isNull(person.deletedAt), naoEhMaster(person.id)));
-	return equipe
-		.filter(
-			({ nascimento, groupId }) =>
-				nascimento === null ||
-				idadeEm(nascimento, agora) >= MAIORIDADE ||
-				can(actor, 'person.view', { groupId })
-		)
-		.map(({ id, nome }) => ({ id, palavras: new Set(palavrasDe(nome)) }));
 }
