@@ -363,6 +363,8 @@ describe('Onda 4', () => {
 			// A extensão periódica não duplica nada.
 			const r = await estenderSeriesAtivas(ctx.db);
 			expect(r.ocorrencias).toBe(0);
+			// A data é fixa: perto dela, este culto seria "o próximo encontro" dos testes seguintes.
+			await ctx.db.delete(eventTable).where(eq(eventTable.seriesId, serie.id));
 		});
 	});
 
@@ -683,7 +685,8 @@ describe('Onda 4', () => {
 
 		it('agenda e escopo de pessoas por subgrupo', async () => {
 			const a = await (await perguntar(tk.membro!, 'Quando é o próximo encontro?')).json();
-			expect(a.resposta).toMatch(/^PG A semanal: /);
+			// O de hoje, às 19h30, ou o da semana que vem, que mudou de nome, se o de hoje já começou.
+			expect(a.resposta).toMatch(/^PG A (semanal|\(novo horário\)): /);
 			const p = await (await perguntar(tk.conselheiroB!, 'Quantos visitantes temos?')).json();
 			expect(p.resposta).toBe('Visitante: 1 pessoa nos seus subgrupos.'); // Davi
 			const n = await (await perguntar(tk.conselheiroB!, 'Quantas pessoas temos?')).json();
