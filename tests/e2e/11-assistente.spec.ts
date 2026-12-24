@@ -79,6 +79,7 @@ test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 		await expect(conversa.getByText(/^(Você tem \d+|Você não tem) tarefas? aberta/)).toBeVisible();
 
 		await conversa.getByRole('link', { name: 'Ver tarefas' }).click();
+		// Volta no mesmo instante, com a troca de tela ainda por começar.
 		await page.waitForURL(/\/tarefas/);
 		await page.goBack();
 		await expect(conversa.getByText(/^(Você tem \d+|Você não tem) tarefas? aberta/)).toBeVisible();
