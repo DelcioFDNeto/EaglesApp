@@ -967,6 +967,54 @@ describe('na mesma mensagem', () => {
 		expect(r.aviso).toMatch(/Faço uma coisa de cada vez/);
 	});
 
+	it('conversa comum não vira pedido, nem resposta pronta', async () => {
+		const conversa = [
+			// Conselho, vida e fé.
+			'vou tentar',
+			'acho que vou',
+			'tô em dúvida',
+			'quero participar',
+			'me coloca pra cima',
+			'me põe no colo',
+			'me coloca no caminho certo',
+			'me lembra que Deus me ama',
+			'me ajuda a marcar um encontro com Deus',
+			'não vou servir a dois senhores',
+			'não posso servir a Deus assim',
+			'por Cristo na cruz fomos salvos',
+			'por eu ser menor posso ir ao retiro?',
+			'coloca Deus no centro da vida',
+			'não vou à igreja faz tempo',
+			'não posso contar isso',
+			'terminei meu namoro',
+			'já li a Bíblia inteira',
+			// Ajustes num texto que ele escreveu.
+			'coloca o título em negrito',
+			'adiciona um versículo no final',
+			'inclui o culto na explicação',
+			'troca a palavra amor por carinho',
+			'tira o último parágrafo',
+			'faz um convite para o retiro',
+			// Pergunta com cara de pedido, e grupo de WhatsApp.
+			'me confirma o horário do culto',
+			'me confirma se vai ter PG',
+			'me coloca no grupo',
+			'me tira do grupo'
+		];
+		for (const quem of ['lider', 'fulano']) {
+			for (const texto of conversa) {
+				expect((await pedir(quem, [texto]))?.texto ?? null, `${quem}: ${texto}`).toBeNull();
+			}
+		}
+		// Os mesmos começos, quando é pedido.
+		await cartao('escalar', 'lider', 'me escala');
+		await cartao('escalar', 'lider', 'me coloca no louvor');
+		await cartao('encontro', 'lider', 'adiciona um culto domingo às 18h');
+		await cartao('presenca', 'fulano', ['quem vai no PG de sábado?', 'acho que vou']);
+		await cartao('presenca', 'ciclano', 'me confirma no PG');
+		expect(await perguntar('fulano', ['me confirma o horário do culto'])).toContain('19h');
+	});
+
 	it('pergunta não é pedido, e nada foi gravado', async () => {
 		for (const texto of ['Eu vou no PG?', 'Como eu crio um evento?', 'Quem está na escala?']) {
 			expect(await pedir('lider', [texto]), texto).toBeNull();

@@ -270,6 +270,11 @@ describe('os detalhes da pergunta', () => {
 		expect(depois[0]!.sobra).toContain('igreja');
 	});
 
+	it('"me confirma o horário" pergunta', () => {
+		expect(lendo('me confirma o horário do culto')).toEqual(lendo('horário do culto'));
+		expect(lendo('me confirma se tem PG sábado?')).toEqual(lendo('tem PG sábado?'));
+	});
+
 	it('"endereço do PG" e "horário do culto" pedem um encontro só', () => {
 		for (const q of ['Endereço do PG', 'Horário do culto', 'Data do retiro', 'Local do ensaio']) {
 			expect(lendo(q), q).toMatchObject({ assuntos: ['agenda'], um: true, sobra: [] });

@@ -304,7 +304,7 @@ const NA_PRIMEIRA_PESSOA =
 	/\b(?:sirvo|servi|vim|faltei|participei|confirmei|respondi|paguei|(?:tenho|preciso)(?: que| de| pra| para)? fazer)\b/;
 /** "Eu quero saber…" fala de quem pergunta, não do que é perguntado. */
 const PEDIDO = re(
-	'(?:eu )?(?:quero|queria|gostaria|preciso)(?: de)? (?:saber|ver)|(?:eu )?(?:quero|queria)(?= (?:a|as|o|os|minhas?|meus?) )|(?:me )?(?:mostra|mostre|diz|diga|fala|fale|lista|liste)(?: pra mim)?'
+	'(?:eu )?(?:quero|queria|gostaria|preciso)(?: de)? (?:saber|ver)|(?:eu )?(?:quero|queria)(?= (?:a|as|o|os|minhas?|meus?) )|(?:me )?(?:mostra|mostre|diz|diga|fala|fale|lista|liste)(?: pra mim)?|me confirm[ae](?= (?:[oa]s?|se|que|quando|onde|qual) )'
 );
 
 /** Perguntas que olham para trás: "em janeiro" é o que já passou. */

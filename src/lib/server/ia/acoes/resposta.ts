@@ -24,8 +24,12 @@ import {
 
 const NAO_CONSIGO = `(?:que )?(?:eu )?(?:acho que )?(?:eu )?${NAO} (?:vou|irei|posso|consigo|poderei|tenho como|(?:vai )?dar?(?: (?:pra|para)(?: (?:mim|eu))?)?)(?: mais)?(?: (?:poder|conseguir))?`;
 const CONSIGO = '(?:que )?(?:eu )?(?:posso|consigo|topo|aceito|vou poder|vou conseguir)(?: sim)?';
-/** Servir mesmo, e o verbo que só diz isso com uma função ao lado: "fazer a dinâmica". */
-const SERVIR = 'servir|(?:estar|participar) (?:n|d)a escala|cumprir a escala';
+/**
+ * Servir mesmo, e o verbo que só diz isso com uma função ao lado: "fazer a dinâmica". "Servir a dois
+ * senhores" é outra coisa; "servir às 19h", não.
+ */
+const SERVIR =
+	'servir(?! (?:ao?|aos|as) [a-z])|(?:estar|participar) (?:n|d)a escala|cumprir a escala';
 const FAZER = 'fazer|ficar(?= (?:n[oa]|com) )|assumir|cuidar|conduzir|dirigir|ajudar';
 const DE_FUNCAO = 'pregar|tocar|cantar|louvar|orar|recepcionar|receber|ministrar|levar|trazer';
 
@@ -48,7 +52,14 @@ const RESPOSTAS_A_ESCALA: ReadonlyArray<[posso: boolean, solto: boolean, RegExp]
 			`(?:me )?(?:tir[ae]|tirar|remov[ae]|remove|remover|retir[ae]|cancel[ae]|cancelar)(?: eu| meu nome)?(?: d[ao])?(?: a)?(?: minha)? escala`
 		)
 	],
-	[false, true, noComeco('me (?:tir[ae]|remov[ae]|remove|retir[ae]) d[eoa]s?')],
+	// "Me tira do grupo" é do WhatsApp ou do subgrupo.
+	[
+		false,
+		true,
+		noComeco(
+			'me (?:tir[ae]|remov[ae]|remove|retir[ae]) d[eoa]s?(?! (?!pequeno )(?:[a-z]+ )?grupos? )'
+		)
+	],
 	[false, false, noComeco(`(?:${NO_MEU_LUGAR}) (?:n|d)a(?: minha)? (?:escala|funcao)`)],
 	[false, true, noComeco(`${NO_MEU_LUGAR}|uma? substitut[oa]`)],
 	[false, false, re(`${NAO_CONSIGO} (?:${SERVIR})|recuso${A_ESCALA}|${NAO} aceito${A_ESCALA}`)],
@@ -141,8 +152,10 @@ const VOU = re(
 	`(?:que )?(?:eu )?(?:(?:posso|consigo|quero|pretendo|vou poder|vou conseguir) (?:${IR})|vou(?: sim)?(?: (?:${IR}))?|irei|estarei(?: la| presente)?|(?:podem? )?cont(?:ar?|em|e) comigo|(?:to|estou) dentro|(?:minha )?presenca confirmada|(?:(?:ta|esta) )?confirmada (?:a )?minha presenca|(?:ta|esta) confirmad[oa](?= (?:$|(?:que )?(?:eu )?(?:vou|irei|estarei) ))|confirmad[oa]|confirmo|confirm[ae]r?)`
 );
 /** Dito assim, sem mais nada, pode ser resposta a qualquer pergunta: só vale com um encontro. */
-const SOLTO =
-	/^(?:que |eu )*(?:vou(?: sim| nao)?|irei|(?:nao|n|num) (?:vou|irei|posso|consigo|(?:vai )?dar?)|talvez|(?:(?:ta|esta) )?confirmad[oa]|confirm[aeo]r?|(?:to|estou|fico|ficarei|vou ficar) (?:de )?(?:fora|dentro))$/;
+const SOLTO = new RegExp(
+	'^(?:que |eu )*(?:vou(?: sim| nao)?|irei|(?:nao|n|num) (?:vou|irei|posso|consigo|(?:vai )?dar?)|(?:(?:ta|esta) )?confirmad[oa]|confirm[aeo]r?|(?:to|estou|fico|ficarei|vou ficar) (?:de )?(?:fora|dentro)|' +
+		`(?:posso|consigo|quero|pretendo) (?:${IR}))$`
+);
 
 const MINHA_PRESENCA = '(?:(?:a|na) )?(?:minha )?(?:presenca|participacao|ida|confirmacao)';
 const CONFIRMA_PRESENCA = re(`${CONFIRMA} ${MINHA_PRESENCA}`);
@@ -158,7 +171,8 @@ const MUDEI_DE_IDEIA = noComeco(
 const MUDA_NA_ESCALA = noComeco(`${MUDA_RESPOSTA} (?:da|na) escala`);
 /** "Me coloca no PG" e "bota meu nome no PG" são presença; "no louvor", escala. */
 const INSCREVE =
-	'(?:confirm[ae]r?|inscrev[ae]r?|inclu[ia]r?|adicion[ae]r?|coloca|coloque|colocar|poe|bot[ae]r?|anot[ae]r?)';
+	// "Me confirma o horário" pergunta.
+	'(?:confirm[ae]r?(?! (?:[oa]s?|se|que|quando|onde|qual) )|inscrev[ae]r?|inclu[ia]r?|adicion[ae]r?|coloca|coloque|colocar|poe|bot[ae]r?|anot[ae]r?)';
 const ME_INSCREVE = noComeco(
 	`me ${INSCREVE}|${INSCREVE} (?:eu|(?:o )?meu nome)(?: ai)?(?: na lista)?`
 );
@@ -242,7 +256,8 @@ function lerPresenca(frase: Frase, ctx: ContextoDoPedido): Dita | null {
 	// "Não vou mais no culto" é assunto de conversa; "não vou mais no sábado", não.
 	const nuncaMais = p.opcao === 'nao_vou' && / mais\b/.test(casou);
 	if (nuncaMais && !mudou && !l.periodo && !l.este && !ctx.naPagina) return null;
-	const solto = (mudou || SOLTO.test(casou)) && !p.explicito && !citou;
+	const incerto = mudou || p.opcao === 'talvez' || SOLTO.test(casou);
+	const solto = incerto && !p.explicito && !citou;
 	return { pedido: p, l: comFoco(l, citou, ctx), solto };
 }
 

@@ -167,7 +167,8 @@ describe('presença', () => {
 
 	it('solto, só vale quando se fala de um encontro', () => {
 		const soltas = ['vou', 'Vou sim!', 'não vou', 'talvez', 'confirmo', 'não posso', 'tô dentro'];
-		for (const texto of [...soltas, 'tô fora', 'tá confirmado']) {
+		const duvida = ['vou tentar', 'acho que vou', 'não sei se vou', 'tô em dúvida', 'quero ir'];
+		for (const texto of [...soltas, ...duvida, 'tô fora', 'tá confirmado']) {
 			expect(ler(texto), texto).toEqual([]);
 			expect(ler(texto, PG).length, texto).toBeGreaterThan(0);
 		}
@@ -341,6 +342,9 @@ describe('tarefa nova', () => {
 		['bota nas tarefas de sábado comprar gelo', ['Comprar gelo', 'no sábado, 26/12', '-', '-']],
 		['Tarefa: comprar pão, ok?', ['Comprar pão', '-', '-', '-']],
 		['tarefa do som: testar os microfones', ['Som: testar os microfones', '-', '-', '-']],
+		['me lembra que eu preciso comprar gelo', ['Eu preciso comprar gelo', '-', 'eu', '-']],
+		['me lembra que falta comprar gelo', ['Falta comprar gelo', '-', 'eu', '-']],
+		['me lembra que tem ensaio', ['Tem ensaio', '-', 'eu', 'ensaio']],
 		['me lembra de ir ao banco amanhã', ['Ir ao banco', 'amanhã', 'eu', '-']],
 		['me lembra de pôr gelo no isopor', ['Pôr gelo no isopor', '-', 'eu', '-']],
 		['pede pro Fulano ir buscar o bolo', ['Ir buscar o bolo', '-', 'Fulano de Tal', '-']]
@@ -578,6 +582,10 @@ describe('não é pedido', () => {
 		'me substitui essa palavra por outra',
 		'um substituto para Judas foi escolhido?',
 		'me lembra de por que Jesus chorou',
+		'me lembra que Deus me ama',
+		'me lembra que Deus tem um plano para mim',
+		'me lembra que eu tenho valor',
+		'quero marcar um encontro com Deus',
 		'coloca na agenda do celular',
 		'Abrir encontro',
 		'obrigado!',

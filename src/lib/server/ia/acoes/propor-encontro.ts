@@ -53,8 +53,9 @@ export async function proporEscala(cru: Pedido, pedido: Escalar): Promise<Propos
 		}
 	}
 	const { funcoes: citadas, todas, usou } = await funcoesCitadas(p);
-	const desconhecido = quem !== null && !quem.eu && quem.ids.length === 0;
-	if (desconhecido && citadas.length === 0 && !pedido.naEscala) return null;
+	// "Me coloca pra cima" e "coloca o pão no forno" não são da escala.
+	const conhecido = quem === null || (!quem.eu && quem.ids.length > 0);
+	if (!conhecido && citadas.length === 0 && !pedido.naEscala) return null;
 	if (!pode(p.actor, 'responsibility.manage')) return soTexto('Montar a escala é com a liderança.');
 
 	const doEncontro = p.com({ sobra: p.l.sobra.filter((w) => !usou.has(w)) });

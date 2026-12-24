@@ -42,6 +42,10 @@ const ME_LEMBRA = noComeco(
 		`${NAO} (?:me deix[ae]|deix[ae] eu) esquecer(?: d[eoa])|` +
 		`${ANOTA}(?: que (?:eu )?(?:preciso|tenho (?:que|de)|devo))?(?: de)?(?= ${INFINITIVO} )`
 );
+/** O que se quer lembrar de fazer; "Deus tem um plano para mim", não. */
+const PRATICO = re(
+	`preciso|tenho (?:que|de)|devo|falta(?= ${INFINITIVO} )|(?:tem|vai ter)(?: um| uma)?(?= ${TIPO} )`
+);
 /** "Anota aí: 30 copos". "Anota o pedido de oração: …" não é tarefa. */
 const ANOTA_ISTO =
 	/^[^:]{0,30}\banot(?:a|e|ar)(?:\s+(?:a[ií]|l[áa]|aqui|isso|(?:pra|para) mim|por favor))*\s*:(?!\d)/i;
@@ -99,6 +103,10 @@ export function lerTarefa({ texto, frase }: Preparada, ctx: ContextoDoPedido): P
 	const semVerbo = lembrete && / d[oa]$/.test(lembrete[0]) && !/esquecer/.test(lembrete[0]);
 	if (semVerbo && !lerPeriodo(frase.copia(), quando)) return null;
 
+	// "Me lembra que Deus me ama" pede uma palavra; "que sábado tem ensaio", um lembrete.
+	const inteira = !!lembrete && / que$/.test(lembrete[0]);
+	if (inteira && !frase.tem(PRATICO) && !lerPeriodo(frase.copia(), quando)) return null;
+
 	let quem: Quem | null = lembrete ? { eu: true } : encarregado;
 	let prazo: Periodo | null = null;
 	let l: Leitura | null = null;
@@ -123,8 +131,6 @@ export function lerTarefa({ texto, frase }: Preparada, ctx: ContextoDoPedido): P
 
 	const doisPontos = texto.search(/:(?!\d)/);
 	const [antes, depois] = doisPontos < 0 ? [frase, null] : frase.partir(doisPontos);
-	// "Me lembra que sábado tem ensaio": a frase inteira é o lembrete.
-	const inteira = !!lembrete && / que$/.test(lembrete[0]);
 	if (!inteira) lerComeco(antes);
 	if (depois) {
 		prazo ??= lerDiaNaPonta(antes, quando, 'fim');
@@ -170,6 +176,9 @@ const MARCAR = noComeco(
 		`(?:marca|marque|marcar|agend[ae]|agendar)(?: ai| pra mim| para mim)?${NOVO}*(?= ${ATIVIDADE} )`
 );
 const NA_AGENDA = re('na (?:nossa )?agenda');
+/** "Marcar um encontro com Deus" é da vida da pessoa. */
+const COM_DEUS = re('com (?:o )?(?:deus|jesus|cristo|senhor|espirito santo)');
+const MEXE_NO_TEXTO = /^(?:adicion|inclu).* [oa]$/;
 const POE_NA_AGENDA = noComeco(
 	`(?:${REGISTRA}|bot[ae]|poe)(?: ai)?${NOVO}*(?= (?:${TIPO}|${ATIVIDADE}) )`
 );
@@ -184,7 +193,9 @@ export function lerMarcar(
 	{ agora }: ContextoDoPedido
 ): PedidoDeAcao | null {
 	const naAgenda = frase.tirar(NA_AGENDA) !== null;
-	if (!frase.tirar(MARCAR) && !(naAgenda && frase.tirar(POE_NA_AGENDA))) return null;
+	const marca = frase.tirar(MARCAR);
+	if (!marca && !(naAgenda && frase.tirar(POE_NA_AGENDA))) return null;
+	if (frase.tem(COM_DEUS)) return null;
 	frase.esconder(trechosCitados(texto));
 	// Em "marca aí: PG no sábado", os dois-pontos vêm antes do tipo: não separam o nome dele.
 	const doisPontos = texto.search(/:(?!\d)/);
@@ -200,6 +211,8 @@ export function lerMarcar(
 	const comecaDeNoite = hora !== null && 'hora' in hora && deNoite(hora.hora);
 	// "Cria um PG sobre amizade" pede ideias, não um encontro na agenda.
 	if (!dia && !hora && frase.tem(re('sobre'))) return null;
+	// "Inclui o culto na explicação" fala de um texto.
+	if (!dia && !hora && !naAgenda && marca && MEXE_NO_TEXTO.test(marca[0])) return null;
 	frase.tirarTodas(re(SOLTA));
 
 	const [antes, depois] = separa ? frase.partir(doisPontos) : [frase, null];
@@ -242,7 +255,7 @@ function separarEm(frase: Frase, expressao: RegExp): Frase | null {
 // ---------------------------------------------------------------------------
 
 const POE =
-	'(?:escal[ae]|escalar|coloca|coloque|colocar|poe|por|ponha|bot[ae]|botar|inclu[ia]|incluir|adicion[ae]|adicionar|convoca|convoque)';
+	'(?:escal[ae]|escalar|coloca|coloque|colocar|poe|ponha|bot[ae]|botar|inclu[ia]|incluir|adicion[ae]|adicionar|convoca|convoque)';
 const ME_POE = noComeco(`me ${POE}|${POE} (?:eu|me|(?:o )?meu nome)`);
 const POE_ALGUEM = noComeco(
 	`${POE} (?:alguem|gente|(?:uma|mais uma|outra) pessoa|mais alguem|outro)`
@@ -253,17 +266,21 @@ const POE_OUTRO = noComeco(
 const LIGA_A_FUNCAO = '(?:n[oa]s?|em|para|pra|pr[oa]s?|como)';
 
 export function lerEscalar({ frase }: Preparada, ctx: ContextoDoPedido): PedidoDeAcao | null {
-	// "Me coloca em oração", "na lista de oração": pede oração.
+	// "Me coloca em oração", "na lista de oração": pede oração. "No grupo" é do WhatsApp.
 	if (frase.tem(re('(?:em|suas?|lista de|pedidos? de) orac(?:ao|oes)'))) return null;
+	if (frase.tem(re('n(?:o|um|esse) (?!pequeno )(?:[a-z]+ )?(?:sub)?grupos?'))) return null;
 	let quem: Quem | null = null;
-	if (frase.tirar(ME_POE)) quem = { eu: true };
+	const eu = frase.tirar(ME_POE);
+	if (eu) quem = { eu: true };
 	else if (!frase.tirar(POE_ALGUEM)) {
 		if (!frase.tirar(POE_OUTRO)) return null;
 		quem = tomarPessoa(frase, ctx.pessoas) ?? tomarNome(frase);
 		if (!quem) return null;
 	}
 	const mais = tomarOutros(frase, ctx);
-	const naEscala = frase.tirarTodas(re('escalas?|funcao|funcoes|servir')).length > 0;
+	const naEscala =
+		frase.tirarTodas(re('escalas?|funcao|funcoes|servir')).length > 0 ||
+		/ escal/.test(` ${eu?.[0]}`);
 	const l = encontroEm(frase, ctx.agora);
 	return {
 		acao: 'escalar',
