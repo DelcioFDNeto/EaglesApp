@@ -8,8 +8,8 @@ import { escopoFinanceiro, semAcessoAoFinanceiro } from '$server/financeiro/visi
 import { can } from '$server/policy/policy';
 import { comMaiuscula } from '$shared/convite';
 import { limitesDoMes, mesDe, rotuloMes } from '$shared/financeiro/meses';
-import type { Periodo } from '../leitura';
-import { palavrasDe } from '../leitura';
+import { palavrasDe } from '../frase';
+import type { Periodo } from '../periodos';
 import { contar, enumerar, pessoasCitadas, quando, type Parte, type Pedido } from './comum';
 import { comPalavras, daPagina, encontros } from './encontros';
 

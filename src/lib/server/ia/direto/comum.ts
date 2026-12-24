@@ -10,7 +10,9 @@ import type { Actor } from '$server/policy/policy';
 import type { Atalho } from '$shared/conversa-ia';
 import { diaDoEncontro, horaDoEncontro } from '$shared/convite';
 import { MAIORIDADE, idadeEm } from '$shared/idade';
-import { numeroDoDia, palavrasDe, type Leitura } from '../leitura';
+import { palavrasDe } from '../frase';
+import type { Leitura } from '../leitura';
+import { numeroDoDia } from '../periodos';
 import type { PessoaConhecida, Pseudonimos } from '../pseudonimos';
 import type { Encontro } from './encontros';
 

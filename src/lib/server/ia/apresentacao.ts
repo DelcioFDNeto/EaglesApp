@@ -3,7 +3,8 @@
  * costuma ser "Oi, Asa" ou "O que você faz?", e um modelo inventaria o que o app sabe fazer.
  */
 import { NOME_DO_ASSISTENTE as NOME } from '$shared/assistente';
-import { gentileza, normalizar } from './leitura';
+import { normalizar } from './frase';
+import { gentileza } from './leitura';
 
 const ANTES_DO_NOME =
 	'oi+e*|ol[áa]|opa|e a[íi]|eai|ei|hey|al[ôo]|fala|salve|bom dia|boa tarde|boa noite|' +

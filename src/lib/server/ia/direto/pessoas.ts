@@ -6,7 +6,8 @@ import { listarEstagios } from '$server/pessoas/jornada';
 import { can, groupsWhere } from '$server/policy/policy';
 import { diaDoEncontro } from '$shared/convite';
 import { limitesDoMes, mesDe } from '$shared/financeiro/meses';
-import { inicioDoDia, numeroDoDia, palavrasDe } from '../leitura';
+import { palavrasDe } from '../frase';
+import { inicioDoDia, numeroDoDia } from '../periodos';
 import { pessoasNoAlcance } from './alcance';
 import { contar, enumerar, lista, pessoasCitadas, type Parte, type Pedido } from './comum';
 

@@ -14,7 +14,9 @@ import {
 	type MensagemConversa
 } from '$shared/conversa-ia';
 import { NOME_DO_ASSISTENTE } from '$shared/assistente';
-import { ASSUNTOS, hojeEmBrasilia, normalizar, type Assunto } from './leitura';
+import { normalizar } from './frase';
+import { ASSUNTOS, type Assunto } from './leitura';
+import { hojeEmBrasilia } from './periodos';
 import { regraDosCodigos } from './pseudonimos';
 
 const INVALIDA = 'Conversa inválida.';

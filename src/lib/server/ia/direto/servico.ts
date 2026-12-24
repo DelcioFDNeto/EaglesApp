@@ -7,7 +7,7 @@ import { listarTarefas } from '$server/tarefas/regras';
 import { comMaiuscula } from '$shared/convite';
 import { precisaDeOutraPessoa, situacaoNaEscala, type SituacaoNaEscala } from '$shared/escala';
 import { diaDe } from '$shared/financeiro/meses';
-import { palavrasDe } from '../leitura';
+import { palavrasDe } from '../frase';
 import {
 	contar,
 	enumerar,

@@ -4,7 +4,7 @@
  * cuidado: um telefone a mais incomoda pouco.
  */
 import type { Atalho } from '$shared/conversa-ia';
-import { normalizar } from './leitura';
+import { normalizar } from './frase';
 
 type Cuidado = { texto: string; atalhos: Atalho[] };
 

@@ -10,7 +10,8 @@ import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import { encontroAberto } from '$server/responsabilidades/resposta';
 import { comMaiuscula, horaDoEncontro } from '$shared/convite';
 import { chavesQueConfirmam, textoDaResposta } from '$shared/rsvp';
-import { numeroDoDia, palavrasDe } from '../leitura';
+import { palavrasDe } from '../frase';
+import { numeroDoDia } from '../periodos';
 import {
 	contar,
 	diasAte,

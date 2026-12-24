@@ -14,16 +14,8 @@ import type { Atalho } from '$shared/conversa-ia';
 import { horaDoEncontro } from '$shared/convite';
 import { itensNavegacao } from '$lib/navegacao';
 import { assuntosCitados } from '../conversa';
-import {
-	hojeEmBrasilia,
-	inicioDoDia,
-	ler,
-	lerConversa,
-	naPaginaDoEncontro,
-	numeroDoDia,
-	type Assunto,
-	type Leitura
-} from '../leitura';
+import { ler, lerConversa, naPaginaDoEncontro, type Assunto, type Leitura } from '../leitura';
+import { hojeEmBrasilia, inicioDoDia, numeroDoDia } from '../periodos';
 import { Pedido, type Opcoes, type Parte, type Resposta } from './comum';
 import { financeiro } from './dinheiro';
 import { agenda, confirmacoes } from './encontros';
