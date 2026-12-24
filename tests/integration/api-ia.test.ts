@@ -185,24 +185,34 @@ describe('M10 — Assistente de IA (RN-26, RN-27, RN-29 e LGPD)', () => {
 			{ groupId: pgVerdeId, personId: pessoaOutroGrupoId, roleKey: 'membro' }
 		]);
 
-		// Cria um evento e presenças para diferenciar frequências
+		// Três encontros com presenças, para diferenciar frequências, e a equipe cadastrada há tempo:
+		// com menos do que isso, a falta de presença não diz nada.
+		await ctx.db.update(personTable).set({ createdAt: new Date(Date.now() - 200 * 86_400_000) });
 		const [tipo] = await ctx.db
 			.insert(eventTypeTable)
 			.values({ teamId: ctx.teamId, name: 'PG', slug: 'pg' })
 			.returning({ id: eventTypeTable.id });
-		const [ev] = await ctx.db
+		const evs = await ctx.db
 			.insert(eventTable)
-			.values({
-				teamId: ctx.teamId,
-				eventTypeId: tipo!.id,
-				title: 'PG Semanal',
-				startsAt: new Date()
-			})
+			.values(
+				[0, 7, 14].map((dias) => ({
+					teamId: ctx.teamId,
+					eventTypeId: tipo!.id,
+					title: 'PG Semanal',
+					startsAt: new Date(Date.now() - dias * 86_400_000)
+				}))
+			)
 			.returning({ id: eventTable.id });
-		await ctx.db.insert(presence).values([
-			{ eventId: ev!.id, personId: liderId, status: 'present', registrationMethod: 'manual' },
-			{ eventId: ev!.id, personId: conselheiroId, status: 'present', registrationMethod: 'manual' }
-		]);
+		await ctx.db.insert(presence).values(
+			evs.flatMap((ev) =>
+				[liderId, conselheiroId].map((personId) => ({
+					eventId: ev.id,
+					personId,
+					status: 'present',
+					registrationMethod: 'manual'
+				}))
+			)
+		);
 
 		// Cria movimentação financeira para teste de resumo financeiro
 		const [cat] = await ctx.db

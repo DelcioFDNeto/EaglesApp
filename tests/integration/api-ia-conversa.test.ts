@@ -205,23 +205,27 @@ describe('chat do assistente', () => {
 
 		id.novo = await criar('Membro Novo Sousa', 'membro', null, '1992-02-02');
 
-		// Uma chamada, em que só o membro veio: sem nenhuma, a falta de presença não diz nada.
+		// Três chamadas, em que só o membro veio, e a equipe cadastrada há tempo: com menos do que
+		// isso, a falta de presença não diz nada.
+		await ctx.db.update(personTable).set({ createdAt: new Date(Date.now() - 200 * 86_400_000) });
 		const [tipo] = await ctx.db
 			.insert(eventType)
 			.values({ teamId: ctx.teamId, name: 'PG', slug: 'pg' })
 			.returning({ id: eventType.id });
-		const [pg] = await ctx.db
+		const pgs = await ctx.db
 			.insert(event)
-			.values({
-				teamId: ctx.teamId,
-				eventTypeId: tipo!.id,
-				title: 'PG passado',
-				startsAt: new Date(Date.now() - 7 * 86_400_000)
-			})
+			.values(
+				[7, 14, 21].map((dias) => ({
+					teamId: ctx.teamId,
+					eventTypeId: tipo!.id,
+					title: 'PG passado',
+					startsAt: new Date(Date.now() - dias * 86_400_000)
+				}))
+			)
 			.returning({ id: event.id });
 		await ctx.db
 			.insert(presence)
-			.values({ eventId: pg!.id, personId: id.membro, status: 'present' });
+			.values(pgs.map((pg) => ({ eventId: pg.id, personId: id.membro!, status: 'present' })));
 
 		tk.lider = await tokenPara(ctx.db, id.lider!);
 		tk.membro = await tokenPara(ctx.db, id.membro!);

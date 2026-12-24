@@ -57,6 +57,8 @@ export type EventoF = {
 	tipoNome: string | null;
 	inicio: Date;
 	confirmam: Set<string>;
+	/** Para quem é o encontro (`$server/eventos/publico`). */
+	audienceScope: string;
 };
 
 export type PessoaF = {
@@ -88,7 +90,7 @@ export type DadosFrequencia = {
 	pessoas: PessoaF[];
 };
 
-const VEIO = new Set(['present', 'late']);
+export const VEIO: ReadonlySet<string> = new Set(['present', 'late']);
 const pct = (parte: number, total: number) =>
 	total > 0 ? Math.round((parte / total) * 100) : null;
 const mesDe = (d: Date) => dataLocal(d).slice(0, 7);
@@ -498,6 +500,7 @@ export async function carregarDados(
 			titulo: event.title,
 			groupId: event.groupId,
 			inicio: event.startsAt,
+			audienceScope: event.audienceScope,
 			rsvpOptions: event.rsvpOptions,
 			tipoId: eventType.id,
 			tipoSlug: eventType.slug,
@@ -600,6 +603,7 @@ export async function carregarDados(
 			tipoSlug: e.tipoSlug,
 			tipoNome: e.tipoNome,
 			inicio: e.inicio,
+			audienceScope: e.audienceScope,
 			confirmam: chavesQueConfirmam(lerOpcoes(e.rsvpOptions))
 		})),
 		presencas,

@@ -93,6 +93,9 @@ beforeAll(async () => {
 	// Só o primeiro nome no cadastro: a última rede, que procura nomes inteiros, não o pega.
 	await pessoa('zuleica', 'Zuleica', 'membro', '1998-12-27');
 
+	// Na equipe há quase um ano: já dá para saber quem parou de vir.
+	await db.update(person).set({ createdAt: em('2026-01-10') });
+
 	const [tipo] = await db
 		.insert(eventType)
 		.values({ teamId, name: 'PG do Fulano', slug: 'pg' })
@@ -106,7 +109,7 @@ beforeAll(async () => {
 		.values({ teamId, name: 'Retiro', slug: 'retiro' })
 		.returning({ id: eventType.id });
 	const base = { teamId, eventTypeId: tipo!.id, responsiblePersonId: id.zuleica };
-	const [vem, passou, cafe, , bazar] = await db
+	const [vem, passou, cafe, , reuniao] = await db
 		.insert(event)
 		.values([
 			{
@@ -162,7 +165,8 @@ beforeAll(async () => {
 		{ eventId: passou!.id, personId: id.fulano!, status: 'present' },
 		{ eventId: passou!.id, personId: id.zuleica!, status: 'present' },
 		{ eventId: passou!.id, personId: id.menor!, status: 'absent' },
-		{ eventId: cafe!.id, personId: id.fulano!, status: 'present' }
+		{ eventId: cafe!.id, personId: id.fulano!, status: 'present' },
+		{ eventId: reuniao!.id, personId: id.fulano!, status: 'present' }
 	]);
 	await db.insert(eventRegistration).values([
 		{ eventId: vem!.id, personId: id.fulano!, option: 'confirmado' },
@@ -225,7 +229,7 @@ beforeAll(async () => {
 			amountCents: 12_345,
 			occurredAt: em('2026-12-10'),
 			description: 'Oferta do Fulano',
-			eventId: bazar!.id,
+			eventId: reuniao!.id,
 			responsiblePersonId: id.lider!
 		}))
 	);

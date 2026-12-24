@@ -3,7 +3,7 @@
  * mesmas regras das telas, sem modelo de linguagem. O relógio é quarta, 23/12/2026, meio-dia em
  * Brasília.
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { criarBancoDeTeste, type BancoDeTeste } from './helpers/banco';
 import { cenario, em } from './helpers/equipe';
@@ -867,11 +867,54 @@ describe('frequência', () => {
 });
 
 describe('quem precisa de atenção', () => {
+	/** Mais uma pessoa na equipe, que nunca veio. */
+	async function comQuemNuncaVeio(desde: Date) {
+		await pessoa('sumida', 'Beltrana Souza', 'membro');
+		await ctx.db.update(person).set({ createdAt: desde }).where(eq(person.id, id.sumida!));
+		onTestFinished(async () => {
+			await ctx.db.delete(person).where(eq(person.id, id.sumida!));
+		});
+	}
+	/** A terceira chamada em 60 dias. */
+	async function comChamadaNoBazar() {
+		await ctx.db
+			.insert(presence)
+			.values({ eventId: ev.bazar!, personId: id.lider!, status: 'present' });
+		onTestFinished(async () => {
+			await ctx.db.delete(presence).where(eq(presence.eventId, ev.bazar!));
+		});
+	}
+
 	it('quem não veio nos últimos 60 dias, para quem pode', async () => {
+		await comQuemNuncaVeio(em('2026-01-10'));
+		await comChamadaNoBazar();
 		const t = await texto('lider', 'quem está sumido?');
-		expect(t).toContain('• Beltrano Reis: sem presença em 60 dias');
+		expect(t).toBe('Vale procurar:\n• Beltrana Souza: sem presença em 60 dias');
+		// Beltrano também não veio, mas é conselheiro: é quem acompanha.
+		expect(t).not.toContain('Beltrano');
 		expect(t).not.toContain('Fulano');
 		expect((await pergunta('fulano', 'quem está sumido?'))!.semPermissao).toEqual(['atencao']);
+	});
+
+	it('com cadastro recente ou poucas chamadas, ainda não dá para dizer que sumiu', async () => {
+		const CEDO =
+			'Ninguém com sinal de atenção nos últimos 60 dias. Ainda não dá para avaliar 1 pessoa: cadastro recente ou menos de 3 encontros com chamada.';
+		await comQuemNuncaVeio(em('2026-01-10'));
+		expect(await texto('lider', 'quem está sumido?')).toBe(CEDO);
+		await comChamadaNoBazar();
+		await ctx.db
+			.update(person)
+			.set({ createdAt: em('2026-12-01') })
+			.where(eq(person.id, id.sumida!));
+		expect(await texto('lider', 'quem está sumido?')).toBe(CEDO);
+	});
+
+	it('sem nenhuma chamada, não dá para saber', async () => {
+		vi.setSystemTime(em('2027-06-01'));
+		onTestFinished(() => void vi.setSystemTime(AGORA));
+		expect(await texto('lider', 'quem está sumido?')).toBe(
+			'Sem chamada nos últimos 60 dias, não dá para saber quem sumiu.'
+		);
 	});
 });
 

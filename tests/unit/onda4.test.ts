@@ -20,6 +20,7 @@ import {
 } from '../../src/lib/server/financeiro/aprovacao';
 import { Pseudonimos } from '../../src/lib/server/ia/pseudonimos';
 import { detectarSinaisDeAtencao } from '../../src/lib/server/ia/motor';
+import { sinalDe } from '../../src/lib/server/presenca/acompanhamento';
 import {
 	configProvedor,
 	gerarRespostaLlm,
@@ -248,19 +249,17 @@ describe('sinais de atenção com estágios configuráveis (Onda 3)', () => {
 		const pessoa = (id: string, status: string, presencas: number) => ({
 			id,
 			nome: `Pessoa ${id}`,
-			birthDate: '1990-01-01',
-			status,
-			presencasUltimos60Dias: presencas
+			nascimento: '1990-01-01',
+			vezes: presencas,
+			sinal: sinalDe(status, presencas)
 		});
-		const { sinais } = detectarSinaisDeAtencao({
-			pessoas: [
-				pessoa('a', 'participou_do_outside', 0),
-				pessoa('b', 'conselheiro', 0),
-				pessoa('c', 'visitante', 0),
-				pessoa('d', 'visitante', 3),
-				pessoa('e', 'membro', 0)
-			]
-		});
+		const { sinais } = detectarSinaisDeAtencao([
+			pessoa('a', 'participou_do_outside', 0),
+			pessoa('b', 'conselheiro', 0),
+			pessoa('c', 'visitante', 0),
+			pessoa('d', 'visitante', 3),
+			pessoa('e', 'membro', 0)
+		]);
 		expect(sinais.map((s) => [s.personId, s.tipo])).toEqual([
 			['a', 'afastamento'],
 			['d', 'visitante_pronto'],

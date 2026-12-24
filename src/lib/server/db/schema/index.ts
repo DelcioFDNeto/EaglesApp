@@ -27,6 +27,7 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { Sinal } from '../../../shared/acompanhamento';
 import type { ChaveConquista } from '../../../shared/conquistas';
 import type { RespostaDaEscala } from '../../../shared/escala';
 import { uuidv7 } from '../id';
@@ -562,6 +563,9 @@ export const personProfile = pgTable(
 		// que responde pelo menor, não o do menor.
 		responsavelNome: text('responsavel_nome'),
 		responsavelTelefone: text('responsavel_telefone'),
+
+		/** O último aviso dado à liderança sobre a pessoa, para não repetir (`$server/presenca/acompanhamento`). */
+		avisoAcompanhamento: text('aviso_acompanhamento').$type<Sinal>(),
 
 		createdAt: createdAt(),
 		updatedAt: updatedAt()

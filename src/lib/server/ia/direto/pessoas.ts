@@ -1,14 +1,15 @@
 /** Quantas pessoas há e quem faz aniversário. */
-import { eq, inArray } from 'drizzle-orm';
-import { person, personProfile } from '$server/db/schema';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+import type { Database } from '$server/db';
+import { groupMember, person, personProfile } from '$server/db/schema';
+import { naoEhMaster } from '$server/lideranca/regras';
 import { carregarPessoasAtivasDaEquipe } from '$server/pessoas/ativas';
 import { listarEstagios } from '$server/pessoas/jornada';
-import { can, groupsWhere } from '$server/policy/policy';
+import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import { diaDoEncontro } from '$shared/convite';
 import { limitesDoMes, mesDe } from '$shared/financeiro/meses';
 import { palavrasDe } from '../frase';
 import { inicioDoDia, numeroDoDia } from '../periodos';
-import { pessoasNoAlcance } from './alcance';
 import { contar, enumerar, lista, pessoasCitadas, type Parte, type Pedido } from './comum';
 
 const VER_PESSOAS = { rotulo: 'Ver pessoas', href: '/pessoas' };
@@ -17,13 +18,34 @@ const VER_ANIVERSARIANTES = { rotulo: 'Ver aniversariantes', href: '/aniversaria
 /** "Membros" também é jeito de dizer todo mundo; conselheiro e líder são papel, não estágio. */
 const NAO_SAO_ESTAGIO = new Set(['conselheiro', 'lider']);
 
+/** As pessoas que o ator vê na tela Pessoas; `null` quando ela não abre para ele. */
+async function naTelaPessoas(banco: Database, actor: Actor) {
+	const global = can(actor, 'person.view');
+	const grupos = groupsWhere(actor, 'person.view');
+	if (!global && grupos.length === 0) return null;
+
+	const linhas = await banco
+		.select({
+			id: person.id,
+			nome: person.fullName,
+			status: personProfile.status,
+			groupId: groupMember.groupId
+		})
+		.from(person)
+		.leftJoin(personProfile, eq(personProfile.personId, person.id))
+		.leftJoin(groupMember, eq(groupMember.personId, person.id))
+		.where(and(eq(person.teamId, actor.teamId), isNull(person.deletedAt), naoEhMaster(person.id)));
+
+	return global ? linhas : linhas.filter((l) => l.groupId !== null && grupos.includes(l.groupId));
+}
+
 export async function pessoas(p: Pedido): Promise<Parte | null> {
 	const { l, actor } = p;
 	// O número é o de agora: "quantos entraram em maio?" é outra pergunta.
 	if (l.periodo || p.palavras.length > 0 || l.estagios.some((e) => NAO_SAO_ESTAGIO.has(e))) {
 		return null;
 	}
-	const alcance = await pessoasNoAlcance(p.banco, actor, 'person.view');
+	const alcance = await naTelaPessoas(p.banco, actor);
 	if (!alcance) {
 		return { texto: 'Você não tem permissão para ver a lista de pessoas.', semPermissao: true };
 	}

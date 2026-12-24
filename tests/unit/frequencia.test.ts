@@ -20,7 +20,8 @@ const encontroSubgrupo = (id: string, d: number, groupId = 'A'): EventoF => ({
 	tipoSlug: 'subgrupo',
 	tipoNome: 'Subgrupo',
 	inicio: dia(d),
-	confirmam: CONFIRMAM
+	confirmam: CONFIRMAM,
+	audienceScope: 'all'
 });
 
 const encontroPg = (id: string, d: number): EventoF => ({
@@ -31,7 +32,8 @@ const encontroPg = (id: string, d: number): EventoF => ({
 	tipoSlug: 'pg',
 	tipoNome: 'PG (Pequeno Grupo)',
 	inicio: dia(d),
-	confirmam: CONFIRMAM
+	confirmam: CONFIRMAM,
+	audienceScope: 'all'
 });
 
 /**
@@ -56,7 +58,8 @@ function cenarioSubgrupo(): DadosFrequencia {
 				tipoSlug: 'outside',
 				tipoNome: 'Outside',
 				inicio: dia(20),
-				confirmam: CONFIRMAM
+				confirmam: CONFIRMAM,
+				audienceScope: 'all'
 			}
 		],
 		presencas: [
@@ -114,7 +117,8 @@ function cenarioPgEquipe(): DadosFrequencia {
 				tipoSlug: 'outside',
 				tipoNome: 'Outside',
 				inicio: dia(20),
-				confirmam: CONFIRMAM
+				confirmam: CONFIRMAM,
+				audienceScope: 'all'
 			}
 		],
 		presencas: [

@@ -2,6 +2,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { groupMember, person, presence } from '$server/db/schema';
 import { can, groupsWhere } from '$server/policy/policy';
+import { acompanhar, noAlcance } from '$server/presenca/acompanhamento';
 import {
 	carregarDados,
 	frequenciaDaEquipe,
@@ -10,8 +11,8 @@ import {
 	indexar,
 	type DadosFrequencia
 } from '$server/presenca/frequencia';
+import type { Sinal } from '$shared/acompanhamento';
 import { comMaiuscula } from '$shared/convite';
-import { sinaisDaEquipe } from './alcance';
 import {
 	contar,
 	dentro,
@@ -270,24 +271,36 @@ async function daEquipe(p: Pedido, grupos: readonly string[] | null): Promise<Pa
 // Quem precisa de atenção
 // ---------------------------------------------------------------------------
 
+const SINAL: Record<Sinal, string> = {
+	visitante_pronto: 'visitante frequente (3+ vezes)',
+	afastamento: 'sem presença em 60 dias'
+};
+
 export async function atencao(p: Pedido): Promise<Parte | null> {
-	const sinais = await sinaisDaEquipe(p.banco, p.actor);
-	if (!sinais) return semAcesso(p, 'quem precisa de atenção');
+	const global = can(p.actor, 'ai.use_analytics');
+	if (!global && groupsWhere(p.actor, 'ai.use_analytics').length === 0) {
+		return semAcesso(p, 'quem precisa de atenção');
+	}
 	const pronta = (texto: string): Parte => ({ texto, atalhos: [FREQUENCIA] });
-	if (!sinais.houveChamada) {
+	const equipe = await acompanhar(p.banco, p.actor.teamId, p.agora);
+	const pessoas = noAlcance(p.actor, 'ai.use_analytics', equipe);
+	if (pessoas.length > 0 && pessoas.every((x) => x.chamadas + x.vezes === 0)) {
 		return pronta('Sem chamada nos últimos 60 dias, não dá para saber quem sumiu.');
 	}
-	const outros = sinais.pessoas.filter((s) => s.id !== p.actor.personId);
-	const global = can(p.actor, 'ai.use_analytics');
-	if (outros.length === 0) {
+	const procurar = pessoas.filter((x) => x.sinal);
+	if (procurar.length === 0) {
+		const ninguem = `Ninguém${global ? '' : ' dos seus subgrupos'} com sinal de atenção nos últimos 60 dias.`;
+		const cedo = pessoas.filter((x) => x.cedo).length;
 		return pronta(
-			`Ninguém${global ? '' : ' dos seus subgrupos'} com sinal de atenção nos últimos 60 dias.`
+			cedo === 0
+				? ninguem
+				: `${ninguem} Ainda não dá para avaliar ${contar(cedo, 'pessoa', 'pessoas')}: cadastro recente ou menos de 3 encontros com chamada.`
 		);
 	}
 	return pronta(
 		lista(
 			`Vale procurar${global ? '' : ' nos seus subgrupos'}:`,
-			outros.map((s) => `${p.nomeDe(s.id, s.nome)}: ${s.sinal}`),
+			procurar.map((x) => `${p.nomeDe(x.id, x.nome)}: ${SINAL[x.sinal!]}`),
 			15
 		)
 	);
