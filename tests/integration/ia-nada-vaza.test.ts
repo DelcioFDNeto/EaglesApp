@@ -241,7 +241,8 @@ describe('o nome que a pessoa digita', () => {
 		'cadastro_recebido.respostas',
 		'consent.guardian_name',
 		'escala.nome_livre',
-		'award_entry_member.typed_name'
+		'award_entry_member.typed_name',
+		'lider_hall.nome'
 	];
 	/** "Isca Sobrenome", como a pessoa escreveria. */
 	const nomesDe = (coluna: string) => {

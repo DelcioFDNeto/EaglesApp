@@ -39,8 +39,8 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs e eventos, 
 - **Arquitetura:** SPA estático (adapter-static) no Firebase Hosting + API Node (adapter-node) na VPS Oracle + PostgreSQL 16 + serviço de mídias isolado. SvelteKit 2 / Svelte 5 / TypeScript estrito.
 - **Módulos prontos no código:** M01 a M11 (fundação, pessoas e Draft, papéis e permissões, subgrupos, eventos e PGs, presença e frequência, escalas e tarefas, comunicação, financeiro, assistente de IA, administração) e o Hall da Fama com o Eagles Awards. O que está publicado fica registrado no [`DEPLOY.md`](DEPLOY.md).
 - **Cinco funcionalidades nascem desligadas:** check-in por QR Code, aprovação de despesas, notificações, assistente de IA e campos personalizados.
-- **Qualidade:** 3.514 testes de unidade e integração, 146 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
-- **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 97,8 KB.
+- **Qualidade:** 3.645 testes de unidade e integração, 154 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
+- **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 98,3 KB.
 - **Uso sem internet: limitado.** O app abre, mas só o Início, o perfil e os aparelhos conectados têm cópia no aparelho, e ela vale por 5 minutos. As outras telas precisam da rede. A cópia é apagada ao sair da conta. Melhorar isso está nas propostas de [`docs/07`](docs/07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades), §6.
 - **Negação por padrão no servidor**; toda rota declara permissão.
 - **Privacidade:** a ficha diz, antes da primeira pergunta e antes do envio, quem guarda os dados, para quê e quem vê o quê; mínimo de 16 anos, cadastro reduzido para menores sem consentimento do responsável, consentimentos registrados e revogáveis, fotos guardadas sem a localização do celular, e exclusão definitiva que tira o nome da pessoa dos registros, menos de textos escritos à mão e do termo assinado ([ADR 0003](docs/adr/0003-dados-de-menores.md)).
@@ -66,14 +66,14 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs e eventos, 
 - Navegação integral por teclado, foco visível, rótulos explícitos.
 - Sem dependência exclusiva de cor (ícone + texto em todo estado).
 - Alvos de toque ≥ 44 × 44 px e respeito a movimento reduzido.
-- **O que é conferido por teste:** a estrutura (títulos, rótulos, foco, menus) de Início, Perfil, Menu, Eventos, Hall da Fama e Administração. **O que falta:** auditar o contraste de todas as telas.
+- **O que é conferido por teste:** a estrutura (títulos, rótulos, foco, menus) de Início, Perfil, Menu, Eventos, Hall da Fama, Draft, Aniversariantes, Emblemas e Administração. **O que falta:** auditar o contraste de todas as telas.
 - Larguras de referência: 360, 390, 768, 1024 e 1440 px, nos temas claro e escuro.
 
 ---
 
 ## Mapa de telas
 
-São 51. Quase todas são **modo Operate** (sistema, painel, formulário), dentro da Moldura: menu lateral no desktop, barra inferior no celular. As telas de entrada usam o cenário **Arena**; a estante do Hall da Fama e a cerimônia são cenas escuras próprias (ver [`DESIGN.md`](DESIGN.md) §1 e §9). Nunca aplicar ritmo ou estética de landing page dentro de fluxos operacionais.
+São 51. Quase todas são **modo Operate** (sistema, painel, formulário), dentro da Moldura: menu lateral no desktop, barra inferior no celular. As telas de entrada usam o cenário **Arena**; a estante e o mural do Hall da Fama, a cerimônia, a revelação do Draft e a festa de aniversário são cenas escuras próprias (ver [`DESIGN.md`](DESIGN.md) §1 e §9). Nunca aplicar ritmo ou estética de landing page dentro de fluxos operacionais.
 
 "Quem abre" é o que vale de fábrica; a liderança pode mudar as permissões de cada papel, e o Master abre todas. O servidor confere sempre.
 
@@ -93,20 +93,20 @@ São 51. Quase todas são **modo Operate** (sistema, painel, formulário), dentr
 | `/tarefas`             | Líder, Conselheiro, Membro        | O que ficou combinado: abertas, concluídas e todas                                                                                                                                                                                                                                                                                            |
 | `/comunicacao`         | Todos                             | Avisos, modelos prontos para o WhatsApp e preferências de notificação                                                                                                                                                                                                                                                                         |
 | `/notificacoes`        | Todos                             | Caixa de notificações por tipo e alertas neste aparelho                                                                                                                                                                                                                                                                                       |
-| `/draft`               | Líder, Conselheiro, Membro        | Perfis de atributos (0 a 10), montagem de times e sorteios salvos                                                                                                                                                                                                                                                                             |
-| `/aniversariantes`     | Líder, Conselheiro, Membro        | Aniversariantes de hoje e do mês; idade e contato só para quem vê dados sensíveis                                                                                                                                                                                                                                                             |
+| `/draft`               | Líder, Conselheiro, Membro        | Times, com a revelação animada; Elenco, com a carta de cada um, a comparação e a avaliação; e Montar, com o equilíbrio ao vivo                                                                                                                                                                                                                |
+| `/aniversariantes`     | Líder, Conselheiro, Membro        | A festa de hoje, com o bolo e as velas, e o mês em rostos; idade e contato só para quem vê dados sensíveis                                                                                                                                                                                                                                    |
 
 ### Hall da Fama
 
-| Rota                              | Quem abre                  | O que faz                                                                       |
-| --------------------------------- | -------------------------- | ------------------------------------------------------------------------------- |
-| `/hall-da-fama`                   | Líder, Conselheiro, Membro | Troféus (estante por ano e visão detalhada em 3D) e resultados do Eagles Awards |
-| `/hall-da-fama/trofeus/novo`      | Líder, Conselheiro         | Cadastrar troféu                                                                |
-| `/hall-da-fama/trofeus/[id]`      | Líder, Conselheiro         | Editar troféu                                                                   |
-| `/hall-da-fama/premiacoes`        | Líder, Conselheiro         | Edições do Eagles Awards                                                        |
-| `/hall-da-fama/premiacoes/[ano]`  | Líder, Conselheiro         | Categorias, indicados e vencedores de um ano; publicar os resultados            |
-| `/hall-da-fama/premiacoes/audios` | Líder, Conselheiro         | Áudios e trilha da cerimônia                                                    |
-| `/hall-da-fama/cerimonia/[ano]`   | Líder, Conselheiro         | A cerimônia em tela cheia, fora da Moldura                                      |
+| Rota                              | Quem abre                  | O que faz                                                                                            |
+| --------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `/hall-da-fama`                   | Líder, Conselheiro, Membro | Troféus (estante por ano e visão detalhada em 3D), o mural dos líderes e resultados do Eagles Awards |
+| `/hall-da-fama/trofeus/novo`      | Líder, Conselheiro         | Cadastrar troféu                                                                                     |
+| `/hall-da-fama/trofeus/[id]`      | Líder, Conselheiro         | Editar troféu                                                                                        |
+| `/hall-da-fama/premiacoes`        | Líder, Conselheiro         | Edições do Eagles Awards                                                                             |
+| `/hall-da-fama/premiacoes/[ano]`  | Líder, Conselheiro         | Categorias, indicados e vencedores de um ano; publicar os resultados                                 |
+| `/hall-da-fama/premiacoes/audios` | Líder, Conselheiro         | Áudios e trilha da cerimônia                                                                         |
+| `/hall-da-fama/cerimonia/[ano]`   | Líder, Conselheiro         | A cerimônia em tela cheia, fora da Moldura                                                           |
 
 ### Cuidar
 

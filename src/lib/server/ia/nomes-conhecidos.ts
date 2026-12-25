@@ -14,6 +14,7 @@ import {
 	consent,
 	escala,
 	event,
+	liderHall,
 	person,
 	personProfile
 } from '$server/db/schema';
@@ -24,7 +25,7 @@ import { semAcento } from './grafia';
 import type { PessoaConhecida } from './pseudonimos';
 
 export async function nomesConhecidos(banco: Database, teamId: string): Promise<PessoaConhecida[]> {
-	const [equipe, autorizacoes, pedidos, fichas, naEscala, premiados] = await Promise.all([
+	const [equipe, autorizacoes, pedidos, fichas, naEscala, premiados, noMural] = await Promise.all([
 		banco
 			.select({
 				id: person.id,
@@ -65,7 +66,11 @@ export async function nomesConhecidos(banco: Database, teamId: string): Promise<
 			.innerJoin(awardEntry, eq(awardEntry.id, awardEntryMember.entryId))
 			.innerJoin(awardCategory, eq(awardCategory.id, awardEntry.categoryId))
 			.innerJoin(awardEdition, eq(awardEdition.id, awardCategory.editionId))
-			.where(and(eq(awardEdition.teamId, teamId), isNotNull(awardEntryMember.typedName)))
+			.where(and(eq(awardEdition.teamId, teamId), isNotNull(awardEntryMember.typedName))),
+		banco
+			.select({ nome: liderHall.nome })
+			.from(liderHall)
+			.where(and(eq(liderHall.teamId, teamId), isNotNull(liderHall.nome)))
 	]);
 
 	const respostas = fichas.map((f) => (f.respostas ?? {}) as Partial<RespostasFicha>);
@@ -82,7 +87,7 @@ export async function nomesConhecidos(banco: Database, teamId: string): Promise<
 			...autorizacoes.map((x) => x.responsavel),
 			...respostas.map((x) => x.responsavel?.nome)
 		].map((nome) => ({ nome: semParentesco(nome) })),
-		...[...naEscala, ...premiados].map(({ nome }) => ({ nome, digitado: true })),
+		...[...naEscala, ...premiados, ...noMural].map(({ nome }) => ({ nome, digitado: true })),
 		...[
 			...equipe.flatMap((x) => [x.convidadoPor, x.irmaos, x.familia]),
 			...respostas.map((x) => x.convidadoPor)

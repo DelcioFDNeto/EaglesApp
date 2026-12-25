@@ -23,6 +23,7 @@ import { carregarPublicos } from '$server/eventos/publico';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { carregarPessoasAtivasDaEquipe } from '$server/pessoas/ativas';
 import type { Permission } from '$server/policy/permissions';
+import { diaDaFesta } from '$shared/aniversario';
 import { PEDE_RESPOSTA, precisaDeOutraPessoa, situacaoNaEscala } from '$shared/escala';
 import { enfileirar, type NovoEnvio } from './fila';
 import { estaEmSilencio } from './silencio';
@@ -815,8 +816,7 @@ export async function gerarLembretesAniversario(
 				const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(data.trim());
 				if (!match) return false;
 				const mesNasc = Number(match[2]);
-				const diaNasc = Number(match[3]);
-				return mesNasc === mes && diaNasc === dia;
+				return mesNasc === mes && diaDaFesta(Number(match[3]), mesNasc, ano) === dia;
 			});
 
 			if (aniversariantesHoje.length === 0) continue;

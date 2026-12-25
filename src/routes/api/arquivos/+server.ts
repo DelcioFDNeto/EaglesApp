@@ -67,6 +67,10 @@ export const POST = async ({ request, locals }) => {
 		);
 	}
 
+	if (entrada.scope === 'lider_foto') {
+		return json({ erro: 'A foto do retrato se envia no Hall dos Líderes.' }, { status: 400 });
+	}
+
 	const scope = entrada.scope;
 	let dataNascimento: string | null = null;
 	let consentimentosFoto: ReadonlySet<string> = new Set();

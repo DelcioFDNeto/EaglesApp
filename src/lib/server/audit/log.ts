@@ -120,6 +120,9 @@ export type AuditAction =
 	| 'hall.visual_edicao_removido'
 	| 'hall.visual_trofeus_atualizado'
 	| 'hall.visual_trofeus_removido'
+	| 'hall.lider_criado'
+	| 'hall.lider_atualizado'
+	| 'hall.lider_tirado'
 	// Emblemas
 	| 'emblema.criado'
 	| 'emblema.atualizado'

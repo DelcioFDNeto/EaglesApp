@@ -3,7 +3,7 @@
  * porque o servidor recusou, seja porque a rede caiu: é o que essas telas sabem tratar.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, buscarArrayBuffer } from '../../src/lib/api';
+import { api, buscarArrayBuffer, duranteASaida } from '../../src/lib/api';
 
 const audio = '/api/arquivos/aplausos';
 const responder = (resposta: () => Promise<Response>) => vi.stubGlobal('fetch', vi.fn(resposta));
@@ -57,5 +57,78 @@ describe('sessão encerrada (401)', () => {
 		expect(await abrir('/entrar', '?destino=%2Feventos%2Fabc')).toBe(
 			'/entrar?destino=%2Feventos%2Fabc'
 		);
+	});
+});
+
+/**
+ * No aparelho de mais de uma pessoa: o pedido de quem saiu que ainda estava no caminho volta com
+ * 401. Ele não pode levar quem entra à tela de quem saiu, nem encerrar a sessão dela.
+ */
+describe('recusa que chega depois de a sessão mudar', () => {
+	const CHAVE = 'eagles_token';
+	const NA_TELA_DE_QUEM_SAIU = '/pessoas/abc';
+
+	function aparelho(token: string) {
+		const guardado = new Map([[CHAVE, token]]);
+		const location = {
+			pathname: NA_TELA_DE_QUEM_SAIU,
+			search: '',
+			hash: '',
+			href: NA_TELA_DE_QUEM_SAIU
+		};
+		vi.stubGlobal('window', { location });
+		vi.stubGlobal('localStorage', {
+			getItem: (c: string) => guardado.get(c) ?? null,
+			setItem: (c: string, v: string) => guardado.set(c, v),
+			removeItem: (c: string) => guardado.delete(c)
+		});
+		let recusar!: () => void;
+		responder(
+			() =>
+				new Promise((resolve) => {
+					recusar = () => resolve(new Response(null, { status: 401 }));
+				})
+		);
+		return { guardado, location, recusar: () => recusar() };
+	}
+
+	it('depois de sair, não leva à entrada com o endereço de quem saiu', async () => {
+		const { guardado, location, recusar } = aparelho('de-quem-saiu');
+		const pedido = api.get('/api/notificacoes');
+		guardado.delete(CHAVE);
+		recusar();
+		expect((await pedido).status).toBe(401);
+		expect(location.href).toBe(NA_TELA_DE_QUEM_SAIU);
+	});
+
+	it('com outra pessoa já dentro, a sessão dela continua', async () => {
+		const { guardado, location, recusar } = aparelho('de-quem-saiu');
+		const pedido = api.get('/api/notificacoes');
+		guardado.set(CHAVE, 'de-quem-entrou');
+		recusar();
+		await pedido;
+		expect(guardado.get(CHAVE)).toBe('de-quem-entrou');
+		expect(location.href).toBe(NA_TELA_DE_QUEM_SAIU);
+	});
+
+	it('no meio da saída, quem leva à entrada é a própria saída', async () => {
+		const { location, recusar } = aparelho('de-quem-sai');
+		await duranteASaida(async () => {
+			const pedido = api.get('/api/notificacoes');
+			recusar();
+			await pedido;
+		});
+		expect(location.href).toBe(NA_TELA_DE_QUEM_SAIU);
+	});
+
+	it('acabada a saída, a sessão recusada volta a levar à entrada', async () => {
+		const { location, recusar } = aparelho('vencido');
+		await duranteASaida(async () => {
+			throw new Error('a rede caiu');
+		}).catch(() => {});
+		const pedido = api.get('/api/notificacoes');
+		recusar();
+		await pedido;
+		expect(location.href).toBe(`/entrar?destino=${encodeURIComponent(NA_TELA_DE_QUEM_SAIU)}`);
 	});
 });

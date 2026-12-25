@@ -46,6 +46,19 @@ export function urlDaApi(path: string): string {
 	return `${API_URL}${path}`;
 }
 
+/** A pessoa está saindo da conta: um pedido recusado agora é da sessão que ela mesma encerrou. */
+let saindo = false;
+
+/** Roda a saída da conta. Quem leva à entrada é ela, e não um pedido que ainda estava no caminho. */
+export async function duranteASaida(sair: () => Promise<void>): Promise<void> {
+	saindo = true;
+	try {
+		await sair();
+	} finally {
+		saindo = false;
+	}
+}
+
 export async function apiFetch(path: string, opts: RequestInit = {}): Promise<Response> {
 	const token = typeof localStorage !== 'undefined' ? localStorage.getItem('eagles_token') : null;
 	const ehFormData = typeof FormData !== 'undefined' && opts.body instanceof FormData;
@@ -60,6 +73,9 @@ export async function apiFetch(path: string, opts: RequestInit = {}): Promise<Re
 	});
 
 	if (res.status === 401 && typeof window !== 'undefined') {
+		// A pessoa saiu, ou deu lugar a outra, enquanto a resposta vinha: a recusa é da sessão de
+		// antes. Não encerra a de agora, nem leva quem entra à tela de quem saiu.
+		if (saindo || localStorage.getItem('eagles_token') !== token) return res;
 		localStorage.removeItem('eagles_token');
 		// Sessão encerrada remotamente ou expirada: limpa rastros em aparelho compartilhado.
 		recentes.limpar();

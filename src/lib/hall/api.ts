@@ -8,12 +8,14 @@ import type {
 	AudioAwardCriarEntrada,
 	AudioAwardEditarEntrada,
 	EdicaoEntrada,
+	LiderEntrada,
 	TrofeuEntrada
 } from '$shared/hall/esquemas';
 import type {
 	AudioAwardApi,
 	EdicaoApi,
 	EventoParaTrofeuApi,
+	MuralApi,
 	PessoaParaIndicarApi,
 	ResumoEdicaoApi,
 	TrofeuApi
@@ -115,12 +117,17 @@ export async function enviarImagem(
 }
 
 /**
- * A foto de quem não tem cadastro no Eagles Awards: o servidor a limpa no serviço de mídias
- * (até 800 px, sem metadados) e ela fica guardada até a premiação ser salva com ela.
+ * A foto de quem não tem cadastro no Eagles Awards ou, com `uso` `lider`, a de um retrato do Hall
+ * dos Líderes: o servidor a limpa no serviço de mídias (até 800 px, sem metadados) e ela fica
+ * guardada até a premiação ou o retrato ser salvo com ela.
  */
-export async function enviarFotoDoNome(arquivo: File): Promise<FotoLocal> {
+export async function enviarFotoDoNome(
+	arquivo: File,
+	uso: 'award' | 'lider' = 'award'
+): Promise<FotoLocal> {
 	const dados = new FormData();
 	dados.append('file', arquivo);
+	dados.append('uso', uso);
 	const r = await ler<{ arquivo: { id: string; url: string } }>(() =>
 		api.upload('/api/hall/fotos', dados)
 	);
@@ -217,6 +224,25 @@ export async function anosPublicados(): Promise<number[]> {
 
 export function buscarResultado(ano: number): Promise<EdicaoApi> {
 	return ler(() => api.get(`/api/hall/resultados/${ano}`));
+}
+
+// ---- Hall dos Líderes ------------------------------------------------------------
+
+export function buscarMural(): Promise<MuralApi> {
+	return ler(() => api.get('/api/hall/lideres'));
+}
+
+/** Põe um retrato no mural ou, com `id`, muda o que já existe. */
+export function salvarLider(entrada: LiderEntrada, id?: string | null): Promise<{ id: string }> {
+	return ler(() =>
+		id
+			? api.put(`/api/hall/lideres/${encodeURIComponent(id)}`, entrada)
+			: api.post('/api/hall/lideres', entrada)
+	);
+}
+
+export async function tirarLider(id: string): Promise<void> {
+	await ler(() => api.delete(`/api/hall/lideres/${encodeURIComponent(id)}`));
 }
 
 // ---- Estúdio Visual (Hall da Fama & Eagles Awards) ---------------------------------

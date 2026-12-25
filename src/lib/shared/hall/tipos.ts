@@ -7,6 +7,7 @@ import type {
 	TipoAudioAward
 } from './aguias-awards';
 import type { Emblema, Forma, FormatoArte, Metal } from './colecao';
+import type { PeriodoLider } from './lideres';
 import type { ConfigVisualHall, PresetVisualId } from './visual';
 
 export type TrofeuApi = {
@@ -75,6 +76,41 @@ export type ResumoEdicaoApi = {
 export type SeloApi = { categoria: string; ano: number };
 export type EventoParaTrofeuApi = { id: string; titulo: string; inicio: string };
 export type PessoaParaIndicarApi = { id: string; nome: string };
+
+/** Um retrato do Hall dos Líderes. */
+export type LiderApi = {
+	/** A mesma de uma leitura para a outra. */
+	chave: string;
+	nome: string;
+	/** A enviada à mão ou a do perfil, quando quem pede pode vê-la. */
+	fotoUrl: string | null;
+	frase: string | null;
+	/** O que marcou aquela liderança. */
+	legado: string | null;
+	/** Já juntos, do mais recente ao mais antigo. `fim` nulo: lidera hoje. */
+	periodos: PeriodoLider[];
+	/** O que o formulário precisa. Só vai para quem cuida do Hall. */
+	edicao: EdicaoLiderApi | null;
+};
+
+export type EdicaoLiderApi = {
+	/** O registro do mural; nulo em quem só tem mandato. */
+	id: string | null;
+	pessoaId: string | null;
+	fotoId: string | null;
+	/** Tem mandato na tela Liderança: não sai do mural, só se esconde. */
+	temMandato: boolean;
+	/** Os lançados à mão, do mais antigo ao mais novo. */
+	periodos: PeriodoLider[];
+};
+
+export type MuralApi = {
+	/** Quem lidera hoje primeiro; depois, do mais recente ao mais antigo. */
+	lideres: LiderApi[];
+	/** Escondidos do mural. Só para quem cuida do Hall. */
+	ocultos: LiderApi[];
+	podeGerenciar: boolean;
+};
 
 export type AudioAwardApi = {
 	id: string;

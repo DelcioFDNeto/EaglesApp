@@ -43,7 +43,7 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 | Área                             | O que tem hoje                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Entrada e conta** (M01)        | Convite de uso único, pedido de acesso, senha própria com recuperação por e-mail ou telefone, primeiros passos de quem chega, aparelhos conectados, tema claro e escuro, tour guiado, busca rápida (`Ctrl+K`) e instalação na tela de início do celular                                                                                                                                                                                                                                                                                                                                                                          |
-| **Pessoas e Draft** (M02)        | Cadastro pelo link da equipe em três partes, com a foto, a carta de jogador que se completa a cada resposta e o aviso de quem vê o quê; fila de revisão; ficha com a caminhada (visitante, recorrente, membro ou os estágios que a liderança criar), histórico e consentimentos; campos personalizados; entrada por edição do Outside ou por ano; foto de perfil que a pessoa enquadra; aniversariantes do mês; Draft que monta times equilibrados                                                                                                                                                                               |
+| **Pessoas e Draft** (M02)        | Cadastro pelo link da equipe em três partes, com a foto, a carta de jogador que se completa a cada resposta e o aviso de quem vê o quê; fila de revisão; ficha com a caminhada (visitante, recorrente, membro ou os estágios que a liderança criar), histórico e consentimentos; campos personalizados; entrada por edição do Outside ou por ano; foto de perfil que a pessoa enquadra; aniversariantes, com o mês em rostos e a festa de quem faz anos hoje; **Draft** com a carta de cada um, a montagem de times equilibrados num toque e a revelação animada, carta a carta                                                  |
 | **Emblemas**                     | Patches que a pessoa ganha pelo que faz no app (a foto, a resposta a um encontro, servir, vir) ou fora dele, entregues pela liderança com um motivo. Ela escolhe até três para a carta de jogador. Líderes e conselheiros criam outros, com nome, regra, símbolo, forma e cor. Sem pontos nem ranking                                                                                                                                                                                                                                                                                                                            |
 | **Papéis e permissões** (M03)    | Cada papel tem permissões e alcance: a equipe toda, um subgrupo ou só a própria pessoa. A liderança cria papéis novos sem mexer em código                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | **Subgrupos** (M04)              | Criar, editar, arquivar e reativar; mover uma ou várias pessoas, com histórico que não se apaga                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -54,7 +54,7 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 | **Financeiro** (M09)             | Painel com o saldo de cada conta, contribuição mensal com a situação de cada pessoa, resultado por evento, lançamento rápido, comprovantes, estorno, exportação em CSV e, se a liderança ligar, pedido de reembolso e aprovação em etapas                                                                                                                                                                                                                                                                                                                                                                                        |
 | **Asa, o assistente** (M10)      | Abre em todas as telas, atende pelo nome e, com o modelo no nosso servidor, também ouve. O que é dado da equipe, o banco responde na hora, só com o que a pessoa já pode ver. Também deixa pronto o que pedem: "confirma que eu vou" ou "cria uma tarefa para sábado: comprar pão" abre um cartão preenchido, e só o toque grava. A conversa sobre a Bíblia e outros assuntos usa um modelo no nosso servidor, sem cobrança por uso, ou um serviço de fora. E ele redige avisos, transforma ata em tarefas e aponta sinais de atenção. Nasce desligado e, sem modelo, continua respondendo sobre a equipe e atendendo os pedidos |
 | **Administração** (M11)          | Contas e senhas, papéis, funcionalidades que ligam e desligam, jornada, cadastro, integrações (só o Master) e auditoria                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| **Hall da Fama e Eagles Awards** | Estante de troféus por ano, com visão detalhada em 3D; premiação anual com cerimônia em tela cheia, resultados em cards e selo no perfil de quem venceu; áudios da equipe; **Estúdio 3D** para mudar o visual do Hall inteiro ou de um ano                                                                                                                                                                                                                                                                                                                                                                                       |
+| **Hall da Fama e Eagles Awards** | Estante de troféus por ano, com visão detalhada em 3D; **Hall dos Líderes**, o mural de quem já liderou a equipe, com retrato e mandato; premiação anual com cerimônia em tela cheia, resultados em cards e selo no perfil de quem venceu; áudios da equipe; **Estúdio 3D** para mudar o visual do Hall inteiro ou de um ano                                                                                                                                                                                                                                                                                                     |
 
 O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que foi entregue em cada etapa, com datas e decisões, em [`docs/07`](docs/07-roadmap-proximas-ondas.md).
 
@@ -62,18 +62,18 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 
 ## Situação do projeto
 
-**Conferido em 24/12/2026.** Os módulos M01 a M11 e o Hall da Fama estão prontos no código.
+**Conferido em 25/12/2026.** Os módulos M01 a M11 e o Hall da Fama estão prontos no código.
 
 | Medida                         | Valor                                                                                 |
 | ------------------------------ | ------------------------------------------------------------------------------------- |
 | Telas                          | **51**                                                                                |
-| Rotas da API                   | **168** arquivos                                                                      |
-| Banco                          | **71** tabelas, **55** migrações (`0000`–`0054`)                                      |
-| Testes de unidade e integração | **3.514**, em **213** arquivos (**88** de integração com PGlite e **125** de unidade) |
-| Testes de ponta a ponta        | **146**, em **31** arquivos (Playwright, sem Docker)                                  |
-| JavaScript inicial             | **97,8 KB** comprimido (limite de 100 KB)                                             |
+| Rotas da API                   | **170** arquivos                                                                      |
+| Banco                          | **73** tabelas, **56** migrações (`0000`–`0055`)                                      |
+| Testes de unidade e integração | **3.645**, em **221** arquivos (**89** de integração com PGlite e **132** de unidade) |
+| Testes de ponta a ponta        | **154**, em **34** arquivos (Playwright, sem Docker)                                  |
+| JavaScript inicial             | **98,3 KB** comprimido (limite de 100 KB)                                             |
 
-**Produção:** o app no ar é o da `main` de 24/12/2026 (`562ea37`), conferido no mesmo dia. Falta publicar, no app e na API, o que veio depois: a foto enquadrada, a voz do Asa, a privacidade da IA (`0053`) e os emblemas (`0054`). A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-24122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app no ar é o da `main` de 25/12/2026 (`f5a8c2a`), conferido no mesmo dia. Falta publicar, no app e na API, o que veio depois: o Draft repaginado, o Hall dos Líderes (`0055`) e a tela nova de aniversariantes. A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-25122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
@@ -246,9 +246,9 @@ src/
 │   │   ├── bootstrap/   catálogo (inclui tipo PG e estágios padrão), primeiro acesso (Master), semente de dev
 │   │   ├── cadastro/    cadastro pelo link, pedidos de acesso, fila de revisão, campos personalizados e Outside
 │   │   ├── pessoas/     alvo, jornada (estágios), regras de menores, consentimento LGPD, remoção
-│   │   ├── draft/       atributos de perfil (4 eixos 0–10 + medidas) e balanceador determinístico
+│   │   ├── draft/       atributos de perfil (4 eixos 0–10 + medidas) e a montagem dos times
 │   │   ├── emblemas/    o que o app confere sozinho, a entrega pela liderança e os da carta
-│   │   ├── hall/        Hall da Fama: troféus, Eagles Awards, fotos, áudios e tema visual
+│   │   ├── hall/        Hall da Fama: troféus, líderes, Eagles Awards, fotos, áudios e tema visual
 │   │   ├── grupos/      transferência de subgrupo com histórico imutável
 │   │   ├── eventos/     regras de criação, edição, cancelamento, séries recorrentes, convite e tipos
 │   │   ├── midias/      conversa com o serviço de mídias e links assinados
@@ -273,10 +273,12 @@ src/
 │   ├── chegada/         primeiros passos de quem acabou de criar o acesso
 │   ├── conquistas/      o que este aparelho guarda que a pessoa fez, até virar emblema
 │   ├── emblemas/        o desenho dos patches, o aviso de emblema novo e as telas deles
+│   ├── aniversariantes/ o mês em rostos e a festa de hoje
+│   ├── draft/           cartas, montagem dos times e revelação
 │   ├── eventos/         formulário, categorias, convite e Momentos
 │   ├── financeiro/      folha de lançamento e peças do painel
 │   ├── foto/            onde a pessoa enquadra a foto de perfil
-│   ├── hall/            estante de troféus, cerimônia do Eagles Awards e Estúdio 3D (Three.js)
+│   ├── hall/            estante de troféus, mural dos líderes, cerimônia do Eagles Awards e Estúdio 3D (Three.js)
 │   ├── inicio/          cartões do Início para depois do encontro (obrigado e fotos novas)
 │   ├── pessoas/         perfil de atributos (Draft), frequência, onde serviu e consentimentos
 │   ├── tour/            tour guiado pelos módulos que a pessoa pode usar
@@ -288,11 +290,11 @@ src/
 │   └── api.ts           cliente da API usado pelas telas
 ├── midias/              serviço isolado que limpa fotos e vídeos enviados (imagem Docker própria)
 ├── routes/
-│   ├── api/             168 arquivos de rota da API (só no build da API e no dev)
+│   ├── api/             170 arquivos de rota da API (só no build da API e no dev)
 │   └── …                51 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, vigia do n8n, primeiro-master.ts, compose dev
-tests/                   213 suítes Vitest (88 integração PGlite + 125 unidade) + 31 arquivos E2E Playwright
+tests/                   221 suítes Vitest (89 integração PGlite + 132 unidade) + 34 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```

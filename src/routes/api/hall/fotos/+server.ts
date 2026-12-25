@@ -9,10 +9,17 @@ import { clienteMidias } from '$server/midias/cliente';
 import { respostaDeFalhaDasMidias } from '$server/midias/resposta';
 import { MAX_BYTES_FOTO_NOME } from '$shared/hall/regras';
 
+/** Onde a foto vai aparecer (campo `uso`). O app antigo não manda, e só tem o Eagles Awards. */
+const ESCOPO_DO_USO = new Map([
+	['award', 'award_foto'],
+	['lider', 'lider_foto']
+]);
+
 /**
- * Envia a foto de quem não tem cadastro no Eagles Awards (multipart `file`). A imagem passa
- * pelo serviço de mídias (sai sem metadados, até 800 px) e fica guardada até a premiação ser
- * salva com ela; a que ninguém usar sai na limpeza depois de 24 h.
+ * Envia uma foto do Hall (multipart `file`): a de quem não tem cadastro no Eagles Awards ou, com
+ * `uso=lider`, a de um retrato do Hall dos Líderes. A imagem passa pelo serviço de mídias (sai
+ * sem metadados, até 800 px) e fica guardada até a premiação ou o retrato ser salvo com ela; a
+ * que ninguém usar sai na limpeza depois de 24 h.
  */
 export const POST = async ({ request, locals }) => {
 	const banco = db();
@@ -22,7 +29,7 @@ export const POST = async ({ request, locals }) => {
 	}
 	const { actor } = auth;
 	if (!can(actor, 'hall.manage', escopoDoHall(actor, 'hall.manage'))) {
-		return json({ erro: 'Sem permissão para enviar fotos do Eagles Awards.' }, { status: 403 });
+		return json({ erro: 'Sem permissão para enviar fotos do Hall da Fama.' }, { status: 403 });
 	}
 
 	let formData: FormData;
@@ -30,6 +37,10 @@ export const POST = async ({ request, locals }) => {
 		formData = await request.formData();
 	} catch {
 		return json({ erro: 'Formulário de envio inválido.' }, { status: 400 });
+	}
+	const scope = ESCOPO_DO_USO.get(String(formData.get('uso') ?? 'award'));
+	if (!scope) {
+		return json({ erro: 'Não dá para usar a foto aí.' }, { status: 400 });
 	}
 	const arquivo = formData.get('file');
 	if (!arquivo || typeof arquivo === 'string') {
@@ -59,7 +70,7 @@ export const POST = async ({ request, locals }) => {
 		.insert(fileAsset)
 		.values({
 			teamId: actor.teamId,
-			scope: 'award_foto',
+			scope,
 			ownerPersonId: null,
 			filename,
 			mimeType: limpa.mime,
@@ -76,7 +87,7 @@ export const POST = async ({ request, locals }) => {
 		entity: 'file_asset',
 		entityId: criado!.id,
 		after: {
-			scope: 'award_foto',
+			scope,
 			filename,
 			mimeType: limpa.mime,
 			sizeBytes: limpa.bytes.byteLength

@@ -34,7 +34,9 @@ export const ESCOPOS_VALIDOS = [
 	// Arte do convite do evento: só entra pela rota do convite, já limpa pelo container de mídias.
 	'evento_convite',
 	// Foto de quem não tem cadastro no Eagles Awards: só entra por /api/hall/fotos, já limpa.
-	'award_foto'
+	'award_foto',
+	// Foto de um retrato do Hall dos Líderes: entra pela mesma rota.
+	'lider_foto'
 ] as const;
 export type EscopoArquivo = (typeof ESCOPOS_VALIDOS)[number];
 
@@ -46,6 +48,11 @@ export function ehEscopoDoHall(scope: string): scope is 'trofeu_arte' | 'trofeu_
 /** A foto de um nome digitado do Eagles Awards (quem não tem cadastro no app). */
 export function ehEscopoFotoAward(scope: string): scope is 'award_foto' {
 	return scope === 'award_foto';
+}
+
+/** A foto de um retrato do Hall dos Líderes. */
+export function ehEscopoFotoLider(scope: string): scope is 'lider_foto' {
+	return scope === 'lider_foto';
 }
 
 /** Áudios personalizados da cerimônia do Eagles Awards (MP3, WAV, OGG, M4A, WebM). */
@@ -91,7 +98,8 @@ export const MIMES_POR_ESCOPO: Record<EscopoArquivo, readonly MimePermitido[]> =
 	trofeu_foto: MIMES_IMAGEM,
 	award_audio: MIMES_AUDIO,
 	evento_convite: MIMES_IMAGEM,
-	award_foto: MIMES_IMAGEM
+	award_foto: MIMES_IMAGEM,
+	lider_foto: MIMES_IMAGEM
 };
 
 const EXTENSAO_POR_MIME: Record<MimePermitido, string> = {

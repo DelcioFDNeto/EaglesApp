@@ -175,7 +175,13 @@ const TELAS: Array<[RegExp, string]> = [
 	],
 	[re('avisos?|comunicados?|mensagens'), '/comunicacao'],
 	[re('subgrupos?|grupos?'), '/grupos'],
-	[re('hall da fama|hall|trofeus?|premios?|premiacao|awards'), '/hall-da-fama'],
+	[
+		re(
+			'hall da fama|hall(?: dos lideres)?|mural(?: d[eo]s? lider(?:es)?)?|' +
+				'(?:quem|lideres que) ja lider(?:ou|aram)(?: a equipe)?|trofeus?|premios?|premiacao|awards'
+		),
+		'/hall-da-fama'
+	],
 	[re('emblemas?|badges?|medalhas?|insignias?|conquistas?'), '/emblemas'],
 	[re('draft|times'), '/draft'],
 	[re('feriad(?:os?|ao|oes)|pontos? facultativos?'), '/eventos']

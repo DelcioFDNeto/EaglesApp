@@ -8,19 +8,27 @@ import { can, groupsWhere } from '$server/policy/policy';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { balancearDraft } from '$server/draft/balancear';
 import { FOCOS_DRAFT } from '$shared/atributos';
+import { MAX_PESSOAS, MAX_TIMES, MIN_TIMES } from '$shared/draft';
 
 const sugerirSchema = z.object({
 	participantesIds: z
 		.array(z.string().uuid('Participante inválido.'))
 		.min(2, 'Selecione pelo menos 2 participantes.')
-		.max(80, 'Máximo de 80 participantes por draft.'),
+		.max(MAX_PESSOAS, `Máximo de ${MAX_PESSOAS} participantes por draft.`),
 	quantidadeTimes: z
 		.number({ message: 'Informe a quantidade de times.' })
 		.int()
-		.min(2, 'Mínimo de 2 times.')
-		.max(8, 'Máximo de 8 times.'),
-	nomesTimes: z.array(z.string().trim().max(40)).max(8).optional(),
-	foco: z.enum(FOCOS_DRAFT).default('equilibrado')
+		.min(MIN_TIMES, `Mínimo de ${MIN_TIMES} times.`)
+		.max(MAX_TIMES, `Máximo de ${MAX_TIMES} times.`),
+	nomesTimes: z.array(z.string().trim().max(40)).max(MAX_TIMES).optional(),
+	foco: z.enum(FOCOS_DRAFT).default('equilibrado'),
+	/** "Outra combinação": 0 é a primeira. Quem não manda recebe a primeira, sem a contagem. */
+	variacao: z
+		.number({ message: 'Combinação inválida.' })
+		.int('Combinação inválida.')
+		.min(0, 'Combinação inválida.')
+		.max(999, 'Combinação inválida.')
+		.optional()
 });
 
 /**
@@ -100,7 +108,8 @@ export const POST = async ({ request, locals }) => {
 		})),
 		quantidadeTimes: parsed.data.quantidadeTimes,
 		nomesTimes: parsed.data.nomesTimes,
-		foco: parsed.data.foco
+		foco: parsed.data.foco,
+		variacao: parsed.data.variacao
 	});
 
 	return json({ ok: true, ...resultado });

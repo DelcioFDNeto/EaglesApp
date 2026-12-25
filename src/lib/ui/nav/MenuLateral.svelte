@@ -846,7 +846,7 @@
 
 	.acoes-conta {
 		flex-direction: row;
-		gap: 2px;
+		gap: 0;
 	}
 
 	.acoes-conta li {
@@ -859,9 +859,10 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 6px;
+		/* Folga justa: "Aparelhos", "Senha" e "Sair" (ou "Saindo…") cabem inteiros na mesma linha. */
+		gap: 3px;
 		min-height: 36px;
-		padding: 0 var(--esp-2);
+		padding: 0 var(--esp-1);
 		border: 0;
 		border-radius: var(--raio);
 		background: transparent;

@@ -340,6 +340,9 @@ describe('os detalhes da pergunta', () => {
 				sobra: []
 			});
 		}
+		for (const q of ['Onde fica o mural dos líderes?', 'Onde vejo quem já liderou a equipe?']) {
+			expect(lendo(q), q).toMatchObject({ assuntos: ['telas'], telas: ['/hall-da-fama'] });
+		}
 		expect(lendo('Onde fica a escala?').assuntos).toEqual(['telas', 'escalas']);
 		expect(lendo('Onde fica o retiro?')).toMatchObject({ assuntos: ['agenda'], um: true });
 	});

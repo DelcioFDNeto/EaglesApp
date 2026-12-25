@@ -432,6 +432,27 @@ describe('Calendário — Aniversariantes, RBAC/LGPD e Notificações', () => {
 		);
 	});
 
+	it('em ano comum, quem nasceu em 29 de fevereiro é lembrado no dia 28', async () => {
+		const [bissexta] = await ctx.db
+			.insert(personTable)
+			.values({ teamId: ctx.teamId, fullName: 'Fulana de Fevereiro', birthDate: '2000-02-29' })
+			.returning({ id: personTable.id });
+		const lembrados = async (dia: string) => {
+			await gerarLembretesAniversario(ctx.db, new Date(`${dia}T15:00:00Z`), { teamId: ctx.teamId });
+			const linhas = await ctx.db
+				.select({ chave: notification.dedupeKey })
+				.from(notification)
+				.where(eq(notification.personId, bissexta!.id));
+			return linhas.map((l) => l.chave);
+		};
+		const chave = (dia: string) => `aniversario:${ctx.teamId}:${dia}:self:${bissexta!.id}`;
+		expect(await lembrados('2027-02-28')).toEqual([chave('2027-02-28')]);
+		// Em ano bissexto, só no dia certo.
+		expect(await lembrados('2028-02-28')).toEqual([chave('2027-02-28')]);
+		expect(await lembrados('2028-02-29')).toContain(chave('2028-02-29'));
+		await ctx.db.delete(personTable).where(eq(personTable.id, bissexta!.id));
+	});
+
 	it('restringe POST /api/calendario/aniversariantes/notificar à liderança e isola à equipe do ator', async () => {
 		// Membro e visitante recebem 403
 		const resMembro = await notificarRoute.POST({

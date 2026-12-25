@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, like, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, like, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { tirarPedidosDaPessoa } from '../cadastro/pedidos';
 import type { Database } from '../db';
@@ -7,14 +7,17 @@ import {
 	auditLog,
 	cadastroRecebido,
 	draftSession,
+	fileAsset,
 	filaEnvio,
+	liderHall,
 	notification,
 	person
 } from '../db/schema';
 
 /**
- * Cópias do nome e do contato que o app guarda fora do cadastro. Na exclusão definitiva
- * (LGPD) elas também saem. Texto escrito à mão (motivos, avisos, tarefas) não muda.
+ * Cópias do nome e do contato que o app guarda fora do cadastro, e o retrato no Hall dos
+ * Líderes. Na exclusão definitiva (LGPD) eles também saem. Texto escrito à mão em outros
+ * lugares (motivos, avisos, tarefas) não muda.
  */
 
 export const NOME_CADASTRO_ANONIMIZADO = 'Cadastro excluído';
@@ -57,6 +60,14 @@ export async function apagarCopias(tx: Database, personId: string): Promise<void
 			.set({ output: semAPessoa(output, personId) })
 			.where(eq(aiSuggestion.id, id));
 	}
+
+	// O retrato do Hall dos Líderes sai inteiro: a frase e a história falam da pessoa (HL-09).
+	const retratos = await tx
+		.delete(liderHall)
+		.where(eq(liderHall.personId, personId))
+		.returning({ fotoId: liderHall.fotoFileId });
+	const fotos = retratos.flatMap((r) => r.fotoId ?? []);
+	if (fotos.length > 0) await tx.delete(fileAsset).where(inArray(fileAsset.id, fotos));
 
 	// Por último: é pelo nome na auditoria que `apagarCopiasAntigas` acha o que falta.
 	await tx

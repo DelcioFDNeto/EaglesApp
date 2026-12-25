@@ -143,7 +143,7 @@ export function itensNavegacao(permissoes: readonly string[]): ItemNav[] {
 			icone: 'draft',
 			secao: 'dia_a_dia',
 			tom: 'draft',
-			descricao: 'Montar times equilibrados'
+			descricao: 'Em que time você caiu e as cartas da equipe'
 		},
 		tem(permissoes, 'person.view') && {
 			href: '/aniversariantes',

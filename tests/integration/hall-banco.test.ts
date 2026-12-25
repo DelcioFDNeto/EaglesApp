@@ -1,6 +1,7 @@
 /**
  * Hall da Fama no banco: permissões da migração 0034 e as regras que o banco garante sozinho
- * (um vencedor por categoria, membro do registro, uma premiação por ano, escopo dos arquivos).
+ * (um vencedor por categoria, membro do registro, uma premiação por ano, escopo dos arquivos,
+ * retrato e período do Hall dos Líderes).
  */
 
 import { readFileSync } from 'node:fs';
@@ -14,6 +15,8 @@ import {
 	awardEntry,
 	awardEntryMember,
 	fileAsset,
+	liderHall,
+	liderHallPeriodo,
 	person
 } from '../../src/lib/server/db/schema';
 import { ROLE_SEEDS } from '../../src/lib/server/policy/roles';
@@ -204,5 +207,74 @@ describe('Hall da Fama no banco', () => {
 		});
 		expect(resultado.ok).toBe(false);
 		if (!resultado.ok) expect(resultado.impedimentos).toContain('indicações no Eagles Awards');
+	});
+});
+
+describe('Hall dos Líderes no banco', () => {
+	const retrato = (valores: Partial<typeof liderHall.$inferInsert>) =>
+		ctx.db
+			.insert(liderHall)
+			.values({ teamId: ctx.teamId, ...valores })
+			.returning({ id: liderHall.id });
+
+	it('o retrato é de alguém do cadastro ou de um nome digitado, nunca os dois nem nenhum', async () => {
+		const pessoa = await novaPessoa('Fulana Prado');
+		expect(await codigoDoErro(retrato({ personId: pessoa, nome: 'Fulana' }))).toBe('23514');
+		expect(await codigoDoErro(retrato({}))).toBe('23514');
+		expect(await codigoDoErro(retrato({ personId: pessoa }))).toBeUndefined();
+	});
+
+	it('cada pessoa do cadastro tem um retrato só; nomes digitados podem ser vários', async () => {
+		const pessoa = await novaPessoa('Ciclano Souza');
+		await retrato({ personId: pessoa });
+		expect(await codigoDoErro(retrato({ personId: pessoa }))).toBe('23505');
+		await retrato({ nome: 'Fulano de Tal' });
+		expect(await codigoDoErro(retrato({ nome: 'Beltrano' }))).toBeUndefined();
+	});
+
+	it('o período tem anos e meses que existem, e não termina antes de começar', async () => {
+		const [dono] = await retrato({ nome: 'Beltrana' });
+		const periodo = (inicioAno: number, inicioMes: number | null, fimAno: number, fimMes = 12) =>
+			codigoDoErro(
+				ctx.db
+					.insert(liderHallPeriodo)
+					.values({ liderId: dono!.id, inicioAno, inicioMes, fimAno, fimMes })
+			);
+		expect(await periodo(2015, null, 2017)).toBeUndefined();
+		expect(await periodo(2018, 5, 2018, 5)).toBeUndefined();
+		expect(await periodo(1989, null, 2017)).toBe('23514');
+		expect(await periodo(2015, 13, 2017)).toBe('23514');
+		expect(await periodo(2018, null, 2017)).toBe('23514');
+		expect(await periodo(2018, 5, 2018, 4)).toBe('23514');
+
+		await ctx.db.delete(liderHall).where(eq(liderHall.id, dono!.id));
+		const sobrou = await ctx.db
+			.select({ id: liderHallPeriodo.id })
+			.from(liderHallPeriodo)
+			.where(eq(liderHallPeriodo.liderId, dono!.id));
+		expect(sobrou).toEqual([]);
+	});
+
+	it('a foto do retrato passa no CHECK de escopo, e apagá-la não apaga o retrato', async () => {
+		const autor = await novaPessoa('Quem Enviou o Retrato');
+		const [foto] = await ctx.db
+			.insert(fileAsset)
+			.values({
+				teamId: ctx.teamId,
+				scope: 'lider_foto',
+				filename: 'foto.jpg',
+				mimeType: 'image/jpeg',
+				sizeBytes: 4,
+				dataBase64: 'AAAA',
+				uploadedByPersonId: autor
+			})
+			.returning({ id: fileAsset.id });
+		const [dono] = await retrato({ nome: 'Fulano com Foto', fotoFileId: foto!.id });
+		await ctx.db.delete(fileAsset).where(eq(fileAsset.id, foto!.id));
+		const [depois] = await ctx.db
+			.select({ foto: liderHall.fotoFileId })
+			.from(liderHall)
+			.where(eq(liderHall.id, dono!.id));
+		expect(depois).toEqual({ foto: null });
 	});
 });

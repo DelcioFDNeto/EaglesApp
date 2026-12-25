@@ -438,4 +438,67 @@ describe('API de Atributos e Draft', () => {
 		);
 		expect(rDel.status).toBe(200);
 	});
+
+	it('a lista traz foto, apelido e quem está olhando; foto de menor só para quem vê os dados dele', async () => {
+		const foto = (n: number) => `/api/arquivos/00000000-0000-4000-8000-00000000000${n}`;
+		await ctx.db
+			.update(personProfile)
+			.set({ photoUrl: foto(1), apelido: 'Lê' })
+			.where(eq(personProfile.personId, id.membro2));
+		await ctx.db
+			.update(personProfile)
+			.set({ photoUrl: foto(2) })
+			.where(eq(personProfile.personId, id.menor));
+		const lista = async (token: string) => {
+			const dados = await (await perfisDraftRoute.GET(chamar(token))).json();
+			const de = (quem: string) => dados.perfis.find((p: any) => p.id === quem);
+			return { dados, de };
+		};
+
+		const membro = await lista(tk.membro1);
+		expect(membro.dados.euId).toBe(id.membro1);
+		expect(membro.de(id.membro2)).toMatchObject({ apelido: 'Lê', fotoUrl: foto(1) });
+		expect(membro.de(id.membro3)).toMatchObject({ apelido: null, fotoUrl: null });
+		expect(membro.de(id.menor).fotoUrl).toBeNull();
+
+		const lider = await lista(tk.lider);
+		expect(lider.dados.euId).toBe(id.lider);
+		expect(lider.de(id.menor).fotoUrl).toBe(foto(2));
+
+		// O Master não está no elenco: para ele não há "você".
+		const master = await lista(await tokenPara(ctx.db, id.master));
+		expect(master.dados.euId).toBeNull();
+	});
+
+	it('dá outra combinação quando se pede, e diz quantas há', async () => {
+		const pedir = (extra: Record<string, unknown>) =>
+			sugerirDraftRoute.POST(
+				chamar(tk.membro1, {
+					// Com quatro pessoas só uma divisão é boa: a turma precisa ser maior.
+					participantesIds: [
+						id.lider,
+						id.conselheiro,
+						id.membro1,
+						id.membro2,
+						id.membro3,
+						id.membro4
+					],
+					quantidadeTimes: 2,
+					...extra
+				})
+			);
+		const semPedir = await (await pedir({})).json();
+		expect(semPedir).not.toHaveProperty('combinacoes');
+
+		const primeira = await (await pedir({ variacao: 0 })).json();
+		expect(primeira.times).toEqual(semPedir.times);
+		expect(primeira.combinacoes).toBeGreaterThan(1);
+		const outra = await (await pedir({ variacao: 1 })).json();
+		expect(outra.times).not.toEqual(primeira.times);
+		expect(outra.combinacoes).toBe(primeira.combinacoes);
+
+		for (const variacao of [-1, 1.5, 1000, '1']) {
+			expect((await pedir({ variacao })).status).toBe(400);
+		}
+	});
 });

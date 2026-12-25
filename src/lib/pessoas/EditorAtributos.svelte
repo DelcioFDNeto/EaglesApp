@@ -17,6 +17,7 @@
 		type AtributosPessoa,
 		type ChaveAtributo,
 		type Lateralidade,
+		type NotasAtributos,
 		type TamanhoCamiseta
 	} from '$shared/atributos';
 
@@ -24,12 +25,17 @@
 		pessoaId,
 		pessoaNome,
 		inicial,
+		rotuloCancelar = 'Cancelar',
+		onNotas,
 		onSalvo,
 		onCancelar
 	}: {
 		pessoaId: string;
 		pessoaNome: string;
 		inicial: AtributosPessoa;
+		rotuloCancelar?: string;
+		/** As notas como estão na tela, a cada mudança, antes de salvar. */
+		onNotas?: (notas: NotasAtributos) => void;
 		onSalvo: (atributos: AtributosPessoa, mensagem: string) => void;
 		onCancelar: () => void;
 	} = $props();
@@ -41,6 +47,7 @@
 		mental: snap.mental,
 		coordenacaoMotora: snap.coordenacaoMotora
 	});
+	$effect(() => onNotas?.({ ...notas }));
 	let alturaTexto = $state(snap.alturaCm !== null ? String(snap.alturaCm) : '');
 	let pesoTexto = $state(
 		snap.pesoKg !== null ? snap.pesoKg.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : ''
@@ -325,7 +332,9 @@
 
 	<div class="acoes">
 		<Botao tipo="submit" carregando={salvando}>Salvar atributos</Botao>
-		<Botao variante="texto" desabilitado={salvando} onclick={onCancelar}>Cancelar</Botao>
+		<Botao variante="texto" desabilitado={salvando} onclick={onCancelar}>
+			{rotuloCancelar}
+		</Botao>
 	</div>
 </form>
 
