@@ -541,23 +541,26 @@ Estes itens dependem de serviços externos, decisões operacionais ou validaçã
 
 ## 5. Lembrete operacional para publicar
 
-O app no ar é o da `main` de 25/12/2026 (`8037e32`), conferido no mesmo dia. A versão da API não foi conferida, e o último registro dela é de 01/12/2026, com as migrações `0000` a `0020`; o [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-25122026) mostra como conferir. Se ela ainda for essa, o próximo deploy aplica as migrações de `0021` a `0055`; se for a de 22/12, da `0048` à `0055`; se for a de 23/12, da `0052` à `0055`; se for a do assistente, de 24/12, da `0053` à `0055`; se já tiver os emblemas, só a `0055`; e nenhuma, se já for a do Hall dos Líderes, como o app no ar. Elas rodam sozinhas quando a API sobe; se alguma falhar, a API não sobe.
+O app e a API no ar são os da `main` de 25/12/2026 (`8037e32`), com as migrações até a `0055`. O app foi conferido no mesmo dia; a publicação da API foi informada pela equipe, e o [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-25122026) mostra como conferir. Não há nada por publicar.
 
-Nenhuma delas apaga tabela, coluna ou linha. Quatro escrevem em dados que já existem: a `0039` liga ao PG as responsabilidades que já tinham o nome de uma das categorias; a `0046` guarda o tema Star Wars na edição de 2026 do Eagles Awards, se a equipe já usava esse tema; a `0050` preenche o último acesso de quem aceitou o convite e aparecia como "Nunca entrou"; e a `0053` troca, no registro de uso da IA, o tema dos avisos e o título dos encontros por "Redação de aviso" e parecidos.
+**O que a API no ar faz sozinha:**
 
-Depois da `0053`, a rotina de limpeza passa a apagar as sugestões da IA vencidas (7 dias) e o registro de uso com mais de 90 dias.
+- Apaga as sugestões da IA vencidas (7 dias) e o registro de uso com mais de 90 dias.
+- Troca as fotos guardadas de comprovantes, termos e anexos pelas versões sem localização (§1). **Essa troca não tem volta**, a não ser por um backup.
 
-Depois da `0048`, a própria API troca as fotos guardadas de comprovantes, termos e anexos pelas versões sem localização (§1). **Essa troca não tem volta**, a não ser por um backup: por isso o passo 1 vem antes de tudo.
+**O que falta conferir em produção:**
 
-A ordem (detalhes no [`DEPLOY.md`](../DEPLOY.md)):
+1. `/api/health`, um login, o e-mail de "esqueci minha senha", o envio de uma foto nos Momentos de um evento e, se havia fotos para limpar, a linha `fotos guardadas` no log da API (`DEPLOY.md` §2.8). O e-mail merece atenção: a biblioteca que envia mudou em 22/12/2026 e só foi testada com um servidor de e-mail simulado. Sem e-mail configurado nem envio direto pelo WhatsApp, o pedido aparece para a liderança em Administração → Contas.
+2. As duas chaves do serviço de mídias no Easypanel, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (§2.8). Sem elas, o resto do app funciona; ficam desligados os Momentos, a arte do convite, as imagens dos anexos e a foto de quem não tem cadastro no Eagles Awards, e as imagens de anexos já guardadas não são limpas.
+3. Para os lembretes e alertas chegarem, "Notificações e lembretes" ligada em Administração → Funcionalidades, e as chaves em "Alertas Web Push (VAPID)" (Integrações, só o Master). Sem isso, o app não oferece os alertas a ninguém.
+4. Opcional: o modelo local (`DEPLOY.md` §2.9) e o vigia no n8n (§2.10). Sem eles, o assistente não ouve e responde só o que está no banco, se "Asa (assistente de IA)" estiver ligado em Funcionalidades.
+
+**Para a próxima publicação,** a ordem é sempre esta (detalhes no [`DEPLOY.md`](../DEPLOY.md)):
 
 1. Conferir no log do backup a mensagem `restauração conferida` do dia (§7).
-2. Cadastrar no Easypanel as duas chaves novas, `MIDIAS_CHAVE` e `MIDIAS_LINK_SEGREDO` (§2.8). Sem elas, o resto do app funciona; ficam desligados os Momentos, a arte do convite, as imagens dos anexos e a foto de quem não tem cadastro no Eagles Awards, e as imagens de anexos já guardadas não são limpas.
-3. Subir primeiro a **API na VPS**, que aplica as migrações.
-4. Publicar o **app no Firebase Hosting** (`npm run deploy:firebase`), no mesmo dia: o mural dos líderes e parte do Draft precisam dos dois. Com só um no ar nada quebra, mas parte das novidades não aparece.
-5. Conferir `/api/health`, um login, o e-mail de "esqueci minha senha", o envio de uma foto nos Momentos de um evento e, se havia fotos para limpar, a linha `fotos guardadas` no log da API (`DEPLOY.md` §2.8). O e-mail merece atenção: a biblioteca que envia mudou em 22/12/2026 e só foi testada com um servidor de e-mail simulado. Sem e-mail configurado nem envio direto pelo WhatsApp, o pedido aparece para a liderança em Administração → Contas.
-6. Para os lembretes e alertas chegarem, conferir em Administração se "Notificações e lembretes" está ligada (Funcionalidades) e se há chaves em "Alertas Web Push (VAPID)" (Integrações, só o Master). Sem isso, o app não oferece os alertas a ninguém.
-7. Opcional, depois de tudo no ar: ligar o modelo local (`DEPLOY.md` §2.9) e o vigia no n8n (§2.10). Sem eles, o assistente não ouve e responde só o que está no banco, se "Asa (assistente de IA)" estiver ligado em Funcionalidades.
+2. Subir primeiro a **API na VPS**. As migrações novas rodam sozinhas quando ela sobe; se alguma falhar, a API não sobe.
+3. Publicar o **app no Firebase Hosting** (`npm run deploy:firebase`), no mesmo dia.
+4. Conferir as duas versões e atualizar o estado da produção no [`DEPLOY.md`](../DEPLOY.md#estado-da-produção-conferido-em-25122026) e aqui.
 
 ---
 

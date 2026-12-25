@@ -25,7 +25,7 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 ## Estado da produção (conferido em 25/12/2026)
 
 - **App (Firebase Hosting):** está no ar a versão gerada em 25/12/2026, às 17h54 (horário de Brasília), a partir da `main` em `8037e32`, com o PR [nº 16](https://github.com/DelcioFDNeto/EaglesApp/pull/16). Conferido comparando o código publicado com um build dessa revisão.
-- **API na VPS:** a versão **não foi conferida**. O último registro é de 01/12/2026 (`6e587db`), com as migrações `0000` a `0020`. Para saber qual está no ar, abra estes endereços no navegador, nesta ordem, sem entrar na conta. O primeiro que responder como na tabela diz a versão:
+- **API na VPS:** publicada em 25/12/2026, com o PR [nº 16](https://github.com/DelcioFDNeto/EaglesApp/pull/16) e as migrações até a `0055`, segundo a equipe. Para conferir qual está no ar, agora ou depois, abra estes endereços no navegador, nesta ordem, sem entrar na conta. O primeiro que responder como na tabela diz a versão:
 
 | Endereço                                                    | Se aparecer                | A API é                                      |
 | ----------------------------------------------------------- | -------------------------- | -------------------------------------------- |
@@ -36,26 +36,11 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 | <https://api.164-152-195-199.sslip.io/api/cadastro/pedidos> | `Não autenticado`          | a de 22/12/2026                              |
 | Nenhum dos cinco                                            | página de erro             | mais antiga que isso                         |
 
-- **Serviço de mídias (§2.8):** também não conferido. Para testar, envie uma foto nos Momentos de um evento.
+- **Serviço de mídias (§2.8):** não conferido. Para testar, envie uma foto nos Momentos de um evento.
 
-**Falta publicar na API, se ela for mais antiga que o app no ar.** O app já traz a parte dele. Nada quebra, mas:
+**Não há nada por publicar.** O que falta conferir em produção está no lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Se a tabela mostrar uma API mais antiga que o app, publique-a de novo (§5): enquanto isso nada quebra, mas parte das novidades não aparece.
 
-- Fotos sem localização (migração `0048`): as fotos de comprovantes, termos e anexos continuam com o lugar em que foram tiradas.
-- Do convite à resposta (sem migração): a resposta no Início e a lista de quem falta não aparecem.
-- Ninguém esquece (migração `0049`): ninguém consegue responder à escala.
-- Primeira semana (migração `0050`): a senha continua sendo pedida a cada 30 dias, a recuperação continua só por e-mail e os primeiros passos não aparecem.
-- Vontade de voltar (migração `0051`): as fotos novas, o obrigado e as listas do perfil não aparecem.
-- Cadastro que a pessoa termina (sem migração): a ficha nova funciona inteira, mas com os limites antigos: 15 fichas por hora na mesma rede, e abrir o link conta como tentativa.
-- O Asa em todas as telas e o modelo local (§2.9, API e compose, sem migração): o botão dele não aparece, as respostas são as antigas e a tela do modelo local avisa que não conseguiu ver o servidor. O modelo continua desligado até alguém escrever `COMPOSE_PROFILES=ia`.
-- Quem vale a pena procurar (migração `0052`): a lista e o aviso não aparecem. O primeiro aviso conta todo mundo que já está na regra; os seguintes, só quem é novo.
-- **Privacidade da IA** (migração `0053`): é a API que troca por códigos os nomes e contatos que ainda passavam, mostra cada aviso e ata só a quem pediu e apaga o que venceu. Se a IA estiver ligada com um serviço de fora, esta é a parte que não convém adiar.
-- Emblemas (migração `0054`): eles não aparecem, e as conquistas seguem como antes.
-- O Asa ouve (sem migração): o microfone não aparece. Com a API nova, ele só ouve com o modelo local ligado (§2.9).
-- Hall dos Líderes (migração `0055`): a aba "Líderes" diz que o mural chega com a próxima atualização.
-- Draft (sem migração): a tela nova funciona, mas as cartas ficam sem a foto e "Outra combinação" não aparece.
-- Aniversariantes (sem migração): quem nasceu em 29 de fevereiro continua sem o lembrete do dia em ano comum. O resto da tela é só do app.
-
-Para publicar a API, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
+A cada publicação, atualize esta seção.
 
 **O que foi conferido no deploy de 01/12/2026:**
 
