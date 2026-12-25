@@ -25,6 +25,15 @@ test.describe('E2E 01 — Autenticação, RBAC visual e navegação responsiva',
 		await expect(page.getByRole('link', { name: /Tarefas/i })).toBeVisible();
 		await verificarSemOverflow(page, 'inicio-lider-desktop');
 
+		// No pé do menu lateral, os três nomes aparecem inteiros ("Sair", e não "S…").
+		await page.evaluate(() => document.fonts.ready);
+		const nomes = page.locator('.acoes-conta .rotulo');
+		await expect(nomes).toHaveText(['Aparelhos', 'Senha', 'Sair']);
+		const cortados = await nomes.evaluateAll((els) =>
+			els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent)
+		);
+		expect(cortados, 'nomes cortados no menu lateral').toEqual([]);
+
 		// Mobile 390px em modo escuro
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.emulateMedia({ colorScheme: 'dark' });
