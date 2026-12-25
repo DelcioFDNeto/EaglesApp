@@ -90,6 +90,29 @@ export function emGrupos(
 	].filter((grupo) => grupo.emblemas.length > 0);
 }
 
+const semAcento = (texto: string) =>
+	texto
+		.normalize('NFD')
+		.replace(/\p{Diacritic}/gu, '')
+		.toLocaleLowerCase('pt-BR')
+		.trim();
+
+/** Quem pode receber. Na busca, os já escolhidos continuam à vista. */
+export function paraReceber<P extends { id: string; nome: string }>(
+	pessoas: P[],
+	{
+		jaTem = [],
+		busca = '',
+		escolhidas = []
+	}: { jaTem?: string[]; busca?: string; escolhidas?: string[] }
+): P[] {
+	const procurado = semAcento(busca);
+	return pessoas.filter(
+		(p) =>
+			!jaTem.includes(p.id) && (escolhidas.includes(p.id) || semAcento(p.nome).includes(procurado))
+	);
+}
+
 export const quantasPessoas = (n: number): string =>
 	n === 0 ? 'Ninguém ainda' : n === 1 ? '1 pessoa' : `${n} pessoas`;
 

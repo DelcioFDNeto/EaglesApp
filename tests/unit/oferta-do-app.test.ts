@@ -146,10 +146,18 @@ describe('instalar o app', () => {
 		expect(prompt).toHaveBeenCalledOnce();
 	});
 
+	it('aceitar já vale o emblema, sem esperar o navegador terminar de instalar', async () => {
+		const instalacao = await abrir();
+		convidar();
+		await instalacao.instalar();
+		expect(fez.mock.calls).toEqual([['instalou']]);
+	});
+
 	it('quem recusa pode instalar depois, quando o navegador convida de novo', async () => {
 		const instalacao = await abrir();
 		convidar('dismissed');
 		expect(await instalacao.instalar()).toBe(false);
+		expect(fez).not.toHaveBeenCalled();
 		convidar();
 		expect(instalacao.comUmToque).toBe(true);
 	});

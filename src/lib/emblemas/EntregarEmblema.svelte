@@ -8,7 +8,7 @@
 	import { pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 	import type { EmblemaDaEquipe } from '$shared/emblemas';
-	import { quantasPessoas } from './gestao';
+	import { paraReceber, quantasPessoas } from './gestao';
 
 	let {
 		aberta = $bindable(false),
@@ -31,14 +31,8 @@
 	let entregando = $state(false);
 	let erro = $state('');
 
-	const semAcento = (t: string) =>
-		t
-			.normalize('NFD')
-			.replace(/\p{Diacritic}/gu, '')
-			.toLocaleLowerCase('pt-BR')
-			.trim();
-	const semEle = $derived((pessoas ?? []).filter((p) => !jaTem.includes(p.id)));
-	const aVista = $derived(semEle.filter((p) => semAcento(p.nome).includes(semAcento(busca))));
+	const semEle = $derived(paraReceber(pessoas ?? [], { jaTem }));
+	const aVista = $derived(paraReceber(semEle, { busca, escolhidas }));
 
 	$effect(() => {
 		if (!aberta) return;
@@ -60,6 +54,11 @@
 			erro = (e as Error).message;
 		}
 	}
+
+	const alternar = (id: string) =>
+		(escolhidas = escolhidas.includes(id)
+			? escolhidas.filter((x) => x !== id)
+			: [...escolhidas, id]);
 
 	async function entregar(e: SubmitEvent) {
 		e.preventDefault();
@@ -99,7 +98,12 @@
 				{#each aVista as p (p.id)}
 					<li>
 						<label>
-							<input type="checkbox" value={p.id} bind:group={escolhidas} />
+							<!-- Sem bind:group: ele esquece quem saiu da lista na busca. -->
+							<input
+								type="checkbox"
+								checked={escolhidas.includes(p.id)}
+								onchange={() => alternar(p.id)}
+							/>
 							<span>{p.nome}</span>
 							{#if p.grupo}<span class="grupo">{p.grupo}</span>{/if}
 						</label>

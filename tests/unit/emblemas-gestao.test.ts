@@ -5,6 +5,7 @@ import {
 	conferirRascunho,
 	emBranco,
 	emGrupos,
+	paraReceber,
 	quantasPessoas,
 	quemEntrega,
 	rascunhoDe
@@ -49,6 +50,35 @@ describe('a lista', () => {
 		[emblema({ regra: 'foto', meta: null }), 'O app entrega sozinho. Foto no perfil.'],
 		[emblema({ regra: null, meta: null }), 'Quem entrega é a liderança.']
 	])('%#: diz quem entrega', (e, frase) => expect(quemEntrega(e)).toBe(frase));
+});
+
+describe('a quem entregar', () => {
+	const [ana, joao, leticia] = ['Ana Dias', 'João Prado', 'Letícia Prado'].map((nome) => ({
+		id: nome.split(' ')[0]!,
+		nome
+	})) as [Pessoa, Pessoa, Pessoa];
+	type Pessoa = { id: string; nome: string };
+	const equipe = [ana, joao, leticia];
+
+	it('quem já tem não aparece', () => {
+		expect(paraReceber(equipe, { jaTem: [joao.id] })).toEqual([ana, leticia]);
+	});
+
+	it.each([
+		['leticia', [leticia]],
+		[' PRADO ', [joao, leticia]],
+		['', equipe],
+		['ninguém', []]
+	])('busca "%s"', (busca, achados) => {
+		expect(paraReceber(equipe, { busca })).toEqual(achados);
+	});
+
+	it('quem já foi escolhido continua à vista na busca seguinte', () => {
+		expect(paraReceber(equipe, { busca: 'joao', escolhidas: [leticia.id] })).toEqual([
+			joao,
+			leticia
+		]);
+	});
 });
 
 describe('o formulário', () => {

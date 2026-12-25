@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import {
 	abrirCelular,
-	antesDosOutros,
+	aceitarConvite,
 	autorizacao,
+	convidarPelaApi,
 	criarPelaApi,
 	daquiADias,
 	entrarComo,
@@ -153,47 +154,48 @@ test.describe('E2E 23 — Vontade de voltar', () => {
 		await expect(servicosDe(page).getByText('PG do obrigado E2E')).toHaveCount(0);
 	});
 
-	test('as conquistas ficam no perfil e vão junto para o celular novo', async ({
+	test('o que o aparelho guardava vira emblema, e vai junto para o celular novo', async ({
 		page,
 		browser
 	}) => {
 		await entrarComo(page, 'ana@eagles.local');
-		await criarPelaApi(page, {
-			title: 'Encontro da conquista E2E',
-			startsAt: await antesDosOutros(page)
-		});
-		const conquistasDe = (tela: Page) => tela.getByRole('region', { name: 'Conquistas' });
-		const hoje = new Intl.DateTimeFormat('pt-BR', {
-			day: '2-digit',
-			month: 'short',
-			year: 'numeric'
-		}).format();
+		const { convite } = await convidarPelaApi(page, 'Ciclana Ramos', '(91) 98877-1023');
+		const ganhosDe = (tela: Page) =>
+			tela.getByRole('list', { name: 'Seus emblemas' }).getByRole('button');
 
-		// A presença confirmada agora, e uma que o aparelho tinha da versão anterior, sem dia.
+		// Da versão anterior: uma conquista com o dia, e outra de quando o dia não era guardado.
 		const antigo = await abrirCelular(browser);
-		await entrarComo(antigo.tela, 'leticia@eagles.local');
+		await antigo.tela.goto(convite, { waitUntil: 'networkidle' });
+		await aceitarConvite(antigo.tela);
 		await antigo.tela.evaluate(() => {
 			const { personId } = JSON.parse(atob(localStorage.getItem('eagles_token')!.split('.')[1]!));
-			localStorage.setItem(`eagles:conquista:${personId}:chegada`, '1');
+			const guardar = (chave: string, em: string) =>
+				localStorage.setItem(`eagles:conquista:${personId}:${chave}`, em);
+			guardar('presenca', '2026-05-09T15:00:00.000Z');
+			guardar('chegada', '1');
 		});
-		const cartao = antigo.tela.getByRole('region', { name: 'Encontro da conquista E2E' });
-		await cartao.getByRole('button', { name: 'Vou', exact: true }).click();
-		await expect(
-			antigo.tela.locator('.conquista', { hasText: 'Presença confirmada' })
-		).toBeVisible();
-		await antigo.tela.goto('/perfil', { waitUntil: 'networkidle' });
-		await expect(conquistasDe(antigo.tela).getByRole('listitem')).toHaveCount(2);
-		await verificarSemOverflow(antigo.tela, 'Perfil com as conquistas');
+		await antigo.tela.reload({ waitUntil: 'networkidle' });
+		await expect(antigo.tela.getByRole('group', { name: 'Emblemas novos' })).toContainText(
+			'Você ganhou 2 emblemas'
+		);
 		await antigo.fechar();
 
 		const novo = await abrirCelular(browser);
-		await entrarComo(novo.tela, 'leticia@eagles.local');
+		await novo.tela.goto('/entrar', { waitUntil: 'networkidle' });
+		await novo.tela.locator('#identificador').fill('91988771023');
+		await novo.tela.locator('#senha').fill('Primeira senha longa');
+		await novo.tela.getByRole('button', { name: 'Entrar', exact: true }).click();
+		await novo.tela.waitForURL(/\/inicio/);
 		await novo.tela.goto('/perfil', { waitUntil: 'networkidle' });
-		const lista = conquistasDe(novo.tela).getByRole('listitem');
-		await expect(lista).toHaveCount(2);
-		await expect(lista.first()).toContainText(`Presença confirmada ${hoje}`);
-		await expect(lista.last()).toContainText('Tudo pronto');
-		await expect(lista.last().locator('time')).toHaveCount(0);
+		await expect(ganhosDe(novo.tela)).toHaveText(['Palavra dada', 'Boas-vindas ao ninho']);
+		await verificarSemOverflow(novo.tela, 'Perfil com os emblemas');
+		const folha = novo.tela.getByRole('dialog');
+		await ganhosDe(novo.tela).first().click();
+		await expect(folha).toContainText('Ganho em 9 de maio de 2026.');
+		await folha.getByRole('button', { name: 'Fechar' }).click();
+		await ganhosDe(novo.tela).last().click();
+		await expect(folha).toContainText('Completar os primeiros passos');
+		await expect(folha).not.toContainText('Ganho em');
 		await novo.fechar();
 	});
 });

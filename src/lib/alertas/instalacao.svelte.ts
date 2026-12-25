@@ -41,6 +41,9 @@ export const instalacao = {
 		if (!atual) return false;
 		convite = null;
 		await atual.prompt();
-		return (await atual.userChoice).outcome === 'accepted';
+		const aceitou = (await atual.userChoice).outcome === 'accepted';
+		// O navegador ainda baixa e instala; o "appinstalled" chega depois, quando chega.
+		if (aceitou) emblemas.fez('instalou');
+		return aceitou;
 	}
 };
