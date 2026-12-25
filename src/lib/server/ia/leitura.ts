@@ -176,6 +176,7 @@ const TELAS: Array<[RegExp, string]> = [
 	[re('avisos?|comunicados?|mensagens'), '/comunicacao'],
 	[re('subgrupos?|grupos?'), '/grupos'],
 	[re('hall da fama|hall|trofeus?|premios?|premiacao|awards'), '/hall-da-fama'],
+	[re('emblemas?|badges?|medalhas?|insignias?|conquistas?'), '/emblemas'],
 	[re('draft|times'), '/draft'],
 	[re('feriad(?:os?|ao|oes)|pontos? facultativos?'), '/eventos']
 ];

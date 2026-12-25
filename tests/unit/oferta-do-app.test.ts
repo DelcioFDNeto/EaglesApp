@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lembretesChegam, ofertaAdiada, proximaOferta } from '../../src/lib/alertas/oferta';
 import type { AlertasDaPessoa, Aparelho } from '../../src/lib/alertas/regras';
 
+const fez = vi.fn();
+vi.mock('../../src/lib/emblemas/estado.svelte', () => ({ emblemas: { fez } }));
+
 const AQUI = 'https://push.exemplo.test/este-aparelho';
 const DIA = 86_400_000;
 
@@ -119,7 +122,10 @@ describe('instalar o app', () => {
 		return { prompt, convite };
 	}
 
-	beforeEach(() => vi.resetModules());
+	beforeEach(() => {
+		vi.resetModules();
+		fez.mockClear();
+	});
 	afterEach(() => vi.unstubAllGlobals());
 
 	it('guarda o convite do navegador para a hora certa', async () => {
@@ -148,11 +154,13 @@ describe('instalar o app', () => {
 		expect(instalacao.comUmToque).toBe(true);
 	});
 
-	it('instalado por outro caminho, o convite some', async () => {
+	it('instalado por outro caminho, o convite some e o emblema é conferido', async () => {
 		const instalacao = await abrir();
 		convidar();
+		expect(fez).not.toHaveBeenCalled();
 		janela.dispatchEvent(new Event('appinstalled'));
 		expect(instalacao.comUmToque).toBe(false);
+		expect(fez.mock.calls).toEqual([['instalou']]);
 	});
 
 	it.each([

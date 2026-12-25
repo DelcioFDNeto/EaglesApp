@@ -11,6 +11,7 @@ import { setTestDatabase } from '../../src/lib/server/db';
 import { resetEnvCache } from '../../src/lib/server/env';
 import {
 	consent,
+	emblema,
 	event,
 	eventRegistration,
 	eventType,
@@ -19,6 +20,7 @@ import {
 	personProfile,
 	userAccount
 } from '../../src/lib/server/db/schema';
+import { garantirEmblemasIniciais } from '../../src/lib/server/emblemas/iniciais';
 import * as inicioRoute from '../../src/routes/api/inicio/+server';
 
 let ctx: BancoDeTeste;
@@ -184,5 +186,53 @@ describe('a foto', () => {
 		expect((await chegada(quem)).foto).toBeNull();
 		await consentiu(quem, 'foto');
 		expect((await chegada(quem)).foto).toBe(false);
+	});
+});
+
+describe('o emblema de cada passo', () => {
+	const mudar = (nome: string, para: Partial<typeof emblema.$inferInsert>) =>
+		ctx.db.update(emblema).set(para).where(eq(emblema.nome, nome));
+	const nomes = async (quem: Pessoa) =>
+		Object.fromEntries(
+			Object.entries((await chegada(quem)).emblemas as Record<string, { nome: string }>).map(
+				([passo, e]) => [passo, e.nome]
+			)
+		);
+
+	beforeEach(async () => {
+		await ctx.db.delete(emblema);
+		await garantirEmblemasIniciais(ctx.db, ctx.teamId);
+	});
+
+	it('diz qual cada um dá, e o de completar todos', async () => {
+		const quem = await criar('membro');
+		expect(await nomes(quem)).toEqual({
+			foto: 'Cara conhecida',
+			resposta: 'Palavra dada',
+			instalar: 'Sempre à mão',
+			alertas: 'Na escuta',
+			completo: 'Boas-vindas ao ninho'
+		});
+		// Só o que o cartão mostra.
+		expect(Object.keys((await chegada(quem)).emblemas.foto).sort()).toEqual(
+			['cor', 'descricao', 'forma', 'id', 'nome', 'simbolo'].sort()
+		);
+	});
+
+	it('segue o que a liderança mudou', async () => {
+		const quem = await criar('membro');
+		await mudar('Na escuta', { ativo: false });
+		await mudar('Palavra dada', { meta: 5 });
+		await mudar('Cara conhecida', { nome: 'Retrato falado' });
+		await mudar('Trouxe um amigo', { regra: 'instalou' });
+		expect(await nomes(quem)).toEqual({
+			foto: 'Retrato falado',
+			instalar: 'Sempre à mão',
+			completo: 'Boas-vindas ao ninho'
+		});
+	});
+
+	it('o visitante não coleciona', async () => {
+		expect((await chegada(await criar('visitante'))).emblemas).toEqual({});
 	});
 });

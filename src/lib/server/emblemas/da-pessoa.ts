@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
 import type { Database } from '$server/db';
 import { conquista, emblema, emblemaPessoa, personProfile } from '$server/db/schema';
 import { falha, type Resultado } from '$server/hall/respostas';
@@ -11,6 +11,7 @@ import {
 	type Emblema,
 	type EmblemaGanho,
 	type EmblemaPorGanhar,
+	type EmblemasDaChegada,
 	type MeusEmblemas,
 	type Regra
 } from '$shared/emblemas';
@@ -40,7 +41,7 @@ export function emblemasQueFaltam(
 	banco: Database,
 	teamId: string,
 	ganhos: EmblemaGanho[]
-): Promise<Array<Emblema & { regra: Regra | null }>> {
+): Promise<Array<EmblemaPorGanhar & { regra: Regra | null }>> {
 	return banco
 		.select({ ...DESENHO, regra: emblema.regra })
 		.from(emblema)
@@ -67,17 +68,47 @@ export async function meusEmblemas(banco: Database, actor: Actor): Promise<MeusE
 		regraDaFoto(banco, personId, new Date()).then((r) => Boolean(r.erro)),
 		escolhidos(banco, personId, ganhos)
 	]);
-	const naoDaParaGanhar = new Set<Regra | null>([
+	const naoDaParaGanhar = new Set<Regra>([
 		...(semFoto ? (['foto'] as const) : []),
 		...(organizaAEquipe(actor) ? [] : (['app-pronto'] as const))
 	]);
 	return {
 		ganhos,
-		porGanhar: faltam.flatMap(({ regra, ...e }): EmblemaPorGanhar[] =>
-			regra && naoDaParaGanhar.has(regra) ? [] : [{ ...e, daLideranca: regra === null }]
-		),
+		porGanhar: faltam.filter((e) => !e.regra || !naoDaParaGanhar.has(e.regra)),
 		naCarta: naCarta.map((e) => e.id)
 	};
+}
+
+const REGRA_DO_PASSO = {
+	resposta: 'respostas',
+	foto: 'foto',
+	instalar: 'instalou',
+	alertas: 'alertas',
+	completo: 'chegada'
+} as const satisfies Record<keyof EmblemasDaChegada, Regra>;
+
+/** O emblema que cada primeiro passo dá. "Responder a 5 encontros" não é de um passo só. */
+export async function emblemasDaChegada(banco: Database, actor: Actor): Promise<EmblemasDaChegada> {
+	const { personId, teamId } = actor;
+	if (ehMaster(actor) || !can(actor, 'person.view', { personId })) return {};
+	const deles = await banco
+		.select({ ...DESENHO, regra: emblema.regra })
+		.from(emblema)
+		.where(
+			and(
+				eq(emblema.teamId, teamId),
+				eq(emblema.ativo, true),
+				inArray(emblema.regra, Object.values(REGRA_DO_PASSO)),
+				or(isNull(emblema.meta), eq(emblema.meta, 1))
+			)
+		)
+		.orderBy(...NA_ORDEM);
+	return Object.fromEntries(
+		Object.entries(REGRA_DO_PASSO).flatMap(([passo, regraDoPasso]) => {
+			const { regra, ...desenho } = deles.find((e) => e.regra === regraDoPasso) ?? {};
+			return regra ? [[passo, desenho]] : [];
+		})
+	);
 }
 
 /** Os que a pessoa escolheu para a carta, na ordem dela; enquanto não escolhe, os mais recentes. */

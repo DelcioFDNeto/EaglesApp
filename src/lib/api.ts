@@ -11,9 +11,11 @@
 import * as envPublico from '$env/static/public';
 import { buscarComCache, limparCacheLocal } from '$lib/cache/sync';
 import { rotaDeEntrada } from '$lib/destino';
+import type { Chegada } from '$lib/chegada/regras';
 import { recentes } from '$lib/recentes.svelte';
 import type { AtributosPessoa } from '$shared/atributos';
 import type { ConquistaGuardada } from '$shared/conquistas';
+import type { Emblema } from '$shared/emblemas';
 import type { MinhaFuncao, Servico, SituacaoNaEscala } from '$shared/escala';
 import type { MomentosNovos } from '$shared/midias';
 import type { MinhaResposta, OpcaoRsvp } from '$shared/rsvp';
@@ -183,6 +185,8 @@ export type Perfil = {
 	/** Os últimos encontros em que a pessoa serviu. */
 	ondeServiu?: Servico[];
 	conquistas?: ConquistaGuardada[];
+	/** Os da carta, no máximo três. A API anterior não manda. */
+	emblemasNaCarta?: Emblema[];
 	perfil: {
 		telefone: string | null;
 		whatsapp: string | null;
@@ -327,7 +331,7 @@ export type Inicio = {
 		evento: boolean | null;
 	};
 	/** Nos primeiros 30 dias de acesso: o que a pessoa já fez (`null` = não se aplica a ela). */
-	chegada?: { resposta: boolean | null; foto: boolean | null } | null;
+	chegada?: Chegada | null;
 	/** O último encontro em que a pessoa serviu, nos 7 dias depois dele. */
 	obrigado?: Servico | null;
 	/** Encontros que receberam fotos ou vídeos há pouco, a começar pelo último. */

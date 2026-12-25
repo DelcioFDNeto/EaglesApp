@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { onMount, untrack } from 'svelte';
+	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import BadgeStatus from '$ui/BadgeStatus.svelte';
 	import BarraProgresso from '$ui/BarraProgresso.svelte';
@@ -14,8 +14,8 @@
 	import Saudacao from '$ui/nav/Saudacao.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
 	import { resumoDeCadastros } from '$lib/cadastro/resumo';
-	import { conquista } from '$lib/conquistas/estado.svelte';
 	import type { Preparo } from '$lib/chegada/preparo';
+	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import RespostaNoInicio from '$lib/eventos/RespostaNoInicio.svelte';
 	import { aoMudar } from '$lib/mudancas';
@@ -298,10 +298,9 @@
 	const passosConcluidos = $derived(passos.filter((p) => p.feito).length);
 	const faltaAlgumPasso = $derived(passos.some((p) => !p.feito));
 
-	// Tudo pronto: a conquista aparece uma vez (por pessoa, neste aparelho).
+	const equipePronta = $derived(passos.length > 0 && !faltaAlgumPasso);
 	$effect(() => {
-		if (passos.length > 0 && !faltaAlgumPasso)
-			untrack(() => conquista.celebrar('primeiros-passos'));
+		if (equipePronta) emblemas.fez('primeiros-passos');
 	});
 
 	const temLateral = $derived(

@@ -143,8 +143,8 @@ export type EmblemaGanho = Emblema & {
 };
 
 export type EmblemaPorGanhar = Emblema & {
-	/** Sem regra: quem entrega é a liderança. */
-	daLideranca: boolean;
+	/** Diz ao app onde se faz aquilo; nula nos que só a liderança entrega. */
+	regra: string | null;
 };
 
 /** O que a própria pessoa vê no perfil. */
@@ -155,10 +155,17 @@ export type MeusEmblemas = {
 	naCarta: string[];
 };
 
+/** O que cada primeiro passo dá, e completar todos. Falta o que a liderança parou de entregar. */
+export type EmblemasDaChegada = Partial<
+	Record<'resposta' | 'foto' | 'instalar' | 'alertas' | 'completo', Emblema>
+>;
+
 /** O que a liderança vê na ficha de alguém. */
 export type EmblemasDaPessoa = {
 	ganhos: EmblemaGanho[];
-	/** Os que ela ainda não tem e quem pergunta pode entregar. */
+	/** Quem pergunta entrega emblemas a ela, e tira os que entregou. */
+	podeEntregar: boolean;
+	/** Os que ela ainda não tem. */
 	paraEntregar: Emblema[];
 };
 

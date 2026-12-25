@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const upload = vi.fn();
 const put = vi.fn();
+const fez = vi.fn();
 vi.mock('../../src/lib/api', () => ({ api: { upload, put } }));
+vi.mock('../../src/lib/emblemas/estado.svelte', () => ({ emblemas: { fez } }));
 
 const { enviarFotoDePerfil, erroDoArquivo } = await import('../../src/lib/foto/de-perfil');
 
@@ -19,6 +21,7 @@ const URL_DA_FOTO = '/api/arquivos/00000000-0000-4000-8000-000000000001';
 beforeEach(() => {
 	upload.mockReset().mockResolvedValue(resposta(201, { arquivo: { url: URL_DA_FOTO } }));
 	put.mockReset().mockResolvedValue(resposta(200, { ok: true }));
+	fez.mockReset();
 });
 
 describe('o arquivo escolhido', () => {
@@ -50,6 +53,7 @@ describe('enviar a foto de perfil', () => {
 		expect(rota).toBe('/api/arquivos');
 		expect((corpo as FormData).get('scope')).toBe('perfil_foto');
 		expect(put).toHaveBeenCalledWith('/api/pessoas/me', { fotoUrl: URL_DA_FOTO });
+		expect(fez).toHaveBeenCalledOnce();
 	});
 
 	it('o servidor diz por que recusou', async () => {
@@ -62,6 +66,7 @@ describe('enviar a foto de perfil', () => {
 	it('a foto chegou, mas o perfil não a aceitou', async () => {
 		put.mockResolvedValue(resposta(400, { erro: 'Preencha os campos obrigatórios: Telefone.' }));
 		await expect(enviarFotoDePerfil(foto())).rejects.toThrow('Preencha os campos obrigatórios');
+		expect(fez).not.toHaveBeenCalled();
 	});
 
 	it('sem conexão', async () => {

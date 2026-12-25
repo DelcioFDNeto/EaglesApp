@@ -1,14 +1,20 @@
 import { eq, min } from 'drizzle-orm';
 import type { Database } from '../db';
 import { eventRegistration, invite, personProfile, userAccount } from '../db/schema';
+import { emblemasDaChegada } from '../emblemas/da-pessoa';
 import { can, type Actor } from '../policy/policy';
+import type { EmblemasDaChegada } from '$shared/emblemas';
 import { regraDaFoto } from './consentimento';
 
 /** Por quantos dias os primeiros passos aparecem. */
 const DIAS_DE_CHEGADA = 30;
 
 /** O que a pessoa já fez do que deixa o app pronto para ela. `null`: não se aplica a ela. */
-export type Chegada = { resposta: boolean | null; foto: boolean | null };
+export type Chegada = {
+	resposta: boolean | null;
+	foto: boolean | null;
+	emblemas: EmblemasDaChegada;
+};
 
 /**
  * Os primeiros passos de quem criou o acesso há pouco, em qualquer papel; `null` para os demais.
@@ -34,15 +40,16 @@ export async function chegadaDaPessoa(
 	const desde = conta.aceitouEm ?? conta.criadaEm;
 	if (agora.getTime() - desde.getTime() > DIAS_DE_CHEGADA * 86_400_000) return null;
 
-	const [[respondeu], foto] = await Promise.all([
+	const [[respondeu], foto, emblemas] = await Promise.all([
 		banco
 			.select({ id: eventRegistration.id })
 			.from(eventRegistration)
 			.where(eq(eventRegistration.personId, personId))
 			.limit(1),
-		can(actor, 'person.view', { personId }) ? temFoto(banco, personId, agora) : null
+		can(actor, 'person.view', { personId }) ? temFoto(banco, personId, agora) : null,
+		emblemasDaChegada(banco, actor)
 	]);
-	return { resposta: respondeu ? true : podeResponder ? false : null, foto };
+	return { resposta: respondeu ? true : podeResponder ? false : null, foto, emblemas };
 }
 
 /** `null` para menor sem os consentimentos do responsável: o servidor recusaria a foto. */

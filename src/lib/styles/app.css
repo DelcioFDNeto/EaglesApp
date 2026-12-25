@@ -318,6 +318,18 @@ input[type='radio'] {
 	animation: pop 260ms var(--ease-saida);
 }
 
+/* O emblema (ou a águia) que a pessoa acabou de ganhar pousa, uma vez. */
+@keyframes pousar {
+	from {
+		opacity: 0;
+		transform: translateY(-14px) rotate(-8deg) scale(1.2);
+	}
+}
+
+.pousar {
+	animation: pousar 600ms var(--ease-saida) var(--atraso, 0ms) both;
+}
+
 /* O visto que se desenha (VistoDesenhado e o aviso de sucesso): o traço tem
    menos de 14 unidades, então o deslocamento de 14 o esconde inteiro. */
 @keyframes desenhar-visto {
@@ -536,6 +548,10 @@ html[data-vt='tema']::view-transition-new(root) {
 
 	.pop {
 		animation: none;
+	}
+
+	.pousar {
+		animation: surgir-opacidade 200ms ease both;
 	}
 
 	.tato:active:not(:disabled):not([aria-disabled='true']),

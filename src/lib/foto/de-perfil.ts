@@ -1,4 +1,5 @@
 import { api } from '$lib/api';
+import { emblemas } from '$lib/emblemas/estado.svelte';
 import { pedir } from '$lib/pedir';
 
 /** Para o `accept` do campo de arquivo. */
@@ -30,5 +31,6 @@ export async function enviarFotoDePerfil(foto: File): Promise<string> {
 		api.put('/api/pessoas/me', { fotoUrl: guardada.url }),
 		'A foto foi enviada, mas não foi possível salvá-la no perfil.'
 	);
+	emblemas.fez();
 	return guardada.url;
 }

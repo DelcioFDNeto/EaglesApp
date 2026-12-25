@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
@@ -9,9 +9,10 @@
 	import Marca from '$ui/Marca.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
-	import { conquista } from '$lib/conquistas/estado.svelte';
-	import MinhasConquistas from '$lib/conquistas/MinhasConquistas.svelte';
 	import { fichaDraftCompleta } from '$lib/conquistas/regras';
+	import { emblemas } from '$lib/emblemas/estado.svelte';
+	import MeusEmblemas from '$lib/emblemas/MeusEmblemas.svelte';
+	import NaCarta from '$lib/emblemas/NaCarta.svelte';
 	import CartaoEagles from '$lib/cadastro/CartaoEagles.svelte';
 	import { ehMenor as fichaDeMenor } from '$lib/cadastro/estado';
 	import { fichaDoPerfil } from '$lib/cadastro/ficha-do-perfil';
@@ -175,6 +176,14 @@
 		perfil = await apiCache.perfil(0).catch(() => perfil);
 	}
 
+	async function editarOCampo(campo: string) {
+		editando = true;
+		await tick();
+		const alvo = document.getElementById(campo);
+		alvo?.focus({ preventScroll: true });
+		alvo?.scrollIntoView({ block: 'center' });
+	}
+
 	const STATUS_ROTULO: Record<string, string> = {
 		visitante: 'Visitante',
 		recorrente: 'Participante recorrente',
@@ -322,7 +331,7 @@
 				editando = false;
 				await carregarPerfil(true);
 				if (!fichaCompletaAntes && fichaDraftCompleta(perfil?.atributos)) {
-					conquista.celebrar('ficha-draft');
+					emblemas.fez('ficha-draft');
 				}
 			} else {
 				erro = dados.erro ?? 'Não foi possível atualizar o perfil.';
@@ -622,6 +631,7 @@
 									semDraft={fichaDeMenor(fichaCarta)}
 									premio={perfil.premio ?? null}
 									cargos={perfil.cargos ?? []}
+									emblemas={perfil.emblemasNaCarta?.length ? naCarta : undefined}
 								/>
 							{/if}
 							<div class="chips-perfil">
@@ -748,8 +758,17 @@
 							<OndeServiu servicos={perfil.ondeServiu} />
 						{/if}
 
-						{#if perfil.conquistas}
-							<MinhasConquistas pessoaId={perfil.id} guardadas={perfil.conquistas} />
+						{#if perfil.emblemasNaCarta}
+							<MeusEmblemas
+								aoEditar={editarOCampo}
+								aoMudarACarta={(emblemasNaCarta) => {
+									if (perfil) perfil = { ...perfil, emblemasNaCarta };
+								}}
+							/>
+						{:else if perfil.conquistas}
+							{#await import('$lib/conquistas/MinhasConquistas.svelte') then { default: MinhasConquistas }}
+								<MinhasConquistas pessoaId={perfil.id} guardadas={perfil.conquistas} />
+							{/await}
 						{/if}
 
 						<CamposPersonalizados pessoaId={perfil.id} proprio aoSalvar={(m) => (mensagem = m)} />
@@ -790,6 +809,10 @@
 		{/if}
 	</div>
 </main>
+
+{#snippet naCarta()}
+	<NaCarta emblemas={perfil?.emblemasNaCarta ?? []} />
+{/snippet}
 
 <FolhaDaFoto bind:this={folhaDaFoto} aoEnviar={fotoNoPerfil} />
 

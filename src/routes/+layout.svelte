@@ -10,7 +10,7 @@
 	import SplashScreen from '$lib/ui/SplashScreen.svelte';
 	import Toaster from '$lib/ui/Toaster.svelte';
 	import { instalacao } from '$lib/alertas/instalacao.svelte';
-	import Conquista from '$lib/conquistas/Conquista.svelte';
+	import Avisos from '$lib/emblemas/Avisos.svelte';
 	import { itensNavegacao, telaCheia, usaMoldura } from '$lib/navegacao';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tema } from '$lib/tema.svelte';
@@ -93,5 +93,5 @@
 {/if}
 
 <Toaster />
-<Conquista />
+<Avisos />
 <SplashScreen />

@@ -1,10 +1,10 @@
-<!-- As conquistas que a pessoa já tem. As outras não aparecem: aqui não falta nada. -->
+<!-- As conquistas da pessoa, enquanto a API publicada ainda é a de antes dos emblemas. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { ARTE } from '$ui/arte';
 	import type { ChaveConquista, ConquistaGuardada } from '$shared/conquistas';
-	import { conquista, guardarNoServidor } from './estado.svelte';
-	import { doAparelho, juntar } from './guardadas';
+	import { emblemas } from '$lib/emblemas/estado.svelte';
+	import { doAparelho, guardarNoServidor, juntar } from './guardadas';
 	import { CONQUISTAS } from './regras';
 
 	let { pessoaId, guardadas }: { pessoaId: string; guardadas: ConquistaGuardada[] } = $props();
@@ -20,7 +20,7 @@
 
 	const { todas, faltam } = $derived.by(() => {
 		// A que sai nesta mesma tela, ao completar a ficha, entra na lista na hora.
-		void conquista.atual;
+		void emblemas.novidade;
 		return juntar(guardadas, doAparelho(localStorage, pessoaId));
 	});
 

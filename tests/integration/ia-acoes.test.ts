@@ -850,6 +850,7 @@ describe('o que ele ainda não faz', () => {
 				'/pessoas/cadastros'
 			],
 			['lider', 'dá um troféu para o Fulano', /botão Cadastrar troféu/, '/hall-da-fama'],
+			['lider', 'dá um emblema para o Fulano', /botão Entregar/, '/emblemas'],
 			// As do último: no próximo ninguém fotografou ainda.
 			['fulano', 'posta as fotos do PG', /em Momentos/, `/eventos/${ev.passado}#momentos`],
 			[
@@ -879,7 +880,8 @@ describe('o que ele ainda não faz', () => {
 			['cadastra uma pessoa nova', /liderança/],
 			['cria um grupo novo', /liderança/],
 			['aprova o pedido de acesso do Ciclano', /liderança/],
-			['dá um troféu para o Ciclano', /liderança/]
+			['dá um troféu para o Ciclano', /liderança/],
+			['dá um emblema para o Ciclano', /liderança/]
 		] as const) {
 			const r = await soTexto('fulano', texto);
 			expect(r.texto, texto).toMatch(diz);

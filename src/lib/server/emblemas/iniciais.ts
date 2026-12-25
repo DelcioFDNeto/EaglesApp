@@ -44,7 +44,7 @@ export const EMBLEMAS_INICIAIS: readonly Inicial[] = [
 	doApp('Sempre à mão', ['celular', 'hexagono', 'roxo'], 'instalou'),
 	doApp('Na escuta', ['sino', 'selo', 'laranja'], 'alertas'),
 	doApp('Boas-vindas ao ninho', ['porta', 'flamula', 'vermelho'], 'chegada'),
-	doApp('Voo de reconhecimento', ['bussola', 'losango', 'azul'], 'tour'),
+	doApp('Sobrevoo', ['bussola', 'losango', 'azul'], 'tour'),
 	doApp('Primeiro voo', ['aguia', 'redondo', 'vermelho'], 'presencas', 1),
 	doApp('De casa', ['casa', 'escudo', 'dourado'], 'presencas', 10),
 	doApp('Olhar atento', ['camera', 'hexagono', 'rosa'], 'momentos', 1),

@@ -4,7 +4,7 @@
 	import Icone from '$ui/Icone.svelte';
 	import VistoDesenhado from '$ui/VistoDesenhado.svelte';
 	import { api } from '$lib/api';
-	import { conquista } from '$lib/conquistas/estado.svelte';
+	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import type { MinhaFuncao } from '$shared/escala';
 	import {
 		opcaoConfirma,
@@ -69,7 +69,9 @@
 			aoResponder({ option: chave, guests: 0 }, data.minhasFuncoes);
 			await perguntar(false);
 			recemRespondida = true;
-			if (opcoes.some((o) => o.key === chave && opcaoConfirma(o))) conquista.celebrar('presenca');
+			emblemas.fez(
+				opcoes.some((o) => o.key === chave && opcaoConfirma(o)) ? 'presenca' : undefined
+			);
 		} catch {
 			erro = 'Sem conexão. Sua resposta não foi enviada; tente de novo.';
 		} finally {

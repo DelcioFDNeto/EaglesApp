@@ -213,6 +213,9 @@ const TELA_DO_ASSUNTO: Partial<Record<Assunto, string>> = {
 	aniversarios: '/aniversariantes'
 };
 
+/** A tela é de quem acompanha a equipe; o que é da própria pessoa fica no perfil dela. */
+const TAMBEM_NO_PERFIL = ['/frequencia', '/emblemas'];
+
 /** "Onde vejo…", "como mudo…": a tela, com o mesmo nome do menu. */
 async function telas(p: Pedido): Promise<Parte | null> {
 	const { l, actor } = p;
@@ -222,8 +225,9 @@ async function telas(p: Pedido): Promise<Parte | null> {
 		...l.telas,
 		...l.assuntos.flatMap((a) => (TELA_DO_ASSUNTO[a] ? [TELA_DO_ASSUNTO[a]] : []))
 	].map((href) =>
-		// A frequência da própria pessoa fica no perfil; o relatório é só de quem acompanha.
-		href === '/frequencia' && (l.minhas || !itens.some((i) => i.href === href)) ? '/perfil' : href
+		TAMBEM_NO_PERFIL.includes(href) && (l.minhas || !itens.some((i) => i.href === href))
+			? '/perfil'
+			: href
 	);
 	if (pedidas.length === 0) return null;
 	const achadas = itens.filter((i) => pedidas.includes(i.href));

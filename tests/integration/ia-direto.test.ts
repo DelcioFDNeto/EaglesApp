@@ -1106,6 +1106,18 @@ describe('outras', () => {
 		expect((await pergunta('fulano', 'onde vejo minha frequência?'))!.atalhos).toEqual([
 			{ rotulo: 'Abrir Meu perfil', href: '/perfil' }
 		]);
+		// Os emblemas também: a tela deles é de quem entrega.
+		for (const [quem, texto, href] of [
+			['fulano', 'onde vejo os emblemas?', '/perfil'],
+			['lider', 'onde vejo meus emblemas?', '/perfil'],
+			['lider', 'onde vejo os emblemas?', '/emblemas']
+		] as const) {
+			const { atalhos } = (await pergunta(quem, texto))!;
+			expect(
+				atalhos?.map((a) => a.href),
+				`${quem}: ${texto}`
+			).toEqual([href]);
+		}
 	});
 
 	it('duas perguntas numa só', async () => {

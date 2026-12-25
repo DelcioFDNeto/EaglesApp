@@ -1,3 +1,4 @@
+import { emblemas } from '$lib/emblemas/estado.svelte';
 import { ehIphone, estaInstalado } from './navegador';
 
 /** O convite que o Android e o computador dão ao app para instalar. Serve uma vez só. */
@@ -28,7 +29,10 @@ export const instalacao = {
 			e.preventDefault();
 			convite = e as Convite;
 		});
-		window.addEventListener('appinstalled', () => (convite = null));
+		window.addEventListener('appinstalled', () => {
+			convite = null;
+			emblemas.fez('instalou');
+		});
 	},
 
 	/** Abre a pergunta do navegador e devolve se a pessoa aceitou. */

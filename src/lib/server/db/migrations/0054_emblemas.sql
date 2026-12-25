@@ -64,7 +64,7 @@ CROSS JOIN (VALUES
 	('Sempre à mão', 'Instalar o Eagles no celular ou no computador.', 'celular', 'hexagono', 'roxo', 'instalou', NULL, 3),
 	('Na escuta', 'Ligar os lembretes do Eagles no aparelho.', 'sino', 'selo', 'laranja', 'alertas', NULL, 4),
 	('Boas-vindas ao ninho', 'Completar os primeiros passos: foto, resposta a um encontro, app instalado e lembretes.', 'porta', 'flamula', 'vermelho', 'chegada', NULL, 5),
-	('Voo de reconhecimento', 'Fazer o tour e conhecer o app.', 'bussola', 'losango', 'azul', 'tour', NULL, 6),
+	('Sobrevoo', 'Fazer o tour e conhecer o app.', 'bussola', 'losango', 'azul', 'tour', NULL, 6),
 	('Primeiro voo', 'Vir a um encontro.', 'aguia', 'redondo', 'vermelho', 'presencas', 1, 7),
 	('De casa', 'Vir a 10 encontros.', 'casa', 'escudo', 'dourado', 'presencas', 10, 8),
 	('Olhar atento', 'Mandar fotos de um encontro para os Momentos.', 'camera', 'hexagono', 'rosa', 'momentos', 1, 9),

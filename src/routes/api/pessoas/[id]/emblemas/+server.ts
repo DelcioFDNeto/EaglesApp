@@ -21,11 +21,11 @@ export const GET = async ({ request, params, locals }) => {
 	}
 
 	const ganhos = await ganhosDaPessoa(banco, alvo.id);
-	const faltam = can(actor, 'emblem.manage', contexto)
-		? await emblemasQueFaltam(banco, actor.teamId, ganhos)
-		: [];
+	const podeEntregar = can(actor, 'emblem.manage', contexto);
+	const faltam = podeEntregar ? await emblemasQueFaltam(banco, actor.teamId, ganhos) : [];
 	const resposta: EmblemasDaPessoa = {
 		ganhos,
+		podeEntregar,
 		paraEntregar: faltam.map(({ regra: _, ...e }) => e)
 	};
 	return json(resposta);

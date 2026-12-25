@@ -1,5 +1,6 @@
 import { ehDaApple, lembretesChegam } from '$lib/alertas/oferta';
 import { situacaoDosAlertas, type AlertasDaPessoa, type Aparelho } from '$lib/alertas/regras';
+import type { EmblemasDaChegada } from '$shared/emblemas';
 
 /**
  * Primeiros passos de quem acabou de criar o acesso: só o que dá para fazer neste aparelho, na ordem
@@ -10,7 +11,12 @@ export type ChavePasso = 'resposta' | 'foto' | 'instalar' | 'alertas';
 export type Passo = { chave: ChavePasso; feito: boolean };
 
 /** O que a API sabe da pessoa. `null`: o passo não se aplica a ela. */
-export type Chegada = { resposta: boolean | null; foto: boolean | null };
+export type Chegada = {
+	resposta: boolean | null;
+	foto: boolean | null;
+	/** O emblema que cada passo vale. A API anterior não manda. */
+	emblemas?: EmblemasDaChegada;
+};
 
 export function passosDaChegada(
 	chegada: Chegada,
@@ -45,6 +51,14 @@ function recebendo(aparelho: Aparelho, pessoa: AlertasDaPessoa | null): boolean 
 	if (!pessoa || !lembretesChegam(pessoa)) return null;
 	const situacao = situacaoDosAlertas(aparelho, pessoa);
 	return situacao === 'ativo' ? true : situacao === 'inativo' ? false : null;
+}
+
+/** A frase sob o título, ou `null` quando os passos não valem emblema. */
+export function valeEmblema(passos: Passo[], emblemas: EmblemasDaChegada = {}): string | null {
+	const valem = passos.filter((p) => emblemas[p.chave]).length;
+	if (valem === 0) return null;
+	const quais = valem === passos.length ? 'Cada passo vale' : 'Alguns passos valem';
+	return `${quais} um emblema no seu perfil.`;
 }
 
 const ONDE_FICA: Partial<Record<ChavePasso, string>> = {

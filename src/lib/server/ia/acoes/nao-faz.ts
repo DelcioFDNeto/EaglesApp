@@ -157,6 +157,14 @@ const TEXTOS: Record<NaoFaz, (p: Pedido) => Promise<Proposta>> = {
 				)
 			: soTexto('Cadastrar troféu é com a liderança.');
 	},
+	async emblema(p) {
+		return pode(p.actor, 'emblem.manage')
+			? soTexto(
+					'Ainda não cuido dos emblemas. Na tela Emblemas, abra o que você quer e use o botão Entregar.',
+					...tela(p, '/emblemas')
+				)
+			: soTexto('Entregar emblema é com a liderança.');
+	},
 	async alertas() {
 		return soTexto(
 			'Ainda não ligo nem desligo alertas. Na tela Notificações, eles ficam em Alertas neste aparelho.',

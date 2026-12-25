@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { limparAoSair } from '../../src/lib/ao-sair';
 import { conversa } from '../../src/lib/assistente/estado-conversa.svelte';
 import { painel } from '../../src/lib/assistente/estado-painel.svelte';
-import { conquista } from '../../src/lib/conquistas/estado.svelte';
+import { emblemas } from '../../src/lib/emblemas/estado.svelte';
 import { aoMudar } from '../../src/lib/mudancas';
 import { toasts } from '../../src/lib/toasts.svelte';
 import type { AcaoProposta } from '../../src/lib/shared/acoes-ia';
@@ -492,17 +492,17 @@ describe('o cartão do que o Asa preencheu', () => {
 		}
 	});
 
-	it('a conquista espera o painel fechar, para não sair atrás dele', async () => {
-		const celebrar = vi.spyOn(conquista, 'celebrar').mockImplementation(() => {});
+	it('o emblema espera o painel fechar, para não sair atrás dele', async () => {
+		const fez = vi.spyOn(emblemas, 'fez').mockImplementation(() => {});
 		servidorCom(presenca(), certo);
 		await conversa.enviar('Confirma que eu vou');
 		await conversa.gravar(cartao().id);
-		expect(celebrar).not.toHaveBeenCalled();
+		expect(fez).not.toHaveBeenCalled();
 		painel.aberto = false;
 		conversa.comemorar();
 		conversa.comemorar();
-		expect(celebrar.mock.calls).toEqual([['presenca']]);
-		celebrar.mockRestore();
+		expect(fez.mock.calls).toEqual([['presenca']]);
+		fez.mockRestore();
 	});
 
 	it('"Agora não" dispensa, e o Asa sabe que nada foi gravado', async () => {

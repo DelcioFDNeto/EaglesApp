@@ -332,6 +332,14 @@ describe('os detalhes da pergunta', () => {
 			assuntos: ['telas'],
 			telas: ['/perfil']
 		});
+		for (const q of ['Onde vejo meus emblemas?', 'Onde ficam as minhas conquistas?']) {
+			expect(lendo(q), q).toMatchObject({
+				assuntos: ['telas'],
+				telas: ['/emblemas'],
+				minhas: true,
+				sobra: []
+			});
+		}
 		expect(lendo('Onde fica a escala?').assuntos).toEqual(['telas', 'escalas']);
 		expect(lendo('Onde fica o retiro?')).toMatchObject({ assuntos: ['agenda'], um: true });
 	});

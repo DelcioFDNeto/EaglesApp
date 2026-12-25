@@ -199,8 +199,8 @@ describe('quem usa o app', () => {
 		const novos: EmblemaGanho[] = r.corpo.novos;
 		expect(novos).toHaveLength(2);
 		expect(novos).toContainEqual({
-			id: await o('Voo de reconhecimento'),
-			nome: 'Voo de reconhecimento',
+			id: await o('Sobrevoo'),
+			nome: 'Sobrevoo',
 			descricao: 'Fazer o tour e conhecer o app.',
 			simbolo: 'bussola',
 			forma: 'losango',
@@ -256,7 +256,7 @@ describe('quem usa o app', () => {
 			]
 		});
 		const { ganhos, porGanhar, naCarta } = await meus(fulano);
-		expect(nomes(ganhos)).toEqual(['Voo de reconhecimento', 'Primeiro voo', 'Sempre à mão']);
+		expect(nomes(ganhos)).toEqual(['Sobrevoo', 'Primeiro voo', 'Sempre à mão']);
 		expect(naCarta).toEqual(ganhos.map((g) => g.id));
 		expect(nomes(porGanhar)).toEqual([
 			'Cara conhecida',
@@ -272,7 +272,9 @@ describe('quem usa o app', () => {
 			'Trouxe um amigo',
 			'Mão estendida'
 		]);
-		expect(porGanhar.filter((e) => e.daLideranca).map((e) => e.nome)).toEqual([
+		// A regra diz ao app onde se faz aquilo; sem regra, quem entrega é a liderança.
+		expect(porGanhar.slice(0, 2).map((e) => e.regra)).toEqual(['foto', 'respostas']);
+		expect(porGanhar.filter((e) => e.regra === null).map((e) => e.nome)).toEqual([
 			'Trouxe um amigo',
 			'Mão estendida'
 		]);
@@ -571,13 +573,14 @@ describe('na ficha', () => {
 			return r.corpo as EmblemasDaPessoa;
 		};
 		for (const quem of [lider, doSubgrupo]) {
-			const { ganhos, paraEntregar } = await deCiclano(quem);
+			const { ganhos, paraEntregar, podeEntregar } = await deCiclano(quem);
 			expect(nomes(ganhos)).toEqual(['Primeiro voo']);
+			expect(podeEntregar).toBe(true);
 			expect(paraEntregar).toHaveLength(15);
 			expect(nomes(paraEntregar)).not.toContain('Primeiro voo');
 		}
 		// A própria pessoa vê os seus, sem ter o que entregar.
-		expect((await deCiclano(ciclano)).paraEntregar).toEqual([]);
+		expect(await deCiclano(ciclano)).toMatchObject({ podeEntregar: false, paraEntregar: [] });
 	});
 
 	it('os outros não veem', async () => {
