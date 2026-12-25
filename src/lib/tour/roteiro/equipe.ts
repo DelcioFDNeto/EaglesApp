@@ -161,7 +161,6 @@ export const ESCALAS: ModuloEscrito = {
 				{
 					id: 'escalas.seletor',
 					nome: 'Encontro',
-					alvo: '#seletor-evento',
 					rotulos: ['Encontro'],
 					faz: 'Troca o encontro que está na tela. A escala dele aparece logo abaixo.',
 					quando: 'Aparece quando há encontros marcados.'

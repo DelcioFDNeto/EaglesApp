@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { lugarDoNumero } from './alvo';
 	import type { Caixa } from './geometria';
 	import { Mira } from './mira';
 	import type { BotaoTour } from './roteiro';
@@ -54,10 +55,10 @@
 <div class="espera" aria-hidden="true"></div>
 
 <div class="pinos">
-	{#each pinos as { botao } (botao.id)}
+	{#each pinos as { botao, el } (botao.id)}
 		<button
 			type="button"
-			class="pino"
+			class="pino {lugarDoNumero(el)}"
 			aria-label="Explicar: {botao.nome}"
 			bind:this={marcas[botao.id]}
 			onclick={(e) => aoTocar(botao, e)}
@@ -146,8 +147,8 @@
 
 	.numero {
 		position: absolute;
-		left: -13px;
-		top: -11px;
+		left: max(-13px, 3px - var(--x, 99px));
+		top: max(-11px, 3px - var(--y, 99px));
 		display: grid;
 		place-items: center;
 		min-width: 22px;
@@ -165,6 +166,16 @@
 			background-color var(--transicao),
 			border-color var(--transicao),
 			transform var(--dur-toque) var(--ease-saida);
+	}
+
+	/* O nome começa no canto: o número sai de cima dele. */
+	.ao-lado .numero {
+		left: -26px;
+		top: -1px;
+	}
+	.acima .numero {
+		left: -6px;
+		top: -20px;
 	}
 
 	.pino:active .numero {

@@ -122,6 +122,34 @@ function inteiro(el: Element, parte: Element): Element {
 	return el;
 }
 
+/** O primeiro texto que se lê no elemento, e onde ele começa. */
+function comecoDoTexto(el: Element): DOMRect | null {
+	const textos = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (no) =>
+		no.nodeValue?.trim() && !no.parentElement?.closest(NAO_SE_LE)
+			? NodeFilter.FILTER_ACCEPT
+			: NodeFilter.FILTER_SKIP
+	);
+	const primeiro = textos.nextNode();
+	if (!primeiro) return null;
+	const trecho = document.createRange();
+	trecho.selectNodeContents(primeiro);
+	return trecho.getBoundingClientRect();
+}
+
+/**
+ * O número fica no canto do botão. Quando o nome começa bem ali, sem respiro (o
+ * rótulo de um campo, o título de uma seção), ele cobriria a primeira letra: vai
+ * para o lado, ou para cima quando há outra coisa ao lado.
+ */
+export function lugarDoNumero(el: Element): 'no-canto' | 'ao-lado' | 'acima' {
+	const texto = comecoDoTexto(el);
+	const caixa = el.getBoundingClientRect();
+	if (!texto || texto.left - caixa.left >= 9 || texto.top - caixa.top >= 9) return 'no-canto';
+	const fora = el.parentElement?.getBoundingClientRect().left ?? 0;
+	// À esquerda só há a margem da tela ou o respiro do cartão.
+	return caixa.left >= 28 && caixa.left - fora < 28 ? 'ao-lado' : 'acima';
+}
+
 /** A aba (ou o modo de ver) que a tela abre antes de explicar. */
 export const acharAba = ({ tipo, valor }: AcaoAbaTour): HTMLElement | null =>
 	primeiroVisivel(

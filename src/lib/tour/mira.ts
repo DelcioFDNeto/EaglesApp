@@ -244,6 +244,9 @@ export class Mira {
 			marca.style.visibility = some ? 'hidden' : 'visible';
 			if (some) continue;
 			marca.style.transform = `translate(${v.x}px, ${v.y}px)`;
+			// Na beira da tela, o número entra em vez de ficar cortado.
+			marca.style.setProperty('--x', `${v.x}px`);
+			marca.style.setProperty('--y', `${v.y}px`);
 			marca.style.width = `${v.largura}px`;
 			marca.style.height = `${v.altura}px`;
 			// A menor fica por cima: o botão ganha da parte da tela em que ele está.
