@@ -8,7 +8,7 @@
 	import { pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 	import type { EmblemaDaEquipe } from '$shared/emblemas';
-	import { paraReceber, quantasPessoas } from './gestao';
+	import { entregueA, paraReceber, quantasPessoas } from './gestao';
 
 	let {
 		aberta = $bindable(false),
@@ -71,7 +71,7 @@
 				'Não foi possível entregar o emblema.'
 			);
 			aberta = false;
-			toasts.sucesso(`${emblema.nome} entregue a ${quantasPessoas(entregues)}.`);
+			toasts.sucesso(entregueA(emblema.nome, entregues));
 			aoEntregar();
 		} catch (e) {
 			erro = (e as Error).message;

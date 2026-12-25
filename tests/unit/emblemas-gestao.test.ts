@@ -5,6 +5,7 @@ import {
 	conferirRascunho,
 	emBranco,
 	emGrupos,
+	entregueA,
 	paraReceber,
 	quantasPessoas,
 	quemEntrega,
@@ -50,6 +51,17 @@ describe('a lista', () => {
 		[emblema({ regra: 'foto', meta: null }), 'O app entrega sozinho. Foto no perfil.'],
 		[emblema({ regra: null, meta: null }), 'Quem entrega é a liderança.']
 	])('%#: diz quem entrega', (e, frase) => expect(quemEntrega(e)).toBe(frase));
+});
+
+describe('depois de entregar', () => {
+	it.each([
+		[1, 'Raízes entregue a 1 pessoa.'],
+		[3, 'Raízes entregue a 3 pessoas.'],
+		// Outra pessoa da liderança entregou antes, com a folha aberta.
+		[0, 'Quem você escolheu já tinha este emblema.']
+	])('%i', (novas, frase) => {
+		expect(entregueA('Raízes', novas)).toBe(frase);
+	});
 });
 
 describe('a quem entregar', () => {

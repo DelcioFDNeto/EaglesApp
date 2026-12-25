@@ -116,6 +116,12 @@ export function paraReceber<P extends { id: string; nome: string }>(
 export const quantasPessoas = (n: number): string =>
 	n === 0 ? 'Ninguém ainda' : n === 1 ? '1 pessoa' : `${n} pessoas`;
 
+/** `novas`: quem ganhou agora. Quem já tinha não conta. */
+export const entregueA = (emblema: string, novas: number): string =>
+	novas === 0
+		? 'Quem você escolheu já tinha este emblema.'
+		: `${emblema} entregue a ${quantasPessoas(novas)}.`;
+
 export function quemEntrega({ regra, meta }: EmblemaDaEquipe): string {
 	if (!regra) return 'Quem entrega é a liderança.';
 	const { rotulo } = REGRAS[regra];

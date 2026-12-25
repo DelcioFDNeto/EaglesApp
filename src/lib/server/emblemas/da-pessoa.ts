@@ -21,7 +21,11 @@ import { conferirEmblemas } from './conferir';
 /** Os emblemas de uma pessoa: os que ela tem, o que falta para os outros e os da carta. */
 
 /** Do mais recente ao mais antigo; os que ninguém sabe o dia ficam por último. */
-export async function ganhosDaPessoa(banco: Database, personId: string): Promise<EmblemaGanho[]> {
+export async function ganhosDaPessoa(
+	banco: Database,
+	personId: string,
+	{ soOsNovos = false } = {}
+): Promise<EmblemaGanho[]> {
 	const ganhos = await banco
 		.select({
 			...DESENHO,
@@ -31,7 +35,12 @@ export async function ganhosDaPessoa(banco: Database, personId: string): Promise
 		})
 		.from(emblemaPessoa)
 		.innerJoin(emblema, eq(emblema.id, emblemaPessoa.emblemaId))
-		.where(eq(emblemaPessoa.personId, personId))
+		.where(
+			and(
+				eq(emblemaPessoa.personId, personId),
+				soOsNovos ? isNull(emblemaPessoa.vistoEm) : undefined
+			)
+		)
 		.orderBy(sql`${emblemaPessoa.em} desc nulls last`, ...NA_ORDEM);
 	return ganhos.map((g) => ({ ...g, em: g.em?.toISOString() ?? null }));
 }
@@ -160,7 +169,7 @@ type Marca = { chave: MarcaDoAparelho; em: string | null };
 
 /**
  * Guarda o que o aparelho contou, entrega o que a pessoa já fez e devolve os emblemas que o app ainda
- * não mostrou a ela. Cada um volta uma vez só, em qualquer aparelho.
+ * não mostrou a ela. A resposta pode se perder no caminho: cada um volta até `darPorMostrados`.
  */
 export async function conferirQuemUsa(
 	banco: Database,
@@ -171,14 +180,25 @@ export async function conferirQuemUsa(
 	const { personId, teamId } = actor;
 	await guardarMarcas(banco, actor, marcas);
 	await conferirEmblemas(banco, { teamId, pessoas: [personId] });
-	const mostrados = await banco
+	return ganhosDaPessoa(banco, personId, { soOsNovos: true });
+}
+
+/** O app mostrou estes à pessoa. */
+export async function darPorMostrados(
+	banco: Database,
+	personId: string,
+	ids: string[]
+): Promise<void> {
+	await banco
 		.update(emblemaPessoa)
 		.set({ vistoEm: new Date() })
-		.where(and(eq(emblemaPessoa.personId, personId), isNull(emblemaPessoa.vistoEm)))
-		.returning({ id: emblemaPessoa.emblemaId });
-	if (mostrados.length === 0) return [];
-	const ids = new Set(mostrados.map((m) => m.id));
-	return (await ganhosDaPessoa(banco, personId)).filter((g) => ids.has(g.id));
+		.where(
+			and(
+				eq(emblemaPessoa.personId, personId),
+				inArray(emblemaPessoa.emblemaId, ids),
+				isNull(emblemaPessoa.vistoEm)
+			)
+		);
 }
 
 /** A que já está guardada fica com o dia da primeira vez. */

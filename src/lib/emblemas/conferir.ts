@@ -17,6 +17,8 @@ const INTERVALO_MS = 30 * 60_000;
 
 let conferidoEm = 0;
 let ouvindo = false;
+/** Os que já apareceram aqui, de cada pessoa: a API pode repetir enquanto não sabe. */
+const mostrados = new Set<string>();
 
 const quemUsa = () => pessoaDoToken(localStorage.getItem('eagles_token'));
 
@@ -42,6 +44,19 @@ async function conferir(pessoaId: string): Promise<EmblemaGanho[] | null> {
 	}
 }
 
+/** Mostra os novos e só então conta à API: se a resposta dela se perde no caminho, eles voltam. */
+function mostrar(pessoaId: string, novos: EmblemaGanho[]): void {
+	if (novos.length === 0) return;
+	const chave = (e: EmblemaGanho) => `${pessoaId} ${e.id}`;
+	emblemas.chegaram(
+		novos.filter((e) => !mostrados.has(chave(e))),
+		CartaoDoAviso
+	);
+	for (const e of novos) mostrados.add(chave(e));
+	const vistos = novos.map((e) => e.id);
+	void api.patch('/api/emblemas/conferir', { vistos }, { keepalive: true }).catch(() => {});
+}
+
 export async function depoisDeFazer(marca?: MarcaDoAparelho): Promise<void> {
 	const pessoaId = quemUsa();
 	if (!pessoaId) return;
@@ -50,7 +65,7 @@ export async function depoisDeFazer(marca?: MarcaDoAparelho): Promise<void> {
 	// Das marcas, só a resposta a um encontro volta a contar.
 	if (marca && marca !== 'presenca' && !primeiraVez) return;
 	const novos = (await coleciona()) ? await conferir(pessoaId) : null;
-	if (novos) return emblemas.chegaram(novos, CartaoDoAviso);
+	if (novos) return mostrar(pessoaId, novos);
 
 	if (!primeiraVez || !(marca in CONQUISTAS)) return;
 	const conquista = marca as ChaveConquista;
@@ -75,5 +90,5 @@ async function deTempoEmTempo(): Promise<void> {
 	// Na cerimônia, o aviso de uma pessoa sairia no telão.
 	if (!pessoaId || telaCheia(location.pathname) || !(await coleciona())) return;
 	if (estaInstalado()) reivindicar(localStorage, pessoaId, 'instalou');
-	emblemas.chegaram((await conferir(pessoaId)) ?? [], CartaoDoAviso);
+	mostrar(pessoaId, (await conferir(pessoaId)) ?? []);
 }

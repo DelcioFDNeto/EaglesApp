@@ -34,6 +34,8 @@ const MASTER = { papeis: ['master'], permissoes: ['event.view', 'person.view'] }
 
 let guardado: Map<string, string>;
 let pedidos: Array<{ rota: string; corpo: any }>;
+/** O que o app disse à API que mostrou, e se o pedido sobrevive ao fechar da página. */
+let mostrados: Array<{ vistos: string[]; aoFechar: boolean }>;
 /** O que a conferência responde. Cada teste põe o seu. */
 let conferencia: () => Response | Promise<Response>;
 const com =
@@ -60,6 +62,7 @@ const assentar = async () => {
 beforeEach(() => {
 	guardado = new Map([['eagles_token', TOKEN]]);
 	pedidos = [];
+	mostrados = [];
 	conferencia = com();
 	instalado = false;
 	tela = { visibilityState: 'visible', aoVoltar: () => {} };
@@ -79,7 +82,12 @@ beforeEach(() => {
 		addEventListener: (_: string, ouvir: () => void) => void (tela.aoVoltar = ouvir)
 	});
 	vi.stubGlobal('fetch', async (rota: string, opts: RequestInit) => {
-		pedidos.push({ rota, corpo: JSON.parse(String(opts.body)) });
+		const corpo = JSON.parse(String(opts.body));
+		if (opts.method === 'PATCH') {
+			mostrados.push({ vistos: corpo.vistos, aoFechar: opts.keepalive === true });
+			return new Response(null, { status: 204 });
+		}
+		pedidos.push({ rota, corpo });
 		return rota.endsWith('/conferir') ? conferencia() : new Response(null, { status: 204 });
 	});
 });
@@ -128,12 +136,34 @@ describe('quem coleciona', () => {
 		emblemas.fez();
 		await assentar();
 		expect(emblemas.novidade).toBeNull();
+		expect(mostrados).toEqual([]);
 
 		conferencia = com('Primeiro voo', 'Raízes');
 		emblemas.fez();
 		await assentar();
 		expect(nomes(emblemas.novidade)).toEqual(['Primeiro voo', 'Raízes']);
 		expect(emblemas.Cartao).toBeDefined();
+	});
+
+	it('diz à API o que mostrou, mesmo com o app fechando, e não repete o que ela repetir', async () => {
+		const emblemas = await abrirApp();
+		conferencia = com('Primeiro voo');
+		emblemas.fez();
+		await assentar();
+		expect(mostrados).toEqual([{ vistos: ['id-Primeiro voo'], aoFechar: true }]);
+		emblemas.fechar();
+
+		// Ela ainda não soube: o aviso anterior pode não ter chegado.
+		conferencia = com('Raízes', 'Primeiro voo');
+		emblemas.fez();
+		await assentar();
+		expect(nomes(emblemas.novidade)).toEqual(['Raízes']);
+		expect(mostrados.at(-1)!.vistos).toEqual(['id-Raízes', 'id-Primeiro voo']);
+		emblemas.fechar();
+		emblemas.fez();
+		await assentar();
+		expect(emblemas.novidade).toBeNull();
+		expect(emblemas.ganhos).toBe(2);
 	});
 
 	it('um aviso por vez', async () => {
@@ -153,22 +183,27 @@ describe('quem coleciona', () => {
 
 	it('o que a tela aberta já mostra ganhando cor não vira aviso', async () => {
 		const emblemas = await abrirApp();
-		const sair = emblemas.naTela(['id-Cara conhecida']);
+		const sair = emblemas.naTela(['id-Cara conhecida', 'id-Na escuta', 'id-Palavra dada']);
 		conferencia = com('Cara conhecida', 'Raízes');
 		emblemas.fez();
 		await assentar();
 		expect(nomes(emblemas.novidade)).toEqual(['Raízes']);
 		emblemas.fechar();
-		conferencia = com('Cara conhecida');
+		conferencia = com('Na escuta');
 		emblemas.fez();
 		await assentar();
 		expect(emblemas.novidade).toBeNull();
 		expect(emblemas.ganhos).toBe(2);
+		expect(mostrados.map((m) => m.vistos)).toEqual([
+			['id-Cara conhecida', 'id-Raízes'],
+			['id-Na escuta']
+		]);
 
 		sair();
+		conferencia = com('Palavra dada');
 		emblemas.fez();
 		await assentar();
-		expect(nomes(emblemas.novidade)).toEqual(['Cara conhecida']);
+		expect(nomes(emblemas.novidade)).toEqual(['Palavra dada']);
 	});
 
 	it.each([
@@ -180,6 +215,7 @@ describe('quem coleciona', () => {
 		emblemas.fez('presenca');
 		await assentar();
 		expect(emblemas.novidade).toBeNull();
+		expect(mostrados).toEqual([]);
 		expect(guardado.get(marca('presenca'))).toBe(AGORA);
 	});
 });

@@ -59,6 +59,8 @@ let encontros: string[];
 
 const conferir = (quem: Pessoa, corpo: unknown = {}) =>
 	c.chamar(conferirRoute, 'POST', '/api/emblemas/conferir', quem.token, corpo);
+const mostrou = (quem: Pessoa, vistos: unknown) =>
+	c.chamar(conferirRoute, 'PATCH', '/api/emblemas/conferir', quem.token, { vistos });
 const nomes = (lista: ReadonlyArray<{ nome: string }>) => lista.map((e) => e.nome);
 
 async function meus(quem: Pessoa): Promise<MeusEmblemas> {
@@ -189,7 +191,7 @@ beforeEach(async () => {
 });
 
 describe('quem usa o app', () => {
-	it('conta o que fez neste aparelho, ganha, e cada um aparece uma vez só', async () => {
+	it('conta o que fez neste aparelho, e ganha', async () => {
 		const marcas = [
 			{ chave: 'tour', em: '2026-11-02T12:00:00.000Z' },
 			{ chave: 'instalou', em: null }
@@ -209,8 +211,27 @@ describe('quem usa o app', () => {
 			motivo: null,
 			daLideranca: false
 		});
-		expect((await conferir(fulano, { marcas })).corpo.novos).toEqual([]);
 		expect((await conferir(ciclano)).corpo.novos).toEqual([]);
+	});
+
+	it('o novo volta até o app dizer que mostrou: a resposta pode se perder no caminho', async () => {
+		const marcas = [
+			{ chave: 'tour', em: null },
+			{ chave: 'instalou', em: null }
+		];
+		await conferir(ciclano, { marcas });
+		const { novos } = (await conferir(fulano, { marcas })).corpo;
+		expect(novos).toHaveLength(2);
+		expect((await conferir(fulano)).corpo.novos).toEqual(novos);
+
+		const [este, outro] = novos.map((n: EmblemaGanho) => n.id);
+		expect((await mostrou(fulano, [este])).status).toBe(204);
+		expect((await conferir(fulano)).corpo.novos).toEqual([novos[1]]);
+		await mostrou(fulano, [este, outro]);
+		expect((await conferir(fulano)).corpo.novos).toEqual([]);
+		// O que apareceu para um não vale para o outro.
+		expect((await conferir(ciclano)).corpo.novos).toHaveLength(2);
+		expect((await meus(fulano)).ganhos).toHaveLength(2);
 	});
 
 	it('o que fez antes de existirem emblemas também conta', async () => {
@@ -242,6 +263,9 @@ describe('quem usa o app', () => {
 		expect((await conferir(visitante, { marcas })).status).toBe(403);
 		expect((await conferir({ id: '', token: 'invalido' }, { marcas })).status).toBe(401);
 		expect((await conferir(fulano, { marcas: [{ chave: 'pontos', em: null }] })).status).toBe(400);
+		expect((await mostrou(visitante, [await o('Sobrevoo')])).status).toBe(403);
+		expect((await mostrou({ id: '', token: 'invalido' }, [])).status).toBe(401);
+		expect((await mostrou(fulano, ['x'])).status).toBe(400);
 		expect((await conferir(master, { marcas })).corpo).toEqual({ novos: [] });
 		expect(await c.ctx.db.select().from(emblemaPessoa)).toEqual([]);
 		expect(await meus(master)).toEqual({ ganhos: [], porGanhar: [], naCarta: [] });

@@ -23,6 +23,7 @@
 	import { dispensarChegada, type Preparo } from './preparo';
 	import {
 		depoisDaRecusa,
+		emblemasGanhosAqui,
 		passosDaChegada,
 		valeEmblema,
 		type Chegada,
@@ -118,7 +119,7 @@
 	let frase = $state<HTMLElement>();
 
 	$effect(() => {
-		if (!desfecho) return emblemas.naTela(passos.flatMap((p) => valem[p.chave]?.id ?? []));
+		if (!desfecho) return emblemas.naTela(emblemasGanhosAqui(passos, valem));
 	});
 
 	async function encerrar(como: typeof desfecho, levarFoco: boolean) {

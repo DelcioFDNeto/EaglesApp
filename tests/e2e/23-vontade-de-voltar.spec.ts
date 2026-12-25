@@ -4,6 +4,7 @@ import {
 	abrirCelular,
 	aceitarConvite,
 	autorizacao,
+	cancelarPelaApi,
 	convidarPelaApi,
 	criarPelaApi,
 	daquiADias,
@@ -159,6 +160,10 @@ test.describe('E2E 23 — Vontade de voltar', () => {
 		browser
 	}) => {
 		await entrarComo(page, 'ana@eagles.local');
+		const encontro = await criarPelaApi(page, {
+			title: 'PG à espera da resposta E2E',
+			startsAt: daquiADias(2, 19, 30).toISOString()
+		});
 		const { convite } = await convidarPelaApi(page, 'Ciclana Ramos', '(91) 98877-1023');
 		const ganhosDe = (tela: Page) =>
 			tela.getByRole('list', { name: 'Seus emblemas' }).getByRole('button');
@@ -167,6 +172,8 @@ test.describe('E2E 23 — Vontade de voltar', () => {
 		const antigo = await abrirCelular(browser);
 		await antigo.tela.goto(convite, { waitUntil: 'networkidle' });
 		await aceitarConvite(antigo.tela);
+		// Com o app fechado, como quando chega a versão nova: aberto, ele mostraria antes de recarregar.
+		await antigo.tela.goto('/manifest.webmanifest');
 		await antigo.tela.evaluate(() => {
 			const { personId } = JSON.parse(atob(localStorage.getItem('eagles_token')!.split('.')[1]!));
 			const guardar = (chave: string, em: string) =>
@@ -174,10 +181,14 @@ test.describe('E2E 23 — Vontade de voltar', () => {
 			guardar('presenca', '2026-05-09T15:00:00.000Z');
 			guardar('chegada', '1');
 		});
-		await antigo.tela.reload({ waitUntil: 'networkidle' });
+		await antigo.tela.goto('/inicio', { waitUntil: 'networkidle' });
 		await expect(antigo.tela.getByRole('group', { name: 'Emblemas novos' })).toContainText(
 			'Você ganhou 2 emblemas'
 		);
+		// O cartão da chegada ainda mostra um deles por ganhar: há um encontro à espera da resposta.
+		await expect(
+			antigo.tela.getByRole('button', { name: /Vale o emblema Palavra dada/ })
+		).toBeVisible();
 		await antigo.fechar();
 
 		const novo = await abrirCelular(browser);
@@ -197,5 +208,6 @@ test.describe('E2E 23 — Vontade de voltar', () => {
 		await expect(folha).toContainText('Completar os primeiros passos');
 		await expect(folha).not.toContainText('Ganho em');
 		await novo.fechar();
+		await cancelarPelaApi(page, encontro);
 	});
 });

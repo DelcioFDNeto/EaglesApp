@@ -38,6 +38,14 @@ async function abrirEmblema(page: Page, nome: string): Promise<void> {
 
 const quemTem = (page: Page) => page.getByRole('region', { name: 'Quem tem' });
 
+/** Os que a API ainda acha que o app não mostrou, na próxima vez que ele perguntar. */
+const aindaNovos = async (tela: Page): Promise<string[]> => {
+	const conferido = await tela.waitForResponse(
+		(r) => r.url().endsWith('/api/emblemas/conferir') && r.request().method() === 'POST'
+	);
+	return (await conferido.json()).novos.map((e: { nome: string }) => e.nome);
+};
+
 test.describe('E2E 31 — Emblemas', () => {
 	test('quem faz ganha: resposta, ficha e foto do encontro, e a carta é de quem escolhe', async ({
 		page,
@@ -97,9 +105,9 @@ test.describe('E2E 31 — Emblemas', () => {
 		// Mudar a resposta não avisa outra vez.
 		await tela.goto(`/eventos/${encontro}`, { waitUntil: 'networkidle' });
 		await tela.getByRole('button', { name: 'Alterar resposta' }).click();
-		const conferido = tela.waitForResponse((r) => r.url().endsWith('/api/emblemas/conferir'));
+		const novos = aindaNovos(tela);
 		await responder(tela, 'Confirmado');
-		expect(await (await conferido).json()).toEqual({ novos: [] });
+		expect(await novos).toEqual([]);
 		await expect(tela.locator('.avisos').getByRole('group')).toHaveCount(0);
 
 		// A foto conta quando fica pronta.
@@ -238,7 +246,9 @@ test.describe('E2E 31 — Emblemas', () => {
 		await expect(aviso).toHaveCount(0);
 
 		// A carta mostra os três mais recentes. O quarto entra no lugar de um deles.
+		const jaVistos = aindaNovos(tela);
 		await tela.goto('/perfil', { waitUntil: 'networkidle' });
+		expect(await jaVistos).toEqual([]);
 		await expect(naCartaDe(tela)).toHaveText(['Mão estendida', 'Três (E2E)', 'Dois (E2E)']);
 		await ganhosDe(tela).filter({ hasText: 'Um (E2E)' }).click();
 		const detalhe = tela.getByRole('dialog', { name: 'Um (E2E)' });

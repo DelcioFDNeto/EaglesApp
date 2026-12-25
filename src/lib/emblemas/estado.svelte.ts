@@ -45,7 +45,7 @@ export const emblemas = {
 		usar((m) => m.aoAbrir());
 	},
 
-	/** A tela aberta mostra estes ganhando cor: não precisam de aviso. Devolve como desfazer. */
+	/** A tela aberta mostra estes ganhos: não precisam de aviso. Devolve como desfazer. */
 	naTela(ids: readonly string[]): () => void {
 		mostrados = ids;
 		return () => (mostrados = []);

@@ -77,3 +77,8 @@ export const marcasEntrada = z.object({
 		.max(MARCAS_DO_APARELHO.length)
 		.default([])
 });
+
+/** Os que o aviso mostrou à pessoa. */
+export const mostradosEntrada = z.object({
+	vistos: z.array(z.string().uuid('Emblema inválido.')).max(500)
+});

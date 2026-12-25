@@ -61,6 +61,10 @@ export function valeEmblema(passos: Passo[], emblemas: EmblemasDaChegada = {}): 
 	return `${quais} um emblema no seu perfil.`;
 }
 
+/** Os emblemas que o cartão mostra ganhos. O de um passo por fazer pode chegar por outro caminho. */
+export const emblemasGanhosAqui = (passos: Passo[], emblemas: EmblemasDaChegada = {}): string[] =>
+	passos.flatMap((p) => (p.feito ? (emblemas[p.chave]?.id ?? []) : []));
+
 const ONDE_FICA: Partial<Record<ChavePasso, string>> = {
 	foto: 'coloque a foto no seu perfil',
 	instalar: 'instale o app pelo Menu',

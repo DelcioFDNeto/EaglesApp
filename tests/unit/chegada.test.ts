@@ -10,7 +10,7 @@ const lerAparelho = vi.fn<() => Promise<Aparelho>>();
 const buscarAlertasDaPessoa = vi.fn<() => Promise<AlertasDaPessoa | null>>();
 vi.mock('../../src/lib/alertas/aparelho', () => ({ lerAparelho, buscarAlertasDaPessoa }));
 
-const { depoisDaRecusa, passosDaChegada, valeEmblema } =
+const { depoisDaRecusa, emblemasGanhosAqui, passosDaChegada, valeEmblema } =
 	await import('../../src/lib/chegada/regras');
 const { dispensarChegada, prepararChegada } = await import('../../src/lib/chegada/preparo');
 
@@ -106,6 +106,16 @@ describe('os emblemas dos passos', () => {
 		['a API de antes dos emblemas', undefined, null]
 	] as const)('%s', (_caso, emblemas, comeco) => {
 		expect(valeEmblema(passos, emblemas)).toBe(comeco && `${comeco} emblema no seu perfil.`);
+	});
+
+	it('o cartão só mostra ganho o do passo feito: o de um passo por fazer ainda pede o aviso', () => {
+		const valem = { resposta: { ...emblema, id: 'r' }, foto: { ...emblema, id: 'f' } } as const;
+		const com = (chegada: { resposta: boolean; foto: boolean }) =>
+			emblemasGanhosAqui(passosDaChegada(chegada, aparelho(), pessoa(), true), valem);
+		expect(com({ resposta: false, foto: false })).toEqual([]);
+		expect(com({ resposta: false, foto: true })).toEqual(['f']);
+		expect(com({ resposta: true, foto: true })).toEqual(['r', 'f']);
+		expect(emblemasGanhosAqui(passos)).toEqual([]);
 	});
 });
 
