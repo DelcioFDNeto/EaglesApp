@@ -32,6 +32,17 @@ async function abrirTour(page: Page) {
 	).toBeVisible();
 }
 
+/**
+ * O "voltar" do Android é um pedido de fechar. No computador, esse pedido vem do Esc: aqui ele
+ * chega sem passar pelo teclado do tour.
+ */
+async function voltarDoAndroid(page: Page) {
+	await page.evaluate(() =>
+		addEventListener('keydown', (e) => e.stopImmediatePropagation(), { capture: true, once: true })
+	);
+	await page.keyboard.press('Escape');
+}
+
 type Passo = {
 	id: string;
 	modulo: string;
@@ -179,12 +190,13 @@ test.describe('E2E 12 — Tour guiado', () => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await entrarComo(page, 'joao@eagles.local');
 		const gaveta = page.getByRole('dialog', { name: 'Menu', exact: true });
+		const atalhos = page.getByRole('navigation', { name: 'Atalhos' });
+		// Uma tela antes desta, para o "voltar" do navegador ter para onde ir.
+		await atalhos.getByRole('link', { name: 'Eventos' }).click();
+		await expect(page).toHaveURL(/\/eventos$/);
 
 		await test.step('a capa só tem o que o membro abre', async () => {
-			await page
-				.getByRole('navigation', { name: 'Atalhos' })
-				.getByRole('link', { name: 'Menu' })
-				.click();
+			await atalhos.getByRole('link', { name: 'Menu' }).click();
 			await gaveta.getByRole('button', { name: /Tour guiado/i }).click();
 			const capa = page.getByRole('dialog', { name: 'Tour guiado', exact: true });
 			await expect(capa.getByText('Membro', { exact: true })).toBeVisible();
@@ -229,7 +241,7 @@ test.describe('E2E 12 — Tour guiado', () => {
 			await expect(doTour(page).getByRole('button', { name: 'Passar sozinho' })).toBeVisible();
 		});
 
-		await test.step('o voltar do aparelho fecha o tour, na mesma tela', async () => {
+		await test.step('o voltar do navegador fecha o tour, na mesma tela', async () => {
 			await page.goBack();
 			await expect(doTour(page)).toHaveCount(0);
 			await expect(page).toHaveURL(/\/hall-da-fama/);
@@ -241,7 +253,18 @@ test.describe('E2E 12 — Tour guiado', () => {
 			await doTour(page).getByRole('button', { name: 'Continuar de onde parei' }).click();
 			await expect(page).toHaveURL(/\/hall-da-fama/);
 			await expect(doTour(page).getByText('Hall da Fama', { exact: true })).toBeVisible();
-			await page.keyboard.press('Escape');
+		});
+
+		// O app acabou de abrir: sem tela anterior, uma volta no histórico sairia dele.
+		await test.step('o voltar do Android fecha o índice, e depois o tour', async () => {
+			await doTour(page).getByRole('button', { name: 'Todos os módulos' }).click();
+			await expect(modulo(page, 'Hall da Fama')).toBeVisible();
+			await voltarDoAndroid(page);
+			await expect(modulo(page, 'Hall da Fama')).toHaveCount(0);
+			await expect(doTour(page)).toBeVisible();
+			await voltarDoAndroid(page);
+			await expect(doTour(page)).toHaveCount(0);
+			await expect(page).toHaveURL(/\/hall-da-fama/);
 		});
 
 		erros.verificar();

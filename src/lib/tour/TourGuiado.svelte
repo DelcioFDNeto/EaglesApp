@@ -14,6 +14,7 @@
 	import { Palco, telaAberta, type Cena } from './palco';
 	import { rolarAte } from './rolagem';
 	import { tempoDeLeitura, type BotaoTour } from './roteiro';
+	import { aoPedirParaFechar } from './voltar';
 
 	/**
 	 * O tour guiado: junta o motor (em que passo a pessoa está), o palco (a tela
@@ -240,6 +241,13 @@
 
 	const fechar = () => void tour.encerrar();
 
+	/** O índice aberto no meio do tour volta para o passo; a capa do começo, não: ela é o tour. */
+	function fecharIndice(): boolean {
+		if (!naCapa || !motor.indiceAberto) return false;
+		motor.fecharCapa();
+		return true;
+	}
+
 	function focarSeguir() {
 		if (!raiz?.isConnected) return;
 		raiz.querySelector<HTMLElement>('[data-seguir]')?.focus({ preventScroll: true });
@@ -267,9 +275,7 @@
 		}
 		if (e.key === 'Escape') {
 			e.preventDefault();
-			// O índice aberto no meio do tour volta para o passo; a capa fecha o tour.
-			if (naCapa && motor.indiceAberto) motor.fecharCapa();
-			else fechar();
+			if (!fecharIndice()) fechar();
 			return;
 		}
 		if (naCapa || (e.target as Element).closest?.('input, textarea, select')) return;
@@ -279,7 +285,8 @@
 		e.preventDefault();
 	}
 
-	// O "voltar" do aparelho fecha o tour, em vez de trocar a tela por baixo dele.
+	// O "voltar" fecha o tour, em vez de trocar a tela por baixo dele. No Android, quem
+	// cuida disso é `aoPedirParaFechar`, no `onMount`.
 	beforeNavigate((navegacao) => {
 		if (navegacao.type !== 'popstate') return;
 		navegacao.cancel();
@@ -295,7 +302,9 @@
 	onMount(() => {
 		const antes = document.activeElement as HTMLElement | null;
 		if (motor.aqui && telaDaqui) motor.irPara(telaDaqui.id);
+		const soltar = aoPedirParaFechar({ antes: fecharIndice, fechar });
 		return () => {
+			soltar();
 			pedido?.abort();
 			palco.destruir();
 			fecharEspaco();
