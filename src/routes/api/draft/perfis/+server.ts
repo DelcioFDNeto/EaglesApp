@@ -14,6 +14,7 @@ import { autenticarAtor } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { ehLider, ehMaster, naoEhMaster } from '$server/lideranca/regras';
 import { PAPEL_LIDER, PAPEL_MASTER } from '$server/policy/roles';
+import { podeVerFotoDePerfil } from '$server/arquivos/fotos';
 import { serializarAtributos } from '$server/draft/atributos';
 import { mapaDeEstagios, rotuloEstagio } from '$server/pessoas/jornada';
 
@@ -23,9 +24,11 @@ import { mapaDeEstagios, rotuloEstagio } from '$server/pessoas/jornada';
  * PERMISSÃO: qualquer membro Eagles (`person.view` em qualquer escopo).
  * Visitantes não possuem `person.view` e recebem 403.
  *
- * PRIVACIDADE: expõe exclusivamente nome, estágio, subgrupo e perfil de
- * atributos/draft — nunca telefone, WhatsApp, e-mail, nascimento, família
- * nem observações pastorais (`person.view_sensitive`). Master é oculto.
+ * PRIVACIDADE: expõe exclusivamente nome, apelido, foto, estágio, subgrupo e
+ * perfil de atributos/draft — nunca telefone, WhatsApp, e-mail, nascimento,
+ * família nem observações pastorais (`person.view_sensitive`). Master é oculto.
+ * A foto segue a regra de sempre: a de menor, só para ele e para quem vê os
+ * dados sensíveis dele (ADR 0003).
  */
 export const GET = async ({ request, locals }) => {
 	const banco = db();
@@ -46,6 +49,10 @@ export const GET = async ({ request, locals }) => {
 			.select({
 				id: person.id,
 				nome: person.fullName,
+				nascimento: person.birthDate,
+				nascimentoPerfil: personProfile.birthDate,
+				apelido: personProfile.apelido,
+				fotoUrl: personProfile.photoUrl,
 				status: personProfile.status,
 				groupId: groupMember.groupId,
 				grupoNome: group.name,
@@ -93,6 +100,8 @@ export const GET = async ({ request, locals }) => {
 	const estagios = await mapaDeEstagios(banco, actor.teamId);
 
 	return json({
+		/** Quem está olhando, se estiver no elenco (o Master não está). */
+		euId: linhas.some((l) => l.id === actor.personId) ? actor.personId : null,
 		podeAvaliar: can(actor, 'person.update') || groupsWhere(actor, 'person.update').length > 0,
 		podeSalvarDraft: can(actor, 'person.update'),
 		podeAbrirFicha:
@@ -105,6 +114,16 @@ export const GET = async ({ request, locals }) => {
 			return {
 				id: l.id,
 				nome: l.nome,
+				apelido: l.apelido ?? null,
+				fotoUrl:
+					l.fotoUrl &&
+					podeVerFotoDePerfil(actor, {
+						personId: l.id,
+						nascimento: l.nascimento ?? l.nascimentoPerfil,
+						grupoId: l.groupId
+					})
+						? l.fotoUrl
+						: null,
 				estagio: l.status ?? 'visitante',
 				estagioRotulo: rotuloEstagio(estagios, l.status ?? 'visitante'),
 				/** Membro ativo: estágio que dá acesso de membro (ou valor legado). */

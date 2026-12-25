@@ -20,7 +20,14 @@ const sugerirSchema = z.object({
 		.min(2, 'Mínimo de 2 times.')
 		.max(8, 'Máximo de 8 times.'),
 	nomesTimes: z.array(z.string().trim().max(40)).max(8).optional(),
-	foco: z.enum(FOCOS_DRAFT).default('equilibrado')
+	foco: z.enum(FOCOS_DRAFT).default('equilibrado'),
+	/** "Outra combinação": 0 é a primeira. Quem não manda recebe a primeira, sem a contagem. */
+	variacao: z
+		.number({ message: 'Combinação inválida.' })
+		.int('Combinação inválida.')
+		.min(0, 'Combinação inválida.')
+		.max(999, 'Combinação inválida.')
+		.optional()
 });
 
 /**
@@ -100,7 +107,8 @@ export const POST = async ({ request, locals }) => {
 		})),
 		quantidadeTimes: parsed.data.quantidadeTimes,
 		nomesTimes: parsed.data.nomesTimes,
-		foco: parsed.data.foco
+		foco: parsed.data.foco,
+		variacao: parsed.data.variacao
 	});
 
 	return json({ ok: true, ...resultado });

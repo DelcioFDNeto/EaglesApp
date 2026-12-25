@@ -1,4 +1,5 @@
 import {
+	ATRIBUTOS,
 	atributosCompletos,
 	calcularEquilibrioTimes,
 	calcularMediasTime,
@@ -9,6 +10,7 @@ import {
 	type NotasAtributos,
 	type TimeDraftCalculado
 } from '$shared/atributos';
+import { embaralhar } from '$shared/draft';
 
 /**
  * Motor determinístico de balanceamento de Draft (sugerir → revisar → ajustar).
@@ -22,6 +24,9 @@ import {
  *
  * Pessoas ainda sem nota em algum eixo entram no cálculo com peso neutro
  * (média da turma naquele eixo ou 5,0), sem gravar nota falsa no perfil.
+ *
+ * "Outra combinação" repete a fase 2 a partir de turmas embaralhadas, sempre com as mesmas
+ * sementes: a lista de combinações é a mesma para a mesma turma.
  */
 
 export type ParticipanteDraft = NotasAtributos & {
@@ -36,12 +41,16 @@ export type EntradaBalanceamento = {
 	quantidadeTimes: number;
 	nomesTimes?: string[];
 	foco?: FocoDraft;
+	/** Qual das combinações: 0 é a primeira. Depois da última, volta à primeira. */
+	variacao?: number;
 };
 
 export type ResultadoBalanceamento = {
 	foco: FocoDraft;
 	times: TimeDraftCalculado[];
 	equilibrio: EquilibrioDraft;
+	/** Quantas combinações diferentes há, contando a primeira. Só vem quando se pede `variacao`. */
+	combinacoes?: number;
 };
 
 const PESOS_FOCO: Record<FocoDraft, Record<ChaveAtributo, number>> = {
@@ -53,44 +62,130 @@ const PESOS_FOCO: Record<FocoDraft, Record<ChaveAtributo, number>> = {
 };
 
 type ParticipanteInterno = ParticipanteDraft & {
-	efetivo: Record<ChaveAtributo, number>;
 	scorePonderado: number;
 	alturaEfetiva: number;
 	semAvaliacao: boolean;
+	/** O que os times precisam ter parecido: nota ponderada, os 4 eixos e a altura em metros. */
+	medidas: number[];
 };
 
-function variancia(valores: number[]): number {
-	if (valores.length <= 1) return 0;
-	const media = valores.reduce((a, b) => a + b, 0) / valores.length;
-	return valores.reduce((acc, v) => acc + (v - media) ** 2, 0) / valores.length;
-}
+const PESO_GERAL = 3;
+/** Desempate suave, para um time inteiro não ficar muito mais alto. */
+const PESO_ALTURA = 0.25;
 
-function custoDosTimes(
-	grupos: ParticipanteInterno[][],
-	pesos: Record<ChaveAtributo, number>
-): number {
-	const mediasGerais = grupos.map(
-		(g) => g.reduce((acc, p) => acc + p.scorePonderado, 0) / Math.max(g.length, 1)
-	);
-	const varGeral = variancia(mediasGerais) * 3.0;
+/** Trocas no máximo por busca, e quantas turmas embaralhadas dão "Outra combinação". */
+const MAX_TROCAS = 150;
+const EMBARALHADAS = 12;
 
-	const chaves: ChaveAtributo[] = ['fisico', 'biblico', 'mental', 'coordenacaoMotora'];
-	let varEixos = 0;
-	for (const chave of chaves) {
-		const mediasEixo = grupos.map(
-			(g) => g.reduce((acc, p) => acc + p.efetivo[chave], 0) / Math.max(g.length, 1)
+/**
+ * Busca local 2-opt: faz a melhor troca de duas pessoas até nenhuma aproximar mais os times.
+ *
+ * O custo é a soma das variâncias entre os times, uma por medida. Uma troca só mexe na média de
+ * dois deles, então o custo novo sai da soma e da soma dos quadrados das médias, sem refazer a
+ * conta da turma inteira (com 80 pessoas são mais de 2 mil trocas a olhar por passo).
+ */
+function aproximar(grupos: ParticipanteInterno[][], pesos: number[]): number {
+	const k = grupos.length;
+	let melhorCusto = Infinity;
+
+	for (let passo = 0; ; passo++) {
+		const medias = grupos.map((g) =>
+			pesos.map((_, j) => g.reduce((soma, p) => soma + p.medidas[j]!, 0) / Math.max(g.length, 1))
 		);
-		varEixos += variancia(mediasEixo) * pesos[chave];
+		const somas = pesos.map((_, j) => medias.reduce((s, m) => s + m[j]!, 0));
+		const quadrados = pesos.map((_, j) => medias.reduce((s, m) => s + m[j]! ** 2, 0));
+		melhorCusto = pesos.reduce(
+			(custo, peso, j) => custo + peso * (quadrados[j]! / k - (somas[j]! / k) ** 2),
+			0
+		);
+		if (passo === MAX_TROCAS) return melhorCusto;
+
+		let troca: { t1: number; i1: number; t2: number; i2: number } | null = null;
+		let menor = melhorCusto;
+		for (let t1 = 0; t1 < k; t1++) {
+			for (let t2 = t1 + 1; t2 < k; t2++) {
+				const g1 = grupos[t1]!;
+				const g2 = grupos[t2]!;
+				const m1 = medias[t1]!;
+				const m2 = medias[t2]!;
+				for (let i1 = 0; i1 < g1.length; i1++) {
+					const a = g1[i1]!.medidas;
+					for (let i2 = 0; i2 < g2.length; i2++) {
+						const b = g2[i2]!.medidas;
+						let custo = 0;
+						for (let j = 0; j < pesos.length; j++) {
+							const dif = b[j]! - a[j]!;
+							const n1 = m1[j]! + dif / g1.length;
+							const n2 = m2[j]! - dif / g2.length;
+							const soma = somas[j]! - m1[j]! - m2[j]! + n1 + n2;
+							const quadrado =
+								quadrados[j]! - m1[j]! * m1[j]! - m2[j]! * m2[j]! + n1 * n1 + n2 * n2;
+							custo += pesos[j]! * (quadrado / k - (soma / k) * (soma / k));
+						}
+						if (custo + 1e-9 < menor) {
+							menor = custo;
+							troca = { t1, i1, t2, i2 };
+						}
+					}
+				}
+			}
+		}
+		if (!troca) return melhorCusto;
+		const { t1, i1, t2, i2 } = troca;
+		const pessoa = grupos[t1]![i1]!;
+		grupos[t1]![i1] = grupos[t2]![i2]!;
+		grupos[t2]![i2] = pessoa;
 	}
-
-	// Altura em metros como desempate suave para evitar um time inteiro muito mais alto.
-	const mediasAlturaM = grupos.map(
-		(g) => g.reduce((acc, p) => acc + p.alturaEfetiva / 100, 0) / Math.max(g.length, 1)
-	);
-	const varAltura = variancia(mediasAlturaM) * 0.25;
-
-	return varGeral + varEixos + varAltura;
 }
+
+/** Distribui em zigue-zague (1, 2, 3, 3, 2, 1…): os tamanhos diferem em no máximo uma pessoa. */
+function emZigueZague(pessoas: ParticipanteInterno[], k: number): ParticipanteInterno[][] {
+	const grupos: ParticipanteInterno[][] = Array.from({ length: k }, () => []);
+	pessoas.forEach((pessoa, i) => {
+		const pos = i % k;
+		grupos[Math.floor(i / k) % 2 === 0 ? pos : k - 1 - pos]!.push(pessoa);
+	});
+	return grupos;
+}
+
+/** Quem ficou com quem, sem ligar para o número do time. */
+function chaveDaDivisao(grupos: ParticipanteInterno[][]): string {
+	return grupos
+		.map((g) =>
+			g
+				.map((p) => p.personId)
+				.sort()
+				.join()
+		)
+		.sort()
+		.join('|');
+}
+
+function montarTimes(grupos: ParticipanteInterno[][], nomes?: string[]) {
+	const times: TimeDraftCalculado[] = grupos.map((membros, idx) => {
+		const ordenados = [...membros].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+		return {
+			nome: nomes?.[idx]?.trim() || `Time ${idx + 1}`,
+			membros: ordenados.map((m) => ({
+				personId: m.personId,
+				nome: m.nome,
+				fisico: m.fisico,
+				biblico: m.biblico,
+				mental: m.mental,
+				coordenacaoMotora: m.coordenacaoMotora,
+				media: mediaAtributos(m),
+				alturaCm: m.alturaCm,
+				pontosFortes: m.pontosFortes,
+				semAvaliacao: m.semAvaliacao
+			})),
+			totalMembros: ordenados.length,
+			medias: calcularMediasTime(ordenados)
+		};
+	});
+	return { times, equilibrio: calcularEquilibrioTimes(times) };
+}
+
+const NIVEIS: EquilibrioDraft['nivel'][] = ['excelente', 'bom', 'atencao'];
 
 export function balancearDraft(entrada: EntradaBalanceamento): ResultadoBalanceamento {
 	const foco: FocoDraft = entrada.foco ?? 'equilibrado';
@@ -138,12 +233,13 @@ export function balancearDraft(entrada: EntradaBalanceamento): ResultadoBalancea
 				efetivo.mental * pesos.mental +
 				efetivo.coordenacaoMotora * pesos.coordenacaoMotora) /
 			somaPesos;
+		const alturaEfetiva = p.alturaCm ?? alturaNeutra;
 		return {
 			...p,
-			efetivo,
 			scorePonderado,
-			alturaEfetiva: p.alturaCm ?? alturaNeutra,
-			semAvaliacao: !atributosCompletos(p)
+			alturaEfetiva,
+			semAvaliacao: !atributosCompletos(p),
+			medidas: [scorePonderado, ...ATRIBUTOS.map((a) => efetivo[a.chave]), alturaEfetiva / 100]
 		};
 	});
 
@@ -156,75 +252,31 @@ export function balancearDraft(entrada: EntradaBalanceamento): ResultadoBalancea
 		return a.nome.localeCompare(b.nome, 'pt-BR');
 	});
 
-	// Fase 1: Snake draft (0..k-1, k-1..0, ...)
-	const grupos: ParticipanteInterno[][] = Array.from({ length: k }, () => []);
-	for (let i = 0; i < internos.length; i++) {
-		const rodada = Math.floor(i / k);
-		const pos = i % k;
-		const indiceTime = rodada % 2 === 0 ? pos : k - 1 - pos;
-		grupos[indiceTime]!.push(internos[i]!);
-	}
+	const pesosDasMedidas = [PESO_GERAL, ...ATRIBUTOS.map((a) => pesos[a.chave]), PESO_ALTURA];
 
-	// Fase 2: Busca local 2-opt (trocas 1-para-1 preservando tamanhos dos times)
-	let melhorCusto = custoDosTimes(grupos, pesos);
-	for (let iter = 0; iter < 150; iter++) {
-		let melhorTroca: { t1: number; i1: number; t2: number; i2: number; custo: number } | null =
-			null;
+	const grupos = emZigueZague(internos, k);
+	aproximar(grupos, pesosDasMedidas);
+	const primeira = montarTimes(grupos, entrada.nomesTimes);
+	if (entrada.variacao === undefined) return { foco, ...primeira };
 
-		for (let t1 = 0; t1 < k; t1++) {
-			for (let t2 = t1 + 1; t2 < k; t2++) {
-				const g1 = grupos[t1]!;
-				const g2 = grupos[t2]!;
-				for (let i1 = 0; i1 < g1.length; i1++) {
-					for (let i2 = 0; i2 < g2.length; i2++) {
-						const a = g1[i1]!;
-						const b = g2[i2]!;
-						g1[i1] = b;
-						g2[i2] = a;
-						const c = custoDosTimes(grupos, pesos);
-						if (c + 1e-9 < (melhorTroca?.custo ?? melhorCusto)) {
-							melhorTroca = { t1, i1, t2, i2, custo: c };
-						}
-						g1[i1] = a;
-						g2[i2] = b;
-					}
-				}
-			}
+	// As outras: da mais equilibrada para a menos, sem repetir e sem piorar o nível da primeira.
+	const vistas = new Set([chaveDaDivisao(grupos)]);
+	const outras: Array<ReturnType<typeof montarTimes> & { custo: number }> = [];
+	for (let i = 0; i < EMBARALHADAS; i++) {
+		const candidata = emZigueZague(embaralhar(internos, `combinacao-${i}`), k);
+		const custo = aproximar(candidata, pesosDasMedidas);
+		const chave = chaveDaDivisao(candidata);
+		if (vistas.has(chave)) continue;
+		vistas.add(chave);
+		const montada = montarTimes(candidata, entrada.nomesTimes);
+		if (NIVEIS.indexOf(montada.equilibrio.nivel) > NIVEIS.indexOf(primeira.equilibrio.nivel)) {
+			continue;
 		}
-
-		if (!melhorTroca) break;
-		const { t1, i1, t2, i2, custo } = melhorTroca;
-		const tmp = grupos[t1]![i1]!;
-		grupos[t1]![i1] = grupos[t2]![i2]!;
-		grupos[t2]![i2] = tmp;
-		melhorCusto = custo;
+		outras.push({ ...montada, custo });
 	}
+	outras.sort((a, b) => a.custo - b.custo);
 
-	const times: TimeDraftCalculado[] = grupos.map((membros, idx) => {
-		const nomeCustom = entrada.nomesTimes?.[idx]?.trim();
-		const ordenados = [...membros].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-		return {
-			nome: nomeCustom || `Time ${idx + 1}`,
-			membros: ordenados.map((m) => ({
-				personId: m.personId,
-				nome: m.nome,
-				fisico: m.fisico,
-				biblico: m.biblico,
-				mental: m.mental,
-				coordenacaoMotora: m.coordenacaoMotora,
-				media: mediaAtributos(m),
-				alturaCm: m.alturaCm,
-				pontosFortes: m.pontosFortes,
-				semAvaliacao: m.semAvaliacao
-			})),
-			totalMembros: ordenados.length,
-			medias: calcularMediasTime(ordenados)
-		};
-	});
-
-	return {
-		foco,
-		times,
-		equilibrio: calcularEquilibrioTimes(times)
-	};
+	const combinacoes = [primeira, ...outras];
+	const { times, equilibrio } = combinacoes[entrada.variacao % combinacoes.length]!;
+	return { foco, times, equilibrio, combinacoes: combinacoes.length };
 }

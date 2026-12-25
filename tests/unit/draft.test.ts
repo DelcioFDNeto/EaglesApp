@@ -232,3 +232,72 @@ describe('balanceamento determinístico do Draft', () => {
 		).toThrow();
 	});
 });
+
+describe('outra combinação', () => {
+	const turma = (quantas: number): ParticipanteDraft[] =>
+		Array.from({ length: quantas }, (_, i) => ({
+			personId: `p${String(i).padStart(2, '0')}`,
+			nome: `Pessoa ${String(i).padStart(2, '0')}`,
+			fisico: (i * 7) % 11,
+			biblico: (i * 5 + 3) % 11,
+			mental: (i * 3 + 6) % 11,
+			coordenacaoMotora: (i * 8 + 1) % 11,
+			alturaCm: 155 + ((i * 13) % 35),
+			pontosFortes: null
+		}));
+	/** Quem ficou com quem, sem ligar para o número do time. */
+	const divisao = (r: ReturnType<typeof balancearDraft>) =>
+		r.times
+			.map((t) => t.membros.map((m) => m.personId).join(','))
+			.sort()
+			.join(' | ');
+
+	it('sem pedir outra, ou pedindo a de número zero, é a de sempre', () => {
+		const entrada = { participantes: turma(23), quantidadeTimes: 4 };
+		expect(balancearDraft({ ...entrada, variacao: 0 }).times).toEqual(
+			balancearDraft(entrada).times
+		);
+		expect(balancearDraft(entrada).combinacoes).toBeUndefined();
+	});
+
+	it('as combinações não se repetem, são as mesmas toda vez e, depois da última, volta à primeira', () => {
+		const entrada = { participantes: turma(23), quantidadeTimes: 4 };
+		const { combinacoes } = balancearDraft({ ...entrada, variacao: 0 });
+		expect(combinacoes).toBeGreaterThan(3);
+		const todas = Array.from({ length: combinacoes! }, (_, variacao) =>
+			balancearDraft({ ...entrada, variacao })
+		);
+		expect(new Set(todas.map(divisao)).size).toBe(combinacoes);
+		expect(balancearDraft({ ...entrada, variacao: 2 })).toEqual(todas[2]);
+		expect(balancearDraft({ ...entrada, variacao: combinacoes! })).toEqual(todas[0]);
+	});
+
+	it('a outra divisão tem todo mundo uma vez, nos mesmos tamanhos, e continua equilibrada', () => {
+		const entrada = { participantes: turma(23), quantidadeTimes: 4 };
+		for (const variacao of [1, 2, 3, 4, 5, 6]) {
+			const r = balancearDraft({ ...entrada, variacao });
+			expect(r.times.flatMap((t) => t.membros.map((m) => m.personId)).sort()).toEqual(
+				turma(23).map((p) => p.personId)
+			);
+			expect(r.times.map((t) => t.totalMembros).sort()).toEqual([5, 6, 6, 6]);
+			expect(r.equilibrio.nivel).toBe('excelente');
+		}
+	});
+
+	it('quando só existe uma divisão possível, devolve essa', () => {
+		const r = balancearDraft({ participantes: turma(2), quantidadeTimes: 2, variacao: 3 });
+		expect(divisao(r)).toBe('p00 | p01');
+		expect(r.combinacoes).toBe(1);
+	});
+
+	it('a outra nunca é pior de nível que a primeira', () => {
+		// Poucas pessoas e muito diferentes: quase toda divisão fica torta.
+		const participantes = turma(5).map((p, i) => ({ ...p, fisico: i * 2, biblico: i * 2 }));
+		const niveis = ['excelente', 'bom', 'atencao'];
+		const nivel = (variacao: number) =>
+			niveis.indexOf(
+				balancearDraft({ participantes, quantidadeTimes: 2, variacao }).equilibrio.nivel
+			);
+		for (const v of [1, 2, 3, 4, 5]) expect(nivel(v)).toBeLessThanOrEqual(nivel(0));
+	});
+});
