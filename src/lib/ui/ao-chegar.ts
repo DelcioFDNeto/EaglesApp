@@ -1,7 +1,7 @@
 /** Avisos únicos de que um elemento chegou à tela. Um observador só, para o app inteiro, em cada margem. */
-const esperando = new WeakMap<Element, () => void>();
-
 function avisarUmaVez(rootMargin: string) {
+	// De cada um: o mesmo elemento pode esperar pelos dois avisos.
+	const esperando = new WeakMap<Element, () => void>();
 	let observador: IntersectionObserver | null = null;
 	const observar = () =>
 		(observador ??= new IntersectionObserver(
