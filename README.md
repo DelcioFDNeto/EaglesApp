@@ -14,13 +14,13 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 
 ### Quem usa
 
-| Quem             | O que faz no app                                                                                                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Líderes**      | No máximo 2, com mandato de 2 anos. Veem a equipe inteira, criam e arquivam subgrupos, aprovam despesas e cuidam dos acessos, dos papéis e das configurações             |
-| **Conselheiros** | Tocam a rotina: cadastram e convidam pessoas, montam eventos e escalas, fazem a chamada, acompanham a frequência, lançam no financeiro, avisam e cuidam do Hall da Fama  |
-| **Membros**      | Confirmam presença, veem as escalas e dizem se podem, acompanham as tarefas, a própria frequência e as próprias contribuições, conversam com o Asa e veem o Hall da Fama |
-| **Visitantes**   | Veem e respondem só os eventos abertos a eles                                                                                                                            |
-| **Master**       | O desenvolvedor: instala, mantém e configura as integrações. Não aparece para a equipe                                                                                   |
+| Quem             | O que faz no app                                                                                                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Líderes**      | No máximo 2, com mandato de 2 anos. Veem a equipe inteira, criam e arquivam subgrupos, aprovam despesas e cuidam dos acessos, dos papéis e das configurações                              |
+| **Conselheiros** | Tocam a rotina: cadastram e convidam pessoas, montam eventos e escalas, fazem a chamada, acompanham a frequência, lançam no financeiro, avisam e cuidam do Hall da Fama                   |
+| **Membros**      | Confirmam presença, veem as escalas e dizem se podem, acompanham as tarefas, a própria frequência e as próprias contribuições, ganham emblemas, conversam com o Asa e veem o Hall da Fama |
+| **Visitantes**   | Veem e respondem só os eventos abertos a eles                                                                                                                                             |
+| **Master**       | O desenvolvedor: instala, mantém e configura as integrações. Não aparece para a equipe                                                                                                    |
 
 ### Como ele acompanha a rotina
 
@@ -33,27 +33,28 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 
 - **Não substitui o WhatsApp.** A conversa continua lá; o app prepara o texto e a arte para compartilhar.
 - **Não organiza o Outside.** O evento é de outra estrutura; o app só registra a participação dos Eagles, como a edição por onde cada pessoa entrou.
-- **Não fiscaliza ninguém.** Não existe ranking de presença, e o que é controle (check-in, aprovação de despesas) nasce desligado.
+- **Não fiscaliza ninguém.** Não existe ranking de presença, os emblemas não viram ponto nem comparação, e o que é controle (check-in, aprovação de despesas) nasce desligado.
 - **Não decide sozinho.** Escala, divisão de subgrupos e textos são sugestões: uma pessoa revisa e confirma. O que o Asa preenche também só grava com um toque.
 
 ---
 
 ## O que dá para fazer
 
-| Área                             | O que tem hoje                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Entrada e conta** (M01)        | Convite de uso único, pedido de acesso, senha própria com recuperação por e-mail ou telefone, primeiros passos de quem chega, aparelhos conectados, tema claro e escuro, tour guiado, busca rápida (`Ctrl+K`) e instalação na tela de início do celular                                                                                                                                                                                                                                                                                                                            |
-| **Pessoas e Draft** (M02)        | Cadastro pelo link da equipe em três partes, com a foto, a carta de jogador que se completa a cada resposta e o aviso de quem vê o quê; fila de revisão; ficha com a caminhada (visitante, recorrente, membro ou os estágios que a liderança criar), histórico e consentimentos; campos personalizados; entrada por edição do Outside ou por ano; aniversariantes do mês; Draft que monta times equilibrados                                                                                                                                                                       |
-| **Papéis e permissões** (M03)    | Cada papel tem permissões e alcance: a equipe toda, um subgrupo ou só a própria pessoa. A liderança cria papéis novos sem mexer em código                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| **Subgrupos** (M04)              | Criar, editar, arquivar e reativar; mover uma ou várias pessoas, com histórico que não se apaga                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| **Eventos e PGs** (M05)          | Agenda em lista, mês e semana, com os feriados nacionais e os pontos facultativos de cada ano; eventos que se repetem; público (todos, subgrupos ou pessoas); respostas configuráveis; categorias do PG com quem cuida de cada uma; convite com arte e link; lista de quem falta responder; recado de mudança ou cancelamento; **Momentos** com fotos e vídeos, que aparecem no Início quando chegam; anexos                                                                                                                                                                       |
-| **Presença e frequência** (M06)  | Chamada rápida, check-in por QR Code (opcional), frequência por equipe, subgrupo, pessoa e mês, "Vale procurar" (o visitante que voltou e quem parou de vir) e "Minha frequência" no perfil                                                                                                                                                                                                                                                                                                                                                                                        |
-| **Escalas e tarefas** (M07)      | Sugestão de escala que evita repetir as mesmas pessoas, "Posso" ou "Não posso" de quem foi escalado, sugestão de substitutos, histórico de trocas, obrigado a quem serviu, com o histórico no perfil só para a própria pessoa, e tarefas com responsável e prazo                                                                                                                                                                                                                                                                                                                   |
-| **Avisos e notificações** (M08)  | Avisos por público ou papel, textos prontos para o WhatsApp, notificações no app e alertas em cada aparelho, lembretes de encontro, escala, tarefa e aniversário e aviso de mudança do encontro, de função que ficou sem ninguém e de quem vale a pena procurar, com silêncio das 22h às 7h. Com um provedor configurado pelo Master, o app também envia direto pelo WhatsApp                                                                                                                                                                                                      |
-| **Financeiro** (M09)             | Painel com o saldo de cada conta, contribuição mensal com a situação de cada pessoa, resultado por evento, lançamento rápido, comprovantes, estorno, exportação em CSV e, se a liderança ligar, pedido de reembolso e aprovação em etapas                                                                                                                                                                                                                                                                                                                                          |
-| **Asa, o assistente** (M10)      | Abre em todas as telas e atende pelo nome. O que é dado da equipe, o banco responde na hora, só com o que a pessoa já pode ver. Também deixa pronto o que pedem: "confirma que eu vou" ou "cria uma tarefa para sábado: comprar pão" abre um cartão preenchido, e só o toque grava. A conversa sobre a Bíblia e outros assuntos usa um modelo no nosso servidor, sem cobrança por uso, ou um serviço de fora. E ele redige avisos, transforma ata em tarefas e aponta sinais de atenção. Nasce desligado e, sem modelo, continua respondendo sobre a equipe e atendendo os pedidos |
-| **Administração** (M11)          | Contas e senhas, papéis, funcionalidades que ligam e desligam, jornada, cadastro, integrações (só o Master) e auditoria                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Hall da Fama e Eagles Awards** | Estante de troféus por ano, com visão detalhada em 3D; premiação anual com cerimônia em tela cheia, resultados em cards e selo no perfil de quem venceu; áudios da equipe; **Estúdio 3D** para mudar o visual do Hall inteiro ou de um ano                                                                                                                                                                                                                                                                                                                                         |
+| Área                             | O que tem hoje                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Entrada e conta** (M01)        | Convite de uso único, pedido de acesso, senha própria com recuperação por e-mail ou telefone, primeiros passos de quem chega, aparelhos conectados, tema claro e escuro, tour guiado, busca rápida (`Ctrl+K`) e instalação na tela de início do celular                                                                                                                                                                                                                                                                                                                                                                          |
+| **Pessoas e Draft** (M02)        | Cadastro pelo link da equipe em três partes, com a foto, a carta de jogador que se completa a cada resposta e o aviso de quem vê o quê; fila de revisão; ficha com a caminhada (visitante, recorrente, membro ou os estágios que a liderança criar), histórico e consentimentos; campos personalizados; entrada por edição do Outside ou por ano; foto de perfil que a pessoa enquadra; aniversariantes do mês; Draft que monta times equilibrados                                                                                                                                                                               |
+| **Emblemas**                     | Patches que a pessoa ganha pelo que faz no app (a foto, a resposta a um encontro, servir, vir) ou fora dele, entregues pela liderança com um motivo. Ela escolhe até três para a carta de jogador. Líderes e conselheiros criam outros, com nome, regra, símbolo, forma e cor. Sem pontos nem ranking                                                                                                                                                                                                                                                                                                                            |
+| **Papéis e permissões** (M03)    | Cada papel tem permissões e alcance: a equipe toda, um subgrupo ou só a própria pessoa. A liderança cria papéis novos sem mexer em código                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Subgrupos** (M04)              | Criar, editar, arquivar e reativar; mover uma ou várias pessoas, com histórico que não se apaga                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Eventos e PGs** (M05)          | Agenda em lista, mês e semana, com os feriados nacionais e os pontos facultativos de cada ano; eventos que se repetem; público (todos, subgrupos ou pessoas); respostas configuráveis; categorias do PG com quem cuida de cada uma; convite com arte e link; lista de quem falta responder; recado de mudança ou cancelamento; **Momentos** com fotos e vídeos, que aparecem no Início quando chegam; anexos                                                                                                                                                                                                                     |
+| **Presença e frequência** (M06)  | Chamada rápida, check-in por QR Code (opcional), frequência por equipe, subgrupo, pessoa e mês, "Vale procurar" (o visitante que voltou e quem parou de vir) e "Minha frequência" no perfil                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **Escalas e tarefas** (M07)      | Sugestão de escala que evita repetir as mesmas pessoas, "Posso" ou "Não posso" de quem foi escalado, sugestão de substitutos, histórico de trocas, obrigado a quem serviu, com o histórico no perfil só para a própria pessoa, e tarefas com responsável e prazo                                                                                                                                                                                                                                                                                                                                                                 |
+| **Avisos e notificações** (M08)  | Avisos por público ou papel, textos prontos para o WhatsApp, notificações no app e alertas em cada aparelho, lembretes de encontro, escala, tarefa e aniversário e aviso de mudança do encontro, de função que ficou sem ninguém e de quem vale a pena procurar, com silêncio das 22h às 7h. Com um provedor configurado pelo Master, o app também envia direto pelo WhatsApp                                                                                                                                                                                                                                                    |
+| **Financeiro** (M09)             | Painel com o saldo de cada conta, contribuição mensal com a situação de cada pessoa, resultado por evento, lançamento rápido, comprovantes, estorno, exportação em CSV e, se a liderança ligar, pedido de reembolso e aprovação em etapas                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Asa, o assistente** (M10)      | Abre em todas as telas, atende pelo nome e, com o modelo no nosso servidor, também ouve. O que é dado da equipe, o banco responde na hora, só com o que a pessoa já pode ver. Também deixa pronto o que pedem: "confirma que eu vou" ou "cria uma tarefa para sábado: comprar pão" abre um cartão preenchido, e só o toque grava. A conversa sobre a Bíblia e outros assuntos usa um modelo no nosso servidor, sem cobrança por uso, ou um serviço de fora. E ele redige avisos, transforma ata em tarefas e aponta sinais de atenção. Nasce desligado e, sem modelo, continua respondendo sobre a equipe e atendendo os pedidos |
+| **Administração** (M11)          | Contas e senhas, papéis, funcionalidades que ligam e desligam, jornada, cadastro, integrações (só o Master) e auditoria                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **Hall da Fama e Eagles Awards** | Estante de troféus por ano, com visão detalhada em 3D; premiação anual com cerimônia em tela cheia, resultados em cards e selo no perfil de quem venceu; áudios da equipe; **Estúdio 3D** para mudar o visual do Hall inteiro ou de um ano                                                                                                                                                                                                                                                                                                                                                                                       |
 
 O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que foi entregue em cada etapa, com datas e decisões, em [`docs/07`](docs/07-roadmap-proximas-ondas.md).
 
@@ -65,14 +66,14 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 
 | Medida                         | Valor                                                                                 |
 | ------------------------------ | ------------------------------------------------------------------------------------- |
-| Telas                          | **47**                                                                                |
-| Rotas da API                   | **160** arquivos                                                                      |
-| Banco                          | **69** tabelas, **53** migrações (`0000`–`0052`)                                      |
-| Testes de unidade e integração | **3.170**, em **198** arquivos (**81** de integração com PGlite e **117** de unidade) |
-| Testes de ponta a ponta        | **136**, em **29** arquivos (Playwright, sem Docker)                                  |
-| JavaScript inicial             | **97,4 KB** comprimido (limite de 100 KB)                                             |
+| Telas                          | **51**                                                                                |
+| Rotas da API                   | **168** arquivos                                                                      |
+| Banco                          | **71** tabelas, **55** migrações (`0000`–`0054`)                                      |
+| Testes de unidade e integração | **3.514**, em **213** arquivos (**88** de integração com PGlite e **125** de unidade) |
+| Testes de ponta a ponta        | **146**, em **31** arquivos (Playwright, sem Docker)                                  |
+| JavaScript inicial             | **97,8 KB** comprimido (limite de 100 KB)                                             |
 
-**Produção:** o app no ar é o da `main` de 23/12/2026 (`07ec797`), conferido em 24/12/2026. Falta publicar, no app e na API, o que veio depois: o cadastro pelo link, o assistente, os feriados e quem vale a pena procurar (`0052`). A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-24122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app no ar é o da `main` de 24/12/2026 (`562ea37`), conferido no mesmo dia. Falta publicar, no app e na API, o que veio depois: a foto enquadrada, a voz do Asa, a privacidade da IA (`0053`) e os emblemas (`0054`). A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-24122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
@@ -164,7 +165,7 @@ cp .env.example .env                                   # já vem pronto para o b
 
 docker compose -f deploy/docker-compose.dev.yml up -d  # PostgreSQL 16 em localhost:5432
 
-npm run db:migrate                                     # aplica as migrações (0000–0052)
+npm run db:migrate                                     # aplica as migrações (0000–0054)
 npm run db:seed                                        # dados de exemplo (pode repetir)
 npm run dev                                            # http://localhost:5173
 ```
@@ -236,7 +237,7 @@ firebase.json            hosting SPA, cache do Service Worker e cabeçalhos de s
 src/
 ├── lib/
 │   ├── server/          código que NUNCA vai para o navegador
-│   │   ├── db/          schema (69 tabelas), migrações (0000–0052), conexão
+│   │   ├── db/          schema (71 tabelas), migrações (0000–0054), conexão
 │   │   ├── auth/        senha, sessão, JWT, convite, bloqueio, rate limit, e-mail
 │   │   ├── policy/      autorização — o ponto único de decisão
 │   │   ├── http/        CORS e a regra de que a API responde só /api
@@ -246,6 +247,7 @@ src/
 │   │   ├── cadastro/    cadastro pelo link, pedidos de acesso, fila de revisão, campos personalizados e Outside
 │   │   ├── pessoas/     alvo, jornada (estágios), regras de menores, consentimento LGPD, remoção
 │   │   ├── draft/       atributos de perfil (4 eixos 0–10 + medidas) e balanceador determinístico
+│   │   ├── emblemas/    o que o app confere sozinho, a entrega pela liderança e os da carta
 │   │   ├── hall/        Hall da Fama: troféus, Eagles Awards, fotos, áudios e tema visual
 │   │   ├── grupos/      transferência de subgrupo com histórico imutável
 │   │   ├── eventos/     regras de criação, edição, cancelamento, séries recorrentes, convite e tipos
@@ -265,13 +267,15 @@ src/
 │   │   └── env.ts       variáveis validadas na subida
 │   ├── alertas/         alertas e instalação do app em cada aparelho
 │   ├── arena/           cenário das telas de entrada (tema escuro da marca)
-│   ├── assistente/      a conversa com o Asa e o cartão dos pedidos, na tela dele e no botão de todas as telas
+│   ├── assistente/      a conversa com o Asa, a voz e o cartão dos pedidos, na tela dele e no botão de todas as telas
 │   ├── cache/           cópia local de 5 minutos no IndexedDB (limpa no logout)
 │   ├── cadastro/        etapas do cadastro pelo link, cartão de jogador e pedidos de acesso
 │   ├── chegada/         primeiros passos de quem acabou de criar o acesso
-│   ├── conquistas/      comemorações que aparecem uma vez e ficam no perfil
+│   ├── conquistas/      o que este aparelho guarda que a pessoa fez, até virar emblema
+│   ├── emblemas/        o desenho dos patches, o aviso de emblema novo e as telas deles
 │   ├── eventos/         formulário, categorias, convite e Momentos
 │   ├── financeiro/      folha de lançamento e peças do painel
+│   ├── foto/            onde a pessoa enquadra a foto de perfil
 │   ├── hall/            estante de troféus, cerimônia do Eagles Awards e Estúdio 3D (Three.js)
 │   ├── inicio/          cartões do Início para depois do encontro (obrigado e fotos novas)
 │   ├── pessoas/         perfil de atributos (Draft), frequência, onde serviu e consentimentos
@@ -284,11 +288,11 @@ src/
 │   └── api.ts           cliente da API usado pelas telas
 ├── midias/              serviço isolado que limpa fotos e vídeos enviados (imagem Docker própria)
 ├── routes/
-│   ├── api/             160 arquivos de rota da API (só no build da API e no dev)
-│   └── …                47 telas do SPA
+│   ├── api/             168 arquivos de rota da API (só no build da API e no dev)
+│   └── …                51 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, vigia do n8n, primeiro-master.ts, compose dev
-tests/                   198 suítes Vitest (81 integração PGlite + 117 unidade) + 29 arquivos E2E Playwright
+tests/                   213 suítes Vitest (88 integração PGlite + 125 unidade) + 31 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```
@@ -309,7 +313,7 @@ Se um import quebrar o build por causa disso, a proteção funcionou.
 | [`docs/08-cadastro-pelo-link.md`](docs/08-cadastro-pelo-link.md)                 | Cadastro pelo link: etapas, quem vê o quê, pedidos de acesso, fila de revisão, CEP, LGPD e entrada pelo Outside     |
 | [`docs/00-descoberta-e-arquitetura.md`](docs/00-descoberta-e-arquitetura.md)     | A base: requisitos, regras de negócio (RN), modelo de dados, permissões e riscos, com nota do que mudou desde então |
 | [`docs/01-modulo-01-fundacao.md`](docs/01-modulo-01-fundacao.md)                 | Fundação (M01) e critérios de aceitação                                                                             |
-| [`docs/02-modulo-02-pessoas-ciclo-2.md`](docs/02-modulo-02-pessoas-ciclo-2.md)   | Ciclo 2 — editar pessoa, estágios na caminhada, histórico e regra de menores                                        |
+| [`docs/02-modulo-02-pessoas-ciclo-2.md`](docs/02-modulo-02-pessoas-ciclo-2.md)   | Ciclo 2 — editar pessoa, estágios na caminhada, histórico, regra de menores, foto de perfil e emblemas              |
 | [`docs/04-modulo-04-grupos-ciclo-3.md`](docs/04-modulo-04-grupos-ciclo-3.md)     | Ciclo 3 — editar e arquivar subgrupos e transferir pessoas com histórico                                            |
 | [`docs/05-modulo-05-eventos-ciclo-1.md`](docs/05-modulo-05-eventos-ciclo-1.md)   | Ciclo 1 — criar, editar, cancelar e reativar eventos e tipos de evento                                              |
 | [`docs/06-modulo-06-presenca-ciclo-4.md`](docs/06-modulo-06-presenca-ciclo-4.md) | Ciclo 4 — histórico de respostas, chamada completa e relatórios de frequência                                       |

@@ -72,3 +72,70 @@ Antes deste ciclo, todo perfil nascia "visitante", inclusive o de quem foi cadas
 - [x] Cada mudança aparece no histórico da pessoa e na auditoria
 - [x] Regra de idade aplicada na ficha e no perfil próprio
 - [x] Telas conferidas no celular (360 px, claro e escuro) no Chrome com API simulada — falta apenas conferência ponta a ponta com PostgreSQL local numa máquina com Docker
+
+---
+
+## Atualização de 24/12/2026 — foto enquadrada e emblemas
+
+Desenho em `docs/superpowers/specs/2026-12-24-foto-audio-privacidade-emblemas-design.md`. A foto de perfil era cortada no centro, sem perguntar, e o app comemorava sempre as mesmas quatro coisas.
+
+| Camada | Entrega                                                                                                                                                                                                                                                                               |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Banco  | Migração `0054_emblemas`: tabelas `emblema` e `emblema_pessoa`, coluna `person_profile.emblemas_na_carta`, permissão `emblem.manage` e os 16 emblemas com que a equipe começa                                                                                                         |
+| API    | `GET` e `POST /api/emblemas` · `GET`, `PUT` e `DELETE /api/emblemas/[id]` · `POST /api/emblemas/[id]/pessoas` · `DELETE /api/emblemas/[id]/pessoas/[pessoaId]`: para quem cuida deles                                                                                                 |
+| API    | `POST` e `PATCH /api/emblemas/conferir`: entrega os novos, e o app diz quais mostrou · `GET` e `PUT /api/pessoas/me/emblemas`: os da própria pessoa · `GET /api/pessoas/[id]/emblemas`: os de quem ela pode ver · `GET /api/inicio`: `chegada.emblemas`, o que cada primeiro passo dá |
+| Telas  | `/emblemas`, `/emblemas/novo`, `/emblemas/[id]` e `/emblemas/[id]/editar` · seções no `/perfil` e na ficha · primeiros passos no `/inicio` · folha "Sua foto" no perfil e nos primeiros passos                                                                                        |
+
+### Foto de perfil
+
+- Escolhida a imagem, abre a folha "Sua foto": arrastar move, dois dedos ou o controle "Aproximar" aproximam, tocar centraliza, e o teclado tem os próprios controles. O círculo mostra como ela fica nas listas. É a mesma peça da ficha de cadastro.
+- "Ajustar enquadramento" reabre a foto que já está no perfil. O app guarda só o quadrado escolhido: dá para mover e aproximar dentro dele, não para afastar. Quem quer mais espaço escolhe a imagem outra vez.
+- Foto que veio de um link de fora não tem esse botão: o navegador não deixa cortar imagem de outro site.
+
+### Regras dos emblemas
+
+| #     | Regra                                                                                                                                                                                                                                                                                                                                       | Origem                               |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| EM-01 | **A pessoa ganha por algo que fez,** no app ou fora dele. O que o app sabe conferir, ele entrega sozinho; o resto, a liderança entrega.                                                                                                                                                                                                     | `[REQ]` usuário, 24/12/2026          |
+| EM-02 | **A liderança personaliza:** cria, muda nome, frase, símbolo (36), forma (6), cor (9) e regra, para de entregar e apaga. O desenho é montado pelo app, para ficar legível nos dois temas. Não há imagem enviada.                                                                                                                            | `[REQ]` usuário, 24/12/2026, `[DEC]` |
+| EM-03 | **O que o app confere sozinho:** foto no perfil, app instalado, lembretes ligados, primeiros passos completos, tour, ficha do Draft completa e o preparo do app pela liderança. E, "a partir de" um número: encontros respondidos, a que veio e em que serviu, encontros com fotos dela nos Momentos, tarefas concluídas e anos nos Eagles. | `[DEC]`                              |
+| EM-04 | **Qualquer resposta vale.** "Não vou" também dá "Palavra dada": o emblema é por avisar, não por poder ir.                                                                                                                                                                                                                                   | `[DEC]`                              |
+| EM-05 | **Quem já fez ganha na hora.** Criar um emblema com regra, ou mudar a regra, entrega a quem já cumpriu. O servidor confere quando a pessoa faz algo, quando abre o app e a cada 6 horas, para quem não o abre.                                                                                                                              | `[DEC]`                              |
+| EM-06 | **Ninguém perde.** Mudar a regra ou parar de entregar não tira de quem tem. Só sai o que a liderança entregou à mão, se foi engano, ou o emblema apagado, que some de todos. A tela diz quantas pessoas o têm antes de apagar.                                                                                                              | `[DEC]`                              |
+| EM-07 | **A liderança pode entregar qualquer um à mão,** a uma pessoa ou a até 200 de uma vez, com um motivo de até 140 caracteres que só aparece no app. O aviso no celular leva o nome do emblema, nunca o motivo.                                                                                                                                | `[DEC]`                              |
+| EM-08 | **Quem cuida:** `emblem.manage`, de líder e conselheiro. Criar e mudar pede a permissão na equipe toda. Quem cuida de um subgrupo entrega, vê e conta só as pessoas dele.                                                                                                                                                                   | `[DEC]`                              |
+| EM-09 | **Quem vê:** a própria pessoa e quem já pode abrir a ficha dela. A lista "Para ganhar" é só da própria pessoa.                                                                                                                                                                                                                              | `[DEC]`, persona "o fiscal"          |
+| EM-10 | **Até três na carta de jogador,** escolhidos pela pessoa. Enquanto ela não escolhe, vão os mais recentes; se tira todos, a carta fica sem nenhum.                                                                                                                                                                                           | `[DEC]`                              |
+| EM-11 | **Sem pontos, níveis, ranking nem comparação.** O app não diz quanto falta nem mostra quem não tem.                                                                                                                                                                                                                                         | `[DEC]`, P-05 do Ciclo 4             |
+| EM-12 | **As quatro conquistas viraram emblemas,** com o dia em que foram ganhas: "Palavra dada", "Vestiu a camisa", "Boas-vindas ao ninho" e "Ninho pronto".                                                                                                                                                                                       | `[DEC]`                              |
+| EM-13 | **O Master não coleciona,** porque é invisível para a equipe, e o visitante não tem perfil no app. A exclusão definitiva apaga os emblemas da pessoa.                                                                                                                                                                                       | `[DEC]`                              |
+
+### Os 16 com que a equipe começa
+
+| Emblema                                                  | Como se ganha                                                                                  |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Cara conhecida · Palavra dada · Sempre à mão · Na escuta | Os quatro primeiros passos: foto, responder a um encontro, instalar o app e ligar os lembretes |
+| Boas-vindas ao ninho                                     | Os quatro primeiros passos completos                                                           |
+| Sobrevoo                                                 | Fazer o tour                                                                                   |
+| Primeiro voo · De casa                                   | Vir a 1 encontro e a 10 encontros                                                              |
+| Mãos à obra · Coração de servo                           | Servir em 1 encontro e em 10 encontros                                                         |
+| Olhar atento                                             | Mandar fotos de um encontro para os Momentos                                                   |
+| Vestiu a camisa                                          | Completar a ficha do Draft                                                                     |
+| Raízes                                                   | Completar 3 anos nos Eagles                                                                    |
+| Ninho pronto                                             | Preparar o app para a equipe: aparece só para quem cuida disso                                 |
+| Trouxe um amigo · Mão estendida                          | A liderança entrega                                                                            |
+
+### Defeito antigo corrigido no caminho
+
+- Trocar a foto no meio da edição do perfil apagava o que a pessoa já tinha digitado nos outros campos.
+
+### Limites conhecidos
+
+- **"Raízes" conta pelo ano de entrada,** porque o cadastro só guarda o ano: quem entrou em 2023 completa 3 anos em 1º de janeiro de 2026.
+- **"Sempre à mão" depende do que o navegador conta.** O app sabe que foi instalado quando a pessoa aceita a instalação, quando o navegador avisa ou quando ela o abre pelo ícone. No iPhone, só pelo ícone.
+
+### Testes
+
+- Unidade: `foto-enquadrar`, `enviar-foto-de-perfil`, `emblemas`, `emblemas-no-app`, `emblemas-onde-ganhar` e `emblemas-gestao`.
+- Integração: `emblemas`, `emblemas-regras`, `emblemas-iniciais` e `conquistas`.
+- Ponta a ponta: `07-foto-do-celular`, `22-primeira-semana`, `23-vontade-de-voltar` e `31-emblemas`.
