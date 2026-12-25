@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
+import { SENHA_DEV, entrarComo, monitorarErros, verificarSemOverflow } from './helpers';
 
 test.describe('E2E 01 — Autenticação, RBAC visual e navegação responsiva', () => {
 	test('recusa senha incorreta, permite login como líder e renderiza desktop e mobile escuro sem overflow', async ({
@@ -35,6 +35,34 @@ test.describe('E2E 01 — Autenticação, RBAC visual e navegação responsiva',
 		await page.setViewportSize({ width: 1280, height: 800 });
 		await page.getByRole('button', { name: /Sair/i }).click();
 		await expect(page).toHaveURL(/\/entrar/);
+
+		erros.verificar();
+	});
+
+	test('quem entra depois de outra pessoa sair cai no Início, e não na tela dela', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page, { permitir401Console: true });
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/tarefas', { waitUntil: 'networkidle' });
+
+		// O servidor já encerrou a sessão, e a resposta da saída demora a chegar. É nessa hora que um
+		// pedido da própria tela (a contagem do sino, ao voltar para a aba) volta recusado.
+		await page.route('**/api/auth/logout', async (rota) => {
+			const resposta = await rota.fetch();
+			const recusado = page.waitForResponse((r) => r.status() === 401);
+			await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+			await recusado;
+			await page.waitForTimeout(400);
+			await rota.fulfill({ response: resposta });
+		});
+		await page.getByRole('button', { name: 'Sair', exact: true }).click();
+		await page.waitForURL(/\/entrar/);
+
+		await page.locator('input[name="identificador"], input').first().fill('joao@eagles.local');
+		await page.locator('input[type="password"]').fill(SENHA_DEV);
+		await page.locator('button[type="submit"]').click();
+		await expect(page).toHaveURL(/\/inicio$/);
 
 		erros.verificar();
 	});

@@ -1,6 +1,6 @@
 import { goto } from '$app/navigation';
 import { limparAoSair } from '$lib/ao-sair';
-import { api, apiCache, limparCacheFotos, type Inicio } from '$lib/api';
+import { api, apiCache, duranteASaida, limparCacheFotos, type Inicio } from '$lib/api';
 import { limparCacheLocal } from '$lib/cache/sync';
 import type { Pendencias } from '$lib/navegacao';
 import { recentes } from '$lib/recentes.svelte';
@@ -233,24 +233,26 @@ export const sessao = {
 		await limparCacheLocal().catch(() => {});
 	},
 
-	async sair() {
-		try {
-			// Antes do logout, que é quando o servidor ainda sabe de quem é o aparelho.
-			const { desligarAoSair } = await import('$lib/alertas/aparelho');
-			await desligarAoSair();
-		} catch {
-			// Sem o módulo (rede caiu no meio de uma atualização), a saída segue.
-		}
-		try {
-			await api.post('/api/auth/logout');
-		} catch {
-			// Mesmo sem conexão, a sessão local é encerrada.
-		} finally {
-			localStorage.removeItem('eagles_token');
-			// Aparelho compartilhado: o próximo a entrar não pode ver, nem offline,
-			// o que ficou guardado da sessão anterior.
-			await this.limpar();
-			await goto('/entrar');
-		}
+	sair(): Promise<void> {
+		return duranteASaida(async () => {
+			try {
+				// Antes do logout, que é quando o servidor ainda sabe de quem é o aparelho.
+				const { desligarAoSair } = await import('$lib/alertas/aparelho');
+				await desligarAoSair();
+			} catch {
+				// Sem o módulo (rede caiu no meio de uma atualização), a saída segue.
+			}
+			try {
+				await api.post('/api/auth/logout');
+			} catch {
+				// Mesmo sem conexão, a sessão local é encerrada.
+			} finally {
+				localStorage.removeItem('eagles_token');
+				// Aparelho compartilhado: o próximo a entrar não pode ver, nem offline,
+				// o que ficou guardado da sessão anterior.
+				await this.limpar();
+				await goto('/entrar');
+			}
+		});
 	}
 };
