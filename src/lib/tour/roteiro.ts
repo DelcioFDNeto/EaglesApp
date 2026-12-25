@@ -336,13 +336,13 @@ export function montarRoteiroTour(
 		passos.push({
 			id: 'aniversariantes',
 			capitulo: 'Aniversariantes',
-			titulo: 'Aniversariantes do mês',
+			titulo: 'O mês em rostos',
 			descricao:
-				'Veja quem está celebrando aniversário neste mês para não deixar nenhuma comemoração passar em branco.',
+				'O calendário mostra a foto de cada um no dia da festa: toque num dia para achar a pessoa. No dia do aniversário, sopre as velas do bolo.',
 			icone: 'bolo',
 			tom: 'calendario',
 			rota: '/aniversariantes',
-			seletores: ['main.conteudo .cabecalho-tela', 'main.conteudo'],
+			seletores: ['main.conteudo .calendario', 'main.conteudo .cabecalho-tela', 'main.conteudo'],
 			ladoDesktop: 'baixo'
 		});
 	}

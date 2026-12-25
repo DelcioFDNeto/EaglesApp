@@ -246,7 +246,8 @@ test.describe('E2E 13 — Acessibilidade WCAG 2.2 AA (regressões críticas)', (
 		const abas = ['encontro', 'escala', 'respostas', 'chamada'];
 		const rotas = [
 			...['/inicio', '/perfil', '/menu', '/eventos', '/eventos/novo', '/hall-da-fama', '/admin'],
-			...['/emblemas', '/emblemas/novo'],
+			...['/emblemas', '/emblemas/novo', '/aniversariantes'],
+			...['/draft', '/draft?aba=elenco', '/draft?aba=montar', '/hall-da-fama?aba=lideres'],
 			...abas.map((aba) => `/eventos/${encontro}?aba=${aba}`)
 		];
 		for (const rota of rotas) {

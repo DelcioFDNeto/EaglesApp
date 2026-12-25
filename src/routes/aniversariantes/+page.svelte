@@ -1,545 +1,410 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import AvatarFoto from '$ui/AvatarFoto.svelte';
+	import FestaDeHoje from '$lib/aniversariantes/FestaDeHoje.svelte';
+	import ListaDoMes from '$lib/aniversariantes/ListaDoMes.svelte';
+	import MesEmRostos from '$lib/aniversariantes/MesEmRostos.svelte';
+	import Proximo from '$lib/aniversariantes/Proximo.svelte';
+	import { lerMes } from '$lib/aniversariantes/festa';
+	import {
+		MESES,
+		doDia,
+		festaDe,
+		hojeDaEquipe,
+		mesmoMes,
+		outroMes,
+		proximaFesta
+	} from '$lib/aniversariantes/mes';
+	import type { Aniversariante, Mes } from '$lib/aniversariantes/tipos';
+	import { api } from '$lib/api';
+	import { sessao } from '$lib/sessao.svelte';
+	import { toasts } from '$lib/toasts.svelte';
+	import { movimentoReduzido } from '$lib/transicoes';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
-	import { api } from '$lib/api';
-	import { sessao } from '$lib/sessao.svelte';
-	import { toasts } from '$lib/toasts.svelte';
 
-	type Aniversariante = {
-		id: string;
-		nome: string;
-		apelido: string | null;
-		idade: number | null;
-		dataNascimento: string | null;
-		dia: number;
-		mes: number;
-		fotoUrl: string | null;
-		status: string | null;
-		grupo: string | null;
-		grupoId: string | null;
-		podeAbrirPerfil?: boolean;
-		contato: { email: string | null; phone: string | null } | null;
-		desativado: boolean;
-	};
+	const SEM_CONEXAO = 'Você está offline. Tente novamente quando a conexão voltar.';
 
-	const agora = new Date();
-	const hojeDia = agora.getDate();
-	const hojeMes = agora.getMonth() + 1;
-	const hojeAno = agora.getFullYear();
+	let hoje = $state.raw(hojeDaEquipe());
+	const ver = $derived(lerMes(page.url.searchParams, hoje));
 
-	let aniversariantes: Aniversariante[] = $state([]);
-	let carregando = $state(true);
-	let notificando = $state(false);
-	let erro = $state<string | undefined>(undefined);
-	let aviso = $state<string | undefined>(undefined);
-	let mes = $state(hojeMes);
-	let ano = $state(hojeAno);
+	// --- Os meses já baixados ------------------------------------------------------------------
 
-	const podeNotificar = $derived(
+	const chave = (m: Mes) => `${m.ano}-${m.mes}`;
+	let meses = $state.raw<Record<string, Aniversariante[]>>({});
+	let erros = $state.raw<Record<string, string>>({});
+	const pedindo = new Set<string>();
+
+	async function buscar(m: Mes) {
+		const c = chave(m);
+		if (meses[c] || pedindo.has(c)) return;
+		pedindo.add(c);
+		// Tentar de novo tira o erro da tela e mostra que está carregando.
+		const { [c]: _, ...outros } = erros;
+		erros = outros;
+		try {
+			const res = await api.get(`/api/calendario/aniversariantes?mes=${m.mes}&ano=${m.ano}`);
+			const corpo = await res.json().catch(() => ({}));
+			if (!res.ok) throw new Error(corpo.erro);
+			meses = { ...meses, [c]: corpo.aniversariantes ?? [] };
+		} catch (e) {
+			const motivo = e instanceof Error ? e.message : '';
+			erros = {
+				...erros,
+				[c]:
+					motivo === 'sem_conexao'
+						? SEM_CONEXAO
+						: motivo || 'Não foi possível carregar os aniversariantes.'
+			};
+		} finally {
+			pedindo.delete(c);
+		}
+	}
+
+	const lista = $derived(meses[chave(ver)]);
+	const erro = $derived(erros[chave(ver)]);
+	const nomeDoMes = $derived(`${MESES[ver.mes - 1]} de ${ver.ano}`);
+	const quantos = $derived(
+		!lista?.length
+			? 'Nenhum aniversário'
+			: lista.length === 1
+				? '1 aniversário'
+				: `${lista.length} aniversários`
+	);
+	const deHoje = $derived(doDia(meses[chave(hoje)] ?? [], hoje.ano, hoje.dia));
+
+	/** Quem vem depois de hoje, neste mês ou no seguinte. */
+	const proximo = $derived.by(() => {
+		for (const m of [hoje, outroMes(hoje, 1)]) {
+			const achou = proximaFesta(meses[chave(m)] ?? [], m.ano, hoje);
+			if (achou) return { ...achou, mes: { ano: m.ano, mes: m.mes } };
+		}
+		return null;
+	});
+
+	$effect(() => {
+		const alvos = [ver, hoje];
+		// Só procura no mês seguinte quando neste não falta mais ninguém.
+		if (meses[chave(hoje)] && deHoje.length === 0 && !proximo) alvos.push(outroMes(hoje, 1));
+		untrack(() => alvos.forEach((m) => void buscar(m)));
+	});
+
+	// A tela aparece inteira de uma vez, para nada empurrar o calendário depois.
+	const respondeu = (m: Mes) => chave(m) in meses || chave(m) in erros;
+	let pronta = $state(false);
+	$effect(() => {
+		const topo = deHoje.length > 0 || !!proximo || respondeu(outroMes(hoje, 1));
+		if (respondeu(ver) && respondeu(hoje) && (topo || chave(hoje) in erros)) pronta = true;
+	});
+
+	// --- Andar pelos meses ---------------------------------------------------------------------
+
+	let sentido = $state(1);
+	let escolhido = $state<number | null>(null);
+	let raiz: HTMLElement | undefined = $state();
+
+	async function irPara(m: Mes) {
+		sentido = m.ano * 12 + m.mes < ver.ano * 12 + ver.mes ? -1 : 1;
+		escolhido = null;
+		const url = new URL(page.url);
+		if (mesmoMes(m, hoje)) {
+			url.searchParams.delete('mes');
+			url.searchParams.delete('ano');
+		} else {
+			url.searchParams.set('mes', String(m.mes));
+			url.searchParams.set('ano', String(m.ano));
+		}
+		await goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+	}
+
+	/** Leva até quem faz aniversário no dia, na lista. */
+	async function escolher(dia: number, evento?: MouseEvent) {
+		escolhido = null;
+		await tick();
+		escolhido = dia;
+		await tick();
+		const linha = raiz?.querySelector<HTMLElement>(`[data-dia="${dia}"]`);
+		// Quem usa o teclado chega na hora, sem esperar a rolagem.
+		const direto = movimentoReduzido() || evento?.detail === 0;
+		linha?.focus({ preventScroll: true });
+		linha?.scrollIntoView({ block: 'nearest', behavior: direto ? 'auto' : 'smooth' });
+	}
+
+	async function verProximo() {
+		if (!proximo) return;
+		const { mes, quem } = proximo;
+		if (!mesmoMes(ver, mes)) await irPara(mes);
+		await escolher(festaDe(quem[0]!, mes.ano));
+	}
+
+	// --- Avisar a equipe -----------------------------------------------------------------------
+
+	const podeAvisar = $derived(
 		(sessao.dados?.permissoes ?? []).some((p) => p === 'announcement.send' || p === 'event.manage')
 	);
+	let avisando = $state(false);
 
-	const ehMesAtual = $derived(mes === hojeMes && ano === hojeAno);
-
-	const MESES = [
-		'Janeiro',
-		'Fevereiro',
-		'Março',
-		'Abril',
-		'Maio',
-		'Junho',
-		'Julho',
-		'Agosto',
-		'Setembro',
-		'Outubro',
-		'Novembro',
-		'Dezembro'
-	];
-
-	const aniversariantesHoje = $derived(
-		aniversariantes.filter((a) => a.dia === hojeDia && a.mes === hojeMes && ano === hojeAno)
-	);
-
-	const porGrupo = $derived.by(() => {
-		const mapa = new Map<string, Aniversariante[]>();
-		for (const a of aniversariantes) {
-			const chave = a.grupo ?? 'Sem subgrupo';
-			const lista = mapa.get(chave) ?? [];
-			lista.push(a);
-			mapa.set(chave, lista);
-		}
-		return mapa;
-	});
-
-	function mesAnterior() {
-		if (mes === 1) {
-			mes = 12;
-			ano -= 1;
-		} else {
-			mes -= 1;
-		}
-		void carregar();
-	}
-
-	function mesSeguinte() {
-		if (mes === 12) {
-			mes = 1;
-			ano += 1;
-		} else {
-			mes += 1;
-		}
-		void carregar();
-	}
-
-	function irParaMesAtual() {
-		mes = hojeMes;
-		ano = hojeAno;
-		void carregar();
-	}
-
-	function rotuloIdade(idade: number): string {
-		return idade === 1 ? '1 ano' : `${idade} anos`;
-	}
-
-	async function carregar() {
-		carregando = true;
-		erro = undefined;
-		try {
-			const res = await api.get(`/api/calendario/aniversariantes?mes=${mes}&ano=${ano}`);
-			if (res.ok) {
-				const d = await res.json();
-				aniversariantes = d.aniversariantes ?? [];
-			} else {
-				const d = await res.json().catch(() => ({}));
-				erro = d.erro ?? 'Não foi possível carregar os aniversariantes.';
-			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando a conexão voltar.'
-					: 'Não foi possível carregar os aniversariantes.';
-		} finally {
-			carregando = false;
-		}
-	}
-
-	async function notificar() {
-		if (!podeNotificar || notificando) return;
-		notificando = true;
-		erro = undefined;
-		aviso = undefined;
+	async function avisar() {
+		if (avisando) return;
+		avisando = true;
 		try {
 			const res = await api.post('/api/calendario/aniversariantes/notificar', {});
-			const d = await res.json().catch(() => ({}));
-			if (res.ok) {
-				const texto = d.mensagem ?? 'Verificação de aniversariantes concluída.';
-				aviso = texto;
-				if ((d.total ?? 0) > 0) {
-					toasts.sucesso(texto);
-				} else {
-					toasts.info(texto);
-				}
-			} else {
-				erro = d.erro ?? 'Não foi possível enviar os avisos de aniversário.';
-			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando a conexão voltar.'
-					: 'Erro ao enviar avisos.';
+			const corpo = await res.json().catch(() => ({}));
+			if (!res.ok) toasts.erro(corpo.erro ?? 'Não foi possível enviar os avisos de aniversário.');
+			else if (corpo.total > 0) toasts.sucesso('Aviso de aniversário enviado para a equipe.');
+			else toasts.info('A equipe já recebeu o aviso de hoje.');
+		} catch (e) {
+			const offline = e instanceof Error && e.message === 'sem_conexao';
+			toasts.erro(offline ? SEM_CONEXAO : 'Não foi possível enviar os avisos de aniversário.');
 		} finally {
-			notificando = false;
+			avisando = false;
 		}
 	}
 
-	onMount(() => {
-		const params = new URLSearchParams(page.url.searchParams);
-		const m = Number(params.get('mes'));
-		const a = Number(params.get('ano'));
-		if (Number.isInteger(m) && m >= 1 && m <= 12) mes = m;
-		if (Number.isInteger(a) && a >= 1900 && a <= 2100) ano = a;
-		void carregar();
-	});
+	/** O app pode passar a noite aberto: ao voltar, a festa é a do dia certo. */
+	function aoVoltar() {
+		const agora = hojeDaEquipe();
+		if (agora.dia !== hoje.dia || !mesmoMes(agora, hoje)) hoje = agora;
+	}
 </script>
-
-{#snippet identidadeAniversariante(a: Aniversariante)}
-	{#if a.podeAbrirPerfil}
-		<a href={`/pessoas/${a.id}`} class="nome">
-			<AvatarFoto src={a.fotoUrl} nome={a.nome} tamanho={34} />
-			<span class="texto-aniversariante">
-				{#if a.apelido}
-					<span class="apelido">{a.apelido}</span>
-				{/if}
-				<span class="nome-completo">{a.nome}</span>
-				{#if a.idade != null && a.idade > 0}
-					<span class="idade">({rotuloIdade(a.idade)})</span>
-				{/if}
-			</span>
-		</a>
-	{:else}
-		<span class="nome">
-			<AvatarFoto src={a.fotoUrl} nome={a.nome} tamanho={34} />
-			<span class="texto-aniversariante">
-				{#if a.apelido}
-					<span class="apelido">{a.apelido}</span>
-				{/if}
-				<span class="nome-completo">{a.nome}</span>
-				{#if a.idade != null && a.idade > 0}
-					<span class="idade">({rotuloIdade(a.idade)})</span>
-				{/if}
-			</span>
-		</span>
-	{/if}
-{/snippet}
 
 <svelte:head>
 	<title>Aniversariantes · Eagles</title>
 </svelte:head>
+<svelte:document onvisibilitychange={aoVoltar} />
 
-<main class="conteudo">
+<main class="conteudo largo" bind:this={raiz}>
 	<div class="pilha">
 		<header class="cabecalho-tela">
-			<div class="cabecalho-topo">
-				<div>
-					<h1>Aniversariantes</h1>
-					<p class="sub">
-						Quem faz aniversário neste mês. Destaque para quem está de parabéns hoje.
-					</p>
-				</div>
-				<div class="acoes-cabecalho">
-					<a href="/eventos" class="link-secundario">
-						<Icone nome="calendario" tamanho={16} /> Calendário de eventos
-					</a>
-					{#if podeNotificar}
-						<Botao variante="texto" onclick={notificar} desabilitado={carregando || notificando}>
-							{notificando ? 'Enviando…' : 'Avisar equipe hoje'}
-						</Botao>
-					{/if}
-				</div>
-			</div>
+			<h1>Aniversariantes</h1>
+			<p class="sub">
+				O rosto de cada um no dia da festa. Os encontros ficam no
+				<a href="/eventos">calendário de eventos</a>.
+			</p>
 		</header>
 
-		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
-		{/if}
-		{#if aviso}
-			<Aviso tom="sucesso">{aviso}</Aviso>
-		{/if}
-
-		{#if carregando && aniversariantes.length === 0}
-			<Esqueleto variante="lista" linhas={4} rotulo="Carregando aniversariantes" />
+		{#if !pronta}
+			<Esqueleto variante="lista" linhas={5} rotulo="Carregando aniversariantes" />
 		{:else}
-			<section class="navegacao-mes">
-				<button type="button" class="nav-botao" aria-label="Mês anterior" onclick={mesAnterior}>
-					<Icone nome="chevron_esquerda" tamanho={18} />
-				</button>
-				<div class="centro-mes">
-					<h2 class="mes-ano">
-						{MESES[mes - 1]} <span class="ano">{ano}</span>
-					</h2>
-					{#if !ehMesAtual}
-						<button type="button" class="botao-hoje" onclick={irParaMesAtual}>Mês atual</button>
-					{/if}
-				</div>
-				<button type="button" class="nav-botao" aria-label="Próximo mês" onclick={mesSeguinte}>
-					<Icone nome="chevron_direita" tamanho={18} />
-				</button>
-			</section>
-
-			{#if aniversariantes.length === 0}
-				<Vazio
-					aguia="asas"
-					icone="bolo"
-					titulo="Nenhum aniversariante neste mês"
-					texto="Navegue para outro mês para conferir quem faz aniversário."
-				/>
-			{:else}
-				{#if aniversariantesHoje.length > 0}
-					<section class="destaque-hoje">
-						<h3>🎂 Aniversariantes de hoje</h3>
-						<ul class="lista-aniversariantes">
-							{#each aniversariantesHoje as a (a.id)}
-								<li class="item-aniversariante">
-									{@render identidadeAniversariante(a)}
-								</li>
-							{/each}
-						</ul>
-					</section>
-				{/if}
-
-				<section class="por-grupo">
-					{#each [...porGrupo.entries()] as [grupo, lista] (grupo)}
-						<div class="bloco-grupo">
-							<h4 class="titulo-grupo">{grupo}</h4>
-							<ul class="lista-aniversariantes">
-								{#each lista as a (a.id)}
-									<li class="item-aniversariante">
-										<span
-											class="dia tabular"
-											class:hoje={a.dia === hojeDia && a.mes === hojeMes && ano === hojeAno}
-										>
-											{a.dia}
-										</span>
-										{@render identidadeAniversariante(a)}
-									</li>
-								{/each}
-							</ul>
-						</div>
-					{/each}
-				</section>
+			{#if deHoje.length > 0}
+				{#key `${chave(hoje)}-${hoje.dia}`}
+					<FestaDeHoje
+						quem={deHoje}
+						{hoje}
+						eu={sessao.dados?.pessoaId ?? null}
+						{podeAvisar}
+						{avisando}
+						aoAvisar={avisar}
+					/>
+				{/key}
+			{:else if proximo}
+				<Proximo dias={proximo.dias} quem={proximo.quem} ano={proximo.mes.ano} aoVer={verProximo} />
 			{/if}
+
+			<div class="mes">
+				<section class="calendario" aria-labelledby="titulo-do-mes">
+					<div class="topo">
+						<div>
+							<h2 id="titulo-do-mes">{nomeDoMes}</h2>
+							<p>
+								{lista ? quantos : erro ? '' : 'Carregando'}
+								{#if !mesmoMes(ver, hoje)}
+									<button type="button" onclick={() => irPara(hoje)}>Mês atual</button>
+								{/if}
+							</p>
+							<p class="visualmente-oculto" role="status">
+								{lista ? `${nomeDoMes}: ${quantos}` : ''}
+							</p>
+						</div>
+						<div class="setas">
+							<button
+								type="button"
+								aria-label="Mês anterior"
+								onclick={() => irPara(outroMes(ver, -1))}
+							>
+								<Icone nome="chevron_esquerda" tamanho={18} />
+							</button>
+							<button
+								type="button"
+								aria-label="Próximo mês"
+								onclick={() => irPara(outroMes(ver, 1))}
+							>
+								<Icone nome="chevron_direita" tamanho={18} />
+							</button>
+						</div>
+					</div>
+					{#key chave(ver)}
+						<div class="chega" style="--de: {sentido}">
+							<MesEmRostos mes={ver} {hoje} lista={lista ?? []} {escolhido} aoEscolher={escolher} />
+						</div>
+					{/key}
+				</section>
+
+				{#key chave(ver)}
+					<div class="lista chega" style="--de: {sentido}">
+						{#if lista && lista.length > 0}
+							<ListaDoMes mes={ver} {hoje} {lista} {escolhido} />
+						{:else if lista}
+							<Vazio
+								aguia="asas"
+								titulo="Nenhum aniversário em {MESES[ver.mes - 1]}"
+								texto="Falta alguém? O dia vem da data de nascimento que está no cadastro."
+							/>
+						{:else if erro}
+							<Aviso tom="erro">{erro}</Aviso>
+							<Botao variante="secundario" onclick={() => buscar(ver)}>Tentar de novo</Botao>
+						{:else}
+							<Esqueleto variante="lista" linhas={3} rotulo="Carregando aniversariantes" />
+						{/if}
+					</div>
+				{/key}
+			</div>
 		{/if}
 	</div>
 </main>
 
 <style>
-	.cabecalho-topo {
-		display: flex;
-		flex-direction: column;
+	.pilha {
+		gap: var(--esp-5);
+	}
+
+	.sub a {
+		color: inherit;
+		text-underline-offset: 3px;
+	}
+
+	/* O mês que chega vem de lado: o recorte não deixa a página ficar mais larga que a tela. */
+	.mes {
+		display: grid;
+		gap: var(--esp-6);
+		margin-inline: calc(-1 * var(--esp-4));
+		padding-inline: var(--esp-4);
+		overflow-x: clip;
+	}
+
+	.calendario {
+		display: grid;
 		gap: var(--esp-3);
+		min-width: 0;
 	}
 
-	@media (min-width: 720px) {
-		.cabecalho-topo {
-			flex-direction: row;
-			align-items: flex-start;
-			justify-content: space-between;
-			gap: var(--esp-4);
-		}
-	}
-
-	.acoes-cabecalho {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--esp-3);
-		flex: none;
-	}
-
-	.link-secundario {
-		font-size: var(--texto-sm);
-		font-weight: 600;
-		min-height: var(--toque-min);
-		display: inline-flex;
-		align-items: center;
-		gap: var(--esp-2);
-		text-decoration: none;
-		transition:
-			transform var(--dur-toque) var(--ease-saida),
-			color var(--transicao);
-	}
-
-	.link-secundario:active:not(:disabled) {
-		transform: scale(0.97);
-	}
-
-	.link-secundario :global(svg) {
-		color: var(--cor-texto-2);
-	}
-
-	.navegacao-mes {
+	.topo {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		flex-wrap: wrap;
 		gap: var(--esp-2);
-		padding: var(--esp-4) var(--esp-4) 0;
 	}
 
-	.centro-mes {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--esp-1);
+	h2 {
+		margin: 0;
+		font-size: clamp(1.125rem, 5.6vw, var(--texto-xl));
+		font-weight: 800;
+		letter-spacing: -0.015em;
+		line-height: 1.2;
+		white-space: nowrap;
 	}
 
-	.botao-hoje {
+	h2::first-letter {
+		text-transform: uppercase;
+	}
+
+	.topo p {
+		margin: 0;
+		min-height: 1.5em;
+		font-size: var(--texto-sm);
+		line-height: 1.5;
+		color: var(--cor-texto-2);
+	}
+
+	.topo p button {
+		position: relative;
+		margin-left: var(--esp-2);
+		padding: 0;
 		border: 0;
-		background: transparent;
-		color: var(--mod-calendario);
+		background: none;
+		color: var(--cor-marca);
 		font: inherit;
-		font-size: var(--texto-xs);
 		font-weight: 600;
 		cursor: pointer;
-		padding: 2px var(--esp-2);
 	}
 
-	.nav-botao {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: var(--toque-min);
-		min-height: var(--toque-min);
+	/* O alvo do toque é maior que a palavra. */
+	.topo p button::after {
+		content: '';
+		position: absolute;
+		inset: -12px;
+	}
+
+	.setas {
+		flex: none;
+		display: flex;
+		gap: var(--esp-2);
+	}
+
+	.setas button {
+		display: grid;
+		place-items: center;
+		width: var(--toque-min);
+		height: var(--toque-min);
 		border: 1px solid var(--cor-linha-forte);
 		border-radius: var(--raio);
 		background: var(--cor-superficie);
 		color: var(--cor-texto-2);
-		font: inherit;
-		font-size: var(--texto-sm);
-		font-weight: 600;
 		cursor: pointer;
 		transition:
 			background-color var(--transicao),
-			border-color var(--transicao),
-			color var(--transicao);
+			color var(--transicao),
+			transform var(--dur-toque) var(--ease-saida);
 	}
 
-	.nav-botao:active {
+	.setas button:active {
 		transform: scale(0.95);
 	}
 
-	.mes-ano {
-		margin: 0;
-		font-size: var(--texto-lg);
-		font-weight: 700;
-		color: var(--cor-texto);
-		white-space: nowrap;
-	}
-
-	.ano {
-		font-weight: 600;
-		color: var(--cor-texto-2);
-	}
-
-	.destaque-hoje {
-		margin: var(--esp-4);
-		padding: var(--esp-4);
-		background: color-mix(in srgb, var(--mod-calendario) 10%, transparent);
-		border: 1px solid color-mix(in srgb, var(--mod-calendario) 40%, transparent);
-		border-radius: var(--raio-lg);
-	}
-
-	.destaque-hoje h3 {
-		margin: 0 0 var(--esp-2) 0;
-		font-size: var(--texto-base);
-		color: var(--mod-calendario);
-		display: flex;
-		align-items: center;
-		gap: var(--esp-1);
-	}
-
-	.por-grupo {
-		padding: 0 var(--esp-4) var(--esp-6);
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-4);
-	}
-
-	.bloco-grupo {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-2);
-	}
-
-	.titulo-grupo {
-		margin: 0;
-		font-size: var(--texto-sm);
-		font-weight: 700;
-		color: var(--cor-texto-2);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-	}
-
-	.lista-aniversariantes {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-1);
-	}
-
-	.item-aniversariante {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--esp-3);
-		padding: var(--esp-2) var(--esp-3);
-		background: var(--cor-superficie);
-		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio);
-		font-size: var(--texto-sm);
-		transition:
-			border-color var(--transicao),
-			background-color var(--transicao);
-	}
-
-	.dia {
-		flex: none;
-		width: 32px;
-		height: 32px;
-		border-radius: var(--raio-cheio);
-		background: var(--cor-superficie-2);
-		border: 1px solid var(--cor-linha);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		font-size: var(--texto-sm);
-		font-weight: 700;
-		color: var(--cor-texto-2);
-	}
-
-	.dia.hoje {
-		color: var(--mod-calendario);
-		border-color: color-mix(in srgb, var(--mod-calendario) 55%, transparent);
-		background: color-mix(in srgb, var(--mod-calendario) 10%, transparent);
-		font-weight: 800;
-	}
-
-	.nome {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: var(--esp-3);
-		text-decoration: none;
-		color: inherit;
-	}
-
-	.texto-aniversariante {
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-
 	@media (hover: hover) and (pointer: fine) {
-		a.nome:hover .nome-completo {
-			color: var(--mod-calendario);
+		.setas button:hover {
+			background: var(--cor-superficie-2);
+			color: var(--cor-texto);
 		}
 	}
 
-	.apelido {
-		font-size: var(--texto-xs);
-		color: var(--cor-texto-2);
-		font-style: italic;
-		font-weight: 600;
+	.chega {
+		animation: chega 260ms var(--ease-saida) both;
 	}
 
-	.nome-completo {
-		font-weight: 700;
-		color: var(--cor-texto);
-		overflow-wrap: anywhere;
-		transition: color var(--transicao);
+	@keyframes chega {
+		from {
+			opacity: 0;
+			transform: translateX(calc(var(--de) * 28px));
+		}
 	}
 
-	.idade {
-		flex: none;
-		font-size: var(--texto-xs);
-		color: var(--cor-texto-2);
-		font-weight: 600;
+	.lista {
+		display: grid;
+		align-content: start;
+		gap: var(--esp-5);
+		min-width: 0;
+	}
+
+	@media (min-width: 900px) {
+		.mes {
+			grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+			align-items: start;
+		}
+
+		.calendario {
+			position: sticky;
+			top: calc(var(--altura-topo, 0px) + var(--esp-4));
+		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.nav-botao:active,
-		.link-secundario:active {
-			transform: none;
+		.chega {
+			animation: none;
 		}
 	}
 </style>
