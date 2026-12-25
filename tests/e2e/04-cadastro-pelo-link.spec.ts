@@ -206,7 +206,8 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await pageMenor.getByRole('button', { name: /^Começar$/i }).click();
 
 		const anoMenor = new Date().getFullYear() - 17;
-		await pageMenor.locator('#nome').fill('Gabriel Silva Menor E2E');
+		// Sem "E2E": o Asa esconde cada palavra do nome de um menor, e os encontros dos testes têm essa.
+		await pageMenor.locator('#nome').fill('Gabriel Silva Menor');
 		await pageMenor.locator('#nascimento').fill(`${anoMenor}-02-14`);
 		await expect(pageMenor.getByText(/Menor de 18 anos/i)).toBeVisible();
 		await pageMenor.getByRole('button', { name: /^Continuar$/i }).click();
@@ -221,9 +222,7 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		await pageMenor.waitForTimeout(320);
 		await pageMenor.getByRole('button', { name: /Enviar minha ficha/i }).click();
 		await expect(pageMenor.getByRole('heading', { name: /Ficha enviada!/i })).toBeVisible();
-		await expect(
-			pageMenor.locator('.carta-frente').getByText('Gabriel Silva Menor E2E')
-		).toBeVisible();
+		await expect(pageMenor.locator('.carta-frente').getByText('Gabriel Silva Menor')).toBeVisible();
 		// A carta (o que gira) já está de frente e opaca, e nada acima dela ficou preso
 		// invisível no meio de uma animação (opacidade efetiva = produto até a raiz).
 		const carta = await pageMenor.locator('.carta').evaluate((e) => {
@@ -241,7 +240,7 @@ test.describe('E2E 04 — Cadastro pelo link (fluxo completo no banco real)', ()
 		// 4. Líder revisa a fila, aprova a adulta e gera o convite de acesso
 		await page.goto('/pessoas/cadastros', { waitUntil: 'networkidle' });
 		await expect(page.getByText('Mariana Costa E2E')).toBeVisible();
-		await expect(page.getByText('Gabriel Silva Menor E2E')).toBeVisible();
+		await expect(page.getByText('Gabriel Silva Menor')).toBeVisible();
 
 		await page.getByText('Mariana Costa E2E').click();
 		await page.waitForURL(/\/pessoas\/cadastros\/[0-9a-f-]+/i, { timeout: 15_000 });

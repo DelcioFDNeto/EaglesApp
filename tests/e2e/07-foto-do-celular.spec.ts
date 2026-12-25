@@ -142,11 +142,22 @@ test.describe('E2E 07 — Foto tirada com o celular', () => {
 				.toBuffer()
 		});
 		await expect(folha.getByRole('alert')).toHaveCount(0);
-		await page.route('**/api/arquivos', (rota) =>
-			rota.fulfill({ status: 400, json: { erro: 'Exige o consentimento do responsável.' } })
-		);
+		let responder = () => {};
+		const naHora = new Promise<void>((pronto) => (responder = pronto));
+		await page.route('**/api/arquivos', async (rota) => {
+			await naHora;
+			await rota.fulfill({
+				status: 400,
+				json: { erro: 'Exige o consentimento do responsável.' }
+			});
+		});
 		await folha.getByRole('button', { name: 'Usar esta foto' }).click();
+		// Com a foto a caminho, não há mais o que cancelar.
+		const cancelar = folha.getByRole('button', { name: 'Cancelar' });
+		await expect(cancelar).toBeDisabled();
+		responder();
 		await expect(folha.getByRole('alert')).toContainText('Exige o consentimento do responsável.');
+		await expect(cancelar).toBeEnabled();
 		await page.unroute('**/api/arquivos');
 		await folha.getByRole('button', { name: 'Usar esta foto' }).click();
 		await expect(page.getByText('Foto atualizada no seu perfil.')).toBeVisible();

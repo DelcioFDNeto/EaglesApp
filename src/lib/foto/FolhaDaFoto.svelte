@@ -119,7 +119,9 @@
 				/>
 				Escolher outra
 			</label>
-			<Botao variante="texto" onclick={() => (aberta = false)}>Cancelar</Botao>
+			<Botao variante="texto" desabilitado={enviando} onclick={() => (aberta = false)}>
+				Cancelar
+			</Botao>
 		</div>
 	</div>
 </Gaveta>

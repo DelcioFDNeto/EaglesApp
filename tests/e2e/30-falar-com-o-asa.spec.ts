@@ -104,7 +104,7 @@ test.describe('falar com o Asa', () => {
 
 		await gravacao(page).getByRole('button', { name: 'Pronto' }).click();
 		await expect(gravacao(page).getByText('Passando para texto…')).toBeVisible();
-		expect(await abertos(page)).toBe(0);
+		await expect.poll(() => abertos(page)).toBe(0);
 		await expect.poll(() => ollama.audios.length).toBe(1);
 
 		// O que chegou ao modelo é a voz, no formato combinado, do começo ao fim.
