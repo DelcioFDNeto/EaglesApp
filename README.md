@@ -73,7 +73,7 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Testes de ponta a ponta        | **154**, em **34** arquivos (Playwright, sem Docker)                                  |
 | JavaScript inicial             | **98,3 KB** comprimido (limite de 100 KB)                                             |
 
-**Produção:** o app no ar é o da `main` de 25/12/2026 (`f5a8c2a`), conferido no mesmo dia. Falta publicar, no app e na API, o que veio depois: o Draft repaginado, o Hall dos Líderes (`0055`) e a tela nova de aniversariantes. A versão da API na VPS não foi conferida: o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-25122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app no ar é o da `main` de 25/12/2026 (`8037e32`), conferido no mesmo dia, com tudo o que está descrito aqui. A versão da API na VPS não foi conferida; se ela for mais antiga, nada quebra, mas parte das novidades não aparece. O [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-25122026) mostra como conferir, e a ordem para publicar está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
