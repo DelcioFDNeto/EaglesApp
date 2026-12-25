@@ -44,6 +44,9 @@ const FIXAS: Record<string, unknown> = {
 	'group_member.role_key': 'membro',
 	'group_member_history.from_group_id': null,
 	'journey_stage.key': 'membro',
+	'lider_hall.person_id': null,
+	'lider_hall_periodo.inicio_ano': 2015,
+	'lider_hall_periodo.fim_ano': 2017,
 	'mandato_lider.fim': '2028-12-26',
 	'mandato_lider.motivo_encerramento': null,
 	'notification.kind': 'sistema',
@@ -78,7 +81,8 @@ const NOMES: Record<string, (nome: string) => string> = {
 	'cadastro_recebido.nome': (n) => n,
 	'consent.guardian_name': (n) => n,
 	'escala.nome_livre': (n) => n,
-	'award_entry_member.typed_name': (n) => n
+	'award_entry_member.typed_name': (n) => n,
+	'lider_hall.nome': (n) => n
 };
 
 type Coluna = {

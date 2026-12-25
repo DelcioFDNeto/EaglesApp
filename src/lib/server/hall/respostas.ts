@@ -21,10 +21,14 @@ export function responderFalha(f: Falha): Response {
 	});
 }
 
-/** O corpo JSON validado, ou a resposta 400 pronta. */
+/**
+ * O corpo JSON validado, ou a resposta 400 pronta. Com `dizerQual`, o erro é a primeira mensagem
+ * do esquema, escrita para a pessoa ler; sem ele, "Dados inválidos." e os campos em `detalhes`.
+ */
 export async function lerCorpo<E extends z.ZodType>(
 	request: Request,
-	esquema: E
+	esquema: E,
+	{ dizerQual = false } = {}
 ): Promise<{ ok: true; dados: z.infer<E> } | { ok: false; resposta: Response }> {
 	let corpo: unknown;
 	try {
@@ -40,7 +44,9 @@ export async function lerCorpo<E extends z.ZodType>(
 		return {
 			ok: false,
 			resposta: json(
-				{ erro: 'Dados inválidos.', detalhes: lido.error.flatten().fieldErrors },
+				dizerQual
+					? { erro: lido.error.issues[0]!.message }
+					: { erro: 'Dados inválidos.', detalhes: lido.error.flatten().fieldErrors },
 				{ status: 400 }
 			)
 		};

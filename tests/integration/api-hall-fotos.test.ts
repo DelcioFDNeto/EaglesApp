@@ -1,7 +1,7 @@
 /**
- * Foto de quem não tem cadastro no Eagles Awards: entra só por `POST /api/hall/fotos`, de
- * quem gerencia o Hall, e passa pelo serviço de mídias (destino `retrato`: até 800 px, sem
- * metadados). Quem vê o Hall abre a foto.
+ * Foto de quem não tem cadastro no Eagles Awards e foto do Hall dos Líderes: entram só por
+ * `POST /api/hall/fotos`, de quem gerencia o Hall, e passam pelo serviço de mídias (destino
+ * `retrato`: até 800 px, sem metadados). Quem vê o Hall abre a foto.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
@@ -47,8 +47,15 @@ function jpeg(largura = 80, altura = 60): Promise<Buffer> {
 		.toBuffer();
 }
 
-async function enviar(token: string, bytes: Uint8Array, nome = 'foto.jpg', tipo = 'image/jpeg') {
+async function enviar(
+	token: string,
+	bytes: Uint8Array,
+	nome = 'foto.jpg',
+	tipo = 'image/jpeg',
+	uso?: string
+) {
 	const fd = new FormData();
+	if (uso !== undefined) fd.append('uso', uso);
 	fd.append('file', new File([new Uint8Array(bytes)], nome, { type: tipo }));
 	const res = await fotosRoute.POST({
 		request: new Request('https://app.eagles.test/api/hall/fotos', {
@@ -103,11 +110,34 @@ describe('foto de quem não tem cadastro no Eagles Awards', () => {
 		});
 	});
 
+	it('a foto do Hall dos Líderes entra pela mesma rota, limpa, com o escopo dela', async () => {
+		const { status, corpo } = await enviar(
+			c.tokens.conselheira,
+			await jpeg(2000, 1500),
+			'foto.jpg',
+			'image/jpeg',
+			'lider'
+		);
+		expect(status).toBe(201);
+		const [gravado] = await c.ctx.db
+			.select({ scope: fileAsset.scope, bytes: fileAsset.dataBase64 })
+			.from(fileAsset)
+			.where(eq(fileAsset.id, corpo.arquivo.id));
+		expect(gravado!.scope).toBe('lider_foto');
+		expect(Buffer.from(gravado!.bytes, 'base64').includes(MARCADOR)).toBe(false);
+
+		expect(
+			await enviar(c.tokens.conselheira, await jpeg(), 'foto.jpg', 'image/jpeg', 'perfil')
+		).toEqual({ status: 400, corpo: { erro: 'Não dá para usar a foto aí.' } });
+	});
+
 	it('o membro não envia (403)', async () => {
-		expect(await enviar(c.tokens.membro, await jpeg())).toEqual({
-			status: 403,
-			corpo: { erro: 'Sem permissão para enviar fotos do Eagles Awards.' }
-		});
+		for (const uso of [undefined, 'lider']) {
+			expect(await enviar(c.tokens.membro, await jpeg(), 'foto.jpg', 'image/jpeg', uso)).toEqual({
+				status: 403,
+				corpo: { erro: 'Sem permissão para enviar fotos do Hall da Fama.' }
+			});
+		}
 	});
 
 	it('acima de 8 MB dá 400 com a mensagem', async () => {
@@ -145,15 +175,17 @@ describe('foto de quem não tem cadastro no Eagles Awards', () => {
 		});
 	});
 
-	it('a rota genérica de arquivos não aceita o escopo da foto', async () => {
-		const r = await c.chamar(arquivosRoute, 'POST', '/api/arquivos', c.tokens.conselheira, {
-			scope: 'award_foto',
-			filename: 'foto.jpg',
-			dataBase64: (await jpeg()).toString('base64')
-		});
-		expect(r).toEqual({
-			status: 400,
-			corpo: { erro: 'A foto de quem não tem cadastro se envia na folha do registro.' }
-		});
+	it('a rota genérica de arquivos não aceita os escopos dessas fotos', async () => {
+		for (const [scope, erro] of [
+			['award_foto', 'A foto de quem não tem cadastro se envia na folha do registro.'],
+			['lider_foto', 'A foto do retrato se envia no Hall dos Líderes.']
+		]) {
+			const r = await c.chamar(arquivosRoute, 'POST', '/api/arquivos', c.tokens.conselheira, {
+				scope,
+				filename: 'foto.jpg',
+				dataBase64: (await jpeg()).toString('base64')
+			});
+			expect(r).toEqual({ status: 400, corpo: { erro } });
+		}
 	});
 });

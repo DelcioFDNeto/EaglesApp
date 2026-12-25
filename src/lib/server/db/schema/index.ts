@@ -1948,7 +1948,7 @@ export const fileAsset = pgTable(
 		teamId: uuid('team_id')
 			.notNull()
 			.references(() => team.id, { onDelete: 'cascade' }),
-		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' | 'consentimento' | 'trofeu_arte' | 'trofeu_foto' | 'award_audio' | 'evento_convite' | 'award_foto' */
+		/** 'perfil_foto' | 'comprovante' | 'evento_anexo' | 'consentimento' | 'trofeu_arte' | 'trofeu_foto' | 'award_audio' | 'evento_convite' | 'award_foto' | 'lider_foto' */
 		scope: text('scope').notNull(),
 		ownerPersonId: uuid('owner_person_id').references(() => person.id, { onDelete: 'set null' }),
 		filename: text('filename').notNull(),
@@ -2531,6 +2531,52 @@ export const awardAudioRelations = relations(awardAudio, ({ one }) => ({
 	file: one(fileAsset, { fields: [awardAudio.fileId], references: [fileAsset.id] }),
 	createdBy: one(person, { fields: [awardAudio.createdByPersonId], references: [person.id] })
 }));
+
+/**
+ * Hall dos Líderes: o que a liderança acrescenta ao mural. Quem lidera ou liderou pelo app já
+ * está lá por `mandato_lider`, mesmo sem linha aqui. A linha é de uma pessoa do cadastro ou de
+ * um nome digitado, e o banco confere que é só um dos dois.
+ */
+export const liderHall = pgTable(
+	'lider_hall',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		personId: uuid('person_id').references(() => person.id, { onDelete: 'cascade' }),
+		nome: text('nome'),
+		/** `file_asset` de escopo `lider_foto`. Sem ela, vale a foto do perfil. */
+		fotoFileId: uuid('foto_file_id').references(() => fileAsset.id, { onDelete: 'set null' }),
+		frase: text('frase'),
+		/** O que marcou aquela liderança. */
+		legado: text('legado'),
+		/** Fora do mural: nomeação feita por engano. O mandato continua no histórico. */
+		oculto: boolean('oculto').notNull().default(false),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		uniqueIndex('lider_hall_team_person_idx').on(t.teamId, t.personId),
+		index('lider_hall_foto_idx').on(t.fotoFileId)
+	]
+);
+
+/** Os períodos de antes do app, lançados à mão. Sem o mês, só se sabe o ano. */
+export const liderHallPeriodo = pgTable(
+	'lider_hall_periodo',
+	{
+		id: pk(),
+		liderId: uuid('lider_id')
+			.notNull()
+			.references(() => liderHall.id, { onDelete: 'cascade' }),
+		inicioAno: integer('inicio_ano').notNull(),
+		inicioMes: integer('inicio_mes'),
+		fimAno: integer('fim_ano').notNull(),
+		fimMes: integer('fim_mes')
+	},
+	(t) => [index('lider_hall_periodo_lider_idx').on(t.liderId)]
+);
 
 export const awardEntryMemberRelations = relations(awardEntryMember, ({ one }) => ({
 	entry: one(awardEntry, { fields: [awardEntryMember.entryId], references: [awardEntry.id] }),

@@ -5,6 +5,7 @@ import {
 	awardEntryMember,
 	fileAsset,
 	financeTransaction,
+	liderHall,
 	personProfile,
 	trophy,
 	trophyPhoto
@@ -61,12 +62,12 @@ export async function apagarFotosSemUso(banco: Database, quais: SQL): Promise<nu
 }
 
 /**
- * Apaga arquivos enviados e abandonados antes de salvar (Hall da Fama, a foto de quem não
- * tem cadastro no Eagles Awards e comprovantes) criados antes de `antesDe` (normalmente
- * 24h de folga para formulários abertos).
+ * Apaga arquivos enviados e abandonados antes de salvar (Hall da Fama, com a foto de quem não
+ * tem cadastro no Eagles Awards e a dos retratos dos líderes, e comprovantes) criados antes de
+ * `antesDe` (normalmente 24h de folga para formulários abertos).
  */
 export async function apagarArquivosOrfaos(banco: Database, antesDe: Date): Promise<number> {
-	const [artes, fotosHall, audiosHall, fotosDeNome, comprovantes] = await Promise.all([
+	const apagados = await Promise.all([
 		banco
 			.delete(fileAsset)
 			.where(
@@ -129,6 +130,21 @@ export async function apagarArquivosOrfaos(banco: Database, antesDe: Date): Prom
 			.delete(fileAsset)
 			.where(
 				and(
+					eq(fileAsset.scope, 'lider_foto'),
+					lt(fileAsset.createdAt, antesDe),
+					notExists(
+						banco
+							.select({ id: liderHall.id })
+							.from(liderHall)
+							.where(eq(liderHall.fotoFileId, fileAsset.id))
+					)
+				)
+			)
+			.returning({ id: fileAsset.id }),
+		banco
+			.delete(fileAsset)
+			.where(
+				and(
 					eq(fileAsset.scope, 'comprovante'),
 					lt(fileAsset.createdAt, antesDe),
 					notExists(
@@ -147,7 +163,5 @@ export async function apagarArquivosOrfaos(banco: Database, antesDe: Date): Prom
 			.returning({ id: fileAsset.id })
 	]);
 
-	return (
-		artes.length + fotosHall.length + audiosHall.length + fotosDeNome.length + comprovantes.length
-	);
+	return apagados.reduce((total, lista) => total + lista.length, 0);
 }

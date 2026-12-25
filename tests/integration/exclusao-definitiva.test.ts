@@ -24,6 +24,7 @@ import { gerarLembretesAniversario } from '../../src/lib/server/notificacoes/mot
 import * as solicitarRoute from '../../src/routes/api/auth/solicitar-cadastro/+server';
 import * as aprovarRoute from '../../src/routes/api/cadastro/recebidos/[id]/aprovar/+server';
 import * as draftRoute from '../../src/routes/api/draft/sessoes/+server';
+import * as lideresRoute from '../../src/routes/api/hall/lideres/+server';
 import * as analisarRoute from '../../src/routes/api/ia/analisar/+server';
 import * as pessoaRoute from '../../src/routes/api/pessoas/[id]/+server';
 import * as anonimizarRoute from '../../src/routes/api/pessoas/[id]/anonimizar/+server';
@@ -97,6 +98,11 @@ async function pessoaComHistorico(nome: string, telefone: string): Promise<strin
 			{ nome: 'Verde', membros: [{ personId: colegaId, nome: 'Colega' }] }
 		]
 	});
+	await chamar(lideresRoute.POST, {
+		pessoaId: personId,
+		legado: `${nome} começou os acampamentos da equipe.`,
+		periodos: [{ inicio: { ano: 2015 }, fim: { ano: 2017 } }]
+	});
 	await chamar(analisarRoute.POST, { tipo: 'sinais_atencao' });
 	await chamar(analisarRoute.POST, { tipo: 'divisao_grupos' });
 	await gerarLembretesAniversario(ctx.db, new Date('2026-05-15T11:30:00Z'));
@@ -160,6 +166,7 @@ describe('exclusão definitiva', () => {
 				'cadastro_recebido',
 				'draft_session',
 				'fila_envio',
+				'lider_hall',
 				'notification'
 			])
 		);

@@ -20,6 +20,7 @@ import {
 	eventoMidia,
 	eventType,
 	fileAsset,
+	liderHall,
 	financeCategory,
 	financeTransaction,
 	person,
@@ -340,6 +341,38 @@ describe('manutenção periódica', () => {
 		expect(nomes).toContain('nome-foto-usada');
 		expect(nomes).toContain('nome-foto-recente');
 		expect(nomes).not.toContain('nome-foto-orfa');
+	});
+
+	it('apaga foto do Hall dos Líderes sem uso e mantém a usada e a recente', async () => {
+		const foto = (filename: string, createdAt: Date) => ({
+			teamId: ctx.teamId,
+			scope: 'lider_foto',
+			filename,
+			mimeType: 'image/jpeg',
+			sizeBytes: 10,
+			dataBase64: 'AAAA',
+			uploadedByPersonId: personId,
+			createdAt
+		});
+		const [usada] = await ctx.db
+			.insert(fileAsset)
+			.values([
+				foto('lider-foto-usada', atras(10)),
+				foto('lider-foto-orfa', atras(10)),
+				foto('lider-foto-recente', new Date())
+			])
+			.returning({ id: fileAsset.id });
+		await ctx.db
+			.insert(liderHall)
+			.values({ teamId: ctx.teamId, nome: 'Fulano Antigo', fotoFileId: usada!.id });
+
+		await limparBanco(ctx.db);
+
+		const nomes = (await ctx.db.select({ nome: fileAsset.filename }).from(fileAsset)).map(
+			(r) => r.nome
+		);
+		expect(nomes).toEqual(expect.arrayContaining(['lider-foto-usada', 'lider-foto-recente']));
+		expect(nomes).not.toContain('lider-foto-orfa');
 	});
 
 	it('tira o nome de quem foi excluído antes de os registros perderem o nome', async () => {

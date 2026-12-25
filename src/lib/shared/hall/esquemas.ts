@@ -15,6 +15,13 @@ import {
 } from './aguias-awards';
 import { EMBLEMAS, FORMAS, FORMATOS_ARTE, METAIS } from './colecao';
 import {
+	LIMITE_FRASE,
+	LIMITE_LEGADO,
+	LIMITE_NOME_LIDER,
+	LIMITE_PERIODOS,
+	problemaDoPeriodo
+} from './lideres';
+import {
 	LIMITE_CATEGORIAS,
 	LIMITE_FOTOS,
 	LIMITE_MEMBROS,
@@ -28,11 +35,11 @@ const ano = z.number('Ano inválido.').superRefine((valor, ctx) => {
 });
 
 /** Texto opcional: em branco vira `null`. */
-const textoOpcional = (maximo: number) =>
+const textoOpcional = (maximo: number, mensagem = `Use no máximo ${maximo} caracteres.`) =>
 	z
 		.string()
 		.trim()
-		.max(maximo, `Use no máximo ${maximo} caracteres.`)
+		.max(maximo, mensagem)
 		.nullable()
 		.transform((v) => (v ? v : null));
 
@@ -139,3 +146,44 @@ export const audioAwardEditarEntrada = z.object({
 });
 
 export type AudioAwardEditarEntrada = z.infer<typeof audioAwardEditarEntrada>;
+
+const quandoEntrada = z.object({
+	ano: z.number('Preencha o ano.'),
+	mes: z.number().nullable().default(null)
+});
+
+/** Um retrato do Hall dos Líderes: alguém do cadastro ou um nome digitado. */
+export const liderEntrada = z
+	.object({
+		pessoaId: z.string().uuid('Pessoa inválida.').nullable().default(null),
+		nome: textoOpcional(
+			LIMITE_NOME_LIDER,
+			`O nome pode ter até ${LIMITE_NOME_LIDER} caracteres.`
+		).default(null),
+		fotoId: z.string().uuid('Foto inválida.').nullable().default(null),
+		frase: textoOpcional(LIMITE_FRASE, `A frase pode ter até ${LIMITE_FRASE} caracteres.`).default(
+			null
+		),
+		legado: textoOpcional(
+			LIMITE_LEGADO,
+			`A história pode ter até ${LIMITE_LEGADO} caracteres.`
+		).default(null),
+		oculto: z.boolean().default(false),
+		periodos: z
+			.array(
+				z.object({ inicio: quandoEntrada, fim: quandoEntrada }).superRefine((periodo, ctx) => {
+					const problema = problemaDoPeriodo(periodo);
+					if (problema) ctx.addIssue({ code: 'custom', message: problema });
+				})
+			)
+			.max(LIMITE_PERIODOS, `São no máximo ${LIMITE_PERIODOS} períodos por pessoa.`)
+	})
+	.superRefine((lider, ctx) => {
+		const erro = (message: string) => ctx.addIssue({ code: 'custom', message });
+		if (!lider.pessoaId && !lider.nome) erro('Diga quem liderou.');
+		if (lider.pessoaId && lider.nome) {
+			erro('Escolha alguém da equipe ou digite um nome, não os dois.');
+		}
+	});
+
+export type LiderEntrada = z.infer<typeof liderEntrada>;
