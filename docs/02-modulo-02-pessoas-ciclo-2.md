@@ -139,3 +139,51 @@ Desenho em `docs/superpowers/specs/2026-12-24-foto-audio-privacidade-emblemas-de
 - Unidade: `foto-enquadrar`, `enviar-foto-de-perfil`, `emblemas`, `emblemas-no-app`, `emblemas-onde-ganhar` e `emblemas-gestao`.
 - Integração: `emblemas`, `emblemas-regras`, `emblemas-iniciais` e `conquistas`.
 - Ponta a ponta: `07-foto-do-celular`, `22-primeira-semana`, `23-vontade-de-voltar` e `31-emblemas`.
+
+---
+
+## Atualização de 25/12/2026 — Draft, Hall dos Líderes e Aniversariantes
+
+Desenho em `docs/superpowers/specs/2026-12-25-draft-hall-dos-lideres-aniversariantes-design.md`. O Draft mostrava o sorteio todo de uma vez, e membro e líder viam quase a mesma tela. O Hall não contava quem já liderou a equipe. A tela de aniversariantes era uma lista.
+
+| Camada | Entrega                                                                                                                                                    |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Banco  | Migração `0055_hall_dos_lideres`: tabelas `lider_hall` e `lider_hall_periodo` e o escopo de arquivo `lider_foto`. Não muda nem apaga linha nenhuma         |
+| API    | `GET` e `POST /api/hall/lideres` · `PUT` e `DELETE /api/hall/lideres/[id]` · `POST /api/hall/fotos` com `uso=lider`                                        |
+| API    | `GET /api/draft/perfis`: foto, apelido e quem é a pessoa da sessão · `POST /api/draft/sugerir`: `variacao`, para pedir outra combinação, e quantas existem |
+| Telas  | `/draft` com as abas Times, Elenco e Montar · `/hall-da-fama?aba=lideres` · `/aniversariantes`                                                             |
+
+### Regras do Hall dos Líderes
+
+| #     | Regra                                                                                                                                                                                         | Origem                               |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| HL-01 | **Vê o mural quem vê o Hall:** líder, conselheiro e membro (`hall.view`). Mexe quem cuida do Hall: líder e conselheiro (`hall.manage`).                                                       | `[DEC]`                              |
+| HL-02 | **O mandato registrado em Liderança manda.** Quem é nomeado já entra no mural, e o período não se muda por lá. Renovação emenda no período anterior.                                          | `[REQ]` usuário, 25/12/2026, `[DEC]` |
+| HL-03 | **Quem liderou antes do app entra à mão:** alguém do cadastro ou só o nome, com até 6 períodos. O ano de início e o de fim são obrigatórios; o mês, não. Sem o mês, o app mostra só os anos.  | `[REQ]` usuário, 25/12/2026, `[DEC]` |
+| HL-04 | **Períodos da mesma pessoa que se encostam viram um só.**                                                                                                                                     | `[DEC]`                              |
+| HL-05 | **A mesma pessoa aparece uma vez,** com todos os períodos.                                                                                                                                    | `[DEC]`                              |
+| HL-06 | **Nomeação feita por engano pode ser escondida do mural.** O mandato continua no histórico da Liderança.                                                                                      | `[DEC]`                              |
+| HL-07 | **O Master nunca aparece.**                                                                                                                                                                   | `[DEC]`                              |
+| HL-08 | **A foto enviada passa pelo serviço de mídias,** sem localização nem dados do aparelho. Sem ela, vale a do perfil, com a regra das fotos de menor ([ADR 0003](adr/0003-dados-de-menores.md)). | `[DEC]`                              |
+| HL-09 | **Quem sai do cadastro continua no mural:** é a história da equipe. Quem é excluído em definitivo sai dele, com a foto, a frase e a história.                                                 | `[DEC]`                              |
+| HL-10 | **O mural não compara ninguém** nem diz quem ficou mais tempo. A ordem é a do tempo.                                                                                                          | `[DEC]`, P-05 do Ciclo 4             |
+
+A frase tem até 160 caracteres, e a história, até 800. As duas são opcionais.
+
+### Regras do Draft
+
+- **Naipe é o que a pessoa tem de mais forte:** Físico, Bíblico, Mental ou Coordenação. Quem é parelho nos quatro, com até 1 ponto de diferença, é Coringa. A média não aparece na frente da carta.
+- **Um Draft novo chega fechado.** Cada um escolhe entre assistir à revelação e ver os times direto. O link que a liderança manda no WhatsApp convida sem dizer os times.
+- **A primeira combinação é a melhor que o app encontra,** e nenhuma das outras fica pior que ela no equilíbrio.
+- **Foto de menor** segue a regra de sempre: só para ele e para quem vê os dados sensíveis dele.
+
+### Aniversariantes
+
+- Quem vê idade, contato e foto não mudou. O WhatsApp de "Dar os parabéns" só abre para quem já via o telefone.
+- **Quem nasceu em 29 de fevereiro** faz a festa no dia 28 quando o ano não é bissexto. O lembrete do dia também: antes, em ano comum, essa pessoa não era lembrada.
+
+### Testes
+
+- Unidade: `draft`, `draft-naipes`, `draft-regras`, `draft-revelacao`, `hall-lideres`, `hall-mural`, `aniversarios` e `pedacos`.
+- Integração: `api-draft`, `api-hall-lideres`, `api-hall-fotos`, `exclusao-definitiva`, `ia-nada-vaza` e `api-calendario-aniversariantes`.
+- Ponta a ponta: `32-draft`, `33-hall-dos-lideres`, `34-aniversariantes` e `13-acessibilidade-wcag`.
