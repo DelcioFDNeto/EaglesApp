@@ -291,11 +291,11 @@ export function montarRoteiroTour(
 
 	if (tem(permissoes, 'person.view')) {
 		passos.push({
-			id: 'draft-perfis',
+			id: 'draft-times',
 			capitulo: 'Draft',
-			titulo: 'Perfis e atributos da equipe',
+			titulo: 'Em que time você caiu',
 			descricao:
-				'No Draft você consulta os atributos e habilidades de cada integrante na aba Perfis.',
+				'Quando a liderança guarda um Draft, a revelação espera por você aqui: as cartas viram uma a uma até chegar na sua.',
 			icone: 'draft',
 			tom: 'draft',
 			rota: '/draft',
@@ -304,15 +304,28 @@ export function montarRoteiroTour(
 				'main.conteudo .cabecalho-tela',
 				'main.conteudo'
 			],
-			clicarAba: { tipo: 'aba', valor: 'perfis' },
+			clicarAba: { tipo: 'aba', valor: 'times' },
+			ladoDesktop: 'baixo'
+		});
+		passos.push({
+			id: 'draft-elenco',
+			capitulo: 'Draft',
+			titulo: 'A equipe em cartas',
+			descricao:
+				'Cada pessoa é uma carta, e o naipe mostra no que ela é boa: físico, bíblico, mental, coordenação ou coringa. Toque para virar e ver as notas.',
+			icone: 'draft',
+			tom: 'draft',
+			rota: '/draft',
+			seletores: ['main.conteudo .naipes', 'main.conteudo [role="tablist"]', 'main.conteudo'],
+			clicarAba: { tipo: 'aba', valor: 'elenco' },
 			ladoDesktop: 'baixo'
 		});
 		passos.push({
 			id: 'draft-montar',
 			capitulo: 'Draft',
-			titulo: 'Montagem equilibrada de times',
+			titulo: 'Montar times parelhos',
 			descricao:
-				'Na aba Montar times o sistema ajuda a dividir equipes equilibradas para provas físicas, bíblicas e gincanas.',
+				'Em Montar, o app divide quem joga em times equilibrados. Toque em alguém para mudar de time e veja o equilíbrio na hora.',
 			icone: 'draft',
 			tom: 'draft',
 			rota: '/draft',

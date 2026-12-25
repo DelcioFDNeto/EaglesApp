@@ -17,7 +17,7 @@ As abas passam a ser três lugares com trabalhos diferentes, no endereço (`?aba
 
 **O próximo passo, para cada um.** No alto de "Times", uma frase e um botão só. Membro: revelar o time; sem Draft salvo, conhecer a própria carta. Liderança: avaliar quem falta (o equilíbrio depende disso) ou montar os times.
 
-**Naipes.** A carta de cada pessoa leva o naipe do que ela tem de mais forte: Físico, Bíblico, Mental ou Coordenação. Quem é parelho nos quatro (diferença de até 1 ponto) é **Coringa**. Sem avaliação, a carta fica virada, com o brasão. O naipe junta cor, símbolo e palavra, filtra o elenco ("quem chamar para a prova bíblica?") e diz no que a pessoa é boa, em vez de dizer quem tem a maior nota: a média não aparece na frente da carta. Ordenar pela média e comparar até três pessoas continuam existindo, sem vencedor.
+**Naipes.** A carta de cada pessoa leva o naipe do que ela tem de mais forte: Físico, Bíblico, Mental ou Coordenação. Quem é parelho nos quatro (diferença de até 1 ponto) é **Coringa**. Sem avaliação, a carta mostra a foto do mesmo jeito, com a águia no lugar do naipe. O naipe junta cor, símbolo e palavra, filtra o elenco ("quem chamar para a prova bíblica?") e diz no que a pessoa é boa, em vez de dizer quem tem a maior nota: a média não aparece na frente da carta. Ordenar pela média e comparar até três pessoas continuam existindo, sem vencedor.
 
 **A carta aberta.** Tocou, a carta vem para o centro e vira: na frente, a foto; no verso, o radar, as notas e as medidas. As setas, o teclado e o dedo passam para a próxima pessoa. Dela se compara, avalia ou abre a ficha, conforme a permissão.
 
@@ -29,7 +29,7 @@ As abas passam a ser três lugares com trabalhos diferentes, no endereço (`?aba
 - Com movimento reduzido, as cartas aparecem abertas, uma rodada por vez, sem virar nem cair.
 - **Convidar para a revelação:** a liderança manda no WhatsApp o link do Draft, sem dizer os times. O texto com os nomes continua disponível.
 
-**A mesa de montagem.** As cartas são dadas aos times em menos de um segundo. Para ajustar, toca-se numa pessoa e depois no time de destino, ou em outra pessoa para trocar as duas de lugar; funciona igual no toque, no mouse e no teclado, e cada uma vai voando para o lugar novo. O equilíbrio muda na hora e diz onde está o maior desnível ("Físico: 1,8 entre Time 1 e Time 3"). "Outra combinação" dá uma divisão diferente e igualmente equilibrada; antes, pedir de novo dava sempre a mesma.
+**A mesa de montagem.** As cartas são dadas aos times em menos de um segundo. Para ajustar, toca-se numa pessoa e uma barra no pé da tela diz para onde levá-la; tocar em alguém de outro time troca os dois. Com mouse, também dá para arrastar. Cada pessoa desliza até o lugar novo, e o nome do time se muda ali mesmo. O equilíbrio muda na hora, com um ponto por time em cada atributo, e diz onde está a maior distância ("em Físico: Judá passa Levi em 1,8"). "Outra combinação" mostra as outras divisões possíveis, numeradas ("2 de 13"), nenhuma pior que a primeira; antes, pedir de novo dava sempre a mesma.
 
 **Avaliar em sequência.** Para a liderança: uma pessoa por vez, só quem falta, com "Pular". É o mesmo formulário de hoje.
 

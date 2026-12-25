@@ -31,7 +31,8 @@ export const NAIPES: Record<Naipe, { rotulo: string; sigla: string; explica: str
 	},
 	coringa: {
 		rotulo: 'Coringa',
-		sigla: 'COR',
+		// Por extenso: "COR" se lê como a palavra "cor".
+		sigla: 'Coringa',
 		explica: 'Parelho nos quatro: joga em qualquer prova.'
 	}
 };
@@ -54,6 +55,15 @@ export function naipesDe(notas: NotasAtributos): Naipe[] {
 
 export const MIN_TIMES = 2;
 export const MAX_TIMES = 8;
+/** Quanta gente a montagem automática aceita de uma vez. */
+export const MAX_PESSOAS = 80;
+
+/** Um bom tamanho de time para gincana: é daqui que sai o número de times já preenchido. */
+const PESSOAS_POR_TIME = 6;
+
+export function timesSugeridos(pessoas: number): number {
+	return Math.min(MAX_TIMES, Math.max(MIN_TIMES, Math.round(pessoas / PESSOAS_POR_TIME)));
+}
 
 /** Um nome para cada time possível, para quem quiser trocar "Time 1" por algo da equipe. */
 export const NOMES_DAS_TRIBOS = [

@@ -101,6 +101,12 @@
 	/* Texto/ícone sobre o tom cheio (ícone do módulo ativo). */
 	--mod-sobre: #ffffff;
 
+	/* Naipes do Draft: no que a pessoa é boa. Sempre com o símbolo e a palavra ao lado. */
+	--naipe-fisico: #b3261e;
+	--naipe-biblico: #855300;
+	--naipe-mental: #1d4ed8;
+	--naipe-coordenacao: #0b6b4f;
+
 	/* Cartão de saudação do menu: o vermelho da marca em degradê curto. */
 	--cor-destaque-de: #a91825;
 	--cor-destaque-ate: #741221;
@@ -215,6 +221,10 @@
 		--mod-neutro: #d6d3d1;
 		--mod-mistura: 16%;
 		--mod-sobre: #1a0207;
+		--naipe-fisico: #ff8a7a;
+		--naipe-biblico: #f2c14e;
+		--naipe-mental: #8ab4ff;
+		--naipe-coordenacao: #6ee7b7;
 		--cor-destaque-de: #6b1422;
 		--cor-destaque-ate: #3a0f19;
 		--cor-sobre-destaque: #f4eeee;
@@ -281,6 +291,10 @@
 	--mod-neutro: #d6d3d1;
 	--mod-mistura: 16%;
 	--mod-sobre: #1a0207;
+	--naipe-fisico: #ff8a7a;
+	--naipe-biblico: #f2c14e;
+	--naipe-mental: #8ab4ff;
+	--naipe-coordenacao: #6ee7b7;
 	--cor-destaque-de: #6b1422;
 	--cor-destaque-ate: #3a0f19;
 	--cor-sobre-destaque: #f4eeee;

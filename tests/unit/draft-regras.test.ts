@@ -13,6 +13,7 @@ import {
 	rodadasDaRevelacao,
 	timeDaPessoa,
 	timesDaSessao,
+	timesSugeridos,
 	trocarPessoas,
 	type PerfilDoElenco
 } from '../../src/lib/shared/draft';
@@ -305,5 +306,13 @@ describe('Draft salvo: as notas são as de hoje', () => {
 		expect(t!.membros[1]!.semAvaliacao).toBe(true);
 		expect(t!.medias.geral).toBe(8);
 		expect(t!.totalMembros).toBe(2);
+	});
+});
+
+describe('quantos times sugerir', () => {
+	it('mira em times de seis, sem sair do que o Draft aceita', () => {
+		expect([0, 2, 5, 8, 12, 17, 23, 36, 48, 80].map(timesSugeridos)).toEqual([
+			2, 2, 2, 2, 2, 3, 4, 6, 8, 8
+		]);
 	});
 });
