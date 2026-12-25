@@ -16,7 +16,7 @@
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
 	import { toasts } from '$lib/toasts.svelte';
-	import { conquista } from '$lib/conquistas/estado.svelte';
+	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import { opcaoConfirma } from '$shared/rsvp';
 	import type { CategoriaDoEvento } from '$shared/categorias';
 	import AviseOGrupo from '$lib/eventos/AviseOGrupo.svelte';
@@ -825,7 +825,7 @@
 					(o: { key: string }) => o.key === selecionandoOpcao
 				);
 				const vai = Boolean(escolhida && opcaoConfirma(escolhida));
-				if (vai) conquista.celebrar('presenca');
+				emblemas.fez(vai ? 'presenca' : undefined);
 				await carregarEvento();
 				oferecendo = vai;
 			} else {

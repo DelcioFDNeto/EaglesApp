@@ -21,6 +21,9 @@ import {
 	ligarAlertas
 } from '../../src/lib/alertas/aparelho';
 
+const fez = vi.hoisted(() => vi.fn());
+vi.mock('../../src/lib/emblemas/estado.svelte', () => ({ emblemas: { fez } }));
+
 /** Chave pública de exemplo, a mesma dos testes da rota. */
 const CHAVE =
 	'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
@@ -48,6 +51,7 @@ const pessoa = (dados: Partial<AlertasDaPessoa> = {}): AlertasDaPessoa => ({
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+	fez.mockClear();
 });
 
 describe('situação dos alertas neste aparelho', () => {
@@ -245,6 +249,7 @@ describe('ligar os alertas neste aparelho', () => {
 		);
 		expect([...registrados]).toEqual([OUTRO, AQUI]);
 		expect(situacaoDosAlertas(await lerAparelho(), (await buscarAlertasDaPessoa())!)).toBe('ativo');
+		expect(fez).toHaveBeenCalledOnce();
 	});
 
 	it('sem a permissão, não registra: bloqueou ou fechou o pedido sem responder', async () => {
@@ -256,6 +261,7 @@ describe('ligar os alertas neste aparelho', () => {
 		await expect(ligarAlertas(CHAVE)).rejects.toThrow('toque em Permitir');
 		expect(fechou.subscribe).not.toHaveBeenCalled();
 		expect(pedidos).toEqual([]);
+		expect(fez).not.toHaveBeenCalled();
 	});
 
 	it('assinatura feita com outra chave é refeita; com a mesma, aproveitada', async () => {

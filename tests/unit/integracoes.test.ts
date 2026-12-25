@@ -140,7 +140,7 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 		expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
 	});
 
-	it('chama OpenRouter com headers HTTP-Referer e X-Title e extrai JSON de aviso e ata', async () => {
+	it('chama o OpenRouter sem dizer quem somos, só em quem não guarda, e lê o aviso e a ata', async () => {
 		const fetchAviso = vi.fn(
 			async () =>
 				new Response(
@@ -184,7 +184,8 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 			expect(aviso.resultado.textoWhatsapp).toContain('*Retiro Eagles*');
 		}
 		const [, init] = fetchAviso.mock.calls[0] as unknown as [string, RequestInit];
-		expect((init.headers as Record<string, string>)['X-Title']).toBe('Eagles App');
+		expect(Object.keys(init.headers as object).sort()).toEqual(['Authorization', 'Content-Type']);
+		expect(JSON.parse(String(init.body)).provider).toEqual({ data_collection: 'deny' });
 
 		const fetchAta = vi.fn(
 			async () =>
@@ -215,6 +216,45 @@ describe('IA multi-provedor (Gemini, OpenAI, Anthropic, Groq, OpenRouter, Ollama
 		if (ata.ok) {
 			expect(ata.resultado.decisoes).toEqual(['Retiro confirmado para sábado']);
 			expect(ata.resultado.tarefas[0]?.responsavelSugerido).toBe('Lucas');
+		}
+	});
+
+	it('pede à OpenAI para não guardar, e só manda o pedido a quem o entende', async () => {
+		const corpoEnviadoA = async (IA_PROVEDOR: ConfigProvedor['IA_PROVEDOR'], baseUrl: string) => {
+			const fetchImpl = vi.fn(
+				async () =>
+					new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), {
+						status: 200
+					})
+			);
+			const config: ConfigProvedor = {
+				IA_PROVEDOR,
+				IA_MODELO: 'modelo',
+				IA_ESFORCO: 'medium',
+				IA_TIMEOUT_MS: 10_000,
+				baseUrl,
+				apiKey: 'chave',
+				ativo: true
+			};
+			await gerarRespostaLlm({
+				system: 's',
+				user: 'u',
+				config,
+				fetchImpl: fetchImpl as unknown as typeof fetch
+			});
+			const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+			return JSON.parse(String(init.body));
+		};
+		expect(await corpoEnviadoA('openai', 'https://api.openai.com/v1')).toMatchObject({
+			store: false
+		});
+		for (const [provedor, url] of [
+			['groq', 'https://api.groq.com/openai/v1'],
+			['openai_compat', 'https://ia.exemplo.org/v1']
+		] as const) {
+			const corpo = await corpoEnviadoA(provedor, url);
+			expect(corpo).not.toHaveProperty('store');
+			expect(corpo).not.toHaveProperty('provider');
 		}
 	});
 

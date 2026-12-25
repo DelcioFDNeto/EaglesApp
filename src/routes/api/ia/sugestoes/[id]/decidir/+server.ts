@@ -6,7 +6,8 @@ import { aiSuggestion, auditLog } from '$server/db/schema';
 import { grupoAtivo, moverPessoa } from '$server/grupos/transferencia';
 import { carregarAlvo } from '$server/pessoas/alvo';
 import { autenticarAtor, flagAtiva, isUuid } from '$lib/server/auth/middleware';
-import { can, groupsWhere } from '$server/policy/policy';
+import { sugestoesVisiveis } from '$server/ia/sugestoes';
+import { can } from '$server/policy/policy';
 
 const decidirSchema = z.object({
 	decisao: z.enum(['aceitar', 'rejeitar']),
@@ -56,7 +57,7 @@ export const POST = async ({ request, params, locals }) => {
 	const [sugestao] = await banco
 		.select()
 		.from(aiSuggestion)
-		.where(and(eq(aiSuggestion.id, id), eq(aiSuggestion.teamId, actor.teamId)))
+		.where(and(eq(aiSuggestion.id, id), sugestoesVisiveis(actor)))
 		.limit(1);
 
 	if (!sugestao) {
@@ -74,24 +75,12 @@ export const POST = async ({ request, params, locals }) => {
 
 	const { decisao, personIdsAceitos } = resultado.data;
 
-	// Verificação de permissão conforme o tipo da sugestão (RN-26)
-	if (sugestao.kind === 'divisao_grupos') {
-		if (!can(actor, 'group.assign_member')) {
-			return json(
-				{ erro: 'Apenas líderes com permissão de transferência podem decidir divisões de grupos.' },
-				{ status: 403 }
-			);
-		}
-	} else if (sugestao.kind === 'resumo_financeiro') {
-		if (!can(actor, 'ai.use_finance') || !can(actor, 'finance.view_all')) {
-			return json({ erro: 'Sem permissão para esta sugestão financeira.' }, { status: 403 });
-		}
-	} else if (sugestao.kind === 'sinais_atencao') {
-		if (!can(actor, 'ai.use_analytics') && groupsWhere(actor, 'ai.use_analytics').length === 0) {
-			return json({ erro: 'Sem permissão para esta análise.' }, { status: 403 });
-		}
-	} else if (sugestao.requestedByPersonId !== actor.personId && !can(actor, 'ai.use_analytics')) {
-		return json({ erro: 'Sem permissão para decidir esta sugestão.' }, { status: 403 });
+	// Quem vê a sugestão decide sobre ela, menos a divisão, que muda pessoas de grupo.
+	if (sugestao.kind === 'divisao_grupos' && !can(actor, 'group.assign_member')) {
+		return json(
+			{ erro: 'Apenas líderes com permissão de transferência podem decidir divisões de grupos.' },
+			{ status: 403 }
+		);
 	}
 
 	const agora = new Date();

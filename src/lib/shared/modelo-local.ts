@@ -26,7 +26,7 @@ export type SituacaoLocal = {
 	erro?: string;
 	versao: string | null;
 	/** Os baixados que conversam. */
-	modelos: Array<{ nome: string; tamanho: number }>;
+	modelos: Array<{ nome: string; tamanho: number; ouve?: true }>;
 	/** `null`: o modelo roda em outra máquina. */
 	servidor: Servidor | null;
 	baixa: Baixa | null;

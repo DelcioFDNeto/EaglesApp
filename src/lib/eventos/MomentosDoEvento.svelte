@@ -6,6 +6,7 @@
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import { api, urlDaApi } from '$lib/api';
+	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { ErroDeEnvio, enviarMidia, tipoDoArquivo } from '$lib/eventos/envio-midia';
 	import { marcarVisto } from '$lib/eventos/momentos-vistos';
@@ -46,6 +47,7 @@
 	let renovarNaProxima = false;
 	let linksDesde = 0;
 	let ultimaRecargaPorFalha = 0;
+	let enviouDaqui = false;
 
 	const itens = $derived(lista?.itens ?? []);
 	const grade = $derived(
@@ -152,6 +154,13 @@
 		return () => clearInterval(relogio);
 	});
 
+	// Só a foto pronta conta para o emblema.
+	$effect(() => {
+		if (emAndamento || !enviouDaqui) return;
+		enviouDaqui = false;
+		emblemas.fez();
+	});
+
 	// Links novos antes de os de agora vencerem, também quando a pessoa volta para a aba.
 	$effect(() => {
 		const conferir = () => {
@@ -202,6 +211,7 @@
 				await enviarMidia(eventoId, arquivo, limites, (fracao) => {
 					if (envio) envio.fracao = fracao;
 				});
+				enviouDaqui = true;
 			} catch (erro) {
 				const motivo = erro instanceof ErroDeEnvio ? erro.message : FALHA_SEM_MOTIVO;
 				errosEnvio = [...errosEnvio, `${arquivo.name}: ${motivo}`];

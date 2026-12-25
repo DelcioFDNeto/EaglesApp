@@ -3,10 +3,12 @@ import {
 	abrirCelular,
 	antesDosOutros,
 	autorizacao,
+	avisoDoEmblema,
 	cancelarPelaApi,
 	criarPelaApi,
 	daquiADias,
 	entrarComo,
+	entregarEmblemaPelaApi,
 	garantirFlagLigada,
 	monitorarErros
 } from './helpers';
@@ -79,6 +81,7 @@ test.describe('E2E 27 — O Asa agindo no app', () => {
 		).toBeVisible();
 		expect(await respostaGuardada(tela)).toBeNull();
 
+		await entregarEmblemaPelaApi(page, 'Pelo Asa (E2E)', [JOAO]);
 		await tocar(tela, 'Enviar resposta');
 		const feita = painel(tela).getByText(`Resposta enviada. ${titulo}: você vai.`);
 		await expect(feita).toBeFocused();
@@ -86,11 +89,11 @@ test.describe('E2E 27 — O Asa agindo no app', () => {
 		expect(await respostaGuardada(tela)).toBe('confirmado');
 
 		// A tela de baixo já sabe, e a festa espera o painel sair da frente.
-		const conquista = tela.locator('.conquista', { hasText: 'Presença confirmada' });
+		const emblema = avisoDoEmblema(tela, 'Pelo Asa (E2E)');
 		await expect(noInicio.getByText('Você vai', { exact: true })).toBeVisible();
-		await expect(conquista).toHaveCount(0);
+		await expect(emblema).toHaveCount(0);
 		await fechar(tela);
-		await expect(conquista).toBeVisible();
+		await expect(emblema).toBeVisible();
 
 		await celular.fechar();
 		await cancelarPelaApi(page, id);

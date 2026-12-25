@@ -117,6 +117,7 @@ A 1.0 foi conferida com o código e com medições. O objetivo ficou; estes pont
 
 - **Tem nome.** Ele se chama Asa: atende quando chamam ("Asa, quem está na escala?"), diz o que sabe fazer e que é um programa, não uma pessoa. O nome fica num lugar só do código (`src/lib/shared/assistente.ts`). Pergunta sobre o rei Asa continua sendo da Bíblia, e o modelo recebe onde está a história dele.
 - **Tem rosto, e se mexe.** É uma águia robô: inteira na boas-vindas, onde pisca, e no cartão gravado, onde faz um joinha. No botão do canto, no menu e na conversa aparece só o rosto, e o bico mexe enquanto a resposta é escrita. O rosto pesa 11 KB e vai na instalação do app.
+- **Ouve.** Dá para falar em vez de escrever: o microfone passa a voz para texto, e a pessoa confere antes de enviar. Quem ouve é sempre um modelo do nosso servidor (§7), e nada fica guardado.
 - **Quem vê o botão:** quem pode usar o assistente (`ai.use_basic`), com a funcionalidade ligada. Ele some na tela do próprio Asa e durante o tour.
 - **No celular,** a conversa sobe como folha. **No computador,** abre no canto, e a tela continua à vista. Fecha com Esc, no X ou tocando fora.
 - **A conversa continua** ao trocar de tela e na tela cheia. Some ao recarregar ou sair da conta: o app não guarda o texto em lugar nenhum.
@@ -135,6 +136,7 @@ Medido num computador com 4 processadores e sem placa de vídeo. **Não foi medi
 - **Tudo pela tela.** Em Asa → Configurar IA, o Master vê a máquina, baixa o modelo, testa e salva.
 - **Isolado.** Rede só dele e da API, sem porta aberta, sem caminho até o banco e sem privilégios. Se faltar memória na VPS, ele cai antes da API e do banco.
 - **Só modelo que roda aqui.** Os modelos da nuvem do Ollama são recusados.
+- **Os dois ouvem.** Em 125 segundos de fala real em português do Brasil, o recomendado errou 2,0% das palavras e levou 0,64 segundo por segundo de fala; o mais leve, 2,4% e 0,34. Os números são das versões montadas no laboratório: a tela Configurar IA diz se a que foi baixada na VPS ouve.
 
 O modelo erra. Por isso número, data e passagem bíblica são sempre do app, e o texto dele é rascunho para revisar.
 

@@ -404,6 +404,21 @@ export function montarRoteiroTour(
 		});
 	}
 
+	if (tem(permissoes, 'emblem.manage')) {
+		passos.push({
+			id: 'emblemas',
+			capitulo: 'Emblemas',
+			titulo: 'Reconhecer quem faz',
+			descricao:
+				'O app entrega uns sozinho, pela regra de cada um; os outros é a liderança que entrega, com o motivo. Toque em um para ver quem já tem.',
+			icone: 'emblema',
+			tom: 'emblemas',
+			rota: '/emblemas',
+			seletores: ['main.conteudo .cabecalho-tela', 'main.conteudo'],
+			ladoDesktop: 'baixo'
+		});
+	}
+
 	if (tem(permissoes, 'finance.view_all', 'finance.view_group', 'finance.view_own')) {
 		const veEquipe = tem(permissoes, 'finance.view_all', 'finance.view_group');
 		passos.push({
@@ -528,7 +543,7 @@ export function montarRoteiroTour(
 		capitulo: 'Sua conta',
 		titulo: 'Seu perfil e cartão Eagles',
 		descricao:
-			'Aqui ficam sua carta de jogador com selos e cargos, sua foto, seus dados de contato e o controle de senha e aparelhos conectados. Tudo pronto para usar o app!',
+			'Aqui ficam sua carta de jogador com selos e cargos, os emblemas que você ganhar, sua foto, seus dados de contato e o controle de senha e aparelhos conectados. Tudo pronto para usar o app!',
 		dica: curto
 			? `O tour completo, com todos os módulos, fica ${ehDesktop ? 'no rodapé do menu lateral' : 'em Menu → Tour guiado'}.`
 			: ehDesktop

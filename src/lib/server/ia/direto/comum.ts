@@ -4,13 +4,14 @@
  */
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Database } from '$server/db';
-import { person } from '$server/db/schema';
+import { person, personProfile } from '$server/db/schema';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { nascimentoQueVale } from '$server/pessoas/nascimento';
 import type { Actor } from '$server/policy/policy';
 import type { Atalho } from '$shared/conversa-ia';
 import { diaDoEncontro, horaDoEncontro } from '$shared/convite';
 import { MAIORIDADE, idadeEm } from '$shared/idade';
-import { palavrasDe } from '../frase';
+import { palavrasDosNomes } from '../grafia';
 import type { Leitura } from '../leitura';
 import { numeroDoDia } from '../periodos';
 import type { PessoaConhecida, Pseudonimos } from '../pseudonimos';
@@ -49,6 +50,8 @@ export class Pedido {
 	readonly aberto: Encontro | null;
 	/** O texto vai à IA: nome e contato viram código, e o endereço fica de fora (ADR 0003). */
 	readonly paraIa: boolean;
+	/** Como a pessoa escreveu, para achar nome com outra grafia. */
+	readonly textos: readonly string[];
 	private readonly p: Pseudonimos;
 	private readonly nascimentos: ReadonlyMap<string, string | null>;
 
@@ -56,12 +59,14 @@ export class Pedido {
 		readonly banco: Database,
 		readonly actor: Actor,
 		readonly l: Leitura,
-		{ agora, p, equipe, pagina, paraIa = false }: Opcoes & { paraIa?: boolean }
+		{ agora, p, equipe, pagina, paraIa = false }: Opcoes & { paraIa?: boolean },
+		textos: readonly string[]
 	) {
 		this.agora = agora;
 		this.p = p;
 		this.aberto = pagina?.encontro ?? null;
 		this.paraIa = paraIa;
+		this.textos = textos;
 		this.palavras = [...l.tipos, ...l.sobra];
 		this.nascimentos = new Map(equipe.map((x) => [x.id, x.nascimento]));
 	}
@@ -156,19 +161,23 @@ export type Citada = { id: string; nome: string };
  * palavras têm de estar no mesmo nome; mais de uma pessoa pode servir.
  */
 export async function pessoasCitadas(
-	{ banco, actor, agora }: Pedido,
+	{ banco, actor, agora, textos }: Pedido,
 	palavras: readonly string[]
 ): Promise<Citada[]> {
 	if (palavras.length === 0) return [];
 	const equipe = await banco
-		.select({ id: person.id, nome: person.fullName, nascimento: person.birthDate })
+		.select({ id: person.id, nome: person.fullName, nascimento: nascimentoQueVale })
 		.from(person)
+		.leftJoin(personProfile, eq(personProfile.personId, person.id))
 		.where(and(eq(person.teamId, actor.teamId), isNull(person.deletedAt), naoEhMaster(person.id)));
-	return equipe.filter((x) => {
-		if (x.nascimento !== null && idadeEm(x.nascimento, agora) < MAIORIDADE) return false;
-		const nome = new Set(palavrasDe(x.nome));
-		return palavras.every((w) => w.length > 2 && nome.has(w));
-	});
+	const adultos = equipe.filter(
+		(x) => x.nascimento === null || idadeEm(x.nascimento, agora) >= MAIORIDADE
+	);
+	const nomes = palavrasDosNomes(
+		adultos.map((x) => x.nome),
+		textos
+	);
+	return adultos.filter((_, i) => palavras.every((w) => w.length > 2 && nomes[i]!.has(w)));
 }
 
 /** O nome de cada pessoa pelo id. */

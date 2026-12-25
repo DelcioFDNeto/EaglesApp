@@ -11,7 +11,7 @@
 	import Brilho from '$lib/cadastro/Brilho.svelte';
 	import CartaoEagles from '$lib/cadastro/CartaoEagles.svelte';
 	import { ConsultaCep, type EstadoCep } from '$lib/cadastro/consulta-cep';
-	import type { FotoEmUso } from '$lib/cadastro/enquadrar';
+	import type { FotoEmUso } from '$lib/foto/enquadrar';
 	import {
 		FICHA_VAZIA,
 		apagarRascunho,

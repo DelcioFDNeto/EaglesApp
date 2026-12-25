@@ -120,6 +120,12 @@ export type AuditAction =
 	| 'hall.visual_edicao_removido'
 	| 'hall.visual_trofeus_atualizado'
 	| 'hall.visual_trofeus_removido'
+	// Emblemas
+	| 'emblema.criado'
+	| 'emblema.atualizado'
+	| 'emblema.apagado'
+	| 'emblema.entregue'
+	| 'emblema.retirado'
 	// RBAC
 	| 'rbac.papel_atribuido'
 	| 'rbac.papel_removido'

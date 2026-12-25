@@ -24,15 +24,16 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 ## Estado da produção (conferido em 24/12/2026)
 
-- **App (Firebase Hosting):** está no ar a versão gerada em 23/12/2026, às 15h21 (horário de Brasília), a partir da `main` em `07ec797`, com o [PR nº 12](https://github.com/DelcioFDNeto/EaglesApp/pull/12). Conferido comparando o código publicado com um build dessa revisão.
+- **App (Firebase Hosting):** está no ar a versão gerada em 24/12/2026, às 16h57 (horário de Brasília), a partir da `main` em `562ea37`, com os PRs [nº 13](https://github.com/DelcioFDNeto/EaglesApp/pull/13) e [nº 14](https://github.com/DelcioFDNeto/EaglesApp/pull/14). Conferido comparando o código publicado com um build dessa revisão.
 - **API na VPS:** a versão **não foi conferida**. O último registro é de 01/12/2026 (`6e587db`), com as migrações `0000` a `0020`. Para saber qual está no ar, abra estes endereços no navegador, nesta ordem, sem entrar na conta. O primeiro que responder como na tabela diz a versão:
 
-| Endereço                                                    | Se aparecer                | A API é                             |
-| ----------------------------------------------------------- | -------------------------- | ----------------------------------- |
-| <https://api.164-152-195-199.sslip.io/api/health?ia=1>      | `"ia"` no meio da resposta | a de 24/12/2026, ou mais nova       |
-| <https://api.164-152-195-199.sslip.io/api/conquistas>       | `GET method not allowed`   | a de 23/12/2026, igual ao app no ar |
-| <https://api.164-152-195-199.sslip.io/api/cadastro/pedidos> | `Não autenticado`          | a de 22/12/2026                     |
-| Nenhum dos três                                             | página de erro             | mais antiga que isso                |
+| Endereço                                                    | Se aparecer                | A API é                                      |
+| ----------------------------------------------------------- | -------------------------- | -------------------------------------------- |
+| <https://api.164-152-195-199.sslip.io/api/emblemas>         | `Não autenticado`          | a com os emblemas, mais nova que o app no ar |
+| <https://api.164-152-195-199.sslip.io/api/health?ia=1>      | `"ia"` no meio da resposta | a de 24/12/2026, igual ao app no ar          |
+| <https://api.164-152-195-199.sslip.io/api/conquistas>       | `GET method not allowed`   | a de 23/12/2026                              |
+| <https://api.164-152-195-199.sslip.io/api/cadastro/pedidos> | `Não autenticado`          | a de 22/12/2026                              |
+| Nenhum dos quatro                                           | página de erro             | mais antiga que isso                         |
 
 - **Serviço de mídias (§2.8):** também não conferido. Para testar, envie uma foto nos Momentos de um evento.
 
@@ -43,12 +44,16 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 - Ninguém esquece (migração `0049`): ninguém consegue responder à escala.
 - Primeira semana (migração `0050`): a senha continua sendo pedida a cada 30 dias, a recuperação continua só por e-mail e os primeiros passos não aparecem.
 - Vontade de voltar (migração `0051`): as fotos novas, o obrigado e as listas do perfil não aparecem.
+- Cadastro que a pessoa termina (sem migração): a ficha nova funciona inteira, mas com os limites antigos: 15 fichas por hora na mesma rede, e abrir o link conta como tentativa.
+- O Asa em todas as telas e o modelo local (§2.9, API e compose, sem migração): o botão dele não aparece, as respostas são as antigas e a tela do modelo local avisa que não conseguiu ver o servidor. O modelo continua desligado até alguém escrever `COMPOSE_PROFILES=ia`.
+- Quem vale a pena procurar (migração `0052`): a lista e o aviso não aparecem. O primeiro aviso conta todo mundo que já está na regra; os seguintes, só quem é novo.
 
 **Falta publicar no app e na API,** a API primeiro e os dois no mesmo dia:
 
-- Cadastro que a pessoa termina: muda o app e a API, sem migração. Com só o app no ar, a ficha nova funciona inteira, mas os limites continuam os antigos: 15 fichas por hora na mesma rede, e abrir o link conta como tentativa.
-- O Asa (assistente) em todas as telas e modelo local (§2.9): muda o app, a API e o compose, sem migração. Com só um no ar nada quebra. Com só o app, o botão não aparece (quem o libera é a API nova), as respostas são as antigas e a tela do modelo local avisa que não conseguiu ver o servidor. Com só a API, as respostas novas já valem na tela antiga, sem o cartão dos pedidos ("confirma que eu vou"), que depende dos dois. O modelo local continua desligado até alguém escrever `COMPOSE_PROFILES=ia`.
-- Feriados no calendário e quem vale a pena procurar (migração `0052`): muda o app e a API. Com só um no ar nada quebra. Com só o app, o calendário já traz os feriados, e "Vale procurar" não aparece. Com só a API, o aviso de quem procurar já sai para líderes e conselheiros, se as notificações estiverem ligadas, mas a Frequência ainda não mostra os nomes. O primeiro aviso conta todo mundo que já está na regra; os seguintes, só quem é novo.
+- **Privacidade da IA** (migração `0053`): quase tudo está na API. É ela que troca por códigos os nomes e contatos que ainda passavam, mostra cada aviso e ata só a quem pediu e apaga o que venceu. Se a IA estiver ligada com um serviço de fora, esta é a parte que não convém adiar.
+- **Emblemas** (migração `0054`): com só a API, eles já vão sendo entregues, e um cartão mostra os que a pessoa ganhou quando o app novo abrir. Com só o app, eles não aparecem, e as conquistas seguem como antes.
+- **O Asa ouve** (sem migração): com só um no ar, o microfone não aparece. O app publicado hoje proíbe o microfone num cabeçalho; a permissão vai junto com o `npm run deploy:firebase`. Ele só ouve com o modelo local ligado (§2.9).
+- **Foto de perfil enquadrada:** só o app. Funciona com qualquer versão da API.
 
 Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
 
@@ -352,6 +357,22 @@ Easypanel faz o mesmo. Pela SSH da VPS:
 cd "$(docker inspect eagles_eagles-api-api-1 --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}')" && docker compose -p eagles_eagles-api --profile ia up -d ollama
 ```
 
+**O Asa também ouve.** Com um modelo que ouça baixado aqui, aparece um microfone ao
+lado do campo de mensagem: a pessoa fala por até 30 segundos, confere o texto e envia.
+
+- **Vale mesmo com um serviço de fora respondendo:** a voz nunca sai da VPS. Nesse
+  caso, quem ouve é o mais leve dos baixados.
+- **Quais ouvem:** a tela **Configurar IA** diz, embaixo de cada modelo baixado. Os
+  dois da tabela ouviram nos nossos testes, em versões montadas no laboratório; a
+  versão oficial (`-it-qat`) nós não conseguimos baixar aqui, então **confirme na
+  tela**.
+- **Nos testes,** com fala de verdade em português, errou 2 em cada 100 palavras. Uma
+  frase de 7 segundos levou de 1 a 5 segundos para virar texto, no mesmo computador da
+  tabela.
+- **Limites:** 30 segundos por áudio e 30 áudios por pessoa por dia.
+- **O microfone não aparece?** O modelo não ouve, o Ollama está fora do ar, ou o app
+  foi aberto sem HTTPS.
+
 **Como ele fica isolado:**
 
 - rede `ia`, só dele e da API: nenhuma porta publicada e nenhum caminho até o
@@ -360,8 +381,8 @@ cd "$(docker inspect eagles_eagles-api-api-1 --format '{{ index .Config.Labels "
   recusa;
 - sem privilégios de sistema; os outros containers passam na frente no
   processador e, se faltar memória na VPS, ele é o primeiro a cair;
-- as mensagens não ficam gravadas: conferimos o log e o disco dele na versão
-  `0.40.25`.
+- as mensagens e os áudios não ficam gravados: conferimos o log e o disco dele na
+  versão `0.40.25`.
 
 **No dia a dia:**
 

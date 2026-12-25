@@ -29,8 +29,9 @@ import {
 import { lembreteDeCuidado } from './cuidado';
 import { dadosDaEquipe, responderDireto, type RespostaDireta } from './direto';
 import { encontroDaPagina } from './direto/encontros';
+import { nomesConhecidos } from './nomes-conhecidos';
 import { gerarRespostaLlm, type ChamadaLlm, type RespostaLlm } from './provedor';
-import { Pseudonimos, codigosEnviados, nomesConhecidos } from './pseudonimos';
+import { Pseudonimos, codigosEnviados } from './pseudonimos';
 
 export type Respondida = Omit<RespostaConversa, 'ok' | 'restantes'> & {
 	tokens: number;

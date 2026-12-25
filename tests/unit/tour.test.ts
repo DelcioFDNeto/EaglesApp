@@ -94,6 +94,7 @@ describe('tour guiado — roteiro, RBAC e plataforma', () => {
 
 		expect(ids).not.toContain('pessoas');
 		expect(ids).not.toContain('frequencia');
+		expect(ids).not.toContain('emblemas');
 		expect(ids).not.toContain('lideranca');
 		expect(ids).not.toContain('admin-central');
 
@@ -105,7 +106,9 @@ describe('tour guiado — roteiro, RBAC e plataforma', () => {
 		const conselheiroIds = montarRoteiroTour(permissoesDe('conselheiro'), 'desktop').map(
 			(p) => p.id
 		);
-		expect(conselheiroIds).toEqual(expect.arrayContaining(['pessoas', 'frequencia', 'financeiro']));
+		expect(conselheiroIds).toEqual(
+			expect.arrayContaining(['pessoas', 'frequencia', 'emblemas', 'financeiro'])
+		);
 		expect(conselheiroIds).not.toContain('lideranca');
 		expect(conselheiroIds).not.toContain('admin-central');
 

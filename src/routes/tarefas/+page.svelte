@@ -8,6 +8,7 @@
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import { aoMudar } from '$lib/mudancas';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
@@ -109,6 +110,7 @@
 			if (res.ok) {
 				mensagem = d.mensagem;
 				if (d.mensagem) toasts.sucesso(d.mensagem);
+				if (status === 'concluida') emblemas.fez();
 				await carregar();
 			} else {
 				erro = d.erro ?? 'Não foi possível atualizar a tarefa.';

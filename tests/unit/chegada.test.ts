@@ -10,7 +10,8 @@ const lerAparelho = vi.fn<() => Promise<Aparelho>>();
 const buscarAlertasDaPessoa = vi.fn<() => Promise<AlertasDaPessoa | null>>();
 vi.mock('../../src/lib/alertas/aparelho', () => ({ lerAparelho, buscarAlertasDaPessoa }));
 
-const { depoisDaRecusa, passosDaChegada } = await import('../../src/lib/chegada/regras');
+const { depoisDaRecusa, emblemasGanhosAqui, passosDaChegada, valeEmblema } =
+	await import('../../src/lib/chegada/regras');
 const { dispensarChegada, prepararChegada } = await import('../../src/lib/chegada/preparo');
 
 const AQUI = 'https://push.exemplo.test/este-aparelho';
@@ -83,6 +84,38 @@ describe('os passos de quem chega', () => {
 	it('iPhone aberto pelo link, de quem já recebe pelo ícone', () => {
 		const jaTem = pessoa({ endpoints: ['https://web.push.apple.com/abc'] });
 		expect(emTexto(nada, iphone, jaTem, false)).toBe('resposta foto instalar✓');
+	});
+});
+
+describe('os emblemas dos passos', () => {
+	const passos = passosDaChegada(nada, aparelho(), pessoa(), false);
+	const emblema = {
+		id: 'e',
+		nome: 'E',
+		descricao: 'E',
+		simbolo: 'pena',
+		forma: 'circulo',
+		cor: 'azul'
+	};
+
+	it.each([
+		['todos valem', { resposta: emblema, foto: emblema, alertas: emblema }, 'Cada passo vale um'],
+		['a liderança parou um deles', { foto: emblema }, 'Alguns passos valem um'],
+		['o que sobrou é de um passo que este aparelho não tem', { instalar: emblema }, null],
+		['nenhum', { completo: emblema }, null],
+		['a API de antes dos emblemas', undefined, null]
+	] as const)('%s', (_caso, emblemas, comeco) => {
+		expect(valeEmblema(passos, emblemas)).toBe(comeco && `${comeco} emblema no seu perfil.`);
+	});
+
+	it('o cartão só mostra ganho o do passo feito: o de um passo por fazer ainda pede o aviso', () => {
+		const valem = { resposta: { ...emblema, id: 'r' }, foto: { ...emblema, id: 'f' } } as const;
+		const com = (chegada: { resposta: boolean; foto: boolean }) =>
+			emblemasGanhosAqui(passosDaChegada(chegada, aparelho(), pessoa(), true), valem);
+		expect(com({ resposta: false, foto: false })).toEqual([]);
+		expect(com({ resposta: false, foto: true })).toEqual(['f']);
+		expect(com({ resposta: true, foto: true })).toEqual(['r', 'f']);
+		expect(emblemasGanhosAqui(passos)).toEqual([]);
 	});
 });
 

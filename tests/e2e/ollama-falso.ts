@@ -5,12 +5,14 @@ import { autorizacao } from './helpers';
 
 /**
  * Um Ollama de mentira, para ver a resposta chegar aos poucos sem um modelo de verdade: o teste diz
- * cada pedaço. `perguntas` guarda o que o servidor do app mandou. Também lista e baixa modelos.
+ * cada pedaço. `perguntas` guarda o que o servidor do app mandou, e `audios`, a voz que ele mandou
+ * ouvir. Também lista e baixa modelos.
  */
 export async function ollamaFalso() {
 	const linha = (corpo: unknown) => `${JSON.stringify(corpo)}\n`;
 	const perguntas: string[] = [];
-	const modelos: Array<{ name: string; size: number }> = [];
+	const audios: Buffer[] = [];
+	const modelos: Array<{ name: string; size: number; capabilities?: string[] }> = [];
 	let resposta: ServerResponse | null = null;
 	let baixando: { res: ServerResponse; modelo: string } | null = null;
 	let abertas = 0;
@@ -28,14 +30,16 @@ export async function ollamaFalso() {
 			return void res.write(linha({ status: 'pulling manifest' }));
 		}
 		const { messages } = JSON.parse(corpo) as {
-			messages: Array<{ role: string; content: string }>;
+			messages: Array<{ role: string; content: string; images?: string[] }>;
 		};
-		// Só as instruções: é o app carregando o modelo antes da pergunta.
+		// Nada, ou só as instruções: é o app carregando o modelo antes da pergunta.
 		if (messages.every((m) => m.role === 'system')) {
 			res.end(linha({ message: { content: '' }, done: true, done_reason: 'length' }));
 			return;
 		}
-		perguntas.push(messages.at(-1)!.content);
+		const [audio] = messages.at(-1)!.images ?? [];
+		if (audio) audios.push(Buffer.from(audio, 'base64'));
+		else perguntas.push(messages.at(-1)!.content);
 		abertas++;
 		res.on('close', () => abertas--);
 		resposta = res;
@@ -61,6 +65,7 @@ export async function ollamaFalso() {
 	return {
 		url: `http://127.0.0.1:${port}`,
 		perguntas,
+		audios,
 		/** Os que o servidor tem baixados. */
 		modelos,
 		/** Quantas respostas o servidor do app ainda espera. */

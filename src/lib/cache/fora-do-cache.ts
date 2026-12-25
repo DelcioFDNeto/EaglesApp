@@ -5,7 +5,8 @@ import { ROSTO_DO_ASA } from '$ui/arte';
  *   - a autenticação: uma resposta guardada poderia mostrar a tela de login de outra pessoa em
  *     dispositivo compartilhado;
  *   - a gestão do Eagles Awards: o rascunho traz os vencedores antes da cerimônia, e o cache
- *     continua no aparelho depois que o líder sai.
+ *     continua no aparelho depois que o líder sai;
+ *   - a IA: as sugestões falam de pessoas e não ficam no aparelho.
  */
 export function foraDoCache(pathname: string): boolean {
 	return (
@@ -13,7 +14,8 @@ export function foraDoCache(pathname: string): boolean {
 		pathname.startsWith('/convite') ||
 		pathname.startsWith('/sair') ||
 		pathname.startsWith('/api/health') ||
-		pathname.startsWith('/api/hall/premiacoes')
+		pathname.startsWith('/api/hall/premiacoes') ||
+		pathname.startsWith('/api/ia/')
 	);
 }
 

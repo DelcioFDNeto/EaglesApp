@@ -37,6 +37,7 @@ import {
 	frequenciaDaEquipe,
 	frequenciaDaPessoa
 } from '$server/presenca/frequencia';
+import { aindaValem, sugestoesVisiveis } from '$server/ia/sugestoes';
 import { momentosNovos } from '$server/midias/novos';
 import { calcularResumoFinanceiro } from '$server/financeiro/calculos';
 import { contarAprovacoesPendentes } from '$server/financeiro/aprovacao';
@@ -492,7 +493,6 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 	const podeFinanceiroTotal = can(actor, 'finance.view_all');
 	const podeDespesasPendentes = can(actor, 'finance.approve') || podeFinanceiroTotal;
 	const podeIaAnalise = can(actor, 'ai.use_analytics');
-	const podeIaFinanceiro = can(actor, 'ai.use_finance') && podeFinanceiroTotal;
 
 	const [
 		frequenciaPg30d,
@@ -674,9 +674,9 @@ async function montarDashboard(banco: Database, actor: Actor, agora: Date) {
 							.from(aiSuggestion)
 							.where(
 								and(
-									eq(aiSuggestion.teamId, actor.teamId),
 									eq(aiSuggestion.status, 'pendente'),
-									podeIaFinanceiro ? undefined : ne(aiSuggestion.kind, 'resumo_financeiro')
+									sugestoesVisiveis(actor),
+									aindaValem(agora)
 								)
 							);
 						return Number(row?.total ?? 0);

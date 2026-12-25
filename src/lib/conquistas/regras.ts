@@ -1,10 +1,11 @@
 /**
- * Conquistas: um aviso curto com a águia da estrela, uma vez por pessoa neste
- * aparelho, em quatro momentos. Regras puras (sem DOM), testadas em unidade.
+ * O que este aparelho guarda que a pessoa fez, com o dia da primeira vez, e as conquistas: um aviso
+ * curto com a águia da estrela, em quatro momentos, para quem não coleciona emblemas. Regras puras
+ * (sem DOM), testadas em unidade.
  */
 import { lerToken } from '$lib/token';
 import type { AtributosPessoa } from '$shared/atributos';
-import type { ChaveConquista } from '$shared/conquistas';
+import type { ChaveConquista, MarcaDoAparelho } from '$shared/conquistas';
 
 export const CONQUISTAS: Record<ChaveConquista, { titulo: string; texto: string }> = {
 	'primeiros-passos': {
@@ -25,25 +26,25 @@ export const CONQUISTAS: Record<ChaveConquista, { titulo: string; texto: string 
 	}
 };
 
-/** De quem é a sessão deste aparelho: só separa as conquistas de cada pessoa nele. */
+/** De quem é a sessão deste aparelho: só separa o que cada pessoa fez nele. */
 export function pessoaDoToken(token: string | null | undefined): string | null {
 	const personId = lerToken(token)?.personId;
 	return typeof personId === 'string' && personId !== '' ? personId : null;
 }
 
-/** Onde o aparelho guarda o dia em que a pessoa ganhou a conquista. */
-export const marcaDaConquista = (personId: string, chave: ChaveConquista) =>
+/** Onde o aparelho guarda o dia da primeira vez. */
+export const marcaDaConquista = (personId: string, chave: MarcaDoAparelho) =>
 	`eagles:conquista:${personId}:${chave}`;
 
 /**
- * Marca a conquista e diz se é a primeira vez. Sem pessoa, ou com o
- * armazenamento bloqueado ou cheio, responde `false`: melhor nenhuma conquista
- * do que a mesma toda vez.
+ * Guarda o dia e diz se é a primeira vez. Sem pessoa, ou com o armazenamento
+ * bloqueado ou cheio, responde `false`: melhor nenhum aviso do que o mesmo toda
+ * vez.
  */
 export function reivindicar(
 	armazenamento: Pick<Storage, 'getItem' | 'setItem'>,
 	personId: string | null,
-	chave: ChaveConquista,
+	chave: MarcaDoAparelho,
 	agora = new Date()
 ): boolean {
 	if (!personId) return false;

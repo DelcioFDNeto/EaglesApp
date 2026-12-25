@@ -4,12 +4,13 @@
  */
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '$server/db';
-import { groupMember, person } from '$server/db/schema';
+import { groupMember, person, personProfile } from '$server/db/schema';
 import { naoEhMaster } from '$server/lideranca/regras';
+import { nascimentoQueVale } from '$server/pessoas/nascimento';
 import { can, type Actor } from '$server/policy/policy';
 import { MAIORIDADE, idadeEm } from '$shared/idade';
 import { citadasEm, funcoesDaEquipe } from '../direto/servico';
-import { palavrasDe } from '../frase';
+import { palavrasDosNomes } from '../grafia';
 import type { Conhecidos } from '../leitura';
 import { encontroDoPedido } from './leitura';
 import type { PessoaCitavel } from './pedido';
@@ -18,26 +19,31 @@ import type { PessoaCitavel } from './pedido';
 export async function pessoasCitaveis(
 	banco: Database,
 	actor: Actor,
-	agora: Date
+	agora: Date,
+	textos: readonly string[]
 ): Promise<PessoaCitavel[]> {
 	const equipe = await banco
 		.select({
 			id: person.id,
 			nome: person.fullName,
-			nascimento: person.birthDate,
+			nascimento: nascimentoQueVale,
 			groupId: groupMember.groupId
 		})
 		.from(person)
+		.leftJoin(personProfile, eq(personProfile.personId, person.id))
 		.leftJoin(groupMember, eq(groupMember.personId, person.id))
 		.where(and(eq(person.teamId, actor.teamId), isNull(person.deletedAt), naoEhMaster(person.id)));
-	return equipe
-		.filter(
-			({ nascimento, groupId }) =>
-				nascimento === null ||
-				idadeEm(nascimento, agora) >= MAIORIDADE ||
-				can(actor, 'person.view', { groupId })
-		)
-		.map(({ id, nome }) => ({ id, palavras: new Set(palavrasDe(nome)) }));
+	const citaveis = equipe.filter(
+		({ nascimento, groupId }) =>
+			nascimento === null ||
+			idadeEm(nascimento, agora) >= MAIORIDADE ||
+			can(actor, 'person.view', { groupId })
+	);
+	const nomes = palavrasDosNomes(
+		citaveis.map((x) => x.nome),
+		textos
+	);
+	return citaveis.map(({ id }, i) => ({ id, palavras: nomes[i]! }));
 }
 
 /** Para ler as mensagens de antes de `textos`; sem nenhuma, não há o que buscar. */
@@ -49,7 +55,7 @@ export async function conhecidosDe(
 	citaveis?: readonly PessoaCitavel[]
 ): Promise<Conhecidos | undefined> {
 	if (textos.length < 2) return undefined;
-	const pessoas = citaveis ?? (await pessoasCitaveis(banco, actor, agora));
+	const pessoas = citaveis ?? (await pessoasCitaveis(banco, actor, agora, textos));
 	const funcoes = await funcoesDaEquipe(banco, actor.teamId);
 	return {
 		doPedido: (texto, contexto) => encontroDoPedido(texto, { ...contexto, agora, pessoas }),

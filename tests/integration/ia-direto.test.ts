@@ -12,7 +12,8 @@ import { resetEnvCache } from '../../src/lib/server/env';
 import { proporAcao } from '../../src/lib/server/ia/acoes';
 import { responderDireto, type RespostaDireta } from '../../src/lib/server/ia/direto';
 import { encontroDaPagina } from '../../src/lib/server/ia/direto/encontros';
-import { Pseudonimos, nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
+import { nomesConhecidos } from '../../src/lib/server/ia/nomes-conhecidos';
+import { Pseudonimos } from '../../src/lib/server/ia/pseudonimos';
 import { loadActor } from '../../src/lib/server/policy/actor';
 import { sugestoesDaTela } from '../../src/lib/assistente/na-tela';
 import { itensNavegacao } from '../../src/lib/navegacao';
@@ -630,6 +631,12 @@ describe('quem vai', () => {
 		expect(await texto('lider', 'o Fulano confirmou no PG?')).toContain('disse que vai');
 	});
 
+	it('uma pessoa citada com outra grafia', async () => {
+		expect(await texto('fulano', 'o Ciclano Sousa vai no PG?')).toBe(
+			'PG da Semana (sábado, 26/12, às 19h30)\nCiclano Souza disse que não vai.'
+		);
+	});
+
 	it('quem falta responder, só para quem organiza', async () => {
 		const t = await texto('lider', 'quem ainda não respondeu o PG?');
 		expect(t).toBe(
@@ -1099,6 +1106,18 @@ describe('outras', () => {
 		expect((await pergunta('fulano', 'onde vejo minha frequência?'))!.atalhos).toEqual([
 			{ rotulo: 'Abrir Meu perfil', href: '/perfil' }
 		]);
+		// Os emblemas também: a tela deles é de quem entrega.
+		for (const [quem, texto, href] of [
+			['fulano', 'onde vejo os emblemas?', '/perfil'],
+			['lider', 'onde vejo meus emblemas?', '/perfil'],
+			['lider', 'onde vejo os emblemas?', '/emblemas']
+		] as const) {
+			const { atalhos } = (await pergunta(quem, texto))!;
+			expect(
+				atalhos?.map((a) => a.href),
+				`${quem}: ${texto}`
+			).toEqual([href]);
+		}
 	});
 
 	it('duas perguntas numa só', async () => {

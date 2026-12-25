@@ -25,10 +25,10 @@ Este é o documento de partida, de 18/08/2026, e fica como registro. O sistema d
 | Sessão de 30 dias e senha de novo nas ações sensíveis (§16.1)       | A sessão se renova com o uso, até 1 ano (ADR 0004). A senha de novo é a proposta B3 do roteiro                                                                                                                                                                                            |
 | Tailwind e pg-boss (§14)                                            | CSS próprio com tokens, e uma fila de envio no Postgres                                                                                                                                                                                                                                   |
 | MVP de 6 módulos, com financeiro e IA depois (D-02)                 | Os 11 módulos foram entregues, e vieram outros: Draft, Hall da Fama e Eagles Awards, Momentos e aniversariantes                                                                                                                                                                           |
-| Sem mural de fotos nem gamificação (§12.5)                          | Os Momentos guardam fotos e vídeos de cada evento, e o app comemora conquistas e mostra o selo do Awards. Chat interno e ranking de presença continuam fora, por decisão                                                                                                                  |
-| Permissões da §11.1                                                 | Entraram `person.invite`, `group.update`, `finance.review`, `finance.request` e `account.manage`                                                                                                                                                                                          |
+| Sem mural de fotos nem gamificação (§12.5)                          | Os Momentos guardam fotos e vídeos de cada evento, o perfil tem emblemas pelo que a pessoa fez (24/12/2026, a pedido) e o selo do Awards. Continuam fora, por decisão: chat interno, pontos, níveis e qualquer ranking ou comparação entre pessoas                                        |
+| Permissões da §11.1                                                 | Entraram `person.invite`, `group.update`, `finance.review`, `finance.request`, `account.manage` e `emblem.manage`                                                                                                                                                                         |
 | Aviso na terceira visita (F1, §10)                                  | Feito em 24/12/2026, junto com o de quem parou de vir: um aviso por dia, sem nomes, porque pode aparecer na tela bloqueada. Os nomes ficam em Frequência, "Vale procurar"                                                                                                                 |
-| IA (D-05)                                                           | A regra da §17 ficou: o número vem do banco, e nada essencial depende do modelo. O Assistente abre em todas as telas, preenche o que a pessoa pede para ela confirmar e conversa com um modelo opcional, que o Master configura no app                                                    |
+| IA (D-05)                                                           | A regra da §17 ficou: o número vem do banco, e nada essencial depende do modelo. O Asa abre em todas as telas, preenche o que a pessoa pede para ela confirmar e conversa com um modelo opcional, que o Master configura no app. Se o modelo é o do nosso servidor, também ouve           |
 | Modelo local rejeitado (§17.2)                                      | Virou o recomendado em 24/12/2026. Os modelos abertos melhoraram: sem placa de vídeo, o Gemma 4 respondeu em 4 a 16 segundos e acertou as 14 perguntas que fizemos sobre a Bíblia, com um detalhe errado ou confuso em 2. Ele tem limite de memória e, se ela faltar, é o primeiro a cair |
 | Domínio (D-06)                                                      | Não há domínio próprio: o app usa o endereço do Firebase, e a API, um endereço `sslip.io`                                                                                                                                                                                                 |
 | Contexto (D-07)                                                     | A VPS foi definida (`DEPLOY.md`). As outras respostas não estão registradas nos documentos                                                                                                                                                                                                |
@@ -979,7 +979,7 @@ Segredos só em variáveis de ambiente fora do repositório (com `.env.example` 
 - **Pseudonimização antes do envio** — nomes viram `P1, P2, P3` e são reidratados na resposta, do lado do servidor. O provedor recebe padrões, não a lista de membros dos Eagles. `[DEC]`
 - Defesa contra injeção de prompt: conteúdo escrito por usuários (observações, atas) entra no modelo como **dado delimitado**, nunca como instrução.
 - A IA não tem acesso direto ao banco: consome as mesmas funções de serviço, com as mesmas verificações de permissão.
-- Todo uso registrado em `ai_interaction_log` com custo e escopo.
+- Todo uso registrado em `ai_interaction_log` com custo e escopo, sem o texto, por 90 dias.
 
 ---
 
@@ -1061,7 +1061,7 @@ flowchart LR
     E -->|ignora| H[Expira em 7 dias]
 ```
 
-Toda sugestão vira uma linha em `ai_suggestion` com estado explícito. Nenhuma sugestão se aplica sozinha, nenhuma expira em silêncio sem registro, e o motivo da rejeição alimenta a melhoria dos critérios. `[REQ]`
+Toda sugestão vira uma linha em `ai_suggestion` com estado explícito. Nenhuma sugestão se aplica sozinha. `[REQ]` Vencidos os 7 dias, a linha é apagada, decidida ou não, porque traz texto sobre pessoas; a decisão continua na auditoria ([ADR 0003](adr/0003-dados-de-menores.md), nota de 24/12/2026).
 
 ### 17.5 Escopo de IA por papel
 

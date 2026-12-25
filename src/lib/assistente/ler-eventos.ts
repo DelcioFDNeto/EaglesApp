@@ -1,9 +1,9 @@
 /** Lê a resposta que chega aos poucos (`$server/http/eventos`), mesmo com a letra partida ao meio. */
 import type { EventoDaConversa } from '$shared/conversa-ia';
 
-export async function* lerEventos(
+export async function* lerEventos<E = EventoDaConversa>(
 	corpo: ReadableStream<Uint8Array>
-): AsyncGenerator<EventoDaConversa> {
+): AsyncGenerator<E> {
 	const leitor = corpo.getReader();
 	const texto = new TextDecoder();
 	let resto = '';
@@ -14,7 +14,7 @@ export async function* lerEventos(
 			const linhas = resto.split('\n');
 			resto = linhas.pop() ?? '';
 			for (const l of linhas) {
-				if (l.startsWith('data: ')) yield JSON.parse(l.slice(6)) as EventoDaConversa;
+				if (l.startsWith('data: ')) yield JSON.parse(l.slice(6)) as E;
 			}
 			if (done) return;
 		}

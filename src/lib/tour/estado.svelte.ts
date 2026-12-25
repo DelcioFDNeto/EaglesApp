@@ -2,7 +2,9 @@ import { goto } from '$app/navigation';
 import { sessao } from '$lib/sessao.svelte';
 import { toasts } from '$lib/toasts.svelte';
 import type { Component } from 'svelte';
+import { emblemas } from '$lib/emblemas/estado.svelte';
 import type { PassoTour, PlataformaTour } from './roteiro';
+import { chaveDoTour } from './visto';
 
 /**
  * Estado global do Tour Guiado do Eagles App.
@@ -11,16 +13,10 @@ import type { PassoTour, PlataformaTour } from './roteiro';
  * sincronização com a gaveta de menu no celular e persistência por usuário.
  */
 
-const PREFIXO_CHAVE = 'eagles:tour-visto:';
-
-function chaveConclusao(pessoaId: string | null | undefined): string {
-	return `${PREFIXO_CHAVE}${pessoaId || 'atual'}`;
-}
-
 function lerConcluido(pessoaId: string | null | undefined): boolean {
 	try {
 		return (
-			typeof localStorage !== 'undefined' && localStorage.getItem(chaveConclusao(pessoaId)) === '1'
+			typeof localStorage !== 'undefined' && localStorage.getItem(chaveDoTour(pessoaId)) === '1'
 		);
 	} catch {
 		return false;
@@ -30,7 +26,7 @@ function lerConcluido(pessoaId: string | null | undefined): boolean {
 function gravarConcluido(pessoaId: string | null | undefined): void {
 	try {
 		if (typeof localStorage !== 'undefined') {
-			localStorage.setItem(chaveConclusao(pessoaId), '1');
+			localStorage.setItem(chaveDoTour(pessoaId), '1');
 		}
 	} catch {
 		// Storage bloqueado: segue sem erro.
@@ -196,6 +192,7 @@ export const tour = {
 			concluidoVersao += 1;
 			toasts.sucesso('Tour concluído! Você pode refazê-lo quando quiser.');
 		}
+		if (opcoes.concluido) emblemas.fez('tour');
 		// Sem conferir o endereço: se a última parada ainda está abrindo, ele é o
 		// de antes, e a pessoa acabaria nela em vez do Início.
 		if (opcoes.voltarAoInicio) await goto('/inicio');

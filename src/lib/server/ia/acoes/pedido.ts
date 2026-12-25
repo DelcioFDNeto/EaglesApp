@@ -25,6 +25,7 @@ export type NaoFaz =
 	| 'recado'
 	| 'fotos'
 	| 'trofeu'
+	| 'emblema'
 	| 'alertas'
 	| 'aparencia';
 

@@ -1,17 +1,21 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+	avisoDoEmblema,
 	criarEvento,
 	daquiADias,
 	entrarComo,
+	entregarEmblemaPelaApi,
 	monitorarErros,
+	responder,
+	type MonitorErros,
 	valorLocal,
 	verificarSemOverflow
 } from './helpers';
 
 /**
  * Polimento das telas internas: a identidade da Arena, sem o cenário.
- * Águias nas telas vazias, "pop" e visto nas confirmações, conquistas,
- * saudação, ingresso e a carta no perfil.
+ * Águias nas telas vazias, "pop" e visto nas confirmações, conquistas (com a
+ * API de antes dos emblemas), saudação, ingresso e a carta no perfil.
  */
 
 /** Responde só ao GET de um caminho da API (com qualquer query); o resto segue. */
@@ -23,13 +27,16 @@ async function responderGet(page: Page, caminho: string, corpo: unknown): Promis
 	);
 }
 
-/** Marca a opção de presença pelo texto exato e envia a resposta. */
-async function responder(page: Page, rotulo: string): Promise<void> {
-	await page
-		.locator('label.opcao-label')
-		.filter({ has: page.getByText(rotulo, { exact: true }) })
-		.click();
-	await page.getByRole('button', { name: /Confirmar participação|Atualizar participação/ }).click();
+/** A API publicada pode ser a de antes dos emblemas: o app novo mostra as conquistas de sempre. */
+const semEmblemas = (page: Page) =>
+	page.route('**/api/emblemas/conferir', (rota) => rota.fulfill({ status: 404, json: {} }));
+const conquistaDe = (page: Page, titulo: string | RegExp) =>
+	page.getByRole('group', { name: 'Conquista' }).filter({ hasText: titulo });
+/** O console do navegador conta a resposta 404 simulada como erro. */
+function verificarSemOs404(erros: MonitorErros): void {
+	expect(erros.consoleErrors.filter((e) => !/status of 404/.test(e))).toEqual([]);
+	expect(erros.pageErrors).toEqual([]);
+	expect(erros.serverErrors).toEqual([]);
 }
 
 /** Apaga as conquistas já vistas neste aparelho (simula o primeiro acesso). */
@@ -94,6 +101,7 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await entrarComo(page, 'ana@eagles.local');
 		await criarEvento(page, 'Encontro sem movimento (E2E)', daquiADias(11, 19, 30));
+		await entregarEmblemaPelaApi(page, 'Sem movimento (E2E)', ['Ana Beatriz Nogueira']);
 		await responder(page, 'Confirmado');
 
 		await expect(page.locator('.rsvp-confirmado .visto-desenhado')).toBeVisible();
@@ -105,18 +113,21 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 		expect(await animacao('.rsvp-confirmado')).toBe('none');
 		expect(await animacao('.visto-desenhado path')).toBe('none');
 		expect(await animacao('.toast.tom-sucesso .icone-tom path')).toBe('none');
-		await expect(page.locator('.conquista')).toBeVisible();
-		expect(await animacao('.conquista')).toBe('none');
-		expect(await animacao('.conquista .aguia')).toBe('none');
+		// O emblema só aparece, sem cair.
+		await expect(avisoDoEmblema(page, 'Sem movimento (E2E)')).toBeVisible();
+		expect(await animacao('.avisos .cartao')).toBe('none');
+		expect(await animacao('.avisos .pousar')).toBe('surgir-opacidade');
 
 		erros.verificar();
 	});
 
 	test('presença: "Não vou" não celebra; confirmar celebra uma vez', async ({ page }) => {
 		const erros = monitorarErros(page);
+		await semEmblemas(page);
 		await entrarComo(page, 'ana@eagles.local');
 		await criarEvento(page, 'Encontro da conquista (E2E)', daquiADias(12, 19, 30));
-		const conquista = page.locator('.conquista', { hasText: 'Presença confirmada' });
+		await esquecerConquistas(page);
+		const conquista = conquistaDe(page, 'Presença confirmada');
 
 		await responder(page, 'Não vou');
 		await expect(page.getByText('Participação registrada.').first()).toBeVisible();
@@ -126,8 +137,8 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 		await page.getByRole('button', { name: 'Alterar resposta' }).click();
 		await responder(page, 'Confirmado');
 		await expect(conquista).toBeVisible();
-		await expect(conquista.locator('img.aguia')).toHaveAttribute('alt', '');
-		await page.getByRole('button', { name: 'Fechar conquista' }).click();
+		await expect(conquista.locator('img')).toHaveAttribute('alt', '');
+		await conquista.getByRole('button', { name: 'Fechar aviso' }).click();
 		await expect(conquista).toHaveCount(0);
 
 		await page.getByRole('button', { name: 'Alterar resposta' }).click();
@@ -138,32 +149,35 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 		await expect(page.locator('.rsvp-confirmado .visto-desenhado')).toBeVisible();
 		await expect(conquista).toHaveCount(0);
 
-		erros.verificar();
+		verificarSemOs404(erros);
 	});
 
 	test('primeiros passos: conquista uma vez', async ({ page }) => {
 		const erros = monitorarErros(page);
+		await semEmblemas(page);
 		await entrarComo(page, 'ana@eagles.local');
 		// Garante o passo "Marcar o primeiro PG ou encontro" (os outros vêm da semente).
 		await criarEvento(page, 'Encontro dos primeiros passos (E2E)', daquiADias(13, 19, 30));
 		await esquecerConquistas(page);
 
 		await page.goto('/inicio', { waitUntil: 'networkidle' });
-		const conquista = page.locator('.conquista', { hasText: 'Primeiros passos completos' });
+		const conquista = conquistaDe(page, 'Primeiros passos completos');
 		await expect(conquista).toBeVisible();
 
 		await page.reload({ waitUntil: 'networkidle' });
 		await expect(page.locator('main h1')).toBeVisible();
 		await expect(conquista).toHaveCount(0);
 
-		erros.verificar();
+		verificarSemOs404(erros);
 	});
 
 	test('ficha do Draft: conquista ao completar', async ({ page }) => {
 		const erros = monitorarErros(page);
+		await semEmblemas(page);
 		await entrarComo(page, 'ana@eagles.local');
 		await page.goto('/perfil', { waitUntil: 'networkidle' });
-		const conquista = page.locator('.conquista', { hasText: 'Ficha do Draft completa' });
+		await esquecerConquistas(page);
+		const conquista = conquistaDe(page, 'Ficha do Draft completa');
 
 		await page.getByRole('button', { name: 'Editar perfil' }).click();
 		await page.locator('#altura').fill('');
@@ -182,7 +196,7 @@ test.describe('E2E 08 — Telas internas com a identidade da Arena', () => {
 		await page.getByRole('button', { name: 'Salvar alterações' }).click();
 		await expect(conquista).toBeVisible();
 
-		erros.verificar();
+		verificarSemOs404(erros);
 	});
 
 	// Um login só para as três telas do celular: a suíte inteira já faz 20 logins

@@ -1,4 +1,5 @@
 import { api } from '$lib/api';
+import { emblemas } from '$lib/emblemas/estado.svelte';
 import { pedir } from '$lib/pedir';
 import { ehIphone, estaInstalado } from './navegador';
 import {
@@ -107,6 +108,7 @@ export async function ligarAlertas(chave: string): Promise<'ligado' | 'bloqueado
 		api.post(ROTA, { endpoint, keys }),
 		'Não foi possível ativar os alertas neste aparelho.'
 	);
+	emblemas.fez();
 	return 'ligado';
 }
 

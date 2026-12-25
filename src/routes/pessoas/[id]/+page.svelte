@@ -8,6 +8,7 @@
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
+	import EmblemasDaFicha from '$lib/emblemas/EmblemasDaFicha.svelte';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
 	import EditorAtributos from '$lib/pessoas/EditorAtributos.svelte';
 	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
@@ -570,6 +571,8 @@
 
 			<!-- Frequência -->
 			<ResumoFrequencia pessoaId={pessoa.id} />
+
+			<EmblemasDaFicha pessoaId={pessoa.id} nome={primeiroNomePessoa} />
 
 			<!-- Perfil de Atributos (Draft) -->
 			<section class="bloco" aria-labelledby="titulo-atributos">

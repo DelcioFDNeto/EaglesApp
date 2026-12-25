@@ -7,7 +7,7 @@
  */
 import { aoSair } from '$lib/ao-sair';
 import { api } from '$lib/api';
-import { conquista } from '$lib/conquistas/estado.svelte';
+import { emblemas } from '$lib/emblemas/estado.svelte';
 import { avisarMudanca } from '$lib/mudancas';
 import { toasts } from '$lib/toasts.svelte';
 import { BOTAO_DA_ACAO } from '$shared/acoes-ia';
@@ -31,8 +31,8 @@ let enviando = $state(false);
 let chegando = $state('');
 let naFrente = $state(0);
 let restantes = $state<number | null>(null);
-/** Um "vou" pelo cartão: a conquista sai quando o painel fechar. */
-let vaiComemorar = false;
+/** O que a pessoa fez pelos cartões: o emblema que isso der sai quando o painel fechar. */
+let fez: { marca?: 'presenca' } | null = null;
 /** Troca quando alguém sai da conta: o que ficou no meio não é do próximo. */
 let conta = {};
 /** O pedido em andamento. Parar, começar outra conversa ou sair da conta troca este valor. */
@@ -249,7 +249,7 @@ export const conversa = {
 		else {
 			const { confirmou, ...resultado } = resultadoDaAcao(m.acao, gravado);
 			Object.assign(m, resultado, { situacao: 'feita', aviso: null });
-			vaiComemorar ||= confirmou === true;
+			fez = { marca: confirmou || fez?.marca ? 'presenca' : undefined };
 			if (!painel.aberto) this.comemorar();
 		}
 		// Fechou o painel ou começou outra conversa: o cartão não está mais à vista.
@@ -273,10 +273,10 @@ export const conversa = {
 		avisarMudanca();
 	},
 
-	/** Com o painel aberto, a conquista sairia atrás dele. */
+	/** Com o painel aberto, o aviso sairia atrás dele. */
 	comemorar(): void {
-		if (vaiComemorar) conquista.celebrar('presenca');
-		vaiComemorar = false;
+		if (fez) emblemas.fez(fez.marca);
+		fez = null;
 	},
 
 	nova(): void {
@@ -289,7 +289,7 @@ export const conversa = {
 	limpar(): void {
 		this.nova();
 		restantes = null;
-		vaiComemorar = false;
+		fez = null;
 		conta = {};
 	}
 };

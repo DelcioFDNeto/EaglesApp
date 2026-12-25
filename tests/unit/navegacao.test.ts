@@ -52,6 +52,15 @@ describe('navegação', () => {
 		expect(hrefs('lider')).toEqual(expect.arrayContaining(['/lideranca', '/admin', '/pessoas']));
 	});
 
+	it('só a liderança cuida dos emblemas; os da própria pessoa ficam no perfil', () => {
+		expect(itensNavegacao(permissoesDe('conselheiro')).find((i) => i.href === '/emblemas')).toEqual(
+			expect.objectContaining({ rotulo: 'Emblemas', secao: 'cuidar', tom: 'emblemas' })
+		);
+		expect(hrefs('lider')).toContain('/emblemas');
+		expect(hrefs('membro')).not.toContain('/emblemas');
+		expect(hrefs('visitante')).not.toContain('/emblemas');
+	});
+
 	it('a barra do celular leva no máximo 4 atalhos do dia a dia', () => {
 		const lider = itensBarraInferior(itensNavegacao(permissoesDe('lider')));
 		expect(lider.map((i) => i.href)).toEqual([

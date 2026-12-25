@@ -71,7 +71,7 @@ vi.mock('../../src/lib/server/ia/provedor', () => ({
 }));
 
 import * as conversaRoute from '../../src/routes/api/ia/conversa/+server';
-import { nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
+import { nomesConhecidos } from '../../src/lib/server/ia/nomes-conhecidos';
 import { ordenarPorConversa } from '../../src/lib/server/ia/conversa';
 import { lerEventos } from '../../src/lib/assistente/ler-eventos';
 import type { EventoDaConversa } from '../../src/lib/shared/conversa-ia';

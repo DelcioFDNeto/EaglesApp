@@ -272,6 +272,72 @@ export async function convidarPelaApi(lider: Page, nome: string, telefone: strin
 	return { id, convite: new URL((await convite.json()).url).pathname };
 }
 
+/** Cria a senha na tela do convite, que já está aberta, e entra. */
+export async function aceitarConvite(tela: Page): Promise<void> {
+	await tela.locator('#senha').fill('Primeira senha longa');
+	await tela.locator('#confirmacao').fill('Primeira senha longa');
+	await tela.getByRole('button', { name: 'Criar meu acesso' }).click();
+	await tela.waitForURL(/\/inicio/);
+}
+
+/** Na página do encontro, marca a opção de presença pelo texto exato e envia. */
+export async function responder(page: Page, rotulo: string): Promise<void> {
+	await page
+		.locator('label.opcao-label')
+		.filter({ has: page.getByText(rotulo, { exact: true }) })
+		.click();
+	await page.getByRole('button', { name: /Confirmar participação|Atualizar participação/ }).click();
+}
+
+/** Cria um emblema da liderança e entrega às pessoas. O app delas mostra na próxima conferência. */
+export async function entregarEmblemaPelaApi(
+	lider: Page,
+	nome: string,
+	pessoas: string[],
+	motivo: string | null = null
+): Promise<string> {
+	const headers = await autorizacao(lider);
+	const desenho = { simbolo: 'estrela', forma: 'selo', cor: 'roxo' };
+	const criado = await lider.request.post('/api/emblemas', {
+		headers,
+		data: { nome, descricao: 'Vale por um teste.', ...desenho, regra: null, meta: null }
+	});
+	expect(criado.ok(), await criado.text()).toBe(true);
+	const { id } = await criado.json();
+	const entregue = await lider.request.post(`/api/emblemas/${id}/pessoas`, {
+		headers,
+		data: { pessoas: await idsDe(lider, pessoas), motivo }
+	});
+	expect(entregue.ok(), await entregue.text()).toBe(true);
+	return id;
+}
+
+/** Faz alguém ser conselheiro de um subgrupo só. */
+export async function conselheiroDoSubgrupo(
+	lider: Page,
+	personId: string,
+	subgrupo: string
+): Promise<void> {
+	const headers = await autorizacao(lider);
+	const ler = async (rota: string) => (await lider.request.get(rota, { headers })).json();
+	const { papeis } = await ler('/api/admin/papeis');
+	const { grupos } = await ler('/api/grupos');
+	const atribuido = await lider.request.post('/api/admin/atribuicoes', {
+		headers,
+		data: {
+			personId,
+			roleId: papeis.find((p: { key: string }) => p.key === 'conselheiro').id,
+			scopeType: 'group',
+			scopeId: grupos.find((g: { name: string }) => g.name === subgrupo).id
+		}
+	});
+	expect(atribuido.ok(), await atribuido.text()).toBe(true);
+}
+
+/** O aviso de emblema novo que fala deste, sozinho ou com outros. */
+export const avisoDoEmblema = (page: Page, nome: string) =>
+	page.locator('.avisos').getByRole('group').filter({ hasText: nome });
+
 export async function cancelarPelaApi(page: Page, id: string): Promise<void> {
 	const cancelado = await page.request.patch(`/api/eventos/${id}`, {
 		headers: await autorizacao(page),

@@ -27,6 +27,8 @@ export type MetadadoProvedorIa = {
 	descricao: string;
 	/** As mensagens saem do nosso servidor. */
 	sai: boolean;
+	/** O que o serviço faz com o que recebe, quando isso pede uma decisão de quem configura. */
+	cuidado?: string;
 	modeloPadrao: string;
 	modelosSugeridos: readonly string[];
 	baseUrlPadrao: string | null;
@@ -56,6 +58,8 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 		rotulo: 'Google Gemini',
 		descricao: 'API oficial do Google AI Studio (rápido e com camada gratuita disponível).',
 		sai: true,
+		cuidado:
+			'Na cota gratuita, o Google usa o que recebe para melhorar os produtos dele, e pessoas podem ler as mensagens. Com o faturamento ligado na conta, não.',
 		modeloPadrao: 'gemini-flash-latest',
 		modelosSugeridos: [
 			'gemini-flash-latest',
@@ -120,6 +124,8 @@ export const CATALOGO_PROVEDORES_IA: ReadonlyArray<MetadadoProvedorIa> = [
 		rotulo: 'OpenRouter',
 		descricao: 'Gateway único para centenas de modelos (Gemini, GPT, Claude, DeepSeek, Llama).',
 		sai: true,
+		cuidado:
+			'O app só aceita quem não guarda as mensagens. Se o modelo escolhido não tiver ninguém assim, o teste de conexão falha.',
 		modeloPadrao: 'google/gemini-2.5-flash',
 		modelosSugeridos: [
 			'google/gemini-2.5-flash',

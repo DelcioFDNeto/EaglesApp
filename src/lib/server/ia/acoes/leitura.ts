@@ -49,6 +49,7 @@ const PUBLICA = '(?:publica|publique|publicar|post[ae]|postar|sobe|suba|subir)';
 const LIGA =
 	'(?:ativ[ae]|ativar|liga|ligue|ligar|habilit[ae]|habilitar|desativ[ae]|desativar|desliga|desligue|desligar|silenci[ae]|silenciar)';
 const FOTOS = '(?:fotos?|videos?)';
+const ENTREGA = '(?:da|dar|de|entreg[ae]|entregar)';
 
 const NAO_FACO: ReadonlyArray<[NaoFaz, RegExp]> = [
 	[
@@ -111,7 +112,11 @@ const NAO_FACO: ReadonlyArray<[NaoFaz, RegExp]> = [
 			`${PUBLICA}${UM} ${FOTOS}|(?:me )?(?:${MANDA}|mostr[ae]|mostrar|${REGISTRA})${UM} ${FOTOS}(?= (?:d|n)[oa]s?(?: ultim[oa])? (?:${TIPO}|momentos|app) )`
 		)
 	],
-	['trofeu', noComeco(`(?:da|dar|de|entreg[ae]|entregar|${REGISTRA})${UM} trofeus?`)],
+	['trofeu', noComeco(`(?:${ENTREGA}|${REGISTRA})${UM} trofeus?`)],
+	[
+		'emblema',
+		noComeco(`(?:${ENTREGA}|${REGISTRA}|${MUDA})${UM} (?:emblemas?|badges?|medalhas?|insignias?)`)
+	],
 	['alertas', noComeco(`${LIGA}${UM} (?:alertas?|notificac(?:ao|oes)|lembretes)`)],
 	[
 		'aparencia',

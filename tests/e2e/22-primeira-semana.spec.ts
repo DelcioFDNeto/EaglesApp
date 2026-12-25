@@ -1,8 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
 	abrirCelular,
+	aceitarConvite,
 	antesDosOutros,
 	aparelhosComAlertas,
+	avisoDoEmblema,
 	cancelarPelaApi,
 	configurarAlertas,
 	convidarAInstalar,
@@ -17,14 +19,6 @@ import {
 	simularAlertas,
 	verificarSemOverflow
 } from './helpers';
-
-/** Cria a senha na tela do convite, que já está aberta, e entra. */
-async function aceitarConvite(tela: Page) {
-	await tela.locator('#senha').fill('Primeira senha longa');
-	await tela.locator('#confirmacao').fill('Primeira senha longa');
-	await tela.getByRole('button', { name: 'Criar meu acesso' }).click();
-	await tela.waitForURL(/\/inicio/);
-}
 
 test.describe('E2E 22 — Primeira semana', () => {
 	test('esqueceu a senha: pede pelo telefone, cria outra pelo link e já entra', async ({
@@ -125,6 +119,10 @@ test.describe('E2E 22 — Primeira semana', () => {
 		const cartao = tela.getByRole('region', { name: 'Primeiros passos' });
 		await expect(cartao.getByText('Acesso criado, Beltrana.')).toBeVisible();
 		await expect(cartao.getByText('0 de 4')).toBeVisible();
+		await expect(cartao).toContainText('Cada passo vale um emblema no seu perfil.');
+		await expect(cartao).toContainText(
+			'Com todos feitos, você ganha o emblema Boas-vindas ao ninho.'
+		);
 		await expect(tela.getByText('Acesso criado')).toHaveCount(1);
 		// Sem subgrupo, frequência nem contribuição, não há o que resumir.
 		await expect(tela.getByRole('heading', { name: 'Seu resumo' })).toHaveCount(0);
@@ -137,6 +135,8 @@ test.describe('E2E 22 — Primeira semana', () => {
 		await expect(vou).toBeFocused();
 		await vou.click();
 		await expect(cartao.getByText('1 de 4')).toBeVisible();
+		// O emblema ganha cor no próprio passo, sem aviso por cima.
+		await expect(cartao.getByText('Emblema “Palavra dada” ganho')).toBeVisible();
 
 		const foto = cartao.getByLabel('Colocar sua foto');
 		await foto.setInputFiles({
@@ -151,7 +151,12 @@ test.describe('E2E 22 — Primeira semana', () => {
 			mimeType: 'image/png',
 			buffer: await pngDeTeste()
 		});
+		const folha = tela.getByRole('dialog', { name: 'Sua foto' });
+		await expect(cartao.getByText('1 de 4')).toBeAttached();
+		await folha.getByRole('button', { name: 'Usar esta foto' }).click();
 		await expect(cartao.getByText('2 de 4')).toBeVisible();
+		await expect(cartao.getByText('Emblema “Cara conhecida” ganho')).toBeVisible();
+		await expect(cartao.getByRole('heading', { name: 'Primeiros passos' })).toBeFocused();
 		await expect(cartao.getByRole('alert')).toHaveCount(0);
 		await expect(cartao.getByRole('img', { name: 'Foto de Beltrana' })).toBeVisible();
 
@@ -161,17 +166,29 @@ test.describe('E2E 22 — Primeira semana', () => {
 		expect(await perguntasDeInstalar(tela)).toBe(1);
 		// O cartão já oferece os alertas: a oferta de depois do "Vou" não repete.
 		await expect(tela.getByRole('button', { name: 'Ativar alertas' })).toHaveCount(0);
+		for (const nome of ['Palavra dada', 'Cara conhecida', 'Sempre à mão']) {
+			await expect(avisoDoEmblema(tela, nome)).toHaveCount(0);
+		}
 
 		await cartao.getByRole('button', { name: /Receber os lembretes/ }).click();
 		await expect(tela.getByText('Primeiros passos completos.')).toBeFocused();
 		await expect(cartao).toHaveCount(0);
 		expect(await aparelhosComAlertas(tela)).toEqual(['celular-da-beltrana']);
-		// Na fila, depois da "Presença confirmada".
-		await expect(tela.getByText('Tudo pronto')).toBeVisible({ timeout: 10_000 });
+		// O cartão saiu: o do último passo e o de completar todos chegam em aviso.
+		await expect(avisoDoEmblema(tela, 'Boas-vindas ao ninho')).toBeVisible({ timeout: 10_000 });
 
 		await tela.reload({ waitUntil: 'networkidle' });
 		await expect(tela.getByRole('heading', { name: 'Encontro da chegada (E2E)' })).toBeVisible();
 		await expect(cartao).toHaveCount(0);
+
+		await tela.goto('/perfil', { waitUntil: 'networkidle' });
+		await expect(tela.getByRole('list', { name: 'Seus emblemas' }).getByRole('button')).toHaveText([
+			/Boas-vindas ao ninho|Na escuta/,
+			/Boas-vindas ao ninho|Na escuta/,
+			'Sempre à mão',
+			'Cara conhecida',
+			'Palavra dada'
+		]);
 
 		await fechar();
 		await cancelarPelaApi(master, id);

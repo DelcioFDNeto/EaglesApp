@@ -28,7 +28,8 @@ import {
 	uuid
 } from 'drizzle-orm/pg-core';
 import type { Sinal } from '../../../shared/acompanhamento';
-import type { ChaveConquista } from '../../../shared/conquistas';
+import type { MarcaDoAparelho } from '../../../shared/conquistas';
+import type { Regra } from '../../../shared/emblemas';
 import type { RespostaDaEscala } from '../../../shared/escala';
 import { uuidv7 } from '../id';
 
@@ -566,6 +567,9 @@ export const personProfile = pgTable(
 
 		/** O último aviso dado à liderança sobre a pessoa, para não repetir (`$server/presenca/acompanhamento`). */
 		avisoAcompanhamento: text('aviso_acompanhamento').$type<Sinal>(),
+
+		/** Os emblemas que a pessoa escolheu para a carta; nula enquanto não escolhe. */
+		emblemasNaCarta: uuid('emblemas_na_carta').array(),
 
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
@@ -2534,7 +2538,7 @@ export const awardEntryMemberRelations = relations(awardEntryMember, ({ one }) =
 	photo: one(fileAsset, { fields: [awardEntryMember.photoFileId], references: [fileAsset.id] })
 }));
 
-/** Conquistas de cada pessoa, com o dia da primeira vez. Só ela vê, no próprio perfil. */
+/** O que o aparelho da pessoa contou que ela fez, com o dia da primeira vez. */
 export const conquista = pgTable(
 	'conquista',
 	{
@@ -2542,10 +2546,69 @@ export const conquista = pgTable(
 		personId: uuid('person_id')
 			.notNull()
 			.references(() => person.id, { onDelete: 'cascade' }),
-		chave: text('chave').$type<ChaveConquista>().notNull(),
+		chave: text('chave').$type<MarcaDoAparelho>().notNull(),
 		/** Nula nas que o aparelho já tinha antes de guardar o dia. */
 		conquistadaEm: timestamp('conquistada_em', { withTimezone: true }),
 		createdAt: createdAt()
 	},
 	(t) => [uniqueIndex('conquista_person_chave_idx').on(t.personId, t.chave)]
+);
+
+/** Emblemas da equipe: patches que a liderança cria. Com `regra`, o app entrega sozinho. */
+export const emblema = pgTable(
+	'emblema',
+	{
+		id: pk(),
+		teamId: uuid('team_id')
+			.notNull()
+			.references(() => team.id, { onDelete: 'cascade' }),
+		nome: text('nome').notNull(),
+		/** Como se ganha. */
+		descricao: text('descricao').notNull(),
+		// O desenho. As opções estão em `$shared/emblemas`, e quem confere é a API.
+		simbolo: text('simbolo').notNull(),
+		forma: text('forma').notNull(),
+		cor: text('cor').notNull(),
+		/** Nula: só a liderança entrega. */
+		regra: text('regra').$type<Regra>(),
+		/** "A partir de" quanto, nas regras que contam. */
+		meta: integer('meta'),
+		/** Falso: ninguém mais ganha, e quem tem continua com ele. */
+		ativo: boolean('ativo').notNull().default(true),
+		/** Os iniciais vêm primeiro; os da liderança, na ordem em que foram criados. */
+		ordem: integer('ordem').notNull().default(100),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [uniqueIndex('emblema_team_nome_idx').on(t.teamId, t.nome)]
+);
+
+/** Os emblemas de cada pessoa. Só ela e quem abre a ficha dela veem. */
+export const emblemaPessoa = pgTable(
+	'emblema_pessoa',
+	{
+		id: pk(),
+		emblemaId: uuid('emblema_id')
+			.notNull()
+			.references(() => emblema.id, { onDelete: 'cascade' }),
+		personId: uuid('person_id')
+			.notNull()
+			.references(() => person.id, { onDelete: 'cascade' }),
+		/** O dia em que a pessoa fez o que ele pede; nulo quando ninguém anotou. */
+		em: timestamp('em', { withTimezone: true }),
+		/** Verdadeiro quando a liderança entregou à mão. */
+		daLideranca: boolean('da_lideranca').notNull().default(false),
+		/** O que a liderança escreveu ao entregar. A pessoa lê. */
+		motivo: text('motivo'),
+		entreguePorPersonId: uuid('entregue_por_person_id').references(() => person.id, {
+			onDelete: 'set null'
+		}),
+		/** Quando o app mostrou à pessoa. */
+		vistoEm: timestamp('visto_em', { withTimezone: true }),
+		createdAt: createdAt()
+	},
+	(t) => [
+		uniqueIndex('emblema_pessoa_unica_idx').on(t.personId, t.emblemaId),
+		index('emblema_pessoa_emblema_idx').on(t.emblemaId)
+	]
 );

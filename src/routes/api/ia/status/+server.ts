@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc } from 'drizzle-orm';
 import { db } from '$server/db';
 import { aiSuggestion } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
@@ -7,6 +7,7 @@ import { can, groupsWhere } from '$server/policy/policy';
 import { carregarConfigIa, statusPublicoIa } from '$server/ia/config';
 import { INSTRUCOES } from '$server/ia/conversa';
 import { aquecerOllama } from '$server/ia/ollama';
+import { aindaValem, sugestoesVisiveis } from '$server/ia/sugestoes';
 import { ehMaster } from '$server/lideranca/regras';
 
 /**
@@ -39,19 +40,12 @@ export const GET = async ({ request, locals }) => {
 	// Quem abre o assistente vai perguntar: o modelo local já carrega. Ninguém espera por isso.
 	if (iaAtiva && basico) void aquecerOllama(config, INSTRUCOES).catch(() => {});
 
-	const todas = await banco
+	const sugestoes = await banco
 		.select()
 		.from(aiSuggestion)
-		.where(eq(aiSuggestion.teamId, actor.teamId))
+		.where(and(sugestoesVisiveis(actor), aindaValem(new Date())))
 		.orderBy(desc(aiSuggestion.createdAt))
 		.limit(30);
-
-	// RN-26: filtra sugestões para que ninguém veja sugestão fora do próprio escopo
-	const sugestoes = todas.filter((s) => {
-		if (s.kind === 'resumo_financeiro') return financeiro;
-		if (s.kind === 'divisao_grupos' || s.kind === 'sinais_atencao') return analitico;
-		return s.requestedByPersonId === actor.personId || analitico;
-	});
 
 	return json({
 		iaAtiva,

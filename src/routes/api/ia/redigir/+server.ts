@@ -6,7 +6,8 @@ import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { redigirAviso, resumirAtaComTarefas } from '$server/ia/motor';
 import { carregarConfigIa } from '$server/ia/config';
-import { NomesEscondidos, nomesConhecidos } from '$server/ia/pseudonimos';
+import { nomesConhecidos } from '$server/ia/nomes-conhecidos';
+import { NomesEscondidos } from '$server/ia/pseudonimos';
 import { redigirAvisoComLlm, resumirAtaComLlm } from '$server/ia/redacao';
 
 const redigirSchema = z.discriminatedUnion('modo', [
@@ -111,7 +112,7 @@ export const POST = async ({ request, locals }) => {
 			kind: 'redacao_aviso',
 			permissionUsed: 'ai.use_basic',
 			provider: provedorUsado,
-			promptSummary: `Redação de aviso: ${dados.tema.slice(0, 100)}`,
+			promptSummary: 'Redação de aviso',
 			tokensEstimated: tokens
 		});
 

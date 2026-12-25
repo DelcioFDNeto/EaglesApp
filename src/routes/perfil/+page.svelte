@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
@@ -9,9 +9,10 @@
 	import Marca from '$ui/Marca.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
-	import { conquista } from '$lib/conquistas/estado.svelte';
-	import MinhasConquistas from '$lib/conquistas/MinhasConquistas.svelte';
 	import { fichaDraftCompleta } from '$lib/conquistas/regras';
+	import { emblemas } from '$lib/emblemas/estado.svelte';
+	import MeusEmblemas from '$lib/emblemas/MeusEmblemas.svelte';
+	import NaCarta from '$lib/emblemas/NaCarta.svelte';
 	import CartaoEagles from '$lib/cadastro/CartaoEagles.svelte';
 	import { ehMenor as fichaDeMenor } from '$lib/cadastro/estado';
 	import { fichaDoPerfil } from '$lib/cadastro/ficha-do-perfil';
@@ -43,7 +44,8 @@
 	} from '$shared/atributos';
 	import { MAIORIDADE, idadeEm } from '$shared/idade';
 	import { api, apiCache, buscarBlobUrl, type Perfil } from '$lib/api';
-	import { enviarFotoDePerfil, FORMATOS_DA_FOTO } from '$lib/foto-de-perfil';
+	import { FORMATOS_DA_FOTO } from '$lib/foto/de-perfil';
+	import FolhaDaFoto from '$lib/foto/FolhaDaFoto.svelte';
 
 	const ehMaster = $derived((sessao.dados?.papeis ?? []).includes('master'));
 	let perfil = $state<Perfil | null>(null);
@@ -55,7 +57,7 @@
 	let mensagem = $state<string | undefined>(undefined);
 	let erro = $state<string | undefined>(undefined);
 	let salvando = $state(false);
-	let enviandoFoto = $state(false);
+	let folhaDaFoto = $state<FolhaDaFoto>();
 	let erroFoto = $state<string | undefined>(undefined);
 	let fotoExibida = $state<string | null>(null);
 
@@ -153,27 +155,33 @@
 		};
 	});
 
-	async function enviarFotoPerfil(e: Event) {
-		const input = e.currentTarget as HTMLInputElement;
-		const arquivo = input.files?.[0];
-		input.value = '';
-		if (!arquivo) return;
+	/** Só a foto guardada no app se ajusta: a de um link externo o navegador mostra, mas não recorta. */
+	const fotoAjustavel = $derived(fotoExibida?.startsWith('blob:') ? fotoExibida : null);
 
-		erroFoto = undefined;
+	function escolherFoto(e: Event & { currentTarget: HTMLInputElement }) {
+		const campo = e.currentTarget;
+		const arquivo = campo.files?.[0];
+		// Limpa para que escolher a mesma foto de novo também funcione.
+		campo.value = '';
+		if (arquivo) erroFoto = folhaDaFoto!.abrir(arquivo) ?? undefined;
+	}
+
+	async function fotoNoPerfil(url: string) {
 		erro = undefined;
-		mensagem = undefined;
+		erroFoto = undefined;
+		formFotoUrl = url;
+		mensagem = 'Foto atualizada no seu perfil.';
+		toasts.sucesso('Foto atualizada.');
+		// Só a leitura se refaz: o que já foi digitado nos outros campos fica.
+		perfil = await apiCache.perfil(0).catch(() => perfil);
+	}
 
-		enviandoFoto = true;
-		try {
-			formFotoUrl = await enviarFotoDePerfil(arquivo);
-			mensagem = 'Foto atualizada no seu perfil.';
-			toasts.sucesso('Foto atualizada.');
-			await carregarPerfil(true);
-		} catch (err: unknown) {
-			erroFoto = err instanceof Error ? err.message : 'Não foi possível enviar a foto.';
-		} finally {
-			enviandoFoto = false;
-		}
+	async function editarOCampo(campo: string) {
+		editando = true;
+		await tick();
+		const alvo = document.getElementById(campo);
+		alvo?.focus({ preventScroll: true });
+		alvo?.scrollIntoView({ block: 'center' });
 	}
 
 	const STATUS_ROTULO: Record<string, string> = {
@@ -323,7 +331,7 @@
 				editando = false;
 				await carregarPerfil(true);
 				if (!fichaCompletaAntes && fichaDraftCompleta(perfil?.atributos)) {
-					conquista.celebrar('ficha-draft');
+					emblemas.fez('ficha-draft');
 				}
 			} else {
 				erro = dados.erro ?? 'Não foi possível atualizar o perfil.';
@@ -459,20 +467,28 @@
 
 							<div class="foto-upload-controles">
 								<div class="foto-upload-botoes">
-									<label class="botao-arquivo" class:ocupado={enviandoFoto}>
+									<label class="botao-arquivo">
 										<input
 											id="fotoArquivo"
 											type="file"
 											accept={FORMATOS_DA_FOTO}
-											onchange={enviarFotoPerfil}
-											disabled={enviandoFoto}
+											onchange={escolherFoto}
 										/>
-										<span>{enviandoFoto ? 'Enviando foto…' : 'Escolher imagem'}</span>
+										<span>Escolher imagem</span>
 									</label>
+									{#if fotoAjustavel}
+										<Botao
+											variante="secundario"
+											tamanho="compacto"
+											onclick={() => folhaDaFoto!.abrir(fotoAjustavel)}
+										>
+											Ajustar enquadramento
+										</Botao>
+									{/if}
 									{#if formFotoUrl.trim()}
 										<Botao
 											variante="texto"
-											desabilitado={enviandoFoto}
+											tamanho="compacto"
 											onclick={() => {
 												formFotoUrl = '';
 												erroFoto = undefined;
@@ -580,9 +596,7 @@
 					</fieldset>
 
 					<div class="acoes">
-						<Botao tipo="submit" largura="cheia" carregando={salvando} desabilitado={enviandoFoto}>
-							Salvar alterações
-						</Botao>
+						<Botao tipo="submit" largura="cheia" carregando={salvando}>Salvar alterações</Botao>
 						<Botao
 							variante="texto"
 							largura="cheia"
@@ -617,6 +631,7 @@
 									semDraft={fichaDeMenor(fichaCarta)}
 									premio={perfil.premio ?? null}
 									cargos={perfil.cargos ?? []}
+									emblemas={perfil.emblemasNaCarta?.length ? naCarta : undefined}
 								/>
 							{/if}
 							<div class="chips-perfil">
@@ -743,8 +758,17 @@
 							<OndeServiu servicos={perfil.ondeServiu} />
 						{/if}
 
-						{#if perfil.conquistas}
-							<MinhasConquistas pessoaId={perfil.id} guardadas={perfil.conquistas} />
+						{#if perfil.emblemasNaCarta}
+							<MeusEmblemas
+								aoEditar={editarOCampo}
+								aoMudarACarta={(emblemasNaCarta) => {
+									if (perfil) perfil = { ...perfil, emblemasNaCarta };
+								}}
+							/>
+						{:else if perfil.conquistas}
+							{#await import('$lib/conquistas/MinhasConquistas.svelte') then { default: MinhasConquistas }}
+								<MinhasConquistas pessoaId={perfil.id} guardadas={perfil.conquistas} />
+							{/await}
 						{/if}
 
 						<CamposPersonalizados pessoaId={perfil.id} proprio aoSalvar={(m) => (mensagem = m)} />
@@ -785,6 +809,12 @@
 		{/if}
 	</div>
 </main>
+
+{#snippet naCarta()}
+	<NaCarta emblemas={perfil?.emblemasNaCarta ?? []} />
+{/snippet}
+
+<FolhaDaFoto bind:this={folhaDaFoto} aoEnviar={fotoNoPerfil} />
 
 <style>
 	.atalhos-conta {
@@ -1160,11 +1190,10 @@
 		transition:
 			border-color var(--transicao),
 			color var(--transicao),
-			opacity var(--transicao),
 			transform var(--dur-toque) var(--ease-saida);
 	}
 
-	.botao-arquivo:active:not(.ocupado) {
+	.botao-arquivo:active {
 		transform: scale(0.97);
 	}
 
@@ -1185,20 +1214,15 @@
 		outline-offset: 2px;
 	}
 
-	.botao-arquivo.ocupado {
-		opacity: 0.65;
-		cursor: not-allowed;
-	}
-
 	@media (hover: hover) and (pointer: fine) {
-		.botao-arquivo:hover:not(.ocupado) {
+		.botao-arquivo:hover {
 			border-color: var(--cor-marca);
 			color: var(--cor-marca);
 		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.botao-arquivo:active:not(.ocupado) {
+		.botao-arquivo:active {
 			transform: none;
 		}
 	}

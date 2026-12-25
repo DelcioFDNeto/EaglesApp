@@ -39,7 +39,7 @@ const serviu = or(
 );
 
 /** Os encontros que terminaram no período, um por pessoa que serviu, do mais recente ao mais antigo. */
-function encontrosServidos(
+export function encontrosServidos(
 	banco: Database,
 	teamId: string,
 	{ desde, ate }: { desde?: Date; ate: Date },

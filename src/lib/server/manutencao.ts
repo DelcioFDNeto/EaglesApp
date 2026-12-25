@@ -1,6 +1,8 @@
-import { and, eq, isNotNull, lt, ne, or } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import type { Database } from './db';
 import {
+	aiInteractionLog,
+	aiSuggestion,
 	cadastroPendente,
 	cadastroRecebido,
 	eventoMidia,
@@ -12,6 +14,7 @@ import { limparFotosGuardadas } from './arquivos/limpar-foto';
 import { NOME_CADASTRO_ANONIMIZADO, apagarCopiasAntigas } from './pessoas/copias';
 import { pruneSessions } from './auth/session';
 import { pruneRateLimits } from './auth/ratelimit';
+import { conferirTodasAsEquipes } from './emblemas/conferir';
 import { conferirMidiasEmPreparo } from './midias/momentos';
 import { iniciarFila, pararFila } from './notificacoes/fila';
 import { gerarLembretesAniversario, gerarLembretesAutomaticos } from './notificacoes/motor';
@@ -23,13 +26,15 @@ import { estenderSeriesAtivas } from './eventos/recorrencia';
 /**
  * Limpeza periódica da API.
  *
- * Sem isto, quatro coisas só cresciam enquanto a API estivesse no ar:
+ * Sem isto, cinco coisas só cresciam enquanto a API estivesse no ar:
  *   - o mapa do rate limit em memória (uma entrada por IP e por e-mail
  *     tentado — um ataque de força bruta o faria crescer sem limite);
  *   - as tabelas de sessões e de links de redefinição de senha;
  *   - as fotos de perfil que ninguém usa mais;
  *   - os pedidos de acesso ("Solicitar acesso") e o nome em fichas descartadas
- *     com mais de 90 dias (LGPD: minimização e retenção limitada).
+ *     com mais de 90 dias (LGPD: minimização e retenção limitada);
+ *   - o que passou pela IA: as sugestões vencidas (7 dias) e o registro de uso
+ *     com mais de 90 dias. A decisão sobre cada sugestão continua na auditoria.
  *
  * Ela também apaga o nome que ficou nos registros de quem foi excluído
  * definitivamente antes da migração 0028, e tira o lugar, a data e o aparelho
@@ -46,6 +51,8 @@ const A_CADA_30_MIN = 30 * 60_000;
 const A_CADA_6_H = 6 * 60 * 60_000;
 const DIAS_GUARDAR_RESET = 7;
 const DIAS_GUARDAR_CADASTROS = 90;
+const DIAS_GUARDAR_SUGESTOES = 7;
+const DIAS_GUARDAR_USO_DA_IA = 90;
 
 export type ResultadoLimpeza = {
 	sessoes: number;
@@ -57,6 +64,10 @@ export type ResultadoLimpeza = {
 	fichasDescartadas: number;
 	/** Fotos e vídeos que ficaram em `enviando` por mais de 24 h (o envio parou no meio). */
 	midiasAbandonadas: number;
+	/** Avisos, atas e análises da IA que já venceram, decididos ou não. */
+	sugestoesDaIa: number;
+	/** Linhas do registro de quem usou a IA. */
+	usosDaIa: number;
 };
 
 /** Remove o que já não serve a ninguém no banco. */
@@ -107,6 +118,24 @@ export async function limparBanco(db: Database): Promise<ResultadoLimpeza> {
 		)
 		.returning({ id: cadastroRecebido.id });
 
+	const agora = Date.now();
+	const sugestoes = await db
+		.delete(aiSuggestion)
+		.where(
+			or(
+				lt(aiSuggestion.expiresAt, new Date(agora)),
+				and(
+					isNull(aiSuggestion.expiresAt),
+					lt(aiSuggestion.createdAt, new Date(agora - DIAS_GUARDAR_SUGESTOES * 86_400_000))
+				)
+			)
+		)
+		.returning({ id: aiSuggestion.id });
+	const usos = await db
+		.delete(aiInteractionLog)
+		.where(lt(aiInteractionLog.createdAt, new Date(agora - DIAS_GUARDAR_USO_DA_IA * 86_400_000)))
+		.returning({ id: aiInteractionLog.id });
+
 	return {
 		sessoes,
 		linksDeSenha: links.length,
@@ -115,7 +144,9 @@ export async function limparBanco(db: Database): Promise<ResultadoLimpeza> {
 		nomes,
 		pedidosDeAcesso: pedidos.length,
 		fichasDescartadas: descartadas.length,
-		midiasAbandonadas: abandonadas.length
+		midiasAbandonadas: abandonadas.length,
+		sugestoesDaIa: sugestoes.length,
+		usosDaIa: usos.length
 	};
 }
 
@@ -153,19 +184,9 @@ export function iniciarManutencao(banco: () => Database): void {
 	const rodarBanco = async () => {
 		try {
 			const r = await limparBanco(banco());
-			if (
-				r.sessoes +
-					r.linksDeSenha +
-					r.fotos +
-					r.arquivosOrfaos +
-					r.nomes +
-					r.pedidosDeAcesso +
-					r.fichasDescartadas +
-					r.midiasAbandonadas >
-				0
-			) {
+			if (Object.values(r).some((n) => n > 0)) {
 				console.log(
-					`[MANUTENÇÃO] removidos: ${r.sessoes} sessões, ${r.linksDeSenha} links de senha, ${r.fotos} fotos sem uso, ${r.arquivosOrfaos} arquivos órfãos, ${r.nomes} nomes de pessoas excluídas, ${r.pedidosDeAcesso} pedidos de acesso, ${r.fichasDescartadas} nomes de fichas descartadas e ${r.midiasAbandonadas} envios de fotos e vídeos abandonados`
+					`[MANUTENÇÃO] removidos: ${r.sessoes} sessões, ${r.linksDeSenha} links de senha, ${r.fotos} fotos sem uso, ${r.arquivosOrfaos} arquivos órfãos, ${r.nomes} nomes de pessoas excluídas, ${r.pedidosDeAcesso} pedidos de acesso, ${r.fichasDescartadas} nomes de fichas descartadas, ${r.midiasAbandonadas} envios de fotos e vídeos abandonados, ${r.sugestoesDaIa} sugestões vencidas e ${r.usosDaIa} registros de uso da IA`
 				);
 			}
 		} catch (erro) {
@@ -181,6 +202,12 @@ export function iniciarManutencao(banco: () => Database): void {
 			}
 		} catch (erro) {
 			console.error('[MANUTENÇÃO] falha ao estender séries recorrentes', erro);
+		}
+		try {
+			const novos = await conferirTodasAsEquipes(banco());
+			if (novos > 0) console.log(`[MANUTENÇÃO] ${novos} emblemas entregues`);
+		} catch (erro) {
+			console.error('[MANUTENÇÃO] falha ao conferir os emblemas', erro);
 		}
 		// Por último: na primeira rodada depois da 0048 pode levar alguns minutos.
 		try {

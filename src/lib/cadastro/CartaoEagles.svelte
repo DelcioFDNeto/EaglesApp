@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { buscarFotoUrl, type CargoPessoa } from '$lib/api';
 	import { ARTE } from '$ui/arte';
 	import {
@@ -39,7 +40,8 @@
 		semDraft = false,
 		contexto = 'cadastro',
 		premio = null,
-		cargos = []
+		cargos = [],
+		emblemas = undefined
 	}: {
 		ficha: Ficha;
 		revelar?: boolean;
@@ -49,6 +51,8 @@
 		premio?: { categoria: string; ano: number } | null;
 		/** Cargos ativos na equipe (ex.: Líder, Conselheiro). */
 		cargos?: CargoPessoa[];
+		/** Os que a pessoa escolheu mostrar. Vêm prontos: a ficha do cadastro não carrega os desenhos. */
+		emblemas?: Snippet;
 	} = $props();
 
 	const noPerfil = $derived(contexto === 'perfil');
@@ -174,6 +178,8 @@
 				{/if}
 			</div>
 		{/if}
+
+		{@render emblemas?.()}
 
 		{#if !semDraft && talentosVisiveis.length > 0}
 			<ul class="talentos" aria-label="Talentos">

@@ -2,12 +2,14 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	antesDosOutros,
 	autorizacao,
+	avisoDoEmblema,
 	cancelarPelaApi,
 	criarEvento,
 	criarPelaApi,
 	daquiADias,
 	definirNotificacoes,
 	entrarComo,
+	entregarEmblemaPelaApi,
 	idsDe,
 	maisOpcoes,
 	monitorarErros,
@@ -136,11 +138,13 @@ test.describe('E2E 20 — Do convite à resposta', () => {
 		);
 		await verificarSemOverflow(membro, 'inicio com a pergunta');
 
+		// Responder daqui também confere os emblemas.
+		await entregarEmblemaPelaApi(page, 'Do Início (E2E)', ['João Vitor Cavalcanti']);
 		await vou.click();
 		await expect(cartao.getByText('Você vai', { exact: true })).toBeVisible();
 		await expect(vou).toHaveCount(0);
 		await expect(mudar).toBeFocused();
-		await expect(membro.locator('.conquista', { hasText: 'Presença confirmada' })).toBeVisible();
+		await expect(avisoDoEmblema(membro, 'Do Início (E2E)')).toBeVisible();
 		await expect(membro).toHaveURL(/\/inicio$/);
 		await verificarSemOverflow(membro, 'inicio com a resposta');
 

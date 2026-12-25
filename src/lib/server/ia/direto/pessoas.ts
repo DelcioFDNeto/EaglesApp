@@ -5,6 +5,7 @@ import { groupMember, person, personProfile } from '$server/db/schema';
 import { naoEhMaster } from '$server/lideranca/regras';
 import { carregarPessoasAtivasDaEquipe } from '$server/pessoas/ativas';
 import { listarEstagios } from '$server/pessoas/jornada';
+import { nascimentoQueVale } from '$server/pessoas/nascimento';
 import { can, groupsWhere, type Actor } from '$server/policy/policy';
 import { diaDoEncontro } from '$shared/convite';
 import { limitesDoMes, mesDe } from '$shared/financeiro/meses';
@@ -125,8 +126,7 @@ async function aniversariosDesde(p: Pedido, desde: number): Promise<Aniversario[
 		.select({
 			id: person.id,
 			nome: person.fullName,
-			nascimento: person.birthDate,
-			noPerfil: personProfile.birthDate
+			nascimento: nascimentoQueVale
 		})
 		.from(person)
 		.leftJoin(personProfile, eq(personProfile.personId, person.id))
@@ -134,7 +134,7 @@ async function aniversariosDesde(p: Pedido, desde: number): Promise<Aniversario[
 	const ano = new Date(desde * 86_400_000).getUTCFullYear();
 	return linhas
 		.flatMap((x) => {
-			const m = /^\d{4}-(\d{2})-(\d{2})/.exec(x.nascimento ?? x.noPerfil ?? '');
+			const m = /^\d{4}-(\d{2})-(\d{2})/.exec(x.nascimento ?? '');
 			if (!m) return [];
 			const [mes, doMes] = [Number(m[1]), Number(m[2])];
 			// Como na tela, 29/02 é sempre de fevereiro: em ano comum, conta no último dia dele.

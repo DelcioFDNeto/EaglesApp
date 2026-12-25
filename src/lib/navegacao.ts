@@ -31,7 +31,8 @@ export type NomeIcone =
 	| 'sair'
 	| 'calendario'
 	| 'bolo'
-	| 'trofeu';
+	| 'trofeu'
+	| 'emblema';
 
 export type Secao = 'dia_a_dia' | 'cuidar' | 'administrar' | 'conta';
 
@@ -54,6 +55,7 @@ export type TomModulo =
 	| 'lideranca'
 	| 'calendario'
 	| 'hall'
+	| 'emblemas'
 	| 'neutro';
 
 export type ItemNav = {
@@ -178,6 +180,15 @@ export function itensNavegacao(permissoes: readonly string[]): ItemNav[] {
 			secao: 'cuidar',
 			tom: 'frequencia',
 			descricao: 'Quem tem vindo e quem sumiu'
+		},
+		tem(permissoes, 'emblem.manage') && {
+			href: '/emblemas',
+			rotulo: 'Emblemas',
+			rotuloCurto: 'Emblemas',
+			icone: 'emblema',
+			secao: 'cuidar',
+			tom: 'emblemas',
+			descricao: 'O que a equipe pode ganhar e quem já ganhou'
 		},
 		tem(permissoes, 'finance.view_all', 'finance.view_group', 'finance.view_own') && {
 			href: '/financeiro',

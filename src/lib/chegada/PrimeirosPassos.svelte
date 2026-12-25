@@ -14,12 +14,21 @@
 	import { instalacao } from '$lib/alertas/instalacao.svelte';
 	import { lembretesChegam } from '$lib/alertas/oferta';
 	import PassosNoIphone from '$lib/alertas/PassosNoIphone.svelte';
-	import { conquista } from '$lib/conquistas/estado.svelte';
-	import { enviarFotoDePerfil, FORMATOS_DA_FOTO } from '$lib/foto-de-perfil';
+	import Emblema from '$lib/emblemas/Emblema.svelte';
+	import { emblemas } from '$lib/emblemas/estado.svelte';
+	import { FORMATOS_DA_FOTO } from '$lib/foto/de-perfil';
+	import FolhaDaFoto from '$lib/foto/FolhaDaFoto.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { dispensarChegada, type Preparo } from './preparo';
-	import { depoisDaRecusa, passosDaChegada, type Chegada, type ChavePasso } from './regras';
+	import {
+		depoisDaRecusa,
+		emblemasGanhosAqui,
+		passosDaChegada,
+		valeEmblema,
+		type Chegada,
+		type ChavePasso
+	} from './regras';
 
 	/**
 	 * Primeiros passos de quem acabou de criar o acesso. Cada linha é o próprio botão, e o que não dá
@@ -83,6 +92,7 @@
 	let recusados = $state<ChavePasso[]>([]);
 	let erro = $state<{ chave: ChavePasso; texto: string } | null>(null);
 	let foto = $state<string | null>(null);
+	let folhaDaFoto = $state<FolhaDaFoto>();
 	let passosAbertos = $state(false);
 
 	const passos = $derived(
@@ -99,15 +109,23 @@
 	const faltam = $derived(passos.filter((p) => !p.feito).map((p) => p.chave));
 	const contagem = $derived(`${passos.length - faltam.length} de ${passos.length}`);
 
+	const valem = $derived(chegada.emblemas ?? {});
+	/** Os que ganham cor aqui pousam; os de antes já chegam coloridos. */
+	const deAntes = untrack(() => passos.filter((p) => p.feito).map((p) => p.chave));
+
 	/** Como terminou: a frase fica no lugar do cartão. */
 	let desfecho = $state<'completo' | 'depois' | 'recusado' | null>(null);
 	let titulo = $state<HTMLElement>();
 	let frase = $state<HTMLElement>();
 
+	$effect(() => {
+		if (!desfecho) return emblemas.naTela(emblemasGanhosAqui(passos, valem));
+	});
+
 	async function encerrar(como: typeof desfecho, levarFoco: boolean) {
 		desfecho = como;
 		dispensarChegada(pessoaId, [...recusados, ...faltam]);
-		if (como === 'completo') conquista.celebrar('chegada');
+		if (como === 'completo') emblemas.fez('chegada');
 		if (!levarFoco) return;
 		await tick();
 		frase?.focus();
@@ -160,11 +178,14 @@
 		const arquivo = campo.files?.[0];
 		campo.value = '';
 		if (!arquivo) return;
-		void tentar('foto', async () => {
-			foto = await enviarFotoDePerfil(arquivo);
-			aoColocarFoto();
-			await concluir('foto');
-		});
+		const problema = folhaDaFoto!.abrir(arquivo);
+		erro = problema ? { chave: 'foto', texto: problema } : null;
+	}
+
+	async function fotoNoPerfil(url: string) {
+		foto = url;
+		aoColocarFoto();
+		await concluir('foto');
 	}
 
 	function instalar() {
@@ -186,13 +207,17 @@
 </script>
 
 {#snippet conteudo(chave: ChavePasso)}
+	{@const emblema = valem[chave]}
 	<span class="marcador" aria-hidden="true"></span>
 	<span class="texto">
 		<strong>{TEXTOS[chave].titulo}</strong>
-		<span>{fazendo === 'foto' && chave === 'foto' ? 'Enviando a foto…' : TEXTOS[chave].texto}</span>
+		<span>{TEXTOS[chave].texto}</span>
+		{#if emblema}<span class="visualmente-oculto">Vale o emblema {emblema.nome}.</span>{/if}
 	</span>
 	{#if fazendo === chave}
 		<span class="giro" aria-hidden="true"></span>
+	{:else if emblema}
+		<span class="por-ganhar"><Emblema {emblema} tamanho={40} apagado /></span>
 	{:else}
 		<Icone nome={TEXTOS[chave].icone} tamanho={18} class="icone-do-passo" />
 	{/if}
@@ -232,6 +257,7 @@
 				</h2>
 				<span id="{id}-contagem" class="contagem tabular">{contagem}</span>
 			</div>
+			{#if valeEmblema(passos, valem)}<p class="vale">{valeEmblema(passos, valem)}</p>{/if}
 			<BarraProgresso
 				valor={passos.length - faltam.length}
 				maximo={passos.length}
@@ -243,16 +269,22 @@
 
 		<ol>
 			{#each passos as { chave, feito } (chave)}
+				{@const emblema = valem[chave]}
 				<li class:feito class:atual={chave === faltam[0]}>
 					{#if feito}
 						<div class="linha">
 							<span class="marcador" aria-hidden="true"><Icone nome="check" tamanho={13} /></span>
 							<span class="texto">
 								<strong>{TEXTOS[chave].titulo}</strong>
-								<span>Feito</span>
+								<span>{emblema ? `Emblema “${emblema.nome}” ganho` : 'Feito'}</span>
 							</span>
 							{#if chave === 'foto' && foto}
 								<AvatarFoto src={foto} {nome} tamanho={40} />
+							{/if}
+							{#if emblema}
+								<span class:pousar={!deAntes.includes(chave)}>
+									<Emblema {emblema} tamanho={40} />
+								</span>
 							{/if}
 						</div>
 					{:else if chave === 'foto'}
@@ -299,6 +331,15 @@
 
 		{#if recusados.length > 0}
 			<p class="frase recusa" tabindex="-1" bind:this={frase}>{@render recusa()}</p>
+		{:else if valem.completo}
+			<p class="linha premio">
+				<span class="texto">
+					<span>
+						Com todos feitos, você ganha o emblema <b>{valem.completo.nome}</b>.
+					</span>
+				</span>
+				<span class="por-ganhar"><Emblema emblema={valem.completo} tamanho={40} apagado /></span>
+			</p>
 		{/if}
 
 		<div class="pe">
@@ -315,6 +356,8 @@
 		</div>
 	</section>
 {/if}
+
+<FolhaDaFoto bind:this={folhaDaFoto} aoEnviar={fotoNoPerfil} />
 
 <style>
 	.chegada {
@@ -351,6 +394,11 @@
 	.contagem {
 		font-size: var(--texto-xs);
 		font-weight: 700;
+		color: var(--cor-texto-2);
+	}
+
+	.vale {
+		font-size: var(--texto-sm);
 		color: var(--cor-texto-2);
 	}
 
@@ -451,9 +499,14 @@
 		text-wrap: pretty;
 	}
 
-	.acao :global(.icone-do-passo) {
+	.acao :global(.icone-do-passo),
+	.por-ganhar {
 		flex: none;
 		color: var(--cor-texto-3);
+	}
+
+	.premio {
+		border-top: 1px solid var(--cor-linha-sutil);
 	}
 
 	.giro {

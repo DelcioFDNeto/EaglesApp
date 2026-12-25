@@ -11,7 +11,8 @@ import { resetEnvCache } from '../../src/lib/server/env';
 import { proporAcao, type PropostaLida } from '../../src/lib/server/ia/acoes';
 import { responderDireto } from '../../src/lib/server/ia/direto';
 import { encontroDaPagina } from '../../src/lib/server/ia/direto/encontros';
-import { Pseudonimos, nomesConhecidos } from '../../src/lib/server/ia/pseudonimos';
+import { nomesConhecidos } from '../../src/lib/server/ia/nomes-conhecidos';
+import { Pseudonimos } from '../../src/lib/server/ia/pseudonimos';
 import { loadActor } from '../../src/lib/server/policy/actor';
 import type { AcaoProposta } from '../../src/lib/shared/acoes-ia';
 import {
@@ -697,6 +698,20 @@ describe('colocar na escala', () => {
 		});
 	});
 
+	it('nome com outra grafia é a pessoa do cadastro', async () => {
+		for (const nome of ['Ciclano Sousa', 'Cyclano', 'Cicllano Souza']) {
+			const { acao } = await cartao('escalar', 'lider', `coloca o ${nome} na dinâmica do PG`);
+			expect(acao, nome).toMatchObject({ pessoaId: id.ciclano, funcaoId: f.dinamica, nome: '' });
+		}
+	});
+
+	it('nem o de menor aparece para quem não o vê nas telas', async () => {
+		const { acao } = await cartao('escalar', 'conselheiro', 'coloca o Pedrynho na recepção');
+		expect(acao).toMatchObject({ pessoaId: null, homonimos: [], nome: 'Pedrynho' });
+		const doLider = await cartao('escalar', 'lider', 'coloca o Pedrynho na recepção do PG');
+		expect(doLider.acao.pessoaId).toBe(id.menor);
+	});
+
 	it('a própria pessoa, e a função que falta', async () => {
 		const { acao, texto } = await cartao('escalar', 'lider', 'me coloca na escala do culto');
 		expect(acao).toMatchObject({ encontroId: ev.culto, pessoaId: id.lider, funcaoId: null });
@@ -835,6 +850,7 @@ describe('o que ele ainda não faz', () => {
 				'/pessoas/cadastros'
 			],
 			['lider', 'dá um troféu para o Fulano', /botão Cadastrar troféu/, '/hall-da-fama'],
+			['lider', 'dá um emblema para o Fulano', /botão Entregar/, '/emblemas'],
 			// As do último: no próximo ninguém fotografou ainda.
 			['fulano', 'posta as fotos do PG', /em Momentos/, `/eventos/${ev.passado}#momentos`],
 			[
@@ -864,7 +880,8 @@ describe('o que ele ainda não faz', () => {
 			['cadastra uma pessoa nova', /liderança/],
 			['cria um grupo novo', /liderança/],
 			['aprova o pedido de acesso do Ciclano', /liderança/],
-			['dá um troféu para o Ciclano', /liderança/]
+			['dá um troféu para o Ciclano', /liderança/],
+			['dá um emblema para o Ciclano', /liderança/]
 		] as const) {
 			const r = await soTexto('fulano', texto);
 			expect(r.texto, texto).toMatch(diz);

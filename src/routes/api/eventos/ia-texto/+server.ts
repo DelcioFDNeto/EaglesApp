@@ -6,7 +6,8 @@ import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
 import { can, groupsWhere } from '$server/policy/policy';
 import { carregarConfigIa } from '$server/ia/config';
 import { gerarTextoEventoLocal } from '$server/ia/motor';
-import { NomesEscondidos, nomesConhecidos } from '$server/ia/pseudonimos';
+import { nomesConhecidos } from '$server/ia/nomes-conhecidos';
+import { NomesEscondidos } from '$server/ia/pseudonimos';
 import { gerarTextoEventoComLlm } from '$server/ia/redacao';
 import { MAX_LOCAL_URL, validarUrlLocal } from '$shared/local-evento';
 
@@ -102,7 +103,7 @@ export const POST = async ({ request, locals }) => {
 		kind: d.tipo === 'convite' ? 'convite_evento' : 'descricao_evento',
 		permissionUsed: 'event.manage',
 		provider: provedor,
-		promptSummary: `${d.tipo === 'convite' ? 'Convite' : 'Descrição'} de evento (${d.tom}): ${d.titulo.slice(0, 90)}`,
+		promptSummary: `${d.tipo === 'convite' ? 'Convite' : 'Descrição'} de evento`,
 		tokensEstimated: tokens
 	});
 
