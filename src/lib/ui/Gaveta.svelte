@@ -304,6 +304,8 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		padding: var(--esp-4);
+		/* No tour, o fim do Menu rola até passar do cartão dele. */
+		padding-bottom: calc(var(--esp-4) + var(--tour-fundo, 0px));
 	}
 
 	.fixa .painel {

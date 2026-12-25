@@ -26,6 +26,8 @@ export function monitorarErros(
 		permitir401Console?: boolean;
 		/** O visitante: a tela pergunta pela escala e pela chamada, e o servidor diz que não é com ele. */
 		permitir403Console?: boolean;
+		/** Quem lidera, na página de um encontro que ainda não abriu o check-in. */
+		permitir404Console?: boolean;
 	} = {}
 ): MonitorErros {
 	const consoleErrors: string[] = [];
@@ -37,6 +39,7 @@ export function monitorarErros(
 		const texto = msg.text();
 		if (opcoes.permitir401Console && /status of 401/i.test(texto)) return;
 		if (opcoes.permitir403Console && /status of 403/i.test(texto)) return;
+		if (opcoes.permitir404Console && /status of 404/i.test(texto)) return;
 		consoleErrors.push(texto);
 	});
 	page.on('pageerror', (err) => {

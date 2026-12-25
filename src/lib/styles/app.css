@@ -357,12 +357,16 @@ input[type='radio'] {
 .vt-assistente {
 	view-transition-name: assistente;
 }
+.vt-tour {
+	view-transition-name: tour;
+}
 
 /* O tema revela a página inteira de uma vez: sem pedaços separados. */
 html[data-vt='tema'] .vt-conteudo,
 html[data-vt='tema'] .vt-menu,
 html[data-vt='tema'] .vt-barra,
-html[data-vt='tema'] .vt-assistente {
+html[data-vt='tema'] .vt-assistente,
+html[data-vt='tema'] .vt-tour {
 	view-transition-name: none;
 }
 
@@ -377,16 +381,19 @@ html[data-vt='tema'] .vt-assistente {
 	animation-timing-function: var(--ease-saida);
 }
 
-/* Menu, barra e botão do assistente ficam parados: só o "depois", ao vivo — o
-   indicador ativo desliza dentro dele com a própria transição CSS. */
+/* Menu, barra, botão do assistente e tour ficam parados: só o "depois", ao vivo — o
+   indicador ativo desliza dentro dele com a própria transição CSS, e a luz do tour
+   segue o caminho dela sem piscar. */
 html:not([data-vt='menu'])::view-transition-old(menu-lateral),
 ::view-transition-old(barra-inferior),
-::view-transition-old(assistente) {
+::view-transition-old(assistente),
+::view-transition-old(tour) {
 	display: none;
 }
 html:not([data-vt='menu'])::view-transition-new(menu-lateral),
 ::view-transition-new(barra-inferior),
-::view-transition-new(assistente) {
+::view-transition-new(assistente),
+::view-transition-new(tour) {
 	animation: none;
 }
 

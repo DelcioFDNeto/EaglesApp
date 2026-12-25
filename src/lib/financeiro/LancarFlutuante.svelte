@@ -87,7 +87,8 @@
 	@media (min-width: 960px) {
 		.lancar {
 			right: var(--esp-6);
-			bottom: var(--esp-6);
+			/* No tour, sobe para não ficar embaixo dos controles dele. */
+			bottom: calc(var(--esp-6) + var(--tour-rodape, 0px));
 		}
 	}
 

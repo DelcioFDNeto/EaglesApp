@@ -1,1089 +1,542 @@
 <script lang="ts">
-	/**
-	 * Tour Guiado interativo do Eagles App.
-	 *
-	 * - Portalado no `<body>` (`z-index: 105`) para ficar acima da moldura e da gaveta
-	 *   do menu móvel quando ela se abre durante o tour.
-	 * - Navega de verdade entre módulos, alterna abas/segmentos (`data-aba` / `data-segmento`)
-	 *   e abre/fecha a gaveta de módulos no celular com foco luminoso animado.
-	 * - Suporta teclado (`←`, `→`, `Esc`), índice saltável por capítulo e modo automático.
-	 */
-	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { onMount, tick, untrack } from 'svelte';
+	import { beforeNavigate } from '$app/navigation';
 	import { movimentoReduzido } from '$lib/transicoes';
-	import Icone from '$ui/Icone.svelte';
+	import Capa from './Capa.svelte';
+	import Comando from './Comando.svelte';
 	import { tour } from './estado.svelte';
-	import { calcularPosicaoCartao, type PassoTour, type RetanguloAlvo } from './roteiro';
+	import Explicacao from './Explicacao.svelte';
+	import Fim from './Fim.svelte';
+	import { lugarDoBalao, type Caixa } from './geometria';
+	import Luz from './Luz.svelte';
+	import type { Mira } from './mira';
+	import { motor } from './motor.svelte';
+	import { Palco, telaAberta, type Cena } from './palco';
+	import { rolarAte } from './rolagem';
+	import { tempoDeLeitura, type BotaoTour } from './roteiro';
 
-	const AUTO_MS = 4800;
+	/**
+	 * O tour guiado: junta o motor (em que passo a pessoa está), o palco (a tela
+	 * do passo) e a luz. No computador, a explicação fica ao lado do botão e os
+	 * controles, no canto; no celular, tudo vai em um cartão embaixo.
+	 *
+	 * A moldura só monta este componente com o tour aberto.
+	 */
 
-	let alvoEl = $state<HTMLElement | null>(null);
-	let alvoRect = $state<RetanguloAlvo | null>(null);
-	let vw = $state(1280);
-	let vh = $state(800);
-	let cartaoW = $state(360);
-	let cartaoH = $state(240);
-	let roteiroAberto = $state(false);
-	let mostrandoCarregando = $state(false);
-	let pulsoChave = $state(0);
-	let elementoFocadoAntes: HTMLElement | null = null;
+	const VAZIA: Cena = { alvos: [], pinos: [] };
 
-	let seq = 0;
-	let timerAuto: ReturnType<typeof setTimeout> | undefined;
-	let timerCarregando: ReturnType<typeof setTimeout> | undefined;
-	let rafMedir = 0;
+	let raiz: HTMLElement;
+	let comando: HTMLElement | undefined = $state();
+	let balao: HTMLElement | undefined = $state();
+	let mira: Mira | undefined = $state();
+	let cena = $state.raw<Cena>(VAZIA);
+	/** A tela do passo abriu e a luz já está no lugar. */
+	let pronta = $state(false);
+	/** A tela está demorando: a explicação aparece sem esperar por ela. */
+	let demorou = $state(false);
+	let caminho = $state<string | null>(null);
+	let escondida = $state(false);
 
-	const passo = $derived(tour.passoAtual);
-	const ehPrimeiro = $derived(tour.indice <= 0);
-	const ehUltimo = $derived(tour.total > 0 && tour.indice >= tour.total - 1);
-	const progresso = $derived(tour.total > 0 ? (tour.indice + 1) / tour.total : 0);
+	const computador = $derived(motor.plataforma === 'desktop');
+	const naCapa = $derived(motor.vista === 'capa');
+	const passo = $derived(motor.passo);
+	const idDoPasso = $derived(passo?.id);
+	const comBalao = $derived(computador && (pronta || demorou));
+	const titulo = $derived(naCapa || !passo ? 'Tour guiado' : `Tour guiado: ${passo.titulo}`);
 
-	const posicao = $derived(
-		calcularPosicaoCartao({
-			alvo: alvoRect,
-			vw,
-			vh,
-			cartaoW: Math.max(260, cartaoW),
-			cartaoH: Math.max(180, cartaoH),
-			plataforma: tour.plataforma,
-			preferencia: passo?.ladoDesktop,
-			preferenciaMovel: passo?.ladoMovel
-		})
+	/** A tela em que o tour foi aberto, para "Explicar esta tela". */
+	const telaDaqui = untrack(() => (motor.curto ? null : telaAberta(motor.modulos)));
+
+	let pedido: AbortController | null = null;
+	const palco = new Palco(
+		untrack(() => motor),
+		{ tocar, aoMudar }
 	);
 
-	function esperar(ms: number): Promise<void> {
-		return new Promise((resolver) => setTimeout(resolver, ms));
+	const pausa = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+	const comMovimento = () => !motor.semMovimento && !movimentoReduzido();
+
+	// --- O passo ---------------------------------------------------------------
+
+	$effect(() => {
+		void idDoPasso;
+		const capa = naCapa;
+		void motor.plataforma;
+		if (!mira) return;
+		untrack(() => (capa ? recolher() : void chegar()));
+	});
+
+	/** Na capa não há o que iluminar. */
+	function recolher() {
+		pedido?.abort();
+		cena = VAZIA;
+		pronta = false;
+		tour.menuMovelSolicitado = false;
+		mira?.apontar([], comMovimento());
 	}
 
-	function elementoVisivel(el: HTMLElement | null): el is HTMLElement {
-		if (!el || !el.isConnected) return false;
-		const r = el.getBoundingClientRect();
-		return r.width > 4 && r.height > 4;
+	async function chegar() {
+		const agora = motor.passo;
+		if (!agora) return;
+		pedido?.abort();
+		const { signal } = (pedido = new AbortController());
+		const animado = comMovimento();
+		pronta = false;
+		demorou = false;
+		caminho = null;
+		const relogio = setTimeout(() => (demorou = !signal.aborted), 320);
+		signal.addEventListener('abort', () => clearTimeout(relogio));
+
+		// A tela de antes vai sair: a luz fecha em vez de ficar apontando para o nada.
+		if (!cena.alvos.every((el) => el.isConnected)) mira?.apontar([], animado);
+		const nova = await palco.montar(agora, { animado, sinal: signal });
+		clearTimeout(relogio);
+		if (!nova || signal.aborted) return;
+
+		if (agora.tipo === 'modulo') caminho = porOnde(nova.alvos[0]);
+		await mostrar(nova, animado);
+		if (signal.aborted) return;
+		pronta = true;
+		// A gaveta puxa o foco para ela quando abre: ele volta para o tour.
+		if (!raiz.contains(document.activeElement)) focarSeguir();
 	}
 
-	function buscarAlvo(seletores: string[]): HTMLElement | null {
-		for (const sel of seletores) {
-			const lista = document.querySelectorAll<HTMLElement>(sel);
-			for (const el of lista) {
-				if (elementoVisivel(el)) return el;
-			}
-		}
+	async function mostrar(nova: Cena, animado: boolean) {
+		cena = nova;
+		// O cartão do celular cresce com o texto: mede a área livre depois dele.
+		await tick();
+		abrirEspaco();
+		const alvo = nova.alvos[0];
+		if (alvo) rolarAte(alvo, areaDeRolagem(alvo), animado);
+		mira?.apontar(nova.alvos, animado);
+	}
+
+	/** Mostra onde a aba fica e "toca" nela, antes de abrir. */
+	async function tocar(el: Element, sinal: AbortSignal) {
+		rolarAte(el, areaDeRolagem(el), true);
+		mira?.apontar([el], true);
+		await pausa(300);
+		if (sinal.aborted) return;
+		mira?.tocar();
+		await pausa(130);
+	}
+
+	/** A tela mudou enquanto a pessoa lia: a luz acompanha, sem rolar de novo. */
+	function aoMudar() {
+		if (naCapa || !pronta || !motor.passo) return;
+		const nova = palco.reler(motor.passo);
+		if (!nova) return;
+		const mudou =
+			nova.alvos.length !== cena.alvos.length || nova.alvos.some((el, i) => el !== cena.alvos[i]);
+		cena = nova;
+		if (mudou) mira?.apontar(nova.alvos, comMovimento());
+		else mira?.acordar();
+	}
+
+	function porOnde(item: Element | undefined): string | null {
+		if (computador || !item) return null;
+		if (item.matches('[href="/menu"]')) return 'No celular, ele abre pelo Menu, na barra de baixo.';
+		if (item.closest('.topo-movel')) return 'No celular, ele abre pelo topo da tela.';
 		return null;
 	}
 
-	function medirRetangulo(el: HTMLElement | null): RetanguloAlvo | null {
-		if (!elementoVisivel(el)) return null;
-		const r = el.getBoundingClientRect();
-		const pad = 6;
-		const left = Math.max(4, r.left - pad);
-		const top = Math.max(4, r.top - pad);
-		const right = Math.min(vw - 4, r.right + pad);
-		const maxAltura =
-			el.tagName === 'MAIN' ? Math.min(r.height + pad * 2, vh * 0.42) : r.height + pad * 2;
-		const bottom = Math.min(vh - 4, top + maxAltura);
-		const width = Math.max(24, right - left);
-		const height = Math.max(24, bottom - top);
-		return { left, top, width, height };
+	// --- Onde cada coisa cabe --------------------------------------------------
+
+	/** Onde o conteúdo está à vista: no celular, entre o topo e o cartão do tour. */
+	function area(): Caixa {
+		if (computador || !comando) return { x: 0, y: 0, largura: innerWidth, altura: innerHeight };
+		const acima = document.querySelector(
+			tour.menuMovelSolicitado ? '.gaveta .topo' : '.topo-movel'
+		);
+		const y = Math.max(0, acima?.getBoundingClientRect().bottom ?? 0);
+		return {
+			x: 0,
+			y,
+			largura: innerWidth,
+			altura: Math.max(0, comando.getBoundingClientRect().top - 6 - y)
+		};
 	}
 
-	function atualizarMedicao() {
-		if (typeof window === 'undefined') return;
-		vw = window.innerWidth;
-		vh = window.innerHeight;
-		if (tour.ativo) {
-			tour.atualizarPlataforma(vw);
-			alvoRect = medirRetangulo(alvoEl);
-		}
+	/** No computador, quem passaria por baixo dos controles para acima deles. */
+	function areaDeRolagem(el: Element): Caixa {
+		const livre = area();
+		if (!computador || !comando) return livre;
+		const c = comando.getBoundingClientRect();
+		if (el.getBoundingClientRect().right > c.left - 16) livre.altura = c.top - 12;
+		return livre;
 	}
 
-	function agendarMedicao() {
-		if (rafMedir) return;
-		rafMedir = requestAnimationFrame(() => {
-			rafMedir = 0;
-			atualizarMedicao();
-		});
+	let onde: Caixa | null = null;
+	function aoDesenhar(alvo: Caixa | null) {
+		onde = alvo;
+		colocarBalao();
 	}
 
-	async function aguardarSemEsqueleto(meuSeq: number, maxMs = 950) {
-		const limite = performance.now() + maxMs;
-		while (performance.now() < limite) {
-			if (meuSeq !== seq || !tour.ativo) return;
-			if (!document.querySelector('main.conteudo .esqueleto')) return;
-			await esperar(60);
-		}
+	function colocarBalao() {
+		if (!balao || !comando) return;
+		const tamanho = { largura: balao.offsetWidth, altura: balao.offsetHeight };
+		const menu = document.querySelector('.lateral')?.getBoundingClientRect().right ?? 0;
+		const livre = { x: menu, y: 0, largura: innerWidth - menu, altura: innerHeight };
+		const c = comando.getBoundingClientRect();
+		const controles = { x: c.x, y: c.y, largura: c.width, altura: c.height };
+		const lugar = lugarDoBalao(pronta ? onde : null, tamanho, livre, controles);
+		balao.dataset.lado = lugar.lado;
+		balao.style.transform = `translate(${Math.round(lugar.x)}px, ${Math.round(lugar.y)}px)`;
+		balao.style.setProperty('--seta', `${lugar.seta}px`);
 	}
 
-	async function tentarClicarAba(passoAtual: PassoTour, meuSeq: number) {
-		const acao = passoAtual.clicarAba;
-		if (!acao) return;
-		const seletor =
-			acao.tipo === 'aba'
-				? `button[role="tab"][data-aba="${acao.valor}"]`
-				: `button[data-segmento="${acao.valor}"]`;
-		const limite = performance.now() + 700;
-		let btn: HTMLButtonElement | null = null;
-		while (performance.now() < limite) {
-			if (meuSeq !== seq || !tour.ativo) return;
-			const encontrado = document.querySelector<HTMLButtonElement>(seletor);
-			if (encontrado && elementoVisivel(encontrado)) {
-				btn = encontrado;
-				break;
-			}
-			await esperar(60);
-		}
-		if (!btn || meuSeq !== seq || !tour.ativo) return;
-		const jaAtiva =
-			btn.getAttribute('aria-selected') === 'true' ||
-			btn.getAttribute('aria-checked') === 'true' ||
-			btn.getAttribute('aria-pressed') === 'true' ||
-			btn.classList.contains('ativa') ||
-			btn.classList.contains('ativo');
-		if (!jaAtiva) {
-			btn.click();
-			await tick();
-			await esperar(movimentoReduzido() ? 20 : 210);
-		}
-	}
-
-	async function executarPasso(passoAtual: PassoTour) {
-		const meuSeq = ++seq;
-		clearTimeout(timerAuto);
-		clearTimeout(timerCarregando);
-		roteiroAberto = false;
-		tour.navegando = true;
-		mostrandoCarregando = false;
-		timerCarregando = setTimeout(() => {
-			if (meuSeq === seq && tour.navegando) mostrandoCarregando = true;
-		}, 240);
-
-		const reduzido = movimentoReduzido();
-
-		// 1. Coordena a gaveta do Menu no celular.
-		const abrirGaveta = tour.plataforma === 'mobile' && passoAtual.menuMovelAberto === true;
-		if (abrirGaveta && !tour.menuMovelSolicitado) {
-			tour.menuMovelSolicitado = true;
-			await tick();
-			await esperar(reduzido ? 40 : 420);
-		} else if (!abrirGaveta && tour.menuMovelSolicitado) {
-			tour.menuMovelSolicitado = false;
-			await tick();
-			await esperar(reduzido ? 30 : 280);
-		}
-		if (meuSeq !== seq || !tour.ativo) return;
-
-		// 2. Navega para a rota do módulo, se diferente da atual.
-		const destino = new URL(passoAtual.rota, window.location.origin);
-		const rotaAtual = `${window.location.pathname}${window.location.search}`;
-		const rotaDestino = `${destino.pathname}${destino.search}`;
-		const precisaNavegar = destino.search
-			? rotaAtual !== rotaDestino
-			: window.location.pathname !== destino.pathname;
-		if (precisaNavegar) {
-			await goto(rotaDestino, { keepFocus: true, noScroll: false });
-			await tick();
-			await esperar(reduzido ? 20 : 180);
-		}
-		if (meuSeq !== seq || !tour.ativo) return;
-
-		// 3. Aguarda esqueletos de carga rápida (se a API ainda estiver respondendo).
-		await aguardarSemEsqueleto(meuSeq);
-		if (meuSeq !== seq || !tour.ativo) return;
-
-		// 4. Alterna a aba/segmento interna do módulo, quando o passo pede.
-		await tentarClicarAba(passoAtual, meuSeq);
-		if (meuSeq !== seq || !tour.ativo) return;
-
-		// 5. Encontra o elemento alvo (com pequena espera para render pós-aba).
-		let encontrado: HTMLElement | null = null;
-		const limiteAlvo = performance.now() + 550;
-		while (performance.now() < limiteAlvo) {
-			if (meuSeq !== seq || !tour.ativo) return;
-			encontrado = buscarAlvo(passoAtual.seletores);
-			if (encontrado) break;
-			await esperar(55);
-		}
-		if (meuSeq !== seq || !tour.ativo) return;
-
-		// 6. Rola suavemente até o alvo quando estiver fora da área visível.
-		if (encontrado) {
-			const r = encontrado.getBoundingClientRect();
-			const fora = r.top < 16 || r.bottom > window.innerHeight - 16;
-			if (fora && !encontrado.closest('.lateral, .barra-inferior, .topo-movel')) {
-				encontrado.scrollIntoView({
-					behavior: reduzido ? 'auto' : 'smooth',
-					block: 'center',
-					inline: 'nearest'
-				});
-				await esperar(reduzido ? 20 : 240);
-			}
-		}
-		if (meuSeq !== seq || !tour.ativo) return;
-
-		clearTimeout(timerCarregando);
-		mostrandoCarregando = false;
-		tour.navegando = false;
-
-		vw = window.innerWidth;
-		vh = window.innerHeight;
-		alvoEl = encontrado;
-		alvoRect = medirRetangulo(encontrado);
-		pulsoChave += 1;
-
-		// Re-mede depois do assentamento da fonte/layout (e da animação da gaveta no celular).
-		requestAnimationFrame(() => {
-			if (meuSeq === seq && tour.ativo) {
-				alvoRect = medirRetangulo(alvoEl);
-				const cartao = document.querySelector<HTMLElement>('.cartao-tour');
-				if (cartao && !cartao.contains(document.activeElement)) {
-					cartao.focus({ preventScroll: true });
-				}
-			}
-		});
-		if (abrirGaveta && !reduzido) {
-			setTimeout(() => {
-				if (meuSeq === seq && tour.ativo) {
-					alvoRect = medirRetangulo(alvoEl);
-				}
-			}, 180);
-		}
-	}
-
+	// Põe o balão no lugar antes do primeiro quadro, para ele não piscar no canto.
 	$effect(() => {
-		const ativo = tour.ativo;
-		const atual = tour.passoAtual;
-		untrack(() => {
-			if (!ativo || !atual) {
-				seq += 1;
-				clearTimeout(timerAuto);
-				clearTimeout(timerCarregando);
-				alvoEl = null;
-				alvoRect = null;
-				roteiroAberto = false;
-				mostrandoCarregando = false;
-				return;
-			}
-			void executarPasso(atual);
-		});
+		void pronta;
+		if (balao) untrack(colocarBalao);
 	});
 
-	// Gerencia o foco: salva o elemento previamente focado ao abrir, move o foco
-	// para o cartão do tour ao abrir e ao trocar de etapa, e restaura ao encerrar.
-	$effect(() => {
-		const ativo = tour.ativo;
-		const passoAtual = tour.passoAtual;
+	/** A barra de baixo do celular: o cartão fica em cima dela. */
+	const ACIMA_DA_BARRA = 64;
+	let espaco = 0;
 
-		if (ativo && !elementoFocadoAntes) {
-			elementoFocadoAntes = document.activeElement as HTMLElement | null;
-		}
+	/**
+	 * O fim da tela rola até passar do cartão. O espaço só cresce, para a tela
+	 * não pular entre os passos, e segue os que mostram um botão: a abertura do
+	 * módulo é um cartão bem maior.
+	 */
+	function abrirEspaco() {
+		const tipo = motor.passo?.tipo;
+		if (!comando || (tipo !== 'tela' && tipo !== 'botao')) return;
+		if (comando.offsetHeight <= espaco) return;
+		espaco = comando.offsetHeight;
+		const { style } = document.documentElement;
+		style.setProperty('--tour-rodape', `${espaco + 16}px`);
+		style.setProperty('--tour-fundo', `${espaco + ACIMA_DA_BARRA + 16}px`);
+	}
 
-		if (!ativo && elementoFocadoAntes) {
-			// Restaura o foco ao elemento que estava ativo antes do tour.
-			void tick().then(() => {
-				if (elementoFocadoAntes?.isConnected) {
-					elementoFocadoAntes.focus({ preventScroll: true });
-				}
-				elementoFocadoAntes = null;
-			});
-			return;
-		}
+	function fecharEspaco() {
+		const { style } = document.documentElement;
+		style.removeProperty('--tour-rodape');
+		style.removeProperty('--tour-fundo');
+	}
 
-		if (ativo && passoAtual) {
-			void tick().then(() => {
-				const cartao = document.querySelector<HTMLElement>('.cartao-tour');
-				if (cartao) {
-					cartao.focus({ preventScroll: false });
-				}
-			});
-		}
+	// --- Andando sozinho -------------------------------------------------------
+
+	const lendo = $derived.by(() => {
+		if (!motor.auto || naCapa || !passo) return null;
+		const lido = [passo.titulo, passo.texto, passo.quando ?? '', passo.nota ?? ''];
+		if (passo.tipo === 'modulo') lido.push(...passo.modulo.pode);
+		for (const b of passo.ausentes ?? []) lido.push(b.nome, b.faz);
+		return tempoDeLeitura(lido.join(' '));
 	});
 
-	// Reprodução automática opcional: aguarda o passo assentar e avança com calma.
 	$effect(() => {
-		const auto = tour.reproducaoAuto;
-		const ativo = tour.ativo;
-		const nav = tour.navegando;
-		const aberto = roteiroAberto;
-		const idx = tour.indice;
-		clearTimeout(timerAuto);
-		if (!ativo || !auto || nav || aberto) return;
-		void idx;
-		timerAuto = setTimeout(() => {
-			if (tour.ativo && tour.reproducaoAuto && !tour.navegando) {
-				tour.avancar();
-			}
-		}, AUTO_MS);
-		return () => clearTimeout(timerAuto);
+		void idDoPasso;
+		if (lendo === null || !pronta || escondida) return;
+		const relogio = setTimeout(() => {
+			if (motor.indice < motor.passos.length - 1) motor.avancar();
+			else motor.alternarAuto();
+		}, lendo);
+		return () => clearTimeout(relogio);
 	});
+
+	// --- Teclado e foco --------------------------------------------------------
+
+	const fechar = () => void tour.encerrar();
+
+	function focarSeguir() {
+		if (!raiz?.isConnected) return;
+		raiz.querySelector<HTMLElement>('[data-seguir]')?.focus({ preventScroll: true });
+	}
+
+	function explicar(botao: BotaoTour, e: MouseEvent) {
+		motor.irPara(botao.id, { semMovimento: e.detail === 0 });
+	}
+
+	function focaveis(): HTMLElement[] {
+		return [...raiz.querySelectorAll<HTMLElement>('button:not(:disabled), input, a[href]')].filter(
+			(el) => el.checkVisibility({ visibilityProperty: true })
+		);
+	}
 
 	function aoTeclar(e: KeyboardEvent) {
-		if (!tour.ativo) return;
 		if (e.key === 'Tab') {
-			const cartao = document.querySelector<HTMLElement>('.cartao-tour');
-			if (!cartao) return;
-			const focaveis = Array.from(
-				cartao.querySelectorAll<HTMLElement>(
-					'button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
-				)
-			).filter((el) => el.offsetParent !== null);
-			if (focaveis.length === 0) {
-				e.preventDefault();
-				cartao.focus({ preventScroll: true });
-				return;
-			}
-			const primeiro = focaveis[0]!;
-			const ultimo = focaveis[focaveis.length - 1]!;
-			const ativo = document.activeElement as HTMLElement | null;
-			if (!ativo || !cartao.contains(ativo)) {
-				e.preventDefault();
-				(e.shiftKey ? ultimo : primeiro).focus({ preventScroll: true });
-			} else if (e.shiftKey && (ativo === primeiro || ativo === cartao)) {
-				e.preventDefault();
-				ultimo.focus({ preventScroll: true });
-			} else if (!e.shiftKey && ativo === ultimo) {
-				e.preventDefault();
-				primeiro.focus({ preventScroll: true });
-			}
+			const todos = focaveis();
+			const i = todos.indexOf(document.activeElement as HTMLElement);
+			const daVolta = e.shiftKey ? i <= 0 : i === todos.length - 1;
+			if (i >= 0 && !daVolta) return;
+			e.preventDefault();
+			(e.shiftKey ? todos.at(-1) : todos[0])?.focus({ preventScroll: true });
 			return;
 		}
 		if (e.key === 'Escape') {
 			e.preventDefault();
-			void tour.encerrar();
-		} else if (
-			e.key === 'ArrowRight' &&
-			!e.defaultPrevented &&
-			!(e.target as HTMLElement | null)?.closest(
-				'input, textarea, select, [role="combobox"], [role="listbox"], [role="radiogroup"], [role="tablist"], [role="slider"]'
-			)
-		) {
-			e.preventDefault();
-			tour.pararAuto();
-			tour.avancar();
-		} else if (
-			e.key === 'ArrowLeft' &&
-			!e.defaultPrevented &&
-			!(e.target as HTMLElement | null)?.closest(
-				'input, textarea, select, [role="combobox"], [role="listbox"], [role="radiogroup"], [role="tablist"], [role="slider"]'
-			)
-		) {
-			e.preventDefault();
-			tour.voltar();
+			// O índice aberto no meio do tour volta para o passo; a capa fecha o tour.
+			if (naCapa && motor.indiceAberto) motor.fecharCapa();
+			else fechar();
+			return;
 		}
+		if (naCapa || (e.target as Element).closest?.('input, textarea, select')) return;
+		if (e.key === 'ArrowRight') motor.avancar({ semMovimento: true });
+		else if (e.key === 'ArrowLeft') motor.voltar({ semMovimento: true });
+		else return;
+		e.preventDefault();
 	}
 
-	function noCorpo(no: HTMLElement) {
-		document.body.appendChild(no);
-		return {
-			destroy() {
-				no.remove();
-			}
-		};
-	}
-
-	onMount(() => {
-		vw = window.innerWidth;
-		vh = window.innerHeight;
-		window.addEventListener('resize', agendarMedicao, { passive: true });
-		window.addEventListener('scroll', agendarMedicao, { passive: true, capture: true });
-		return () => {
-			window.removeEventListener('resize', agendarMedicao);
-			window.removeEventListener('scroll', agendarMedicao, true);
-			if (rafMedir) cancelAnimationFrame(rafMedir);
-		};
+	// O "voltar" do aparelho fecha o tour, em vez de trocar a tela por baixo dele.
+	beforeNavigate((navegacao) => {
+		if (navegacao.type !== 'popstate') return;
+		navegacao.cancel();
+		fechar();
 	});
 
-	onDestroy(() => {
-		clearTimeout(timerAuto);
-		clearTimeout(timerCarregando);
-		if (rafMedir) cancelAnimationFrame(rafMedir);
+	// Na capa e nos passos, o foco começa no botão que segue.
+	$effect(() => {
+		void naCapa;
+		void tick().then(focarSeguir);
+	});
+
+	onMount(() => {
+		const antes = document.activeElement as HTMLElement | null;
+		if (motor.aqui && telaDaqui) motor.irPara(telaDaqui.id);
+		return () => {
+			pedido?.abort();
+			palco.destruir();
+			fecharEspaco();
+			void tick().then(() => {
+				if (antes?.isConnected) antes.focus({ preventScroll: true });
+			});
+		};
 	});
 </script>
 
-<svelte:window onkeydown={aoTeclar} />
+<svelte:window onkeydown={aoTeclar} onresize={() => motor.atualizarPlataforma(innerWidth)} />
+<svelte:document onvisibilitychange={() => (escondida = document.hidden)} />
 
-<div class="visualmente-oculto" role="status" aria-live="polite" aria-atomic="true">
-	{#if tour.ativo && passo}
-		Etapa {tour.indice + 1} de {tour.total}: {passo.titulo}
+<div
+	class="tour cartao-tour vt-tour"
+	class:computador
+	class:para-tras={motor.sentido < 0}
+	class:parado={motor.semMovimento}
+	role="dialog"
+	aria-modal="true"
+	aria-label={titulo}
+	tabindex="-1"
+	style:--mod={passo && !naCapa && passo.tipo !== 'fim'
+		? `var(--mod-${passo.modulo.tom})`
+		: 'var(--cor-marca)'}
+	data-passo={naCapa ? 'capa' : idDoPasso}
+	data-pronto={pronta || naCapa}
+	data-alvo={cena.alvos.length > 0 ? 'achado' : 'ausente'}
+	bind:this={raiz}
+>
+	<Luz bind:mira pinos={cena.pinos} {area} {aoDesenhar} aoTocar={explicar} />
+
+	{#if naCapa}
+		<Capa {telaDaqui} aoFechar={fechar} />
+	{:else if passo}
+		<section class="comando" class:largo={passo.tipo === 'fim'} bind:this={comando}>
+			<Comando {pronta} {lendo} aoFechar={fechar}>
+				{#if !computador}
+					{#key passo.id}
+						<div class="explica {passo.tipo}">
+							{#if passo.tipo === 'fim'}<Fim />{:else}<Explicacao {passo} {caminho} />{/if}
+						</div>
+					{/key}
+				{/if}
+			</Comando>
+		</section>
+		{#if comBalao}
+			{#key passo.id}
+				<div class="balao {passo.tipo}" bind:this={balao}>
+					<div class="folha">
+						{#if passo.tipo === 'fim'}<Fim />{:else}<Explicacao {passo} />{/if}
+					</div>
+				</div>
+			{/key}
+		{/if}
 	{/if}
+
+	<p class="visualmente-oculto" role="status" aria-live="polite" aria-atomic="true">
+		{#if passo && !naCapa}
+			{passo.titulo}. {passo.texto}
+			{passo.quando ?? ''}
+		{/if}
+	</p>
 </div>
 
-{#if tour.ativo && passo}
-	<div
-		class="tour-raiz"
-		class:mobile={tour.plataforma === 'mobile'}
-		style:--mod="var(--mod-{passo.tom})"
-		use:noCorpo
-	>
-		<!-- Camada de recorte luminoso sobre o alvo atual -->
-		<div class="camada-foco" aria-hidden="true">
-			{#if alvoRect}
-				<div
-					class="foco-alvo"
-					style="transform: translate3d({alvoRect.left}px, {alvoRect.top}px, 0); width: {alvoRect.width}px; height: {alvoRect.height}px;"
-				>
-					{#key pulsoChave}
-						<span class="pulso-alvo"></span>
-					{/key}
-				</div>
-			{:else}
-				<div class="fundo-geral"></div>
-			{/if}
-		</div>
-
-		<!-- Cartão flutuante / ancorado com instruções, roteiro e controles -->
-		<div
-			class="cartao-tour"
-			data-lado={posicao.lado}
-			role="dialog"
-			aria-modal="true"
-			aria-label="Tour guiado: {passo.titulo}"
-			tabindex="-1"
-			bind:clientWidth={cartaoW}
-			bind:clientHeight={cartaoH}
-			style="transform: translate3d({posicao.left}px, {posicao.top}px, 0);"
-		>
-			<div class="faixa-topo" aria-hidden="true">
-				<span class="faixa-progresso" style:transform="scaleX({progresso})"></span>
-			</div>
-
-			<header class="cabeca-tour">
-				<div class="identidade">
-					<span class="tile-mod cheio icone-passo" aria-hidden="true">
-						<Icone nome={passo.icone} tamanho={16} />
-					</span>
-					<div class="meta-passo">
-						<span class="capitulo">{passo.capitulo}</span>
-						<button
-							type="button"
-							class="botao-indice"
-							aria-expanded={roteiroAberto}
-							onclick={() => {
-								tour.pararAuto();
-								roteiroAberto = !roteiroAberto;
-							}}
-						>
-							<span class="tabular">{tour.indice + 1} de {tour.total}</span>
-							<span class="seta-indice" class:girada={roteiroAberto} aria-hidden="true">▾</span>
-						</button>
-					</div>
-				</div>
-
-				<div class="controles-topo">
-					<button
-						type="button"
-						class="chip-auto"
-						class:ligado={tour.reproducaoAuto}
-						aria-pressed={tour.reproducaoAuto}
-						onclick={() => tour.alternarAuto()}
-					>
-						{tour.reproducaoAuto ? 'Pausar' : 'Automático'}
-					</button>
-					<button
-						type="button"
-						class="botao-fechar"
-						aria-label="Fechar tour guiado"
-						onclick={() => tour.encerrar()}
-					>
-						<Icone nome="fechar" tamanho={16} />
-					</button>
-				</div>
-			</header>
-
-			{#if tour.reproducaoAuto && !tour.navegando && !roteiroAberto}
-				{#key passo.id}
-					<div class="barra-auto" aria-hidden="true">
-						<span class="barra-auto-fill" style:animation-duration="{AUTO_MS}ms"></span>
-					</div>
-				{/key}
-			{/if}
-
-			{#if roteiroAberto}
-				<nav class="lista-roteiro" aria-label="Etapas do tour">
-					<ol>
-						{#each tour.passos as item, idx (item.id)}
-							<li>
-								<button
-									type="button"
-									class="item-roteiro"
-									class:atual={idx === tour.indice}
-									class:visitado={idx < tour.indice}
-									aria-current={idx === tour.indice ? 'step' : undefined}
-									style:--mod="var(--mod-{item.tom})"
-									onclick={() => tour.irPara(idx)}
-								>
-									<span class="ponto-roteiro" aria-hidden="true">
-										{#if idx < tour.indice}
-											<Icone nome="check" tamanho={11} />
-										{/if}
-									</span>
-									<span class="texto-roteiro">
-										<strong>{item.titulo}</strong>
-										<span>{item.capitulo}</span>
-									</span>
-								</button>
-							</li>
-						{/each}
-					</ol>
-				</nav>
-			{:else}
-				{#key passo.id}
-					<div class="corpo-tour">
-						<h2>{passo.titulo}</h2>
-						<p class="descricao">{passo.descricao}</p>
-						{#if passo.dica}
-							<p class="dica">
-								<Icone nome="bussola" tamanho={14} />
-								<span>{passo.dica}</span>
-							</p>
-						{/if}
-						{#if mostrandoCarregando}
-							<p class="status-carga" role="status">Abrindo tela…</p>
-						{/if}
-					</div>
-				{/key}
-			{/if}
-
-			<footer class="rodape-tour">
-				<button type="button" class="btn-sec" disabled={ehPrimeiro} onclick={() => tour.voltar()}>
-					<Icone nome="chevron_esquerda" tamanho={15} />
-					<span>Anterior</span>
-				</button>
-
-				<div class="rodape-dir">
-					{#if !ehUltimo}
-						<button type="button" class="btn-pular" onclick={() => tour.encerrar()}> Sair </button>
-					{/if}
-					<button
-						type="button"
-						class="btn-pri"
-						onclick={() => {
-							tour.pararAuto();
-							tour.avancar();
-						}}
-					>
-						<span>{ehUltimo ? 'Concluir tour' : 'Próximo'}</span>
-						{#if !ehUltimo}
-							<Icone nome="chevron_direita" tamanho={15} />
-						{:else}
-							<Icone nome="check" tamanho={15} />
-						{/if}
-					</button>
-				</div>
-			</footer>
-		</div>
-	</div>
-{/if}
-
 <style>
-	.tour-raiz {
+	.tour {
 		position: fixed;
 		inset: 0;
 		z-index: 105;
 		pointer-events: none;
-		animation: entrar-opacidade 180ms var(--ease-saida) both;
+		outline: none;
+		animation: aparecer var(--dur-entrada) var(--ease-saida) both;
 	}
 
-	.camada-foco {
-		position: fixed;
-		inset: 0;
-		overflow: hidden;
+	.tour > :global(*) {
+		pointer-events: auto;
+	}
+
+	.tour > :global(.veu),
+	.tour > :global(.pinos),
+	.tour > :global(.moldura),
+	.tour > :global(.toque) {
 		pointer-events: none;
 	}
 
-	.fundo-geral {
-		position: absolute;
-		inset: 0;
-		background: rgb(14 5 8 / 0.64);
-		animation: entrar-opacidade 220ms var(--ease-saida) both;
+	@keyframes aparecer {
+		from {
+			opacity: 0;
+		}
 	}
 
-	.foco-alvo {
+	/* ---------------- Celular: um cartão, acima da barra de baixo ---------------- */
+
+	.comando {
 		position: fixed;
-		left: 0;
-		top: 0;
-		border-radius: 14px;
-		border: 2px solid var(--mod, var(--cor-marca));
-		box-shadow:
-			0 0 0 9999px rgb(14 5 8 / 0.64),
-			0 0 0 4px color-mix(in srgb, var(--mod, var(--cor-marca)) 26%, transparent),
-			0 12px 32px rgb(0 0 0 / 0.35);
-		transition:
-			transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
-			width 360ms cubic-bezier(0.22, 1, 0.36, 1),
-			height 360ms cubic-bezier(0.22, 1, 0.36, 1),
-			border-color 220ms var(--ease-saida);
-	}
-
-	.pulso-alvo {
-		position: absolute;
-		inset: -6px;
-		border-radius: 18px;
-		border: 2px solid var(--mod, var(--cor-marca));
-		opacity: 0;
-		animation: pulso-chegada 680ms var(--ease-saida) both;
-	}
-
-	/* ---- Cartão de orientação ---- */
-
-	.cartao-tour {
-		position: fixed;
-		left: 0;
-		top: 0;
+		left: var(--esp-2);
+		right: var(--esp-2);
+		bottom: calc(64px + env(safe-area-inset-bottom, 0px) + var(--esp-2));
 		z-index: 2;
-		width: min(384px, calc(100vw - 24px));
-		max-height: calc(100dvh - 32px);
-		display: flex;
-		flex-direction: column;
-		overflow: hidden;
-		border: 1px solid color-mix(in srgb, var(--mod, var(--cor-marca)) 34%, var(--cor-linha));
-		border-radius: 16px;
-		background: var(--cor-superficie-elevada);
-		color: var(--cor-texto);
-		box-shadow: var(--realce-cartao), var(--sombra-3);
-		pointer-events: auto;
-		transition:
-			transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
-			border-color 220ms var(--ease-saida);
-	}
-
-	.mobile .cartao-tour {
-		width: min(440px, calc(100vw - 24px));
-	}
-
-	.mobile .btn-sec,
-	.mobile .btn-pri,
-	.mobile .btn-pular {
-		min-height: var(--toque-min);
-	}
-
-	.mobile .chip-auto {
-		min-height: 36px;
-		padding: 0 12px;
-	}
-
-	.mobile .botao-fechar {
-		width: 40px;
-		height: 40px;
-	}
-
-	.faixa-topo {
-		height: 3px;
-		background: var(--cor-superficie-2);
-		overflow: hidden;
-	}
-
-	.faixa-progresso {
-		display: block;
-		width: 100%;
-		height: 100%;
-		background: var(--mod, var(--cor-marca));
-		transform-origin: left center;
-		transition:
-			transform 320ms var(--ease-saida),
-			background-color 220ms var(--ease-saida);
-	}
-
-	.cabeca-tour {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--esp-2);
-		padding: var(--esp-3) var(--esp-3) var(--esp-2) var(--esp-4);
-		border-bottom: 1px solid var(--cor-linha-sutil);
-	}
-
-	.identidade {
-		display: flex;
-		align-items: center;
-		gap: var(--esp-2);
-		min-width: 0;
-	}
-
-	.icone-passo {
-		width: 32px;
-		height: 32px;
-		border-radius: 10px;
-	}
-
-	.meta-passo {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		min-width: 0;
-		line-height: 1.2;
-	}
-
-	.capitulo {
-		font-size: 0.6875rem;
-		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--mod, var(--cor-marca));
-	}
-
-	.botao-indice {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		min-height: 36px;
-		padding: 2px 4px;
-		margin-left: -4px;
-		border: 0;
-		border-radius: var(--raio-sm);
-		background: transparent;
-		color: var(--cor-texto-2);
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		white-space: nowrap;
-		cursor: pointer;
-	}
-
-	.mobile .botao-indice {
-		min-height: var(--toque-min);
-	}
-
-	.seta-indice {
-		display: inline-block;
-		transition: transform 180ms var(--ease-saida);
-	}
-
-	.seta-indice.girada {
-		transform: rotate(180deg);
-	}
-
-	.controles-topo {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		flex: none;
-	}
-
-	.chip-auto {
-		height: 30px;
-		padding: 0 10px;
+		display: grid;
+		gap: var(--esp-3);
+		max-width: 520px;
+		margin: 0 auto;
+		padding: var(--esp-3) var(--esp-4);
 		border: 1px solid var(--cor-linha);
-		border-radius: var(--raio-cheio);
-		background: var(--cor-superficie-2);
-		color: var(--cor-texto-2);
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		cursor: pointer;
-		transition:
-			background-color var(--transicao),
-			border-color var(--transicao),
-			color var(--transicao);
-	}
-
-	.chip-auto.ligado {
-		border-color: var(--mod, var(--cor-marca));
-		background: var(--mod, var(--cor-marca));
-		color: var(--mod-sobre);
-	}
-
-	.botao-fechar {
-		display: inline-grid;
-		place-items: center;
-		width: 34px;
-		height: 34px;
-		border: 0;
-		border-radius: var(--raio);
-		background: transparent;
-		color: var(--cor-texto-2);
-		cursor: pointer;
-		transition:
-			background-color var(--transicao),
-			color var(--transicao);
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.botao-fechar:hover {
-			background: var(--cor-superficie-2);
-			color: var(--cor-texto);
-		}
-
-		.chip-auto:hover {
-			border-color: var(--cor-linha-forte);
-			color: var(--cor-texto);
-		}
-	}
-
-	.barra-auto {
-		height: 2px;
-		background: var(--cor-linha-sutil);
-		overflow: hidden;
-	}
-
-	.barra-auto-fill {
-		display: block;
-		width: 100%;
-		height: 100%;
-		background: var(--mod, var(--cor-marca));
-		transform-origin: left center;
-		animation: encher-auto linear forwards;
-	}
-
-	.corpo-tour {
-		display: flex;
-		flex-direction: column;
-		gap: var(--esp-2);
-		padding: var(--esp-4);
-		animation: texto-entrar 200ms var(--ease-saida) both;
-	}
-
-	.corpo-tour h2 {
-		font-size: var(--texto-lg);
-		font-weight: 800;
-		line-height: 1.2;
+		border-radius: 18px;
+		background: var(--cor-superficie-elevada);
+		box-shadow: var(--sombra-3);
 		color: var(--cor-texto);
 	}
 
-	.descricao {
-		font-size: var(--texto-sm);
-		line-height: 1.5;
-		color: var(--cor-texto-2);
-	}
-
-	.dica {
-		display: flex;
-		align-items: flex-start;
-		gap: 7px;
-		padding: var(--esp-2) var(--esp-3);
-		border-radius: var(--raio);
-		background: var(--cor-superficie-2);
-		color: var(--cor-texto-2);
-		font-size: var(--texto-xs);
-		font-weight: 600;
-		line-height: 1.4;
-	}
-
-	.dica :global(svg) {
-		flex: none;
-		margin-top: 1px;
-		color: var(--mod, var(--cor-marca));
-	}
-
-	.status-carga {
-		font-size: var(--texto-xs);
-		font-weight: 600;
-		color: var(--cor-texto-3);
-	}
-
-	/* ---- Lista saltável do roteiro ---- */
-
-	.lista-roteiro {
-		max-height: min(44dvh, 280px);
+	.explica {
+		min-height: 6.5rem;
+		max-height: min(46dvh, 380px);
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		padding: var(--esp-2);
+		scrollbar-width: thin;
+		animation: entrar var(--dur-rapida) var(--ease-saida) both;
 	}
 
-	.lista-roteiro ol {
-		list-style: none;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
+	/* Sem botão para ver por trás, o cartão pode crescer. */
+	.explica.modulo,
+	.explica.mais,
+	.explica.fim {
+		max-height: min(60dvh, 540px);
 	}
 
-	.item-roteiro {
-		width: 100%;
-		display: flex;
-		align-items: center;
-		gap: var(--esp-2);
-		min-height: var(--toque-min);
-		padding: 6px var(--esp-3);
-		border: 0;
-		border-radius: var(--raio);
-		background: transparent;
-		color: var(--cor-texto);
-		text-align: left;
-		cursor: pointer;
-		transition: background-color var(--transicao);
+	/* ---------------- Computador: controles no canto, explicação no botão ---------------- */
+
+	.computador .comando {
+		left: auto;
+		right: var(--esp-5);
+		bottom: var(--esp-5);
+		width: 372px;
+		margin: 0;
 	}
 
-	.item-roteiro.atual {
-		background: color-mix(in srgb, var(--mod, var(--cor-marca)) 14%, var(--cor-superficie));
+	.balao {
+		position: fixed;
+		left: 0;
+		top: 0;
+		z-index: 1;
+		width: 336px;
+		pointer-events: none;
+		animation: entrar var(--dur-entrada) var(--ease-saida) both;
 	}
 
-	@media (hover: hover) and (pointer: fine) {
-		.item-roteiro:hover {
-			background: var(--cor-superficie-2);
-		}
+	.balao.modulo {
+		width: 400px;
 	}
 
-	.ponto-roteiro {
-		flex: none;
-		display: inline-grid;
-		place-items: center;
-		width: 18px;
-		height: 18px;
-		border-radius: var(--raio-cheio);
-		border: 2px solid var(--mod, var(--cor-marca));
-		background: transparent;
-		color: var(--mod-sobre);
+	.balao.mais,
+	.balao.fim {
+		width: 520px;
 	}
 
-	.item-roteiro.visitado .ponto-roteiro,
-	.item-roteiro.atual .ponto-roteiro {
-		background: var(--mod, var(--cor-marca));
-	}
-
-	.texto-roteiro {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		line-height: 1.25;
-	}
-
-	.texto-roteiro strong {
-		font-size: var(--texto-xs);
-		font-weight: 700;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	.texto-roteiro span {
-		font-size: 0.6875rem;
-		color: var(--cor-texto-3);
-	}
-
-	/* ---- Rodapé ---- */
-
-	.rodape-tour {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--esp-2);
-		padding: var(--esp-2) var(--esp-3) var(--esp-3);
-		border-top: 1px solid var(--cor-linha-sutil);
-	}
-
-	.rodape-dir {
-		display: flex;
-		align-items: center;
-		gap: var(--esp-1);
-	}
-
-	.btn-sec,
-	.btn-pri,
-	.btn-pular {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 5px;
-		min-height: 40px;
-		padding: 0 12px;
-		border-radius: var(--raio);
-		font-size: var(--texto-sm);
-		font-weight: 700;
-		cursor: pointer;
-		transition:
-			background-color var(--transicao),
-			border-color var(--transicao),
-			color var(--transicao),
-			transform var(--dur-toque) var(--ease-saida);
-	}
-
-	.btn-sec {
+	.folha {
+		max-height: calc(100dvh - 32px);
+		overflow-y: auto;
+		padding: var(--esp-4);
 		border: 1px solid var(--cor-linha);
-		background: var(--cor-superficie);
-		color: var(--cor-texto);
+		border-radius: 16px;
+		background: var(--cor-superficie-elevada);
+		box-shadow: var(--sombra-3);
+		pointer-events: auto;
 	}
 
-	.btn-sec:disabled {
-		opacity: 0.4;
-		cursor: default;
+	.mais .folha {
+		max-height: min(70dvh, 620px);
 	}
 
-	.btn-pular {
-		border: 0;
-		background: transparent;
-		color: var(--cor-texto-3);
-		padding: 0 10px;
-	}
-
-	.btn-pri {
-		border: 1px solid transparent;
-		background: var(--cor-marca);
-		color: var(--cor-sobre-marca);
-		padding: 0 15px;
-	}
-
-	.btn-sec:not(:disabled):active,
-	.btn-pri:active,
-	.btn-pular:active {
-		transform: scale(0.96);
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.btn-sec:not(:disabled):hover {
-			background: var(--cor-superficie-2);
-			border-color: var(--cor-linha-forte);
-		}
-
-		.btn-pular:hover {
-			color: var(--cor-texto);
-			background: var(--cor-superficie-2);
-		}
-
-		.btn-pri:hover {
-			background: var(--cor-marca-hover);
-		}
-	}
-
-	@keyframes entrar-opacidade {
+	/* O texto entra do lado para onde a pessoa andou. É `translate`, e não `transform`,
+	   porque a posição do balão já está no `transform` dele. */
+	@keyframes entrar {
 		from {
 			opacity: 0;
+			translate: var(--de, 10px) 0;
 		}
 	}
 
-	@keyframes pulso-chegada {
-		0% {
-			opacity: 0.85;
-			transform: scale(0.96);
-		}
-		100% {
-			opacity: 0;
-			transform: scale(1.06);
-		}
+	.para-tras {
+		--de: -10px;
 	}
 
-	@keyframes texto-entrar {
-		from {
-			opacity: 0;
-			transform: translateY(6px);
-		}
+	/* O bico do balão, na direção do botão. */
+	.balao::after {
+		content: '';
+		position: absolute;
+		width: 14px;
+		height: 14px;
+		border: 1px solid var(--cor-linha);
+		border-width: 1px 0 0 1px;
+		background: var(--cor-superficie-elevada);
+		rotate: var(--giro);
 	}
 
-	@keyframes encher-auto {
-		from {
-			transform: scaleX(0);
-		}
-		to {
-			transform: scaleX(1);
-		}
+	.balao:global([data-lado='centro'])::after,
+	.balao:global([data-lado='junto'])::after {
+		display: none;
+	}
+
+	/* Em cima dos controles, os dois ficam da mesma largura. */
+	.balao:global([data-lado='junto']) {
+		width: 372px;
+	}
+
+	.balao:global([data-lado='direita'])::after {
+		--giro: -45deg;
+		left: -7px;
+		top: calc(var(--seta) - 7px);
+	}
+
+	.balao:global([data-lado='esquerda'])::after {
+		--giro: 135deg;
+		right: -7px;
+		top: calc(var(--seta) - 7px);
+	}
+
+	.balao:global([data-lado='baixo'])::after {
+		--giro: 45deg;
+		top: -7px;
+		left: calc(var(--seta) - 7px);
+	}
+
+	.balao:global([data-lado='cima'])::after {
+		--giro: 225deg;
+		bottom: -7px;
+		left: calc(var(--seta) - 7px);
+	}
+
+	.parado .explica,
+	.parado .balao {
+		animation: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.foco-alvo,
-		.cartao-tour,
-		.faixa-progresso,
-		.seta-indice {
-			transition: none;
-		}
-
-		.pulso-alvo,
-		.corpo-tour,
-		.tour-raiz,
-		.fundo-geral,
-		.barra-auto-fill {
+		.tour,
+		.explica,
+		.balao {
 			animation: none;
-		}
-
-		.btn-sec:active,
-		.btn-pri:active,
-		.btn-pular:active {
-			transform: none;
 		}
 	}
 </style>

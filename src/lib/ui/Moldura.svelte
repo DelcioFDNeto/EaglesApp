@@ -75,7 +75,8 @@
 	let tituloRecente = '';
 
 	function registrarRecente() {
-		if (!sessao.dados) return;
+		// O tour abre muitas telas: não são visitas da pessoa.
+		if (!sessao.dados || tour.ativo) return;
 		if (!caminhoRecente || caminhoRecente !== location.pathname) return;
 		if (document.title === tituloRecente) return;
 		if (recentes.registrar(caminhoRecente, document.title, itens)) {
@@ -103,29 +104,24 @@
 		return () => obs.disconnect();
 	});
 
-	// A tela do tour chega na primeira abertura (estado.svelte.ts), fora do JS inicial.
+	// A tela do tour chega na primeira abertura (estado.svelte.ts), fora do JS inicial, e só
+	// existe enquanto ele está aberto.
 	const TelaTour = $derived(tour.tela);
-	let tourEstavaAtivo = false;
+	// O tour mostra o menu com os nomes; depois, ele volta a ficar como a pessoa deixou.
+	let recolhidaAntesDoTour: boolean | null = null;
 	$effect(() => {
 		const ativo = tour.ativo;
 		const solicitar = tour.menuMovelSolicitado;
 		if (ativo) {
-			if (!tourEstavaAtivo) {
+			if (recolhidaAntesDoTour === null) {
+				recolhidaAntesDoTour = untrack(() => recolhida);
+				recolhida = false;
 				paletaAberta = false;
-				const estavaRecolhida = untrack(() => recolhida);
-				if (estavaRecolhida && typeof window !== 'undefined' && window.innerWidth >= 960) {
-					recolhida = false;
-					try {
-						localStorage.setItem(CHAVE_RECOLHIDA, '0');
-					} catch {
-						// Storage indisponível: mantém expansão só em memória.
-					}
-				}
 			}
-			tourEstavaAtivo = true;
 			gavetaAberta = solicitar;
-		} else if (tourEstavaAtivo) {
-			tourEstavaAtivo = false;
+		} else if (recolhidaAntesDoTour !== null) {
+			recolhida = recolhidaAntesDoTour;
+			recolhidaAntesDoTour = null;
 			gavetaAberta = false;
 		}
 	});
@@ -175,6 +171,8 @@
 	}
 
 	function aoTeclar(e: KeyboardEvent) {
+		// Com o tour aberto, o teclado é dele.
+		if (tour.ativo) return;
 		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
 			e.preventDefault();
 			void alternarPaleta();
@@ -198,14 +196,6 @@
 	function iniciarTour() {
 		gavetaAberta = false;
 		paletaAberta = false;
-		if (recolhida && typeof window !== 'undefined' && window.innerWidth >= 960) {
-			recolhida = false;
-			try {
-				localStorage.setItem(CHAVE_RECOLHIDA, '0');
-			} catch {
-				// Storage indisponível: mantém expansão só em memória.
-			}
-		}
 		void tour.iniciar();
 	}
 
@@ -279,7 +269,7 @@
 		</div>
 	</header>
 
-	<div class="area vt-conteudo" id="conteudo" tabindex="-1">
+	<div class="area vt-conteudo" class:com-tour={tour.ativo} id="conteudo" tabindex="-1">
 		{#if trocarSenha}
 			<div class="faixa-senha surgir" role="status">
 				<Icone nome="chave" tamanho={18} />
@@ -322,13 +312,14 @@
 </Gaveta>
 
 {#if TelaPaleta}<TelaPaleta bind:aberta={paletaAberta} aoTour={iniciarTour} />{/if}
-{#if TelaTour}<TelaTour />{/if}
+{#if TelaTour && tour.ativo}<TelaTour />{/if}
 {#if TelaPainel}<TelaPainel />{/if}
 
 <style>
 	.moldura {
 		--largura-lateral: 256px;
-		--altura-barra: 64px;
+		--barra: 64px;
+		--altura-barra: var(--barra);
 		min-height: 100dvh;
 	}
 
@@ -530,6 +521,11 @@
 		--fim-da-area: calc(48px + var(--esp-6));
 	}
 
+	/* No tour, o fim da tela e o que fica preso embaixo sobem até passar do cartão dele. */
+	.com-tour {
+		--altura-barra: calc(var(--barra) + var(--tour-rodape, 0px));
+	}
+
 	.area {
 		padding-bottom: calc(
 			var(--altura-barra) + env(safe-area-inset-bottom, 0px) + var(--fim-da-area)
@@ -542,7 +538,7 @@
 		.moldura {
 			display: grid;
 			grid-template-columns: var(--largura-lateral) minmax(0, 1fr);
-			--altura-barra: 0px;
+			--barra: 0px;
 		}
 
 		.topo-movel {

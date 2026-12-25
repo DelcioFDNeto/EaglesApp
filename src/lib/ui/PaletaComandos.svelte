@@ -110,7 +110,7 @@
 		extras.push({
 			id: 'acao:tour',
 			rotulo: 'Iniciar tour guiado',
-			detalhe: 'Conheça os módulos e abas liberados para você',
+			detalhe: 'Cada módulo e cada botão que o seu papel abre',
 			icone: 'bussola',
 			tom: 'inicio',
 			executar: () => {
@@ -118,6 +118,19 @@
 				aberta = false;
 				if (aoTour) aoTour();
 				else void tour.iniciar();
+			}
+		});
+
+		extras.push({
+			id: 'acao:explicar',
+			rotulo: 'Explicar esta tela',
+			detalhe: 'O que cada botão daqui faz',
+			icone: 'bussola',
+			tom: 'inicio',
+			executar: () => {
+				navegandoAoFechar = true;
+				aberta = false;
+				void tour.iniciar({ aqui: true });
 			}
 		});
 
