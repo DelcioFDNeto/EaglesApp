@@ -384,6 +384,24 @@ export function montarRoteiroTour(
 			clicarAba: { tipo: 'aba', valor: 'premios' },
 			ladoDesktop: 'baixo'
 		});
+		passos.push({
+			id: 'hall-lideres',
+			capitulo: 'Hall da Fama',
+			titulo: 'Hall dos Líderes',
+			descricao: podeGerenciarHall
+				? 'Na aba Líderes, o mural mostra quem lidera hoje e quem já liderou. Os mandatos do app entram sozinhos, e você acrescenta quem veio antes, com foto, período e história.'
+				: 'Na aba Líderes, o mural mostra quem lidera hoje e quem já liderou. Toque em um retrato para ver de perto e percorrer a história da equipe.',
+			icone: 'lideranca',
+			tom: 'hall',
+			rota: '/hall-da-fama',
+			seletores: [
+				'main.conteudo [data-mural]',
+				'main.conteudo [role="tablist"]',
+				'main.conteudo .cabecalho-tela'
+			],
+			clicarAba: { tipo: 'aba', valor: 'lideres' },
+			ladoDesktop: 'baixo'
+		});
 	}
 
 	// ---- 4. Cuidar (gestão / acompanhamento) -----------------------------------------------

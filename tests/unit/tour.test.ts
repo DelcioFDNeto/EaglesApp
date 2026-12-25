@@ -87,6 +87,7 @@ describe('tour guiado — roteiro, RBAC e plataforma', () => {
 				'aniversariantes',
 				'hall-trofeus',
 				'hall-awards',
+				'hall-lideres',
 				'financeiro',
 				'notificacoes',
 				'perfil-fim'

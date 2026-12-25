@@ -38,11 +38,11 @@ export const OPCOES_DE_MES: readonly [mes: number, nome: string][] = MESES.map((
 ]);
 
 /** O primeiro mês possível, contado desde o ano zero. Sem o mês, é janeiro. */
-const maisCedo = (q: Quando) => q.ano * 12 + (q.mes ?? 1);
+export const maisCedo = (q: Quando) => q.ano * 12 + (q.mes ?? 1);
 /** O último mês possível. Sem o mês, é dezembro; quem lidera hoje ainda não tem fim. */
-const maisTarde = (q: Quando | null) => (q ? q.ano * 12 + (q.mes ?? 12) : Infinity);
+export const maisTarde = (q: Quando | null) => (q ? q.ano * 12 + (q.mes ?? 12) : Infinity);
 
-const mesDeAgora = (agora: Date) => {
+export const mesDeAgora = (agora: Date) => {
 	const [ano, mes] = mesDe(agora).split('-').map(Number) as [number, number];
 	return { ano, mes };
 };

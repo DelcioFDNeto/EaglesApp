@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import Botao from '$ui/Botao.svelte';
-	import Icone from '$ui/Icone.svelte';
+	import Folhear from '$ui/Folhear.svelte';
+	import { voarDe } from '$ui/voar';
 	import { deslize, type Direcao } from '$lib/hall/gestos';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import CartaDraft from './CartaDraft.svelte';
@@ -40,7 +41,6 @@
 		aoFechar: () => void;
 	} = $props();
 
-	let dialogo: HTMLDialogElement | undefined = $state();
 	let voo: HTMLElement | undefined = $state();
 	// svelte-ignore state_referenced_locally
 	let id = $state(inicial);
@@ -50,6 +50,9 @@
 	let entra = $state<'' | 'da-direita' | 'da-esquerda'>('');
 
 	const calmo = movimentoReduzido();
+	// Aberta pelo teclado, a carta não voa. Visto aqui, antes de o diálogo tomar o foco.
+	// svelte-ignore state_referenced_locally
+	const parada = calmo || !origem || origem.matches(':focus-visible');
 	const posicao = $derived(
 		Math.max(
 			0,
@@ -77,90 +80,31 @@
 		id = proxima.id;
 	}
 
-	function teclar(e: KeyboardEvent) {
-		if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-		e.preventDefault();
-		ir(e.key === 'ArrowRight' ? 'proximo' : 'anterior', false);
-	}
-
-	/** A carta parte do tamanho e do lugar da que foi tocada. */
-	function voar(de: DOMRect) {
-		const para = voo?.getBoundingClientRect();
-		if (!voo || !para?.width || !de.width) return;
-		const x = de.left + de.width / 2 - (para.left + para.width / 2);
-		const y = de.top + de.height / 2 - (para.top + para.height / 2);
-		const curva = getComputedStyle(voo).getPropertyValue('--ease-saida').trim() || 'ease-out';
-		voo.animate(
-			[
-				{ transform: `translate(${x}px, ${y}px) scale(${de.width / para.width})` },
-				{ transform: 'none' }
-			],
-			{ duration: 520, easing: curva }
-		);
-	}
-
 	onMount(() => {
-		// Aberta pelo teclado, a carta não voa.
-		const parada = calmo || !origem || origem.matches(':focus-visible');
-		const de = origem?.getBoundingClientRect();
-		dialogo?.showModal();
-		if (parada || !de) {
+		if (parada) {
 			virada = true;
 			return;
 		}
-		voar(de);
+		voarDe(voo, origem!.getBoundingClientRect());
 		// No quadro seguinte, para a virada partir da foto.
 		void tick().then(() => requestAnimationFrame(() => (virada = true)));
 	});
 </script>
 
-<dialog
-	bind:this={dialogo}
-	class="aberta tema-escuro"
-	class:calmo
-	aria-labelledby="nome-da-carta"
-	onclose={aoFechar}
-	onkeydown={teclar}
+<Folhear
+	total={lista.length}
+	{posicao}
+	tituloId="nome-da-carta"
+	{calmo}
+	aoIr={ir}
+	{aoFechar}
+	fundo="radial-gradient(ellipse 90% 50% at 50% 30%, rgb(200 32 47 / 0.28), transparent 72%), #100508"
 >
-	<div class="topo">
-		{#if lista.length > 1}
-			<button
-				type="button"
-				class="redondo"
-				aria-label="Anterior"
-				disabled={posicao === 0}
-				onclick={(e) => ir('anterior', e.detail > 0)}
-			>
-				<Icone nome="chevron_esquerda" tamanho={20} />
-			</button>
-			<span aria-live="polite">{posicao + 1} de {lista.length}</span>
-			<button
-				type="button"
-				class="redondo"
-				aria-label="Próxima"
-				disabled={posicao === lista.length - 1}
-				onclick={(e) => ir('proximo', e.detail > 0)}
-			>
-				<Icone nome="chevron_direita" tamanho={20} />
-			</button>
-		{/if}
-		<!-- svelte-ignore a11y_autofocus -->
-		<button
-			type="button"
-			class="redondo fechar"
-			aria-label="Fechar"
-			autofocus
-			onclick={() => dialogo?.close()}
-		>
-			<Icone nome="fechar" tamanho={20} />
-		</button>
-	</div>
-
 	{#key pessoa.id}
 		<div class="corpo {entra}">
 			<div class="palco" use:deslize={(d) => ir(d)}>
 				<div class="voo" bind:this={voo}>
-					<div class="giro" class:virada>
+					<div class="giro" class:virada class:calmo>
 						<div class="face" inert={virada}><CartaDraft {pessoa} imediata /></div>
 						<div class="face tras" inert={!virada}><CostasDaPessoa {pessoa} /></div>
 					</div>
@@ -216,73 +160,9 @@
 			</div>
 		</div>
 	{/key}
-</dialog>
+</Folhear>
 
 <style>
-	.aberta {
-		position: fixed;
-		inset: 0;
-		width: 100%;
-		max-width: none;
-		height: 100%;
-		max-height: none;
-		margin: 0;
-		padding: 0 var(--esp-4) max(var(--esp-5), env(safe-area-inset-bottom));
-		border: 0;
-		overflow: hidden auto;
-		overscroll-behavior: contain;
-		background:
-			radial-gradient(ellipse 90% 50% at 50% 30%, rgb(200 32 47 / 0.28), transparent 72%), #100508;
-		color: var(--cor-texto);
-	}
-
-	.aberta::backdrop {
-		background: transparent;
-	}
-
-	.aberta[open] {
-		animation: surgir-opacidade 180ms ease both;
-	}
-
-	.topo {
-		position: sticky;
-		z-index: 2;
-		top: 0;
-		display: flex;
-		align-items: center;
-		gap: var(--esp-2);
-		padding-block: max(var(--esp-3), env(safe-area-inset-top)) var(--esp-2);
-		color: var(--cor-texto-2);
-		font-size: var(--texto-sm);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.redondo {
-		display: grid;
-		place-items: center;
-		width: 44px;
-		height: 44px;
-		border: 1px solid rgb(255 255 255 / 0.14);
-		border-radius: 50%;
-		background: #1d0d11;
-		color: var(--cor-texto);
-		cursor: pointer;
-		transition: transform var(--dur-toque) var(--ease-saida);
-	}
-
-	.redondo:active {
-		transform: scale(0.93);
-	}
-
-	.redondo:disabled {
-		opacity: 0.4;
-		cursor: default;
-	}
-
-	.fechar {
-		margin-left: auto;
-	}
-
 	.corpo {
 		display: grid;
 		justify-items: center;
@@ -330,7 +210,7 @@
 		transform: rotateY(180deg);
 	}
 
-	.calmo .giro {
+	.giro.calmo {
 		transition: none;
 	}
 

@@ -177,12 +177,7 @@ export async function carregarMural(
 
 /** Para comparar nomes: sem acento, sem caixa e com um espaço só. */
 const chaveDoNome = (nome: string) =>
-	nome
-		.normalize('NFD')
-		.replace(/\p{M}/gu, '')
-		.toLowerCase()
-		.trim()
-		.replace(/\s+/g, ' ');
+	nome.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
 /** Cadastra (`id` ausente) ou muda um retrato. Tudo numa transação. */
 export async function salvarLider(
@@ -227,10 +222,7 @@ export async function salvarLider(
 					.select({ id: mandatoLider.id })
 					.from(mandatoLider)
 					.where(
-						and(
-							eq(mandatoLider.teamId, actor.teamId),
-							eq(mandatoLider.personId, entrada.pessoaId)
-						)
+						and(eq(mandatoLider.teamId, actor.teamId), eq(mandatoLider.personId, entrada.pessoaId))
 					)
 					.limit(1);
 				temMandato = mandato !== undefined;
@@ -247,9 +239,7 @@ export async function salvarLider(
 						.select({ digitado: liderHall.nome, doCadastro: person.fullName })
 						.from(liderHall)
 						.leftJoin(person, eq(person.id, liderHall.personId))
-						.where(
-							and(eq(liderHall.teamId, actor.teamId), id ? ne(liderHall.id, id) : undefined)
-						)),
+						.where(and(eq(liderHall.teamId, actor.teamId), id ? ne(liderHall.id, id) : undefined))),
 					...(await tx
 						.selectDistinct({ digitado: person.fullName, doCadastro: person.fullName })
 						.from(mandatoLider)

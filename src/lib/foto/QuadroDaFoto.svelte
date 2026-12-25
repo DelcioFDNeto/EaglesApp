@@ -15,19 +15,23 @@
 
 	/**
 	 * A foto com o rosto onde a pessoa quiser: arrastar move, dois dedos ou o controle aproximam,
-	 * tocar centraliza. Pelo teclado, três controles. O quadrado é o que fica guardado; o círculo, o
-	 * que aparece no app.
+	 * tocar centraliza. Pelo teclado, três controles. O quadrado é o que fica guardado; a mira, o que
+	 * aparece no app: o círculo do perfil ou o retrato (4:5) do Hall dos Líderes.
 	 *
 	 * A foto segue o dedo sem transição; só o toque que centraliza anima.
 	 */
 	let {
 		foto = $bindable(),
 		comPrevia = false,
+		mira = 'circulo',
+		descricao = 'Prévia da sua foto',
 		aoAjustar = undefined
 	}: {
 		foto: FotoEmUso;
 		/** Mostra também a foto no tamanho das listas. */
 		comPrevia?: boolean;
+		mira?: 'circulo' | 'retrato';
+		descricao?: string;
 		/** O dedo soltou, ou o controle parou. */
 		aoAjustar?: () => void;
 	} = $props();
@@ -127,11 +131,11 @@
 			class="foto-previa"
 			class:suave
 			src={foto.aberta.url}
-			alt="Prévia da sua foto"
+			alt={descricao}
 			draggable="false"
 			style={estilo}
 		/>
-		<span class="mira" aria-hidden="true"></span>
+		<span class="mira {mira}" aria-hidden="true"></span>
 	</div>
 	<div class="so-teclado">
 		{#if posicao.x !== null}
@@ -243,6 +247,12 @@
 		border-radius: 50%;
 		box-shadow: 0 0 0 80px rgb(20 8 11 / 0.62);
 		pointer-events: none;
+	}
+
+	/* A moldura mostra os quatro quintos do meio. */
+	.mira.retrato {
+		inset: 0 10%;
+		border-radius: 4px;
 	}
 
 	.so-teclado input {

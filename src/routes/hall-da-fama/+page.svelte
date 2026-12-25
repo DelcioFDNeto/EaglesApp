@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, untrack, type Component } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -22,12 +22,13 @@
 	import type { EdicaoApi, TrofeuApi } from '$shared/hall/tipos';
 	import type { ConfigVisualHall } from '$shared/hall/visual';
 
-	type Aba = 'trofeus' | 'premios';
+	type Aba = 'trofeus' | 'premios' | 'lideres';
 	type Visao = 'geral' | 'detalhe';
 
 	const ABAS: { valor: Aba; rotulo: string }[] = [
 		{ valor: 'trofeus', rotulo: 'Troféus' },
-		{ valor: 'premios', rotulo: 'Eagles Awards' }
+		{ valor: 'premios', rotulo: 'Eagles Awards' },
+		{ valor: 'lideres', rotulo: 'Líderes' }
 	];
 	const VISOES: { valor: Visao; rotulo: string }[] = [
 		{ valor: 'geral', rotulo: 'Geral' },
@@ -36,7 +37,9 @@
 	const FALHA = 'Não foi possível carregar. Tente de novo.';
 
 	// O estado da tela fica na URL: voltar, recarregar ou compartilhar o link abre no mesmo lugar.
-	const aba = $derived<Aba>(page.url.searchParams.get('aba') === 'premios' ? 'premios' : 'trofeus');
+	const aba = $derived<Aba>(
+		ABAS.find((a) => a.valor === page.url.searchParams.get('aba'))?.valor ?? 'trofeus'
+	);
 	const visao = $derived<Visao>(
 		page.url.searchParams.get('visao') === 'detalhe' ? 'detalhe' : 'geral'
 	);
@@ -182,6 +185,23 @@
 		irPara({ aba: nova === 'trofeus' ? null : nova });
 	}
 
+	// O mural baixa na primeira visita à aba e, daí em diante, fica montado como estava.
+	let Mural = $state.raw<Component | null>(null);
+	let erroMural = $state(false);
+
+	async function baixarMural() {
+		erroMural = false;
+		try {
+			Mural = (await import('$lib/hall/lideres/HallDosLideres.svelte')).default;
+		} catch {
+			erroMural = true;
+		}
+	}
+
+	$effect(() => {
+		if (aba === 'lideres') untrack(() => Mural ?? void baixarMural());
+	});
+
 	function trocarVisao(nova: Visao) {
 		irPara({ visao: nova === 'geral' ? null : nova });
 	}
@@ -315,7 +335,7 @@
 		<header class="cabecalho-tela cabecalho-hall">
 			<div>
 				<h1>Hall da Fama</h1>
-				<p class="sub">Os troféus da equipe e os destaques do Eagles Awards.</p>
+				<p class="sub">Os troféus, os premiados do Eagles Awards e quem já liderou a equipe.</p>
 			</div>
 			{#if !semAcesso}
 				<button
@@ -387,7 +407,7 @@
 						{/if}
 					{/if}
 				</section>
-			{:else}
+			{:else if aba === 'premios'}
 				<section class="pilha" aria-label="Eagles Awards">
 					{#if anos.length > 0}
 						<div class="barra">
@@ -459,6 +479,16 @@
 						/>
 					{/if}
 				</section>
+			{:else if erroMural}
+				<Aviso tom="erro">{FALHA}</Aviso>
+				<div>
+					<Botao variante="secundario" onclick={baixarMural}>Tentar de novo</Botao>
+				</div>
+			{:else if !Mural}
+				<Esqueleto variante="cartoes" rotulo="Carregando o mural" />
+			{/if}
+			{#if Mural}
+				<div hidden={aba !== 'lideres'}><Mural /></div>
 			{/if}
 		{/if}
 	</div>
@@ -470,12 +500,13 @@
 			? edicao && edicao.ano === anoEscolhido
 				? visualEdicao
 				: null
-			: anoTrofeuFoco !== null
+			: aba === 'trofeus' && anoTrofeuFoco !== null
 				? visualTrofeuAno
 				: null}
 		escopoInicial={aba === 'premios'
 			? 'edicao'
-			: visao === 'detalhe' &&
+			: aba === 'trofeus' &&
+				  visao === 'detalhe' &&
 				  anoTrofeuFoco !== null &&
 				  Boolean(visuaisTrofeus[String(anoTrofeuFoco)])
 				? 'edicao'
