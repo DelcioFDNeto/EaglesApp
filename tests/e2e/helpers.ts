@@ -22,7 +22,11 @@ export type MonitorErros = {
  */
 export function monitorarErros(
 	page: Page,
-	opcoes: { permitir401Console?: boolean } = {}
+	opcoes: {
+		permitir401Console?: boolean;
+		/** O visitante: a tela pergunta pela escala e pela chamada, e o servidor diz que não é com ele. */
+		permitir403Console?: boolean;
+	} = {}
 ): MonitorErros {
 	const consoleErrors: string[] = [];
 	const pageErrors: string[] = [];
@@ -32,6 +36,7 @@ export function monitorarErros(
 		if (msg.type() !== 'error') return;
 		const texto = msg.text();
 		if (opcoes.permitir401Console && /status of 401/i.test(texto)) return;
+		if (opcoes.permitir403Console && /status of 403/i.test(texto)) return;
 		consoleErrors.push(texto);
 	});
 	page.on('pageerror', (err) => {
@@ -259,11 +264,16 @@ export async function antesDosOutros(page: Page): Promise<string> {
 }
 
 /** Cadastra um membro, com telefone e sem e-mail, e devolve o caminho do convite dele. */
-export async function convidarPelaApi(lider: Page, nome: string, telefone: string) {
+export async function convidarPelaApi(
+	lider: Page,
+	nome: string,
+	telefone: string,
+	estagio: 'visitante' | 'membro' = 'membro'
+) {
 	const headers = await autorizacao(lider);
 	const criada = await lider.request.post('/api/pessoas', {
 		headers,
-		data: { nome, telefone, estagio: 'membro' }
+		data: { nome, telefone, estagio }
 	});
 	expect(criada.ok(), await criada.text()).toBe(true);
 	const { id } = (await criada.json()).pessoa;
