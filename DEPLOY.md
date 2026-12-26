@@ -38,7 +38,7 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 - **Serviço de mídias (§2.8):** não conferido. Para testar, envie uma foto nos Momentos de um evento.
 
-**Não há nada por publicar.** O que falta conferir em produção está no lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Se a tabela mostrar uma API mais antiga que o app, publique-a de novo (§5): enquanto isso nada quebra, mas parte das novidades não aparece.
+**Por publicar:** o tour guiado por papel, a troca de abas animada e as telas da conta do visitante ([`docs/07`](docs/07-roadmap-proximas-ondas.md), §1). Não há migração nem variável nova. A API vai primeiro: sem ela nada quebra, mas o visitante continua sem abrir "Aparelhos conectados" e "Preferências". O que falta conferir em produção está no lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Se a tabela mostrar uma API mais antiga que o app, publique-a de novo (§5): enquanto isso nada quebra, mas parte das novidades não aparece.
 
 A cada publicação, atualize esta seção.
 

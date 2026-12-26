@@ -42,7 +42,7 @@ Os Eagles têm liderança, conselheiros, subgrupos, PGs, eventos ao longo do ano
 
 | Área                             | O que tem hoje                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Entrada e conta** (M01)        | Convite de uso único, pedido de acesso, senha própria com recuperação por e-mail ou telefone, primeiros passos de quem chega, aparelhos conectados, tema claro e escuro, tour guiado, busca rápida (`Ctrl+K`) e instalação na tela de início do celular                                                                                                                                                                                                                                                                                                                                                                          |
+| **Entrada e conta** (M01)        | Convite de uso único, pedido de acesso, senha própria com recuperação por e-mail ou telefone, primeiros passos de quem chega, aparelhos conectados, tema claro e escuro, tour guiado que explica botão por botão o que o papel da pessoa abre, busca rápida (`Ctrl+K`) e instalação na tela de início do celular                                                                                                                                                                                                                                                                                                                 |
 | **Pessoas e Draft** (M02)        | Cadastro pelo link da equipe em três partes, com a foto, a carta de jogador que se completa a cada resposta e o aviso de quem vê o quê; fila de revisão; ficha com a caminhada (visitante, recorrente, membro ou os estágios que a liderança criar), histórico e consentimentos; campos personalizados; entrada por edição do Outside ou por ano; foto de perfil que a pessoa enquadra; aniversariantes, com o mês em rostos e a festa de quem faz anos hoje; **Draft** com a carta de cada um, a montagem de times equilibrados num toque e a revelação animada, carta a carta                                                  |
 | **Emblemas**                     | Patches que a pessoa ganha pelo que faz no app (a foto, a resposta a um encontro, servir, vir) ou fora dele, entregues pela liderança com um motivo. Ela escolhe até três para a carta de jogador. Líderes e conselheiros criam outros, com nome, regra, símbolo, forma e cor. Sem pontos nem ranking                                                                                                                                                                                                                                                                                                                            |
 | **Papéis e permissões** (M03)    | Cada papel tem permissões e alcance: a equipe toda, um subgrupo ou só a própria pessoa. A liderança cria papéis novos sem mexer em código                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -69,11 +69,11 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Telas                          | **51**                                                                                |
 | Rotas da API                   | **170** arquivos                                                                      |
 | Banco                          | **73** tabelas, **56** migrações (`0000`–`0055`)                                      |
-| Testes de unidade e integração | **3.645**, em **221** arquivos (**89** de integração com PGlite e **132** de unidade) |
-| Testes de ponta a ponta        | **154**, em **34** arquivos (Playwright, sem Docker)                                  |
-| JavaScript inicial             | **98,3 KB** comprimido (limite de 100 KB)                                             |
+| Testes de unidade e integração | **3.737**, em **228** arquivos (**90** de integração com PGlite e **138** de unidade) |
+| Testes de ponta a ponta        | **159**, em **35** arquivos (Playwright, sem Docker)                                  |
+| JavaScript inicial             | **99,0 KB** comprimido (limite de 100 KB)                                             |
 
-**Produção:** o app e a API no ar são os da `main` de 25/12/2026 (`8037e32`), com tudo o que está descrito aqui. O app foi conferido no mesmo dia; a publicação da API foi informada pela equipe, e o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-25122026) mostra como conferir. A ordem para publicar a próxima versão está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app e a API no ar são os da `main` de 25/12/2026 (`8037e32`). Falta publicar o tour guiado por papel, a troca de abas animada e as telas da conta do visitante, que vieram depois. O app foi conferido no mesmo dia; a publicação da API foi informada pela equipe, e o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-25122026) mostra como conferir. A ordem para publicar a próxima versão está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
@@ -281,7 +281,7 @@ src/
 │   ├── hall/            estante de troféus, mural dos líderes, cerimônia do Eagles Awards e Estúdio 3D (Three.js)
 │   ├── inicio/          cartões do Início para depois do encontro (obrigado e fotos novas)
 │   ├── pessoas/         perfil de atributos (Draft), frequência, onde serviu e consentimentos
-│   ├── tour/            tour guiado pelos módulos que a pessoa pode usar
+│   ├── tour/            tour guiado: o que cada papel pode fazer, botão por botão
 │   ├── ui/              design system (Moldura, PainelEntrada, GraficoMensal, RadarAtributos, Botao, Campo, Marca…)
 │   ├── styles/          tokens WCAG AA, tema claro e escuro, fonte Archivo
 │   ├── shared/          regras usadas no servidor e na tela (senha, telefone, RSVP, idade, Hall…)
@@ -294,7 +294,7 @@ src/
 │   └── …                51 telas do SPA
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, vigia do n8n, primeiro-master.ts, compose dev
-tests/                   221 suítes Vitest (89 integração PGlite + 132 unidade) + 34 arquivos E2E Playwright
+tests/                   228 suítes Vitest (90 integração PGlite + 138 unidade) + 35 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```
