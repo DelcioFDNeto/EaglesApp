@@ -4,10 +4,14 @@ const MINUTO = 60_000;
 /** A API antiga não diz quando o encontro termina. */
 const SEM_FIM = 120 * MINUTO;
 
+/** Passou do fim. Na cópia guardada no aparelho, o "próximo" pode ser de dias atrás. */
+export function jaTerminou(inicio: string, fim?: string, agora = new Date()): boolean {
+	return +agora > (fim ? Date.parse(fim) : Date.parse(inicio) + SEM_FIM);
+}
+
 /** Começou e ainda não terminou. */
 export function emAndamento(inicio: string, fim?: string, agora = new Date()): boolean {
-	const comeco = Date.parse(inicio);
-	return +agora >= comeco && +agora <= (fim ? Date.parse(fim) : comeco + SEM_FIM);
+	return +agora >= Date.parse(inicio) && !jaTerminou(inicio, fim, agora);
 }
 
 export function contagemDoEncontro(

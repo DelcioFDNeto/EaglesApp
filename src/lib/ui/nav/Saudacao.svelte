@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { emAndamento } from '$lib/inicio/contagem';
+	import { emAndamento, jaTerminou } from '$lib/inicio/contagem';
 	import type { ProximoEvento } from '$lib/sessao.svelte';
 	import { holofote } from '../holofote';
 	import Icone from '../Icone.svelte';
@@ -92,7 +92,7 @@
 			</div>
 		{/if}
 	</div>
-	{#if proximoEvento}
+	{#if proximoEvento && !jaTerminou(proximoEvento.inicio, proximoEvento.fim)}
 		{@const acontecendo = emAndamento(proximoEvento.inicio, proximoEvento.fim)}
 		<a href="/eventos/{proximoEvento.id}" class="proximo">
 			<Icone nome="calendario" tamanho={14} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contagemDoEncontro, emAndamento } from '../../src/lib/inicio/contagem';
+import { contagemDoEncontro, emAndamento, jaTerminou } from '../../src/lib/inicio/contagem';
 
 const PG = '2026-12-24T19:30:00.000Z';
 const FIM = '2026-12-24T22:30:00.000Z';
@@ -20,6 +20,19 @@ describe('o encontro que está acontecendo', () => {
 
 	it('data que não se lê não está acontecendo', () => {
 		expect(emAndamento('qualquer', undefined, as('19:30'))).toBe(false);
+	});
+});
+
+describe('o encontro que já terminou', () => {
+	it('é o que passou do fim', () => {
+		expect(jaTerminou(PG, FIM, as('19:00'))).toBe(false);
+		expect(jaTerminou(PG, FIM, as('22:30'))).toBe(false);
+		expect(jaTerminou(PG, FIM, as('22:31'))).toBe(true);
+		expect(jaTerminou(PG, undefined, as('21:31'))).toBe(true);
+	});
+
+	it('data que não se lê não terminou', () => {
+		expect(jaTerminou('qualquer', undefined, as('19:30'))).toBe(false);
 	});
 });
 

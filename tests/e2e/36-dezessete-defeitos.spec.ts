@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
+	antesDosOutros,
 	autorizacao,
 	avisoDoEmblema,
 	cancelarPelaApi,
@@ -376,6 +377,31 @@ test.describe('E2E 36 — Defeitos da auditoria', () => {
 		await context.setOffline(false);
 		await expect(deQuando).toHaveCount(0);
 		await expect(saudacao).toBeVisible();
+	});
+
+	test('com a cópia de outro dia, o menu não chama de próximo o encontro que já passou', async ({
+		page
+	}) => {
+		await entrarComo(page, 'ana@eagles.local');
+		const titulo = 'Encontro que já passou (E2E)';
+		const id = await criarPelaApi(page, {
+			title: titulo,
+			startsAt: await antesDosOutros(page)
+		});
+		await page.goto('/inicio', { waitUntil: 'networkidle' });
+		const doMenu = (await abrirMenu(page)).getByRole('link', { name: titulo });
+		await expect(doMenu).toContainText('Próximo encontro');
+
+		// O app abre dias depois do encontro, e o servidor não responde.
+		await page.route('**/api/inicio', (r) => r.abort());
+		await page.clock.setSystemTime(Date.now() + 400 * 86_400_000);
+		await page.reload();
+		await expect(page.getByText(/Estes dados são de \d\d\/\d\d/)).toBeVisible();
+		const menu = await abrirMenu(page);
+		await expect(menu.getByText(/, Ana/)).toBeVisible();
+		await expect(doMenu).toHaveCount(0);
+
+		await cancelarPelaApi(page, id);
 	});
 
 	test('perfil e aparelhos: a cópia diz de quando é, e nada se muda em cima dela', async ({
