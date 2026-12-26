@@ -62,18 +62,18 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 
 ## Situação do projeto
 
-**Conferido em 25/12/2026.** Os módulos M01 a M11 e o Hall da Fama estão prontos no código.
+**Conferido em 26/12/2026.** Os módulos M01 a M11 e o Hall da Fama estão prontos no código.
 
 | Medida                         | Valor                                                                                 |
 | ------------------------------ | ------------------------------------------------------------------------------------- |
 | Telas                          | **51**                                                                                |
 | Rotas da API                   | **170** arquivos                                                                      |
 | Banco                          | **73** tabelas, **56** migrações (`0000`–`0055`)                                      |
-| Testes de unidade e integração | **3.742**, em **228** arquivos (**90** de integração com PGlite e **138** de unidade) |
-| Testes de ponta a ponta        | **159**, em **35** arquivos (Playwright, sem Docker)                                  |
-| JavaScript inicial             | **98,9 KB** comprimido (limite de 100 KB)                                             |
+| Testes de unidade e integração | **3.820**, em **238** arquivos (**91** de integração com PGlite e **147** de unidade) |
+| Testes de ponta a ponta        | **183**, em **36** arquivos (Playwright, sem Docker)                                  |
+| JavaScript inicial             | **97,0 KB** comprimido (limite de 100 KB)                                             |
 
-**Produção:** o app e a API no ar são os da `main` de 25/12/2026 (`8037e32`). Falta publicar o tour guiado por papel, a troca de abas animada e as telas da conta do visitante, que vieram depois. O app foi conferido no mesmo dia; a publicação da API foi informada pela equipe, e o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-25122026) mostra como conferir. A ordem para publicar a próxima versão está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app no ar é o da `main` de 26/12/2026 (`2787dce`), com o tour guiado por papel. A API foi publicada em 25/12/2026, segundo a equipe; não há registro da que veio com o tour, e o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-26122026) mostra como conferir. Falta publicar, na API e no app, as correções dos defeitos achados na auditoria. A ordem está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
@@ -268,7 +268,7 @@ src/
 │   ├── alertas/         alertas e instalação do app em cada aparelho
 │   ├── arena/           cenário das telas de entrada (tema escuro da marca)
 │   ├── assistente/      a conversa com o Asa, a voz e o cartão dos pedidos, na tela dele e no botão de todas as telas
-│   ├── cache/           cópia local de 5 minutos no IndexedDB (limpa no logout)
+│   ├── cache/           última cópia do Início, do perfil e dos aparelhos no IndexedDB (limpa no logout)
 │   ├── cadastro/        etapas do cadastro pelo link, cartão de jogador e pedidos de acesso
 │   ├── chegada/         primeiros passos de quem acabou de criar o acesso
 │   ├── conquistas/      o que este aparelho guarda que a pessoa fez, até virar emblema
@@ -279,7 +279,7 @@ src/
 │   ├── financeiro/      folha de lançamento e peças do painel
 │   ├── foto/            onde a pessoa enquadra a foto de perfil
 │   ├── hall/            estante de troféus, mural dos líderes, cerimônia do Eagles Awards e Estúdio 3D (Three.js)
-│   ├── inicio/          cartões do Início para depois do encontro (obrigado e fotos novas)
+│   ├── inicio/          quanto falta para o encontro e os cartões de depois dele (obrigado e fotos novas)
 │   ├── pessoas/         perfil de atributos (Draft), frequência, onde serviu e consentimentos
 │   ├── tour/            tour guiado: o que cada papel pode fazer, botão por botão
 │   ├── ui/              design system (Moldura, PainelEntrada, GraficoMensal, RadarAtributos, Botao, Campo, Marca…)
@@ -287,14 +287,17 @@ src/
 │   ├── shared/          regras usadas no servidor e na tela (senha, telefone, RSVP, idade, Hall…)
 │   ├── navegacao.ts     menu lateral desktop e barra inferior mobile por permissão
 │   ├── sessao.svelte.ts estado global da sessão no SPA
+│   ├── pedir.ts         espera a resposta da API e traduz a falha para a tela
+│   ├── ordem-dos-pedidos.ts descarta a resposta que chega fora de ordem
 │   └── api.ts           cliente da API usado pelas telas
 ├── midias/              serviço isolado que limpa fotos e vídeos enviados (imagem Docker própria)
 ├── routes/
 │   ├── api/             170 arquivos de rota da API (só no build da API e no dev)
 │   └── …                51 telas do SPA
+├── hooks.client.ts      o que a página de erro diz, em português
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, vigia do n8n, primeiro-master.ts, compose dev
-tests/                   228 suítes Vitest (90 integração PGlite + 138 unidade) + 35 arquivos E2E Playwright
+tests/                   238 suítes Vitest (91 integração PGlite + 147 unidade) + 36 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```

@@ -2,6 +2,8 @@
 
 Feita em 26/12/2026 sobre a `main` em `2787dce`. **Nada foi alterado no aplicativo:** este documento diz o que foi achado e o que se propõe. O tamanho (P, M ou G) estima o esforço, não o prazo. O que já estava no roteiro ([`docs/07`](07-roadmap-proximas-ondas.md) §6) aparece aqui só quando a auditoria trouxe algo novo sobre ele.
 
+> **Depois da auditoria:** o pacote 1 foi feito no mesmo dia. Os 17 defeitos da seção 1 estão corrigidos, cada um com um teste ([`docs/07`](07-roadmap-proximas-ondas.md) §1, "Os 17 defeitos da auditoria").
+
 ## Como foi feita
 
 - As telas foram abertas no navegador (Chromium), em celular e computador, nos temas claro e escuro, com contas dos quatro papéis e nomes fictícios.
@@ -19,7 +21,9 @@ Feita em 26/12/2026 sobre a `main` em `2787dce`. **Nada foi alterado no aplicati
 - **Acesso por papel:** as 88 rotas de leitura da API foram chamadas sem login e com três papéis. Pessoas, financeiro, escalas e grupos recusam quem é visitante.
 - **Bibliotecas:** `npm audit --omit=dev` sem vulnerabilidades. Nenhum link do app leva a uma página que não existe.
 
-## 1. Defeitos
+## 1. Defeitos (todos corrigidos em 26/12/2026)
+
+As linhas são as da `2787dce`, antes da correção.
 
 | Nº  | O que acontece                                                                                                  | Onde                                                      | Como foi visto |
 | --- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | -------------- |
@@ -43,27 +47,27 @@ Feita em 26/12/2026 sobre a `main` em `2787dce`. **Nada foi alterado no aplicati
 
 ## 2. Desempenho
 
-| O que foi medido                             | Resultado                                                                          | Proposta                                                                                        |
-| -------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Abrir o app instalado com o servidor lento   | Com 2,5 s por resposta, a tela fica vazia por 2,6 s, e o conteúdo chega em 5,2 s   | Abrir a casca guardada no aparelho e mostrar a última cópia do Início enquanto a nova chega (M) |
-| Estante do Hall da Fama                      | 445 KB, contra cerca de 200 KB nas outras; processador ~47% ocupado com ela parada | Baixar o 3D só quando um troféu abre ou quando o tema precisa dele (M)                          |
-| Conteúdo que pula ao carregar (CLS, até 0,1) | Ficha da pessoa 0,51 e Menu aberto direto 0,50. As demais, até 0,08 (celular)      | Reservar o espaço do que ainda vai chegar (P)                                                   |
-| JavaScript de abertura (limite de 100 KB)    | 98,97 KB                                                                           | Baixar sob demanda o menu lateral, que só o computador usa, e o mapa de módulos (P)             |
-| `/api/inicio` ao abrir                       | Pedido duas vezes                                                                  | Um pedido só, aproveitado pelos dois lugares (P)                                                |
+| O que foi medido                             | Resultado                                                                          | Proposta                                                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Abrir o app instalado com o servidor lento   | Com 2,5 s por resposta, a tela fica vazia por 2,6 s, e o conteúdo chega em 5,2 s   | Abrir a casca guardada no aparelho e mostrar a última cópia do Início enquanto a nova chega (M)     |
+| Estante do Hall da Fama                      | 445 KB, contra cerca de 200 KB nas outras; processador ~47% ocupado com ela parada | Baixar o 3D só quando um troféu abre ou quando o tema precisa dele (M)                              |
+| Conteúdo que pula ao carregar (CLS, até 0,1) | Ficha da pessoa 0,51 e Menu aberto direto 0,50. As demais, até 0,08 (celular)      | Reservar o espaço do que ainda vai chegar (P)                                                       |
+| JavaScript de abertura (limite de 100 KB)    | 98,97 KB; 97,0 KB desde o pacote 1                                                 | O mapa de módulos saiu da abertura em 26/12/2026. Falta o menu lateral, que só o computador usa (P) |
+| `/api/inicio` ao abrir                       | Pedido duas vezes                                                                  | Um pedido só, aproveitado pelos dois lugares (P)                                                    |
 
 Sobre o Hall: a poeira que se vê na estante é CSS. Sem a camada 3D do fundo, só 2% dos pontos da tela mudam. O troféu em 3D, a cerimônia e os temas que usam o espaço continuam iguais. A ocupação do processador foi medida sem placa de vídeo; num celular deve ser menor, mas o desenho não para.
 
 ## 3. Animações e gestos
 
-| Nº  | Hoje                                                                                     | Proposta                                                                                                                        | Tam. |
-| --- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| M1  | A gaveta entra em 420 ms e some de uma vez ao fechar                                     | Sair pelo caminho em que entrou: `translateY(100%)`, 260 ms, `--ease-gaveta`, com o fundo clareando junto. Vale para os 21 usos | P    |
-| M2  | Só uma faixa de 20 px arrasta a gaveta, e a velocidade é a média do gesto                | Arrastar também pelo título; usar a velocidade dos últimos 100 ms; resistência ao puxar para cima                               | P    |
-| M3  | As fotos em tela cheia não acompanham o dedo                                             | A foto segue o dedo para os lados; puxar para baixo fecha                                                                       | M    |
-| M4  | Aviso rápido e cartão de emblema não saem com o dedo; o cartão cobre o título por 6–12 s | Arrastar para fora dispensa; o cartão passa para perto da barra de baixo                                                        | P    |
-| M5  | 32 efeitos de passar o mouse ficam presos depois do toque no celular                     | Colocar em `@media (hover: hover)`, como o `DESIGN.md` já manda                                                                 | P    |
-| M6  | Na chamada, a pessoa marcada some da lista num salto                                     | A linha sai em 160 ms, e as de baixo deslizam em 200 ms (`guardarLugares`, que já existe). O próximo toque não espera           | P    |
-| M7  | Da lista para a ficha, a foto desaparece e outra aparece                                 | A foto da lista viaja até a ficha (240 ms, `--ease-movimento`), com a transição do próprio navegador                            | M    |
+| Nº  | Hoje                                                                                                            | Proposta                                                                                                                        | Tam. |
+| --- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| M1  | A gaveta entra em 420 ms e some de uma vez ao fechar                                                            | Sair pelo caminho em que entrou: `translateY(100%)`, 260 ms, `--ease-gaveta`, com o fundo clareando junto. Vale para os 21 usos | P    |
+| M2  | Só uma faixa de 20 px arrasta a gaveta                                                                          | Arrastar também pelo título; resistência ao puxar para cima. A velocidade do fim do gesto já veio com o defeito 8               | P    |
+| M3  | As fotos em tela cheia não acompanham o dedo                                                                    | A foto segue o dedo para os lados; puxar para baixo fecha                                                                       | M    |
+| M4  | O cartão de emblema não sai com o dedo e cobre o título por 6–12 s. O aviso rápido já sai arrastando para baixo | Arrastar para fora dispensa o cartão também; ele passa para perto da barra de baixo                                             | P    |
+| M5  | 32 efeitos de passar o mouse ficam presos depois do toque no celular                                            | Colocar em `@media (hover: hover)`, como o `DESIGN.md` já manda                                                                 | P    |
+| M6  | Na chamada, a pessoa marcada some da lista num salto                                                            | A linha sai em 160 ms, e as de baixo deslizam em 200 ms (`guardarLugares`, que já existe). O próximo toque não espera           | P    |
+| M7  | Da lista para a ficha, a foto desaparece e outra aparece                                                        | A foto da lista viaja até a ficha (240 ms, `--ease-movimento`), com a transição do próprio navegador                            | M    |
 
 Avaliadas e recusadas: cascata nas listas de dados, animação na busca rápida, números que contam no financeiro, paralaxe nas telas do dia a dia, brilho contínuo em cartões e biblioteca de animação nova. São telas de uso repetido: o movimento atrasaria ou pesaria.
 
@@ -72,7 +76,7 @@ Avaliadas e recusadas: cascata nas listas de dados, animação na busca rápida,
 - **Contraste abaixo de 4,5:1:** "Membro Eagles" na ficha, no escuro (1,9), iniciais sem foto (3,4), selo "Vencedor" (3,6) e a contagem das listas, no escuro (4,3). (P)
 - **Foto da pessoa:** o topo e o menu mostram as iniciais mesmo de quem tem foto. (P)
 - **Nomes cortados na estante** ("Vice da Copa F…"), até em tela de 1280 px. (P)
-- **Telas de 320 a 360 px:** "Desfazer" passa da borda da chamada; "Subgrup…" e "Nascimen-to" quebram mal; "Ver minha carta" ocupa até três linhas. (P)
+- **Telas de 320 a 360 px:** "Subgrup…" e "Nascimen-to" quebram mal; "Ver minha carta" ocupa até três linhas. (P)
 - **O mesmo lugar com dois nomes:** o menu diz "Escalas" e "Avisos"; as telas, "Responsabilidades" e "Comunicação". (P)
 - **Notificações:** cerca de 7 linhas de controles antes do primeiro aviso no celular. Um botão de filtros resolve. (P)
 - **Botão do Asa** cobre conteúdo no fim das telas: falta espaço embaixo. (P)
@@ -81,22 +85,23 @@ Avaliadas e recusadas: cascata nas listas de dados, animação na busca rápida,
 
 ## 5. Funções, por papel
 
-| Nº  | Para quem | Proposta                                                                                                                                                               | Tam. |
-| --- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| F1  | Liderança | **Chamada rápida:** lista compacta com foto, um toque marca "Veio", e um botão marca quem respondeu "Vou". O QR Code vai para uma gaveta                               | M    |
-| F2  | Todos     | **Encontro acontecendo:** o cartão do Início passa para "Agora" e traz o botão da hora: check-in para quem participa, chamada para quem lidera                         | M    |
-| F3  | Todos     | **Responder com um toque:** "Sua participação" grava ao escolher, sem o segundo botão, e deixa desfazer                                                                | P    |
-| F4  | Liderança | **Página do encontro conforme o momento:** antes, convidar e escalar; no dia, chamada; depois, fotos e ata. Hoje, o encontro que passou ainda oferece "Enviar convite" | M    |
-| F5  | Todos     | **App sempre atual:** ao voltar para o app, a tela se atualiza sozinha. Hoje, só o sino e o menu                                                                       | P    |
-| F6  | Todos     | **Tentar de novo:** botão nas 23 telas (de 33 testadas) que mostram só o erro                                                                                          | P    |
-| F7  | Todos     | **Atalhos no ícone do app:** segurar o ícone abre Próximo encontro, Minha escala ou Asa. No Android; no iPhone, não conferido                                          | P    |
-| F8  | Todos     | **Barra do celular na cor do tema escolhido:** hoje segue o tema do aparelho                                                                                           | P    |
-| F9  | Liderança | **Eventos mais limpos:** tirar "Agendado" e a data repetida de cada cartão; a semana começa em hoje, sem dias vazios no topo                                           | P    |
+| Nº  | Para quem | Proposta                                                                                                                                                                                                                                                                                            | Tam. |
+| --- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| F1  | Liderança | **Chamada rápida:** lista compacta com foto, um toque marca "Veio", e um botão marca quem respondeu "Vou". O QR Code vai para uma gaveta                                                                                                                                                            | M    |
+| F2  | Todos     | **Encontro acontecendo:** o cartão do Início traz o botão da hora: check-in para quem participa, chamada para quem lidera. O selo "Agora" já veio com o defeito 3                                                                                                                                   | M    |
+| F3  | Todos     | **Responder com um toque:** "Sua participação" grava ao escolher, sem o segundo botão, e deixa desfazer                                                                                                                                                                                             | P    |
+| F4  | Liderança | **Página do encontro conforme o momento:** antes, convidar e escalar; no dia, chamada; depois, fotos e ata. Hoje, o encontro que passou ainda oferece "Enviar convite"                                                                                                                              | M    |
+| F5  | Todos     | **App sempre atual:** ao voltar para o app, a tela se atualiza sozinha. Hoje, só o sino e o menu                                                                                                                                                                                                    | P    |
+| F6  | Todos     | **Tentar de novo:** botão nas 15 telas (de 34 testadas) que ainda mostram só o erro. Nas outras, veio com o defeito 14                                                                                                                                                                              | P    |
+| F7  | Todos     | **Atalhos no ícone do app:** segurar o ícone abre Próximo encontro, Minha escala ou Asa. No Android; no iPhone, não conferido                                                                                                                                                                       | P    |
+| F8  | Todos     | **Barra do celular na cor do tema escolhido:** hoje segue o tema do aparelho                                                                                                                                                                                                                        | P    |
+| F9  | Liderança | **Eventos mais limpos:** tirar "Agendado" e a data repetida de cada cartão; a semana começa em hoje, sem dias vazios no topo                                                                                                                                                                        | P    |
+| F10 | Todos     | **Nada abre sem estilo:** achado no pacote 1. Se, na primeira visita, só o estilo de uma parte que baixa depois falhar, ela avisa; na segunda tentativa, abre como uma lista crua, até recarregar. Reproduzido na busca rápida. O Menu já está protegido; pedir o estilo de novo resolve para todas | P    |
 
 ## 6. Pacotes, na ordem recomendada
 
-1. **Corrigir os defeitos** (M): a tabela da seção 1, com um teste para cada um. É o que mais incomoda no dia do encontro.
-2. **Abrir na hora, mesmo com sinal fraco** (M): casca e última cópia no aparelho, F5, F6, telas que pulam e o pedido repetido.
+1. **Corrigir os defeitos** (M): a tabela da seção 1, com um teste para cada um. **Feito em 26/12/2026.**
+2. **Abrir na hora, mesmo com sinal fraco** (M): casca e última cópia no aparelho, F5, F6, F10, telas que pulam e o pedido repetido.
 3. **Dia do encontro** (M): F1 a F4, com M6.
 4. **Gestos e movimento** (M): M1 a M5 e M7.
 5. **Hall leve e acabamento visual** (M): o 3D sob demanda, a seção 4, F7 a F9.
