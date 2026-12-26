@@ -221,6 +221,8 @@ test.describe('E2E 22 — Primeira semana', () => {
 		const ultima = parada('Seu perfil e cartão Eagles');
 		await expect(ultima.getByText(/O tour completo, com todos os módulos/)).toBeVisible();
 		await ultima.getByRole('button', { name: 'Concluir tour' }).click();
+		// O aviso do fim nasce onde estava o botão e espera enquanto há um mouse em cima; no toque, não há.
+		await tela.mouse.move(0, 0);
 
 		// De volta ao Início, o cartão continua lá, e o tour completo ainda está por fazer.
 		await expect(tela).toHaveURL(/\/inicio$/);

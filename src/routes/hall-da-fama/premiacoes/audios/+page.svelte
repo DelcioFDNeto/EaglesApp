@@ -759,19 +759,19 @@
 
 	.resumo-slots {
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--esp-2);
 	}
 
 	@media (min-width: 640px) {
 		.resumo-slots {
-			grid-template-columns: repeat(2, 1fr);
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 
 	@media (min-width: 900px) {
 		.resumo-slots {
-			grid-template-columns: repeat(4, 1fr);
+			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
 	}
 
@@ -806,9 +806,8 @@
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		color: var(--cor-texto-2);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		/* O nome comprido de um áudio quebra a linha, em vez de alargar a tela. */
+		overflow-wrap: anywhere;
 	}
 
 	.slot-card.ativo .slot-valor {

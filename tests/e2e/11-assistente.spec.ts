@@ -13,7 +13,9 @@ const VAZIA = 'Pergunte sobre o app, a Bíblia ou a equipe, ou peça: “confirm
 
 test.describe('E2E 11 — Assistente (chat com a IA)', () => {
 	test('membro conversa, começa de novo e a conversa some ao sair da conta', async ({ page }) => {
-		const erros = monitorarErros(page);
+		// Dois segundos depois de abrir, o app confere os emblemas: se a saída cai bem nessa hora, o
+		// servidor recusa esse pedido, e nada muda para quem saiu.
+		const erros = monitorarErros(page, { permitir401Console: true });
 		await entrarComo(page, 'ana@eagles.local');
 		await garantirFlagLigada(page, /Assistente de IA/i);
 

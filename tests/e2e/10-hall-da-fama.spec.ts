@@ -1219,6 +1219,9 @@ test.describe('E2E 10 — Hall da Fama', () => {
 			await page.route(`**${audio.url}`, (rota) => rota.abort());
 
 			await page.goto('/hall-da-fama/premiacoes/audios', { waitUntil: 'networkidle' });
+			// Ao lado do menu, os quatro momentos cabem até na janela mais estreita de computador.
+			await page.setViewportSize({ width: 960, height: 720 });
+			await verificarSemOverflow(page, 'audios-960');
 			const ouvir = page.getByRole('button', { name: 'Ouvir Aplausos da prévia (E2E)' });
 			await ouvir.click();
 			await expect(page.getByText('Não foi possível baixar este áudio para ouvir.')).toBeVisible();

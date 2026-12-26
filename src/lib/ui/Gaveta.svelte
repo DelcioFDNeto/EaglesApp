@@ -193,7 +193,7 @@
 
 	.camada {
 		position: fixed;
-		inset: 0;
+		inset: 0 var(--tour-lado, 0px) 0 0;
 		z-index: 60;
 		display: flex;
 		align-items: flex-end;
@@ -304,6 +304,8 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		padding: var(--esp-4);
+		/* No tour, o fim do Menu rola até passar do cartão dele. */
+		padding-bottom: calc(var(--esp-4) + var(--tour-fundo, 0px));
 	}
 
 	.fixa .painel {

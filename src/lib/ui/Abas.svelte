@@ -8,6 +8,7 @@
 
 <script lang="ts" generics="T extends string">
 	import { onMount, tick } from 'svelte';
+	import { trocarDeLado } from './entrada-de-lado';
 
 	let {
 		itens,
@@ -76,6 +77,12 @@
 		aoTrocar?.(valor);
 	}
 
+	/** No toque, o conteúdo entra do lado em que a aba está. Pelo teclado (`detail === 0`), na hora. */
+	function tocar(e: MouseEvent, valor: T, idx: number) {
+		if (e.detail === 0 || !listaEl || valor === ativa) return selecionar(valor);
+		trocarDeLado(listaEl, idx > idxAtivo ? 1 : -1, () => selecionar(valor));
+	}
+
 	function teclar(e: KeyboardEvent, idx: number) {
 		let proximo = -1;
 		if (e.key === 'ArrowRight') proximo = (idx + 1) % itens.length;
@@ -105,7 +112,7 @@
 			aria-controls={idPainel(item.valor)}
 			data-aba={item.valor}
 			tabindex={selecionada || (!temAtivo && idx === 0) ? 0 : -1}
-			onclick={() => selecionar(item.valor)}
+			onclick={(e) => tocar(e, item.valor, idx)}
 			onkeydown={(e) => teclar(e, idx)}
 		>
 			<span>

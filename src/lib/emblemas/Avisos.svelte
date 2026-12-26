@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { sessao } from '$lib/sessao.svelte';
+	import { tour } from '$lib/tour/estado.svelte';
 	import { emblemas } from './estado.svelte';
 
 	const pessoaId = $derived(sessao.dados?.pessoaId);
@@ -13,7 +14,8 @@
 </script>
 
 <div class="avisos" role="status" aria-live="polite">
-	{#if emblemas.novidade && emblemas.Cartao}
+	<!-- No tour ele espera: por cima da tela, taparia o que está sendo explicado. -->
+	{#if emblemas.novidade && emblemas.Cartao && !tour.ativo}
 		{#key emblemas.novidade}
 			<emblemas.Cartao novidade={emblemas.novidade} aoFechar={() => emblemas.fechar()} />
 		{/key}

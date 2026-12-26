@@ -7,6 +7,7 @@
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Marca from '$ui/Marca.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { fichaDraftCompleta } from '$lib/conquistas/regras';
@@ -48,6 +49,10 @@
 	import FolhaDaFoto from '$lib/foto/FolhaDaFoto.svelte';
 
 	const ehMaster = $derived((sessao.dados?.papeis ?? []).includes('master'));
+	// O perfil é de quem entrou para a equipe (EM-13): por aqui, o visitante cuida só da conta.
+	const semPerfil = $derived(
+		sessao.dados !== null && !sessao.dados.permissoes.includes('person.view')
+	);
 	let perfil = $state<Perfil | null>(null);
 	// A carta de jogador do cadastro, no topo do perfil, só para ver.
 	const fichaCarta = $derived(perfil ? fichaDoPerfil(perfil) : null);
@@ -193,6 +198,7 @@
 	};
 
 	onMount(() => {
+		if (semPerfil) return;
 		carregarPerfil();
 		carregarEstagios();
 		carregarOutside();
@@ -244,6 +250,9 @@
 			formEntradaAno = dados.perfil?.entradaAno != null ? String(dados.perfil.entradaAno) : '';
 			erroEntrada = undefined;
 		} catch (e: any) {
+			// Aberto direto por esta tela, o app ainda não sabia se a pessoa tem perfil.
+			await sessao.carregar();
+			if (semPerfil) return;
 			erro =
 				e.message === 'sem_conexao'
 					? 'Você está offline. Os dados do perfil podem estar desatualizados.'
@@ -375,7 +384,11 @@
 	<div class="pilha">
 		<header class="cabecalho-tela">
 			<h1>{editando ? 'Editar perfil' : 'Meu perfil'}</h1>
-			<p class="sub">Preencha apenas o que fizer sentido agora. Seu cadastro evolui aos poucos.</p>
+			{#if !semPerfil}
+				<p class="sub">
+					Preencha apenas o que fizer sentido agora. Seu cadastro evolui aos poucos.
+				</p>
+			{/if}
 		</header>
 
 		{#if !editando}
@@ -398,7 +411,13 @@
 			<Aviso tom="sucesso">{mensagem}</Aviso>
 		{/if}
 
-		{#if carregando && !perfil}
+		{#if semPerfil}
+			<Vazio
+				aguia="asas"
+				titulo="Seu perfil abre quando você virar membro"
+				texto="Nele ficam a sua carta de jogador, os emblemas que você ganha, a sua frequência e os seus dados. Quem muda o seu estágio é a liderança, e o acesso abre sozinho."
+			/>
+		{:else if carregando && !perfil}
 			<Esqueleto variante="perfil" rotulo="Carregando perfil" />
 		{:else if perfil}
 			{#if editando}

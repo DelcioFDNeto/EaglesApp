@@ -93,7 +93,7 @@
 <style>
 	.barra-inferior {
 		position: fixed;
-		inset: auto 0 0 0;
+		inset: auto var(--tour-lado, 0px) 0 0;
 		z-index: 20;
 		display: flex;
 		height: calc(var(--altura-barra, 64px) + env(safe-area-inset-bottom, 0px));

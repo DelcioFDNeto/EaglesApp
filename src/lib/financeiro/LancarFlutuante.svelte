@@ -50,7 +50,7 @@
 <style>
 	.lancar {
 		position: fixed;
-		right: var(--esp-4);
+		right: calc(var(--esp-4) + var(--tour-lado, 0px));
 		bottom: calc(var(--altura-barra, 64px) + env(safe-area-inset-bottom, 0px) + var(--esp-4));
 		z-index: 25;
 		display: inline-grid;
@@ -87,7 +87,8 @@
 	@media (min-width: 960px) {
 		.lancar {
 			right: var(--esp-6);
-			bottom: var(--esp-6);
+			/* No tour, sobe para não ficar embaixo dos controles dele. */
+			bottom: calc(var(--esp-6) + var(--tour-rodape, 0px));
 		}
 	}
 

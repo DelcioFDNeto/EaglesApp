@@ -24,42 +24,23 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 ## Estado da produção (conferido em 25/12/2026)
 
-- **App (Firebase Hosting):** está no ar a versão gerada em 25/12/2026, às 4h58 (horário de Brasília), a partir da `main` em `f5a8c2a`, com o PR [nº 15](https://github.com/DelcioFDNeto/EaglesApp/pull/15). Conferido comparando o código publicado com um build dessa revisão.
-- **API na VPS:** a versão **não foi conferida**. O último registro é de 01/12/2026 (`6e587db`), com as migrações `0000` a `0020`. Para saber qual está no ar, abra estes endereços no navegador, nesta ordem, sem entrar na conta. O primeiro que responder como na tabela diz a versão:
+- **App (Firebase Hosting):** está no ar a versão gerada em 25/12/2026, às 17h54 (horário de Brasília), a partir da `main` em `8037e32`, com o PR [nº 16](https://github.com/DelcioFDNeto/EaglesApp/pull/16). Conferido comparando o código publicado com um build dessa revisão.
+- **API na VPS:** publicada em 25/12/2026, com o PR [nº 16](https://github.com/DelcioFDNeto/EaglesApp/pull/16) e as migrações até a `0055`, segundo a equipe. Para conferir qual está no ar, agora ou depois, abra estes endereços no navegador, nesta ordem, sem entrar na conta. O primeiro que responder como na tabela diz a versão:
 
-| Endereço                                                    | Se aparecer                | A API é                                             |
-| ----------------------------------------------------------- | -------------------------- | --------------------------------------------------- |
-| <https://api.164-152-195-199.sslip.io/api/hall/lideres>     | `Não autenticado`          | a com o Hall dos Líderes, mais nova que o app no ar |
-| <https://api.164-152-195-199.sslip.io/api/emblemas>         | `Não autenticado`          | a com os emblemas, igual ao app no ar               |
-| <https://api.164-152-195-199.sslip.io/api/health?ia=1>      | `"ia"` no meio da resposta | a de 24/12/2026, antes dos emblemas                 |
-| <https://api.164-152-195-199.sslip.io/api/conquistas>       | `GET method not allowed`   | a de 23/12/2026                                     |
-| <https://api.164-152-195-199.sslip.io/api/cadastro/pedidos> | `Não autenticado`          | a de 22/12/2026                                     |
-| Nenhum dos cinco                                            | página de erro             | mais antiga que isso                                |
+| Endereço                                                    | Se aparecer                | A API é                                      |
+| ----------------------------------------------------------- | -------------------------- | -------------------------------------------- |
+| <https://api.164-152-195-199.sslip.io/api/hall/lideres>     | `Não autenticado`          | a com o Hall dos Líderes, igual ao app no ar |
+| <https://api.164-152-195-199.sslip.io/api/emblemas>         | `Não autenticado`          | a com os emblemas, antes do Hall dos Líderes |
+| <https://api.164-152-195-199.sslip.io/api/health?ia=1>      | `"ia"` no meio da resposta | a de 24/12/2026, antes dos emblemas          |
+| <https://api.164-152-195-199.sslip.io/api/conquistas>       | `GET method not allowed`   | a de 23/12/2026                              |
+| <https://api.164-152-195-199.sslip.io/api/cadastro/pedidos> | `Não autenticado`          | a de 22/12/2026                              |
+| Nenhum dos cinco                                            | página de erro             | mais antiga que isso                         |
 
-- **Serviço de mídias (§2.8):** também não conferido. Para testar, envie uma foto nos Momentos de um evento.
+- **Serviço de mídias (§2.8):** não conferido. Para testar, envie uma foto nos Momentos de um evento.
 
-**Falta publicar na API, se ela for mais antiga que o app no ar.** O app já traz a parte dele. Nada quebra, mas:
+**Por publicar:** o tour guiado por papel, a troca de abas animada e as telas da conta do visitante ([`docs/07`](docs/07-roadmap-proximas-ondas.md), §1). Não há migração nem variável nova. A API vai primeiro: sem ela nada quebra, mas o visitante continua sem abrir "Aparelhos conectados" e "Preferências". O que falta conferir em produção está no lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Se a tabela mostrar uma API mais antiga que o app, publique-a de novo (§5): enquanto isso nada quebra, mas parte das novidades não aparece.
 
-- Fotos sem localização (migração `0048`): as fotos de comprovantes, termos e anexos continuam com o lugar em que foram tiradas.
-- Do convite à resposta (sem migração): a resposta no Início e a lista de quem falta não aparecem.
-- Ninguém esquece (migração `0049`): ninguém consegue responder à escala.
-- Primeira semana (migração `0050`): a senha continua sendo pedida a cada 30 dias, a recuperação continua só por e-mail e os primeiros passos não aparecem.
-- Vontade de voltar (migração `0051`): as fotos novas, o obrigado e as listas do perfil não aparecem.
-- Cadastro que a pessoa termina (sem migração): a ficha nova funciona inteira, mas com os limites antigos: 15 fichas por hora na mesma rede, e abrir o link conta como tentativa.
-- O Asa em todas as telas e o modelo local (§2.9, API e compose, sem migração): o botão dele não aparece, as respostas são as antigas e a tela do modelo local avisa que não conseguiu ver o servidor. O modelo continua desligado até alguém escrever `COMPOSE_PROFILES=ia`.
-- Quem vale a pena procurar (migração `0052`): a lista e o aviso não aparecem. O primeiro aviso conta todo mundo que já está na regra; os seguintes, só quem é novo.
-- **Privacidade da IA** (migração `0053`): é a API que troca por códigos os nomes e contatos que ainda passavam, mostra cada aviso e ata só a quem pediu e apaga o que venceu. Se a IA estiver ligada com um serviço de fora, esta é a parte que não convém adiar.
-- Emblemas (migração `0054`): eles não aparecem, e as conquistas seguem como antes.
-- O Asa ouve (sem migração): o microfone não aparece. Com a API nova, ele só ouve com o modelo local ligado (§2.9).
-
-**Falta publicar no app e na API,** a API primeiro e os dois no mesmo dia:
-
-- **Hall dos Líderes** (migração `0055`): com só a API, nada muda na tela. Com só o app, a aba "Líderes" diz que o mural chega com a próxima atualização.
-- **Draft** (sem migração): com só o app, a tela nova funciona, mas as cartas ficam sem a foto e "Outra combinação" não aparece.
-- **Aniversariantes:** a tela é só do app e funciona com qualquer versão da API. O lembrete de quem nasceu em 29 de fevereiro está na API.
-- **Entrar logo depois de outra pessoa sair,** no mesmo aparelho: a correção é só do app.
-
-Para publicar a versão atual, siga a §5 e o lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Depois, atualize esta seção.
+A cada publicação, atualize esta seção.
 
 **O que foi conferido no deploy de 01/12/2026:**
 

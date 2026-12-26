@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { db } from '$server/db';
 import { notificationPreference } from '$server/db/schema';
 import { autenticarAtor, flagAtiva } from '$lib/server/auth/middleware';
-import { can } from '$server/policy/policy';
+import { can, type Actor } from '$server/policy/policy';
 import { obterChavePublicaVapid } from '$server/notificacoes/push';
 import { lerStatusPublicoWhatsapp } from '$server/whatsapp/config';
 
@@ -19,6 +19,12 @@ const preferenciasSchema = z.object({
 	whatsappEnabled: z.boolean().optional()
 });
 
+/** Quem recebe avisos escolhe quais: vale também para o visitante, que só vê eventos. */
+function podeCuidarDosAvisos(actor: Actor): boolean {
+	const proprio = { personId: actor.personId };
+	return can(actor, 'event.view', proprio) || can(actor, 'person.view', proprio);
+}
+
 /**
  * Consulta as preferências de notificação da pessoa autenticada (RF-09.4 / F6 / RN-29).
  */
@@ -30,7 +36,7 @@ export const GET = async ({ request, locals }) => {
 	}
 
 	const { actor } = auth;
-	if (!can(actor, 'person.view', { personId: actor.personId })) {
+	if (!podeCuidarDosAvisos(actor)) {
 		return json({ erro: 'Sem permissão para consultar preferências.' }, { status: 403 });
 	}
 
@@ -73,7 +79,7 @@ export const PUT = async ({ request, locals }) => {
 	}
 
 	const { actor } = auth;
-	if (!can(actor, 'person.view', { personId: actor.personId })) {
+	if (!podeCuidarDosAvisos(actor)) {
 		return json({ erro: 'Sem permissão para atualizar preferências.' }, { status: 403 });
 	}
 

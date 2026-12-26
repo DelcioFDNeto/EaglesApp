@@ -7,6 +7,7 @@
 
 <script lang="ts" generics="T extends string | number">
 	import { onMount, tick } from 'svelte';
+	import { trocarDeLado } from './entrada-de-lado';
 
 	let {
 		opcoes,
@@ -75,6 +76,13 @@
 		aoTrocar?.(v);
 	}
 
+	/** No toque, o conteúdo entra do lado em que a opção está. Pelo teclado (`detail === 0`), na hora. */
+	function tocar(e: MouseEvent, v: T, idx: number) {
+		if (e.detail === 0 || !trilhaEl || v === valor) return escolher(v);
+		const antes = opcoes.findIndex((o) => o.valor === valor);
+		trocarDeLado(trilhaEl, idx > antes ? 1 : -1, () => escolher(v));
+	}
+
 	function teclar(e: KeyboardEvent, idx: number) {
 		if (papel !== 'radiogroup') return;
 		const passo =
@@ -132,7 +140,7 @@
 				aria-controls={idPainelSegmento(o.valor)}
 				data-segmento={String(o.valor)}
 				disabled={desabilitado}
-				onclick={() => escolher(o.valor)}
+				onclick={(e) => tocar(e, o.valor, idx)}
 			>
 				{o.rotulo}
 			</button>

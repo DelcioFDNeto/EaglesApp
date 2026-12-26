@@ -18,7 +18,9 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 	}
 
 	const { actor, payload } = auth;
-	if (!can(actor, 'person.view', { personId: actor.personId })) {
+	// Os aparelhos são da conta, e o visitante, que só vê eventos, também tem uma.
+	const proprio = { personId: actor.personId };
+	if (!can(actor, 'event.view', proprio) && !can(actor, 'person.view', proprio)) {
 		return json({ erro: 'Sem permissão para gerenciar dispositivos.' }, { status: 403 });
 	}
 
