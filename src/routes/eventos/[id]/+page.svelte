@@ -2,6 +2,7 @@
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick, type Snippet } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Abas, { type ItemAba } from '$ui/Abas.svelte';
 	import AvatarFoto from '$ui/AvatarFoto.svelte';
 	import Aviso from '$ui/Aviso.svelte';
@@ -13,8 +14,10 @@
 	import { api, buscarBlobUrl } from '$lib/api';
 	import { linkDoEvento } from '$lib/endereco';
 	import { abaAberta, chegouAHora, type AbaDoEncontro } from '$lib/eventos/abas-do-encontro';
+	import { comparecimento } from '$lib/eventos/comparecimento';
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
+	import { ordemDosPedidos } from '$lib/ordem-dos-pedidos';
 	import { toasts } from '$lib/toasts.svelte';
 	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import { opcaoConfirma } from '$shared/rsvp';
@@ -95,17 +98,25 @@
 			).entries()
 		].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))
 	);
+	/** Quem está sendo gravado: a chamada anda rápido, e há mais de um ao mesmo tempo. */
+	const salvandoPresencas = new SvelteSet<string>();
+	/** Por que a presença da pessoa não foi gravada: fica ao lado dela até dar certo. */
+	const errosPresenca = new SvelteMap<string, string>();
 	const chamadaFiltrada = $derived(
 		paraChamada.filter(
 			(p) =>
-				confere(p) &&
-				(!filtroGrupoChamada ||
-					(filtroGrupoChamada === '__sem__' ? !p.grupo : p.grupo?.id === filtroGrupoChamada))
+				// Quem não foi gravado continua à vista, mesmo que a busca ou o subgrupo mude.
+				errosPresenca.has(p.id) ||
+				(confere(p) &&
+					(!filtroGrupoChamada ||
+						(filtroGrupoChamada === '__sem__' ? !p.grupo : p.grupo?.id === filtroGrupoChamada)))
 		)
 	);
 	// Fora da lista: só aparece quando a busca tem ao menos 2 letras.
 	const outrosFiltrados = $derived(
-		buscaChamada.trim().length >= 2 ? outrosDaEquipe.filter(confere).slice(0, 20) : []
+		outrosDaEquipe
+			.filter((p) => errosPresenca.has(p.id) || (buscaChamada.trim().length >= 2 && confere(p)))
+			.slice(0, 20)
 	);
 	/** Quem trocou de resposta (RN-12), para quem cuida do PG. */
 	let mudancasDeResposta: any[] = $state([]);
@@ -121,6 +132,7 @@
 			: escalas
 	);
 	let resumoPresenca = $state<any>(null);
+	const taxaDeComparecimento = $derived(resumoPresenca && comparecimento(resumoPresenca));
 	let permissoesEvento = $state({
 		podeGerenciarEvento: false,
 		podeRegistrarPresenca: false,
@@ -131,7 +143,7 @@
 
 	let carregando = $state(true);
 	let salvandoRsvp = $state(false);
-	let salvandoPresencaId = $state<string | null>(null);
+	let erroRsvp = $state<string | undefined>(undefined);
 	let erro = $state<string | undefined>(undefined);
 	let mensagem = $state<string | undefined>(undefined);
 	let minhaInscricao = $state<any>(null);
@@ -338,12 +350,13 @@
 
 		carregando = true;
 		erro = undefined;
+		const vale = pedirRespostas();
 		try {
 			const res = await api.get(`/api/eventos/${eventoId}`);
 			if (res.ok) {
 				const data = await res.json();
 				evento = data.evento;
-				mostrarRespostas(data);
+				if (vale()) mostrarRespostas(data);
 				checkinQrAtivo = Boolean(data.checkinQrAtivo);
 				iaAtiva = Boolean(data.iaAtiva);
 				avisaMudancas = Boolean(data.avisaMudancas);
@@ -362,22 +375,28 @@
 					: 'Erro ao carregar o evento.';
 		}
 
-		const [, resEscalas] = await Promise.allSettled([
+		await Promise.allSettled([
 			carregarPresencas(eventoId),
-			api.get(`/api/escalas?eventoId=${encodeURIComponent(eventoId)}`),
+			carregarEscalas(eventoId),
 			carregarAnexos(eventoId),
 			checkinQrAtivo && evento?.status !== 'cancelled' && permissoesEvento.podeRegistrarPresenca
 				? carregarQrAtivo(eventoId)
 				: Promise.resolve()
 		]);
 
-		if (resEscalas.status === 'fulfilled' && resEscalas.value.ok) {
-			const dataEscalas = await resEscalas.value.json();
-			escalas = (dataEscalas.escalas ?? []).filter((e: any) => e.status !== 'trocada');
-		}
-
 		carregando = false;
 	}
+
+	const pedirEscalas = ordemDosPedidos();
+	async function carregarEscalas(eventoId: string) {
+		const vale = pedirEscalas();
+		const res = await api.get(`/api/escalas?eventoId=${encodeURIComponent(eventoId)}`);
+		if (!res.ok) return;
+		const data = await res.json();
+		if (vale()) escalas = (data.escalas ?? []).filter((e: any) => e.status !== 'trocada');
+	}
+
+	const pedirRespostas = ordemDosPedidos();
 
 	/** Quem respondeu e quem faz o quê. */
 	function mostrarRespostas(data: any) {
@@ -398,17 +417,16 @@
 	async function recarregarRespostas() {
 		if (!evento) return;
 		void sessao.atualizar();
-		const [resEvento, resEscalas] = await Promise.allSettled([
-			api.get(`/api/eventos/${evento.id}`),
-			api.get(`/api/escalas?eventoId=${encodeURIComponent(evento.id)}`)
+		const vale = pedirRespostas();
+		// Sem conexão, fica o que já está na tela.
+		await Promise.allSettled([
+			api.get(`/api/eventos/${evento.id}`).then(async (res) => {
+				if (!res.ok) return;
+				const data = await res.json();
+				if (vale()) mostrarRespostas(data);
+			}),
+			carregarEscalas(evento.id)
 		]);
-		if (resEvento.status === 'fulfilled' && resEvento.value.ok) {
-			mostrarRespostas(await resEvento.value.json());
-		}
-		if (resEscalas.status === 'fulfilled' && resEscalas.value.ok) {
-			const dataEscalas = await resEscalas.value.json();
-			escalas = (dataEscalas.escalas ?? []).filter((e: any) => e.status !== 'trocada');
-		}
 	}
 
 	/** A pessoa respondeu por uma função dela: o nome dela na escala muda junto. */
@@ -733,26 +751,29 @@
 		return 'Arquivo';
 	}
 
+	const pedirPresencas = ordemDosPedidos();
 	/** Só a presença: cada toque na chamada não recarrega o evento inteiro. */
 	async function carregarPresencas(eventoId = evento?.id) {
 		if (!eventoId) return;
-		const [resPresencas, resRelatorio] = await Promise.allSettled([
-			api.get(`/api/eventos/${eventoId}/presenca`),
-			permissoesEvento.podeVerRelatorio
-				? api.get(`/api/eventos/${eventoId}/relatorio-presenca`)
-				: Promise.resolve(null)
+		const vale = pedirPresencas();
+		// Sem conexão, fica o que já está na tela.
+		await Promise.allSettled([
+			api.get(`/api/eventos/${eventoId}/presenca`).then(async (res) => {
+				if (!res.ok) return;
+				const d = await res.json();
+				if (!vale()) return;
+				presencas = d.presencas ?? [];
+				paraChamada = d.paraChamada ?? [];
+				outrosDaEquipe = d.outrosDaEquipe ?? [];
+				resumoPresenca = d.resumo ?? null;
+			}),
+			permissoesEvento.podeVerRelatorio &&
+				api.get(`/api/eventos/${eventoId}/relatorio-presenca`).then(async (res) => {
+					if (!res.ok) return;
+					const r = await res.json();
+					if (vale()) mudancasDeResposta = r.mudancasDeResposta ?? [];
+				})
 		]);
-		if (resPresencas.status === 'fulfilled' && resPresencas.value.ok) {
-			const d = await resPresencas.value.json();
-			presencas = d.presencas ?? [];
-			paraChamada = d.paraChamada ?? [];
-			outrosDaEquipe = d.outrosDaEquipe ?? [];
-			resumoPresenca = d.resumo ?? null;
-		}
-		if (resRelatorio.status === 'fulfilled' && resRelatorio.value?.ok) {
-			const r = await resRelatorio.value.json();
-			mudancasDeResposta = r.mudancasDeResposta ?? [];
-		}
 	}
 
 	onMount(() => {
@@ -801,11 +822,11 @@
 
 	async function fazerInscricao() {
 		if (!selecionandoOpcao) {
-			erro = 'Selecione uma opção de participação.';
+			erroRsvp = 'Selecione uma opção de participação.';
 			return;
 		}
 		salvandoRsvp = true;
-		erro = undefined;
+		erroRsvp = undefined;
 		mensagem = undefined;
 
 		try {
@@ -829,61 +850,67 @@
 				await carregarEvento();
 				oferecendo = vai;
 			} else {
-				erro = data.erro ?? 'Não foi possível registrar sua participação.';
+				erroRsvp = data.erro ?? 'Não foi possível registrar sua participação.';
 			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando houver conexão.'
-					: 'Erro ao registrar participação.';
+		} catch {
+			erroRsvp = 'Sem conexão. Sua participação não foi registrada.';
 		} finally {
 			salvandoRsvp = false;
 		}
 	}
 
-	async function registrarPresenca(personId: string, status: 'present' | 'late' | 'absent') {
+	/**
+	 * Grava a mudança de uma pessoa na chamada. Gravou: ela sai da lista na hora, sem esperar a
+	 * lista nova. Não gravou: o motivo fica ao lado dela.
+	 */
+	async function gravarPresenca(
+		personId: string,
+		enviar: (rota: string) => Promise<Response>,
+		aoGravar: () => void,
+		falha: { recusa: string; semConexao: string }
+	) {
 		if (!evento?.id) return;
-		salvandoPresencaId = personId;
-		erro = undefined;
+		salvandoPresencas.add(personId);
+		errosPresenca.delete(personId);
 		try {
-			const res = await api.post(`/api/eventos/${evento.id}/presenca`, {
-				personId,
-				status,
-				registrationMethod: 'manual'
-			});
+			const res = await enviar(`/api/eventos/${evento.id}/presenca`);
 			if (res.ok) {
-				await carregarPresencas();
+				// As listas que ainda vêm são de antes desta mudança.
+				pedirPresencas()();
+				aoGravar();
+				void carregarPresencas();
 			} else {
 				const data = await res.json().catch(() => ({}));
-				erro = data.erro ?? 'Não foi possível registrar presença.';
+				errosPresenca.set(personId, data.erro ?? falha.recusa);
 			}
 		} catch {
-			erro = 'Sem conexão. A presença não foi registrada.';
+			errosPresenca.set(personId, falha.semConexao);
 		} finally {
-			salvandoPresencaId = null;
+			salvandoPresencas.delete(personId);
 		}
 	}
 
-	async function desfazerPresenca(personId: string) {
-		if (!evento?.id) return;
-		salvandoPresencaId = personId;
-		erro = undefined;
-		try {
-			const res = await api.delete(`/api/eventos/${evento.id}/presenca`, {
-				body: JSON.stringify({ personId })
-			});
-			if (res.ok) {
-				await carregarPresencas();
-			} else {
-				const data = await res.json().catch(() => ({}));
-				erro = data.erro ?? 'Não foi possível desfazer.';
+	const registrarPresenca = (personId: string, status: 'present' | 'late' | 'absent') =>
+		gravarPresenca(
+			personId,
+			(rota) => api.post(rota, { personId, status, registrationMethod: 'manual' }),
+			() => {
+				paraChamada = paraChamada.filter((p) => p.id !== personId);
+				outrosDaEquipe = outrosDaEquipe.filter((p) => p.id !== personId);
+			},
+			{
+				recusa: 'Não foi possível registrar presença.',
+				semConexao: 'Sem conexão. A presença não foi registrada.'
 			}
-		} catch {
-			erro = 'Sem conexão. Nada foi desfeito.';
-		} finally {
-			salvandoPresencaId = null;
-		}
-	}
+		);
+
+	const desfazerPresenca = (personId: string) =>
+		gravarPresenca(
+			personId,
+			(rota) => api.delete(rota, { body: JSON.stringify({ personId }) }),
+			() => (presencas = presencas.filter((p) => p.personId !== personId)),
+			{ recusa: 'Não foi possível desfazer.', semConexao: 'Sem conexão. Nada foi desfeito.' }
+		);
 
 	function dataHora(iso: string) {
 		return new Date(iso).toLocaleDateString('pt-BR', {
@@ -999,6 +1026,7 @@
 							onclick={() => {
 								editandoRsvp = true;
 								recemConfirmada = false;
+								erroRsvp = undefined;
 							}}
 						>
 							Alterar resposta
@@ -1047,6 +1075,9 @@
 						></textarea>
 					</div>
 
+					{#if erroRsvp}
+						<div class="erro-rsvp"><Aviso tom="erro">{erroRsvp}</Aviso></div>
+					{/if}
 					<div class="acoes-rsvp">
 						<Botao tipo="submit" largura="cheia" carregando={salvandoRsvp}>
 							{minhaInscricao ? 'Atualizar participação' : 'Confirmar participação'}
@@ -1462,6 +1493,42 @@
 	{/if}
 {/snippet}
 
+{#snippet erroDaPresenca(personId: string)}
+	{#if errosPresenca.has(personId)}
+		<p class="erro-presenca" role="alert">{errosPresenca.get(personId)}</p>
+	{/if}
+{/snippet}
+
+{#snippet marcarPresenca(p: { id: string; nome: string })}
+	<div class="botoes-presenca">
+		<Botao
+			variante="primario"
+			carregando={salvandoPresencas.has(p.id)}
+			onclick={() => registrarPresenca(p.id, 'present')}
+			aria-label={`${p.nome} veio`}
+		>
+			Veio
+		</Botao>
+		<Botao
+			variante="secundario"
+			desabilitado={salvandoPresencas.has(p.id)}
+			onclick={() => registrarPresenca(p.id, 'late')}
+			aria-label={`${p.nome} atrasou`}
+		>
+			Atrasou
+		</Botao>
+		<Botao
+			variante="texto"
+			desabilitado={salvandoPresencas.has(p.id)}
+			onclick={() => registrarPresenca(p.id, 'absent')}
+			aria-label={`${p.nome} faltou`}
+		>
+			Faltou
+		</Botao>
+	</div>
+	{@render erroDaPresenca(p.id)}
+{/snippet}
+
 {#snippet chamada()}
 	{#if permissoesEvento.podeRegistrarPresenca && (paraChamada.length > 0 || outrosDaEquipe.length > 0)}
 		<section class="secao" aria-labelledby="titulo-chamada">
@@ -1532,32 +1599,7 @@
 									· {p.grupo.nome}{/if}
 							</span>
 						</div>
-						<div class="botoes-presenca">
-							<Botao
-								variante="primario"
-								carregando={salvandoPresencaId === p.id}
-								onclick={() => registrarPresenca(p.id, 'present')}
-								aria-label={`${p.nome} veio`}
-							>
-								Veio
-							</Botao>
-							<Botao
-								variante="secundario"
-								desabilitado={salvandoPresencaId === p.id}
-								onclick={() => registrarPresenca(p.id, 'late')}
-								aria-label={`${p.nome} atrasou`}
-							>
-								Atrasou
-							</Botao>
-							<Botao
-								variante="texto"
-								desabilitado={salvandoPresencaId === p.id}
-								onclick={() => registrarPresenca(p.id, 'absent')}
-								aria-label={`${p.nome} faltou`}
-							>
-								Faltou
-							</Botao>
-						</div>
+						{@render marcarPresenca(p)}
 					</li>
 				{/each}
 			</ul>
@@ -1571,32 +1613,7 @@
 								<strong>{p.nome}</strong>
 								<span class="subitem">{p.grupo ? p.grupo.nome : 'Sem subgrupo'}</span>
 							</div>
-							<div class="botoes-presenca">
-								<Botao
-									variante="primario"
-									carregando={salvandoPresencaId === p.id}
-									onclick={() => registrarPresenca(p.id, 'present')}
-									aria-label={`${p.nome} veio`}
-								>
-									Veio
-								</Botao>
-								<Botao
-									variante="secundario"
-									desabilitado={salvandoPresencaId === p.id}
-									onclick={() => registrarPresenca(p.id, 'late')}
-									aria-label={`${p.nome} atrasou`}
-								>
-									Atrasou
-								</Botao>
-								<Botao
-									variante="texto"
-									desabilitado={salvandoPresencaId === p.id}
-									onclick={() => registrarPresenca(p.id, 'absent')}
-									aria-label={`${p.nome} faltou`}
-								>
-									Faltou
-								</Botao>
-							</div>
+							{@render marcarPresenca(p)}
 						</li>
 					{/each}
 				</ul>
@@ -1627,7 +1644,14 @@
 						<span class="stat-label">Ausentes</span>
 					</div>
 					<div class="stat">
-						<span class="stat-valor">{resumoPresenca.taxaPresenca}%</span>
+						<span class="stat-valor">
+							{#if taxaDeComparecimento}
+								{taxaDeComparecimento}
+							{:else}
+								<span aria-hidden="true">—</span>
+								<span class="visualmente-oculto">Ninguém confirmou no app</span>
+							{/if}
+						</span>
 						<span class="stat-label">Comparecimento</span>
 					</div>
 				</div>
@@ -1636,7 +1660,7 @@
 			{#if presencas.length > 0}
 				<ul class="lista">
 					{#each presencas as p (p.id)}
-						<li class="item">
+						<li class="item item-presenca">
 							<div class="item-pessoa">
 								<AvatarFoto src={p.fotoUrl} nome={p.nome} tamanho={30} />
 								<div class="item-info">
@@ -1650,12 +1674,13 @@
 							{#if permissoesEvento.podeRegistrarPresenca}
 								<Botao
 									variante="texto"
-									desabilitado={salvandoPresencaId === p.personId}
+									desabilitado={salvandoPresencas.has(p.personId)}
 									onclick={() => desfazerPresenca(p.personId)}
 									aria-label={`Desfazer o registro de ${p.nome}`}
 								>
 									Desfazer
 								</Botao>
+								{@render erroDaPresenca(p.personId)}
 							{/if}
 						</li>
 					{/each}
@@ -2554,8 +2579,21 @@
 		border-radius: var(--raio);
 	}
 
-	.item-acoes {
+	.item-acoes,
+	.item-presenca {
 		flex-wrap: wrap;
+	}
+
+	/* Uma linha só para o motivo, embaixo dos botões da pessoa. */
+	.erro-presenca {
+		flex-basis: 100%;
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-erro);
+	}
+
+	.erro-rsvp {
+		margin-bottom: var(--esp-3);
 	}
 
 	.item-info {
@@ -2648,7 +2686,8 @@
 
 	.item-pessoa {
 		flex: 1;
-		min-width: 140px;
+		/* Cabe ao lado de "Desfazer" a partir de 375 px; abaixo disso, o botão desce. */
+		min-width: 120px;
 		display: flex;
 		align-items: center;
 		gap: var(--esp-2);
