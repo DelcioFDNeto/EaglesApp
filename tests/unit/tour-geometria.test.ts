@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
 	abracar,
 	comFolga,
+	escolherLugar,
 	faixas,
 	lugarDoBalao,
+	lugaresDoNumero,
+	NUMERO,
 	quantoRolar,
 	recortar,
 	type Caixa
@@ -107,6 +110,69 @@ describe('quanto rolar', () => {
 		const d = quantoRolar(caixa(0, 700, 100, 900), livre);
 		expect(700 - d).toBeGreaterThanOrEqual(livre.topo);
 		expect(700 - d).toBeLessThan(livre.topo + 40);
+	});
+});
+
+describe('o número de cada botão', () => {
+	const botao = caixa(100, 100, 200, 44);
+	const canto = { x: -13, y: -11 };
+	const onde = (p: { x: number; y: number }, b = botao) =>
+		caixa(b.x + p.x, b.y + p.y, NUMERO, NUMERO);
+	const primeiro = (linhas: Caixa[], b = botao) => onde(lugaresDoNumero(b, linhas, TELA)[0]!, b);
+
+	it('fica no canto quando não há nada escrito ali', () => {
+		expect(lugaresDoNumero(botao, [], TELA)[0]).toEqual(canto);
+	});
+
+	it('não cobre o título que está logo acima do botão', () => {
+		const titulo = caixa(100, 80, 90, 14);
+		expect(cobre(onde(canto), titulo)).toBe(true);
+		expect(cobre(primeiro([titulo]), titulo)).toBe(false);
+	});
+
+	it('não cobre o nome que começa no canto do botão', () => {
+		const nome = caixa(100, 100, 80, 14);
+		expect(cobre(primeiro([nome]), nome)).toBe(false);
+	});
+
+	it('no link do fim de uma frase, vai para depois dele', () => {
+		const link = caixa(100, 100, 96, 14);
+		const frase = [caixa(24, 80, 260, 14), caixa(24, 100, 72, 14), link];
+		const numero = primeiro(frase, link);
+		expect(frase.filter((l) => cobre(numero, l))).toEqual([]);
+		expect(numero.x).toBeGreaterThan(link.x + link.largura);
+	});
+
+	it('na beira da tela, não sai dela', () => {
+		const naBeira = caixa(5, 100, 200, 44);
+		expect(primeiro([], naBeira).x).toBeGreaterThanOrEqual(3);
+		// No celular, uma seção que vai de ponta a ponta, com o título no canto.
+		const secao = caixa(16, 100, 358, 200);
+		for (const p of lugaresDoNumero(secao, [caixa(16, 100, 120, 20)], { ...TELA, largura: 390 })) {
+			expect(onde(p, secao).x).toBeGreaterThanOrEqual(3);
+			expect(onde(p, secao).x + 26).toBeLessThanOrEqual(387);
+		}
+	});
+
+	it('sem lugar livre em volta, fica no canto', () => {
+		expect(lugaresDoNumero(botao, [caixa(0, 0, 600, 400)], TELA)).toEqual([canto]);
+	});
+
+	it('sai de baixo da moldura quando o vizinho está aceso', () => {
+		const lugares = lugaresDoNumero(botao, [], TELA);
+		const deCima = caixa(90, 40, 220, 62);
+		const doLado = caixa(20, 90, 82, 64);
+		for (const quadro of [deCima, doLado]) {
+			expect(cobre(onde(canto), quadro)).toBe(true);
+			expect(cobre(onde(escolherLugar(lugares, botao, quadro)), quadro)).toBe(false);
+		}
+	});
+
+	it('longe da luz, ou dentro dela, não sai do canto', () => {
+		const lugares = lugaresDoNumero(botao, [], TELA);
+		for (const quadro of [null, caixa(100, 300, 200, 60), caixa(90, 90, 230, 200)]) {
+			expect(escolherLugar(lugares, botao, quadro)).toEqual(canto);
+		}
 	});
 });
 

@@ -1,3 +1,4 @@
+import type { Caixa } from './geometria';
 import type { AcaoAbaTour, BotaoTour, PlataformaTour } from './roteiro/tipos';
 
 /**
@@ -12,6 +13,7 @@ const CLICAVEIS =
 	'a[href], button, summary, label, select, input, textarea, [role="tab"], [role="switch"], [role="radio"]';
 const TITULOS = 'h1, h2, h3, h4, legend';
 const NAO_SE_LE = '[aria-hidden="true"], .visualmente-oculto, svg, style, script';
+const SEM_LINHA = '.tour, .visualmente-oculto, option, style, script';
 
 const limpar = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 
@@ -122,32 +124,28 @@ function inteiro(el: Element, parte: Element): Element {
 	return el;
 }
 
-/** O primeiro texto que se lê no elemento, e onde ele começa. */
-function comecoDoTexto(el: Element): DOMRect | null {
-	const textos = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (no) =>
-		no.nodeValue?.trim() && !no.parentElement?.closest(NAO_SE_LE)
-			? NodeFilter.FILTER_ACCEPT
-			: NodeFilter.FILTER_SKIP
-	);
-	const primeiro = textos.nextNode();
-	if (!primeiro) return null;
+/** Cada linha de texto daquela parte da tela, para o número de um botão não ficar em cima dela. */
+export function linhasDeTexto(parte: Element): Caixa[] {
+	const linhas: Caixa[] = [];
 	const trecho = document.createRange();
-	trecho.selectNodeContents(primeiro);
-	return trecho.getBoundingClientRect();
-}
-
-/**
- * O número fica no canto do botão. Quando o nome começa bem ali, sem respiro (o
- * rótulo de um campo, o título de uma seção), ele cobriria a primeira letra: vai
- * para o lado, ou para cima quando há outra coisa ao lado.
- */
-export function lugarDoNumero(el: Element): 'no-canto' | 'ao-lado' | 'acima' {
-	const texto = comecoDoTexto(el);
-	const caixa = el.getBoundingClientRect();
-	if (!texto || texto.left - caixa.left >= 9 || texto.top - caixa.top >= 9) return 'no-canto';
-	const fora = el.parentElement?.getBoundingClientRect().left ?? 0;
-	// À esquerda só há a margem da tela ou o respiro do cartão.
-	return caixa.left >= 28 && caixa.left - fora < 28 ? 'ao-lado' : 'acima';
+	const textos = document.createTreeWalker(
+		parte,
+		NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+		(no) => {
+			if (no instanceof Element && no.matches(SEM_LINHA)) return NodeFilter.FILTER_REJECT;
+			return no instanceof Text && no.data.trim()
+				? NodeFilter.FILTER_ACCEPT
+				: NodeFilter.FILTER_SKIP;
+		}
+	);
+	for (let no = textos.nextNode(); no; no = textos.nextNode()) {
+		trecho.selectNodeContents(no);
+		// A letra não enche a linha: sobra um pouco em cima e embaixo dela.
+		for (const { x, y, width, height } of trecho.getClientRects()) {
+			if (width > 0) linhas.push({ x, y: y + 3, largura: width, altura: height - 6 });
+		}
+	}
+	return linhas;
 }
 
 /** A aba (ou o modo de ver) que a tela abre antes de explicar. */

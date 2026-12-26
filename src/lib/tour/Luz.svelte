@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { lugarDoNumero } from './alvo';
 	import type { Caixa } from './geometria';
 	import { Mira } from './mira';
 	import type { BotaoTour } from './roteiro';
@@ -54,11 +53,16 @@
 <!-- Segura os toques na tela de trás, sem prender a rolagem. -->
 <div class="espera" aria-hidden="true"></div>
 
+<div class="moldura" aria-hidden="true" bind:this={moldura}>
+	{#each QUATRO as i (i)}<span class="canto c{i}" bind:this={cantos[i]}></span>{/each}
+</div>
+
+<!-- Por cima da moldura: quando os dois se encostam, o número aparece inteiro. -->
 <div class="pinos">
-	{#each pinos as { botao, el } (botao.id)}
+	{#each pinos as { botao } (botao.id)}
 		<button
 			type="button"
-			class="pino {lugarDoNumero(el)}"
+			class="pino"
 			aria-label="Explicar: {botao.nome}"
 			bind:this={marcas[botao.id]}
 			onclick={(e) => aoTocar(botao, e)}
@@ -68,9 +72,6 @@
 	{/each}
 </div>
 
-<div class="moldura" aria-hidden="true" bind:this={moldura}>
-	{#each QUATRO as i (i)}<span class="canto c{i}" bind:this={cantos[i]}></span>{/each}
-</div>
 <span class="toque" aria-hidden="true" bind:this={toque}></span>
 
 <style>
@@ -147,8 +148,9 @@
 
 	.numero {
 		position: absolute;
-		left: max(-13px, 3px - var(--x, 99px));
-		top: max(-11px, 3px - var(--y, 99px));
+		left: 0;
+		top: 0;
+		translate: var(--numero, -13px -11px);
 		display: grid;
 		place-items: center;
 		min-width: 22px;
@@ -165,17 +167,8 @@
 		transition:
 			background-color var(--transicao),
 			border-color var(--transicao),
+			translate var(--dur-rapida) var(--ease-saida),
 			transform var(--dur-toque) var(--ease-saida);
-	}
-
-	/* O nome começa no canto: o número sai de cima dele. */
-	.ao-lado .numero {
-		left: -26px;
-		top: -1px;
-	}
-	.acima .numero {
-		left: -6px;
-		top: -20px;
 	}
 
 	.pino:active .numero {

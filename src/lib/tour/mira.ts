@@ -1,4 +1,13 @@
-import { abracar, comFolga, faixas, type Caixa } from './geometria';
+import { linhasDeTexto } from './alvo';
+import {
+	abracar,
+	comFolga,
+	escolherLugar,
+	faixas,
+	lugaresDoNumero,
+	type Caixa,
+	type Ponto
+} from './geometria';
 
 /**
  * A luz do tour: escurece a tela em volta do botão, marca os cantos dele e
@@ -23,10 +32,15 @@ export type Marca = { el: Element; marca: HTMLElement };
 
 /** As barras do app não rolam e ficam por cima do conteúdo: a luz pode ir à tela toda. */
 const FIXOS = '.barra-inferior, .topo-movel, .lateral';
+/** O que está em uma destas partes não se mistura com o texto das outras, que passa por trás. */
+const PARTES = `main, .gaveta, ${FIXOS}`;
 
 const FOLGA = 7;
 const RAIO = 13;
 const CANTO = 22;
+/** Quanto os cantos passam da luz, e a sobra até o número do vizinho. */
+const TRACO = 3;
+const VAO = TRACO + 2;
 /** Os cantos chegam de fora e travam no botão. */
 const TRAVA = 9;
 const ACORDADA = 450;
@@ -58,7 +72,7 @@ export class Mira {
 	readonly #aoDesenhar: (alvo: Caixa | null) => void;
 	#alvos: Element[] = [];
 	#fixo = false;
-	#marcas: (Marca & { fixa: boolean })[] = [];
+	#marcas: (Marca & { fixa: boolean; lugares: [Ponto, ...Ponto[]] })[] = [];
 	#desenhada: Caixa | null = null;
 	#acesa = false;
 	/** De onde a luz vem, em relação a onde o alvo está. */
@@ -80,7 +94,7 @@ export class Mira {
 		this.#area = opcoes.area;
 		this.#aoDesenhar = opcoes.aoDesenhar;
 		addEventListener('scroll', this.acordar, { capture: true, passive: true });
-		addEventListener('resize', this.acordar, { passive: true });
+		addEventListener('resize', this.#refazer, { passive: true });
 		this.#vigia = new ResizeObserver(this.acordar);
 		this.#vigia.observe(document.body);
 	}
@@ -88,7 +102,7 @@ export class Mira {
 	destruir(): void {
 		cancelAnimationFrame(this.#quadro);
 		removeEventListener('scroll', this.acordar, { capture: true });
-		removeEventListener('resize', this.acordar);
+		removeEventListener('resize', this.#refazer);
 		this.#vigia.disconnect();
 	}
 
@@ -125,9 +139,23 @@ export class Mira {
 	}
 
 	marcar(marcas: Marca[]): void {
-		this.#marcas = marcas.map((m) => ({ ...m, fixa: Boolean(m.el.closest(FIXOS)) }));
+		const tela = { largura: innerWidth, altura: innerHeight };
+		const lidas = new Map<Element, Caixa[]>();
+		this.#marcas = marcas.map((m) => {
+			const parte = m.el.closest(PARTES) ?? document.body;
+			const linhas = lidas.get(parte) ?? linhasDeTexto(parte);
+			lidas.set(parte, linhas);
+			return {
+				...m,
+				fixa: Boolean(m.el.closest(FIXOS)),
+				lugares: lugaresDoNumero(caixaDe(m.el), linhas, tela)
+			};
+		});
 		this.acordar();
 	}
+
+	/** Com o aparelho deitado, o texto muda de linha: os números procuram lugar de novo. */
+	#refazer = (): void => this.marcar(this.#marcas);
 
 	/** O toque que o tour dá em uma aba, para mostrar onde ela fica. */
 	tocar(): void {
@@ -157,8 +185,10 @@ export class Mira {
 		const vivos = this.#alvos.filter((el) => el.isConnected);
 		const junto = abracar(vivos.map(caixaDe).filter((c) => c.largura > 0));
 		if (!junto) return null;
-		const tela = { x: 0, y: 0, largura: innerWidth, altura: innerHeight };
-		return prender(comFolga(junto, FOLGA, tela), this.#fixo ? tela : this.#area());
+		const area = this.#area();
+		// As barras vão até o fim da tela, ou até o cartão, quando ele está do lado.
+		const tela = { x: 0, y: 0, largura: area.x + area.largura, altura: innerHeight };
+		return prender(comFolga(junto, FOLGA, tela), this.#fixo ? tela : area);
 	}
 
 	#desenhar = (agora: number): void => {
@@ -189,7 +219,7 @@ export class Mira {
 		};
 		this.#escurecer(inteira);
 		this.#cantear(inteira, k * TRAVA);
-		this.#numerar();
+		this.#numerar(viva);
 		this.#aoDesenhar(viva);
 
 		const continua = this.#desvio || agora < this.#ate;
@@ -214,9 +244,9 @@ export class Mira {
 	}
 
 	#cantear(c: Caixa, fora: number) {
-		const maior = { x: c.x - fora - 3, y: c.y - fora - 3 } as Caixa;
-		maior.largura = c.largura + (fora + 3) * 2;
-		maior.altura = c.altura + (fora + 3) * 2;
+		const maior = { x: c.x - fora - TRACO, y: c.y - fora - TRACO } as Caixa;
+		maior.largura = c.largura + (fora + TRACO) * 2;
+		maior.altura = c.altura + (fora + TRACO) * 2;
 		const escala = Math.min(1, maior.largura / 2.3 / CANTO, maior.altura / 2.3 / CANTO);
 		this.#nosCantos(maior, CANTO * escala, (i, x, y) => {
 			this.#partes.cantos[i]!.style.transform = `translate(${x}px, ${y}px) scale(${escala})`;
@@ -233,20 +263,21 @@ export class Mira {
 		por(3, c.x, baixo);
 	}
 
-	/** As etiquetas dos outros botões acompanham cada um. */
-	#numerar() {
+	/** As etiquetas dos outros botões acompanham cada um, e dão lugar à luz do vizinho. */
+	#numerar(luz: Caixa | null) {
 		if (this.#marcas.length === 0) return;
 		const tela = { x: 0, y: 0, largura: innerWidth, altura: innerHeight };
 		const area = this.#area();
-		for (const { el, marca, fixa } of this.#marcas) {
+		const quadro = luz && comFolga(luz, VAO, tela);
+		for (const { el, marca, lugares, fixa } of this.#marcas) {
 			const v = prender(caixaDe(el), fixa ? tela : area);
 			const some = v.largura < 8 || v.altura < 8;
 			marca.style.visibility = some ? 'hidden' : 'visible';
 			if (some) continue;
 			marca.style.transform = `translate(${v.x}px, ${v.y}px)`;
-			// Na beira da tela, o número entra em vez de ficar cortado.
-			marca.style.setProperty('--x', `${v.x}px`);
-			marca.style.setProperty('--y', `${v.y}px`);
+			const lugar = escolherLugar(lugares, v, quadro);
+			// No topo da tela, o número entra em vez de ficar cortado.
+			marca.style.setProperty('--numero', `${lugar.x}px ${Math.max(lugar.y, 3 - v.y)}px`);
 			marca.style.width = `${v.largura}px`;
 			marca.style.height = `${v.altura}px`;
 			// A menor fica por cima: o botão ganha da parte da tela em que ele está.

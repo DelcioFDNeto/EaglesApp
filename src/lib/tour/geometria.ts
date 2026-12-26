@@ -74,6 +74,68 @@ const BORDA = 12;
 
 const cruza = (a: Caixa, b: Caixa) => recortar(a, b) !== null;
 
+/** O lado do número de cada botão, e a largura dele com dois algarismos. */
+export const NUMERO = 22;
+const DOIS_ALGARISMOS = 26;
+
+export type Ponto = { x: number; y: number };
+
+const noLugar = (botao: Caixa, p: Ponto): Caixa => ({
+	x: botao.x + p.x,
+	y: botao.y + p.y,
+	largura: NUMERO,
+	altura: NUMERO
+});
+
+/**
+ * Onde o número cabe sem cobrir nada do que está escrito em volta, do melhor
+ * lugar para o pior, contando do canto do botão. Sem lugar livre, sobra o canto.
+ */
+export function lugaresDoNumero(
+	botao: Caixa,
+	linhas: readonly Caixa[],
+	tela: Tamanho
+): [Ponto, ...Ponto[]] {
+	// Na beira da tela, ele entra em vez de ficar cortado.
+	const x = Math.max(-13, 3 - botao.x);
+	const canto = { x, y: -11 };
+	// Desce até onde o botão ainda está ao lado: embaixo de um link, já parece de outra coisa.
+	const abaixo = [4, 14].filter((y) => y + NUMERO <= botao.altura + 6);
+	const lugares = [
+		canto,
+		...abaixo.map((y) => ({ x, y })),
+		{ x: 4, y: -11 },
+		{ x: 14, y: -11 },
+		// Antes do botão, em cima, no outro canto, depois e embaixo.
+		{ x: -26, y: -1 },
+		{ x: -6, y: -20 },
+		{ x: botao.largura - 13, y: -11 },
+		{ x: botao.largura - 13, y: 4 },
+		{ x: botao.largura + 4, y: (botao.altura - NUMERO) / 2 },
+		{ x: -6, y: botao.altura - 2 }
+	];
+	const [melhor, ...outros] = lugares.filter((p) => {
+		const numero = noLugar(botao, p);
+		const naTela = numero.x >= 3 && numero.x + DOIS_ALGARISMOS <= tela.largura - 3;
+		return naTela && !linhas.some((l) => cruza(numero, l));
+	});
+	return melhor ? [melhor, ...outros] : [canto];
+}
+
+/** Dos lugares em que o número cabe, o primeiro que a luz do vizinho não alcança. */
+export function escolherLugar(
+	lugares: readonly [Ponto, ...Ponto[]],
+	botao: Caixa,
+	luz: Caixa | null
+): Ponto {
+	const [melhor] = lugares;
+	if (!luz || !cruza(noLugar(botao, melhor), luz)) return melhor;
+	const meio = { x: botao.x + botao.largura / 2, y: botao.y + botao.altura / 2 };
+	// O botão que está dentro da luz fica com o número onde sempre esteve.
+	if (cruza({ ...meio, largura: 1, altura: 1 }, luz)) return melhor;
+	return lugares.find((p) => !cruza(noLugar(botao, p), luz)) ?? melhor;
+}
+
 /**
  * Onde a explicação fica no computador: ao lado do botão, na ordem que mais
  * ajuda a ler, sem cobrir o botão nem os controles do tour. Sem botão, ela vai
