@@ -361,7 +361,7 @@ export type Inicio = {
 };
 
 export const apiCache = {
-	perfil: (ttlMs?: number) => buscarComCache<Perfil>('/api/pessoas/me', { ttlMs }),
-	sessoes: (ttlMs?: number) => buscarComCache<Sessao[]>('/api/sessoes', { ttlMs }),
-	inicio: (ttlMs?: number) => buscarComCache<Inicio>('/api/inicio', { ttlMs })
+	perfil: () => buscarComCache<Perfil>('/api/pessoas/me'),
+	sessoes: () => buscarComCache<Sessao[]>('/api/sessoes'),
+	inicio: () => buscarComCache<Inicio>('/api/inicio')
 };

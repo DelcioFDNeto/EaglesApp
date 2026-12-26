@@ -37,6 +37,21 @@ export function haQuantosDias(quando: string | Date, agora: Date = new Date()): 
 	return dias === 1 ? 'ontem' : `há ${dias} dias`;
 }
 
+/** "hoje, 8h05", "ontem, 22h", "19/12, 10h30": com o ano, só se for outro. */
+export function diaEHora(quando: number, agora: Date = new Date()): string {
+	const data = new Date(quando);
+	const minutos = data.getMinutes();
+	const hora = `${data.getHours()}h${minutos ? String(minutos).padStart(2, '0') : ''}`;
+	const dia = haQuantosDias(data, agora);
+	if (dia === 'hoje' || dia === 'ontem') return `${dia}, ${hora}`;
+	const outroAno = data.getFullYear() !== agora.getFullYear();
+	return `${data.toLocaleDateString('pt-BR', {
+		day: '2-digit',
+		month: '2-digit',
+		...(outroAno && { year: 'numeric' })
+	})}, ${hora}`;
+}
+
 /** Quando a pessoa usou o app pela última vez. Por dia, que é o que o servidor registra. */
 export function ultimoUso(
 	quando: string | Date | null | undefined,

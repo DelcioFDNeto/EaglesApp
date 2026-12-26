@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import AvisoDaCopia from '$ui/AvisoDaCopia.svelte';
 	import BadgeStatus from '$ui/BadgeStatus.svelte';
 	import BarraProgresso from '$ui/BarraProgresso.svelte';
 	import BlocoData from '$ui/BlocoData.svelte';
@@ -363,19 +364,27 @@
 		}
 	}
 
+	/** De quando é a cópia que está na tela. Sem isto, os dados são de agora. */
+	let copiaDe = $state<number>();
+
+	async function mostrar(dados: Inicio) {
+		// Antes de mostrar a tela, para nada crescer na frente da pessoa.
+		await Promise.all([
+			baixarResposta(dados),
+			prepararPrimeirosPassos(dados),
+			prepararDepoisDoEncontro(dados)
+		]);
+		inicio = dados;
+		sessao.definir(dados);
+	}
+
 	async function carregarInicio() {
 		carregando = true;
 		erro = undefined;
 		try {
-			const dados = await apiCache.inicio();
-			// Antes de mostrar a tela, para nada crescer na frente da pessoa.
-			await Promise.all([
-				baixarResposta(dados),
-				prepararPrimeirosPassos(dados),
-				prepararDepoisDoEncontro(dados)
-			]);
-			inicio = dados;
-			sessao.definir(inicio);
+			const novo = await apiCache.inicio();
+			copiaDe = novo.copiaDe;
+			await mostrar(novo.dados);
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
@@ -419,19 +428,22 @@
 
 	/**
 	 * Renova a cópia que abre sem internet e, para quem cuida da escala, o que falta fazer. Sem rede,
-	 * o que volta é a cópia antiga: por isso a resposta que está na tela não sai daqui. `tudo`: a
-	 * mudança não foi feita nesta tela, então ela inteira vem de novo.
+	 * o que volta é a cópia antiga, e a tela fica como está. `tudo`: a mudança não foi feita nesta
+	 * tela, então ela inteira vem de novo.
 	 */
 	async function renovar(tudo = false) {
 		try {
 			const novo = await apiCache.inicio();
-			if (tudo) {
-				await baixarResposta(novo);
-				inicio = novo;
-			} else if (inicio) inicio.dashboard = novo.dashboard;
-			sessao.definir(novo);
+			if (novo.copiaDe) return;
+			if (tudo || copiaDe) {
+				await mostrar(novo.dados);
+				copiaDe = undefined;
+				return;
+			}
+			if (inicio) inicio.dashboard = novo.dados.dashboard;
+			sessao.definir(novo.dados);
 		} catch {
-			// Sem conexão e sem cópia: fica o que já estava na tela.
+			// Sem conexão e sem cópia: também fica o que já estava na tela.
 		}
 	}
 </script>
@@ -449,6 +461,9 @@
 		</Vazio>
 	{:else}
 		<div class="pilha entrada-inicio">
+			{#if copiaDe}
+				<AvisoDaCopia de={copiaDe} aoTentar={() => renovar(true)} />
+			{/if}
 			{#if boasVindas && !comPrimeirosPassos}
 				<Aviso tom="sucesso">
 					Acesso criado, {primeiroNome}. Você já pode ver os encontros e confirmar presença.

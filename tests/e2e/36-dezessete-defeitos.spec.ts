@@ -1,14 +1,17 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	autorizacao,
+	avisoDoEmblema,
 	cancelarPelaApi,
 	criarPelaApi,
 	daquiADias,
 	entrarComo,
+	entregarEmblemaPelaApi,
 	idsDe,
 	monitorarErros,
 	pngDeTeste,
-	responder
+	responder,
+	SENHA_DEV
 } from './helpers';
 
 // Sem o service worker, para o teste segurar e derrubar respostas da API.
@@ -29,6 +32,33 @@ const pessoaNaChamada = (page: Page, nome: string) =>
 	page.getByRole('listitem').filter({ has: page.getByRole('button', { name: `${nome} veio` }) });
 const desfazer = (page: Page, nome: string) =>
 	page.getByRole('button', { name: `Desfazer o registro de ${nome}` });
+
+async function abrirMenu(page: Page): Promise<Locator> {
+	await page.getByRole('link', { name: 'Menu', exact: true }).click();
+	return page.getByRole('dialog', { name: 'Menu' });
+}
+
+/** Entra no aparelho de quem acabou de sair, com pedidos de quem saiu ainda no caminho. */
+async function entrarDepoisDe(page: Page, identificador: string): Promise<void> {
+	await page.locator('#identificador').fill(identificador);
+	await page.locator('#senha').fill(SENHA_DEV);
+	await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+}
+
+/** O que ficou guardado neste aparelho para o Início abrir sem internet. */
+const copiaDoInicio = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise<string>((pronto, falhou) => {
+				const abrir = indexedDB.open('eagles-cache');
+				abrir.onerror = () => falhou(abrir.error);
+				abrir.onsuccess = () => {
+					const lida = abrir.result.transaction('inicio').objectStore('inicio').getAll();
+					lida.onsuccess = () => pronto(JSON.stringify(lida.result));
+					lida.onerror = () => falhou(lida.error);
+				};
+			})
+	);
 
 test.describe('E2E 36 — Defeitos da auditoria', () => {
 	test('chamada com internet lenta: a resposta atrasada não devolve quem já foi marcado', async ({
@@ -320,6 +350,139 @@ test.describe('E2E 36 — Defeitos da auditoria', () => {
 		} finally {
 			await checkin(false);
 		}
+	});
+
+	test('sem internet, o Início abre com a última cópia, diz de quando ela é e se atualiza sozinho', async ({
+		page,
+		context
+	}) => {
+		await entrarComo(page, 'leticia@eagles.local');
+		const saudacao = page.getByRole('heading', { level: 1, name: /Letícia/ });
+		await expect(saudacao).toBeVisible();
+		await page.getByRole('link', { name: 'Eventos', exact: true }).click();
+		await page.waitForURL(/\/eventos$/);
+
+		// No dia seguinte, sem sinal.
+		await page.clock.setSystemTime(Date.now() + 26 * 3_600_000);
+		await context.setOffline(true);
+		await page.getByRole('link', { name: 'Início', exact: true }).click();
+		await expect(saudacao).toBeVisible();
+		const deQuando = page.getByText(/Estes dados são de (ontem|\d\d\/\d\d), \d+h/);
+		await expect(deQuando).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Tentar de novo' })).toHaveCount(0);
+
+		await context.setOffline(false);
+		await expect(deQuando).toHaveCount(0);
+		await expect(saudacao).toBeVisible();
+	});
+
+	test('perfil e aparelhos: a cópia diz de quando é, e nada se muda em cima dela', async ({
+		page
+	}) => {
+		await entrarComo(page, 'leticia@eagles.local');
+		const noutroAparelho = await page.request.post('/api/auth/login', {
+			data: { identificador: 'leticia@eagles.local', senha: SENHA_DEV }
+		});
+		expect(noutroAparelho.ok()).toBe(true);
+		const telas = [
+			{ rota: '/perfil', api: '**/api/pessoas/me', mudar: /^(Editar perfil|Avaliar)$/ },
+			{ rota: '/conta/sessoes', api: '**/api/sessoes', mudar: 'Desconectar outros aparelhos' }
+		];
+		for (const { rota, api, mudar } of telas) {
+			await page.goto(rota, { waitUntil: 'networkidle' });
+			const acao = page.getByRole('button', { name: mudar }).first();
+			await expect(acao).toBeVisible();
+
+			await page.route(api, (r) => r.abort());
+			await page.reload();
+			const aviso = page.getByText(/Não foi possível atualizar\. Estes dados são de hoje, \d+h/);
+			await expect(aviso).toBeVisible();
+			await expect(acao).toHaveCount(0);
+
+			await page.unroute(api);
+			await page.getByRole('button', { name: 'Tentar de novo' }).click();
+			await expect(aviso).toHaveCount(0);
+			await expect(acao).toBeVisible();
+		}
+	});
+
+	test('quem sai com o app ainda carregando não aparece para quem entra depois', async ({
+		page
+	}) => {
+		const erros = monitorarErros(page, { permitir401Console: true });
+		await entrarComo(page, 'bruno@eagles.local');
+
+		// Os dados do líder já saíram do servidor, e só chegam depois de a outra pessoa entrar.
+		let entregar = () => {};
+		const outraEntrou = new Promise<void>((r) => (entregar = r));
+		let guardada = () => {};
+		const pronta = new Promise<void>((r) => (guardada = r));
+		await page.route(
+			'**/api/inicio',
+			async (rota) => {
+				const resposta = await rota.fetch();
+				guardada();
+				await outraEntrou;
+				await rota.fulfill({ response: resposta });
+			},
+			{ times: 1 }
+		);
+		await page.goto('/menu');
+		await pronta;
+		await page.getByRole('main').getByRole('button', { name: 'Sair da conta' }).click();
+		await page.waitForURL(/\/entrar/);
+		await entrarDepoisDe(page, 'leticia@eagles.local');
+		await expect(page.getByRole('heading', { level: 1, name: /Letícia/ })).toBeVisible();
+
+		const atrasada = page.waitForEvent('requestfinished', (r) => r.url().endsWith('/api/inicio'));
+		entregar();
+		await atrasada;
+		// O tempo de o app ler a resposta que chegou.
+		await page.waitForTimeout(400);
+		const menu = await abrirMenu(page);
+		await expect(menu.getByText(/Letícia/)).toBeVisible();
+		await expect(menu.getByText(/Bruno/)).toHaveCount(0);
+		await expect(menu.getByRole('link', { name: /Administração/ })).toHaveCount(0);
+		expect(await copiaDoInicio(page)).toContain('Letícia');
+		erros.verificar();
+	});
+
+	test('emblema novo de quem saiu não aparece para quem entra depois', async ({
+		page,
+		browser
+	}) => {
+		const emblema = 'De quem saiu (E2E)';
+		const lider = await (await browser.newContext()).newPage();
+		await entrarComo(lider, 'ana@eagles.local');
+		await entregarEmblemaPelaApi(lider, emblema, ['João Vitor Cavalcanti']);
+		await lider.context().close();
+
+		let entregar = () => {};
+		const outraEntrou = new Promise<void>((r) => (entregar = r));
+		let guardada = () => {};
+		const pronta = new Promise<void>((r) => (guardada = r));
+		await page.route(
+			'**/api/emblemas/conferir',
+			async (rota) => {
+				const resposta = await rota.fetch();
+				guardada();
+				await outraEntrou;
+				await rota.fulfill({ response: resposta });
+			},
+			{ times: 1 }
+		);
+		await entrarComo(page, 'joao@eagles.local');
+		await pronta;
+		await (await abrirMenu(page)).getByRole('button', { name: 'Sair da conta' }).click();
+		await page.waitForURL(/\/entrar/);
+		await entrarDepoisDe(page, 'leticia@eagles.local');
+		await expect(page.getByRole('heading', { level: 1, name: /Letícia/ })).toBeVisible();
+
+		const atrasada = page.waitForEvent('requestfinished', (r) => r.url().endsWith('/conferir'));
+		entregar();
+		await atrasada;
+		await page.waitForTimeout(400);
+		await expect(avisoDoEmblema(page, emblema)).toHaveCount(0);
 	});
 });
 
