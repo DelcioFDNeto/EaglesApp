@@ -78,7 +78,9 @@ export const POST = async ({ request, params, locals }) => {
 	// Quem vê a sugestão decide sobre ela, menos a divisão, que muda pessoas de grupo.
 	if (sugestao.kind === 'divisao_grupos' && !can(actor, 'group.assign_member')) {
 		return json(
-			{ erro: 'Apenas líderes com permissão de transferência podem decidir divisões de grupos.' },
+			{
+				erro: 'Apenas líderes com permissão de transferência podem decidir divisões de subgrupos.'
+			},
 			{ status: 403 }
 		);
 	}

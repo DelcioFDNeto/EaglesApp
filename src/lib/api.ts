@@ -316,7 +316,9 @@ export type Inicio = {
 		location: string | null;
 		status: string;
 		tipoNome: string | null;
-		/** `null` para quem só vê o encontro; ausente enquanto a API publicada for a antiga. */
+		/** Até aí, é o de agora; ausente enquanto a API publicada for a antiga. */
+		terminaEm?: string;
+		/** `null` para quem só vê o encontro, ou se já começou; ausente na API antiga. */
 		resposta?: { opcoes: OpcaoRsvp[]; minha: MinhaResposta | null } | null;
 		/** Funções da própria pessoa neste encontro. */
 		funcoes?: MinhaFuncao[];
@@ -359,7 +361,7 @@ export type Inicio = {
 };
 
 export const apiCache = {
-	perfil: (ttlMs?: number) => buscarComCache<Perfil>('/api/pessoas/me', { ttlMs }),
-	sessoes: (ttlMs?: number) => buscarComCache<Sessao[]>('/api/sessoes', { ttlMs }),
-	inicio: (ttlMs?: number) => buscarComCache<Inicio>('/api/inicio', { ttlMs })
+	perfil: () => buscarComCache<Perfil>('/api/pessoas/me'),
+	sessoes: () => buscarComCache<Sessao[]>('/api/sessoes'),
+	inicio: () => buscarComCache<Inicio>('/api/inicio')
 };

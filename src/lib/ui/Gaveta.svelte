@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { tick } from 'svelte';
 	import Icone from './Icone.svelte';
+	import { velocidadeDoGesto } from './velocidade';
 
 	/**
 	 * Bottom sheet / gaveta móvel interrompível.
@@ -42,8 +43,8 @@
 	// Controle de gesto direto no DOM (sem re-render por frame).
 	let arrastando = false;
 	let inicioY = 0;
-	let inicioTempo = 0;
 	let deltaY = 0;
+	const gesto = velocidadeDoGesto();
 
 	$effect(() => {
 		if (!dialogo) return;
@@ -86,8 +87,8 @@
 		if (arrastando || !painelEl) return;
 		arrastando = true;
 		inicioY = e.clientY;
-		inicioTempo = performance.now();
 		deltaY = 0;
+		gesto.marcar(e.clientY, performance.now());
 		alturaArraste = painelEl.offsetHeight || 360;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		painelEl.style.transition = 'none';
@@ -96,6 +97,7 @@
 
 	function moverArraste(e: PointerEvent) {
 		if (!arrastando || !painelEl) return;
+		gesto.marcar(e.clientY, performance.now());
 		const bruto = e.clientY - inicioY;
 		// Resistência elástica acima da borda natural; 1:1 para baixo.
 		deltaY = bruto < 0 ? bruto * 0.18 : bruto;
@@ -114,10 +116,9 @@
 			fundoEl.style.transition = '';
 			fundoEl.style.opacity = '';
 		}
-		const tempo = Math.max(1, performance.now() - inicioTempo);
-		const velocidade = deltaY / tempo;
+		const velocidade = gesto.aoSoltar(performance.now());
 
-		if (deltaY > alturaArraste * 0.35 || velocidade > 0.35) {
+		if (deltaY > alturaArraste * 0.35 || (deltaY > 0 && velocidade > 0.35)) {
 			painelEl.style.transform = '';
 			fechar();
 		} else {

@@ -2,10 +2,12 @@
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick, type Snippet } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Abas, { type ItemAba } from '$ui/Abas.svelte';
 	import AvatarFoto from '$ui/AvatarFoto.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
+	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import VistoDesenhado from '$ui/VistoDesenhado.svelte';
@@ -13,8 +15,10 @@
 	import { api, buscarBlobUrl } from '$lib/api';
 	import { linkDoEvento } from '$lib/endereco';
 	import { abaAberta, chegouAHora, type AbaDoEncontro } from '$lib/eventos/abas-do-encontro';
+	import { comparecimento } from '$lib/eventos/comparecimento';
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
+	import { ordemDosPedidos } from '$lib/ordem-dos-pedidos';
 	import { toasts } from '$lib/toasts.svelte';
 	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import { opcaoConfirma } from '$shared/rsvp';
@@ -95,17 +99,25 @@
 			).entries()
 		].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))
 	);
+	/** Quem está sendo gravado: a chamada anda rápido, e há mais de um ao mesmo tempo. */
+	const salvandoPresencas = new SvelteSet<string>();
+	/** Por que a presença da pessoa não foi gravada: fica ao lado dela até dar certo. */
+	const errosPresenca = new SvelteMap<string, string>();
 	const chamadaFiltrada = $derived(
 		paraChamada.filter(
 			(p) =>
-				confere(p) &&
-				(!filtroGrupoChamada ||
-					(filtroGrupoChamada === '__sem__' ? !p.grupo : p.grupo?.id === filtroGrupoChamada))
+				// Quem não foi gravado continua à vista, mesmo que a busca ou o subgrupo mude.
+				errosPresenca.has(p.id) ||
+				(confere(p) &&
+					(!filtroGrupoChamada ||
+						(filtroGrupoChamada === '__sem__' ? !p.grupo : p.grupo?.id === filtroGrupoChamada)))
 		)
 	);
 	// Fora da lista: só aparece quando a busca tem ao menos 2 letras.
 	const outrosFiltrados = $derived(
-		buscaChamada.trim().length >= 2 ? outrosDaEquipe.filter(confere).slice(0, 20) : []
+		outrosDaEquipe
+			.filter((p) => errosPresenca.has(p.id) || (buscaChamada.trim().length >= 2 && confere(p)))
+			.slice(0, 20)
 	);
 	/** Quem trocou de resposta (RN-12), para quem cuida do PG. */
 	let mudancasDeResposta: any[] = $state([]);
@@ -121,6 +133,7 @@
 			: escalas
 	);
 	let resumoPresenca = $state<any>(null);
+	const taxaDeComparecimento = $derived(resumoPresenca && comparecimento(resumoPresenca));
 	let permissoesEvento = $state({
 		podeGerenciarEvento: false,
 		podeRegistrarPresenca: false,
@@ -131,7 +144,7 @@
 
 	let carregando = $state(true);
 	let salvandoRsvp = $state(false);
-	let salvandoPresencaId = $state<string | null>(null);
+	let erroRsvp = $state<string | undefined>(undefined);
 	let erro = $state<string | undefined>(undefined);
 	let mensagem = $state<string | undefined>(undefined);
 	let minhaInscricao = $state<any>(null);
@@ -146,11 +159,13 @@
 	let notasInscricao = $state('');
 
 	// Cancelar / reativar (só quem gerencia o evento vê os botões; o servidor confere).
-	let confirmandoCancelamento = $state(false);
+	let perguntando = $state<'cancelar' | 'reativar' | null>(null);
+	let tituloPergunta = $state<HTMLElement | null>(null);
 	let motivoCancelamento = $state('');
 	let mudandoStatus = $state(false);
-	// Série recorrente (Onda 4): cancelar só este ou este e os próximos.
-	let escopoCancelamento = $state<'ocorrencia' | 'futuras'>('ocorrencia');
+	type Alcance = 'ocorrencia' | 'futuras';
+	// Série recorrente (Onda 4): muda só este ou este e os próximos.
+	let alcance = $state<Alcance>('ocorrencia');
 	/** Com as notificações ligadas, cancelar ou reativar avisa as pessoas. */
 	let avisaMudancas = $state(false);
 	/** A mudança que acabou de ser feita, aqui ou na edição: abre o recado do grupo. */
@@ -269,7 +284,11 @@
 	let arquivoAnexo = $state<File | null>(null);
 	let inputAnexoEl = $state<HTMLInputElement | null>(null);
 	let enviandoAnexo = $state(false);
-	let removendoAnexoId = $state<string | null>(null);
+	let tituloAnexos = $state<HTMLElement | null>(null);
+	let anexoParaRemover = $state<AnexoEvento | null>(null);
+	let confirmandoRemocao = $state(false);
+	let removendoAnexo = $state(false);
+	let erroRemocao = $state<string | undefined>(undefined);
 	let abrindoAnexoId = $state<string | null>(null);
 	let erroAnexo = $state<string | undefined>(undefined);
 	let mensagemAnexo = $state<string | undefined>(undefined);
@@ -281,9 +300,20 @@
 		{ minutos: 240, rotulo: '4 horas' }
 	] as const;
 
-	const qrExpirado = $derived(
-		qrAtivo ? new Date(qrAtivo.expiresAt).getTime() <= Date.now() : false
-	);
+	let qrExpirado = $state(false);
+	// O código vence com a página aberta. Com o celular bloqueado o relógio dela para: confere na
+	// volta. Sem código, NaN: nunca vence.
+	$effect(() => {
+		const vence = qrAtivo ? Date.parse(qrAtivo.expiresAt) : NaN;
+		const conferir = () => (qrExpirado = Date.now() >= vence);
+		conferir();
+		const relogio = setTimeout(conferir, vence - Date.now() + 1000);
+		document.addEventListener('visibilitychange', conferir);
+		return () => {
+			clearTimeout(relogio);
+			document.removeEventListener('visibilitychange', conferir);
+		};
+	});
 
 	function conteudoQrCode(codigo: string): string {
 		if (evento?.id) {
@@ -338,12 +368,13 @@
 
 		carregando = true;
 		erro = undefined;
+		const vale = pedirRespostas();
 		try {
 			const res = await api.get(`/api/eventos/${eventoId}`);
 			if (res.ok) {
 				const data = await res.json();
 				evento = data.evento;
-				mostrarRespostas(data);
+				if (vale()) mostrarRespostas(data);
 				checkinQrAtivo = Boolean(data.checkinQrAtivo);
 				iaAtiva = Boolean(data.iaAtiva);
 				avisaMudancas = Boolean(data.avisaMudancas);
@@ -362,22 +393,28 @@
 					: 'Erro ao carregar o evento.';
 		}
 
-		const [, resEscalas] = await Promise.allSettled([
+		await Promise.allSettled([
 			carregarPresencas(eventoId),
-			api.get(`/api/escalas?eventoId=${encodeURIComponent(eventoId)}`),
+			carregarEscalas(eventoId),
 			carregarAnexos(eventoId),
 			checkinQrAtivo && evento?.status !== 'cancelled' && permissoesEvento.podeRegistrarPresenca
 				? carregarQrAtivo(eventoId)
 				: Promise.resolve()
 		]);
 
-		if (resEscalas.status === 'fulfilled' && resEscalas.value.ok) {
-			const dataEscalas = await resEscalas.value.json();
-			escalas = (dataEscalas.escalas ?? []).filter((e: any) => e.status !== 'trocada');
-		}
-
 		carregando = false;
 	}
+
+	const pedirEscalas = ordemDosPedidos();
+	async function carregarEscalas(eventoId: string) {
+		const vale = pedirEscalas();
+		const res = await api.get(`/api/escalas?eventoId=${encodeURIComponent(eventoId)}`);
+		if (!res.ok) return;
+		const data = await res.json();
+		if (vale()) escalas = (data.escalas ?? []).filter((e: any) => e.status !== 'trocada');
+	}
+
+	const pedirRespostas = ordemDosPedidos();
 
 	/** Quem respondeu e quem faz o quê. */
 	function mostrarRespostas(data: any) {
@@ -398,17 +435,16 @@
 	async function recarregarRespostas() {
 		if (!evento) return;
 		void sessao.atualizar();
-		const [resEvento, resEscalas] = await Promise.allSettled([
-			api.get(`/api/eventos/${evento.id}`),
-			api.get(`/api/escalas?eventoId=${encodeURIComponent(evento.id)}`)
+		const vale = pedirRespostas();
+		// Sem conexão, fica o que já está na tela.
+		await Promise.allSettled([
+			api.get(`/api/eventos/${evento.id}`).then(async (res) => {
+				if (!res.ok) return;
+				const data = await res.json();
+				if (vale()) mostrarRespostas(data);
+			}),
+			carregarEscalas(evento.id)
 		]);
-		if (resEvento.status === 'fulfilled' && resEvento.value.ok) {
-			mostrarRespostas(await resEvento.value.json());
-		}
-		if (resEscalas.status === 'fulfilled' && resEscalas.value.ok) {
-			const dataEscalas = await resEscalas.value.json();
-			escalas = (dataEscalas.escalas ?? []).filter((e: any) => e.status !== 'trocada');
-		}
 	}
 
 	/** A pessoa respondeu por uma função dela: o nome dela na escala muda junto. */
@@ -698,24 +734,36 @@
 		}
 	}
 
-	async function removerAnexo(anexoId: string) {
-		if (!evento?.id) return;
-		removendoAnexoId = anexoId;
+	function pedirRemocao(anexo: AnexoEvento) {
+		anexoParaRemover = anexo;
+		erroRemocao = undefined;
+		confirmandoRemocao = true;
+	}
+
+	async function removerAnexo() {
+		const anexo = anexoParaRemover;
+		if (!evento?.id || !anexo) return;
+		removendoAnexo = true;
+		erroRemocao = undefined;
 		erroAnexo = undefined;
 		mensagemAnexo = undefined;
 		try {
-			const res = await api.delete(`/api/eventos/${evento.id}/anexos/${anexoId}`);
+			const res = await api.delete(`/api/eventos/${evento.id}/anexos/${anexo.id}`);
 			const data = await res.json().catch(() => ({}));
-			if (res.ok) {
-				anexos = anexos.filter((a) => a.id !== anexoId);
-				mensagemAnexo = 'Anexo removido.';
-			} else {
-				erroAnexo = data.erro ?? 'Não foi possível remover o anexo.';
+			if (!res.ok) {
+				erroRemocao = data.erro ?? 'Não foi possível remover o anexo.';
+				return;
 			}
+			anexos = anexos.filter((a) => a.id !== anexo.id);
+			mensagemAnexo = 'Anexo removido.';
+			confirmandoRemocao = false;
+			// O botão que abriu a pergunta saiu da tela.
+			await tick();
+			tituloAnexos?.focus();
 		} catch {
-			erroAnexo = 'Sem conexão. O anexo não foi removido.';
+			erroRemocao = 'Sem conexão. O anexo não foi removido.';
 		} finally {
-			removendoAnexoId = null;
+			removendoAnexo = false;
 		}
 	}
 
@@ -733,26 +781,29 @@
 		return 'Arquivo';
 	}
 
+	const pedirPresencas = ordemDosPedidos();
 	/** Só a presença: cada toque na chamada não recarrega o evento inteiro. */
 	async function carregarPresencas(eventoId = evento?.id) {
 		if (!eventoId) return;
-		const [resPresencas, resRelatorio] = await Promise.allSettled([
-			api.get(`/api/eventos/${eventoId}/presenca`),
-			permissoesEvento.podeVerRelatorio
-				? api.get(`/api/eventos/${eventoId}/relatorio-presenca`)
-				: Promise.resolve(null)
+		const vale = pedirPresencas();
+		// Sem conexão, fica o que já está na tela.
+		await Promise.allSettled([
+			api.get(`/api/eventos/${eventoId}/presenca`).then(async (res) => {
+				if (!res.ok) return;
+				const d = await res.json();
+				if (!vale()) return;
+				presencas = d.presencas ?? [];
+				paraChamada = d.paraChamada ?? [];
+				outrosDaEquipe = d.outrosDaEquipe ?? [];
+				resumoPresenca = d.resumo ?? null;
+			}),
+			permissoesEvento.podeVerRelatorio &&
+				api.get(`/api/eventos/${eventoId}/relatorio-presenca`).then(async (res) => {
+					if (!res.ok) return;
+					const r = await res.json();
+					if (vale()) mudancasDeResposta = r.mudancasDeResposta ?? [];
+				})
 		]);
-		if (resPresencas.status === 'fulfilled' && resPresencas.value.ok) {
-			const d = await resPresencas.value.json();
-			presencas = d.presencas ?? [];
-			paraChamada = d.paraChamada ?? [];
-			outrosDaEquipe = d.outrosDaEquipe ?? [];
-			resumoPresenca = d.resumo ?? null;
-		}
-		if (resRelatorio.status === 'fulfilled' && resRelatorio.value?.ok) {
-			const r = await resRelatorio.value.json();
-			mudancasDeResposta = r.mudancasDeResposta ?? [];
-		}
 	}
 
 	onMount(() => {
@@ -801,11 +852,11 @@
 
 	async function fazerInscricao() {
 		if (!selecionandoOpcao) {
-			erro = 'Selecione uma opção de participação.';
+			erroRsvp = 'Selecione uma opção de participação.';
 			return;
 		}
 		salvandoRsvp = true;
-		erro = undefined;
+		erroRsvp = undefined;
 		mensagem = undefined;
 
 		try {
@@ -829,61 +880,67 @@
 				await carregarEvento();
 				oferecendo = vai;
 			} else {
-				erro = data.erro ?? 'Não foi possível registrar sua participação.';
+				erroRsvp = data.erro ?? 'Não foi possível registrar sua participação.';
 			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando houver conexão.'
-					: 'Erro ao registrar participação.';
+		} catch {
+			erroRsvp = 'Sem conexão. Sua participação não foi registrada.';
 		} finally {
 			salvandoRsvp = false;
 		}
 	}
 
-	async function registrarPresenca(personId: string, status: 'present' | 'late' | 'absent') {
+	/**
+	 * Grava a mudança de uma pessoa na chamada. Gravou: ela sai da lista na hora, sem esperar a
+	 * lista nova. Não gravou: o motivo fica ao lado dela.
+	 */
+	async function gravarPresenca(
+		personId: string,
+		enviar: (rota: string) => Promise<Response>,
+		aoGravar: () => void,
+		falha: { recusa: string; semConexao: string }
+	) {
 		if (!evento?.id) return;
-		salvandoPresencaId = personId;
-		erro = undefined;
+		salvandoPresencas.add(personId);
+		errosPresenca.delete(personId);
 		try {
-			const res = await api.post(`/api/eventos/${evento.id}/presenca`, {
-				personId,
-				status,
-				registrationMethod: 'manual'
-			});
+			const res = await enviar(`/api/eventos/${evento.id}/presenca`);
 			if (res.ok) {
-				await carregarPresencas();
+				// As listas que ainda vêm são de antes desta mudança.
+				pedirPresencas()();
+				aoGravar();
+				void carregarPresencas();
 			} else {
 				const data = await res.json().catch(() => ({}));
-				erro = data.erro ?? 'Não foi possível registrar presença.';
+				errosPresenca.set(personId, data.erro ?? falha.recusa);
 			}
 		} catch {
-			erro = 'Sem conexão. A presença não foi registrada.';
+			errosPresenca.set(personId, falha.semConexao);
 		} finally {
-			salvandoPresencaId = null;
+			salvandoPresencas.delete(personId);
 		}
 	}
 
-	async function desfazerPresenca(personId: string) {
-		if (!evento?.id) return;
-		salvandoPresencaId = personId;
-		erro = undefined;
-		try {
-			const res = await api.delete(`/api/eventos/${evento.id}/presenca`, {
-				body: JSON.stringify({ personId })
-			});
-			if (res.ok) {
-				await carregarPresencas();
-			} else {
-				const data = await res.json().catch(() => ({}));
-				erro = data.erro ?? 'Não foi possível desfazer.';
+	const registrarPresenca = (personId: string, status: 'present' | 'late' | 'absent') =>
+		gravarPresenca(
+			personId,
+			(rota) => api.post(rota, { personId, status, registrationMethod: 'manual' }),
+			() => {
+				paraChamada = paraChamada.filter((p) => p.id !== personId);
+				outrosDaEquipe = outrosDaEquipe.filter((p) => p.id !== personId);
+			},
+			{
+				recusa: 'Não foi possível registrar presença.',
+				semConexao: 'Sem conexão. A presença não foi registrada.'
 			}
-		} catch {
-			erro = 'Sem conexão. Nada foi desfeito.';
-		} finally {
-			salvandoPresencaId = null;
-		}
-	}
+		);
+
+	const desfazerPresenca = (personId: string) =>
+		gravarPresenca(
+			personId,
+			(rota) => api.delete(rota, { body: JSON.stringify({ personId }) }),
+			() => (presencas = presencas.filter((p) => p.personId !== personId)),
+			{ recusa: 'Não foi possível desfazer.', semConexao: 'Sem conexão. Nada foi desfeito.' }
+		);
 
 	function dataHora(iso: string) {
 		return new Date(iso).toLocaleDateString('pt-BR', {
@@ -895,7 +952,19 @@
 		});
 	}
 
-	async function mudarStatus(status: 'cancelled' | 'scheduled') {
+	/** Cancelar ou reativar. Numa série, o alcance começa sempre em "só este". */
+	async function perguntar(acao: 'cancelar' | 'reativar') {
+		perguntando = acao;
+		alcance = 'ocorrencia';
+		await tick();
+		tituloPergunta?.focus();
+	}
+
+	/** Com a série de pé, só este está cancelado: não há o que perguntar. */
+	const reativar = () =>
+		evento?.serie?.encerrada ? perguntar('reativar') : mudarStatus('scheduled', 'ocorrencia');
+
+	async function mudarStatus(status: 'cancelled' | 'scheduled', escopo: Alcance) {
 		if (!evento?.id) return;
 		mudandoStatus = true;
 		erro = undefined;
@@ -904,13 +973,13 @@
 			const res = await api.patch(`/api/eventos/${evento.id}`, {
 				status,
 				...(status === 'cancelled' && { motivoCancelamento: motivoCancelamento.trim() || null }),
-				...(evento.serie && { escopo: escopoCancelamento })
+				...(evento.serie && { escopo })
 			});
 			const data = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = data.mensagem;
 				mudanca = data.mudanca ?? null;
-				confirmandoCancelamento = false;
+				perguntando = null;
 				motivoCancelamento = '';
 				void sessao.atualizar();
 				await carregarEvento();
@@ -999,6 +1068,7 @@
 							onclick={() => {
 								editandoRsvp = true;
 								recemConfirmada = false;
+								erroRsvp = undefined;
 							}}
 						>
 							Alterar resposta
@@ -1047,6 +1117,9 @@
 						></textarea>
 					</div>
 
+					{#if erroRsvp}
+						<div class="erro-rsvp"><Aviso tom="erro">{erroRsvp}</Aviso></div>
+					{/if}
 					<div class="acoes-rsvp">
 						<Botao tipo="submit" largura="cheia" carregando={salvandoRsvp}>
 							{minhaInscricao ? 'Atualizar participação' : 'Confirmar participação'}
@@ -1088,7 +1161,7 @@
 			{#if erroCheckin}
 				<Aviso tom="erro">{erroCheckin}</Aviso>
 			{/if}
-			{#if mensagemCheckin}
+			{#if mensagemCheckin && !qrExpirado}
 				<Aviso tom="sucesso">{mensagemCheckin}</Aviso>
 			{/if}
 
@@ -1108,21 +1181,16 @@
 						</Botao>
 					</div>
 
-					{#if qrAtivo}
-						{#if qrExpirado}
-							<Aviso tom="aviso">
-								Este QR Code expirou. Gere um novo código para liberar novos check-ins.
-							</Aviso>
-						{/if}
-
+					{#if qrAtivo && qrExpirado}
+						<Aviso tom="aviso">
+							Este QR Code expirou. Gere um novo código para liberar novos check-ins.
+						</Aviso>
+					{:else if qrAtivo}
 						<div class="qr-apresentacao">
 							<div class="qr-moldura">
 								{@html qrSvg}
 							</div>
-							<p class="qr-validade">
-								{qrExpirado ? 'Expirou em' : 'Válido até'}
-								{formatarData(qrAtivo.expiresAt)}
-							</p>
+							<p class="qr-validade">Válido até {formatarData(qrAtivo.expiresAt)}</p>
 						</div>
 
 						<div class="qr-codigo-linha">
@@ -1305,7 +1373,7 @@
 {#snippet anexosDoEncontro()}
 	<section class="secao" aria-labelledby="titulo-anexos">
 		<div class="cabecalho-secao">
-			<h2 id="titulo-anexos">Anexos</h2>
+			<h2 id="titulo-anexos" bind:this={tituloAnexos} tabindex="-1">Anexos</h2>
 			{#if anexos.length > 0}
 				<span class="contador">
 					{anexos.length}
@@ -1380,7 +1448,6 @@
 							<Botao
 								variante="secundario"
 								carregando={abrindoAnexoId === anexo.id}
-								desabilitado={removendoAnexoId === anexo.id}
 								onclick={() => abrirAnexo(anexo, false)}
 								aria-label={`Abrir anexo ${anexo.titulo}`}
 							>
@@ -1388,7 +1455,7 @@
 							</Botao>
 							<Botao
 								variante="texto"
-								desabilitado={abrindoAnexoId === anexo.id || removendoAnexoId === anexo.id}
+								desabilitado={abrindoAnexoId === anexo.id}
 								onclick={() => abrirAnexo(anexo, true)}
 								aria-label={`Baixar anexo ${anexo.titulo}`}
 							>
@@ -1397,9 +1464,8 @@
 							{#if permissoesEvento.podeGerenciarEvento}
 								<Botao
 									variante="destrutivo"
-									carregando={removendoAnexoId === anexo.id}
 									desabilitado={abrindoAnexoId === anexo.id}
-									onclick={() => removerAnexo(anexo.id)}
+									onclick={() => pedirRemocao(anexo)}
 									aria-label={`Remover anexo ${anexo.titulo}`}
 								>
 									Remover
@@ -1411,6 +1477,35 @@
 			</ul>
 		{/if}
 	</section>
+
+	<Confirmacao
+		bind:aberta={confirmandoRemocao}
+		titulo="Remover este anexo?"
+		rotuloConfirmar="Remover anexo"
+		tom="perigo"
+		carregando={removendoAnexo}
+		erro={erroRemocao}
+		aoConfirmar={removerAnexo}
+	>
+		<p>
+			“{anexoParaRemover?.titulo}” sai do encontro para todos e é apagado do servidor. Não dá para
+			desfazer.
+		</p>
+	</Confirmacao>
+{/snippet}
+
+{#snippet alcanceNaSerie(acao: string, desfecho: string)}
+	<fieldset class="escopo-serie">
+		<legend>Este encontro se repete</legend>
+		<label>
+			<input type="radio" name="alcance" value="ocorrencia" bind:group={alcance} />
+			{acao} só este
+		</label>
+		<label>
+			<input type="radio" name="alcance" value="futuras" bind:group={alcance} />
+			{acao} este e os próximos ({evento?.serie?.proximas}) — {desfecho}
+		</label>
+	</fieldset>
 {/snippet}
 
 {#snippet quemRespondeu()}
@@ -1460,6 +1555,42 @@
 			minhaPessoaId={sessao.dados?.pessoaId ?? null}
 		/>
 	{/if}
+{/snippet}
+
+{#snippet erroDaPresenca(personId: string)}
+	{#if errosPresenca.has(personId)}
+		<p class="erro-presenca" role="alert">{errosPresenca.get(personId)}</p>
+	{/if}
+{/snippet}
+
+{#snippet marcarPresenca(p: { id: string; nome: string })}
+	<div class="botoes-presenca">
+		<Botao
+			variante="primario"
+			carregando={salvandoPresencas.has(p.id)}
+			onclick={() => registrarPresenca(p.id, 'present')}
+			aria-label={`${p.nome} veio`}
+		>
+			Veio
+		</Botao>
+		<Botao
+			variante="secundario"
+			desabilitado={salvandoPresencas.has(p.id)}
+			onclick={() => registrarPresenca(p.id, 'late')}
+			aria-label={`${p.nome} atrasou`}
+		>
+			Atrasou
+		</Botao>
+		<Botao
+			variante="texto"
+			desabilitado={salvandoPresencas.has(p.id)}
+			onclick={() => registrarPresenca(p.id, 'absent')}
+			aria-label={`${p.nome} faltou`}
+		>
+			Faltou
+		</Botao>
+	</div>
+	{@render erroDaPresenca(p.id)}
 {/snippet}
 
 {#snippet chamada()}
@@ -1526,38 +1657,12 @@
 						<div class="item-info">
 							<strong>{p.nome}</strong>
 							<span class="subitem">
-								{p.rsvpOption
-									? `Respondeu: ${rotuloOpcao(p.rsvpOption)}`
-									: 'Não respondeu'}{#if p.grupo}
-									· {p.grupo.nome}{/if}
+								{p.rsvpOption ? `Respondeu: ${rotuloOpcao(p.rsvpOption)}` : 'Não respondeu'}{p.grupo
+									? ` · ${p.grupo.nome}`
+									: ''}
 							</span>
 						</div>
-						<div class="botoes-presenca">
-							<Botao
-								variante="primario"
-								carregando={salvandoPresencaId === p.id}
-								onclick={() => registrarPresenca(p.id, 'present')}
-								aria-label={`${p.nome} veio`}
-							>
-								Veio
-							</Botao>
-							<Botao
-								variante="secundario"
-								desabilitado={salvandoPresencaId === p.id}
-								onclick={() => registrarPresenca(p.id, 'late')}
-								aria-label={`${p.nome} atrasou`}
-							>
-								Atrasou
-							</Botao>
-							<Botao
-								variante="texto"
-								desabilitado={salvandoPresencaId === p.id}
-								onclick={() => registrarPresenca(p.id, 'absent')}
-								aria-label={`${p.nome} faltou`}
-							>
-								Faltou
-							</Botao>
-						</div>
+						{@render marcarPresenca(p)}
 					</li>
 				{/each}
 			</ul>
@@ -1571,32 +1676,7 @@
 								<strong>{p.nome}</strong>
 								<span class="subitem">{p.grupo ? p.grupo.nome : 'Sem subgrupo'}</span>
 							</div>
-							<div class="botoes-presenca">
-								<Botao
-									variante="primario"
-									carregando={salvandoPresencaId === p.id}
-									onclick={() => registrarPresenca(p.id, 'present')}
-									aria-label={`${p.nome} veio`}
-								>
-									Veio
-								</Botao>
-								<Botao
-									variante="secundario"
-									desabilitado={salvandoPresencaId === p.id}
-									onclick={() => registrarPresenca(p.id, 'late')}
-									aria-label={`${p.nome} atrasou`}
-								>
-									Atrasou
-								</Botao>
-								<Botao
-									variante="texto"
-									desabilitado={salvandoPresencaId === p.id}
-									onclick={() => registrarPresenca(p.id, 'absent')}
-									aria-label={`${p.nome} faltou`}
-								>
-									Faltou
-								</Botao>
-							</div>
+							{@render marcarPresenca(p)}
 						</li>
 					{/each}
 				</ul>
@@ -1627,7 +1707,14 @@
 						<span class="stat-label">Ausentes</span>
 					</div>
 					<div class="stat">
-						<span class="stat-valor">{resumoPresenca.taxaPresenca}%</span>
+						<span class="stat-valor">
+							{#if taxaDeComparecimento}
+								{taxaDeComparecimento}
+							{:else}
+								<span aria-hidden="true">—</span>
+								<span class="visualmente-oculto">Ninguém confirmou no app</span>
+							{/if}
+						</span>
 						<span class="stat-label">Comparecimento</span>
 					</div>
 				</div>
@@ -1636,7 +1723,7 @@
 			{#if presencas.length > 0}
 				<ul class="lista">
 					{#each presencas as p (p.id)}
-						<li class="item">
+						<li class="item item-presenca">
 							<div class="item-pessoa">
 								<AvatarFoto src={p.fotoUrl} nome={p.nome} tamanho={30} />
 								<div class="item-info">
@@ -1650,12 +1737,13 @@
 							{#if permissoesEvento.podeRegistrarPresenca}
 								<Botao
 									variante="texto"
-									desabilitado={salvandoPresencaId === p.personId}
+									desabilitado={salvandoPresencas.has(p.personId)}
 									onclick={() => desfazerPresenca(p.personId)}
 									aria-label={`Desfazer o registro de ${p.nome}`}
 								>
 									Desfazer
 								</Botao>
+								{@render erroDaPresenca(p.personId)}
 							{/if}
 						</li>
 					{/each}
@@ -1873,9 +1961,11 @@
 								stroke-linejoin="round"
 							/>
 						</svg>
-						{evento.serie.frequenciaRotulo}{#if evento.serie.encerrada}
-							· série encerrada{:else if evento.serie.ate}
-							· até {formatarData(`${evento.serie.ate}T12:00:00`)}{/if}
+						{evento.serie.frequenciaRotulo}{evento.serie.encerrada
+							? ' · série encerrada'
+							: evento.serie.ate
+								? ` · até ${new Date(`${evento.serie.ate}T12:00:00`).toLocaleDateString('pt-BR')}`
+								: ''}
 					</p>
 				{/if}
 
@@ -1930,20 +2020,18 @@
 							Duplicar
 						</Botao>
 						{#if evento.status === 'cancelled'}
-							<Botao
-								variante="secundario"
-								tamanho="compacto"
-								carregando={mudandoStatus}
-								onclick={() => mudarStatus('scheduled')}
-							>
-								Reativar evento
-							</Botao>
-						{:else if !confirmandoCancelamento}
-							<Botao
-								variante="texto"
-								tamanho="compacto"
-								onclick={() => (confirmandoCancelamento = true)}
-							>
+							{#if perguntando !== 'reativar'}
+								<Botao
+									variante="secundario"
+									tamanho="compacto"
+									carregando={mudandoStatus}
+									onclick={reativar}
+								>
+									Reativar evento
+								</Botao>
+							{/if}
+						{:else if perguntando !== 'cancelar'}
+							<Botao variante="texto" tamanho="compacto" onclick={() => perguntar('cancelar')}>
 								Cancelar evento
 							</Botao>
 						{/if}
@@ -1954,36 +2042,18 @@
 					<p class="sub">Ao reativar, o app avisa as pessoas.</p>
 				{/if}
 
-				{#if confirmandoCancelamento && evento.status !== 'cancelled'}
-					<div class="confirmar-cancelamento" role="group" aria-labelledby="titulo-cancelar">
-						<h2 id="titulo-cancelar">Cancelar este evento?</h2>
+				{#if perguntando === 'cancelar' && evento.status !== 'cancelled'}
+					<div class="confirmar-mudanca perigo" role="group" aria-labelledby="titulo-cancelar">
+						<h2 id="titulo-cancelar" bind:this={tituloPergunta} tabindex="-1">
+							Cancelar este evento?
+						</h2>
 						<p class="sub">
 							Ninguém mais poderá responder. As respostas que já existem ficam guardadas, e você
 							pode reativar o evento depois.
 							{#if avisaMudancas && !evento.encerrado}O app avisa as pessoas.{/if}
 						</p>
 						{#if evento.serie}
-							<fieldset class="escopo-serie">
-								<legend>Este encontro se repete</legend>
-								<label>
-									<input
-										type="radio"
-										name="escopo-cancelamento"
-										value="ocorrencia"
-										bind:group={escopoCancelamento}
-									/>
-									Cancelar só este
-								</label>
-								<label>
-									<input
-										type="radio"
-										name="escopo-cancelamento"
-										value="futuras"
-										bind:group={escopoCancelamento}
-									/>
-									Cancelar este e os próximos ({evento.serie.proximas}) — a série termina aqui
-								</label>
-							</fieldset>
+							{@render alcanceNaSerie('Cancelar', 'a série termina aqui')}
 						{/if}
 						<label for="motivo-cancelamento">Motivo (opcional, aparece para todos)</label>
 						<textarea
@@ -1998,7 +2068,7 @@
 								variante="destrutivo"
 								largura="cheia"
 								carregando={mudandoStatus}
-								onclick={() => mudarStatus('cancelled')}
+								onclick={() => mudarStatus('cancelled', alcance)}
 							>
 								Cancelar evento
 							</Botao>
@@ -2006,9 +2076,34 @@
 								variante="texto"
 								largura="cheia"
 								desabilitado={mudandoStatus}
-								onclick={() => (confirmandoCancelamento = false)}
+								onclick={() => (perguntando = null)}
 							>
 								Manter evento
+							</Botao>
+						</div>
+					</div>
+				{:else if perguntando === 'reativar' && evento.status === 'cancelled'}
+					<div class="confirmar-mudanca" role="group" aria-labelledby="titulo-reativar">
+						<h2 id="titulo-reativar" bind:this={tituloPergunta} tabindex="-1">
+							Reativar este evento?
+						</h2>
+						<p class="sub">A série foi encerrada. Volta só este encontro, ou os próximos também?</p>
+						{@render alcanceNaSerie('Reativar', 'a série continua')}
+						<div class="acoes-rsvp">
+							<Botao
+								largura="cheia"
+								carregando={mudandoStatus}
+								onclick={() => mudarStatus('scheduled', alcance)}
+							>
+								Reativar evento
+							</Botao>
+							<Botao
+								variante="texto"
+								largura="cheia"
+								desabilitado={mudandoStatus}
+								onclick={() => (perguntando = null)}
+							>
+								Deixar cancelado
 							</Botao>
 						</div>
 					</div>
@@ -2134,21 +2229,26 @@
 		gap: var(--esp-2);
 	}
 
-	.confirmar-cancelamento {
+	.confirmar-mudanca {
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-2);
 		padding: var(--esp-4);
-		border: 1px solid var(--cor-erro);
+		border: 1px solid var(--cor-linha-forte);
 		border-radius: var(--raio-lg);
+		background: var(--cor-superficie);
+	}
+
+	.confirmar-mudanca.perigo {
+		border-color: var(--cor-erro);
 		background: var(--cor-erro-suave);
 	}
 
-	.confirmar-cancelamento h2 {
+	.confirmar-mudanca h2 {
 		font-size: var(--texto-lg);
 	}
 
-	.confirmar-cancelamento label {
+	.confirmar-mudanca label {
 		font-size: var(--texto-xs);
 		font-weight: 600;
 		color: var(--cor-texto-2);
@@ -2239,7 +2339,7 @@
 		margin-bottom: var(--esp-1);
 	}
 
-	.confirmar-cancelamento .escopo-serie label {
+	.confirmar-mudanca .escopo-serie label {
 		display: flex;
 		align-items: center;
 		gap: var(--esp-2);
@@ -2249,7 +2349,7 @@
 		color: var(--cor-texto);
 	}
 
-	.confirmar-cancelamento textarea {
+	.confirmar-mudanca textarea {
 		padding: var(--esp-2) var(--esp-3);
 		background: var(--cor-superficie);
 		color: var(--cor-texto);
@@ -2554,8 +2654,21 @@
 		border-radius: var(--raio);
 	}
 
-	.item-acoes {
+	.item-acoes,
+	.item-presenca {
 		flex-wrap: wrap;
+	}
+
+	/* Uma linha só para o motivo, embaixo dos botões da pessoa. */
+	.erro-presenca {
+		flex-basis: 100%;
+		font-size: var(--texto-sm);
+		font-weight: 600;
+		color: var(--cor-erro);
+	}
+
+	.erro-rsvp {
+		margin-bottom: var(--esp-3);
 	}
 
 	.item-info {
@@ -2648,7 +2761,8 @@
 
 	.item-pessoa {
 		flex: 1;
-		min-width: 140px;
+		/* Cabe ao lado de "Desfazer" a partir de 375 px; abaixo disso, o botão desce. */
+		min-width: 120px;
 		display: flex;
 		align-items: center;
 		gap: var(--esp-2);

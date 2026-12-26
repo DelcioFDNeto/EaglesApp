@@ -8,9 +8,12 @@
 	import Campo from '$ui/Campo.svelte';
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Interruptor from '$ui/Interruptor.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { soOUltimo } from '$lib/ordem-dos-pedidos';
+	import { pedirSePuder } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { rotuloAuditoria } from '$shared/auditoria';
@@ -61,8 +64,10 @@
 		const pedida = to?.url.searchParams.get('aba') as Aba | null;
 		if (from?.route.id === to?.route.id && pedida && ABAS.includes(pedida)) aba = pedida;
 	});
-	let carregando = $state(true);
+	let carregou = $state(false);
 	let erro = $state<string | undefined>(undefined);
+	const carregando = $derived(!carregou && !erro);
+	const falhou = $derived(!carregou && !carregando);
 	let mensagem = $state<string | undefined>(undefined);
 
 	// Flags
@@ -110,7 +115,9 @@
 	}
 
 	// Auditoria
-	let registrosAuditoria = $state<any[]>([]);
+	/** `undefined`: os registros do filtro escolhido ainda não vieram. */
+	let registrosAuditoria = $state<any[] | undefined>(undefined);
+	let erroAuditoria = $state<string | undefined>(undefined);
 	let filtroEntidade = $state('');
 
 	const ESCOPO_LABEL: Record<string, string> = {
@@ -161,54 +168,64 @@
 
 	const itensAba = $derived([
 		...(podeContas ? [{ valor: 'contas' as const, rotulo: 'Contas' }] : []),
-		{ valor: 'flags' as const, rotulo: 'Funcionalidades', contagem: flags.length },
+		{
+			valor: 'flags' as const,
+			rotulo: 'Funcionalidades',
+			contagem: falhou ? undefined : flags.length
+		},
 		{ valor: 'jornada' as const, rotulo: 'Jornada' },
 		{ valor: 'cadastro' as const, rotulo: 'Cadastro' },
-		{ valor: 'rbac' as const, rotulo: 'Papéis e permissões', contagem: papeis.length },
+		{
+			valor: 'rbac' as const,
+			rotulo: 'Papéis e permissões',
+			contagem: falhou ? undefined : papeis.length
+		},
 		...(ehMaster ? [{ valor: 'integracoes' as const, rotulo: 'Integrações' }] : []),
-		{ valor: 'auditoria' as const, rotulo: 'Auditoria', contagem: registrosAuditoria.length }
+		{ valor: 'auditoria' as const, rotulo: 'Auditoria', contagem: registrosAuditoria?.length }
 	]);
 
 	onMount(() => {
 		carregarTudo();
 	});
 
+	const pedirAuditoria = soOUltimo();
+
 	async function carregarAuditoria() {
+		const vale = pedirAuditoria();
+		const qs = filtroEntidade ? `?entidade=${encodeURIComponent(filtroEntidade)}` : '';
 		try {
-			const qs = filtroEntidade ? `?entidade=${encodeURIComponent(filtroEntidade)}` : '';
-			const res = await api.get(`/api/admin/auditoria${qs}`);
-			if (res.ok) {
-				const d = await res.json();
-				registrosAuditoria = d.registros ?? [];
-			}
-		} catch {
-			erro = 'Sem conexão para atualizar a auditoria.';
+			const d = await pedirSePuder<any>(api.get(`/api/admin/auditoria${qs}`));
+			if (!vale()) return;
+			registrosAuditoria = d?.registros ?? [];
+			erroAuditoria = undefined;
+		} catch (e) {
+			if (vale()) erroAuditoria = (e as Error).message;
 		}
 	}
 
+	function filtrarAuditoria() {
+		registrosAuditoria = undefined;
+		erroAuditoria = undefined;
+		void carregarAuditoria();
+	}
+
+	/** O que está na tela só troca quando o novo chega. */
 	async function carregarTudo() {
-		carregando = true;
-		erro = undefined;
 		try {
-			const [resFlags, resPapeis, resPessoas, resGrupos] = await Promise.all([
-				api.get('/api/admin/flags'),
-				api.get('/api/admin/papeis'),
-				api.get('/api/pessoas'),
-				api.get('/api/grupos')
+			const [dasFlags, d, dasPessoas, dosGrupos] = await Promise.all([
+				pedirSePuder<any>(api.get('/api/admin/flags')),
+				pedirSePuder<any>(api.get('/api/admin/papeis')),
+				pedirSePuder<any>(api.get('/api/pessoas')),
+				pedirSePuder<any>(api.get('/api/grupos'))
 			]);
 
-			if (resFlags.status === 403 && resPapeis.status === 403) {
+			if (!dasFlags && !d) {
 				erro = 'Apenas administradores com permissão podem acessar esta área.';
-				carregando = false;
 				return;
 			}
 
-			if (resFlags.ok) {
-				const d = await resFlags.json();
-				flags = d.flags ?? [];
-			}
-			if (resPapeis.ok) {
-				const d = await resPapeis.json();
+			flags = dasFlags?.flags ?? [];
+			if (d) {
 				ehMaster = Boolean(d.ehMaster);
 				if (!ehMaster && aba === 'integracoes') {
 					aba = podeContas ? 'contas' : 'flags';
@@ -226,25 +243,16 @@
 					}
 				}
 			}
-			if (resPessoas.ok) {
-				const d = await resPessoas.json();
-				pessoas = d.pessoas ?? [];
-				if (!atribPersonId && pessoas.length > 0) atribPersonId = pessoas[0].id;
-			}
-			if (resGrupos.ok) {
-				const d = await resGrupos.json();
-				grupos = d.grupos ?? [];
-				if (!atribScopeId && grupos.length > 0) atribScopeId = grupos[0].id;
-			}
+			pessoas = dasPessoas?.pessoas ?? [];
+			atribPersonId ||= pessoas[0]?.id ?? '';
+			grupos = dosGrupos?.grupos ?? [];
+			atribScopeId ||= grupos[0]?.id ?? '';
 
 			await carregarAuditoria();
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'A administração exige conexão com a internet.'
-					: 'Não foi possível carregar os dados de administração.';
-		} finally {
-			carregando = false;
+			carregou = true;
+			erro = undefined;
+		} catch (e) {
+			erro = (e as Error).message;
 		}
 	}
 
@@ -456,7 +464,7 @@
 
 		<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções de administração" />
 
-		{#if erro}
+		{#if erro && carregou}
 			<Aviso tom="erro">{erro}</Aviso>
 		{/if}
 		{#if mensagem}
@@ -472,6 +480,8 @@
 			{/key}
 		{:else if carregando}
 			<Esqueleto variante="lista" linhas={5} rotulo="Carregando administração" />
+		{:else if falhou}
+			<FalhaAoCarregar icone="admin" oQue="a administração" motivo={erro} aoTentar={carregarTudo} />
 		{:else if aba === 'flags'}
 			<section class="painel" aria-label="Chaves de funcionalidade">
 				<p class="nota">
@@ -739,7 +749,7 @@
 			<section class="painel" aria-label="Auditoria imutável">
 				<div class="campo-select">
 					<label for="filtro-entidade">Filtrar por entidade</label>
-					<select id="filtro-entidade" bind:value={filtroEntidade} onchange={carregarAuditoria}>
+					<select id="filtro-entidade" bind:value={filtroEntidade} onchange={filtrarAuditoria}>
 						<option value="">Todas as entidades</option>
 						<option value="user_account">Contas de acesso</option>
 						<option value="person">Pessoas</option>
@@ -768,7 +778,16 @@
 					</select>
 				</div>
 
-				{#if registrosAuditoria.length === 0}
+				{#if erroAuditoria}
+					<FalhaAoCarregar
+						icone="admin"
+						oQue="a auditoria"
+						motivo={erroAuditoria}
+						aoTentar={carregarAuditoria}
+					/>
+				{:else if !registrosAuditoria}
+					<Esqueleto variante="lista" linhas={5} rotulo="Carregando a auditoria" />
+				{:else if registrosAuditoria.length === 0}
 					<Vazio
 						icone="admin"
 						titulo="Nenhum registro encontrado"

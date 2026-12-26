@@ -1,9 +1,11 @@
+import { and, eq, inArray, or } from 'drizzle-orm';
+import { announcement } from '../db/schema';
 import { ehLider, ehMaster } from '../lideranca/regras';
 import type { Actor } from '../policy/policy';
 
 /**
- * Quem vê um anúncio (M08, §18) — regra única para o feed de `/comunicacao`,
- * o último aviso de `/inicio` e a decisão de notificar.
+ * Quem vê um anúncio (M08, §18): `anuncioVisivel` no feed de `/comunicacao` e `publicadoPara`,
+ * que é a parte de quem recebe, no último aviso de `/inicio`.
  *
  * Escopo `role` (Onda 3): o aviso é só de quem tem o papel alvo. Nem quem
  * cria avisos globalmente o lê — um aviso só para líderes não pode vazar para
@@ -32,6 +34,25 @@ export type ContextoLeitor = {
 
 export function temPapel(actor: Actor, roleKey: string): boolean {
 	return actor.assignments.some((a) => a.roleKey === roleKey);
+}
+
+/**
+ * Em SQL, o publicado de que a pessoa é o público, sem o alcance de quem cria avisos ou lidera. No
+ * banco, e não depois: cortar os mais novos antes de olhar o público some com os dela.
+ */
+export function publicadoPara(actor: Actor, meuGrupoId: string | null, meuStatus: string) {
+	const para = (escopo: string) => eq(announcement.audienceScope, escopo);
+	const papeis = actor.assignments.map((a) => a.roleKey);
+	return and(
+		eq(announcement.teamId, actor.teamId),
+		eq(announcement.status, 'published'),
+		or(
+			para('all'),
+			meuGrupoId ? and(para('group'), eq(announcement.groupId, meuGrupoId)) : undefined,
+			and(para('status'), eq(announcement.targetStatus, meuStatus)),
+			papeis.length ? and(para('role'), inArray(announcement.targetRoleKey, papeis)) : undefined
+		)
+	);
 }
 
 export function anuncioVisivel(a: AnuncioPublico, ctx: ContextoLeitor): boolean {

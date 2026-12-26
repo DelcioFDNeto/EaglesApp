@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import AvisoDaCopia from '$ui/AvisoDaCopia.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import { api, apiCache, type Sessao } from '$lib/api';
@@ -8,6 +9,8 @@
 	import { toasts } from '$lib/toasts.svelte';
 
 	let sessoes = $state<Sessao[]>([]);
+	/** De quando é a cópia que está na tela. Sem isto, a lista é de agora. */
+	let copiaDe = $state<number>();
 	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
 	let confirmando = $state(false);
@@ -32,10 +35,12 @@
 		outras === 1 ? 'Um aparelho será desconectado.' : `${outras} aparelhos serão desconectados.`
 	);
 
-	onMount(async () => {
+	async function carregar() {
 		try {
+			const lista = await apiCache.sessoes();
+			copiaDe = lista.copiaDe;
 			// Este aparelho primeiro; os outros já vêm do usado há menos tempo para o mais parado.
-			sessoes = (await apiCache.sessoes()).sort((a, b) => Number(b.atual) - Number(a.atual));
+			sessoes = lista.dados.sort((a, b) => Number(b.atual) - Number(a.atual));
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
@@ -44,7 +49,9 @@
 		} finally {
 			carregando = false;
 		}
-	});
+	}
+
+	onMount(carregar);
 
 	async function revogarOutras() {
 		revogando = true;
@@ -91,6 +98,11 @@
 			<Aviso tom="erro">{erro}</Aviso>
 			<Botao onclick={() => location.reload()} variante="texto">Tentar novamente</Botao>
 		{:else}
+			{#if copiaDe}
+				<AvisoDaCopia de={copiaDe} aoTentar={carregar}>
+					Só dá para desconectar aparelhos depois de atualizar.
+				</AvisoDaCopia>
+			{/if}
 			<ul>
 				{#each sessoes as s (s.id)}
 					<li class:atual={s.atual}>
@@ -104,7 +116,7 @@
 				{/each}
 			</ul>
 
-			{#if outras > 0}
+			{#if outras > 0 && !copiaDe}
 				<section class="atencao">
 					<h2>Desconectar os outros aparelhos</h2>
 					<p>{textoOutras}</p>

@@ -8,11 +8,14 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import RespostaDaEscala from '$lib/eventos/RespostaDaEscala.svelte';
 	import { aoMudar } from '$lib/mudancas';
+	import { soOUltimo } from '$lib/ordem-dos-pedidos';
+	import { pedirSePuder } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { linhasDaEscala, precisaDeOutraPessoa, type MinhaFuncao } from '$shared/escala';
@@ -20,8 +23,10 @@
 	type Aba = 'minhas' | 'escala' | 'tipos';
 
 	let aba = $state<Aba>('minhas');
-	let carregando = $state(true);
+	let carregou = $state(false);
 	let erro = $state<string | undefined>(undefined);
+	const carregando = $derived(!carregou && !erro);
+	const falhou = $derived(!carregou && !carregando);
 	let mensagem = $state<string | undefined>(undefined);
 
 	let podeGerenciar = $state(false);
@@ -31,6 +36,9 @@
 	let pessoas = $state<any[]>([]);
 	let eventoSelecionadoId = $state('');
 	let escalaEvento = $state<any[]>([]);
+	/** De que encontro é a escala na tela. */
+	let escalaDe = $state('');
+	let erroEscala = $state<string | undefined>(undefined);
 
 	// Formulário: novo tipo de responsabilidade (RN-16 / RF-07.6)
 	let novoTipoNome = $state('');
@@ -80,9 +88,13 @@
 
 	const eventoAtual = $derived(eventos.find((e) => e.id === eventoSelecionadoId) ?? null);
 	const itensAba = $derived([
-		{ valor: 'minhas' as const, rotulo: 'Minhas', contagem: minhasEscalas.length },
+		{
+			valor: 'minhas' as const,
+			rotulo: 'Minhas',
+			contagem: falhou ? undefined : minhasEscalas.length
+		},
 		{ valor: 'escala' as const, rotulo: 'Escala por encontro' },
-		{ valor: 'tipos' as const, rotulo: 'Tipos', contagem: tipos.length }
+		{ valor: 'tipos' as const, rotulo: 'Tipos', contagem: falhou ? undefined : tipos.length }
 	]);
 
 	/** `?eventoId=` abre a escala daquele encontro. */
@@ -106,86 +118,55 @@
 		void carregarTudo();
 		return aoMudar(() => {
 			void sessao.atualizar();
-			void carregarTudo(true);
+			void carregarTudo();
 		});
 	});
 
-	/** `noLugar`: o que está na tela só troca quando o novo chega. */
-	async function carregarTudo(noLugar = false) {
-		carregando = !noLugar;
-		erro = undefined;
+	/** O que está na tela só troca quando o novo chega. */
+	async function carregarTudo() {
 		try {
-			const [resMinhas, resTipos, resEventos, resTiposEvento] = await Promise.all([
-				api.get('/api/escalas/minhas'),
-				api.get('/api/responsabilidades'),
-				api.get('/api/eventos'),
-				api.get('/api/eventos/tipos')
+			const [dasMinhas, dosTipos, dosEventos, dosTiposEvento] = await Promise.all([
+				pedirSePuder<any>(api.get('/api/escalas/minhas')),
+				pedirSePuder<any>(api.get('/api/responsabilidades')),
+				pedirSePuder<any>(api.get('/api/eventos')),
+				pedirSePuder<any>(api.get('/api/eventos/tipos'))
 			]);
 
-			if (resTiposEvento.ok) {
-				const d = await resTiposEvento.json();
-				tiposEvento = d.tipos ?? [];
-			}
-
-			if (resMinhas.ok) {
-				const d = await resMinhas.json();
-				minhasEscalas = d.escalas ?? [];
-			}
-
-			if (resTipos.ok) {
-				const d = await resTipos.json();
-				tipos = d.responsabilidades ?? [];
-				podeGerenciar = Boolean(d.podeGerenciar);
-				if (!respSelecionadaId && tipos.length > 0) {
-					respSelecionadaId = tipos[0].id;
-				}
-			}
-
-			if (resEventos.ok) {
-				const d = await resEventos.json();
-				eventos = d.eventos ?? [];
-				if (!eventoSelecionadoId && eventos.length > 0) {
-					eventoSelecionadoId = eventos[0].id;
-				}
-			}
+			minhasEscalas = dasMinhas?.escalas ?? [];
+			tiposEvento = dosTiposEvento?.tipos ?? [];
+			tipos = dosTipos?.responsabilidades ?? [];
+			podeGerenciar = Boolean(dosTipos?.podeGerenciar);
+			eventos = dosEventos?.eventos ?? [];
+			respSelecionadaId ||= tipos[0]?.id ?? '';
+			eventoSelecionadoId ||= eventos[0]?.id ?? '';
 
 			if (podeGerenciar) {
-				const resPessoas = await api.get('/api/pessoas');
-				if (resPessoas.ok) {
-					const d = await resPessoas.json();
-					pessoas = d.pessoas ?? [];
-					if (!pessoaSelecionadaId && pessoas.length > 0) {
-						pessoaSelecionadaId = pessoas[0].id;
-					}
-				}
+				pessoas = (await pedirSePuder<any>(api.get('/api/pessoas')))?.pessoas ?? [];
+				pessoaSelecionadaId ||= pessoas[0]?.id ?? '';
 			}
 
-			if (eventoSelecionadoId) {
-				await carregarEscalaDoEvento(eventoSelecionadoId);
-			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando a conexão voltar.'
-					: 'Não foi possível carregar responsabilidades e escalas.';
-		} finally {
-			carregando = false;
+			if (eventoSelecionadoId) await carregarEscalaDoEvento(eventoSelecionadoId);
+			carregou = true;
+			erro = undefined;
+		} catch (e) {
+			erro = (e as Error).message;
 		}
 	}
 
+	const pedirEscala = soOUltimo();
+
 	async function carregarEscalaDoEvento(eventoId: string) {
-		if (!eventoId) {
-			escalaEvento = [];
-			return;
-		}
+		const vale = pedirEscala();
 		try {
-			const res = await api.get(`/api/escalas?eventoId=${encodeURIComponent(eventoId)}`);
-			if (res.ok) {
-				const d = await res.json();
-				escalaEvento = d.escalas ?? [];
-			}
-		} catch {
-			erro = 'Erro ao carregar a escala deste encontro.';
+			const d = await pedirSePuder<any>(
+				api.get(`/api/escalas?eventoId=${encodeURIComponent(eventoId)}`)
+			);
+			if (!vale()) return;
+			escalaEvento = d?.escalas ?? [];
+			escalaDe = eventoId;
+			erroEscala = undefined;
+		} catch (e) {
+			if (vale()) erroEscala = (e as Error).message;
 		}
 	}
 
@@ -509,7 +490,7 @@
 
 		<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções de responsabilidades" />
 
-		{#if erro}
+		{#if erro && carregou}
 			<Aviso tom="erro">{erro}</Aviso>
 		{/if}
 		{#if mensagem}
@@ -518,6 +499,8 @@
 
 		{#if carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando responsabilidades" />
+		{:else if falhou}
+			<FalhaAoCarregar icone="escalas" oQue="as escalas" motivo={erro} aoTentar={carregarTudo} />
 		{:else if aba === 'minhas'}
 			<section class="painel" aria-label="Minhas responsabilidades">
 				{#if minhasEscalas.length === 0}
@@ -591,217 +574,235 @@
 						</select>
 					</div>
 
-					{#if podeGerenciar}
-						<div class="acoes-linha">
-							<Botao variante="secundario" carregando={gerandoProposta} onclick={gerarProposta}>
-								Gerar sugestão de escala
-							</Botao>
-							{#if escalaAtiva.length > 0}
-								<Botao variante="texto" onclick={compartilharEscalaWhatsapp}>
-									Enviar no WhatsApp
+					{#if escalaDe === eventoSelecionadoId}
+						{#if erroEscala}
+							<Aviso tom="erro">A escala não foi atualizada. {erroEscala}</Aviso>
+						{/if}
+
+						{#if podeGerenciar}
+							<div class="acoes-linha">
+								<Botao variante="secundario" carregando={gerandoProposta} onclick={gerarProposta}>
+									Gerar sugestão de escala
 								</Botao>
-							{/if}
-						</div>
-					{:else if escalaAtiva.length > 0}
-						<div class="acoes-linha">
-							<Botao variante="secundario" onclick={compartilharEscalaWhatsapp}>
-								Compartilhar escala no WhatsApp
-							</Botao>
-						</div>
-					{/if}
-
-					{#if propostasPendentes.length > 0 && podeGerenciar}
-						{@const propostaId = propostasPendentes[0]?.propostaId}
-						<div class="caixa-revisao" role="region" aria-label="Revisão de proposta de escala">
-							<strong>Proposta aguardando revisão ({propostasPendentes.length})</strong>
-							<p>
-								Escalas geradas nunca viram oficiais sozinhas. Revise os nomes abaixo e confirme ou
-								descarte.
-							</p>
-							{#if propostaId}
-								<div class="acoes-linha">
-									<Botao
-										carregando={confirmandoProposta}
-										onclick={() => decidirProposta(propostaId, false)}
-									>
-										Confirmar proposta
+								{#if escalaAtiva.length > 0}
+									<Botao variante="texto" onclick={compartilharEscalaWhatsapp}>
+										Enviar no WhatsApp
 									</Botao>
-									<Botao
-										variante="destrutivo"
-										desabilitado={confirmandoProposta}
-										onclick={() => decidirProposta(propostaId, true)}
-									>
-										Descartar proposta
-									</Botao>
-								</div>
-							{/if}
-						</div>
-					{/if}
+								{/if}
+							</div>
+						{:else if escalaAtiva.length > 0}
+							<div class="acoes-linha">
+								<Botao variante="secundario" onclick={compartilharEscalaWhatsapp}>
+									Compartilhar escala no WhatsApp
+								</Botao>
+							</div>
+						{/if}
 
-					{#if escalaAtiva.length === 0}
-						<p class="texto-vazio">Nenhuma responsabilidade definida ainda para este encontro.</p>
-					{:else}
-						<ul class="lista">
-							{#each escalaAtiva as item (item.id)}
-								{@const precisaTrocar = precisaDeOutraPessoa(item.situacao)}
-								<li class="item item-vertical" class:precisa-trocar={precisaTrocar}>
-									<div class="item-topo">
-										<div class="item-info">
-											<strong>{item.responsabilidadeNome}</strong>
-											<span class="pessoa">{item.pessoaNome}</span>
-											{#if item.motivoResposta}
-												<span class="meta">Motivo: {item.motivoResposta}</span>
-											{/if}
-											{#if item.observacoes}
-												<span class="meta">{item.observacoes}</span>
-											{/if}
-										</div>
-										<div class="chips-item">
-											<ChipDaEscala status={item.status} situacao={item.situacao} />
-										</div>
+						{#if propostasPendentes.length > 0 && podeGerenciar}
+							{@const propostaId = propostasPendentes[0]?.propostaId}
+							<div class="caixa-revisao" role="region" aria-label="Revisão de proposta de escala">
+								<strong>Proposta aguardando revisão ({propostasPendentes.length})</strong>
+								<p>
+									Escalas geradas nunca viram oficiais sozinhas. Revise os nomes abaixo e confirme
+									ou descarte.
+								</p>
+								{#if propostaId}
+									<div class="acoes-linha">
+										<Botao
+											carregando={confirmandoProposta}
+											onclick={() => decidirProposta(propostaId, false)}
+										>
+											Confirmar proposta
+										</Botao>
+										<Botao
+											variante="destrutivo"
+											desabilitado={confirmandoProposta}
+											onclick={() => decidirProposta(propostaId, true)}
+										>
+											Descartar proposta
+										</Botao>
 									</div>
+								{/if}
+							</div>
+						{/if}
 
-									{#if podeGerenciar}
-										<div class="acoes-item">
-											{#if precisaTrocar}
-												<Botao variante="secundario" onclick={() => abrirTroca(item)}>Trocar</Botao>
-											{/if}
-											<!-- Nome digitado (sem cadastro) não tem confirmação nem troca. -->
-											{#if item.personId && item.status === 'proposta'}
-												<Botao
-													variante="texto"
-													onclick={() => atualizarItemEscala(item.id, 'confirmar')}
-												>
-													Confirmar
-												</Botao>
-											{/if}
-											{#if item.personId && item.status === 'confirmada'}
-												<Botao
-													variante="texto"
-													onclick={() => atualizarItemEscala(item.id, 'cumprida')}
-												>
-													Marcar cumprida
-												</Botao>
-											{/if}
-											{#if item.personId && !precisaTrocar}
-												<Botao variante="texto" onclick={() => abrirTroca(item)}>Trocar</Botao>
-											{/if}
-											<Botao variante="destrutivo" onclick={() => removerItemEscala(item.id)}>
-												Remover
-											</Botao>
+						{#if escalaAtiva.length === 0}
+							<p class="texto-vazio">Nenhuma responsabilidade definida ainda para este encontro.</p>
+						{:else}
+							<ul class="lista">
+								{#each escalaAtiva as item (item.id)}
+									{@const precisaTrocar = precisaDeOutraPessoa(item.situacao)}
+									<li class="item item-vertical" class:precisa-trocar={precisaTrocar}>
+										<div class="item-topo">
+											<div class="item-info">
+												<strong>{item.responsabilidadeNome}</strong>
+												<span class="pessoa">{item.pessoaNome}</span>
+												{#if item.motivoResposta}
+													<span class="meta">Motivo: {item.motivoResposta}</span>
+												{/if}
+												{#if item.observacoes}
+													<span class="meta">{item.observacoes}</span>
+												{/if}
+											</div>
+											<div class="chips-item">
+												<ChipDaEscala status={item.status} situacao={item.situacao} />
+											</div>
 										</div>
 
-										{#if trocandoId === item.id}
-											<form
-												class="form-troca surgir"
-												onsubmit={(e) => {
-													e.preventDefault();
-													confirmarTroca(item.id);
-												}}
-											>
-												<div class="sugestoes-substituto" aria-live="polite">
-													<span class="sugestoes-titulo">Substitutos sugeridos</span>
-													{#if carregandoSubstitutos}
-														<span class="meta">Calculando melhores opções…</span>
-													{:else if substitutosSugeridos.length === 0}
-														<span class="meta">Nenhuma sugestão disponível para este encontro.</span
-														>
-													{:else}
-														<div class="lista-sugestoes" role="list">
-															{#each substitutosSugeridos as sug (sug.personId)}
-																<button
-																	type="button"
-																	class="sugestao-btn"
-																	class:selecionada={substitutoId === sug.personId}
-																	aria-pressed={substitutoId === sug.personId}
-																	onclick={() => (substitutoId = sug.personId)}
-																>
-																	<span class="sugestao-topo">
-																		<strong>{sug.nome}</strong>
-																		{#if sug.rsvp === 'confirmado'}
-																			<span class="chip chip-confirmada">Confirmado</span>
-																		{:else if sug.rsvp === 'talvez'}
-																			<span class="chip chip-proposta">Talvez</span>
-																		{/if}
-																	</span>
-																	<span class="meta">{sug.justificativa}</span>
-																</button>
-															{/each}
-														</div>
-													{/if}
-												</div>
-
-												<div class="campo-select">
-													<label for={`sub-${item.id}`}>Substituir por</label>
-													<select id={`sub-${item.id}`} bind:value={substitutoId}>
-														{#each substitutosSugeridos.filter((s) => !pessoas.some((p) => p.id === s.personId)) as s (s.personId)}
-															<option value={s.personId}>{s.nome}</option>
-														{/each}
-														{#each pessoas.filter((p) => p.id !== item.personId) as p (p.id)}
-															<option value={p.id}>{p.nome}</option>
-														{/each}
-													</select>
-												</div>
-												<Campo
-													id={`motivo-${item.id}`}
-													rotulo="Motivo (opcional)"
-													bind:valor={motivoTroca}
-												/>
-												<div class="acoes-linha">
-													<Botao tipo="submit" carregando={salvandoTroca}>Salvar troca</Botao>
+										{#if podeGerenciar}
+											<div class="acoes-item">
+												{#if precisaTrocar}
+													<Botao variante="secundario" onclick={() => abrirTroca(item)}
+														>Trocar</Botao
+													>
+												{/if}
+												<!-- Nome digitado (sem cadastro) não tem confirmação nem troca. -->
+												{#if item.personId && item.status === 'proposta'}
 													<Botao
 														variante="texto"
-														onclick={() => {
-															trocandoId = null;
-															substitutosSugeridos = [];
-														}}
+														onclick={() => atualizarItemEscala(item.id, 'confirmar')}
 													>
-														Cancelar
+														Confirmar
 													</Botao>
-												</div>
-											</form>
+												{/if}
+												{#if item.personId && item.status === 'confirmada'}
+													<Botao
+														variante="texto"
+														onclick={() => atualizarItemEscala(item.id, 'cumprida')}
+													>
+														Marcar cumprida
+													</Botao>
+												{/if}
+												{#if item.personId && !precisaTrocar}
+													<Botao variante="texto" onclick={() => abrirTroca(item)}>Trocar</Botao>
+												{/if}
+												<Botao variante="destrutivo" onclick={() => removerItemEscala(item.id)}>
+													Remover
+												</Botao>
+											</div>
+
+											{#if trocandoId === item.id}
+												<form
+													class="form-troca surgir"
+													onsubmit={(e) => {
+														e.preventDefault();
+														confirmarTroca(item.id);
+													}}
+												>
+													<div class="sugestoes-substituto" aria-live="polite">
+														<span class="sugestoes-titulo">Substitutos sugeridos</span>
+														{#if carregandoSubstitutos}
+															<span class="meta">Calculando melhores opções…</span>
+														{:else if substitutosSugeridos.length === 0}
+															<span class="meta"
+																>Nenhuma sugestão disponível para este encontro.</span
+															>
+														{:else}
+															<div class="lista-sugestoes" role="list">
+																{#each substitutosSugeridos as sug (sug.personId)}
+																	<button
+																		type="button"
+																		class="sugestao-btn"
+																		class:selecionada={substitutoId === sug.personId}
+																		aria-pressed={substitutoId === sug.personId}
+																		onclick={() => (substitutoId = sug.personId)}
+																	>
+																		<span class="sugestao-topo">
+																			<strong>{sug.nome}</strong>
+																			{#if sug.rsvp === 'confirmado'}
+																				<span class="chip chip-confirmada">Confirmado</span>
+																			{:else if sug.rsvp === 'talvez'}
+																				<span class="chip chip-proposta">Talvez</span>
+																			{/if}
+																		</span>
+																		<span class="meta">{sug.justificativa}</span>
+																	</button>
+																{/each}
+															</div>
+														{/if}
+													</div>
+
+													<div class="campo-select">
+														<label for={`sub-${item.id}`}>Substituir por</label>
+														<select id={`sub-${item.id}`} bind:value={substitutoId}>
+															{#each substitutosSugeridos.filter((s) => !pessoas.some((p) => p.id === s.personId)) as s (s.personId)}
+																<option value={s.personId}>{s.nome}</option>
+															{/each}
+															{#each pessoas.filter((p) => p.id !== item.personId) as p (p.id)}
+																<option value={p.id}>{p.nome}</option>
+															{/each}
+														</select>
+													</div>
+													<Campo
+														id={`motivo-${item.id}`}
+														rotulo="Motivo (opcional)"
+														bind:valor={motivoTroca}
+													/>
+													<div class="acoes-linha">
+														<Botao tipo="submit" carregando={salvandoTroca}>Salvar troca</Botao>
+														<Botao
+															variante="texto"
+															onclick={() => {
+																trocandoId = null;
+																substitutosSugeridos = [];
+															}}
+														>
+															Cancelar
+														</Botao>
+													</div>
+												</form>
+											{/if}
 										{/if}
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
 
-					{#if podeGerenciar && tipos.length > 0 && pessoas.length > 0}
-						<section class="subsecao">
-							<h2>Atribuir manualmente</h2>
-							<form
-								class="form-bloco"
-								onsubmit={(e) => {
-									e.preventDefault();
-									atribuirManual();
-								}}
-							>
-								<div class="campo-select">
-									<label for="resp-manual">Responsabilidade</label>
-									<select id="resp-manual" bind:value={respSelecionadaId}>
-										{#each tipos as t (t.id)}
-											<option value={t.id}>{t.nome}</option>
-										{/each}
-									</select>
-								</div>
+						{#if podeGerenciar && tipos.length > 0 && pessoas.length > 0}
+							<section class="subsecao">
+								<h2>Atribuir manualmente</h2>
+								<form
+									class="form-bloco"
+									onsubmit={(e) => {
+										e.preventDefault();
+										atribuirManual();
+									}}
+								>
+									<div class="campo-select">
+										<label for="resp-manual">Responsabilidade</label>
+										<select id="resp-manual" bind:value={respSelecionadaId}>
+											{#each tipos as t (t.id)}
+												<option value={t.id}>{t.nome}</option>
+											{/each}
+										</select>
+									</div>
 
-								<div class="campo-select">
-									<label for="pessoa-manual">Pessoa</label>
-									<select id="pessoa-manual" bind:value={pessoaSelecionadaId}>
-										{#each pessoas as p (p.id)}
-											<option value={p.id}>{p.nome}</option>
-										{/each}
-									</select>
-								</div>
+									<div class="campo-select">
+										<label for="pessoa-manual">Pessoa</label>
+										<select id="pessoa-manual" bind:value={pessoaSelecionadaId}>
+											{#each pessoas as p (p.id)}
+												<option value={p.id}>{p.nome}</option>
+											{/each}
+										</select>
+									</div>
 
-								<Campo id="obs-escala" rotulo="Observação (opcional)" bind:valor={obsEscala} />
+									<Campo id="obs-escala" rotulo="Observação (opcional)" bind:valor={obsEscala} />
 
-								<Botao tipo="submit" largura="cheia" carregando={salvandoEscala}>
-									Adicionar à escala
-								</Botao>
-							</form>
-						</section>
+									<Botao tipo="submit" largura="cheia" carregando={salvandoEscala}>
+										Adicionar à escala
+									</Botao>
+								</form>
+							</section>
+						{/if}
+					{:else if erroEscala}
+						<FalhaAoCarregar
+							icone="escalas"
+							oQue="a escala deste encontro"
+							motivo={erroEscala}
+							aoTentar={() => carregarEscalaDoEvento(eventoSelecionadoId)}
+						/>
+					{:else}
+						<Esqueleto variante="lista" linhas={3} rotulo="Carregando a escala" />
 					{/if}
 				{/if}
 			</section>

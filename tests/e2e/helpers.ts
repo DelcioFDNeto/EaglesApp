@@ -255,15 +255,21 @@ export async function escalarPelaApi(
 }
 
 /**
- * Início para um encontro ser o próximo de todo mundo: antes de qualquer outro já marcado. Depois
- * do login de quem lidera, que vê todos.
+ * Início para um encontro ser o próximo de todo mundo: antes de qualquer outro já marcado. O que
+ * já começou fica na frente até terminar; aqui é sobra de outro teste, e sai. Depois do login de
+ * quem lidera, que vê todos.
  */
 export async function antesDosOutros(page: Page): Promise<string> {
 	const headers = await autorizacao(page);
-	const { proximoEvento } = await (await page.request.get('/api/inicio', { headers })).json();
-	const agora = Date.now();
-	const outro = proximoEvento ? new Date(proximoEvento.startsAt).getTime() : Infinity;
-	return new Date(Math.min(agora + 40 * 60_000, (agora + outro) / 2)).toISOString();
+	for (;;) {
+		const { proximoEvento } = await (await page.request.get('/api/inicio', { headers })).json();
+		const agora = Date.now();
+		const outro = proximoEvento ? new Date(proximoEvento.startsAt).getTime() : Infinity;
+		if (outro > agora) {
+			return new Date(Math.min(agora + 40 * 60_000, (agora + outro) / 2)).toISOString();
+		}
+		await cancelarPelaApi(page, proximoEvento.id);
+	}
 }
 
 /** Cadastra um membro, com telefone e sem e-mail, e devolve o caminho do convite dele. */

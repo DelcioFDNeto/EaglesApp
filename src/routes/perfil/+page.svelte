@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { onMount, tick } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import AvisoDaCopia from '$ui/AvisoDaCopia.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
@@ -178,10 +179,15 @@
 		mensagem = 'Foto atualizada no seu perfil.';
 		toasts.sucesso('Foto atualizada.');
 		// Só a leitura se refaz: o que já foi digitado nos outros campos fica.
-		perfil = await apiCache.perfil(0).catch(() => perfil);
+		const novo = await apiCache.perfil().catch(() => null);
+		if (novo && !novo.copiaDe) perfil = novo.dados;
 	}
 
 	async function editarOCampo(campo: string) {
+		if (copiaDe) {
+			toasts.erro('Só dá para editar depois de atualizar o perfil.');
+			return;
+		}
 		editando = true;
 		await tick();
 		const alvo = document.getElementById(campo);
@@ -215,11 +221,19 @@
 		}
 	}
 
-	async function carregarPerfil(forcar = false) {
+	/**
+	 * De quando é a cópia que está na tela. Com ela não se edita: salvar em cima de dados antigos
+	 * desfaria o que mudou depois, em outro aparelho.
+	 */
+	let copiaDe = $state<number>();
+
+	async function carregarPerfil() {
 		carregando = true;
 		erro = undefined;
 		try {
-			const dados = await apiCache.perfil(forcar ? 0 : undefined);
+			const novo = await apiCache.perfil();
+			const dados = novo.dados;
+			copiaDe = novo.copiaDe;
 			perfil = dados;
 			formNome = dados.nome ?? '';
 			formTelefone = dados.perfil?.telefone ?? '';
@@ -338,7 +352,7 @@
 				mensagem = 'Perfil atualizado.';
 				toasts.sucesso('Perfil atualizado.');
 				editando = false;
-				await carregarPerfil(true);
+				await carregarPerfil();
 				if (!fichaCompletaAntes && fichaDraftCompleta(perfil?.atributos)) {
 					emblemas.fez('ficha-draft');
 				}
@@ -409,6 +423,11 @@
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
+		{/if}
+		{#if copiaDe}
+			<AvisoDaCopia de={copiaDe} aoTentar={carregarPerfil}>
+				Só dá para editar depois de atualizar.
+			</AvisoDaCopia>
 		{/if}
 
 		{#if semPerfil}
@@ -733,16 +752,18 @@
 						{/if}
 					</div>
 
-					<div class="acoes">
-						<Botao onclick={() => (editando = true)} largura="cheia">Editar perfil</Botao>
-					</div>
+					{#if !copiaDe}
+						<div class="acoes">
+							<Botao onclick={() => (editando = true)} largura="cheia">Editar perfil</Botao>
+						</div>
+					{/if}
 
 					<section class="bloco-atributos" aria-labelledby="titulo-meus-atributos">
 						<div class="cabecalho-bloco">
 							<h2 id="titulo-meus-atributos">Perfil de atributos (Draft)</h2>
 							<div class="acoes-bloco">
 								<a href="/draft" class="link-draft">Ver Draft</a>
-								{#if perfil.podeAvaliarAtributos && !editandoAtributos}
+								{#if perfil.podeAvaliarAtributos && !editandoAtributos && !copiaDe}
 									<Botao variante="texto" onclick={() => (editandoAtributos = true)}>Avaliar</Botao>
 								{/if}
 							</div>
@@ -758,7 +779,7 @@
 									mensagem = msg;
 									toasts.sucesso(msg);
 									editandoAtributos = false;
-									carregarPerfil(true);
+									carregarPerfil();
 								}}
 								onCancelar={() => (editandoAtributos = false)}
 							/>
@@ -797,7 +818,7 @@
 							proprio
 							aoMudar={(m) => {
 								mensagem = m;
-								carregarPerfil(true);
+								carregarPerfil();
 							}}
 						/>
 					{/if}

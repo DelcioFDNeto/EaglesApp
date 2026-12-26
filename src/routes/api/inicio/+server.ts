@@ -1,8 +1,8 @@
 import { json } from '@sveltejs/kit';
-import { temPapel } from '$server/comunicacao/publico';
+import { publicadoPara } from '$server/comunicacao/publico';
 import { chegadaDaPessoa } from '$server/pessoas/chegada';
 import { listarEstagios } from '$server/pessoas/jornada';
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, not, or } from 'drizzle-orm';
 import { db } from '$server/db';
 import {
 	aiSuggestion,
@@ -31,6 +31,7 @@ import { naoEhMaster } from '$server/lideranca/regras';
 import { avisoDeLideranca } from '$server/lideranca/mandatos';
 import { filtroVisibilidadeEventos } from '$server/eventos/publico';
 import { respostaAoEncontro } from '$server/eventos/minha-resposta';
+import { fimDoEncontro, ordemDeAgora, terminouAntesDe } from '$server/eventos/regras';
 import {
 	estagiosQueSaoMembro,
 	carregarDados,
@@ -111,12 +112,13 @@ export const GET = async ({ request, locals }) => {
 		.where(
 			and(
 				eq(event.teamId, actor.teamId),
-				ne(event.status, 'cancelled'),
-				gte(event.startsAt, agora),
+				inArray(event.status, ['scheduled', 'ongoing']),
+				// O que está acontecendo também: é a hora do check-in e da chamada.
+				not(terminouAntesDe(agora)),
 				visibilidade
 			)
 		)
-		.orderBy(asc(event.startsAt))
+		.orderBy(...ordemDeAgora(agora))
 		.limit(1);
 	const proximoEvento = proximo && {
 		id: proximo.id,
@@ -125,7 +127,9 @@ export const GET = async ({ request, locals }) => {
 		location: proximo.location,
 		status: proximo.status,
 		tipoNome: proximo.tipoNome,
-		resposta: await respostaAoEncontro(banco, actor, proximo),
+		terminaEm: fimDoEncontro(proximo),
+		// Depois que começa, o que a pessoa quer é abrir o encontro, e não dizer se vai.
+		resposta: proximo.startsAt > agora ? await respostaAoEncontro(banco, actor, proximo) : null,
 		funcoes: await minhasFuncoesNoEncontro(banco, actor.personId, proximo)
 	};
 
@@ -163,7 +167,7 @@ export const GET = async ({ request, locals }) => {
 						eq(event.teamId, actor.teamId),
 						ne(event.status, 'cancelled'),
 						ne(escala.status, 'trocada'),
-						gte(event.startsAt, agora)
+						not(terminouAntesDe(agora))
 					)
 				)
 				.orderBy(asc(event.startsAt))
@@ -192,43 +196,18 @@ export const GET = async ({ request, locals }) => {
 			.where(eq(personProfile.personId, actor.personId))
 			.limit(1);
 
-		const publicados = await banco
+		const [aviso] = await banco
 			.select({
 				id: announcement.id,
 				title: announcement.title,
 				body: announcement.body,
-				audienceScope: announcement.audienceScope,
-				groupId: announcement.groupId,
-				targetStatus: announcement.targetStatus,
-				targetRoleKey: announcement.targetRoleKey,
-				status: announcement.status,
-				authorPersonId: announcement.authorPersonId,
 				publishedAt: announcement.publishedAt
 			})
 			.from(announcement)
-			.where(and(eq(announcement.teamId, actor.teamId), eq(announcement.status, 'published')))
+			.where(publicadoPara(actor, vinculo?.groupId ?? null, perfil?.status ?? 'visitante'))
 			.orderBy(desc(announcement.publishedAt))
-			.limit(10);
-
-		const meuGrupoId = vinculo?.groupId ?? null;
-		const meuStatus = perfil?.status ?? 'visitante';
-		// "Último aviso para mim": o público do aviso, sem o alcance de quem
-		// cria avisos. Aviso por papel: só de quem tem o papel (não vaza).
-		const visivel = publicados.find(
-			(a) =>
-				a.audienceScope === 'all' ||
-				(a.audienceScope === 'group' && meuGrupoId !== null && a.groupId === meuGrupoId) ||
-				(a.audienceScope === 'status' && a.targetStatus === meuStatus) ||
-				(a.audienceScope === 'role' && a.targetRoleKey !== null && temPapel(actor, a.targetRoleKey))
-		);
-		if (visivel) {
-			ultimoAviso = {
-				id: visivel.id,
-				title: visivel.title,
-				body: visivel.body,
-				publishedAt: visivel.publishedAt
-			};
-		}
+			.limit(1);
+		ultimoAviso = aviso ?? null;
 	} catch {
 		ultimoAviso = null;
 	}

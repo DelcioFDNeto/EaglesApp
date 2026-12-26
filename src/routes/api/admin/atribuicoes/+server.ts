@@ -54,7 +54,7 @@ export const POST = async ({ request, locals }) => {
 	const dados = resultado.data;
 	if (dados.scopeType === 'group' && !dados.scopeId) {
 		return json(
-			{ erro: 'Selecione o grupo para atribuição com escopo de grupo.' },
+			{ erro: 'Selecione o subgrupo para atribuição com escopo de subgrupo.' },
 			{ status: 400 }
 		);
 	}
@@ -109,7 +109,7 @@ export const POST = async ({ request, locals }) => {
 			.where(and(eq(groupTable.id, scopeIdFinal), eq(groupTable.teamId, actor.teamId)))
 			.limit(1);
 		if (!g) {
-			return json({ erro: 'Grupo não encontrado.' }, { status: 404 });
+			return json({ erro: 'Subgrupo não encontrado.' }, { status: 404 });
 		}
 	}
 

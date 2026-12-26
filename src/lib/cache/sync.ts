@@ -11,20 +11,28 @@
 import { apiFetch } from '$lib/api';
 import { cacheSalvar, cacheLer, cacheRemover, cacheLimparTudo } from './indexeddb';
 
-type StoreNome = 'perfil' | 'sessoes' | 'inicio';
-
-const MAPA_STORE_POR_ENDPOINT: Record<string, StoreNome> = {
+const MAPA_STORE_POR_ENDPOINT = {
 	'/api/pessoas/me': 'perfil',
 	'/api/sessoes': 'sessoes',
 	'/api/inicio': 'inicio'
-};
-
-/** Lista de especialidades que precisam de revalidação quando volta online. */
-const ESPECIALIDADES: StoreNome[] = ['perfil', 'sessoes', 'inicio'];
+} as const;
+type Endpoint = keyof typeof MAPA_STORE_POR_ENDPOINT;
 
 let ouvintesConectados: Array<(online: boolean) => void> = [];
 let ouvintesJanelaRegistrados = false;
 let sincronizando = false;
+
+/** Muda quando alguém sai ou entra neste aparelho. */
+let pessoa = 0;
+
+/**
+ * Quem pede algo à API guarda isto antes: na volta, diz se quem usa o app ainda é quem pediu. O que
+ * estava no caminho quando a pessoa saiu não pode ser guardado, nem aparecer para a próxima.
+ */
+export function mesmaPessoa(): () => boolean {
+	const quem = pessoa;
+	return () => quem === pessoa;
+}
 
 /** Chama os ouvintes quando o estado de conexão muda. */
 function notificarConectados(online: boolean) {
@@ -56,58 +64,39 @@ export function aoMudarConexao(callback: (online: boolean) => void) {
 	};
 }
 
+/** O que a API devolveu ou, em `copiaDe`, a hora em que a cópia do aparelho foi guardada. */
+export type ComCopia<T> = { dados: T; copiaDe?: number };
+
+/** Nulo: a API recusou, ou quem pediu já saiu. Sem rede, estoura. */
+async function pedirEGuardar<T>(endpoint: Endpoint): Promise<T | null> {
+	const aindaVale = mesmaPessoa();
+	const resposta = await apiFetch(endpoint);
+	if (!resposta.ok) return null;
+	const dados = (await resposta.json()) as T;
+	if (!aindaVale()) return null;
+	// Falha no IndexedDB não pode descartar uma resposta válida da API.
+	await cacheSalvar(MAPA_STORE_POR_ENDPOINT[endpoint], endpoint, dados).catch(() => {});
+	return aindaVale() ? dados : null;
+}
+
 /**
  * Busca dados de um endpoint com cache local.
- * Prioridade: API (se online) → cache (se existir e não expirou) → erro.
+ * Prioridade: API (se online) → última cópia, seja de quando for → erro.
  */
-export async function buscarComCache<T>(
-	endpoint: string,
-	opcoes?: { forcarApi?: boolean; ttlMs?: number }
-): Promise<T> {
-	const store = MAPA_STORE_POR_ENDPOINT[endpoint];
-	const forcarApi = opcoes?.forcarApi ?? false;
-	const ttlMs = opcoes?.ttlMs ?? 5 * 60 * 1000;
-
+export async function buscarComCache<T>(endpoint: Endpoint): Promise<ComCopia<T>> {
+	const aindaVale = mesmaPessoa();
 	const online = estaOnline();
 
-	// Se está online e não forçou cache, tenta a API primeiro.
-	if (online && !forcarApi) {
-		try {
-			const resposta = await apiFetch(endpoint);
-			if (resposta.ok) {
-				const dados = (await resposta.json()) as T;
-				if (store) {
-					try {
-						await cacheSalvar(store, endpoint, dados, ttlMs);
-					} catch {
-						// Falha no IndexedDB não pode descartar uma resposta válida da API.
-					}
-				}
-				return dados;
-			}
-		} catch {
-			// Falha na rede: cai para cache abaixo.
-		}
+	if (online) {
+		const dados = await pedirEGuardar<T>(endpoint).catch(() => null);
+		if (dados !== null) return { dados };
 	}
 
-	// Fallback para cache.
-	if (store) {
-		try {
-			const cache = await cacheLer<T>(store, endpoint);
-			if (cache) {
-				return cache.dado;
-			}
-		} catch {
-			// Ignora erro de leitura do IndexedDB e devolve erro de busca abaixo.
-		}
-	}
+	const copia = await cacheLer<T>(MAPA_STORE_POR_ENDPOINT[endpoint], endpoint).catch(() => null);
+	if (copia && aindaVale()) return { dados: copia.dado, copiaDe: copia.atualizadoEm };
 
 	// Se não tem cache nem conexão, lança erro acionável.
-	if (!online) {
-		throw new Error('sem_conexao');
-	}
-
-	throw new Error('erro_ao_buscar');
+	throw new Error(online ? 'erro_ao_buscar' : 'sem_conexao');
 }
 
 /**
@@ -123,22 +112,10 @@ export async function sincronizarEspecialidades(): Promise<void> {
 		const online = estaOnline();
 		if (!online) return;
 
+		// Ignora falhas individuais; a próxima tentativa será na próxima mudança de conexão ou na
+		// próxima abertura da tela.
 		await Promise.allSettled(
-			ESPECIALIDADES.map(async (store) => {
-				const endpoint = Object.entries(MAPA_STORE_POR_ENDPOINT).find(([, s]) => s === store)?.[0];
-				if (!endpoint) return;
-
-				try {
-					const resposta = await apiFetch(endpoint);
-					if (resposta.ok) {
-						const dados = await resposta.json();
-						await cacheSalvar(store, endpoint, dados);
-					}
-				} catch {
-					// Ignora falhas individuais; a próxima tentativa será na
-					// próxima mudança de conexão ou na próxima abertura da tela.
-				}
-			})
+			(Object.keys(MAPA_STORE_POR_ENDPOINT) as Endpoint[]).map(pedirEGuardar)
 		);
 	} finally {
 		sincronizando = false;
@@ -150,6 +127,8 @@ export async function sincronizarEspecialidades(): Promise<void> {
  * Chamada no logout, 401 ou troca de conta para proteger aparelhos compartilhados.
  */
 export async function limparCacheLocal(): Promise<void> {
+	// Antes de tudo: o que ainda está no caminho já é de quem saiu.
+	pessoa += 1;
 	try {
 		await cacheLimparTudo();
 	} catch {

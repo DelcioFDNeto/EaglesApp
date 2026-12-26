@@ -4,16 +4,21 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Interruptor from '$ui/Interruptor.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { soOUltimo } from '$lib/ordem-dos-pedidos';
+	import { pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 
 	let grupos: any[] = $state([]);
 	let podeGerenciar = $state(false);
-	let carregando = $state(true);
+	/** A lista na tela é a que foi pedida: com os arquivados, ou sem eles. */
+	let carregou = $state(false);
 	let erro = $state<string | undefined>(undefined);
+	const carregando = $derived(!carregou && !erro);
 	let mensagem = $state<string | undefined>(undefined);
 	let criando = $state(false);
 	let novoNome = $state('');
@@ -24,26 +29,27 @@
 		carregarGrupos();
 	});
 
-	async function carregarGrupos() {
-		carregando = true;
+	function filtrar() {
+		carregou = false;
 		erro = undefined;
+		void carregarGrupos();
+	}
+
+	const pedirLista = soOUltimo();
+
+	async function carregarGrupos() {
+		const vale = pedirLista();
 		try {
-			const res = await api.get(`/api/grupos${mostrarArquivados ? '?arquivados=1' : ''}`);
-			if (res.ok) {
-				const data = await res.json();
-				grupos = data.grupos ?? [];
-				podeGerenciar = Boolean(data.podeGerenciar);
-			} else {
-				const data = await res.json().catch(() => ({}));
-				erro = data.erro ?? 'Não foi possível carregar os subgrupos.';
-			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Os subgrupos podem estar desatualizados.'
-					: 'Não foi possível carregar os subgrupos.';
-		} finally {
-			carregando = false;
+			const data = await pedir<any>(
+				api.get(`/api/grupos${mostrarArquivados ? '?arquivados=1' : ''}`)
+			);
+			if (!vale()) return;
+			grupos = data.grupos ?? [];
+			podeGerenciar = Boolean(data.podeGerenciar);
+			carregou = true;
+			erro = undefined;
+		} catch (e) {
+			if (vale()) erro = (e as Error).message;
 		}
 	}
 
@@ -104,7 +110,7 @@
 			</p>
 		</header>
 
-		{#if erro}
+		{#if erro && carregou}
 			<Aviso tom="erro">{erro}</Aviso>
 		{/if}
 		{#if mensagem}
@@ -116,13 +122,15 @@
 				<Interruptor
 					bind:ligado={mostrarArquivados}
 					rotulo="Mostrar subgrupos arquivados"
-					aoAlternar={() => carregarGrupos()}
+					aoAlternar={filtrar}
 				/>
 			</div>
 		{/if}
 
 		{#if carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando subgrupos" />
+		{:else if !carregou}
+			<FalhaAoCarregar icone="grupos" oQue="os subgrupos" motivo={erro} aoTentar={carregarGrupos} />
 		{:else}
 			{#if grupos.length === 0}
 				<Vazio

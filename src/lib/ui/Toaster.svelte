@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { toasts, type TomToast } from '$lib/toasts.svelte';
+	import { velocidadeDoGesto } from './velocidade';
 
 	const CAMINHOS: Record<TomToast, string> = {
 		info: 'M10 6.2v.6M10 9v5',
@@ -12,16 +13,37 @@
 	// Arraste 1:1 direto no DOM (zero estado reativo por pointermove).
 	let arrastandoId: string | null = null;
 	let inicioY = 0;
-	let inicioTempo = 0;
 	let deltaY = 0;
+	const gesto = velocidadeDoGesto();
+
+	let regiao: HTMLElement;
+	/** Só o mouse paira: com o dedo, "em cima" valeria até o próximo toque em outro lugar. */
+	let comMouse = false;
+
+	/** Os avisos esperam enquanto a pessoa está com eles, ou com o app fora da tela. */
+	function conferir() {
+		if (comMouse || arrastandoId !== null || document.hidden || regiao.matches(':focus-within')) {
+			toasts.pausarTodos();
+		} else {
+			toasts.retomarTodos();
+		}
+	}
+
+	function passarMouse(e: PointerEvent, emCima: boolean) {
+		if (e.pointerType === 'touch') return;
+		comMouse = emCima;
+		conferir();
+	}
+
+	// "Fechar" leva embora o botão que estava com o foco, e disso o navegador não avisa.
+	$effect(() => {
+		void toasts.itens;
+		conferir();
+	});
 
 	onMount(() => {
-		const aoMudarVisibilidade = () => {
-			if (document.hidden) toasts.pausarTodos();
-			else toasts.retomarTodos();
-		};
-		document.addEventListener('visibilitychange', aoMudarVisibilidade);
-		return () => document.removeEventListener('visibilitychange', aoMudarVisibilidade);
+		document.addEventListener('visibilitychange', conferir);
+		return () => document.removeEventListener('visibilitychange', conferir);
 	});
 
 	function iniciarArraste(e: PointerEvent, id: string) {
@@ -30,16 +52,17 @@
 		const el = e.currentTarget as HTMLElement;
 		arrastandoId = id;
 		inicioY = e.clientY;
-		inicioTempo = performance.now();
 		deltaY = 0;
+		gesto.marcar(e.clientY, performance.now());
 		el.setPointerCapture(e.pointerId);
 		el.style.transition = 'none';
-		toasts.pausarTodos();
+		conferir();
 	}
 
 	function moverArraste(e: PointerEvent, id: string) {
 		if (arrastandoId !== id) return;
 		const el = e.currentTarget as HTMLElement;
+		gesto.marcar(e.clientY, performance.now());
 		const bruto = e.clientY - inicioY;
 		// Resistência suave se puxar para cima; 1:1 ao arrastar para baixo (direção de saída).
 		deltaY = bruto < 0 ? bruto * 0.2 : bruto;
@@ -54,10 +77,9 @@
 		const el = e.currentTarget as HTMLElement;
 		arrastandoId = null;
 		el.style.transition = '';
-		const tempo = Math.max(1, performance.now() - inicioTempo);
-		const velocidade = deltaY / tempo;
+		const velocidade = gesto.aoSoltar(performance.now());
 
-		if (deltaY >= 40 || velocidade > 0.25) {
+		if (deltaY >= 40 || (deltaY > 0 && velocidade > 0.25)) {
 			el.style.transform = 'translateY(115%)';
 			el.style.opacity = '0';
 			toasts.dispensar(id);
@@ -66,7 +88,7 @@
 			el.style.opacity = '';
 		}
 		deltaY = 0;
-		toasts.retomarTodos();
+		conferir();
 	}
 	const toastsPolite = $derived(toasts.itens.filter((i) => i.tom !== 'erro'));
 	const toastsAssertive = $derived(toasts.itens.filter((i) => i.tom === 'erro'));
@@ -117,10 +139,11 @@
 	class="toaster"
 	role="region"
 	aria-label="Notificações rápidas"
-	onmouseenter={() => toasts.pausarTodos()}
-	onmouseleave={() => toasts.retomarTodos()}
-	onfocusin={() => toasts.pausarTodos()}
-	onfocusout={() => toasts.retomarTodos()}
+	bind:this={regiao}
+	onpointerenter={(e) => passarMouse(e, true)}
+	onpointerleave={(e) => passarMouse(e, false)}
+	onfocusin={conferir}
+	onfocusout={conferir}
 >
 	<div class="grupo-toasts" role="status" aria-live="polite" aria-relevant="additions text">
 		{#each toastsPolite as item (item.id)}

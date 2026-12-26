@@ -4,12 +4,14 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import Conversa from '$lib/assistente/Conversa.svelte';
 	import { conversa } from '$lib/assistente/estado-conversa.svelte';
 	import { novoId } from '$lib/assistente/historico';
 	import RostoDoAsa from '$lib/assistente/RostoDoAsa.svelte';
+	import { pedirSePuder } from '$lib/pedir';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import Atalhos, { type Atalho } from './Atalhos.svelte';
 	import ConfigurarIa from './ConfigurarIa.svelte';
@@ -30,9 +32,10 @@
 		podeAplicarGrupos: boolean;
 	}
 
-	let carregando = $state(true);
+	let carregou = $state(false);
 	let erro = $state<string | undefined>(undefined);
 	let semPermissao = $state(false);
+	const carregando = $derived(!carregou && !erro && !semPermissao);
 	let iaAtiva = $state(false);
 	let ehMaster = $state(false);
 	let provedorIa = $state<{
@@ -62,23 +65,13 @@
 		...(permissoesIa.analitico ? ['Quem está sumido?'] : []),
 		...(permissoesIa.financeiro ? ['Qual o saldo do caixa?'] : [])
 	]);
-	/** `silencioso`: recarrega sem trocar a tela pelo esqueleto (depois de configurar). */
-	async function carregarStatus(silencioso = false) {
-		if (!silencioso) carregando = true;
-		erro = undefined;
-		semPermissao = false;
+	async function carregarStatus() {
 		try {
-			const res = await api.get('/api/ia/status');
-			if (res.status === 403) {
-				semPermissao = true;
-				return;
-			}
-			if (!res.ok) {
-				const d = await res.json().catch(() => ({}));
-				erro = d.erro ?? 'Não foi possível carregar a conversa.';
-				return;
-			}
-			const d = await res.json();
+			const d = await pedirSePuder<any>(api.get('/api/ia/status'));
+			semPermissao = !d;
+			erro = undefined;
+			if (!d) return;
+			carregou = true;
 			iaAtiva = Boolean(d.iaAtiva);
 			ehMaster = Boolean(d.ehMaster);
 			provedorIa = d.provedorIa ?? null;
@@ -88,13 +81,8 @@
 				abriuPeloLink = true;
 				configurar = true;
 			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? `O ${NOME_DO_ASSISTENTE} precisa de internet para responder.`
-					: 'Não foi possível carregar a conversa.';
-		} finally {
-			carregando = false;
+		} catch (e) {
+			erro = (e as Error).message;
 		}
 	}
 
@@ -152,7 +140,7 @@
 			</div>
 		</header>
 
-		{#if erro}
+		{#if erro && carregou}
 			<Aviso tom="erro">{erro}</Aviso>
 		{/if}
 
@@ -165,7 +153,14 @@
 				texto="Seu perfil não inclui conversar com o {NOME_DO_ASSISTENTE}."
 			/>
 		{:else}
-			{#if !iaAtiva}
+			{#if !carregou}
+				<FalhaAoCarregar
+					icone="assistente"
+					oQue="o {NOME_DO_ASSISTENTE}"
+					motivo={erro}
+					aoTentar={carregarStatus}
+				/>
+			{:else if !iaAtiva}
 				<Aviso tom="aviso">
 					{ehMaster
 						? 'O assistente está desligado. Ligue em Configurar IA.'
@@ -173,19 +168,21 @@
 				</Aviso>
 			{/if}
 
-			<Conversa {sugestoes} {podeConversar}>
-				{#snippet atalhos()}
-					{#if iaAtiva}
-						<Atalhos permissoes={permissoesIa} onabrir={abrirAtalho} />
-					{/if}
-				{/snippet}
-			</Conversa>
+			{#if carregou || conversa.mensagens.length > 0}
+				<Conversa {sugestoes} {podeConversar}>
+					{#snippet atalhos()}
+						{#if iaAtiva}
+							<Atalhos permissoes={permissoesIa} onabrir={abrirAtalho} />
+						{/if}
+					{/snippet}
+				</Conversa>
+			{/if}
 		{/if}
 	</div>
 </main>
 
 {#if ehMaster}
-	<ConfigurarIa bind:aberta={configurar} onmudou={() => void carregarStatus(true)} />
+	<ConfigurarIa bind:aberta={configurar} onmudou={() => void carregarStatus()} />
 {/if}
 
 {#if iaAtiva}

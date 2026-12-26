@@ -22,14 +22,14 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 ---
 
-## Estado da produção (conferido em 25/12/2026)
+## Estado da produção (conferido em 26/12/2026)
 
-- **App (Firebase Hosting):** está no ar a versão gerada em 25/12/2026, às 17h54 (horário de Brasília), a partir da `main` em `8037e32`, com o PR [nº 16](https://github.com/DelcioFDNeto/EaglesApp/pull/16). Conferido comparando o código publicado com um build dessa revisão.
-- **API na VPS:** publicada em 25/12/2026, com o PR [nº 16](https://github.com/DelcioFDNeto/EaglesApp/pull/16) e as migrações até a `0055`, segundo a equipe. Para conferir qual está no ar, agora ou depois, abra estes endereços no navegador, nesta ordem, sem entrar na conta. O primeiro que responder como na tabela diz a versão:
+- **App (Firebase Hosting):** está no ar a versão gerada em 26/12/2026, à 1h33 (horário de Brasília), a partir da `main` em `2787dce`, com o PR [nº 17](https://github.com/DelcioFDNeto/EaglesApp/pull/17). Conferido comparando o código publicado com um build dessa revisão.
+- **API na VPS:** publicada em 25/12/2026, com o PR [nº 16](https://github.com/DelcioFDNeto/EaglesApp/pull/16) e as migrações até a `0055`, segundo a equipe. Não há registro de que a do PR [nº 17](https://github.com/DelcioFDNeto/EaglesApp/pull/17) tenha sido publicada. Ela não criou rota nem migração, então só dá para saber dentro do app: entre com uma conta de visitante e abra "Aparelhos conectados" no menu. Se a lista aparecer, está no ar essa ou uma mais nova. Para as anteriores, abra estes endereços no navegador, nesta ordem, sem entrar na conta. O primeiro que responder como na tabela diz a versão:
 
 | Endereço                                                    | Se aparecer                | A API é                                      |
 | ----------------------------------------------------------- | -------------------------- | -------------------------------------------- |
-| <https://api.164-152-195-199.sslip.io/api/hall/lideres>     | `Não autenticado`          | a com o Hall dos Líderes, igual ao app no ar |
+| <https://api.164-152-195-199.sslip.io/api/hall/lideres>     | `Não autenticado`          | a com o Hall dos Líderes, ou mais nova       |
 | <https://api.164-152-195-199.sslip.io/api/emblemas>         | `Não autenticado`          | a com os emblemas, antes do Hall dos Líderes |
 | <https://api.164-152-195-199.sslip.io/api/health?ia=1>      | `"ia"` no meio da resposta | a de 24/12/2026, antes dos emblemas          |
 | <https://api.164-152-195-199.sslip.io/api/conquistas>       | `GET method not allowed`   | a de 23/12/2026                              |
@@ -38,7 +38,7 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 - **Serviço de mídias (§2.8):** não conferido. Para testar, envie uma foto nos Momentos de um evento.
 
-**Por publicar:** o tour guiado por papel, a troca de abas animada e as telas da conta do visitante ([`docs/07`](docs/07-roadmap-proximas-ondas.md), §1). Não há migração nem variável nova. A API vai primeiro: sem ela nada quebra, mas o visitante continua sem abrir "Aparelhos conectados" e "Preferências". O que falta conferir em produção está no lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Se a tabela mostrar uma API mais antiga que o app, publique-a de novo (§5): enquanto isso nada quebra, mas parte das novidades não aparece.
+**Por publicar:** a API e o app com as correções dos 17 defeitos da auditoria ([`docs/07`](docs/07-roadmap-proximas-ondas.md), §1). Não há migração nem variável nova. A API vai primeiro, e leva junto a do PR nº 17, se ela ainda não estiver no ar. Sem ela nada quebra, mas o encontro que já começou continua sumindo do Início, o último aviso continua como estava, e o visitante pode não abrir "Aparelhos conectados" e "Preferências". O que falta conferir em produção está no lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Se a tabela mostrar uma API mais antiga que o app, publique-a de novo (§5): enquanto isso nada quebra, mas parte das novidades não aparece.
 
 A cada publicação, atualize esta seção.
 
@@ -600,9 +600,11 @@ sem criptografia (proposta B5 em `docs/07` §6).
 
 ## 9. Cache local (IndexedDB)
 
-`perfil`, `sessoes` e `inicio` ficam em cache no aparelho (5 min) para
-funcionar em rede fraca, e sincronizam quando a conexão volta. O cache é limpo
-no logout. As outras telas não têm cópia: precisam da rede. Código em
+`perfil`, `sessoes` e `inicio` ficam em cache no aparelho para funcionar em
+rede fraca, e sincronizam quando a conexão volta. A API é sempre consultada
+antes; a cópia só aparece se ela não responder, sem prazo e com a hora em que
+foi guardada. O cache é limpo no logout, e o que ainda estava a caminho é
+descartado. As outras telas não têm cópia: precisam da rede. Código em
 `src/lib/cache/`.
 
 ---

@@ -13,6 +13,7 @@
 		type Secao,
 		type TomModulo
 	} from '$lib/navegacao';
+	import type { ProximoEvento } from '$lib/sessao.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 
 	/**
@@ -48,7 +49,7 @@
 		aoAlternar: (e: MouseEvent) => void;
 		nome: string | null;
 		iniciais: string;
-		proximoEvento?: { id: string; titulo: string; inicio: string } | null;
+		proximoEvento?: ProximoEvento | null;
 		pendencias?: Pendencias | null;
 		naoLidas?: number;
 		temaEscuro: boolean;

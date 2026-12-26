@@ -6,10 +6,12 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Interruptor from '$ui/Interruptor.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import { enderecoDoApp } from '$lib/endereco';
+	import { pedir, pedirSePuder } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 
 	type Aba = 'avisos' | 'modelos' | 'preferencias';
@@ -18,8 +20,10 @@
 	let aba = $state<Aba>(
 		page.url.searchParams.get('aba') === 'preferencias' ? 'preferencias' : 'avisos'
 	);
-	let carregando = $state(true);
+	let carregou = $state(false);
 	let erro = $state<string | undefined>(undefined);
+	const carregando = $derived(!carregou && !erro);
+	const falhou = $derived(!carregou && !carregando);
 	let mensagem = $state<string | undefined>(undefined);
 
 	// Avisos
@@ -117,7 +121,7 @@
 	const HORAS = Array.from({ length: 24 }, (_, i) => i);
 
 	const itensAba = $derived([
-		{ valor: 'avisos' as const, rotulo: 'Avisos', contagem: anuncios.length },
+		{ valor: 'avisos' as const, rotulo: 'Avisos', contagem: falhou ? undefined : anuncios.length },
 		{ valor: 'modelos' as const, rotulo: 'Modelos e WhatsApp' },
 		{ valor: 'preferencias' as const, rotulo: 'Preferências' }
 	]);
@@ -126,107 +130,76 @@
 		carregarTudo();
 	});
 
+	/** O que está na tela só troca quando o novo chega. */
 	async function carregarTudo() {
-		carregando = true;
-		erro = undefined;
 		try {
-			const [resAnuncios, resModelos, resPref, resEventos, resGrupos, resWpp] = await Promise.all([
-				api.get('/api/comunicacao/anuncios'),
-				api.get('/api/comunicacao/modelos'),
-				api.get('/api/comunicacao/preferencias'),
-				api.get('/api/eventos'),
-				api.get('/api/grupos'),
-				api.get('/api/comunicacao/whatsapp/status').catch(() => null)
+			const [dosAvisos, dosModelos, dasPref, dosEventos, dosGrupos, doWpp] = await Promise.all([
+				pedir<any>(api.get('/api/comunicacao/anuncios')),
+				pedir<any>(api.get('/api/comunicacao/modelos')),
+				pedir<any>(api.get('/api/comunicacao/preferencias')),
+				pedir<any>(api.get('/api/eventos')),
+				pedirSePuder<any>(api.get('/api/grupos')),
+				pedir<any>(api.get('/api/comunicacao/whatsapp/status')).catch(() => null)
 			]);
 
-			if (resAnuncios.ok) {
-				const d = await resAnuncios.json();
-				anuncios = d.anuncios ?? [];
-				podeCriar = Boolean(d.podeCriar);
-				podePublicar = Boolean(d.podePublicar);
-				podeDirecionarPorPapel = Boolean(d.podeDirecionarPorPapel);
-				papeisAlvo = d.papeisAlvo ?? [];
-				estagiosAlvo = d.estagiosAlvo ?? [];
-			}
+			anuncios = dosAvisos.anuncios ?? [];
+			podeCriar = Boolean(dosAvisos.podeCriar);
+			podePublicar = Boolean(dosAvisos.podePublicar);
+			podeDirecionarPorPapel = Boolean(dosAvisos.podeDirecionarPorPapel);
+			papeisAlvo = dosAvisos.papeisAlvo ?? [];
+			estagiosAlvo = dosAvisos.estagiosAlvo ?? [];
 
-			if (resModelos.ok) {
-				const d = await resModelos.json();
-				modelos = d.modelos ?? [];
-				modelosPadrao = d.modelosPadrao ?? [];
-				variaveis = d.variaveis ?? [];
-				podeGerenciarModelos = Boolean(d.podeGerenciar);
-				if (!modeloSelecionadoKey) {
-					if (modelos.length > 0) {
-						modeloSelecionadoKey = `db:${modelos[0].id}`;
-					} else if (modelosPadrao.length > 0) {
-						modeloSelecionadoKey = 'padrao:0';
-					}
+			modelos = dosModelos.modelos ?? [];
+			modelosPadrao = dosModelos.modelosPadrao ?? [];
+			variaveis = dosModelos.variaveis ?? [];
+			podeGerenciarModelos = Boolean(dosModelos.podeGerenciar);
+			if (!modeloSelecionadoKey) {
+				if (modelos.length > 0) {
+					modeloSelecionadoKey = `db:${modelos[0].id}`;
+				} else if (modelosPadrao.length > 0) {
+					modeloSelecionadoKey = 'padrao:0';
 				}
 			}
 
-			if (resPref.ok) {
-				const d = await resPref.json();
-				notificacoesAtivasNoSistema = Boolean(d.notificacoesAtivasNoSistema);
-				pushDisponivel = Boolean(d.pushDisponivel);
-				whatsappDisponivel = Boolean(d.whatsappDisponivel);
-				if (d.preferencias) {
-					prefAnuncios = d.preferencias.announcementsEnabled;
-					prefEventos = d.preferencias.eventRemindersEnabled;
-					prefRsvp = d.preferencias.rsvpRemindersEnabled;
-					prefResponsabilidades = d.preferencias.responsibilityRemindersEnabled;
-					prefPush = d.preferencias.pushEnabled !== false;
-					prefWhatsapp = d.preferencias.whatsappEnabled !== false;
-					silencioInicio = d.preferencias.quietStartHour;
-					silencioFim = d.preferencias.quietEndHour;
-				}
+			notificacoesAtivasNoSistema = Boolean(dasPref.notificacoesAtivasNoSistema);
+			pushDisponivel = Boolean(dasPref.pushDisponivel);
+			whatsappDisponivel = Boolean(dasPref.whatsappDisponivel);
+			if (dasPref.preferencias) {
+				prefAnuncios = dasPref.preferencias.announcementsEnabled;
+				prefEventos = dasPref.preferencias.eventRemindersEnabled;
+				prefRsvp = dasPref.preferencias.rsvpRemindersEnabled;
+				prefResponsabilidades = dasPref.preferencias.responsibilityRemindersEnabled;
+				prefPush = dasPref.preferencias.pushEnabled !== false;
+				prefWhatsapp = dasPref.preferencias.whatsappEnabled !== false;
+				silencioInicio = dasPref.preferencias.quietStartHour;
+				silencioFim = dasPref.preferencias.quietEndHour;
 			}
 
-			if (resEventos.ok) {
-				const d = await resEventos.json();
-				eventos = d.eventos ?? [];
-				if (!eventoParaTextoId && eventos.length > 0) {
-					eventoParaTextoId = eventos[0].id;
-				}
-			}
+			eventos = dosEventos.eventos ?? [];
+			eventoParaTextoId ||= eventos[0]?.id ?? '';
+			grupos = dosGrupos?.grupos ?? [];
+			novoGrupoId ||= grupos[0]?.id ?? '';
 
-			if (resGrupos.ok) {
-				const d = await resGrupos.json();
-				grupos = d.grupos ?? [];
-				if (!novoGrupoId && grupos.length > 0) {
-					novoGrupoId = grupos[0].id;
-				}
-			}
-
-			if (resWpp && resWpp.ok) {
-				const d = await resWpp.json();
-				if (d.whatsapp) {
-					wppStatus = { ...wppStatus, ...d.whatsapp };
-					if (!wppStatus.temGrupoGeral && wppStatus.gruposMapeados.length > 0) {
-						destinoModeloTipo = 'subgrupo';
-						destinoModeloSubgrupoId = wppStatus.gruposMapeados[0]!;
-					} else if (!wppStatus.temGrupoGeral && wppStatus.gruposMapeados.length === 0) {
-						destinoModeloTipo = 'pessoa';
-					}
+			if (doWpp?.whatsapp) {
+				wppStatus = { ...wppStatus, ...doWpp.whatsapp };
+				if (!wppStatus.temGrupoGeral && wppStatus.gruposMapeados.length > 0) {
+					destinoModeloTipo = 'subgrupo';
+					destinoModeloSubgrupoId = wppStatus.gruposMapeados[0]!;
+				} else if (!wppStatus.temGrupoGeral && wppStatus.gruposMapeados.length === 0) {
+					destinoModeloTipo = 'pessoa';
 				}
 			}
 
 			if (podePublicar && wppStatus.enviarModelos && pessoas.length === 0) {
-				const resPessoas = await api.get('/api/pessoas').catch(() => null);
-				if (resPessoas?.ok) {
-					const dp = await resPessoas.json();
-					pessoas = (dp.pessoas ?? []).map((p: any) => ({ id: p.id, nome: p.nome }));
-					if (!destinoModeloPessoaId && pessoas.length > 0) {
-						destinoModeloPessoaId = pessoas[0]!.id;
-					}
-				}
+				const d = await pedirSePuder<any>(api.get('/api/pessoas')).catch(() => null);
+				pessoas = (d?.pessoas ?? []).map((p: any) => ({ id: p.id, nome: p.nome }));
+				destinoModeloPessoaId ||= pessoas[0]?.id ?? '';
 			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando houver conexão.'
-					: 'Não foi possível carregar os avisos e modelos.';
-		} finally {
-			carregando = false;
+
+			carregou = true;
+			erro = undefined;
+		} catch (e) {
+			erro = (e as Error).message;
 		}
 	}
 
@@ -535,7 +508,7 @@
 
 		<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções de comunicação" />
 
-		{#if erro}
+		{#if erro && carregou}
 			<Aviso tom="erro">{erro}</Aviso>
 		{/if}
 		{#if mensagem}
@@ -544,6 +517,13 @@
 
 		{#if carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando comunicação" />
+		{:else if falhou}
+			<FalhaAoCarregar
+				icone="comunicacao"
+				oQue={aba === 'preferencias' ? 'as suas preferências' : 'os avisos e os modelos'}
+				motivo={erro}
+				aoTentar={carregarTudo}
+			/>
 		{:else if aba === 'avisos'}
 			<section class="painel" aria-label="Avisos internos">
 				{#if podeCriar && !abrirAviso}
@@ -578,7 +558,7 @@
 
 							{#if novoEscopo === 'group' && grupos.length > 0}
 								<div class="campo-select">
-									<label for="grupo-aviso">Grupo</label>
+									<label for="grupo-aviso">Subgrupo</label>
 									<select id="grupo-aviso" bind:value={novoGrupoId}>
 										{#each grupos as g (g.id)}
 											<option value={g.id}>{g.name}</option>

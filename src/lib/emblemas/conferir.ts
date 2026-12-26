@@ -46,7 +46,8 @@ async function conferir(pessoaId: string): Promise<EmblemaGanho[] | null> {
 
 /** Mostra os novos e só então conta à API: se a resposta dela se perde no caminho, eles voltam. */
 function mostrar(pessoaId: string, novos: EmblemaGanho[]): void {
-	if (novos.length === 0) return;
+	// Quem saiu da conta enquanto a resposta vinha vê os seus na próxima vez que entrar.
+	if (novos.length === 0 || quemUsa() !== pessoaId) return;
 	const chave = (e: EmblemaGanho) => `${pessoaId} ${e.id}`;
 	emblemas.chegaram(
 		novos.filter((e) => !mostrados.has(chave(e))),
@@ -67,7 +68,7 @@ export async function depoisDeFazer(marca?: MarcaDoAparelho): Promise<void> {
 	const novos = (await coleciona()) ? await conferir(pessoaId) : null;
 	if (novos) return mostrar(pessoaId, novos);
 
-	if (!primeiraVez || !(marca in CONQUISTAS)) return;
+	if (!primeiraVez || !(marca in CONQUISTAS) || quemUsa() !== pessoaId) return;
 	const conquista = marca as ChaveConquista;
 	guardarNoServidor([{ chave: conquista, em: agora.toISOString() }]);
 	emblemas.mostrar({ conquista }, CartaoDoAviso);

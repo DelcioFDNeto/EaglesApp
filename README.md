@@ -62,18 +62,18 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 
 ## Situação do projeto
 
-**Conferido em 25/12/2026.** Os módulos M01 a M11 e o Hall da Fama estão prontos no código.
+**Conferido em 26/12/2026.** Os módulos M01 a M11 e o Hall da Fama estão prontos no código.
 
 | Medida                         | Valor                                                                                 |
 | ------------------------------ | ------------------------------------------------------------------------------------- |
 | Telas                          | **51**                                                                                |
 | Rotas da API                   | **170** arquivos                                                                      |
 | Banco                          | **73** tabelas, **56** migrações (`0000`–`0055`)                                      |
-| Testes de unidade e integração | **3.742**, em **228** arquivos (**90** de integração com PGlite e **138** de unidade) |
-| Testes de ponta a ponta        | **159**, em **35** arquivos (Playwright, sem Docker)                                  |
-| JavaScript inicial             | **98,9 KB** comprimido (limite de 100 KB)                                             |
+| Testes de unidade e integração | **3.820**, em **238** arquivos (**91** de integração com PGlite e **147** de unidade) |
+| Testes de ponta a ponta        | **183**, em **36** arquivos (Playwright, sem Docker)                                  |
+| JavaScript inicial             | **97,0 KB** comprimido (limite de 100 KB)                                             |
 
-**Produção:** o app e a API no ar são os da `main` de 25/12/2026 (`8037e32`). Falta publicar o tour guiado por papel, a troca de abas animada e as telas da conta do visitante, que vieram depois. O app foi conferido no mesmo dia; a publicação da API foi informada pela equipe, e o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-25122026) mostra como conferir. A ordem para publicar a próxima versão está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app no ar é o da `main` de 26/12/2026 (`2787dce`), com o tour guiado por papel. A API foi publicada em 25/12/2026, segundo a equipe; não há registro da que veio com o tour, e o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-26122026) mostra como conferir. Falta publicar, na API e no app, as correções dos defeitos achados na auditoria. A ordem está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
@@ -268,7 +268,7 @@ src/
 │   ├── alertas/         alertas e instalação do app em cada aparelho
 │   ├── arena/           cenário das telas de entrada (tema escuro da marca)
 │   ├── assistente/      a conversa com o Asa, a voz e o cartão dos pedidos, na tela dele e no botão de todas as telas
-│   ├── cache/           cópia local de 5 minutos no IndexedDB (limpa no logout)
+│   ├── cache/           última cópia do Início, do perfil e dos aparelhos no IndexedDB (limpa no logout)
 │   ├── cadastro/        etapas do cadastro pelo link, cartão de jogador e pedidos de acesso
 │   ├── chegada/         primeiros passos de quem acabou de criar o acesso
 │   ├── conquistas/      o que este aparelho guarda que a pessoa fez, até virar emblema
@@ -279,7 +279,7 @@ src/
 │   ├── financeiro/      folha de lançamento e peças do painel
 │   ├── foto/            onde a pessoa enquadra a foto de perfil
 │   ├── hall/            estante de troféus, mural dos líderes, cerimônia do Eagles Awards e Estúdio 3D (Three.js)
-│   ├── inicio/          cartões do Início para depois do encontro (obrigado e fotos novas)
+│   ├── inicio/          quanto falta para o encontro e os cartões de depois dele (obrigado e fotos novas)
 │   ├── pessoas/         perfil de atributos (Draft), frequência, onde serviu e consentimentos
 │   ├── tour/            tour guiado: o que cada papel pode fazer, botão por botão
 │   ├── ui/              design system (Moldura, PainelEntrada, GraficoMensal, RadarAtributos, Botao, Campo, Marca…)
@@ -287,14 +287,17 @@ src/
 │   ├── shared/          regras usadas no servidor e na tela (senha, telefone, RSVP, idade, Hall…)
 │   ├── navegacao.ts     menu lateral desktop e barra inferior mobile por permissão
 │   ├── sessao.svelte.ts estado global da sessão no SPA
+│   ├── pedir.ts         espera a resposta da API e traduz a falha para a tela
+│   ├── ordem-dos-pedidos.ts descarta a resposta que chega fora de ordem
 │   └── api.ts           cliente da API usado pelas telas
 ├── midias/              serviço isolado que limpa fotos e vídeos enviados (imagem Docker própria)
 ├── routes/
 │   ├── api/             170 arquivos de rota da API (só no build da API e no dev)
 │   └── …                51 telas do SPA
+├── hooks.client.ts      o que a página de erro diz, em português
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
 deploy/                  Dockerfile da API e do serviço de mídias, backup diário, vigia do n8n, primeiro-master.ts, compose dev
-tests/                   228 suítes Vitest (90 integração PGlite + 138 unidade) + 35 arquivos E2E Playwright
+tests/                   238 suítes Vitest (91 integração PGlite + 147 unidade) + 36 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```
@@ -306,19 +309,20 @@ Se um import quebrar o build por causa disso, a proteção funcionou.
 
 ## Documentação
 
-| Documento                                                                        | Para quê                                                                                                            |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| [`PRODUCT.md`](PRODUCT.md)                                                       | O produto: quem usa, princípios, limites e o mapa das 47 telas                                                      |
-| [`docs/07-roadmap-proximas-ondas.md`](docs/07-roadmap-proximas-ondas.md)         | **Roteiro:** tudo o que foi entregue, o que falta para operar e as propostas de incrementos e upgrades              |
-| [`DEPLOY.md`](DEPLOY.md)                                                         | Publicar e operar: Firebase, Easypanel e Caddy, primeiro acesso, serviço de mídias, backup e segurança              |
-| [`DESIGN.md`](DESIGN.md)                                                         | Cores, tipografia, espaçamento, movimento, navegação e regras visuais                                               |
-| [`docs/08-cadastro-pelo-link.md`](docs/08-cadastro-pelo-link.md)                 | Cadastro pelo link: etapas, quem vê o quê, pedidos de acesso, fila de revisão, CEP, LGPD e entrada pelo Outside     |
-| [`docs/00-descoberta-e-arquitetura.md`](docs/00-descoberta-e-arquitetura.md)     | A base: requisitos, regras de negócio (RN), modelo de dados, permissões e riscos, com nota do que mudou desde então |
-| [`docs/01-modulo-01-fundacao.md`](docs/01-modulo-01-fundacao.md)                 | Fundação (M01) e critérios de aceitação                                                                             |
-| [`docs/02-modulo-02-pessoas-ciclo-2.md`](docs/02-modulo-02-pessoas-ciclo-2.md)   | Ciclo 2 — editar pessoa, estágios na caminhada, histórico, regra de menores, foto de perfil e emblemas              |
-| [`docs/04-modulo-04-grupos-ciclo-3.md`](docs/04-modulo-04-grupos-ciclo-3.md)     | Ciclo 3 — editar e arquivar subgrupos e transferir pessoas com histórico                                            |
-| [`docs/05-modulo-05-eventos-ciclo-1.md`](docs/05-modulo-05-eventos-ciclo-1.md)   | Ciclo 1 — criar, editar, cancelar e reativar eventos e tipos de evento                                              |
-| [`docs/06-modulo-06-presenca-ciclo-4.md`](docs/06-modulo-06-presenca-ciclo-4.md) | Ciclo 4 — histórico de respostas, chamada completa e relatórios de frequência                                       |
-| [`docs/adr/`](docs/adr/)                                                         | Decisões registradas (ADRs 0001–0004): stack, escopo do MVP, dados de menores e autenticação, com notas de evolução |
-| [`docs/superpowers/`](docs/superpowers/)                                         | Desenhos e planos das entregas de dezembro (cadastro, financeiro, Hall, chat, eventos, cerimônia), como registro    |
-| [`ESCOPO.md`](ESCOPO.md)                                                         | O pedido original do projeto, guardado como registro                                                                |
+| Documento                                                                                        | Para quê                                                                                                            |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| [`PRODUCT.md`](PRODUCT.md)                                                                       | O produto: quem usa, princípios, limites e o mapa das 47 telas                                                      |
+| [`docs/07-roadmap-proximas-ondas.md`](docs/07-roadmap-proximas-ondas.md)                         | **Roteiro:** tudo o que foi entregue, o que falta para operar e as propostas de incrementos e upgrades              |
+| [`DEPLOY.md`](DEPLOY.md)                                                                         | Publicar e operar: Firebase, Easypanel e Caddy, primeiro acesso, serviço de mídias, backup e segurança              |
+| [`DESIGN.md`](DESIGN.md)                                                                         | Cores, tipografia, espaçamento, movimento, navegação e regras visuais                                               |
+| [`docs/08-cadastro-pelo-link.md`](docs/08-cadastro-pelo-link.md)                                 | Cadastro pelo link: etapas, quem vê o quê, pedidos de acesso, fila de revisão, CEP, LGPD e entrada pelo Outside     |
+| [`docs/09-auditoria-visual-animacoes-funcoes.md`](docs/09-auditoria-visual-animacoes-funcoes.md) | Auditoria de 26/12/2026: defeitos conferidos e propostas de visual, animações e funções                             |
+| [`docs/00-descoberta-e-arquitetura.md`](docs/00-descoberta-e-arquitetura.md)                     | A base: requisitos, regras de negócio (RN), modelo de dados, permissões e riscos, com nota do que mudou desde então |
+| [`docs/01-modulo-01-fundacao.md`](docs/01-modulo-01-fundacao.md)                                 | Fundação (M01) e critérios de aceitação                                                                             |
+| [`docs/02-modulo-02-pessoas-ciclo-2.md`](docs/02-modulo-02-pessoas-ciclo-2.md)                   | Ciclo 2 — editar pessoa, estágios na caminhada, histórico, regra de menores, foto de perfil e emblemas              |
+| [`docs/04-modulo-04-grupos-ciclo-3.md`](docs/04-modulo-04-grupos-ciclo-3.md)                     | Ciclo 3 — editar e arquivar subgrupos e transferir pessoas com histórico                                            |
+| [`docs/05-modulo-05-eventos-ciclo-1.md`](docs/05-modulo-05-eventos-ciclo-1.md)                   | Ciclo 1 — criar, editar, cancelar e reativar eventos e tipos de evento                                              |
+| [`docs/06-modulo-06-presenca-ciclo-4.md`](docs/06-modulo-06-presenca-ciclo-4.md)                 | Ciclo 4 — histórico de respostas, chamada completa e relatórios de frequência                                       |
+| [`docs/adr/`](docs/adr/)                                                                         | Decisões registradas (ADRs 0001–0004): stack, escopo do MVP, dados de menores e autenticação, com notas de evolução |
+| [`docs/superpowers/`](docs/superpowers/)                                                         | Desenhos e planos das entregas de dezembro (cadastro, financeiro, Hall, chat, eventos, cerimônia), como registro    |
+| [`ESCOPO.md`](ESCOPO.md)                                                                         | O pedido original do projeto, guardado como registro                                                                |

@@ -186,7 +186,9 @@ export const POST = async ({ request, locals }) => {
 	// divisao_grupos (RF-10.4 / F4 / RN-09 / RN-27)
 	if (!can(actor, 'group.manage')) {
 		return json(
-			{ erro: 'Apenas líderes com permissão de gestão de grupos podem gerar proposta de divisão.' },
+			{
+				erro: 'Apenas líderes com permissão de gestão de subgrupos podem gerar proposta de divisão.'
+			},
 			{ status: 403 }
 		);
 	}

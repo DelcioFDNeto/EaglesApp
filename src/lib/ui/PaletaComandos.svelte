@@ -35,6 +35,7 @@
 	let indiceAtivo = $state(0);
 	let inputEl: HTMLInputElement | undefined = $state();
 	let dialogo: HTMLDialogElement | undefined = $state();
+	let listaEl: HTMLUListElement | undefined = $state();
 	let gatilhoAntes: HTMLElement | null = null;
 	let navegandoAoFechar = false;
 
@@ -160,9 +161,23 @@
 
 	const temResultados = $derived(filtradas.length > 0);
 
+	function voltarAoComeco() {
+		indiceAtivo = 0;
+		listaEl?.scrollTo(0, 0);
+	}
+
+	/** Pelas setas, a lista vai atrás da escolha. */
+	function andar(passos: number) {
+		if (!temResultados) return;
+		indiceAtivo = (indiceAtivo + passos + filtradas.length) % filtradas.length;
+		listaEl
+			?.querySelector(`[id="${listboxId}-opcao-${indiceAtivo}"]`)
+			?.scrollIntoView({ block: 'nearest' });
+	}
+
 	$effect(() => {
 		filtradas.length;
-		indiceAtivo = 0;
+		voltarAoComeco();
 	});
 
 	$effect(() => {
@@ -171,8 +186,8 @@
 			gatilhoAntes = document.activeElement as HTMLElement | null;
 			navegandoAoFechar = false;
 			busca = '';
-			indiceAtivo = 0;
 			dialogo.showModal();
+			voltarAoComeco();
 			void tick().then(() => inputEl?.focus());
 		} else if (!aberta && dialogo.open) {
 			dialogo.close();
@@ -194,14 +209,12 @@
 		} else if (e.key === 'ArrowDown') {
 			if (document.activeElement === inputEl) {
 				e.preventDefault();
-				if (filtradas.length > 0) indiceAtivo = (indiceAtivo + 1) % filtradas.length;
+				andar(1);
 			}
 		} else if (e.key === 'ArrowUp') {
 			if (document.activeElement === inputEl) {
 				e.preventDefault();
-				if (filtradas.length > 0) {
-					indiceAtivo = (indiceAtivo - 1 + filtradas.length) % filtradas.length;
-				}
+				andar(-1);
 			}
 		} else if (e.key === 'Enter') {
 			// Enter só dispara a opção quando o foco está no input (não sequestra o botão Esc).
@@ -227,7 +240,10 @@
 	class="paleta"
 	aria-label="Navegação rápida"
 	aria-modal="true"
-	onclose={() => (aberta = false)}
+	onclose={() => {
+		// Este aviso chega um quadro depois: a busca pode já ter sido aberta de novo.
+		if (!dialogo?.open) aberta = false;
+	}}
 	oncancel={(e) => {
 		e.preventDefault();
 		aberta = false;
@@ -263,17 +279,24 @@
 			</div>
 
 			{#if temResultados}
-				<ul role="listbox" id={listboxId} aria-label="Atalhos disponíveis" class="resultados">
+				<ul
+					bind:this={listaEl}
+					role="listbox"
+					id={listboxId}
+					aria-label="Atalhos disponíveis"
+					class="resultados"
+				>
 					{#each filtradas as opcao, idx (opcao.id)}
 						{#if opcao.grupo}
 							<li class="grupo-rotulo" role="presentation">{opcao.grupo}</li>
 						{/if}
+						<!-- `pointermove`: parado, o mouse também "entra" no que passa por baixo dele. -->
 						<li
 							class="opcao"
 							role="option"
 							id={`${listboxId}-opcao-${idx}`}
 							aria-selected={idx === indiceAtivo}
-							onpointerenter={() => (indiceAtivo = idx)}
+							onpointermove={() => (indiceAtivo = idx)}
 							onclick={() => aoClicarOpcao(opcao)}
 							onkeydown={(e) => {
 								if (e.key === 'Enter' || e.key === ' ') {
@@ -434,6 +457,12 @@
 		color: var(--cor-texto);
 		text-align: left;
 		cursor: pointer;
+		scroll-margin: var(--esp-2);
+	}
+
+	/* A primeira do grupo aparece com o nome dele. */
+	.grupo-rotulo + .opcao {
+		scroll-margin-top: 40px;
 	}
 
 	.opcao[aria-selected='true'] {

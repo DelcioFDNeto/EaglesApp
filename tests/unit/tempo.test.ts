@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { haQuantosDias, ultimoUso } from '../../src/lib/shared/tempo';
+import { diaEHora, haQuantosDias, ultimoUso } from '../../src/lib/shared/tempo';
 
 describe('há quantos dias', () => {
 	// Uma terça-feira, às 9h da manhã, no fuso de quem olha a tela.
@@ -14,6 +14,19 @@ describe('há quantos dias', () => {
 	])('%s', (_caso, quando, texto) => {
 		expect(haQuantosDias(quando, agora)).toBe(texto);
 		expect(haQuantosDias(quando.toISOString(), agora)).toBe(texto);
+	});
+});
+
+describe('dia e hora', () => {
+	const agora = new Date(2026, 11, 22, 9, 0);
+
+	it.each([
+		['de hoje', new Date(2026, 11, 22, 8, 5), 'hoje, 8h05'],
+		['de ontem, em hora cheia', new Date(2026, 11, 21, 22, 0), 'ontem, 22h'],
+		['de outro dia', new Date(2026, 11, 19, 10, 30), '19/12, 10h30'],
+		['de outro ano', new Date(2025, 11, 31, 0, 0), '31/12/2025, 0h']
+	])('%s', (_caso, quando, texto) => {
+		expect(diaEHora(quando.getTime(), agora)).toBe(texto);
 	});
 });
 

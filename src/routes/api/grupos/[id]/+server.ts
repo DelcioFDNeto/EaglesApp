@@ -37,11 +37,11 @@ export const GET = async ({ request, params, locals }) => {
 	const { actor } = auth;
 	const grupoId = params.id;
 	if (!isUuid(grupoId)) {
-		return json({ erro: 'Identificador de grupo inválido.' }, { status: 400 });
+		return json({ erro: 'Identificador de subgrupo inválido.' }, { status: 400 });
 	}
 
 	if (!can(actor, 'group.view', { groupId: grupoId, personId: actor.personId })) {
-		return json({ erro: 'Sem permissão para ver este grupo.' }, { status: 403 });
+		return json({ erro: 'Sem permissão para ver este subgrupo.' }, { status: 403 });
 	}
 
 	const [grupo] = await banco
@@ -51,7 +51,7 @@ export const GET = async ({ request, params, locals }) => {
 		.limit(1);
 
 	if (!grupo) {
-		return json({ erro: 'Grupo não encontrado.' }, { status: 404 });
+		return json({ erro: 'Subgrupo não encontrado.' }, { status: 404 });
 	}
 
 	const podeVerSensivel = can(actor, 'person.view_sensitive', { groupId: grupoId });
@@ -210,7 +210,8 @@ export const PATCH = async ({ request, params, locals }) => {
 
 	const { actor } = auth;
 	const grupoId = params.id;
-	if (!isUuid(grupoId)) return json({ erro: 'Identificador de grupo inválido.' }, { status: 400 });
+	if (!isUuid(grupoId))
+		return json({ erro: 'Identificador de subgrupo inválido.' }, { status: 400 });
 
 	const parsed = editarSchema.safeParse(await request.json().catch(() => null));
 	if (!parsed.success) {
@@ -223,7 +224,7 @@ export const PATCH = async ({ request, params, locals }) => {
 		.from(group)
 		.where(and(eq(group.id, grupoId), eq(group.teamId, actor.teamId)))
 		.limit(1);
-	if (!atual) return json({ erro: 'Grupo não encontrado.' }, { status: 404 });
+	if (!atual) return json({ erro: 'Subgrupo não encontrado.' }, { status: 404 });
 
 	const editaDados = dados.name !== undefined || dados.description !== undefined;
 	if (

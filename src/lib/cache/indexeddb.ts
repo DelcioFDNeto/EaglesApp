@@ -7,18 +7,14 @@
  *   - dados do início (/inicio)
  *
  * Cada "especialidade" (tipo de dado) tem sua própria store. Os dados são
- * salvos com timestamp para saber quando estão desatualizados e precisam de
- * revalidação contra a API.
+ * salvos com a hora, para a tela dizer de quando são. A cópia não vence: com
+ * internet a API vem sempre antes, e sem internet a última é melhor que nada.
  */
 
 type StoreNome = 'perfil' | 'sessoes' | 'inicio';
 
 const DB_NAME = 'eagles-cache';
 const DB_VERSION = 1;
-
-// TTL padrão: 5 minutos. Após isso, o dado é considerado expirado e a API é
-// consultada novamente se houver conexão.
-const TTL_PADRAO = 5 * 60 * 1000;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -79,48 +75,30 @@ async function transacao<T>(
  * Salva (ou atualiza) um dado na store. `chave` costuma ser o endpoint ou um
  * identificador único da especialidade.
  */
-export async function cacheSalvar(
-	store: StoreNome,
-	chave: string,
-	dado: unknown,
-	ttlMs: number = TTL_PADRAO
-): Promise<void> {
+export async function cacheSalvar(store: StoreNome, chave: string, dado: unknown): Promise<void> {
 	await transacao(store, 'readwrite', (loja) => {
-		loja.put({
-			chave,
-			dado,
-			expiraEm: Date.now() + ttlMs,
-			atualizadoEm: Date.now()
-		});
+		loja.put({ chave, dado, atualizadoEm: Date.now() });
 	});
 }
 
 /**
- * Lê um dado da cache. Retorna null se não existir ou se expirou.
+ * Lê um dado da cache, seja de quando for. Retorna null se não existir.
  */
 export async function cacheLer<T>(
 	store: StoreNome,
 	chave: string
 ): Promise<{ dado: T; atualizadoEm: number } | null> {
 	const resultado = await transacao(store, 'readonly', (loja) => {
-		return new Promise<
-			{ chave: string; dado: T; expiraEm: number; atualizadoEm: number } | undefined
-		>((resolve, reject) => {
-			const requisicao = loja.get(chave);
-			requisicao.onsuccess = () => resolve(requisicao.result);
-			requisicao.onerror = () => reject(requisicao.error);
-		});
+		return new Promise<{ chave: string; dado: T; atualizadoEm: number } | undefined>(
+			(resolve, reject) => {
+				const requisicao = loja.get(chave);
+				requisicao.onsuccess = () => resolve(requisicao.result);
+				requisicao.onerror = () => reject(requisicao.error);
+			}
+		);
 	});
 
-	if (!resultado) return null;
-
-	const registro = resultado;
-
-	if (Date.now() > registro.expiraEm) {
-		return null; // expirado
-	}
-
-	return { dado: registro.dado, atualizadoEm: registro.atualizadoEm };
+	return resultado ? { dado: resultado.dado, atualizadoEm: resultado.atualizadoEm } : null;
 }
 
 /**

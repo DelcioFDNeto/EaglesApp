@@ -1385,7 +1385,7 @@
 		flex: none;
 		font-size: var(--texto-sm);
 		font-weight: 600;
-		color: var(--cor-primaria);
+		color: var(--cor-marca);
 	}
 
 	.grade-aguias {

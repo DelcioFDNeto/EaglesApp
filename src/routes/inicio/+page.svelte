@@ -2,15 +2,16 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
+	import AvisoDaCopia from '$ui/AvisoDaCopia.svelte';
 	import BadgeStatus from '$ui/BadgeStatus.svelte';
 	import BarraProgresso from '$ui/BarraProgresso.svelte';
 	import BlocoData from '$ui/BlocoData.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import { holofote } from '$ui/holofote';
 	import Icone, { type NomeIcone } from '$ui/Icone.svelte';
-	import Vazio from '$ui/Vazio.svelte';
 	import Saudacao from '$ui/nav/Saudacao.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
 	import { resumoDeCadastros } from '$lib/cadastro/resumo';
@@ -18,6 +19,7 @@
 	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import RespostaNoInicio from '$lib/eventos/RespostaNoInicio.svelte';
+	import { contagemDoEncontro } from '$lib/inicio/contagem';
 	import { aoMudar } from '$lib/mudancas';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
@@ -47,21 +49,6 @@
 		if (dashboard.perfil === 'membro') return 'Membro';
 		return null;
 	});
-
-	function contagemEvento(iso: string): string | null {
-		const alvo = new Date(iso);
-		if (Number.isNaN(alvo.getTime())) return null;
-		const agora = new Date();
-		const diffMs = alvo.getTime() - agora.getTime();
-		if (diffMs >= -7_200_000 && diffMs <= 1_800_000) return 'Agora';
-		const dia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-		const dias = Math.round((dia(alvo) - dia(agora)) / 86_400_000);
-		if (dias < 0) return null;
-		if (dias === 0) return 'Hoje';
-		if (dias === 1) return 'Amanhã';
-		if (dias <= 14) return `Em ${dias} dias`;
-		return null;
-	}
 
 	function formatarCentavos(cents: number): string {
 		const inteiro = Math.trunc(cents);
@@ -377,24 +364,32 @@
 		}
 	}
 
+	/** De quando é a cópia que está na tela. Sem isto, os dados são de agora. */
+	let copiaDe = $state<number>();
+
+	async function mostrar(dados: Inicio) {
+		// Antes de mostrar a tela, para nada crescer na frente da pessoa.
+		await Promise.all([
+			baixarResposta(dados),
+			prepararPrimeirosPassos(dados),
+			prepararDepoisDoEncontro(dados)
+		]);
+		inicio = dados;
+		sessao.definir(dados);
+	}
+
 	async function carregarInicio() {
 		carregando = true;
 		erro = undefined;
 		try {
-			const dados = await apiCache.inicio();
-			// Antes de mostrar a tela, para nada crescer na frente da pessoa.
-			await Promise.all([
-				baixarResposta(dados),
-				prepararPrimeirosPassos(dados),
-				prepararDepoisDoEncontro(dados)
-			]);
-			inicio = dados;
-			sessao.definir(inicio);
+			const novo = await apiCache.inicio();
+			copiaDe = novo.copiaDe;
+			await mostrar(novo.dados);
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando a conexão voltar.'
-					: 'Não foi possível carregar o início. Tente novamente.';
+					? 'Sem conexão. Tente de novo quando a internet voltar.'
+					: 'O servidor não conseguiu responder. Tente de novo em alguns instantes.';
 		} finally {
 			carregando = false;
 		}
@@ -433,19 +428,22 @@
 
 	/**
 	 * Renova a cópia que abre sem internet e, para quem cuida da escala, o que falta fazer. Sem rede,
-	 * o que volta é a cópia antiga: por isso a resposta que está na tela não sai daqui. `tudo`: a
-	 * mudança não foi feita nesta tela, então ela inteira vem de novo.
+	 * o que volta é a cópia antiga, e a tela fica como está. `tudo`: a mudança não foi feita nesta
+	 * tela, então ela inteira vem de novo.
 	 */
 	async function renovar(tudo = false) {
 		try {
 			const novo = await apiCache.inicio();
-			if (tudo) {
-				await baixarResposta(novo);
-				inicio = novo;
-			} else if (inicio) inicio.dashboard = novo.dashboard;
-			sessao.definir(novo);
+			if (novo.copiaDe) return;
+			if (tudo || copiaDe) {
+				await mostrar(novo.dados);
+				copiaDe = undefined;
+				return;
+			}
+			if (inicio) inicio.dashboard = novo.dados.dashboard;
+			sessao.definir(novo.dados);
 		} catch {
-			// Sem conexão e sem cópia: fica o que já estava na tela.
+			// Sem conexão e sem cópia: também fica o que já estava na tela.
 		}
 	}
 </script>
@@ -458,11 +456,12 @@
 	{#if carregando}
 		<Esqueleto variante="inicio" rotulo="Carregando início" />
 	{:else if erro}
-		<Vazio icone="inicio" titulo="Não foi possível carregar" texto={erro}>
-			<Botao onclick={carregarInicio}>Tentar novamente</Botao>
-		</Vazio>
+		<FalhaAoCarregar icone="inicio" oQue="o Início" motivo={erro} aoTentar={carregarInicio} />
 	{:else}
 		<div class="pilha entrada-inicio">
+			{#if copiaDe}
+				<AvisoDaCopia de={copiaDe} aoTentar={() => renovar(true)} />
+			{/if}
 			{#if boasVindas && !comPrimeirosPassos}
 				<Aviso tom="sucesso">
 					Acesso criado, {primeiroNome}. Você já pode ver os encontros e confirmar presença.
@@ -518,7 +517,10 @@
 			<div class="painel" class:duas-colunas={temLateral}>
 				<div class="coluna">
 					{#if inicio?.proximoEvento}
-						{@const contagem = contagemEvento(inicio.proximoEvento.startsAt)}
+						{@const contagem = contagemDoEncontro(
+							inicio.proximoEvento.startsAt,
+							inicio.proximoEvento.terminaEm
+						)}
 						<section
 							class="destaque ingresso"
 							aria-labelledby="titulo-proximo-evento"

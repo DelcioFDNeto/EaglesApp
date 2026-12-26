@@ -1,7 +1,7 @@
 import { goto } from '$app/navigation';
 import { limparAoSair } from '$lib/ao-sair';
 import { api, apiCache, duranteASaida, limparCacheFotos, type Inicio } from '$lib/api';
-import { limparCacheLocal } from '$lib/cache/sync';
+import { limparCacheLocal, mesmaPessoa } from '$lib/cache/sync';
 import type { Pendencias } from '$lib/navegacao';
 import { recentes } from '$lib/recentes.svelte';
 import { renovarSessao } from '$lib/renovar-sessao';
@@ -14,7 +14,7 @@ import { renovarSessao } from '$lib/renovar-sessao';
  * Isto só decide o que MOSTRAR. Quem decide o que a pessoa PODE é o servidor.
  */
 
-type ProximoEvento = { id: string; titulo: string; inicio: string; local: string | null };
+export type ProximoEvento = { id: string; titulo: string; inicio: string; fim?: string };
 
 type DadosSessao = {
 	pessoaId: string | null;
@@ -59,11 +59,12 @@ async function buscarNaoLidas(): Promise<void> {
 	if (sincronizandoNaoLidas || typeof window === 'undefined') return;
 	if (!dados && !localStorage.getItem('eagles_token')) return;
 	sincronizandoNaoLidas = true;
+	const aindaVale = mesmaPessoa();
 	try {
 		const res = await api.get('/api/notificacoes?apenasNaoLidas=1&limite=1');
 		if (!res.ok) return;
 		const corpo = (await res.json().catch(() => null)) as { naoLidas?: number } | null;
-		if (corpo && typeof corpo.naoLidas === 'number') {
+		if (aindaVale() && corpo && typeof corpo.naoLidas === 'number') {
 			sessao.setNotificacoesNaoLidas(corpo.naoLidas);
 		}
 	} catch {
@@ -97,7 +98,12 @@ function aplicarInicio(inicio: CamposInicio) {
 				? (painel.pendencias ?? null)
 				: null,
 		proximoEvento: evento
-			? { id: evento.id, titulo: evento.title, inicio: evento.startsAt, local: evento.location }
+			? {
+					id: evento.id,
+					titulo: evento.title,
+					inicio: evento.startsAt,
+					fim: evento.terminaEm
+				}
 			: null,
 		trocarSenha: inicio.trocarSenha === true,
 		assistente: inicio.assistente === true
@@ -191,27 +197,31 @@ export const sessao = {
 	/** Carrega uma vez; chamadas seguintes reaproveitam a mesma promessa. */
 	carregar(): Promise<void> {
 		if (dados) return Promise.resolve();
-		pendente ??= apiCache
+		if (pendente) return pendente;
+		const esta = apiCache
 			.inicio()
 			.then((inicio) => {
-				aplicarInicio(inicio);
+				aplicarInicio(inicio.dados);
 			})
 			.catch(() => {
 				// Sem conexão e sem cache: o menu mostra só o básico. Um 401 já
 				// leva para /entrar dentro de `apiFetch`.
 			})
 			.finally(() => {
-				pendente = null;
+				// Quem saiu e entrou enquanto isso já tem a sua.
+				if (pendente === esta) pendente = null;
 			});
-		return pendente;
+		return (pendente = esta);
 	},
 
 	/** Busca de novo: quem acabou de mudar um encontro vê o próximo certo no menu. */
 	async atualizar(): Promise<void> {
 		try {
-			aplicarInicio(await apiCache.inicio());
+			const { dados: inicio, copiaDe } = await apiCache.inicio();
+			// Sem conexão, o menu continua com o que já mostrava.
+			if (!copiaDe) aplicarInicio(inicio);
 		} catch {
-			// Sem conexão: o menu continua com o que já mostrava.
+			// Nem cópia: também fica como estava.
 		}
 	},
 
@@ -228,6 +238,7 @@ export const sessao = {
 		limparAoSair();
 		limparCacheFotos();
 		dados = null;
+		pendente = null;
 		naoLidas = 0;
 		buscouNaoLidas = false;
 		await limparCacheLocal().catch(() => {});

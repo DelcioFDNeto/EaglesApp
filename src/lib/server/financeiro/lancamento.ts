@@ -237,7 +237,7 @@ export async function registrarLancamento(
 			.from(groupTable)
 			.where(and(eq(groupTable.id, dados.groupId), eq(groupTable.teamId, actor.teamId)))
 			.limit(1);
-		if (!g) return falha(404, 'Grupo não encontrado.');
+		if (!g) return falha(404, 'Subgrupo não encontrado.');
 	}
 
 	let eventoTitulo: string | null = null;

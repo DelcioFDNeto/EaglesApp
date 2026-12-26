@@ -757,7 +757,7 @@
 					titulo="Ninguém cadastrado ainda"
 					texto={podeCadastrar
 						? 'Cadastre a primeira pessoa e mande o convite.'
-						: 'Quando a liderança cadastrar pessoas no seu grupo, elas aparecem aqui.'}
+						: 'Quando a liderança cadastrar pessoas no seu subgrupo, elas aparecem aqui.'}
 				/>
 			{/if}
 		{/if}

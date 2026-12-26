@@ -945,7 +945,7 @@
 	}
 
 	.card-exclusivo:hover {
-		border-color: var(--cor-primaria);
+		border-color: var(--cor-marca);
 		background: var(--cor-superficie-2);
 	}
 
@@ -981,7 +981,7 @@
 	}
 
 	.topo-exclusivo strong {
-		font-size: var(--texto-md);
+		font-size: var(--texto-base);
 		color: var(--cor-texto);
 	}
 
@@ -1038,7 +1038,7 @@
 	@media (hover: hover) {
 		.escolher:hover {
 			background: var(--cor-superficie-2);
-			border-color: var(--cor-primaria);
+			border-color: var(--cor-marca);
 		}
 	}
 

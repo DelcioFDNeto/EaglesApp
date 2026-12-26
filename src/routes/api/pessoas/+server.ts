@@ -235,7 +235,7 @@ export const POST = async ({ request, locals, getClientAddress }) => {
 		);
 	}
 	if (grupoId && !can(actor, 'group.assign_member', { groupId: grupoId })) {
-		return json({ erro: 'Você não pode incluir pessoas neste grupo.' }, { status: 403 });
+		return json({ erro: 'Você não pode incluir pessoas neste subgrupo.' }, { status: 403 });
 	}
 	if (
 		estagio !== 'visitante' &&
