@@ -306,19 +306,20 @@ Se um import quebrar o build por causa disso, a proteção funcionou.
 
 ## Documentação
 
-| Documento                                                                        | Para quê                                                                                                            |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| [`PRODUCT.md`](PRODUCT.md)                                                       | O produto: quem usa, princípios, limites e o mapa das 47 telas                                                      |
-| [`docs/07-roadmap-proximas-ondas.md`](docs/07-roadmap-proximas-ondas.md)         | **Roteiro:** tudo o que foi entregue, o que falta para operar e as propostas de incrementos e upgrades              |
-| [`DEPLOY.md`](DEPLOY.md)                                                         | Publicar e operar: Firebase, Easypanel e Caddy, primeiro acesso, serviço de mídias, backup e segurança              |
-| [`DESIGN.md`](DESIGN.md)                                                         | Cores, tipografia, espaçamento, movimento, navegação e regras visuais                                               |
-| [`docs/08-cadastro-pelo-link.md`](docs/08-cadastro-pelo-link.md)                 | Cadastro pelo link: etapas, quem vê o quê, pedidos de acesso, fila de revisão, CEP, LGPD e entrada pelo Outside     |
-| [`docs/00-descoberta-e-arquitetura.md`](docs/00-descoberta-e-arquitetura.md)     | A base: requisitos, regras de negócio (RN), modelo de dados, permissões e riscos, com nota do que mudou desde então |
-| [`docs/01-modulo-01-fundacao.md`](docs/01-modulo-01-fundacao.md)                 | Fundação (M01) e critérios de aceitação                                                                             |
-| [`docs/02-modulo-02-pessoas-ciclo-2.md`](docs/02-modulo-02-pessoas-ciclo-2.md)   | Ciclo 2 — editar pessoa, estágios na caminhada, histórico, regra de menores, foto de perfil e emblemas              |
-| [`docs/04-modulo-04-grupos-ciclo-3.md`](docs/04-modulo-04-grupos-ciclo-3.md)     | Ciclo 3 — editar e arquivar subgrupos e transferir pessoas com histórico                                            |
-| [`docs/05-modulo-05-eventos-ciclo-1.md`](docs/05-modulo-05-eventos-ciclo-1.md)   | Ciclo 1 — criar, editar, cancelar e reativar eventos e tipos de evento                                              |
-| [`docs/06-modulo-06-presenca-ciclo-4.md`](docs/06-modulo-06-presenca-ciclo-4.md) | Ciclo 4 — histórico de respostas, chamada completa e relatórios de frequência                                       |
-| [`docs/adr/`](docs/adr/)                                                         | Decisões registradas (ADRs 0001–0004): stack, escopo do MVP, dados de menores e autenticação, com notas de evolução |
-| [`docs/superpowers/`](docs/superpowers/)                                         | Desenhos e planos das entregas de dezembro (cadastro, financeiro, Hall, chat, eventos, cerimônia), como registro    |
-| [`ESCOPO.md`](ESCOPO.md)                                                         | O pedido original do projeto, guardado como registro                                                                |
+| Documento                                                                                        | Para quê                                                                                                            |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| [`PRODUCT.md`](PRODUCT.md)                                                                       | O produto: quem usa, princípios, limites e o mapa das 47 telas                                                      |
+| [`docs/07-roadmap-proximas-ondas.md`](docs/07-roadmap-proximas-ondas.md)                         | **Roteiro:** tudo o que foi entregue, o que falta para operar e as propostas de incrementos e upgrades              |
+| [`DEPLOY.md`](DEPLOY.md)                                                                         | Publicar e operar: Firebase, Easypanel e Caddy, primeiro acesso, serviço de mídias, backup e segurança              |
+| [`DESIGN.md`](DESIGN.md)                                                                         | Cores, tipografia, espaçamento, movimento, navegação e regras visuais                                               |
+| [`docs/08-cadastro-pelo-link.md`](docs/08-cadastro-pelo-link.md)                                 | Cadastro pelo link: etapas, quem vê o quê, pedidos de acesso, fila de revisão, CEP, LGPD e entrada pelo Outside     |
+| [`docs/09-auditoria-visual-animacoes-funcoes.md`](docs/09-auditoria-visual-animacoes-funcoes.md) | Auditoria de 26/12/2026: defeitos conferidos e propostas de visual, animações e funções                             |
+| [`docs/00-descoberta-e-arquitetura.md`](docs/00-descoberta-e-arquitetura.md)                     | A base: requisitos, regras de negócio (RN), modelo de dados, permissões e riscos, com nota do que mudou desde então |
+| [`docs/01-modulo-01-fundacao.md`](docs/01-modulo-01-fundacao.md)                                 | Fundação (M01) e critérios de aceitação                                                                             |
+| [`docs/02-modulo-02-pessoas-ciclo-2.md`](docs/02-modulo-02-pessoas-ciclo-2.md)                   | Ciclo 2 — editar pessoa, estágios na caminhada, histórico, regra de menores, foto de perfil e emblemas              |
+| [`docs/04-modulo-04-grupos-ciclo-3.md`](docs/04-modulo-04-grupos-ciclo-3.md)                     | Ciclo 3 — editar e arquivar subgrupos e transferir pessoas com histórico                                            |
+| [`docs/05-modulo-05-eventos-ciclo-1.md`](docs/05-modulo-05-eventos-ciclo-1.md)                   | Ciclo 1 — criar, editar, cancelar e reativar eventos e tipos de evento                                              |
+| [`docs/06-modulo-06-presenca-ciclo-4.md`](docs/06-modulo-06-presenca-ciclo-4.md)                 | Ciclo 4 — histórico de respostas, chamada completa e relatórios de frequência                                       |
+| [`docs/adr/`](docs/adr/)                                                                         | Decisões registradas (ADRs 0001–0004): stack, escopo do MVP, dados de menores e autenticação, com notas de evolução |
+| [`docs/superpowers/`](docs/superpowers/)                                                         | Desenhos e planos das entregas de dezembro (cadastro, financeiro, Hall, chat, eventos, cerimônia), como registro    |
+| [`ESCOPO.md`](ESCOPO.md)                                                                         | O pedido original do projeto, guardado como registro                                                                |

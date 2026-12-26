@@ -591,6 +591,7 @@ Levantados em 22/12/2026, lendo o código e os requisitos. **São propostas: nad
 
 1. **Rodar os testes de ponta a ponta no CI (B2), fazer a `main` exigir o CI verde (B6) e ligar um monitor de fora da VPS (C3).** São pequenos e avisam cedo quando algo quebra.
 2. **Uso sem internet de verdade (C2).** É o maior ganho para quem abre o app num salão com sinal fraco, e também um dos maiores trabalhos.
+3. **Os pacotes da auditoria de 26/12/2026**, sobre visual, animações e funções: defeitos conferidos e propostas em [`docs/09`](09-auditoria-visual-animacoes-funcoes.md).
 
 ### 6.2 Atualização das bibliotecas
 
