@@ -35,7 +35,8 @@ export type AcaoAbaTour = { tipo: 'aba' | 'segmento'; valor: string };
  * Onde a tela fica. Quando o endereço depende dos dados (a página de um
  * encontro), o tour descobre um exemplo na hora.
  */
-export type RotaTour = string | { de: 'encontro' | 'subgrupo' | 'pessoa' };
+export type RotaTour =
+	string | { de: 'encontro' | 'subgrupo' | 'pessoa' | 'emblema' | 'premiacao' };
 
 // --- Como está escrito -------------------------------------------------------
 

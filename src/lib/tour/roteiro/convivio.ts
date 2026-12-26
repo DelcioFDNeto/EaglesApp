@@ -1,5 +1,7 @@
 import type { ModuloEscrito } from './tipos';
 
+const COM_CATEGORIAS = 'Aparece quando a premiação já tem categorias.';
+
 export const DRAFT: ModuloEscrito = {
 	id: 'draft',
 	href: '/draft',
@@ -272,7 +274,14 @@ export const ANIVERSARIANTES: ModuloEscrito = {
 					id: 'aniversariantes.dia',
 					nome: 'Um rosto no calendário',
 					alvo: '.grade .dia.festa',
-					faz: 'Leva até a pessoa na lista, com o dia do aniversário.',
+					faz: [
+						{
+							se: 'person.update',
+							texto:
+								'Leva até a pessoa na lista, com o dia do aniversário. Ali, o nome dela abre a ficha.'
+						},
+						{ texto: 'Leva até a pessoa na lista, com o dia do aniversário.' }
+					],
 					quando: 'Aparece quando alguém faz aniversário no mês.'
 				}
 			]
@@ -336,7 +345,17 @@ export const HALL: ModuloEscrito = {
 					id: 'hall.trofeu',
 					nome: 'Um troféu da estante',
 					alvo: '.estante button.item',
-					faz: 'Abre o troféu em 3D, que gira com o dedo, com a conquista, as fotos e o botão de compartilhar o link.',
+					faz: [
+						{
+							se: 'hall.manage',
+							texto:
+								'Abre o troféu em 3D, que gira com o dedo, com a conquista e as fotos. Ali ficam "Compartilhar", "Editar" e "Apagar".'
+						},
+						{
+							texto:
+								'Abre o troféu em 3D, que gira com o dedo, com a conquista, as fotos e o botão de compartilhar o link.'
+						}
+					],
 					quando: 'Aparece quando há troféus na estante.'
 				}
 			]
@@ -387,6 +406,166 @@ export const HALL: ModuloEscrito = {
 			]
 		},
 		{
+			id: 'premiacoes.lista',
+			se: 'hall.manage',
+			nome: 'Premiações',
+			resumo: 'As edições do Eagles Awards, uma por ano, publicadas ou ainda em preparo.',
+			rota: '/hall-da-fama/premiacoes',
+			botoes: [
+				{
+					id: 'premiacoes.criar',
+					nome: 'Criar premiação',
+					faz: 'Pede o ano e, se quiser, copia as categorias da premiação anterior. Anos passados também entram, para registrar quem já ganhou.'
+				},
+				{
+					id: 'premiacoes.sons',
+					nome: 'Áudios da cerimônia',
+					faz: 'Abre os sons que a equipe enviou para a noite: a música de fundo e os efeitos.'
+				},
+				{
+					id: 'premiacoes.ano',
+					nome: 'Um ano da lista',
+					alvo: 'a.edicao',
+					faz: 'Abre a premiação daquele ano. A linha diz se ela está publicada ou em rascunho, e se ainda falta algum vencedor.',
+					quando: 'Aparece quando há premiações criadas.'
+				}
+			]
+		},
+		{
+			id: 'premiacoes.pagina',
+			se: 'hall.manage',
+			nome: 'Página da premiação',
+			resumo:
+				'Onde a noite é preparada: as categorias, quem concorre, quem venceu e o que toca. O tour abre a mais nova.',
+			rota: { de: 'premiacao' },
+			quando: 'Abre quando há uma premiação criada.',
+			botoes: [
+				{
+					id: 'edicao.tema',
+					nome: 'Personalizar tema',
+					faz: 'Abre o estúdio só daquele ano: tema, abertura, textos da noite e créditos. Salvo, ele vale sempre que alguém abrir aquele ano.'
+				},
+				{
+					id: 'edicao.nome',
+					nome: 'Nome da categoria',
+					rotulos: ['Nome da categoria', 'Título temático (opcional)'],
+					faz: 'O nome do prêmio. O título temático, opcional, aparece acima dele na cerimônia e nos resultados, como nome de filme.',
+					quando: COM_CATEGORIAS
+				},
+				{
+					id: 'edicao.ordem',
+					nome: 'Subir, Descer e Apagar categoria',
+					rotulos: ['Subir', 'Descer', 'Apagar categoria'],
+					faz: 'A ordem das categorias é a ordem da cerimônia. "Apagar categoria" tira também quem concorre nela, e só vale depois de salvar.',
+					quando: COM_CATEGORIAS
+				},
+				{
+					id: 'edicao.vencedor',
+					nome: 'Quem venceu',
+					alvo: '.registros',
+					faz: 'Marque quem venceu. Em caso de empate, marque mais de um. "Editar" e "Tirar" mudam quem concorre.',
+					quando: 'Aparece na categoria que já tem registros.'
+				},
+				{
+					id: 'edicao.registro',
+					nome: 'Adicionar registro',
+					faz: 'Põe alguém na disputa: uma pessoa do app, um grupo ou um nome de fora, com foto. Cabem até 6 por categoria.',
+					quando: COM_CATEGORIAS
+				},
+				{
+					id: 'edicao.revelar',
+					nome: 'Como revelar na cerimônia',
+					alvo: '.revelacao',
+					faz: '"Com indicados" mostra quem concorre, um por um, antes do vencedor. "Direto" vai do título ao vencedor.',
+					quando: 'Aparece na categoria com dois registros ou mais.'
+				},
+				{
+					id: 'edicao.aguia',
+					nome: 'Águia da categoria',
+					faz: 'Escolhe a águia que aparece no palco e no card daquela categoria.',
+					quando: COM_CATEGORIAS
+				},
+				{
+					id: 'edicao.som',
+					nome: 'Efeito sonoro ao revelar',
+					alvo: '.campo-estilo',
+					rotulos: ['Efeito sonoro ao revelar'],
+					faz: 'O som que toca quando o vencedor aparece. "Ouvir" testa aqui mesmo, e "Gerenciar áudios" abre os da equipe.',
+					quando: COM_CATEGORIAS
+				},
+				{
+					id: 'edicao.categoria',
+					nome: 'Adicionar categoria',
+					faz: 'Acrescenta mais um prêmio no fim da lista. Cabem até 30.'
+				},
+				{
+					id: 'edicao.salvar',
+					nome: 'Salvar alterações',
+					faz: 'Grava o que você mudou. Se a premiação já está publicada, a equipe vê a mudança na hora.',
+					quando: 'Aparece quando há mudança para salvar.'
+				},
+				{
+					id: 'edicao.cerimonia',
+					nome: 'Abrir cerimônia',
+					dentro: '.acoes-edicao',
+					faz: 'Abre a noite em tela cheia, para um telão. Com a premiação em rascunho, dá para ensaiar antes de publicar.'
+				},
+				{
+					id: 'edicao.publicar',
+					nome: 'Publicar resultados',
+					rotulos: ['Publicar resultados', 'Voltar para rascunho'],
+					faz: 'Com tudo preenchido, mostra os vencedores à equipe, e quem ganhou recebe o selo no cartão. "Voltar para rascunho" esconde a premiação de novo.'
+				},
+				{
+					id: 'edicao.apagar',
+					nome: 'Apagar premiação',
+					faz: 'Apaga a premiação daquele ano, com as categorias e os registros. O app pergunta antes.',
+					quando: 'Aparece enquanto a premiação é rascunho.'
+				}
+			]
+		},
+		{
+			id: 'premiacoes.audios',
+			se: 'hall.manage',
+			nome: 'Áudios da cerimônia',
+			resumo: 'A música e os efeitos que a equipe enviou para tocar na noite.',
+			rota: '/hall-da-fama/premiacoes/audios',
+			botoes: [
+				{
+					id: 'audios.adicionar',
+					nome: 'Adicionar áudio',
+					faz: 'Envia aplausos, tambores ou uma vinheta, de até 12 MB. Dá para dizer em que momento da cerimônia ele toca.'
+				},
+				{
+					id: 'audios.trilha',
+					nome: 'Inserir trilha sonora',
+					faz: 'Envia a música de fundo. Ela se repete durante a cerimônia e abaixa sozinha quando entra um efeito.'
+				},
+				{
+					id: 'audios.momentos',
+					nome: 'O que toca em cada momento',
+					alvo: '.resumo-slots',
+					faz: 'Mostra a trilha e os sons do suspense, da cortina e do vencedor. Sem escolha da equipe, os efeitos são os que já vêm no app, e não há trilha.',
+					quando: 'Aparece depois do primeiro áudio enviado.'
+				},
+				{
+					id: 'audios.ouvir',
+					nome: 'Ouvir',
+					alvo: '.botao-tocar',
+					faz: 'Toca o áudio aqui mesmo, para conferir antes da noite. Outro toque para o som.',
+					quando: 'Aparece em cada áudio da lista.'
+				},
+				{
+					id: 'audios.mexer',
+					nome: 'Editar e Apagar',
+					rotulos: ['Editar', 'Apagar'],
+					dentro: '.lista-audios',
+					faz: '"Editar" muda o nome e o momento em que toca. Com "Apagar", a categoria que usava o áudio volta à fanfarra clássica.',
+					quando: 'Aparece em cada áudio da lista.'
+				}
+			]
+		},
+		{
 			id: 'hall.lideres',
 			nome: 'Aba Líderes',
 			resumo: 'O mural de quem lidera hoje e de quem já liderou.',
@@ -397,7 +576,7 @@ export const HALL: ModuloEscrito = {
 					id: 'hall.acrescentar-lider',
 					se: 'hall.manage',
 					nome: 'Acrescentar líder',
-					faz: 'Cadastra quem liderou antes do app, com foto, período e história. Quem recebe um mandato entra sozinho.'
+					faz: 'Cadastra quem liderou antes do app, com foto, período e história. A moldura vazia do mural abre o mesmo cadastro. Quem recebe um mandato entra sozinho.'
 				},
 				{
 					id: 'hall.retrato',

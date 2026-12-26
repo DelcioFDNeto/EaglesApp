@@ -253,6 +253,14 @@ export const ADMIN: ModuloEscrito = {
 					quando: 'Aparece com os campos personalizados ligados.'
 				},
 				{
+					id: 'campos.mexer',
+					nome: 'Tornar obrigatório e Arquivar',
+					rotulos: ['Tornar obrigatório', 'Tornar opcional', 'Arquivar', 'Reativar'],
+					dentro: '[aria-label="Campos do cadastro"]',
+					faz: 'Mudam uma pergunta que a equipe criou. "Arquivar" tira a pergunta do perfil e guarda o que já foi respondido.',
+					quando: 'Aparece em cada pergunta que a equipe criou.'
+				},
+				{
 					id: 'campos.criar',
 					nome: 'Criar campo',
 					faz: 'Faz uma pergunta nova no perfil: texto, número, data, sim ou não, ou uma lista de opções.',

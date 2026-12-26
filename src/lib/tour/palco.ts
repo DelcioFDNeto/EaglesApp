@@ -21,17 +21,32 @@ export type Cena = {
 	pinos: { botao: BotaoTour; el: Element }[];
 };
 
-/** Onde a página de um encontro, de um subgrupo ou de uma pessoa fica. */
-const PAGINA = { encontro: 'eventos', subgrupo: 'grupos', pessoa: 'pessoas' } as const;
+/** Onde fica a página de cada coisa que o tour mostra com um exemplo. */
+const PAGINA = {
+	encontro: '/eventos',
+	subgrupo: '/grupos',
+	pessoa: '/pessoas',
+	emblema: '/emblemas',
+	premiacao: '/hall-da-fama/premiacoes'
+} as const;
+
+const ID = '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 
 export function combina(rota: RotaTour, caminho: string): boolean {
 	if (typeof rota === 'string') return rota === caminho;
-	return new RegExp(`^/${PAGINA[rota.de]}/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`).test(
-		caminho
-	);
+	// A premiação é achada pelo ano; o resto, pelo id.
+	const qual = rota.de === 'premiacao' ? '\\d{4}' : ID;
+	return new RegExp(`^${PAGINA[rota.de]}/${qual}$`).test(caminho);
 }
 
-type DaLista = { id: string; estagio?: string; cargos?: unknown[] };
+type DaLista = {
+	id: string;
+	estagio?: string;
+	cargos?: unknown[];
+	ativo?: boolean;
+	regra?: unknown;
+	ano?: number;
+};
 
 async function listar(caminho: string, campo: string): Promise<DaLista[]> {
 	const r = await api.get(caminho);
@@ -39,7 +54,7 @@ async function listar(caminho: string, campo: string): Promise<DaLista[]> {
 }
 
 /** Um exemplo de verdade, entre o que a pessoa já pode abrir. */
-const EXEMPLOS: Record<keyof typeof PAGINA, () => Promise<string | undefined>> = {
+const EXEMPLOS: Record<keyof typeof PAGINA, () => Promise<string | number | undefined>> = {
 	encontro: async () =>
 		sessao.dados?.proximoEvento?.id ?? (await listar('/api/eventos', 'eventos'))[0]?.id,
 	subgrupo: async () => (await listar('/api/grupos', 'grupos'))[0]?.id,
@@ -50,7 +65,14 @@ const EXEMPLOS: Record<keyof typeof PAGINA, () => Promise<string | undefined>> =
 		// Quem ainda não é membro mostra a caminhada inteira, com os botões dela.
 		const chegando = outras.find((p) => p.estagio !== 'membro' && !p.cargos?.length);
 		return (chegando ?? outras[0])?.id;
-	}
+	},
+	// Um emblema da liderança mostra mais: é ela quem entrega e quem tira.
+	emblema: async () => {
+		const emUso = (await listar('/api/emblemas', 'emblemas')).filter((e) => e.ativo);
+		return (emUso.find((e) => !e.regra) ?? emUso[0])?.id;
+	},
+	// A lista vem da mais nova para a mais antiga.
+	premiacao: async () => (await listar('/api/hall/premiacoes', 'edicoes'))[0]?.ano
 };
 
 const raizDe = (tela: TelaTour) => (tela.gaveta ? '.gaveta' : 'main');
@@ -66,7 +88,7 @@ type Pedido = { animado: boolean; sinal: AbortSignal };
 export class Palco {
 	readonly #motor: Motor;
 	readonly #tocar: (el: Element, sinal: AbortSignal) => Promise<void>;
-	#exemplos = new Map<string, Promise<string | undefined>>();
+	#exemplos = new Map<string, Promise<string | number | undefined>>();
 	/** A tela que já assentou, com a aba certa: nos passos seguintes dela não se espera nada. */
 	#pronta: string | null = null;
 	/** Onde os botões estão, até a tela mudar. Vale só para a tela em que foi lido. */
@@ -145,7 +167,7 @@ export class Palco {
 			this.#exemplos.set(rota.de, id);
 		}
 		const achado = await id;
-		return achado ? `/${PAGINA[rota.de]}/${achado}` : null;
+		return achado ? `${PAGINA[rota.de]}/${achado}` : null;
 	}
 
 	/** Abre o endereço da tela. `false` quando não há exemplo ou a pessoa já foi para outro passo. */

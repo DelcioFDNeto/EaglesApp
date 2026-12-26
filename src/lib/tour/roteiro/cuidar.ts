@@ -5,6 +5,8 @@ const PESSOA = { de: 'pessoa' } as const;
 const GERE_O_CAIXA = ['finance.approve', 'settings.manage'] as const;
 const VE_O_CAIXA = ['finance.view_all', 'finance.view_group'] as const;
 const DECIDE_DESPESA = ['finance.review', 'finance.approve'] as const;
+/** Quem cuida só de um subgrupo entrega emblemas, mas não muda os da equipe. */
+const CUIDA_DA_EQUIPE = 'Aparece para quem cuida da equipe toda, e não só de um subgrupo.';
 
 export const PESSOAS: ModuloEscrito = {
 	id: 'pessoas',
@@ -156,7 +158,7 @@ export const PESSOAS: ModuloEscrito = {
 					id: 'ficha.avaliar',
 					se: 'person.update',
 					nome: 'Avaliar',
-					faz: 'Dá as notas de 0 a 10 que formam a carta do Draft: físico, bíblico, mental e coordenação.',
+					faz: 'Dá as notas de 0 a 10 que formam a carta do Draft: físico, bíblico, mental e coordenação. "Abrir Draft" leva às cartas da equipe.',
 					quando: 'Aparece quando a pessoa pode ser avaliada por você.'
 				},
 				{
@@ -174,6 +176,21 @@ export const PESSOAS: ModuloEscrito = {
 					quando: 'Aparece quando os dados da pessoa estão liberados para você.'
 				},
 				{
+					id: 'ficha.campos',
+					se: 'person.view_sensitive',
+					nome: 'Mais sobre a pessoa',
+					rotulos: ['Mais sobre'],
+					faz: 'As respostas às perguntas que a liderança criou. "Editar" preenche no lugar da pessoa.',
+					quando: 'Aparece quando a liderança cria perguntas extras.'
+				},
+				{
+					id: 'ficha.autorizacoes',
+					se: 'person.view_sensitive',
+					nome: 'Consentimentos (LGPD)',
+					faz: 'Registra o que o responsável por um menor autorizou e guarda o termo assinado. "Revogar" apaga o dado, sem volta.',
+					quando: 'Aparece na ficha de menor de idade e de quem já tem uma autorização registrada.'
+				},
+				{
 					id: 'ficha.historico',
 					nome: 'Histórico',
 					faz: 'As mudanças de estágio e de subgrupo da pessoa, com o dia, quem mudou e o motivo.'
@@ -183,7 +200,7 @@ export const PESSOAS: ModuloEscrito = {
 					se: 'rbac.manage',
 					nome: 'Tornar conselheiro',
 					rotulos: ['Tornar conselheiro', 'Remover cargo de conselheiro'],
-					faz: 'Dá ou tira o cargo na hora. "Alcance do cargo" diz se vale para toda a equipe ou só para o subgrupo.',
+					faz: 'Dá ou tira o cargo na hora. "Alcance do cargo" diz se vale para toda a equipe ou só para o subgrupo. "Papéis e permissões" mostra o que ele libera.',
 					quando: 'Aparece na ficha de quem não é líder.'
 				},
 				{
@@ -306,6 +323,45 @@ export const EMBLEMAS: ModuloEscrito = {
 					nome: 'A liderança entrega',
 					faz: 'Emblemas para o que acontece fora do app. Toque em um para entregar, ver quem tem ou editar.',
 					quando: 'Aparece quando há emblemas assim.'
+				}
+			]
+		},
+		{
+			id: 'emblemas.pagina',
+			nome: 'Página do emblema',
+			resumo: 'Um emblema de perto: como se ganha, quem já tem e o que dá para fazer com ele.',
+			rota: { de: 'emblema' },
+			quando: 'Abre quando há um emblema em uso.',
+			botoes: [
+				{
+					id: 'emblema.entregar',
+					nome: 'Entregar',
+					faz: 'Escolha uma ou várias pessoas e, se quiser, escreva o motivo: quem recebe lê junto com o emblema.',
+					quando: 'Aparece enquanto o emblema está em uso.'
+				},
+				{
+					id: 'emblema.editar',
+					nome: 'Editar',
+					faz: 'Muda o nome, o desenho, a cor e como se ganha.',
+					quando: CUIDA_DA_EQUIPE
+				},
+				{
+					id: 'emblema.quem-tem',
+					nome: 'Quem tem',
+					faz: 'Quem já ganhou, com o dia, o motivo e quem entregou. "Tirar" desfaz uma entrega da liderança.'
+				},
+				{
+					id: 'emblema.parar',
+					nome: 'Parar de entregar',
+					rotulos: ['Parar de entregar', 'Voltar a entregar'],
+					faz: 'Ninguém mais ganha o emblema, e quem tem continua com ele. "Voltar a entregar" desfaz.',
+					quando: CUIDA_DA_EQUIPE
+				},
+				{
+					id: 'emblema.apagar',
+					nome: 'Apagar',
+					faz: 'Apaga o emblema e o tira do perfil de quem tem. Não dá para desfazer, e o app pergunta antes.',
+					quando: CUIDA_DA_EQUIPE
 				}
 			]
 		}
@@ -513,6 +569,19 @@ export const FINANCEIRO: ModuloEscrito = {
 					nome: 'Incluir pessoa',
 					faz: 'Põe alguém na contribuição mensal e diz a partir de que mês vale.',
 					quando: 'Aparece quando a contribuição mensal está ligada.'
+				},
+				{
+					id: 'contribuicoes.mes',
+					nome: 'Mês anterior e Próximo mês',
+					rotulos: ['Mês anterior:', 'Próximo mês:', 'Ano anterior:', 'Próximo ano:'],
+					faz: [
+						{
+							se: 'finance.create',
+							texto:
+								'Trocam o mês da tela, para conferir um anterior ou registrar quem pagou atrasado.'
+						},
+						{ texto: 'Trocam o mês da tela, para você ver como estava a contribuição.' }
+					]
 				},
 				{
 					id: 'contribuicoes.ver',

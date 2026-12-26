@@ -111,12 +111,15 @@ describe('tour guiado: cada papel vê o que as permissões dele abrem', () => {
 			expect(modulos).not.toContain(proibido);
 		}
 		const ids = idsDosBotoes('membro');
-		expect(ids).toEqual(expect.arrayContaining(['escalas.posso', 'financeiro.reembolso']));
+		expect(ids).toEqual(
+			expect.arrayContaining(['escalas.posso', 'financeiro.reembolso', 'contribuicoes.mes'])
+		);
 		for (const proibido of [
 			'eventos.novo',
 			'escalas.sugestao',
 			'encontro.chamada',
-			'grupo.mover'
+			'grupo.mover',
+			'premiacoes.criar'
 		]) {
 			expect(ids).not.toContain(proibido);
 		}
@@ -135,10 +138,21 @@ describe('tour guiado: cada papel vê o que as permissões dele abrem', () => {
 				'encontro.veio',
 				'escalas.sugestao',
 				'grupo.mover',
-				'ficha.caminhada'
+				'ficha.caminhada',
+				'ficha.autorizacoes',
+				'premiacoes.criar',
+				'edicao.publicar',
+				'audios.trilha',
+				'emblema.entregar'
 			])
 		);
-		for (const proibido of ['grupos.criar', 'grupo.arquivar', 'ficha.cargo', 'ajustes.saldo']) {
+		for (const proibido of [
+			'grupos.criar',
+			'grupo.arquivar',
+			'ficha.cargo',
+			'ajustes.saldo',
+			'campos.mexer'
+		]) {
 			expect(ids).not.toContain(proibido);
 		}
 
@@ -160,7 +174,8 @@ describe('tour guiado: cada papel vê o que as permissões dele abrem', () => {
 				'ficha.cargo',
 				'ficha.remover',
 				'ajustes.saldo',
-				'contas.link-senha'
+				'contas.link-senha',
+				'campos.mexer'
 			])
 		);
 	});
