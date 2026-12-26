@@ -267,6 +267,22 @@ test.describe('E2E 12 — Tour guiado', () => {
 			await expect(page).toHaveURL(/\/hall-da-fama/);
 		});
 
+		// O pedido vai para a janela que abriu por último, e a gaveta abre depois do tour.
+		await test.step('o voltar do Android fecha o tour também com o Menu aberto por ele', async () => {
+			await atalhos.getByRole('link', { name: 'Menu' }).click();
+			await gaveta.getByRole('button', { name: /Tour guiado/i }).click();
+			await modulo(page, 'Menu').click();
+			await doTour(page).getByRole('button', { name: 'Próximo' }).click();
+			await doTour(page).getByRole('button', { name: 'Pular tela' }).click();
+			await expect(gaveta).toBeVisible();
+			await expect(noPasso(page, 'Menu')).toHaveAttribute('data-pronto', 'true');
+			const aqui = page.url();
+			await voltarDoAndroid(page);
+			await expect(doTour(page)).toHaveCount(0);
+			await expect(gaveta).toHaveCount(0);
+			expect(page.url()).toBe(aqui);
+		});
+
 		erros.verificar();
 	});
 

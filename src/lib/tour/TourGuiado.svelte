@@ -285,12 +285,26 @@
 		e.preventDefault();
 	}
 
-	// O "voltar" fecha o tour, em vez de trocar a tela por baixo dele. No Android, quem
-	// cuida disso é `aoPedirParaFechar`, no `onMount`.
+	// O "voltar" fecha o tour, em vez de trocar a tela por baixo dele.
 	beforeNavigate((navegacao) => {
 		if (navegacao.type !== 'popstate') return;
 		navegacao.cancel();
 		fechar();
+	});
+
+	// No Android, ele é um pedido que vai para a janela que abriu por último. A gaveta do Menu
+	// é uma delas: depois que ela abre, o tour entra de novo na fila.
+	$effect(() => {
+		void tour.menuMovelSolicitado;
+		let saiu = false;
+		let soltar = () => {};
+		void tick().then(() => {
+			if (!saiu) soltar = aoPedirParaFechar({ antes: fecharIndice, fechar });
+		});
+		return () => {
+			saiu = true;
+			soltar();
+		};
 	});
 
 	// Na capa e nos passos, o foco começa no botão que segue.
@@ -302,9 +316,7 @@
 	onMount(() => {
 		const antes = document.activeElement as HTMLElement | null;
 		if (motor.aqui && telaDaqui) motor.irPara(telaDaqui.id);
-		const soltar = aoPedirParaFechar({ antes: fecharIndice, fechar });
 		return () => {
-			soltar();
 			pedido?.abort();
 			palco.destruir();
 			fecharEspaco();
