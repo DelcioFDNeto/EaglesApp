@@ -14,7 +14,7 @@ import { renovarSessao } from '$lib/renovar-sessao';
  * Isto só decide o que MOSTRAR. Quem decide o que a pessoa PODE é o servidor.
  */
 
-type ProximoEvento = { id: string; titulo: string; inicio: string; local: string | null };
+export type ProximoEvento = { id: string; titulo: string; inicio: string; fim?: string };
 
 type DadosSessao = {
 	pessoaId: string | null;
@@ -97,7 +97,12 @@ function aplicarInicio(inicio: CamposInicio) {
 				? (painel.pendencias ?? null)
 				: null,
 		proximoEvento: evento
-			? { id: evento.id, titulo: evento.title, inicio: evento.startsAt, local: evento.location }
+			? {
+					id: evento.id,
+					titulo: evento.title,
+					inicio: evento.startsAt,
+					fim: evento.terminaEm
+				}
 			: null,
 		trocarSenha: inicio.trocarSenha === true,
 		assistente: inicio.assistente === true

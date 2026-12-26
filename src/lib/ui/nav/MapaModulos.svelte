@@ -12,6 +12,7 @@
 	} from '$lib/navegacao';
 	import { instalacao } from '$lib/alertas/instalacao.svelte';
 	import { recentes } from '$lib/recentes.svelte';
+	import type { ProximoEvento } from '$lib/sessao.svelte';
 	import { tema, type PreferenciaTema } from '$lib/tema.svelte';
 
 	/**
@@ -38,7 +39,7 @@
 		itens: ItemNav[];
 		caminho: string;
 		nome?: string | null;
-		proximoEvento?: { id: string; titulo: string; inicio: string } | null;
+		proximoEvento?: ProximoEvento | null;
 		pendencias?: Pendencias | null;
 		saindo?: boolean;
 		animarEntrada?: boolean;

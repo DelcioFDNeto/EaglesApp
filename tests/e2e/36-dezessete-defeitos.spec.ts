@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { criarPelaApi, daquiADias, entrarComo, idsDe, monitorarErros, responder } from './helpers';
+import {
+	cancelarPelaApi,
+	criarPelaApi,
+	daquiADias,
+	entrarComo,
+	idsDe,
+	monitorarErros,
+	responder
+} from './helpers';
 
 // Sem o service worker, para o teste segurar e derrubar respostas da API.
 test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
@@ -147,6 +155,34 @@ test.describe('E2E 36 — Defeitos da auditoria', () => {
 		await expect(page.locator('.stat').filter({ hasText: 'Presentes' })).toContainText('1');
 		await expect(quadro).toContainText('—');
 		await expect(quadro).not.toContainText('%');
+		erros.verificar();
+	});
+
+	test('o encontro que já começou continua no Início e no menu, até terminar', async ({ page }) => {
+		const erros = monitorarErros(page);
+		await entrarComo(page, 'ana@eagles.local');
+		const titulo = 'PG que já começou (E2E)';
+		const id = await criarPelaApi(page, {
+			title: titulo,
+			startsAt: new Date(Date.now() - 5 * 60_000).toISOString()
+		});
+		await page.goto('/inicio', { waitUntil: 'networkidle' });
+		const cartao = page.getByRole('region', { name: titulo });
+		await expect(cartao.getByText('Agora', { exact: true })).toBeVisible();
+
+		await page
+			.getByRole('navigation', { name: 'Atalhos' })
+			.getByRole('link', { name: 'Menu' })
+			.click();
+		await expect(
+			page.getByRole('link', { name: `Encontro acontecendo: ${titulo} agora` })
+		).toBeVisible();
+		await page.keyboard.press('Escape');
+
+		await cartao.getByRole('link', { name: 'Ver encontro' }).click();
+		await expect(page).toHaveURL(new RegExp(`/eventos/${id}$`));
+
+		await cancelarPelaApi(page, id);
 		erros.verificar();
 	});
 });

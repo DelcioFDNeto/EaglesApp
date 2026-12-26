@@ -1,0 +1,28 @@
+/** Quanto falta para o encontro, em poucas palavras, no Início e na saudação do menu. */
+
+const MINUTO = 60_000;
+/** A API antiga não diz quando o encontro termina. */
+const SEM_FIM = 120 * MINUTO;
+
+/** Começou e ainda não terminou. */
+export function emAndamento(inicio: string, fim?: string, agora = new Date()): boolean {
+	const comeco = Date.parse(inicio);
+	return +agora >= comeco && +agora <= (fim ? Date.parse(fim) : comeco + SEM_FIM);
+}
+
+export function contagemDoEncontro(
+	inicio: string,
+	fim?: string,
+	agora = new Date()
+): string | null {
+	const alvo = new Date(inicio);
+	const falta = +alvo - +agora;
+	if (Number.isNaN(falta)) return null;
+	if ((falta > 0 && falta <= 30 * MINUTO) || emAndamento(inicio, fim, agora)) return 'Agora';
+	const dia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+	const dias = Math.round((dia(alvo) - dia(agora)) / 86_400_000);
+	if (dias === 0) return 'Hoje';
+	if (dias === 1) return 'Amanhã';
+	if (dias > 1 && dias <= 14) return `Em ${dias} dias`;
+	return null;
+}

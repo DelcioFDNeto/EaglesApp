@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { emAndamento } from '$lib/inicio/contagem';
+	import type { ProximoEvento } from '$lib/sessao.svelte';
 	import { holofote } from '../holofote';
 	import Icone from '../Icone.svelte';
 
@@ -16,7 +18,7 @@
 		acoes = undefined
 	}: {
 		nome: string;
-		proximoEvento?: { id: string; titulo: string; inicio: string } | null;
+		proximoEvento?: ProximoEvento | null;
 		comoTitulo?: boolean;
 		papel?: string | null;
 		acoes?: Snippet;
@@ -91,12 +93,16 @@
 		{/if}
 	</div>
 	{#if proximoEvento}
+		{@const acontecendo = emAndamento(proximoEvento.inicio, proximoEvento.fim)}
 		<a href="/eventos/{proximoEvento.id}" class="proximo">
 			<Icone nome="calendario" tamanho={14} />
 			<span class="proximo-titulo">
-				<span class="visualmente-oculto">Próximo encontro: </span>{proximoEvento.titulo}
+				<span class="visualmente-oculto">
+					{acontecendo ? 'Encontro acontecendo' : 'Próximo encontro'}:
+				</span>
+				{proximoEvento.titulo}
 			</span>
-			<span class="proximo-quando">{quando(proximoEvento.inicio)}</span>
+			<span class="proximo-quando">{acontecendo ? 'agora' : quando(proximoEvento.inicio)}</span>
 		</a>
 	{/if}
 </section>

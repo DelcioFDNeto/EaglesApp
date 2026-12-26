@@ -18,6 +18,7 @@
 	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import RespostaNoInicio from '$lib/eventos/RespostaNoInicio.svelte';
+	import { contagemDoEncontro } from '$lib/inicio/contagem';
 	import { aoMudar } from '$lib/mudancas';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
@@ -47,21 +48,6 @@
 		if (dashboard.perfil === 'membro') return 'Membro';
 		return null;
 	});
-
-	function contagemEvento(iso: string): string | null {
-		const alvo = new Date(iso);
-		if (Number.isNaN(alvo.getTime())) return null;
-		const agora = new Date();
-		const diffMs = alvo.getTime() - agora.getTime();
-		if (diffMs >= -7_200_000 && diffMs <= 1_800_000) return 'Agora';
-		const dia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-		const dias = Math.round((dia(alvo) - dia(agora)) / 86_400_000);
-		if (dias < 0) return null;
-		if (dias === 0) return 'Hoje';
-		if (dias === 1) return 'Amanhã';
-		if (dias <= 14) return `Em ${dias} dias`;
-		return null;
-	}
 
 	function formatarCentavos(cents: number): string {
 		const inteiro = Math.trunc(cents);
@@ -518,7 +504,10 @@
 			<div class="painel" class:duas-colunas={temLateral}>
 				<div class="coluna">
 					{#if inicio?.proximoEvento}
-						{@const contagem = contagemEvento(inicio.proximoEvento.startsAt)}
+						{@const contagem = contagemDoEncontro(
+							inicio.proximoEvento.startsAt,
+							inicio.proximoEvento.terminaEm
+						)}
 						<section
 							class="destaque ingresso"
 							aria-labelledby="titulo-proximo-evento"

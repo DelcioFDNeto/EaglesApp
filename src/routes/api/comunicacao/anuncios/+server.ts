@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$server/db';
 import {
@@ -77,7 +77,26 @@ export const GET = async ({ request, locals }) => {
 	const meuGrupoId = vinculoGrupo?.groupId ?? null;
 	const meuStatus = perfil?.status ?? 'visitante';
 
-	const linhas = await banco
+	// Primeiro o público, depois os 50 mais novos. Ao contrário, os avisos dos outros tomavam o
+	// lugar dos da pessoa. O texto só é lido para os que vão aparecer.
+	const maisNovos = [desc(announcement.publishedAt), desc(announcement.createdAt)];
+	const publicos = await banco
+		.select({
+			id: announcement.id,
+			status: announcement.status,
+			audienceScope: announcement.audienceScope,
+			groupId: announcement.groupId,
+			targetStatus: announcement.targetStatus,
+			targetRoleKey: announcement.targetRoleKey,
+			authorPersonId: announcement.authorPersonId
+		})
+		.from(announcement)
+		.where(eq(announcement.teamId, actor.teamId))
+		.orderBy(...maisNovos);
+	const leitor = { actor, meuGrupoId, meuStatus, podeCriarGlobal, gruposGerenciados };
+	const visiveis = publicos.filter((a) => anuncioVisivel(a, leitor)).slice(0, 50);
+
+	const anuncios = await banco
 		.select({
 			id: announcement.id,
 			title: announcement.title,
@@ -99,19 +118,13 @@ export const GET = async ({ request, locals }) => {
 		.innerJoin(personTable, eq(personTable.id, announcement.authorPersonId))
 		.leftJoin(groupTable, eq(groupTable.id, announcement.groupId))
 		.leftJoin(eventTable, eq(eventTable.id, announcement.eventId))
-		.where(eq(announcement.teamId, actor.teamId))
-		.orderBy(desc(announcement.publishedAt), desc(announcement.createdAt))
-		.limit(50);
-
-	const visiveis = linhas.filter((a) =>
-		anuncioVisivel(a, {
-			actor,
-			meuGrupoId,
-			meuStatus,
-			podeCriarGlobal,
-			gruposGerenciados
-		})
-	);
+		.where(
+			inArray(
+				announcement.id,
+				visiveis.map((a) => a.id)
+			)
+		)
+		.orderBy(...maisNovos);
 
 	// Opções de público para quem cria: papéis (sem o Master) e estágios.
 	const [papeis, estagios] = podeCriar
@@ -132,7 +145,7 @@ export const GET = async ({ request, locals }) => {
 		podeDirecionarPorPapel: podeCriarGlobal,
 		papeisAlvo: papeis.filter((p) => p.key !== PAPEL_MASTER),
 		estagiosAlvo: estagios.filter((e) => !e.archivedAt).map((e) => ({ key: e.key, nome: e.label })),
-		anuncios: visiveis
+		anuncios
 	});
 };
 

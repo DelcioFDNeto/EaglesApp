@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database } from '$server/db';
 import {
@@ -113,6 +113,9 @@ export function validarPeriodo(inicio: Date, fim: Date | null): ErroRegra | null
 /** Sem término informado, o encontro conta como encerrado 3 horas depois do início. */
 const DURACAO_SEM_TERMINO_MS = 3 * 60 * 60_000;
 
+export const fimDoEncontro = (evento: { startsAt: Date; endsAt: Date | null }): Date =>
+	evento.endsAt ?? new Date(evento.startsAt.getTime() + DURACAO_SEM_TERMINO_MS);
+
 /**
  * O encontro já terminou? Daí em diante ninguém responde mais: um "não vou"
  * dado depois viraria falta avisada na Frequência.
@@ -121,13 +124,22 @@ export function eventoEncerrado(
 	evento: { startsAt: Date; endsAt: Date | null },
 	agora: Date = new Date()
 ): boolean {
-	const fim = evento.endsAt ?? new Date(evento.startsAt.getTime() + DURACAO_SEM_TERMINO_MS);
-	return fim < agora;
+	return fimDoEncontro(evento) < agora;
 }
 
 /** `eventoEncerrado` em SQL. Nunca é nula, para poder ser negada. */
 export const terminouAntesDe = (quando: Date) =>
 	sql<boolean>`coalesce(${eventTable.endsAt}, ${eventTable.startsAt} + ${`${DURACAO_SEM_TERMINO_MS} milliseconds`}::interval) < ${quando.toISOString()}::timestamptz`;
+
+/**
+ * Para achar o encontro de agora ou o próximo, entre os que não terminaram: primeiro o que começou
+ * há menos de 12 horas; depois, o de início mais perto. Assim uma campanha do mês inteiro não
+ * esconde o PG da semana, e o retiro ainda é o de agora no segundo dia.
+ */
+export function ordemDeAgora(agora: Date) {
+	const distancia = sql`extract(epoch from (${eventTable.startsAt} - ${agora.toISOString()}::timestamptz))`;
+	return [desc(sql`(${distancia}) between -43200 and 0`), asc(sql`abs(${distancia})`)];
+}
 
 /**
  * Ordem de agenda, a partir de uma lista em ordem de início: primeiro o que
