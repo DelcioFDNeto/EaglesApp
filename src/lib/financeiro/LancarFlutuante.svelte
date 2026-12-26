@@ -50,7 +50,7 @@
 <style>
 	.lancar {
 		position: fixed;
-		right: var(--esp-4);
+		right: calc(var(--esp-4) + var(--tour-lado, 0px));
 		bottom: calc(var(--altura-barra, 64px) + env(safe-area-inset-bottom, 0px) + var(--esp-4));
 		z-index: 25;
 		display: inline-grid;

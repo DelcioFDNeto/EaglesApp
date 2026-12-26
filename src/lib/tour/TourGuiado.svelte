@@ -19,7 +19,8 @@
 	/**
 	 * O tour guiado: junta o motor (em que passo a pessoa está), o palco (a tela
 	 * do passo) e a luz. No computador, a explicação fica ao lado do botão e os
-	 * controles, no canto; no celular, tudo vai em um cartão embaixo.
+	 * controles, no canto; no celular, tudo vai em um cartão embaixo, ou do lado
+	 * quando ele está deitado.
 	 *
 	 * A moldura só monta este componente com o tour aberto.
 	 */
@@ -37,6 +38,10 @@
 	let demorou = $state(false);
 	let caminho = $state<string | null>(null);
 	let escondida = $state(false);
+
+	/** Celular deitado: embaixo, o cartão cobriria o botão que ele explica. */
+	const DEITADO = '(min-width: 640px) and (max-width: 959px) and (max-height: 520px)';
+	let deitado = $state(matchMedia(DEITADO).matches);
 
 	const computador = $derived(motor.plataforma === 'desktop');
 	const naCapa = $derived(motor.vista === 'capa');
@@ -63,6 +68,7 @@
 		void idDoPasso;
 		const capa = naCapa;
 		void motor.plataforma;
+		void deitado;
 		if (!mira) return;
 		untrack(() => (capa ? recolher() : void chegar()));
 	});
@@ -143,13 +149,18 @@
 
 	// --- Onde cada coisa cabe --------------------------------------------------
 
-	/** Onde o conteúdo está à vista: no celular, entre o topo e o cartão do tour. */
+	/** Onde o conteúdo está à vista: no celular, entre o topo e o cartão do tour, ou ao lado dele. */
 	function area(): Caixa {
 		if (computador || !comando) return { x: 0, y: 0, largura: innerWidth, altura: innerHeight };
 		const acima = document.querySelector(
 			tour.menuMovelSolicitado ? '.gaveta .topo' : '.topo-movel'
 		);
 		const y = Math.max(0, acima?.getBoundingClientRect().bottom ?? 0);
+		if (deitado) {
+			const barra = !tour.menuMovelSolicitado && document.querySelector('.barra-inferior');
+			const base = barra ? barra.getBoundingClientRect().top : innerHeight;
+			return { x: 0, y, largura: comando.offsetLeft - 6, altura: Math.max(0, base - y) };
+		}
 		return {
 			x: 0,
 			y,
@@ -203,7 +214,7 @@
 	 */
 	function abrirEspaco() {
 		const tipo = motor.passo?.tipo;
-		if (!comando || (tipo !== 'tela' && tipo !== 'botao')) return;
+		if (deitado || !comando || (tipo !== 'tela' && tipo !== 'botao')) return;
 		if (comando.offsetHeight <= espaco) return;
 		espaco = comando.offsetHeight;
 		const { style } = document.documentElement;
@@ -212,9 +223,24 @@
 	}
 
 	function fecharEspaco() {
+		espaco = 0;
 		const { style } = document.documentElement;
 		style.removeProperty('--tour-rodape');
 		style.removeProperty('--tour-fundo');
+	}
+
+	// Com o cartão do lado, o app inteiro se aperta na parte que sobra da tela.
+	$effect(() => {
+		if (!deitado || !comando) return;
+		fecharEspaco();
+		const { style } = document.documentElement;
+		style.setProperty('--tour-lado', `${innerWidth - comando.offsetLeft}px`);
+		return () => style.removeProperty('--tour-lado');
+	});
+
+	function aoMudarDeTamanho() {
+		motor.atualizarPlataforma(innerWidth);
+		deitado = matchMedia(DEITADO).matches;
 	}
 
 	// --- Andando sozinho -------------------------------------------------------
@@ -327,12 +353,13 @@
 	});
 </script>
 
-<svelte:window onkeydown={aoTeclar} onresize={() => motor.atualizarPlataforma(innerWidth)} />
+<svelte:window onkeydown={aoTeclar} onresize={aoMudarDeTamanho} />
 <svelte:document onvisibilitychange={() => (escondida = document.hidden)} />
 
 <div
 	class="tour cartao-tour vt-tour"
 	class:computador
+	class:deitado
 	class:para-tras={motor.sentido < 0}
 	class:parado={motor.semMovimento}
 	role="dialog"
@@ -443,6 +470,24 @@
 	.explica.mais,
 	.explica.fim {
 		max-height: min(60dvh, 540px);
+	}
+
+	/* ---------------- Celular deitado: o cartão do lado, de cima a baixo ---------------- */
+
+	.deitado .comando {
+		left: auto;
+		right: calc(env(safe-area-inset-right, 0px) + var(--esp-2));
+		top: var(--esp-2);
+		bottom: calc(env(safe-area-inset-bottom, 0px) + var(--esp-2));
+		display: flex;
+		flex-direction: column;
+		width: min(340px, 48vw);
+	}
+
+	.deitado .explica {
+		flex: 1;
+		min-height: 0;
+		max-height: none;
 	}
 
 	/* ---------------- Computador: controles no canto, explicação no botão ---------------- */

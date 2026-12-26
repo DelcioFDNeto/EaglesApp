@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
 	aceitarConvite,
+	autorizacao,
 	cancelarPelaApi,
 	convidarPelaApi,
 	criarPelaApi,
@@ -32,6 +33,31 @@ async function abrirTour(page: Page) {
 	).toBeVisible();
 }
 
+/** Longe dos anos que os outros testes usam. */
+const PREMIACAO = '/api/hall/premiacoes/2001';
+
+/** Uma premiação com uma disputa: a página dela só abre no tour quando há alguma. */
+async function criarPremiacao(page: Page): Promise<number> {
+	const headers = await autorizacao(page);
+	const criada = await page.request.post('/api/hall/premiacoes', {
+		headers,
+		data: { ano: 2001, copiarAnterior: false }
+	});
+	expect(criada.status()).toBe(201);
+	const quem = (nome: string, venceu: boolean) => ({
+		nomeGrupo: null,
+		venceu,
+		membros: [{ nome }]
+	});
+	const registros = [quem('Fulano de Tal', true), quem('Fulana Prado', false)];
+	const salva = await page.request.put(PREMIACAO, {
+		headers,
+		data: { revisao: 0, categorias: [{ nome: 'Espírito de equipe', registros }] }
+	});
+	expect(salva.status()).toBe(200);
+	return (await salva.json()).revisao;
+}
+
 /**
  * O "voltar" do Android é um pedido de fechar. No computador, esse pedido vem do Esc: aqui ele
  * chega sem passar pelo teclado do tour.
@@ -50,8 +76,8 @@ type Passo = {
 	texto: string;
 	/** A luz achou o que o passo explica. */
 	achou: boolean;
-	/** O cartão ou os controles do tour ficaram por cima do que está iluminado. */
-	coberto: boolean;
+	/** Dá para ver o que a luz mostra: sem o tour por cima, e mais do que uma tirinha. */
+	aVista: boolean;
 	/** Botões fora da tela agora, sem dizer quando aparecem: é um que mudou de nome ou sumiu. */
 	perdidos: string[];
 };
@@ -85,12 +111,13 @@ function andarAteOFim(page: Page): Promise<Passo[]> {
 				titulo: ler('h2'),
 				texto: ler('.texto, .fim p'),
 				achou,
-				coberto:
-					achou &&
-					de.left + 4 < cartao.right &&
-					ate.right - 4 > cartao.left &&
-					de.top + 4 < cartao.bottom &&
-					ate.bottom - 4 > cartao.top,
+				aVista:
+					ate.right - de.left >= 30 &&
+					ate.bottom - de.top >= 30 &&
+					(de.left + 4 >= cartao.right ||
+						ate.right - 4 <= cartao.left ||
+						de.top + 4 >= cartao.bottom ||
+						ate.bottom - 4 <= cartao.top),
 				perdidos: [...tour.querySelectorAll('.ausentes li')]
 					.filter((li) => !li.querySelector('.quando'))
 					.map((li) => `${id} ${li.querySelector('strong')!.textContent}`)
@@ -321,6 +348,7 @@ test.describe('E2E 12 — Tour guiado', () => {
 				title: 'Encontro do tour (E2E)',
 				startsAt: daquiADias(5, 19, 30).toISOString()
 			});
+			const revisao = await criarPremiacao(page);
 
 			const contexto = await browser.newContext({ viewport: tela });
 			const p = await contexto.newPage();
@@ -356,7 +384,7 @@ test.describe('E2E 12 — Tour guiado', () => {
 				'quem não está na tela diz quando aparece (TG-03)'
 			).toEqual([]);
 			expect(
-				passos.filter((x) => x.coberto && tela.width < 960).map((x) => x.id),
+				passos.filter((x) => x.achou && !x.aVista && tela.width < 960).map((x) => x.id),
 				'no celular, o cartão nunca tapa o que ele explica'
 			).toEqual([]);
 			expect(
@@ -377,9 +405,27 @@ test.describe('E2E 12 — Tour guiado', () => {
 			await expect(p.getByText('Tour concluído! Você pode refazê-lo quando quiser.')).toBeVisible();
 			await expect(p.getByRole('button', { name: 'Tour guiado pelo sistema' })).toBeVisible();
 
+			if (papel === 'visitante') {
+				await test.step('com o celular deitado, o cartão fica ao lado do que ele explica', async () => {
+					await p.setViewportSize({ width: 844, height: 390 });
+					await abrirTour(p);
+					await doTour(p)
+						.getByRole('button', { name: /^Começar/ })
+						.click();
+					const deitado = (await andarAteOFim(p)).filter((x) => !/\+$|^fim$/.test(x.id));
+					expect(deitado.length).toBe(botoes.length);
+					expect(deitado.filter((x) => !x.achou || !x.aVista).map((x) => x.id)).toEqual([]);
+				});
+			}
+
 			erros.verificar();
 			await contexto.close();
 			await cancelarPelaApi(page, encontro);
+			const apagada = await page.request.delete(PREMIACAO, {
+				headers: await autorizacao(page),
+				data: { revisao }
+			});
+			expect(apagada.status()).toBe(200);
 		});
 	}
 });

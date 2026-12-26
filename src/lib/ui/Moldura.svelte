@@ -514,6 +514,8 @@
 
 	.moldura {
 		--fim-da-area: var(--esp-4);
+		/* Com o celular deitado, o cartão do tour fica do lado. */
+		padding-right: var(--tour-lado, 0px);
 	}
 
 	/* O fim da tela rola até passar do botão do canto. */

@@ -193,7 +193,7 @@
 
 	.camada {
 		position: fixed;
-		inset: 0;
+		inset: 0 var(--tour-lado, 0px) 0 0;
 		z-index: 60;
 		display: flex;
 		align-items: flex-end;
