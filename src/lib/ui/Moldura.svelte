@@ -5,6 +5,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import Marca from './Marca.svelte';
 	import Icone from './Icone.svelte';
+	import Esqueleto from './Esqueleto.svelte';
 	import Gaveta from './Gaveta.svelte';
 	import MenuLateral from './nav/MenuLateral.svelte';
 	import BarraInferior from './nav/BarraInferior.svelte';
@@ -219,15 +220,17 @@
 		saindo = false;
 	}
 
-	async function abrirMenuMovel(e: MouseEvent) {
+	function abrirMenuMovel(e: MouseEvent) {
 		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		e.preventDefault();
-		try {
-			await baixarMapa();
-			gavetaAberta = !gavetaAberta;
-		} catch {
-			toasts.erro('Não foi possível abrir o menu. Verifique a conexão e tente de novo.');
-		}
+		gavetaAberta = !gavetaAberta;
+		if (gavetaAberta) baixarMapa().catch(semMapa);
+	}
+
+	function semMapa() {
+		if (!gavetaAberta) return;
+		gavetaAberta = false;
+		toasts.erro('Não foi possível abrir o menu. Verifique a conexão e tente de novo.');
 	}
 </script>
 
@@ -327,6 +330,8 @@
 			aoTour={iniciarTour}
 			aoSair={sair}
 		/>
+	{:else}
+		<Esqueleto linhas={8} rotulo="Carregando o menu" />
 	{/if}
 </Gaveta>
 

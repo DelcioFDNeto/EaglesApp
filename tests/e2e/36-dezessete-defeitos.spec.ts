@@ -719,6 +719,30 @@ test.describe('E2E 36 — Gestos no celular', () => {
 		await expect(aviso).toHaveCount(0, { timeout: 8000 });
 	});
 
+	test('o Menu abre no toque, mesmo que a grade ainda esteja chegando', async ({ page }) => {
+		await entrarComo(page, 'ana@eagles.local');
+		let chegar = () => {};
+		const chegada = new Promise<void>((pronto) => (chegar = pronto));
+		await page.route('**/MapaModulos.svelte*', async (rota) => {
+			await chegada;
+			await rota.continue();
+		});
+		await page.goto('/inicio');
+		// O nome só aparece com a tela ligada. Antes disso, "Menu" é um link comum.
+		await expect(page.getByRole('heading', { level: 1, name: /Ana/ })).toBeVisible();
+		await page
+			.getByRole('navigation', { name: 'Atalhos' })
+			.getByRole('link', { name: 'Menu' })
+			.tap();
+		const gaveta = page.getByRole('dialog', { name: 'Menu' });
+		await expect(gaveta.getByText('Carregando o menu')).toBeAttached();
+		await expect(gaveta).toBeVisible();
+
+		chegar();
+		await expect(gaveta.getByRole('link', { name: 'Aniversariantes' })).toBeVisible();
+		await expect(gaveta.getByText('Carregando o menu')).toHaveCount(0);
+	});
+
 	test('o Menu baixa depois da abertura: sem internet, avisa; quando ela volta, abre', async ({
 		page
 	}) => {

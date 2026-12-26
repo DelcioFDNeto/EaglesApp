@@ -1,3 +1,6 @@
+<!-- No celular, o Menu baixa depois da abertura: com o estilo junto, ele nunca abre sem o visual. -->
+<svelte:options css="injected" />
+
 <script lang="ts">
 	import Icone from '../Icone.svelte';
 	import Segmentos from '../Segmentos.svelte';
