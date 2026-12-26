@@ -180,7 +180,7 @@ export const POST = async ({ request, locals }) => {
 	const dados = resultado.data;
 
 	if (dados.audienceScope === 'group' && !dados.groupId) {
-		return json({ erro: 'Selecione o grupo de destino para este aviso.' }, { status: 400 });
+		return json({ erro: 'Selecione o subgrupo de destino para este aviso.' }, { status: 400 });
 	}
 	if (dados.audienceScope === 'status' && !dados.targetStatus) {
 		return json({ erro: 'Selecione o status de destino para este aviso.' }, { status: 400 });
@@ -212,7 +212,7 @@ export const POST = async ({ request, locals }) => {
 			.where(and(eq(groupTable.id, dados.groupId), eq(groupTable.teamId, actor.teamId)))
 			.limit(1);
 		if (!grupo) {
-			return json({ erro: 'Grupo não encontrado.' }, { status: 404 });
+			return json({ erro: 'Subgrupo não encontrado.' }, { status: 404 });
 		}
 	}
 

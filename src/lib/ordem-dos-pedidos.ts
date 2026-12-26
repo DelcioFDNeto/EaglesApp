@@ -24,3 +24,15 @@ export function ordemDosPedidos(): () => () => boolean {
 		};
 	};
 }
+
+/**
+ * Para a lista com filtro: só vale a resposta do último pedido. A de um filtro que a pessoa já
+ * trocou não vale nem quando chega antes.
+ */
+export function soOUltimo(): () => () => boolean {
+	let ultimo = 0;
+	return () => {
+		const este = ++ultimo;
+		return () => este === ultimo;
+	};
+}

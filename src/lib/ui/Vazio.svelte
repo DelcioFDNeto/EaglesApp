@@ -9,6 +9,7 @@
 		titulo,
 		descricao = undefined,
 		texto = undefined,
+		role = 'status',
 		acao = undefined,
 		children = undefined
 	}: {
@@ -18,6 +19,7 @@
 		titulo: string;
 		descricao?: string;
 		texto?: string;
+		role?: 'status' | 'alert';
 		acao?: Snippet;
 		children?: Snippet;
 	} = $props();
@@ -25,7 +27,7 @@
 	const corpo = $derived(texto ?? descricao);
 </script>
 
-<div class="vazio-ui" role="status">
+<div class="vazio-ui" {role}>
 	{#if aguia}
 		<img
 			class="aguia"

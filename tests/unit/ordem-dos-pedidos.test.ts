@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ordemDosPedidos } from '../../src/lib/ordem-dos-pedidos';
+import { ordemDosPedidos, soOUltimo } from '../../src/lib/ordem-dos-pedidos';
 
 describe('respostas na ordem dos pedidos', () => {
 	it('na ordem certa, toda resposta vale', () => {
@@ -46,5 +46,26 @@ describe('respostas na ordem dos pedidos', () => {
 		const antiga = uma();
 		outra()();
 		expect(antiga()).toBe(true);
+	});
+});
+
+describe('soOUltimo', () => {
+	it('a resposta de um filtro que já mudou não vale, nem se chegar antes', () => {
+		const pedir = soOUltimo();
+		const abertas = pedir();
+		const concluidas = pedir();
+
+		expect(abertas()).toBe(false);
+		expect(concluidas()).toBe(true);
+		expect(abertas()).toBe(false);
+	});
+
+	it('cada lista tem a sua vez', () => {
+		const tarefas = soOUltimo();
+		const avisos = soOUltimo();
+		const daTarefa = tarefas();
+		avisos();
+
+		expect(daTarefa()).toBe(true);
 	});
 });

@@ -18,16 +18,15 @@
 	} from '$lib/aniversariantes/mes';
 	import type { Aniversariante, Mes } from '$lib/aniversariantes/tipos';
 	import { api } from '$lib/api';
+	import { pedir } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
-	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
-
-	const SEM_CONEXAO = 'Você está offline. Tente novamente quando a conexão voltar.';
 
 	let hoje = $state.raw(hojeDaEquipe());
 	const ver = $derived(lerMes(page.url.searchParams, hoje));
@@ -47,19 +46,12 @@
 		const { [c]: _, ...outros } = erros;
 		erros = outros;
 		try {
-			const res = await api.get(`/api/calendario/aniversariantes?mes=${m.mes}&ano=${m.ano}`);
-			const corpo = await res.json().catch(() => ({}));
-			if (!res.ok) throw new Error(corpo.erro);
+			const corpo = await pedir<{ aniversariantes?: Aniversariante[] }>(
+				api.get(`/api/calendario/aniversariantes?mes=${m.mes}&ano=${m.ano}`)
+			);
 			meses = { ...meses, [c]: corpo.aniversariantes ?? [] };
 		} catch (e) {
-			const motivo = e instanceof Error ? e.message : '';
-			erros = {
-				...erros,
-				[c]:
-					motivo === 'sem_conexao'
-						? SEM_CONEXAO
-						: motivo || 'Não foi possível carregar os aniversariantes.'
-			};
+			erros = { ...erros, [c]: (e as Error).message };
 		} finally {
 			pedindo.delete(c);
 		}
@@ -152,14 +144,14 @@
 		if (avisando) return;
 		avisando = true;
 		try {
-			const res = await api.post('/api/calendario/aniversariantes/notificar', {});
-			const corpo = await res.json().catch(() => ({}));
-			if (!res.ok) toasts.erro(corpo.erro ?? 'Não foi possível enviar os avisos de aniversário.');
-			else if (corpo.total > 0) toasts.sucesso('Aviso de aniversário enviado para a equipe.');
+			const { total } = await pedir<{ total: number }>(
+				api.post('/api/calendario/aniversariantes/notificar', {}),
+				'Não foi possível enviar os avisos de aniversário.'
+			);
+			if (total > 0) toasts.sucesso('Aviso de aniversário enviado para a equipe.');
 			else toasts.info('A equipe já recebeu o aviso de hoje.');
 		} catch (e) {
-			const offline = e instanceof Error && e.message === 'sem_conexao';
-			toasts.erro(offline ? SEM_CONEXAO : 'Não foi possível enviar os avisos de aniversário.');
+			toasts.erro((e as Error).message);
 		} finally {
 			avisando = false;
 		}
@@ -255,8 +247,12 @@
 								texto="Falta alguém? O dia vem da data de nascimento que está no cadastro."
 							/>
 						{:else if erro}
-							<Aviso tom="erro">{erro}</Aviso>
-							<Botao variante="secundario" onclick={() => buscar(ver)}>Tentar de novo</Botao>
+							<FalhaAoCarregar
+								icone="bolo"
+								oQue="os aniversariantes"
+								motivo={erro}
+								aoTentar={() => buscar(ver)}
+							/>
 						{:else}
 							<Esqueleto variante="lista" linhas={3} rotulo="Carregando aniversariantes" />
 						{/if}

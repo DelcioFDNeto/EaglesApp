@@ -5,9 +5,11 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { pedir, pedirSePuder } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 
@@ -23,7 +25,7 @@
 		podeTirarDeTodos: false,
 		podeVerPessoas: false
 	});
-	let carregando = $state(true);
+	let naoExiste = $state(false);
 	let erro = $state<string | undefined>(undefined);
 	let mensagem = $state<string | undefined>(undefined);
 
@@ -58,34 +60,27 @@
 	onMount(carregar);
 
 	async function carregar() {
-		erro = undefined;
+		const resposta = api.get(`/api/grupos/${grupoId}`);
 		try {
-			const res = await api.get(`/api/grupos/${grupoId}`);
-			const data = await res.json().catch(() => ({}));
-			if (!res.ok) {
-				erro = data.erro ?? 'Não foi possível carregar o grupo.';
-				return;
-			}
+			const status = (await resposta.catch(() => null))?.status;
+			// 400: o endereço nem é de um subgrupo.
+			naoExiste = status === 404 || status === 400;
+			if (naoExiste) return;
+
+			const data = await pedir<any>(resposta);
 			grupo = data.grupo;
+			erro = undefined;
 			membros = data.membros ?? [];
 			movimentacao = data.movimentacao ?? [];
 			permissoes = data.permissoes ?? permissoes;
 			selecionados = selecionados.filter((id) => membros.some((m) => m.id === id));
 
 			if (permissoes.podeTransferir && destinos.length === 0) {
-				const r = await api.get('/api/grupos');
-				if (r.ok) {
-					const d = await r.json();
-					destinos = (d.grupos ?? []).filter((g: any) => g.id !== grupoId);
-				}
+				const d = await pedirSePuder<any>(api.get('/api/grupos'));
+				destinos = (d?.grupos ?? []).filter((g: any) => g.id !== grupoId);
 			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Os dados do grupo podem estar desatualizados.'
-					: 'Erro ao carregar o grupo.';
-		} finally {
-			carregando = false;
+		} catch (e) {
+			erro = (e as Error).message;
 		}
 	}
 
@@ -230,7 +225,7 @@
 		{:else}
 			<header>
 				<div class="topo">
-					<h1>{grupo?.name || 'Carregando…'}</h1>
+					<h1>{grupo?.name ?? (naoExiste ? 'Subgrupo não encontrado' : 'Subgrupo')}</h1>
 					{#if grupo?.arquivado}<span class="arquivado">Arquivado</span>{/if}
 				</div>
 				{#if grupo?.description}<p class="sub">{grupo.description}</p>{/if}
@@ -286,16 +281,22 @@
 			</div>
 		{/if}
 
-		{#if erro}
+		{#if erro && grupo}
 			<Aviso tom="erro">{erro}</Aviso>
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
 		{/if}
 
-		{#if carregando && !grupo}
+		{#if naoExiste}
+			<p class="sub">
+				Confira o endereço ou escolha um na <a href="/grupos">lista de subgrupos</a>.
+			</p>
+		{:else if !grupo && erro}
+			<FalhaAoCarregar icone="grupos" oQue="o subgrupo" motivo={erro} aoTentar={carregar} />
+		{:else if !grupo}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando subgrupo" />
-		{:else if grupo}
+		{:else}
 			<div class="grupo-resumo">
 				<p class="contagem tabular">
 					{membros.length}

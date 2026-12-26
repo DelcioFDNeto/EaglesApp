@@ -35,7 +35,7 @@ export const GET = async ({ request, url, locals }) => {
 		groupsWhere(actor, 'group.view').length > 0;
 
 	if (!podeVer) {
-		return json({ erro: 'Sem permissão para ver grupos.' }, { status: 403 });
+		return json({ erro: 'Sem permissão para ver subgrupos.' }, { status: 403 });
 	}
 
 	// Arquivados só aparecem para quem pode reativá-los, e só se pedir.
@@ -129,7 +129,7 @@ export const POST = async ({ request, locals }) => {
 		.returning();
 
 	if (!novoGrupo) {
-		return json({ erro: 'Não foi possível criar o grupo.' }, { status: 500 });
+		return json({ erro: 'Não foi possível criar o subgrupo.' }, { status: 500 });
 	}
 
 	await audit(banco, {

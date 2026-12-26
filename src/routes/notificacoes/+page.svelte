@@ -5,11 +5,14 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import AlertasDesteAparelho from '$lib/alertas/AlertasDesteAparelho.svelte';
 	import { buscarAlertasDaPessoa, lerAparelho } from '$lib/alertas/aparelho';
 	import { situacaoDosAlertas, type AlertasDaPessoa, type Aparelho } from '$lib/alertas/regras';
+	import { soOUltimo } from '$lib/ordem-dos-pedidos';
+	import { pedir } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 
@@ -31,13 +34,17 @@
 	let filtroTipo = $state<FiltroTipo>('todos');
 	let busca = $state('');
 	let carregando = $state(true);
+	/** A lista na tela é a do filtro escolhido. */
+	let carregou = $state(false);
 	let erro = $state<string | undefined>(undefined);
+	const falhou = $derived(Boolean(erro) && !carregou);
 	let mensagem = $state<string | undefined>(undefined);
 
-	let notificacoesAtivasNoSistema = $state(false);
+	// `undefined`: o servidor ainda não disse.
+	let notificacoesAtivasNoSistema = $state<boolean | undefined>(undefined);
 	let podeGerarLembretes = $state(false);
 	let whatsappDisponivel = $state(false);
-	let naoLidas = $state(0);
+	let naoLidas = $state<number | undefined>(undefined);
 	let notificacoes = $state<ItemNotificacao[]>([]);
 
 	let marcandoTodas = $state(false);
@@ -110,20 +117,25 @@
 
 	onMount(carregarTudo);
 
-	async function carregarNotificacoes(novoFiltro: Filtro = filtro) {
-		const query = novoFiltro === 'nao_lidas' ? '?apenasNaoLidas=1' : '';
-		const res = await api.get(`/api/notificacoes${query}`);
-		if (!res.ok) {
-			const d = await res.json().catch(() => ({}));
-			throw new Error(d.erro ?? 'Não foi possível carregar suas notificações.');
+	const pedirLista = soOUltimo();
+
+	async function carregarNotificacoes() {
+		const vale = pedirLista();
+		const query = filtro === 'nao_lidas' ? '?apenasNaoLidas=1' : '';
+		try {
+			const d = await pedir<any>(api.get(`/api/notificacoes${query}`));
+			if (!vale()) return;
+			notificacoesAtivasNoSistema = Boolean(d.notificacoesAtivasNoSistema);
+			podeGerarLembretes = Boolean(d.podeGerarLembretes);
+			whatsappDisponivel = Boolean(d.whatsappDisponivel);
+			naoLidas = d.naoLidas ?? 0;
+			notificacoes = d.notificacoes ?? [];
+			sessao.setNotificacoesNaoLidas(d.naoLidas ?? 0);
+			carregou = true;
+			erro = undefined;
+		} catch (e) {
+			if (vale()) erro = (e as Error).message;
 		}
-		const d = await res.json();
-		notificacoesAtivasNoSistema = Boolean(d.notificacoesAtivasNoSistema);
-		podeGerarLembretes = Boolean(d.podeGerarLembretes);
-		whatsappDisponivel = Boolean(d.whatsappDisponivel);
-		naoLidas = typeof d.naoLidas === 'number' ? d.naoLidas : 0;
-		notificacoes = d.notificacoes ?? [];
-		sessao.setNotificacoesNaoLidas(naoLidas);
 	}
 
 	async function carregarAlertas() {
@@ -131,30 +143,16 @@
 	}
 
 	async function carregarTudo() {
-		carregando = true;
-		erro = undefined;
-		try {
-			await Promise.all([carregarNotificacoes(filtro), carregarAlertas()]);
-		} catch (e: unknown) {
-			const msg = e instanceof Error ? e.message : '';
-			erro =
-				msg === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando a conexão voltar.'
-					: msg || 'Não foi possível carregar as notificações.';
-		} finally {
-			carregando = false;
-		}
+		await Promise.all([carregarNotificacoes(), carregarAlertas()]);
+		carregando = false;
 	}
 
-	async function trocarFiltro(novo: Filtro) {
+	function trocarFiltro(novo: Filtro) {
 		if (filtro === novo) return;
 		filtro = novo;
+		carregou = false;
 		erro = undefined;
-		try {
-			await carregarNotificacoes(novo);
-		} catch (e: unknown) {
-			erro = e instanceof Error ? e.message : 'Não foi possível atualizar a lista.';
-		}
+		void carregarNotificacoes();
 	}
 
 	async function marcarComoLida(id: string) {
@@ -173,8 +171,9 @@
 			} else {
 				notificacoes = notificacoes.map((n) => (n.id === id ? { ...n, readAt: agoraIso } : n));
 			}
-			naoLidas = typeof d.naoLidas === 'number' ? d.naoLidas : Math.max(0, naoLidas - 1);
-			sessao.setNotificacoesNaoLidas(naoLidas);
+			const restam = typeof d.naoLidas === 'number' ? d.naoLidas : Math.max(0, (naoLidas ?? 0) - 1);
+			naoLidas = restam;
+			sessao.setNotificacoesNaoLidas(restam);
 		} catch {
 			erro = 'Erro ao atualizar a notificação.';
 		} finally {
@@ -224,7 +223,7 @@
 			const okMsg = d.mensagem ?? 'Verificação de lembretes concluída.';
 			mensagem = okMsg;
 			toasts.sucesso(okMsg);
-			await carregarNotificacoes(filtro);
+			await carregarNotificacoes();
 		} catch {
 			erro = 'Erro ao disparar lembretes.';
 		} finally {
@@ -245,7 +244,7 @@
 			notificacoes = notificacoes.filter((n) => n.id !== id);
 			if (typeof d.naoLidas === 'number') {
 				naoLidas = d.naoLidas;
-				sessao.setNotificacoesNaoLidas(naoLidas);
+				sessao.setNotificacoesNaoLidas(d.naoLidas);
 			}
 		} catch {
 			erro = 'Erro ao remover a notificação.';
@@ -296,7 +295,7 @@
 		<header class="cabecalho-tela">
 			<h1>Notificações</h1>
 			<p class="sub">
-				{#if naoLidas > 0}
+				{#if naoLidas}
 					Você tem {naoLidas}
 					{naoLidas === 1 ? 'notificação não lida' : 'notificações não lidas'}.
 				{:else}
@@ -315,7 +314,7 @@
 			</div>
 		</header>
 
-		{#if !carregando && !notificacoesAtivasNoSistema}
+		{#if !carregando && notificacoesAtivasNoSistema === false}
 			<Aviso tom="aviso" titulo="Notificações automáticas desligadas">
 				As notificações automáticas estão desativadas nas configurações dos Eagles.
 				{#if podeAbrirAdmin}
@@ -326,15 +325,8 @@
 			</Aviso>
 		{/if}
 
-		{#if erro}
-			<Aviso tom="erro">
-				{erro}
-				{#if !carregando && notificacoes.length === 0}
-					<div class="retry-wrap">
-						<Botao variante="secundario" onclick={carregarTudo}>Tentar novamente</Botao>
-					</div>
-				{/if}
-			</Aviso>
+		{#if erro && carregou}
+			<Aviso tom="erro">{erro}</Aviso>
 		{/if}
 
 		{#if mensagem}
@@ -352,30 +344,36 @@
 					aoTrocar={trocarFiltro}
 				/>
 
-				<div class="acoes-topo">
-					{#if naoLidas > 0}
-						<Botao variante="secundario" onclick={marcarTodasComoLidas} carregando={marcandoTodas}>
-							Marcar todas como lidas
-						</Botao>
-					{/if}
-					{#if temLidas}
-						<Botao variante="secundario" onclick={limparLidas} carregando={limpandoLidas}>
-							Limpar lidas
-						</Botao>
-					{/if}
-					{#if podeGerarLembretes}
-						<Botao
-							variante="secundario"
-							onclick={gerarLembretesAgora}
-							carregando={gerandoLembretes}
-							desabilitado={!notificacoesAtivasNoSistema}
-						>
-							Gerar lembretes agora
-						</Botao>
-					{/if}
-				</div>
+				{#if !falhou}
+					<div class="acoes-topo">
+						{#if naoLidas}
+							<Botao
+								variante="secundario"
+								onclick={marcarTodasComoLidas}
+								carregando={marcandoTodas}
+							>
+								Marcar todas como lidas
+							</Botao>
+						{/if}
+						{#if temLidas}
+							<Botao variante="secundario" onclick={limparLidas} carregando={limpandoLidas}>
+								Limpar lidas
+							</Botao>
+						{/if}
+						{#if podeGerarLembretes}
+							<Botao
+								variante="secundario"
+								onclick={gerarLembretesAgora}
+								carregando={gerandoLembretes}
+								desabilitado={!notificacoesAtivasNoSistema}
+							>
+								Gerar lembretes agora
+							</Botao>
+						{/if}
+					</div>
+				{/if}
 
-				{#if notificacoes.length > 0}
+				{#if notificacoes.length > 0 && !falhou}
 					<div class="filtros-tipo" role="group" aria-label="Filtrar por tipo de notificação">
 						{#each TIPOS_FILTRO as t (t.valor)}
 							<button
@@ -400,7 +398,16 @@
 				{/if}
 			</div>
 
-			{#if notificacoesVisiveis.length === 0}
+			{#if falhou}
+				<FalhaAoCarregar
+					icone="sino"
+					oQue="as notificações"
+					motivo={erro}
+					aoTentar={carregarTudo}
+				/>
+			{:else if !carregou && notificacoes.length === 0}
+				<Esqueleto variante="lista" linhas={4} rotulo="Carregando notificações" />
+			{:else if notificacoesVisiveis.length === 0}
 				<Vazio
 					aguia={!busca.trim() && filtroTipo === 'todos' ? 'asas' : undefined}
 					icone="sino"
@@ -486,10 +493,6 @@
 		min-height: var(--toque-min);
 		font-size: var(--texto-sm);
 		font-weight: 600;
-	}
-
-	.retry-wrap {
-		margin-top: var(--esp-2);
 	}
 
 	.barra-controles {

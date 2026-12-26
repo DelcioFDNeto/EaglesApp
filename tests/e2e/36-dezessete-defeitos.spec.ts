@@ -7,11 +7,13 @@ import {
 	daquiADias,
 	entrarComo,
 	entregarEmblemaPelaApi,
+	escalarPelaApi,
 	idsDe,
 	monitorarErros,
 	pngDeTeste,
 	responder,
-	SENHA_DEV
+	SENHA_DEV,
+	verificarSemOverflow
 } from './helpers';
 
 // Sem o service worker, para o teste segurar e derrubar respostas da API.
@@ -483,6 +485,146 @@ test.describe('E2E 36 — Defeitos da auditoria', () => {
 		await atrasada;
 		await page.waitForTimeout(400);
 		await expect(avisoDoEmblema(page, emblema)).toHaveCount(0);
+	});
+
+	test('sem internet, nenhuma tela diz que não há nada: diz que não carregou, e tenta de novo', async ({
+		page
+	}) => {
+		test.setTimeout(90_000);
+		await entrarComo(page, 'dev@eagles.local');
+		let semRede = false;
+		await page.route('**/api/**', (rota) => (semRede ? rota.abort() : rota.continue()));
+
+		const telas: Array<[rota: string, oQue: string, falsa: RegExp]> = [
+			['/tarefas', 'as tarefas', /Nenhuma tarefa/],
+			['/eventos', 'os eventos', /Nenhum (evento|encontro)/],
+			['/eventos/tipos', 'os tipos de evento', /Nenhum tipo/],
+			['/responsabilidades', 'as escalas', /Nenhuma responsabilidade/],
+			['/comunicacao', 'os avisos', /Nenhum aviso/],
+			['/grupos', 'os subgrupos', /Ainda não há/],
+			['/notificacoes', 'as notificações', /Nenhuma notificação|automáticas desligadas/],
+			['/assistente', 'o Asa', /está desligado/],
+			['/admin?aba=auditoria', 'a administração', /Nenhum registro/]
+		];
+		for (const [rota, oQue, falsa] of telas) {
+			semRede = true;
+			await page.goto(rota);
+			const conteudo = page.getByRole('main');
+			const falha = conteudo.getByRole('alert');
+			await expect(falha).toContainText(`Não foi possível carregar ${oQue}`);
+			await expect(falha).toContainText('Sem conexão. Tente de novo quando a internet voltar.');
+			await expect(conteudo.getByText(falsa)).toHaveCount(0);
+
+			semRede = false;
+			await falha.getByRole('button', { name: 'Tentar de novo' }).click();
+			await expect(falha).toHaveCount(0);
+			await verificarSemOverflow(page, rota);
+		}
+	});
+
+	test('se só uma parte da tela falha no servidor, ela também não diz que não há nada', async ({
+		page
+	}) => {
+		await entrarComo(page, 'ana@eagles.local');
+		const partes: Array<[rota: string, api: string, falsa: RegExp]> = [
+			['/comunicacao', '**/api/comunicacao/anuncios', /Nenhum aviso/],
+			['/responsabilidades', '**/api/escalas/minhas', /Nenhuma responsabilidade/]
+		];
+		for (const [rota, api, falsa] of partes) {
+			await page.route(api, (r) => r.fulfill({ status: 500, json: { message: 'x' } }));
+			await page.goto(rota);
+			const conteudo = page.getByRole('main');
+			await expect(conteudo.getByRole('alert')).toContainText(
+				'O servidor não conseguiu responder. Tente de novo em alguns instantes.'
+			);
+			await expect(conteudo.getByText(falsa)).toHaveCount(0);
+			await page.unroute(api);
+		}
+	});
+
+	test('tela que não baixou, subgrupo que não existe e aniversários sem internet: tudo em português', async ({
+		page
+	}) => {
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/grupos/018f0000-0000-7000-8000-00000000dead', { waitUntil: 'networkidle' });
+		const conteudo = page.getByRole('main');
+		await expect(conteudo).toContainText('Subgrupo não encontrado');
+		await expect(conteudo).not.toContainText('Carregando');
+		// O nome que não veio não entra em "Visitados recentemente".
+		await expect(page).toHaveTitle('Subgrupo · Eagles');
+
+		await page.route('**/api/calendario/aniversariantes*', (r) => r.abort());
+		await page.goto('/aniversariantes');
+		await expect(conteudo.getByRole('alert')).toContainText(
+			'Sem conexão. Tente de novo quando a internet voltar.'
+		);
+
+		await page.route('**/src/routes/draft/+page.svelte*', (r) => r.abort());
+		const menu = await abrirMenu(page);
+		await menu.getByRole('link', { name: 'Draft', exact: true }).click();
+		await expect(page.getByRole('alert')).toHaveText(
+			'Esta tela não baixou. Confira a internet e tente de novo.'
+		);
+	});
+
+	test('trocar o filtro das tarefas com internet lenta não traz de volta a lista de antes', async ({
+		page
+	}) => {
+		await entrarComo(page, 'ana@eagles.local');
+		const criada = await page.request.post('/api/tarefas', {
+			headers: await autorizacao(page),
+			data: { titulo: 'Tarefa aberta (E2E 36)' }
+		});
+		expect(criada.ok(), await criada.text()).toBe(true);
+		await page.goto('/tarefas', { waitUntil: 'networkidle' });
+		const aberta = page.getByText('Tarefa aberta (E2E 36)');
+		await expect(aberta).toBeVisible();
+
+		let entregar = () => {};
+		const depois = new Promise<void>((r) => (entregar = r));
+		await page.route('**/api/tarefas?status=todas*', async (rota) => {
+			const resposta = await rota.fetch();
+			await depois;
+			await rota.fulfill({ response: resposta });
+		});
+		await page.getByRole('button', { name: 'Todas', exact: true }).click();
+		await page.getByRole('button', { name: 'Concluídas', exact: true }).click();
+		await expect(aberta).toHaveCount(0);
+		const atrasada = page.waitForEvent('requestfinished', (r) => r.url().includes('status=todas'));
+		entregar();
+		await atrasada;
+		await page.waitForTimeout(400);
+		await expect(aberta).toHaveCount(0);
+	});
+
+	test('escala por encontro, sem internet: a de um não aparece com o nome do outro', async ({
+		page
+	}) => {
+		await entrarComo(page, 'bruno@eagles.local');
+		const [comEscala, semEscala] = await Promise.all(
+			['com', 'sem'].map((qual, i) =>
+				criarPelaApi(page, {
+					title: `Encontro ${qual} escala (E2E 36)`,
+					startsAt: daquiADias(13 + i, 19, 0).toISOString()
+				})
+			)
+		);
+		await escalarPelaApi(page, comEscala!, 'Marina Souza Albuquerque');
+		await page.goto(`/responsabilidades?eventoId=${comEscala}`, { waitUntil: 'networkidle' });
+		const escala = page.getByRole('region', { name: 'Escala por encontro' });
+		const marina = escala.getByRole('listitem').filter({ hasText: 'Marina Souza Albuquerque' });
+		await expect(marina).toBeVisible();
+
+		await page.route('**/api/escalas?eventoId=*', (r) => r.abort());
+		await escala.getByLabel('Encontro').selectOption(semEscala!);
+		const falha = escala.getByRole('alert');
+		await expect(falha).toContainText('Não foi possível carregar a escala deste encontro');
+		await expect(marina).toHaveCount(0);
+
+		await page.unroute('**/api/escalas?eventoId=*');
+		await falha.getByRole('button', { name: 'Tentar de novo' }).click();
+		await expect(escala.getByText('Nenhuma responsabilidade definida ainda')).toBeVisible();
+		for (const id of [comEscala!, semEscala!]) await cancelarPelaApi(page, id);
 	});
 });
 

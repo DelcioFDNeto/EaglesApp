@@ -4,12 +4,15 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Interruptor from '$ui/Interruptor.svelte';
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
 	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import { aoMudar } from '$lib/mudancas';
+	import { soOUltimo } from '$lib/ordem-dos-pedidos';
+	import { pedir, pedirSePuder } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
@@ -40,8 +43,10 @@
 	let podeCriar = $state(false);
 	let criaSemGrupo = $state(false);
 	let gruposGerenciaveis = $state<string[] | null>(null);
-	let carregando = $state(true);
+	/** A lista na tela é a do filtro escolhido. */
+	let carregou = $state(false);
 	let erro = $state<string | undefined>();
+	const carregando = $derived(!carregou && !erro && tarefas.length === 0);
 	let mensagem = $state<string | undefined>();
 	let salvandoId = $state<string | null>(null);
 
@@ -70,33 +75,46 @@
 
 	async function abrir() {
 		await carregar();
-		if (podeCriar) {
-			const [rp, rg] = await Promise.all([api.get('/api/pessoas'), api.get('/api/grupos')]);
-			if (rp.ok)
-				pessoas = ((await rp.json()).pessoas ?? []).map((p: any) => ({ id: p.id, nome: p.nome }));
-			if (rg.ok) grupos = (await rg.json()).grupos ?? [];
+		if (!podeCriar) return;
+		try {
+			const [dp, dg] = await Promise.all([
+				pedirSePuder<{ pessoas: typeof pessoas }>(api.get('/api/pessoas')),
+				pedirSePuder<{ grupos: typeof grupos }>(api.get('/api/grupos'))
+			]);
+			pessoas = (dp?.pessoas ?? []).map((p) => ({ id: p.id, nome: p.nome }));
+			grupos = dg?.grupos ?? [];
 			if (!criaSemGrupo && gruposDoForm.length > 0) novoGrupo = gruposDoForm[0]!.id;
+		} catch (e) {
+			erro = `As pessoas e os subgrupos de "Nova tarefa" não vieram. ${(e as Error).message}`;
 		}
 	}
 
-	async function carregar() {
+	function filtrar() {
+		carregou = false;
 		erro = undefined;
+		void carregar();
+	}
+
+	const pedirLista = soOUltimo();
+
+	async function carregar() {
+		const vale = pedirLista();
 		try {
-			const qs = `?status=${filtro}${somenteMinhas ? '&minhas=1' : ''}`;
-			const res = await api.get(`/api/tarefas${qs}`);
-			const d = await res.json().catch(() => ({}));
-			if (!res.ok) {
-				erro = d.erro ?? 'Não foi possível carregar as tarefas.';
-				return;
-			}
+			const d = await pedir<{
+				tarefas: Tarefa[];
+				podeCriar: boolean;
+				criaSemGrupo: boolean;
+				gruposGerenciaveis: string[] | null;
+			}>(api.get(`/api/tarefas?status=${filtro}${somenteMinhas ? '&minhas=1' : ''}`));
+			if (!vale()) return;
 			tarefas = d.tarefas ?? [];
 			podeCriar = d.podeCriar;
 			criaSemGrupo = d.criaSemGrupo;
 			gruposGerenciaveis = d.gruposGerenciaveis;
-		} catch {
-			erro = 'Sem conexão. Não foi possível carregar as tarefas.';
-		} finally {
-			carregando = false;
+			carregou = true;
+			erro = undefined;
+		} catch (e) {
+			if (vale()) erro = (e as Error).message;
 		}
 	}
 
@@ -175,7 +193,7 @@
 			<p class="sub">O que ficou combinado nas reuniões e quem cuida de cada coisa.</p>
 		</header>
 
-		{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
+		{#if erro && carregou}<Aviso tom="erro">{erro}</Aviso>{/if}
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
 		<div class="barra">
@@ -185,14 +203,10 @@
 				rotuloGrupo="Mostrar"
 				aoTrocar={(v) => {
 					filtro = v;
-					carregar();
+					filtrar();
 				}}
 			/>
-			<Interruptor
-				bind:ligado={somenteMinhas}
-				rotulo="Só as minhas"
-				aoAlternar={() => carregar()}
-			/>
+			<Interruptor bind:ligado={somenteMinhas} rotulo="Só as minhas" aoAlternar={filtrar} />
 		</div>
 
 		{#if podeCriar}
@@ -251,6 +265,8 @@
 
 		{#if carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando tarefas" />
+		{:else if erro && !carregou}
+			<FalhaAoCarregar icone="tarefas" oQue="as tarefas" motivo={erro} aoTentar={abrir} />
 		{:else if tarefas.length === 0}
 			<Vazio
 				aguia={filtro === 'aberta' ? 'asas' : undefined}

@@ -6,6 +6,7 @@
 	import BlocoData from '$ui/BlocoData.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
@@ -14,6 +15,7 @@
 	import LinhaFeriado from '$lib/eventos/LinhaFeriado.svelte';
 	import MarcaFeriado from '$lib/eventos/MarcaFeriado.svelte';
 	import { aoMudar } from '$lib/mudancas';
+	import { pedir } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { descreverFeriado, feriadosDoAno, feriadosDoDia } from '$shared/feriados';
 
@@ -66,8 +68,9 @@
 	const hojeChave = chaveDia(new Date());
 	let diaSelecionado = $state(hojeChave);
 	let podeCriar = $state(false);
-	let carregando = $state(true);
+	let carregou = $state(false);
 	let erro = $state<string | undefined>(undefined);
+	const carregando = $derived(!carregou && !erro);
 
 	const eventosFiltrados = $derived(
 		tipoFiltro ? eventos.filter((e) => e.eventType?.id === tipoFiltro) : eventos
@@ -257,31 +260,18 @@
 		})
 	);
 
-	/** `noLugar`: a lista que está na tela só troca quando a nova chega. */
-	async function carregar(noLugar = false) {
-		carregando = !noLugar;
-		erro = undefined;
+	/** A lista que está na tela só troca quando a nova chega. */
+	async function carregar() {
 		try {
-			const resEventos = await api.get('/api/eventos');
-
-			if (resEventos.ok) {
-				const data = await resEventos.json();
-				eventos = data.eventos ?? [];
-				tipos = data.tipos ?? [];
-				podeCriar = Boolean(data.podeCriar);
-			} else {
-				const data = await resEventos.json().catch(() => ({}));
-				erro = data.erro ?? 'Não foi possível carregar os eventos.';
-			}
-
+			const data = await pedir<any>(api.get('/api/eventos'));
+			eventos = data.eventos ?? [];
+			tipos = data.tipos ?? [];
+			podeCriar = Boolean(data.podeCriar);
+			carregou = true;
+			erro = undefined;
 			void garantirAniversariantes([referencia]);
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Os eventos podem estar desatualizados.'
-					: 'Não foi possível carregar os eventos.';
-		} finally {
-			carregando = false;
+		} catch (e) {
+			erro = (e as Error).message;
 		}
 	}
 
@@ -290,7 +280,7 @@
 		carregamento = carregar();
 		return aoMudar(() => {
 			void sessao.atualizar();
-			void carregar(true);
+			void carregar();
 		});
 	});
 
@@ -448,14 +438,14 @@
 			{/if}
 		</header>
 
-		{#if erro}
+		{#if erro && carregou}
 			<Aviso tom="erro">
-				{erro}
-				<button type="button" class="link-acao" onclick={() => carregar()}>Tentar novamente</button>
+				A lista não foi atualizada. {erro}
+				<button type="button" class="link-acao" onclick={carregar}>Tentar de novo</button>
 			</Aviso>
 		{/if}
 
-		{#if !carregando}
+		{#if carregou}
 			<div class="controles-agenda">
 				<Segmentos
 					opcoes={OPCOES_VISAO}
@@ -500,6 +490,8 @@
 
 		{#if carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando eventos" />
+		{:else if !carregou}
+			<FalhaAoCarregar icone="eventos" oQue="os eventos" motivo={erro} aoTentar={carregar} />
 		{:else if visao === 'lista' && eventos.length === 0}
 			<Vazio
 				aguia="mergulho"

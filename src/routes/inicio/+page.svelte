@@ -9,9 +9,9 @@
 	import Botao from '$ui/Botao.svelte';
 	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import { holofote } from '$ui/holofote';
 	import Icone, { type NomeIcone } from '$ui/Icone.svelte';
-	import Vazio from '$ui/Vazio.svelte';
 	import Saudacao from '$ui/nav/Saudacao.svelte';
 	import { apiCache, type Inicio } from '$lib/api';
 	import { resumoDeCadastros } from '$lib/cadastro/resumo';
@@ -388,8 +388,8 @@
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando a conexão voltar.'
-					: 'Não foi possível carregar o início. Tente novamente.';
+					? 'Sem conexão. Tente de novo quando a internet voltar.'
+					: 'O servidor não conseguiu responder. Tente de novo em alguns instantes.';
 		} finally {
 			carregando = false;
 		}
@@ -456,9 +456,7 @@
 	{#if carregando}
 		<Esqueleto variante="inicio" rotulo="Carregando início" />
 	{:else if erro}
-		<Vazio icone="inicio" titulo="Não foi possível carregar" texto={erro}>
-			<Botao onclick={carregarInicio}>Tentar novamente</Botao>
-		</Vazio>
+		<FalhaAoCarregar icone="inicio" oQue="o Início" motivo={erro} aoTentar={carregarInicio} />
 	{:else}
 		<div class="pilha entrada-inicio">
 			{#if copiaDe}

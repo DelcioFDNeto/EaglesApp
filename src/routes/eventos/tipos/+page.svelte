@@ -4,9 +4,11 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 
 	type Tipo = {
@@ -23,8 +25,9 @@
 	let tipos = $state<Tipo[]>([]);
 	let podeCriar = $state(false);
 	let podeEditar = $state(false);
-	let carregando = $state(true);
+	let carregou = $state(false);
 	let erro = $state<string | undefined>(undefined);
+	const carregando = $derived(!carregou && !erro);
 	let mensagem = $state<string | undefined>(undefined);
 
 	let novoNome = $state('');
@@ -44,22 +47,15 @@
 	onMount(carregar);
 
 	async function carregar() {
-		carregando = true;
-		erro = undefined;
 		try {
-			const res = await api.get('/api/eventos/tipos');
-			const d = await res.json().catch(() => ({}));
-			if (!res.ok) {
-				erro = d.erro ?? 'Não foi possível carregar os tipos de evento.';
-				return;
-			}
+			const d = await pedir<any>(api.get('/api/eventos/tipos'));
 			tipos = d.tipos ?? [];
 			podeCriar = Boolean(d.podeCriarTipos);
 			podeEditar = Boolean(d.podeEditarTipos);
-		} catch {
-			erro = 'Sem conexão. Não foi possível carregar os tipos de evento.';
-		} finally {
-			carregando = false;
+			carregou = true;
+			erro = undefined;
+		} catch (e) {
+			erro = (e as Error).message;
 		}
 	}
 
@@ -224,10 +220,17 @@
 		</header>
 
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
-		{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
+		{#if erro && carregou}<Aviso tom="erro">{erro}</Aviso>{/if}
 
 		{#if carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando tipos de evento" />
+		{:else if !carregou}
+			<FalhaAoCarregar
+				icone="eventos"
+				oQue="os tipos de evento"
+				motivo={erro}
+				aoTentar={carregar}
+			/>
 		{:else}
 			{#if podeCriar}
 				<form class="novo" onsubmit={criar} novalidate>
