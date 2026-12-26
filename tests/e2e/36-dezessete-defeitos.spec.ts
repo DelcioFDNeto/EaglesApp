@@ -719,6 +719,26 @@ test.describe('E2E 36 — Gestos no celular', () => {
 		await expect(aviso).toHaveCount(0, { timeout: 8000 });
 	});
 
+	test('o Menu baixa depois da abertura: sem internet, avisa; quando ela volta, abre', async ({
+		page
+	}) => {
+		await entrarComo(page, 'ana@eagles.local');
+		const mapa = '**/MapaModulos.svelte*';
+		await page.route(mapa, (rota) => rota.abort());
+		await page.goto('/inicio', { waitUntil: 'networkidle' });
+		const menu = page
+			.getByRole('navigation', { name: 'Atalhos' })
+			.getByRole('link', { name: 'Menu' });
+		await menu.tap();
+		await expect(page.getByText('Não foi possível abrir o menu.')).toBeVisible();
+		await expect(page).toHaveURL(/\/inicio$/);
+
+		await page.unroute(mapa);
+		await menu.tap();
+		const gaveta = page.getByRole('dialog', { name: 'Menu' });
+		await expect(gaveta.getByRole('link', { name: 'Aniversariantes' })).toBeVisible();
+	});
+
 	test('a gaveta fecha com um peteleco, mesmo depois de descer devagar', async ({ page }) => {
 		await page.clock.install();
 		await entrarComo(page, 'ana@eagles.local');

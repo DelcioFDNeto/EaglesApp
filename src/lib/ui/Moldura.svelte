@@ -8,7 +8,7 @@
 	import Gaveta from './Gaveta.svelte';
 	import MenuLateral from './nav/MenuLateral.svelte';
 	import BarraInferior from './nav/BarraInferior.svelte';
-	import MapaModulos from './nav/MapaModulos.svelte';
+	import { quandoParar } from './quando-parar';
 	import BotaoAssistente from '$lib/assistente/BotaoAssistente.svelte';
 	import { painel } from '$lib/assistente/estado-painel.svelte';
 	import { rotaDaTrocaDeSenha } from '$lib/destino';
@@ -99,6 +99,10 @@
 
 	onMount(() => {
 		sessao.carregar();
+		// No computador, o menu fica ao lado.
+		if (!matchMedia('(min-width: 960px)').matches) {
+			quandoParar(() => void baixarMapa().catch(() => {}));
+		}
 		const obs = new MutationObserver(registrarRecente);
 		obs.observe(document.head, { subtree: true, childList: true, characterData: true });
 		return () => obs.disconnect();
@@ -119,6 +123,7 @@
 				paletaAberta = false;
 			}
 			gavetaAberta = solicitar;
+			if (solicitar) void baixarMapa().catch(() => {});
 		} else if (recolhidaAntesDoTour !== null) {
 			recolhida = recolhidaAntesDoTour;
 			recolhidaAntesDoTour = null;
@@ -156,6 +161,13 @@
 			el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName ?? ''))
 		);
 	}
+
+	// --- Menu do celular ----------------------------------------------------
+	// Fora do JS inicial (RNF-03): baixa logo depois da abertura, antes do primeiro toque.
+	let TelaMapa = $state.raw<typeof import('./nav/MapaModulos.svelte').default | null>(null);
+	const baixarMapa = async () => {
+		TelaMapa ??= (await import('./nav/MapaModulos.svelte')).default;
+	};
 
 	// --- Busca rápida -------------------------------------------------------
 	// Só o computador a abre: baixa na primeira vez, fora do JS inicial (RNF-03).
@@ -207,10 +219,15 @@
 		saindo = false;
 	}
 
-	function abrirMenuMovel(e: MouseEvent) {
+	async function abrirMenuMovel(e: MouseEvent) {
 		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		e.preventDefault();
-		gavetaAberta = !gavetaAberta;
+		try {
+			await baixarMapa();
+			gavetaAberta = !gavetaAberta;
+		} catch {
+			toasts.erro('Não foi possível abrir o menu. Verifique a conexão e tente de novo.');
+		}
 	}
 </script>
 
@@ -298,17 +315,19 @@
 
 <!-- Celular: "Menu" com a grade de módulos (arrastável e interrompível) -->
 <Gaveta bind:aberta={gavetaAberta} titulo="Menu" modal={!tour.ativo}>
-	<MapaModulos
-		{itens}
-		{caminho}
-		nome={sessao.dados?.nome ?? null}
-		{proximoEvento}
-		{pendencias}
-		{saindo}
-		aoEscolher={() => (gavetaAberta = false)}
-		aoTour={iniciarTour}
-		aoSair={sair}
-	/>
+	{#if TelaMapa}
+		<TelaMapa
+			{itens}
+			{caminho}
+			nome={sessao.dados?.nome ?? null}
+			{proximoEvento}
+			{pendencias}
+			{saindo}
+			aoEscolher={() => (gavetaAberta = false)}
+			aoTour={iniciarTour}
+			aoSair={sair}
+		/>
+	{/if}
 </Gaveta>
 
 {#if TelaPaleta}<TelaPaleta bind:aberta={paletaAberta} aoTour={iniciarTour} />{/if}

@@ -6,6 +6,7 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import { quandoParar } from '$ui/quando-parar';
 	import Elenco from '$lib/draft/Elenco.svelte';
 	import { EstadoDoDraft } from '$lib/draft/estado.svelte';
 	import Times from '$lib/draft/Times.svelte';
@@ -103,8 +104,7 @@
 			void baixar.carta().catch(() => {});
 			if (estado.salvos.length) void baixar.cena().catch(() => {});
 		};
-		if ('requestIdleCallback' in window) requestIdleCallback(adiantar, { timeout: 2500 });
-		else setTimeout(adiantar, 600);
+		quandoParar(adiantar);
 	});
 </script>
 
