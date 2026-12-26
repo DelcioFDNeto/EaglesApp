@@ -322,3 +322,78 @@ test.describe('E2E 36 — Defeitos da auditoria', () => {
 		}
 	});
 });
+
+test.describe('E2E 36 — Gestos no celular', () => {
+	test.use({ hasTouch: true, isMobile: true });
+
+	test('o aviso rápido tocado com o dedo sai sozinho', async ({ page }) => {
+		await entrarComo(page, 'ana@eagles.local');
+		const id = await criarPelaApi(page, {
+			title: 'Encontro na agenda (E2E)',
+			startsAt: daquiADias(12, 19, 0).toISOString()
+		});
+		await page.goto(`/eventos/${id}`, { waitUntil: 'networkidle' });
+		const avisar = async () => {
+			await page.getByText('Salvar na agenda').tap();
+			await page.getByRole('button', { name: 'Baixar arquivo (.ics)' }).tap();
+		};
+		const aviso = page.getByText('Arquivo de agenda (.ics) baixado.');
+		await avisar();
+		await aviso.tap();
+		await expect(aviso).toHaveCount(0, { timeout: 8000 });
+
+		// Fechar um deles não prende o outro.
+		await avisar();
+		await avisar();
+		await expect(aviso).toHaveCount(2);
+		await page.getByRole('button', { name: 'Fechar aviso' }).first().tap();
+		await expect(aviso).toHaveCount(0, { timeout: 8000 });
+	});
+
+	test('a gaveta fecha com um peteleco, mesmo depois de descer devagar', async ({ page }) => {
+		await page.clock.install();
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/inicio', { waitUntil: 'networkidle' });
+		const gaveta = page.getByRole('dialog', { name: 'Menu' });
+		const abrir = async () => {
+			await page
+				.getByRole('navigation', { name: 'Atalhos' })
+				.getByRole('link', { name: 'Menu' })
+				.click();
+			await expect(gaveta).toBeVisible();
+			// Só depois de subir a alça está no lugar.
+			await gaveta
+				.locator('.painel')
+				.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+			const alca = (await gaveta.locator('.alca-area').boundingBox())!;
+			return { x: alca.x + alca.width / 2, y: alca.y + alca.height / 2 };
+		};
+		/** Desce `px`, em passos de `ms` no relógio da página. */
+		const descer = async (de: { x: number; y: number }, px: number, passos: number, ms: number) => {
+			for (let i = 1; i <= passos; i++) {
+				await page.clock.runFor(ms);
+				await page.mouse.move(de.x, de.y + (px * i) / passos);
+			}
+			return { x: de.x, y: de.y + px };
+		};
+
+		const parado = new Date(Date.now() + 60_000);
+		let dedo = await abrir();
+		await page.clock.pauseAt(parado);
+		await page.mouse.move(dedo.x, dedo.y);
+		await page.mouse.down();
+		dedo = await descer(dedo, 40, 10, 120);
+		await descer(dedo, 88, 2, 16);
+		await page.mouse.up();
+		await expect(gaveta).toBeHidden();
+
+		// Descer e segurar parado é desistir: ela volta para o lugar.
+		dedo = await abrir();
+		await page.mouse.move(dedo.x, dedo.y);
+		await page.mouse.down();
+		await descer(dedo, 128, 2, 16);
+		await page.clock.runFor(200);
+		await page.mouse.up();
+		await expect(gaveta).toBeVisible();
+	});
+});
