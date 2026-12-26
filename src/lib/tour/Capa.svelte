@@ -261,7 +261,7 @@
 
 	.acoes {
 		display: grid;
-		gap: var(--esp-2);
+		gap: var(--esp-3);
 		width: 100%;
 		margin-top: var(--esp-2);
 	}
