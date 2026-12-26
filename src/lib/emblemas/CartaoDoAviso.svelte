@@ -29,8 +29,8 @@
 	class:varios
 	role="group"
 	aria-label={conquista ? 'Conquista' : varios ? 'Emblemas novos' : 'Emblema novo'}
-	onmouseenter={() => (pausado = true)}
-	onmouseleave={() => (pausado = false)}
+	onpointerenter={(e) => (pausado = e.pointerType !== 'touch')}
+	onpointerleave={() => (pausado = false)}
 	onfocusin={() => (pausado = true)}
 	onfocusout={() => (pausado = false)}
 >

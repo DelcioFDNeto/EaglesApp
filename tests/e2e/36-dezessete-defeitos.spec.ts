@@ -626,10 +626,74 @@ test.describe('E2E 36 — Defeitos da auditoria', () => {
 		await expect(escala.getByText('Nenhuma responsabilidade definida ainda')).toBeVisible();
 		for (const id of [comEscala!, semEscala!]) await cancelarPelaApi(page, id);
 	});
+
+	test('busca rápida: a lista acompanha as setas, e o mouse parado não escolhe nada', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await entrarComo(page, 'ana@eagles.local');
+		await page.goto('/inicio', { waitUntil: 'networkidle' });
+		const opcoes = page.getByRole('dialog', { name: 'Navegação rápida' }).getByRole('option');
+		const escolhida = async (i: number) => {
+			await expect(opcoes.nth(i)).toHaveAttribute('aria-selected', 'true');
+			await expect(opcoes.nth(i)).toBeInViewport({ ratio: 1 });
+		};
+
+		// O mouse ficou parado bem onde a lista abre.
+		await page.mouse.move(640, 320);
+		await page.keyboard.press('Control+k');
+		await escolhida(0);
+		const total = await opcoes.count();
+		for (let i = 1; i < total; i++) {
+			await page.keyboard.press('ArrowDown');
+			await escolhida(i);
+		}
+		// O tempo de o navegador perceber o que passou por baixo do mouse.
+		await page.waitForTimeout(300);
+		await escolhida(total - 1);
+
+		// Depois da última vem a primeira, com o nome do grupo.
+		const telas = page.getByText('Telas', { exact: true });
+		await expect(telas).not.toBeInViewport();
+		await page.keyboard.press('ArrowDown');
+		await escolhida(0);
+		await expect(telas).toBeInViewport({ ratio: 1 });
+
+		// Digitar, ou fechar e abrir, também volta ao começo da lista.
+		await page.keyboard.press('ArrowUp');
+		await escolhida(total - 1);
+		await page.keyboard.type('a');
+		await escolhida(0);
+		await page.keyboard.press('ArrowUp');
+		await escolhida((await opcoes.count()) - 1);
+		await page.keyboard.press('Escape');
+		await page.keyboard.press('Control+k');
+		await escolhida(0);
+
+		// O mouse que se mexe escolhe.
+		await opcoes.nth(2).hover();
+		await escolhida(2);
+	});
 });
 
 test.describe('E2E 36 — Gestos no celular', () => {
 	test.use({ hasTouch: true, isMobile: true });
+
+	test('o cartão do emblema novo, tocado com o dedo, também sai sozinho', async ({
+		page,
+		browser
+	}) => {
+		const emblema = 'Tocado com o dedo (E2E)';
+		const lider = await (await browser.newContext()).newPage();
+		await entrarComo(lider, 'ana@eagles.local');
+		await entregarEmblemaPelaApi(lider, emblema, ['Pedro Henrique Vasconcelos']);
+		await lider.context().close();
+
+		await entrarComo(page, 'pedro@eagles.local');
+		const cartao = avisoDoEmblema(page, emblema);
+		await cartao.locator('strong').tap();
+		await expect(cartao).toHaveCount(0, { timeout: 14_000 });
+	});
 
 	test('o aviso rápido tocado com o dedo sai sozinho', async ({ page }) => {
 		await entrarComo(page, 'ana@eagles.local');

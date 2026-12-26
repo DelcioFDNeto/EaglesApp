@@ -8,7 +8,13 @@
  * em aparelho compartilhado, o próximo a entrar não vê nomes de ninguém.
  */
 
-import { itemDaRota, type ItemNav, type NomeIcone, type TomModulo } from './navegacao';
+import {
+	itemDaRota,
+	itensNavegacao,
+	type ItemNav,
+	type NomeIcone,
+	type TomModulo
+} from './navegacao';
 
 export type Recente = {
 	href: string;
@@ -23,65 +29,31 @@ const MAXIMO = 5;
 /** Telas que não valem como "recente": atalhos, listas e a própria conta. */
 const IGNORADAS = ['/menu', '/notificacoes', '/conta'];
 const HREF_SEGURO = /^\/(?!\/)[^\s]*$/;
-const TONS_VALIDOS = new Set<string>([
-	'inicio',
-	'eventos',
-	'grupos',
-	'escalas',
-	'tarefas',
-	'comunicacao',
-	'draft',
-	'pessoas',
-	'frequencia',
-	'financeiro',
-	'assistente',
-	'lideranca',
-	'neutro'
-]);
-const ICONES_VALIDOS = new Set<string>([
-	'inicio',
-	'eventos',
-	'grupos',
-	'escalas',
-	'tarefas',
-	'frequencia',
-	'draft',
-	'comunicacao',
-	'sino',
-	'pessoas',
-	'financeiro',
-	'assistente',
-	'lideranca',
-	'admin',
-	'perfil',
-	'sessoes',
-	'chave',
-	'mais',
-	'sair'
-]);
 const TITULOS_PLACEHOLDER = new Set(['Eagles', 'Pessoa', 'Evento', 'Subgrupo', 'Cadastro']);
+/** O menu de quem pode tudo: só reconhece de que módulo é um endereço. */
+const MODULOS = itensNavegacao({ includes: () => true });
 
+const recente = (href: string, titulo: string, { icone, tom, rotulo }: ItemNav): Recente => ({
+	href,
+	titulo,
+	icone,
+	tom,
+	modulo: rotulo
+});
+
+/** Do que está guardado valem o endereço e o título: o resto é o que o menu diz hoje. */
 function ler(): Recente[] {
-	if (typeof localStorage === 'undefined') return [];
 	try {
-		const bruto = JSON.parse(localStorage.getItem(CHAVE) ?? '[]');
-		return Array.isArray(bruto)
-			? bruto
-					.filter(
-						(r) =>
-							r &&
-							typeof r.href === 'string' &&
-							HREF_SEGURO.test(r.href) &&
-							typeof r.titulo === 'string' &&
-							typeof r.modulo === 'string' &&
-							typeof r.icone === 'string' &&
-							ICONES_VALIDOS.has(r.icone) &&
-							typeof r.tom === 'string' &&
-							TONS_VALIDOS.has(r.tom)
-					)
-					.slice(0, MAXIMO)
-			: [];
+		const guardados: any[] = JSON.parse(localStorage.getItem(CHAVE) ?? '[]');
+		return guardados
+			.flatMap((r) => {
+				if (typeof r?.titulo !== 'string' || !HREF_SEGURO.test(r.href)) return [];
+				const modulo = itemDaRota(MODULOS, r.href);
+				return modulo ? [recente(r.href, r.titulo, modulo)] : [];
+			})
+			.slice(0, MAXIMO);
 	} catch {
+		// Nada guardado, texto estragado ou aparelho que não deixa guardar.
 		return [];
 	}
 }
@@ -102,13 +74,7 @@ class Recentes {
 		const modulo = itemDaRota(menu, href);
 		if (!modulo) return false;
 
-		const novo: Recente = {
-			href,
-			titulo: titulo.slice(0, 80),
-			icone: modulo.icone,
-			tom: modulo.tom,
-			modulo: modulo.rotulo
-		};
+		const novo = recente(href, titulo.slice(0, 80), modulo);
 		this.itens = [novo, ...this.itens.filter((r) => r.href !== href)].slice(0, MAXIMO);
 		this.salvar();
 		return true;

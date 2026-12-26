@@ -77,10 +77,12 @@ export const TITULO_SECAO: Record<Secao, string | null> = {
 	conta: 'Sua conta'
 };
 
-const tem = (permissoes: readonly string[], ...chaves: string[]) =>
+type Permissoes = Pick<readonly string[], 'includes'>;
+
+const tem = (permissoes: Permissoes, ...chaves: string[]) =>
 	chaves.some((c) => permissoes.includes(c));
 
-export function itensNavegacao(permissoes: readonly string[]): ItemNav[] {
+export function itensNavegacao(permissoes: Permissoes): ItemNav[] {
 	const itens: Array<ItemNav | false> = [
 		{
 			href: '/inicio',
