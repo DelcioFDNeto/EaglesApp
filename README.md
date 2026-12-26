@@ -69,9 +69,9 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 | Telas                          | **51**                                                                                |
 | Rotas da API                   | **170** arquivos                                                                      |
 | Banco                          | **73** tabelas, **56** migrações (`0000`–`0055`)                                      |
-| Testes de unidade e integração | **3.737**, em **228** arquivos (**90** de integração com PGlite e **138** de unidade) |
+| Testes de unidade e integração | **3.742**, em **228** arquivos (**90** de integração com PGlite e **138** de unidade) |
 | Testes de ponta a ponta        | **159**, em **35** arquivos (Playwright, sem Docker)                                  |
-| JavaScript inicial             | **99,0 KB** comprimido (limite de 100 KB)                                             |
+| JavaScript inicial             | **98,9 KB** comprimido (limite de 100 KB)                                             |
 
 **Produção:** o app e a API no ar são os da `main` de 25/12/2026 (`8037e32`). Falta publicar o tour guiado por papel, a troca de abas animada e as telas da conta do visitante, que vieram depois. O app foi conferido no mesmo dia; a publicação da API foi informada pela equipe, e o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-25122026) mostra como conferir. A ordem para publicar a próxima versão está na [§5](DEPLOY.md#5-atualizações) dele.
 
