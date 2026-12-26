@@ -7,6 +7,7 @@
 	import AvatarFoto from '$ui/AvatarFoto.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
+	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import VistoDesenhado from '$ui/VistoDesenhado.svelte';
@@ -158,11 +159,13 @@
 	let notasInscricao = $state('');
 
 	// Cancelar / reativar (só quem gerencia o evento vê os botões; o servidor confere).
-	let confirmandoCancelamento = $state(false);
+	let perguntando = $state<'cancelar' | 'reativar' | null>(null);
+	let tituloPergunta = $state<HTMLElement | null>(null);
 	let motivoCancelamento = $state('');
 	let mudandoStatus = $state(false);
-	// Série recorrente (Onda 4): cancelar só este ou este e os próximos.
-	let escopoCancelamento = $state<'ocorrencia' | 'futuras'>('ocorrencia');
+	type Alcance = 'ocorrencia' | 'futuras';
+	// Série recorrente (Onda 4): muda só este ou este e os próximos.
+	let alcance = $state<Alcance>('ocorrencia');
 	/** Com as notificações ligadas, cancelar ou reativar avisa as pessoas. */
 	let avisaMudancas = $state(false);
 	/** A mudança que acabou de ser feita, aqui ou na edição: abre o recado do grupo. */
@@ -281,7 +284,11 @@
 	let arquivoAnexo = $state<File | null>(null);
 	let inputAnexoEl = $state<HTMLInputElement | null>(null);
 	let enviandoAnexo = $state(false);
-	let removendoAnexoId = $state<string | null>(null);
+	let tituloAnexos = $state<HTMLElement | null>(null);
+	let anexoParaRemover = $state<AnexoEvento | null>(null);
+	let confirmandoRemocao = $state(false);
+	let removendoAnexo = $state(false);
+	let erroRemocao = $state<string | undefined>(undefined);
 	let abrindoAnexoId = $state<string | null>(null);
 	let erroAnexo = $state<string | undefined>(undefined);
 	let mensagemAnexo = $state<string | undefined>(undefined);
@@ -293,9 +300,20 @@
 		{ minutos: 240, rotulo: '4 horas' }
 	] as const;
 
-	const qrExpirado = $derived(
-		qrAtivo ? new Date(qrAtivo.expiresAt).getTime() <= Date.now() : false
-	);
+	let qrExpirado = $state(false);
+	// O código vence com a página aberta. Com o celular bloqueado o relógio dela para: confere na
+	// volta. Sem código, NaN: nunca vence.
+	$effect(() => {
+		const vence = qrAtivo ? Date.parse(qrAtivo.expiresAt) : NaN;
+		const conferir = () => (qrExpirado = Date.now() >= vence);
+		conferir();
+		const relogio = setTimeout(conferir, vence - Date.now() + 1000);
+		document.addEventListener('visibilitychange', conferir);
+		return () => {
+			clearTimeout(relogio);
+			document.removeEventListener('visibilitychange', conferir);
+		};
+	});
 
 	function conteudoQrCode(codigo: string): string {
 		if (evento?.id) {
@@ -716,24 +734,36 @@
 		}
 	}
 
-	async function removerAnexo(anexoId: string) {
-		if (!evento?.id) return;
-		removendoAnexoId = anexoId;
+	function pedirRemocao(anexo: AnexoEvento) {
+		anexoParaRemover = anexo;
+		erroRemocao = undefined;
+		confirmandoRemocao = true;
+	}
+
+	async function removerAnexo() {
+		const anexo = anexoParaRemover;
+		if (!evento?.id || !anexo) return;
+		removendoAnexo = true;
+		erroRemocao = undefined;
 		erroAnexo = undefined;
 		mensagemAnexo = undefined;
 		try {
-			const res = await api.delete(`/api/eventos/${evento.id}/anexos/${anexoId}`);
+			const res = await api.delete(`/api/eventos/${evento.id}/anexos/${anexo.id}`);
 			const data = await res.json().catch(() => ({}));
-			if (res.ok) {
-				anexos = anexos.filter((a) => a.id !== anexoId);
-				mensagemAnexo = 'Anexo removido.';
-			} else {
-				erroAnexo = data.erro ?? 'Não foi possível remover o anexo.';
+			if (!res.ok) {
+				erroRemocao = data.erro ?? 'Não foi possível remover o anexo.';
+				return;
 			}
+			anexos = anexos.filter((a) => a.id !== anexo.id);
+			mensagemAnexo = 'Anexo removido.';
+			confirmandoRemocao = false;
+			// O botão que abriu a pergunta saiu da tela.
+			await tick();
+			tituloAnexos?.focus();
 		} catch {
-			erroAnexo = 'Sem conexão. O anexo não foi removido.';
+			erroRemocao = 'Sem conexão. O anexo não foi removido.';
 		} finally {
-			removendoAnexoId = null;
+			removendoAnexo = false;
 		}
 	}
 
@@ -922,7 +952,19 @@
 		});
 	}
 
-	async function mudarStatus(status: 'cancelled' | 'scheduled') {
+	/** Cancelar ou reativar. Numa série, o alcance começa sempre em "só este". */
+	async function perguntar(acao: 'cancelar' | 'reativar') {
+		perguntando = acao;
+		alcance = 'ocorrencia';
+		await tick();
+		tituloPergunta?.focus();
+	}
+
+	/** Com a série de pé, só este está cancelado: não há o que perguntar. */
+	const reativar = () =>
+		evento?.serie?.encerrada ? perguntar('reativar') : mudarStatus('scheduled', 'ocorrencia');
+
+	async function mudarStatus(status: 'cancelled' | 'scheduled', escopo: Alcance) {
 		if (!evento?.id) return;
 		mudandoStatus = true;
 		erro = undefined;
@@ -931,13 +973,13 @@
 			const res = await api.patch(`/api/eventos/${evento.id}`, {
 				status,
 				...(status === 'cancelled' && { motivoCancelamento: motivoCancelamento.trim() || null }),
-				...(evento.serie && { escopo: escopoCancelamento })
+				...(evento.serie && { escopo })
 			});
 			const data = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = data.mensagem;
 				mudanca = data.mudanca ?? null;
-				confirmandoCancelamento = false;
+				perguntando = null;
 				motivoCancelamento = '';
 				void sessao.atualizar();
 				await carregarEvento();
@@ -1119,7 +1161,7 @@
 			{#if erroCheckin}
 				<Aviso tom="erro">{erroCheckin}</Aviso>
 			{/if}
-			{#if mensagemCheckin}
+			{#if mensagemCheckin && !qrExpirado}
 				<Aviso tom="sucesso">{mensagemCheckin}</Aviso>
 			{/if}
 
@@ -1139,21 +1181,16 @@
 						</Botao>
 					</div>
 
-					{#if qrAtivo}
-						{#if qrExpirado}
-							<Aviso tom="aviso">
-								Este QR Code expirou. Gere um novo código para liberar novos check-ins.
-							</Aviso>
-						{/if}
-
+					{#if qrAtivo && qrExpirado}
+						<Aviso tom="aviso">
+							Este QR Code expirou. Gere um novo código para liberar novos check-ins.
+						</Aviso>
+					{:else if qrAtivo}
 						<div class="qr-apresentacao">
 							<div class="qr-moldura">
 								{@html qrSvg}
 							</div>
-							<p class="qr-validade">
-								{qrExpirado ? 'Expirou em' : 'Válido até'}
-								{formatarData(qrAtivo.expiresAt)}
-							</p>
+							<p class="qr-validade">Válido até {formatarData(qrAtivo.expiresAt)}</p>
 						</div>
 
 						<div class="qr-codigo-linha">
@@ -1336,7 +1373,7 @@
 {#snippet anexosDoEncontro()}
 	<section class="secao" aria-labelledby="titulo-anexos">
 		<div class="cabecalho-secao">
-			<h2 id="titulo-anexos">Anexos</h2>
+			<h2 id="titulo-anexos" bind:this={tituloAnexos} tabindex="-1">Anexos</h2>
 			{#if anexos.length > 0}
 				<span class="contador">
 					{anexos.length}
@@ -1411,7 +1448,6 @@
 							<Botao
 								variante="secundario"
 								carregando={abrindoAnexoId === anexo.id}
-								desabilitado={removendoAnexoId === anexo.id}
 								onclick={() => abrirAnexo(anexo, false)}
 								aria-label={`Abrir anexo ${anexo.titulo}`}
 							>
@@ -1419,7 +1455,7 @@
 							</Botao>
 							<Botao
 								variante="texto"
-								desabilitado={abrindoAnexoId === anexo.id || removendoAnexoId === anexo.id}
+								desabilitado={abrindoAnexoId === anexo.id}
 								onclick={() => abrirAnexo(anexo, true)}
 								aria-label={`Baixar anexo ${anexo.titulo}`}
 							>
@@ -1428,9 +1464,8 @@
 							{#if permissoesEvento.podeGerenciarEvento}
 								<Botao
 									variante="destrutivo"
-									carregando={removendoAnexoId === anexo.id}
 									desabilitado={abrindoAnexoId === anexo.id}
-									onclick={() => removerAnexo(anexo.id)}
+									onclick={() => pedirRemocao(anexo)}
 									aria-label={`Remover anexo ${anexo.titulo}`}
 								>
 									Remover
@@ -1442,6 +1477,35 @@
 			</ul>
 		{/if}
 	</section>
+
+	<Confirmacao
+		bind:aberta={confirmandoRemocao}
+		titulo="Remover este anexo?"
+		rotuloConfirmar="Remover anexo"
+		tom="perigo"
+		carregando={removendoAnexo}
+		erro={erroRemocao}
+		aoConfirmar={removerAnexo}
+	>
+		<p>
+			“{anexoParaRemover?.titulo}” sai do encontro para todos e é apagado do servidor. Não dá para
+			desfazer.
+		</p>
+	</Confirmacao>
+{/snippet}
+
+{#snippet alcanceNaSerie(acao: string, desfecho: string)}
+	<fieldset class="escopo-serie">
+		<legend>Este encontro se repete</legend>
+		<label>
+			<input type="radio" name="alcance" value="ocorrencia" bind:group={alcance} />
+			{acao} só este
+		</label>
+		<label>
+			<input type="radio" name="alcance" value="futuras" bind:group={alcance} />
+			{acao} este e os próximos ({evento?.serie?.proximas}) — {desfecho}
+		</label>
+	</fieldset>
 {/snippet}
 
 {#snippet quemRespondeu()}
@@ -1593,10 +1657,9 @@
 						<div class="item-info">
 							<strong>{p.nome}</strong>
 							<span class="subitem">
-								{p.rsvpOption
-									? `Respondeu: ${rotuloOpcao(p.rsvpOption)}`
-									: 'Não respondeu'}{#if p.grupo}
-									· {p.grupo.nome}{/if}
+								{p.rsvpOption ? `Respondeu: ${rotuloOpcao(p.rsvpOption)}` : 'Não respondeu'}{p.grupo
+									? ` · ${p.grupo.nome}`
+									: ''}
 							</span>
 						</div>
 						{@render marcarPresenca(p)}
@@ -1898,9 +1961,11 @@
 								stroke-linejoin="round"
 							/>
 						</svg>
-						{evento.serie.frequenciaRotulo}{#if evento.serie.encerrada}
-							· série encerrada{:else if evento.serie.ate}
-							· até {formatarData(`${evento.serie.ate}T12:00:00`)}{/if}
+						{evento.serie.frequenciaRotulo}{evento.serie.encerrada
+							? ' · série encerrada'
+							: evento.serie.ate
+								? ` · até ${new Date(`${evento.serie.ate}T12:00:00`).toLocaleDateString('pt-BR')}`
+								: ''}
 					</p>
 				{/if}
 
@@ -1955,20 +2020,18 @@
 							Duplicar
 						</Botao>
 						{#if evento.status === 'cancelled'}
-							<Botao
-								variante="secundario"
-								tamanho="compacto"
-								carregando={mudandoStatus}
-								onclick={() => mudarStatus('scheduled')}
-							>
-								Reativar evento
-							</Botao>
-						{:else if !confirmandoCancelamento}
-							<Botao
-								variante="texto"
-								tamanho="compacto"
-								onclick={() => (confirmandoCancelamento = true)}
-							>
+							{#if perguntando !== 'reativar'}
+								<Botao
+									variante="secundario"
+									tamanho="compacto"
+									carregando={mudandoStatus}
+									onclick={reativar}
+								>
+									Reativar evento
+								</Botao>
+							{/if}
+						{:else if perguntando !== 'cancelar'}
+							<Botao variante="texto" tamanho="compacto" onclick={() => perguntar('cancelar')}>
 								Cancelar evento
 							</Botao>
 						{/if}
@@ -1979,36 +2042,18 @@
 					<p class="sub">Ao reativar, o app avisa as pessoas.</p>
 				{/if}
 
-				{#if confirmandoCancelamento && evento.status !== 'cancelled'}
-					<div class="confirmar-cancelamento" role="group" aria-labelledby="titulo-cancelar">
-						<h2 id="titulo-cancelar">Cancelar este evento?</h2>
+				{#if perguntando === 'cancelar' && evento.status !== 'cancelled'}
+					<div class="confirmar-mudanca perigo" role="group" aria-labelledby="titulo-cancelar">
+						<h2 id="titulo-cancelar" bind:this={tituloPergunta} tabindex="-1">
+							Cancelar este evento?
+						</h2>
 						<p class="sub">
 							Ninguém mais poderá responder. As respostas que já existem ficam guardadas, e você
 							pode reativar o evento depois.
 							{#if avisaMudancas && !evento.encerrado}O app avisa as pessoas.{/if}
 						</p>
 						{#if evento.serie}
-							<fieldset class="escopo-serie">
-								<legend>Este encontro se repete</legend>
-								<label>
-									<input
-										type="radio"
-										name="escopo-cancelamento"
-										value="ocorrencia"
-										bind:group={escopoCancelamento}
-									/>
-									Cancelar só este
-								</label>
-								<label>
-									<input
-										type="radio"
-										name="escopo-cancelamento"
-										value="futuras"
-										bind:group={escopoCancelamento}
-									/>
-									Cancelar este e os próximos ({evento.serie.proximas}) — a série termina aqui
-								</label>
-							</fieldset>
+							{@render alcanceNaSerie('Cancelar', 'a série termina aqui')}
 						{/if}
 						<label for="motivo-cancelamento">Motivo (opcional, aparece para todos)</label>
 						<textarea
@@ -2023,7 +2068,7 @@
 								variante="destrutivo"
 								largura="cheia"
 								carregando={mudandoStatus}
-								onclick={() => mudarStatus('cancelled')}
+								onclick={() => mudarStatus('cancelled', alcance)}
 							>
 								Cancelar evento
 							</Botao>
@@ -2031,9 +2076,34 @@
 								variante="texto"
 								largura="cheia"
 								desabilitado={mudandoStatus}
-								onclick={() => (confirmandoCancelamento = false)}
+								onclick={() => (perguntando = null)}
 							>
 								Manter evento
+							</Botao>
+						</div>
+					</div>
+				{:else if perguntando === 'reativar' && evento.status === 'cancelled'}
+					<div class="confirmar-mudanca" role="group" aria-labelledby="titulo-reativar">
+						<h2 id="titulo-reativar" bind:this={tituloPergunta} tabindex="-1">
+							Reativar este evento?
+						</h2>
+						<p class="sub">A série foi encerrada. Volta só este encontro, ou os próximos também?</p>
+						{@render alcanceNaSerie('Reativar', 'a série continua')}
+						<div class="acoes-rsvp">
+							<Botao
+								largura="cheia"
+								carregando={mudandoStatus}
+								onclick={() => mudarStatus('scheduled', alcance)}
+							>
+								Reativar evento
+							</Botao>
+							<Botao
+								variante="texto"
+								largura="cheia"
+								desabilitado={mudandoStatus}
+								onclick={() => (perguntando = null)}
+							>
+								Deixar cancelado
 							</Botao>
 						</div>
 					</div>
@@ -2159,21 +2229,26 @@
 		gap: var(--esp-2);
 	}
 
-	.confirmar-cancelamento {
+	.confirmar-mudanca {
 		display: flex;
 		flex-direction: column;
 		gap: var(--esp-2);
 		padding: var(--esp-4);
-		border: 1px solid var(--cor-erro);
+		border: 1px solid var(--cor-linha-forte);
 		border-radius: var(--raio-lg);
+		background: var(--cor-superficie);
+	}
+
+	.confirmar-mudanca.perigo {
+		border-color: var(--cor-erro);
 		background: var(--cor-erro-suave);
 	}
 
-	.confirmar-cancelamento h2 {
+	.confirmar-mudanca h2 {
 		font-size: var(--texto-lg);
 	}
 
-	.confirmar-cancelamento label {
+	.confirmar-mudanca label {
 		font-size: var(--texto-xs);
 		font-weight: 600;
 		color: var(--cor-texto-2);
@@ -2264,7 +2339,7 @@
 		margin-bottom: var(--esp-1);
 	}
 
-	.confirmar-cancelamento .escopo-serie label {
+	.confirmar-mudanca .escopo-serie label {
 		display: flex;
 		align-items: center;
 		gap: var(--esp-2);
@@ -2274,7 +2349,7 @@
 		color: var(--cor-texto);
 	}
 
-	.confirmar-cancelamento textarea {
+	.confirmar-mudanca textarea {
 		padding: var(--esp-2) var(--esp-3);
 		background: var(--cor-superficie);
 		color: var(--cor-texto);
