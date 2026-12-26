@@ -168,6 +168,17 @@ describe('o número de cada botão', () => {
 		}
 	});
 
+	it('no topo da tela, só serve o lugar em que ele aparece inteiro', () => {
+		// Um link encostado no topo, com o nome no meio da área de toque.
+		const link = caixa(840, 0, 149, 38);
+		const nome = caixa(843, 10, 149, 11);
+		const lugares = lugaresDoNumero(link, [nome], TELA);
+		const lugar = escolherLugar(lugares, link, null);
+		const numero = caixa(link.x + lugar.x, link.y + lugar.y, NUMERO, NUMERO);
+		expect(numero.y).toBeGreaterThanOrEqual(3);
+		expect(cobre(numero, nome)).toBe(false);
+	});
+
 	it('longe da luz, ou dentro dela, não sai do canto', () => {
 		const lugares = lugaresDoNumero(botao, [], TELA);
 		for (const quadro of [null, caixa(100, 300, 200, 60), caixa(90, 90, 230, 200)]) {
@@ -215,9 +226,56 @@ describe('lugar do balão', () => {
 		expect(l.y + balao.altura).toBe(controles.y - 12);
 	});
 
-	it('junto dos controles, nunca passa do topo da tela', () => {
+	it('junto dos controles, nunca passa do topo da tela, e o texto rola na altura que sobra', () => {
 		const alto = { largura: 320, altura: 700 };
-		expect(lugarDoBalao(caixa(256, 0, 1024, 800), alto, area, controles).y).toBe(12);
+		const l = lugarDoBalao(caixa(256, 0, 1024, 800), alto, area, controles);
+		expect(l.y).toBe(12);
+		expect(l.y + l.alto!).toBe(controles.y - 12);
+	});
+
+	describe('na janela baixa de um notebook, com os controles perto do botão', () => {
+		const janela = caixa(256, 0, 1110, 625);
+		const canto = caixa(974, 491, 372, 114);
+		const texto = { largura: 336, altura: 260 };
+		const aponta = (l: { x: number; y: number; seta: number }, alvo: Caixa, deLado: boolean) => {
+			const ponta = l.seta + (deLado ? l.y : l.x);
+			const [de, ate] = deLado ? [alvo.y, alvo.y + alvo.altura] : [alvo.x, alvo.x + alvo.largura];
+			return ponta >= de && ponta <= ate;
+		};
+
+		it('embaixo de uma barra larga, vai para o lado em vez de cobrir a barra', () => {
+			const barra = caixa(272, 180, 1060, 44);
+			const l = lugarDoBalao(barra, texto, janela, canto);
+			const onde = caixa(l.x, l.y, texto.largura, texto.altura);
+			expect(l.lado).toBe('baixo');
+			expect(cobre(onde, barra)).toBe(false);
+			expect(cobre(onde, canto)).toBe(false);
+			expect(aponta(l, barra, false)).toBe(true);
+		});
+
+		it('ao lado de um botão, sobe até passar dos controles', () => {
+			const botao = caixa(620, 400, 200, 70);
+			const l = lugarDoBalao(botao, texto, janela, canto);
+			const onde = caixa(l.x, l.y, texto.largura, texto.altura);
+			expect(l.lado).toBe('direita');
+			expect(cobre(onde, canto)).toBe(false);
+			expect(aponta(l, botao, true)).toBe(true);
+		});
+
+		it('não vai tão longe que a seta deixe de alcançar o botão', () => {
+			for (let x = 270; x <= 1300; x += 30) {
+				for (let y = 10; y <= 580; y += 30) {
+					const botao = caixa(x, y, 60, 36);
+					const l = lugarDoBalao(botao, texto, janela, canto);
+					const onde = caixa(l.x, l.y, texto.largura, texto.altura);
+					expect(cobre(onde, canto), `${x},${y}`).toBe(false);
+					if (l.lado === 'junto') continue;
+					expect(cobre(onde, botao), `${x},${y}`).toBe(false);
+					const deLado = l.lado === 'direita' || l.lado === 'esquerda';
+					expect(aponta(l, botao, deLado), `${x},${y} ${l.lado}`).toBe(true);
+				}
+			}
+		});
 	});
 
 	it('sem botão para apontar, fica no meio da área livre', () => {
@@ -232,7 +290,19 @@ describe('lugar do balão', () => {
 			expect(cobre(caixa(l.x, l.y, 520, altura), controles), `${altura}`).toBe(false);
 			expect(l.x).toBeGreaterThanOrEqual(area.x);
 			expect(l.y).toBeGreaterThanOrEqual(0);
+			expect(l.alto).toBeUndefined();
 		}
+	});
+
+	it('no meio de uma janela pequena, sem lugar ao lado dos controles, o texto rola em cima deles', () => {
+		const pequena = caixa(256, 0, 768, 600);
+		const canto = caixa(632, 466, 372, 114);
+		const l = lugarDoBalao(null, { largura: 520, altura: 480 }, pequena, canto);
+		expect(l.x).toBeGreaterThanOrEqual(pequena.x + 12);
+		expect(l.x + 520).toBeLessThanOrEqual(1024 - 12);
+		expect(l.y).toBeGreaterThanOrEqual(12);
+		expect(l.y + l.alto!).toBeLessThanOrEqual(canto.y - 12);
+		expect(l.alto).toBeGreaterThan(400);
 	});
 
 	it('a seta aponta para o meio do botão', () => {

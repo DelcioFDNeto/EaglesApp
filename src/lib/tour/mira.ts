@@ -2,9 +2,11 @@ import { linhasDeTexto } from './alvo';
 import {
 	abracar,
 	comFolga,
+	crescer,
 	escolherLugar,
 	faixas,
 	lugaresDoNumero,
+	recortar,
 	type Caixa,
 	type Ponto
 } from './geometria';
@@ -30,6 +32,16 @@ export type Partes = {
 
 export type Marca = { el: Element; marca: HTMLElement };
 
+type Numerada = Marca & {
+	fixa: boolean;
+	/** Onde o botão estava quando o texto em volta dele foi lido, e esse texto. */
+	origem: Caixa;
+	linhas: Caixa[];
+	/** A parte do botão que estava à vista, e onde o número cabe nela. */
+	parte: Caixa | null;
+	lugares: [Ponto, ...Ponto[]];
+};
+
 /** As barras do app não rolam e ficam por cima do conteúdo: a luz pode ir à tela toda. */
 const FIXOS = '.barra-inferior, .topo-movel, .lateral';
 /** O que está em uma destas partes não se mistura com o texto das outras, que passa por trás. */
@@ -41,6 +53,10 @@ const CANTO = 22;
 /** Quanto os cantos passam da luz, e a sobra até o número do vizinho. */
 const TRACO = 3;
 const VAO = TRACO + 2;
+/** Com menos do que isto à vista, na borda da tela, o número sairia cortado. */
+const SOBRA = 12;
+/** O número fica no máximo a esta distância do botão: o texto mais longe não importa. */
+const PERTO = 40;
 /** Os cantos chegam de fora e travam no botão. */
 const TRAVA = 9;
 const ACORDADA = 450;
@@ -51,6 +67,11 @@ const caixaDe = (el: Element): Caixa => {
 	const r = el.getBoundingClientRect();
 	return { x: r.x, y: r.y, largura: r.width, altura: r.height };
 };
+const mesma = (a: Caixa, b: Caixa) =>
+	Math.abs(a.y - b.y) < 0.5 &&
+	Math.abs(a.x - b.x) < 0.5 &&
+	Math.abs(a.altura - b.altura) < 0.5 &&
+	Math.abs(a.largura - b.largura) < 0.5;
 
 /** O que passa da área vira uma linha na borda dela: a luz entra junto com o botão. */
 function prender(c: Caixa, area: Caixa): Caixa {
@@ -72,7 +93,7 @@ export class Mira {
 	readonly #aoDesenhar: (alvo: Caixa | null) => void;
 	#alvos: Element[] = [];
 	#fixo = false;
-	#marcas: (Marca & { fixa: boolean; lugares: [Ponto, ...Ponto[]] })[] = [];
+	#marcas: Numerada[] = [];
 	#desenhada: Caixa | null = null;
 	#acesa = false;
 	/** De onde a luz vem, em relação a onde o alvo está. */
@@ -139,19 +160,42 @@ export class Mira {
 	}
 
 	marcar(marcas: Marca[]): void {
-		const tela = { largura: innerWidth, altura: innerHeight };
 		const lidas = new Map<Element, Caixa[]>();
-		this.#marcas = marcas.map((m) => {
-			const parte = m.el.closest(PARTES) ?? document.body;
-			const linhas = lidas.get(parte) ?? linhasDeTexto(parte);
-			lidas.set(parte, linhas);
+		this.#marcas = marcas.map(({ el, marca }) => {
+			const pedaco = el.closest(PARTES) ?? document.body;
+			const linhas = lidas.get(pedaco) ?? linhasDeTexto(pedaco);
+			lidas.set(pedaco, linhas);
+			const origem = caixaDe(el);
+			const volta = crescer(origem, PERTO);
 			return {
-				...m,
-				fixa: Boolean(m.el.closest(FIXOS)),
-				lugares: lugaresDoNumero(caixaDe(m.el), linhas, tela)
+				el,
+				marca,
+				fixa: Boolean(el.closest(FIXOS)),
+				origem,
+				linhas: linhas.filter((l) => recortar(l, volta)),
+				parte: null,
+				lugares: [{ x: 0, y: 0 }]
 			};
 		});
 		this.acordar();
+	}
+
+	/**
+	 * Onde o número cabe na parte do botão que está à vista: com ele pela metade, embaixo do topo
+	 * do app, o canto dessa parte pode cair em cima do nome. Só refaz a conta quando ela muda.
+	 */
+	#lugaresDe(m: Numerada, inteira: Caixa, aVista: Caixa): [Ponto, ...Ponto[]] {
+		// O texto anda junto com o botão: a conta é feita no lugar em que os dois foram lidos.
+		const parte = {
+			...aVista,
+			x: aVista.x - inteira.x + m.origem.x,
+			y: aVista.y - inteira.y + m.origem.y
+		};
+		if (!m.parte || !mesma(m.parte, parte)) {
+			m.parte = parte;
+			m.lugares = lugaresDoNumero(parte, m.linhas, { largura: innerWidth, altura: innerHeight });
+		}
+		return m.lugares;
 	}
 
 	/** Com o aparelho deitado, o texto muda de linha: os números procuram lugar de novo. */
@@ -244,9 +288,7 @@ export class Mira {
 	}
 
 	#cantear(c: Caixa, fora: number) {
-		const maior = { x: c.x - fora - TRACO, y: c.y - fora - TRACO } as Caixa;
-		maior.largura = c.largura + (fora + TRACO) * 2;
-		maior.altura = c.altura + (fora + TRACO) * 2;
+		const maior = crescer(c, fora + TRACO);
 		const escala = Math.min(1, maior.largura / 2.3 / CANTO, maior.altura / 2.3 / CANTO);
 		this.#nosCantos(maior, CANTO * escala, (i, x, y) => {
 			this.#partes.cantos[i]!.style.transform = `translate(${x}px, ${y}px) scale(${escala})`;
@@ -269,13 +311,15 @@ export class Mira {
 		const tela = { x: 0, y: 0, largura: innerWidth, altura: innerHeight };
 		const area = this.#area();
 		const quadro = luz && comFolga(luz, VAO, tela);
-		for (const { el, marca, lugares, fixa } of this.#marcas) {
-			const v = prender(caixaDe(el), fixa ? tela : area);
-			const some = v.largura < 8 || v.altura < 8;
+		for (const m of this.#marcas) {
+			const { marca } = m;
+			const inteira = caixaDe(m.el);
+			const v = prender(inteira, m.fixa ? tela : area);
+			const some = v.largura < SOBRA || v.altura < SOBRA;
 			marca.style.visibility = some ? 'hidden' : 'visible';
 			if (some) continue;
 			marca.style.transform = `translate(${v.x}px, ${v.y}px)`;
-			const lugar = escolherLugar(lugares, v, quadro);
+			const lugar = escolherLugar(this.#lugaresDe(m, inteira, v), v, quadro);
 			// No topo da tela, o número entra em vez de ficar cortado.
 			marca.style.setProperty('--numero', `${lugar.x}px ${Math.max(lugar.y, 3 - v.y)}px`);
 			marca.style.width = `${v.largura}px`;

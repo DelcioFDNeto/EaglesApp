@@ -7,7 +7,7 @@
 	import { tour } from './estado.svelte';
 	import Explicacao from './Explicacao.svelte';
 	import Fim from './Fim.svelte';
-	import { lugarDoBalao, type Caixa } from './geometria';
+	import { lugarDoBalao, type Caixa, type Tamanho } from './geometria';
 	import Luz from './Luz.svelte';
 	import type { Mira } from './mira';
 	import { motor } from './motor.svelte';
@@ -184,23 +184,40 @@
 		colocarBalao();
 	}
 
+	/** O balão com o texto todo, antes de ir para o lugar: lá, a largura e a altura podem mudar. */
+	let inteiro: Tamanho | null = null;
+
+	function medirBalao(b: HTMLElement): Tamanho {
+		delete b.dataset.lado;
+		b.style.removeProperty('--alto');
+		return { largura: b.offsetWidth, altura: b.offsetHeight };
+	}
+
 	function colocarBalao() {
 		if (!balao || !comando) return;
-		const tamanho = { largura: balao.offsetWidth, altura: balao.offsetHeight };
+		inteiro ??= medirBalao(balao);
 		const menu = document.querySelector('.lateral')?.getBoundingClientRect().right ?? 0;
 		const livre = { x: menu, y: 0, largura: innerWidth - menu, altura: innerHeight };
 		const c = comando.getBoundingClientRect();
 		const controles = { x: c.x, y: c.y, largura: c.width, altura: c.height };
-		const lugar = lugarDoBalao(pronta ? onde : null, tamanho, livre, controles);
+		const lugar = lugarDoBalao(pronta ? onde : null, inteiro, livre, controles);
+		const { alto = innerHeight } = lugar;
+		// Em cima dos controles, o que vale é onde ele termina.
+		const sobe = lugar.lado === 'junto' ? Math.min(inteiro.altura, alto) : 0;
 		balao.dataset.lado = lugar.lado;
-		balao.style.transform = `translate(${Math.round(lugar.x)}px, ${Math.round(lugar.y)}px)`;
+		balao.style.setProperty('--alto', `${alto}px`);
 		balao.style.setProperty('--seta', `${lugar.seta}px`);
+		balao.style.transform =
+			`translate(${Math.round(lugar.x)}px, ${Math.round(lugar.y + sobe)}px)` +
+			(sobe ? ' translateY(-100%)' : '');
 	}
 
 	// Põe o balão no lugar antes do primeiro quadro, para ele não piscar no canto.
 	$effect(() => {
 		void pronta;
-		if (balao) untrack(colocarBalao);
+		if (!balao) return;
+		inteiro = null;
+		untrack(colocarBalao);
 	});
 
 	/** A barra de baixo do celular: o cartão fica em cima dela. */
@@ -239,6 +256,7 @@
 	});
 
 	function aoMudarDeTamanho() {
+		inteiro = null;
 		motor.atualizarPlataforma(innerWidth);
 		deitado = matchMedia(DEITADO).matches;
 	}
@@ -492,11 +510,16 @@
 
 	/* ---------------- Computador: controles no canto, explicação no botão ---------------- */
 
+	/* Na janela estreita, os dois ainda cabem um ao lado do outro. */
+	.computador {
+		--largura-dos-controles: min(372px, 34vw);
+	}
+
 	.computador .comando {
 		left: auto;
 		right: var(--esp-5);
 		bottom: var(--esp-5);
-		width: 372px;
+		width: var(--largura-dos-controles);
 		margin: 0;
 	}
 
@@ -505,13 +528,13 @@
 		left: 0;
 		top: 0;
 		z-index: 1;
-		width: 336px;
+		width: min(336px, 34vw);
 		pointer-events: none;
 		animation: entrar var(--dur-entrada) var(--ease-saida) both;
 	}
 
 	.balao.modulo {
-		width: 400px;
+		width: min(400px, 35vw);
 	}
 
 	.balao.mais,
@@ -520,7 +543,7 @@
 	}
 
 	.folha {
-		max-height: calc(100dvh - 32px);
+		max-height: min(var(--alto, 100dvh), 100dvh - 32px);
 		overflow-y: auto;
 		padding: var(--esp-4);
 		border: 1px solid var(--cor-linha);
@@ -531,7 +554,7 @@
 	}
 
 	.mais .folha {
-		max-height: min(70dvh, 620px);
+		max-height: min(var(--alto, 100dvh), 70dvh, 620px);
 	}
 
 	/* O texto entra do lado para onde a pessoa andou. É `translate`, e não `transform`,
@@ -566,7 +589,7 @@
 
 	/* Em cima dos controles, os dois ficam da mesma largura. */
 	.balao:global([data-lado='junto']) {
-		width: 372px;
+		width: var(--largura-dos-controles);
 	}
 
 	.balao:global([data-lado='direita'])::after {

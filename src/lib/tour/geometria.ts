@@ -29,14 +29,17 @@ export function recortar(c: Caixa, area: Caixa): Caixa | null {
 	return largura > 0 && altura > 0 ? { x, y, largura, altura } : null;
 }
 
+/** A mesma caixa, maior dos quatro lados. */
+export const crescer = (c: Caixa, folga: number): Caixa => ({
+	x: c.x - folga,
+	y: c.y - folga,
+	largura: c.largura + folga * 2,
+	altura: c.altura + folga * 2
+});
+
 /** Um respiro em volta, sem passar da borda da tela. */
 export function comFolga(c: Caixa, folga: number, tela: Tamanho): Caixa {
-	const maior = {
-		x: c.x - folga,
-		y: c.y - folga,
-		largura: c.largura + folga * 2,
-		altura: c.altura + folga * 2
-	};
+	const maior = crescer(c, folga);
 	return recortar(maior, { x: 0, y: 0, ...tela }) ?? maior;
 }
 
@@ -71,6 +74,8 @@ export function quantoRolar(alvo: Caixa, livre: { topo: number; base: number }):
 
 const LONGE = 14;
 const BORDA = 12;
+/** A seta não sai da quina arredondada do balão. */
+const QUINA = 18;
 
 const cruza = (a: Caixa, b: Caixa) => recortar(a, b) !== null;
 
@@ -122,38 +127,41 @@ export function lugaresDoNumero(
 	return melhor ? [melhor, ...outros] : [canto];
 }
 
-/** Dos lugares em que o número cabe, o primeiro que a luz do vizinho não alcança. */
+/** Dos lugares em que o número cabe, o primeiro que aparece inteiro e longe da luz do vizinho. */
 export function escolherLugar(
 	lugares: readonly [Ponto, ...Ponto[]],
 	botao: Caixa,
 	luz: Caixa | null
 ): Ponto {
-	const [melhor] = lugares;
+	const inteiros = lugares.filter((p) => botao.y + p.y >= 3);
+	const [melhor = lugares[0]] = inteiros;
 	if (!luz || !cruza(noLugar(botao, melhor), luz)) return melhor;
 	const meio = { x: botao.x + botao.largura / 2, y: botao.y + botao.altura / 2 };
 	// O botão que está dentro da luz fica com o número onde sempre esteve.
 	if (cruza({ ...meio, largura: 1, altura: 1 }, luz)) return melhor;
-	return lugares.find((p) => !cruza(noLugar(botao, p), luz)) ?? melhor;
+	return inteiros.find((p) => !cruza(noLugar(botao, p), luz)) ?? melhor;
 }
+
+export type Lugar = Ponto & {
+	lado: Lado;
+	/** Em que ponto da borda do balão a seta sai, para apontar o botão. */
+	seta: number;
+	/** Na janela baixa, até que altura o balão cresce: o texto rola dentro dele. */
+	alto?: number;
+};
 
 /**
  * Onde a explicação fica no computador: ao lado do botão, na ordem que mais
  * ajuda a ler, sem cobrir o botão nem os controles do tour. Sem botão, ela vai
- * para o meio. `seta` diz em que ponto da borda do balão ela sai, para apontar
- * o meio do botão.
+ * para o meio.
  */
 export function lugarDoBalao(
 	alvo: Caixa | null,
 	balao: Tamanho,
 	area: Caixa,
 	controles?: Caixa
-): { x: number; y: number; lado: Lado; seta: number } {
-	const ocupado = controles && {
-		x: controles.x - BORDA,
-		y: controles.y - BORDA,
-		largura: controles.largura + BORDA * 2,
-		altura: controles.altura + BORDA * 2
-	};
+): Lugar {
+	const ocupado = controles && crescer(controles, BORDA);
 	if (!alvo) return { ...noMeio(balao, area, ocupado), lado: 'centro', seta: 0 };
 
 	const meioX = alvo.x + alvo.largura / 2;
@@ -171,6 +179,16 @@ export function lugarDoBalao(
 		{ x, y: alvo.y - balao.altura - LONGE, lado: 'cima' }
 	];
 	for (const l of lugares) {
+		const deLado = l.lado === 'direita' || l.lado === 'esquerda';
+		if (ocupado && cruza({ ...balao, x: l.x, y: l.y }, ocupado)) {
+			// Escorrega ao longo do botão até passar dos controles, se a seta ainda alcança o botão.
+			if (deLado) l.y = ocupado.y - balao.altura;
+			else l.x = ocupado.x - balao.largura;
+			const alcanca = deLado
+				? l.y + balao.altura - QUINA >= alvo.y
+				: l.x + balao.largura - QUINA >= alvo.x;
+			if (!alcanca) continue;
+		}
 		const onde = { ...balao, x: l.x, y: l.y };
 		const cabe =
 			l.x >= area.x + (l.lado === 'direita' ? 0 : BORDA) &&
@@ -178,25 +196,30 @@ export function lugarDoBalao(
 			l.x <= limiteX &&
 			l.y <= limiteY;
 		if (!cabe || cruza(onde, alvo) || (ocupado && cruza(onde, ocupado))) continue;
-		const deLado = l.lado === 'direita' || l.lado === 'esquerda';
 		const seta = deLado ? meioY - l.y : meioX - l.x;
-		return { ...l, seta: prender(seta, 18, (deLado ? balao.altura : balao.largura) - 18) };
+		const borda = deLado ? balao.altura : balao.largura;
+		return { ...l, seta: prender(seta, QUINA, borda - QUINA) };
 	}
 	if (!controles) return { ...noMeio(balao, area), lado: 'centro', seta: 0 };
+	const topo = area.y + BORDA;
 	return {
 		x: controles.x,
-		y: Math.max(area.y + BORDA, controles.y - BORDA - balao.altura),
+		y: Math.max(topo, controles.y - BORDA - balao.altura),
 		lado: 'junto',
-		seta: 0
+		seta: 0,
+		alto: controles.y - BORDA - topo
 	};
 }
 
-function noMeio(balao: Tamanho, area: Caixa, ocupado?: Caixa): { x: number; y: number } {
+function noMeio(balao: Tamanho, area: Caixa, ocupado?: Caixa): Ponto & { alto?: number } {
 	const x = area.x + (area.largura - balao.largura) / 2;
 	const y = area.y + (area.altura - balao.altura) / 2;
 	if (!ocupado || !cruza({ ...balao, x, y }, ocupado)) return { x, y };
-	// Em cima dos controles, sobe; se não couber, vai para o lado deles.
+	// Em cima dos controles, sobe; se não couber, vai para o lado deles; sem lado, o texto rola.
+	const topo = area.y + BORDA;
 	const acima = ocupado.y - balao.altura;
-	if (acima >= area.y + BORDA) return { x, y: acima };
-	return { x: Math.max(area.x + BORDA, ocupado.x - balao.largura), y };
+	if (acima >= topo) return { x, y: acima };
+	const aoLado = ocupado.x - balao.largura;
+	if (aoLado >= area.x + BORDA) return { x: aoLado, y };
+	return { x, y: topo, alto: ocupado.y - topo };
 }

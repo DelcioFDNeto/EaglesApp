@@ -76,8 +76,12 @@ type Passo = {
 	texto: string;
 	/** A luz achou o que o passo explica. */
 	achou: boolean;
-	/** Dá para ver o que a luz mostra: sem o tour por cima, e mais do que uma tirinha. */
+	/** Dá para ver o que a luz mostra: sem o cartão por cima, e mais do que uma tirinha. */
 	aVista: boolean;
+	/** No computador, o balão com a explicação está em cima do botão, ou embaixo dos controles. */
+	balaoFora: boolean;
+	/** A tela rola de lado. */
+	larga: boolean;
 	/** Botões fora da tela agora, sem dizer quando aparecem: é um que mudou de nome ou sumiu. */
 	perdidos: string[];
 };
@@ -89,6 +93,9 @@ function andarAteOFim(page: Page): Promise<Passo[]> {
 		const quadro = () => new Promise((ok) => requestAnimationFrame(ok));
 		const ler = (seletor: string) =>
 			tour.querySelector(seletor)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+		const caixa = (seletor: string) => tour.querySelector(seletor)!.getBoundingClientRect();
+		const cruza = (a: DOMRect, b: DOMRect) =>
+			a.left + 4 < b.right && a.right - 4 > b.left && a.top + 4 < b.bottom && a.bottom - 4 > b.top;
 		const passos: Passo[] = [];
 		let antes = 'capa';
 		while (passos.length < 600) {
@@ -102,22 +109,20 @@ function andarAteOFim(page: Page): Promise<Passo[]> {
 			await quadro();
 			const id = tour.dataset.passo!;
 			const achou = tour.dataset.alvo === 'achado';
-			const de = tour.querySelector('.c0')!.getBoundingClientRect();
-			const ate = tour.querySelector('.c2')!.getBoundingClientRect();
-			const cartao = tour.querySelector('.comando')!.getBoundingClientRect();
+			const [de, ate, cartao] = [caixa('.c0'), caixa('.c2'), caixa('.comando')];
+			const luz = new DOMRect(de.left, de.top, ate.right - de.left, ate.bottom - de.top);
+			const balao = tour.querySelector('.balao .folha')?.getBoundingClientRect();
+			// Uma seção que enche a tela não deixa lugar ao lado; um botão, sempre.
+			const cabeAoLado = achou && luz.height < 200;
 			passos.push({
 				id,
 				modulo: ler('.comando .onde strong'),
 				titulo: ler('h2'),
 				texto: ler('.texto, .fim p'),
 				achou,
-				aVista:
-					ate.right - de.left >= 30 &&
-					ate.bottom - de.top >= 30 &&
-					(de.left + 4 >= cartao.right ||
-						ate.right - 4 <= cartao.left ||
-						de.top + 4 >= cartao.bottom ||
-						ate.bottom - 4 <= cartao.top),
+				aVista: luz.width >= 30 && luz.height >= 30 && !cruza(luz, cartao),
+				balaoFora: Boolean(balao && (cruza(balao, cartao) || (cabeAoLado && cruza(balao, luz)))),
+				larga: document.documentElement.scrollWidth > innerWidth + 1,
 				perdidos: [...tour.querySelectorAll('.ausentes li')]
 					.filter((li) => !li.querySelector('.quando'))
 					.map((li) => `${id} ${li.querySelector('strong')!.textContent}`)
@@ -335,7 +340,8 @@ test.describe('E2E 12 — Tour guiado', () => {
 		},
 		{
 			papel: 'ana@eagles.local',
-			tela: { width: 1280, height: 800 },
+			// A janela baixa de um notebook pequeno.
+			tela: { width: 1024, height: 600 },
 			abre: ['Pessoas', 'Frequência', 'Emblemas', 'Liderança', 'Administração'],
 			fechado: []
 		}
@@ -386,6 +392,14 @@ test.describe('E2E 12 — Tour guiado', () => {
 			expect(
 				passos.filter((x) => x.achou && !x.aVista && tela.width < 960).map((x) => x.id),
 				'no celular, o cartão nunca tapa o que ele explica'
+			).toEqual([]);
+			expect(
+				passos.filter((x) => x.balaoFora).map((x) => x.id),
+				'no computador, dá para ler a explicação e ver o botão ao mesmo tempo'
+			).toEqual([]);
+			expect(
+				passos.filter((x) => x.larga).map((x) => x.id),
+				'nenhuma tela passa da largura da janela'
 			).toEqual([]);
 			expect(
 				passos.filter((x) => !x.titulo || !x.texto).map((x) => x.id),
