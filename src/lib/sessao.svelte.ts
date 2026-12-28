@@ -46,6 +46,7 @@ type CamposInicio = Pick<
 >;
 
 let dados = $state<DadosSessao | null>(null);
+let carregando = $state(true);
 let naoLidas = $state(0);
 let pendente: Promise<void> | null = null;
 let buscouNaoLidas = false;
@@ -80,7 +81,7 @@ function sincronizarNaoLidasSilencioso() {
 	void buscarNaoLidas();
 }
 
-function aplicarInicio(inicio: CamposInicio) {
+function aplicarInicio(inicio: CamposInicio, daCopia = false) {
 	if (typeof inicio.notificacoesNaoLidas === 'number') {
 		naoLidas = normalizarTotal(inicio.notificacoesNaoLidas);
 		buscouNaoLidas = true;
@@ -105,9 +106,11 @@ function aplicarInicio(inicio: CamposInicio) {
 					fim: evento.terminaEm
 				}
 			: null,
-		trocarSenha: inicio.trocarSenha === true,
+		// A cópia pode ser de antes de a pessoa criar a dela, e a moldura a levaria de volta à troca.
+		trocarSenha: inicio.trocarSenha === true && !daCopia,
 		assistente: inicio.assistente === true
 	};
+	if (daCopia) return;
 	if (typeof inicio.notificacoesNaoLidas !== 'number') {
 		sincronizarNaoLidasSilencioso();
 	}
@@ -117,6 +120,11 @@ function aplicarInicio(inicio: CamposInicio) {
 export const sessao = {
 	get dados() {
 		return dados;
+	},
+
+	/** O servidor ainda não respondeu: `dados` é nulo ou o que a última cópia do aparelho dizia. */
+	get carregando() {
+		return carregando;
 	},
 
 	get notificacoesNaoLidas() {
@@ -194,14 +202,19 @@ export const sessao = {
 		if (dados) dados = { ...dados, trocarSenha: false };
 	},
 
-	/** Carrega uma vez; chamadas seguintes reaproveitam a mesma promessa. */
+	/**
+	 * Carrega uma vez; chamadas seguintes reaproveitam a mesma promessa. Enquanto a resposta vem, a
+	 * moldura já aparece com a última cópia.
+	 */
 	carregar(): Promise<void> {
-		if (dados) return Promise.resolve();
 		if (pendente) return pendente;
+		if (dados) return Promise.resolve();
 		const esta = apiCache
-			.inicio()
+			.abrirInicio((copia) => {
+				if (!dados) aplicarInicio(copia.dados, true);
+			})
 			.then((inicio) => {
-				aplicarInicio(inicio.dados);
+				if (!inicio.copiaDe || !dados) aplicarInicio(inicio.dados, Boolean(inicio.copiaDe));
 			})
 			.catch(() => {
 				// Sem conexão e sem cache: o menu mostra só o básico. Um 401 já
@@ -209,7 +222,9 @@ export const sessao = {
 			})
 			.finally(() => {
 				// Quem saiu e entrou enquanto isso já tem a sua.
-				if (pendente === esta) pendente = null;
+				if (pendente !== esta) return;
+				pendente = null;
+				carregando = false;
 			});
 		return (pendente = esta);
 	},
@@ -238,6 +253,7 @@ export const sessao = {
 		limparAoSair();
 		limparCacheFotos();
 		dados = null;
+		carregando = true;
 		pendente = null;
 		naoLidas = 0;
 		buscouNaoLidas = false;

@@ -13,7 +13,9 @@ const apiFetch = vi.fn<(caminho: string) => Promise<Response>>();
 vi.mock('$lib/api', () => ({ apiFetch: (caminho: string) => apiFetch(caminho) }));
 
 import {
+	abrirComCopia,
 	buscarComCache,
+	esquecerPedidos,
 	limparCacheLocal,
 	mesmaPessoa,
 	sincronizarEspecialidades
@@ -36,9 +38,13 @@ function respostaPresa(dados: unknown): () => void {
 const SABADO = new Date('2026-12-19T10:00:00Z');
 const OUTRO_SABADO = new Date('2026-12-26T18:00:00Z');
 
+/** Alguém entrou no app neste aparelho. */
+const comSessao = (token: string | null) => vi.stubGlobal('localStorage', { getItem: () => token });
+
 beforeEach(() => {
 	vi.useFakeTimers({ now: SABADO });
 	internet(true);
+	comSessao('token');
 	guardado.clear();
 	apiFetch.mockReset();
 });
@@ -74,6 +80,105 @@ describe('sem internet, a última cópia', () => {
 	});
 });
 
+describe('ao abrir uma tela com a internet lenta', () => {
+	/** Já houve uma visita antes: a cópia dela está no aparelho. */
+	async function comCopia(dados: unknown = FULANO) {
+		apiFetch.mockImplementationOnce(responde(dados));
+		await buscarComCache('/api/inicio');
+		vi.setSystemTime(OUTRO_SABADO);
+	}
+	/** A leitura do aparelho termina antes de qualquer resposta. */
+	const lerAparelho = () => vi.advanceTimersByTimeAsync(0);
+
+	it('a última cópia aparece na hora, com a data dela, e a resposta entra quando chega', async () => {
+		await comCopia();
+		const entregar = respostaPresa(BELTRANA);
+		const mostrarCopia = vi.fn();
+		const pedido = abrirComCopia('/api/inicio', mostrarCopia);
+		await lerAparelho();
+		expect(mostrarCopia).toHaveBeenCalledWith({ dados: FULANO, copiaDe: +SABADO });
+		entregar();
+		expect(await pedido).toEqual({ dados: BELTRANA });
+		expect(mostrarCopia).toHaveBeenCalledTimes(1);
+	});
+
+	it('na primeira visita não há cópia: só a resposta', async () => {
+		apiFetch.mockImplementation(responde(FULANO));
+		const mostrarCopia = vi.fn();
+		expect(await abrirComCopia('/api/inicio', mostrarCopia)).toEqual({ dados: FULANO });
+		await lerAparelho();
+		expect(mostrarCopia).not.toHaveBeenCalled();
+	});
+
+	it('se a resposta não vem, o fim é a cópia, que diz de quando é', async () => {
+		await comCopia();
+		apiFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		expect(await abrirComCopia('/api/inicio', () => {})).toEqual({
+			dados: FULANO,
+			copiaDe: +SABADO
+		});
+	});
+
+	it('sem internet, a cópia já é a resposta: a tela não troca duas vezes', async () => {
+		await comCopia();
+		internet(false);
+		const mostrarCopia = vi.fn();
+		const { copiaDe } = await abrirComCopia('/api/inicio', mostrarCopia);
+		await lerAparelho();
+		expect(copiaDe).toBe(+SABADO);
+		expect(mostrarCopia).not.toHaveBeenCalled();
+	});
+
+	it('quem saiu enquanto o aparelho lia não aparece para quem entra', async () => {
+		await comCopia();
+		respostaPresa(BELTRANA);
+		const mostrarCopia = vi.fn();
+		void abrirComCopia('/api/inicio', mostrarCopia);
+		void limparCacheLocal();
+		await lerAparelho();
+		expect(mostrarCopia).not.toHaveBeenCalled();
+	});
+});
+
+describe('o mesmo pedido ao mesmo tempo', () => {
+	it('sai uma vez, e a resposta serve a todos', async () => {
+		const entregar = respostaPresa(FULANO);
+		const moldura = buscarComCache('/api/inicio');
+		const tela = abrirComCopia('/api/inicio', () => {});
+		entregar();
+		expect(await moldura).toEqual({ dados: FULANO });
+		expect(await tela).toEqual({ dados: FULANO });
+		expect(apiFetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('com a resposta entregue, o seguinte pede de novo', async () => {
+		apiFetch.mockImplementation(responde(FULANO));
+		await buscarComCache('/api/inicio');
+		await buscarComCache('/api/inicio');
+		expect(apiFetch).toHaveBeenCalledTimes(2);
+	});
+
+	it('depois de gravar algo, a resposta que já vinha é de antes: pede de novo', async () => {
+		const entregar = respostaPresa(FULANO);
+		const antes = buscarComCache('/api/inicio');
+		esquecerPedidos();
+		apiFetch.mockImplementationOnce(responde(BELTRANA));
+		expect(await buscarComCache('/api/inicio')).toEqual({ dados: BELTRANA });
+		entregar();
+		await antes;
+		// O pedido antigo, ao terminar, não apaga o registro do novo.
+		expect(apiFetch).toHaveBeenCalledTimes(2);
+	});
+
+	it('quem entra depois não recebe o que a pessoa anterior pediu', async () => {
+		respostaPresa(FULANO);
+		void buscarComCache('/api/inicio').catch(() => {});
+		await limparCacheLocal();
+		apiFetch.mockImplementationOnce(responde(BELTRANA));
+		expect(await buscarComCache('/api/inicio')).toEqual({ dados: BELTRANA });
+	});
+});
+
 describe('quem sai da conta não deixa nada', () => {
 	it('a resposta que chega depois da saída não é guardada nem devolvida', async () => {
 		const entregar = respostaPresa(FULANO);
@@ -85,6 +190,18 @@ describe('quem sai da conta não deixa nada', () => {
 		expect(guardado.size).toBe(0);
 		expect(aindaVale()).toBe(false);
 		expect(mesmaPessoa()()).toBe(true);
+	});
+
+	it('se o app fechou antes de apagar a cópia, ela não aparece para quem abre sem entrar', async () => {
+		apiFetch.mockImplementationOnce(responde(FULANO));
+		await buscarComCache('/api/inicio');
+		comSessao(null);
+		const mostrarCopia = vi.fn();
+		apiFetch.mockResolvedValue(new Response('', { status: 401 }));
+		await expect(abrirComCopia('/api/inicio', mostrarCopia)).rejects.toThrow('erro_ao_buscar');
+		internet(false);
+		await expect(buscarComCache('/api/inicio')).rejects.toThrow('sem_conexao');
+		expect(mostrarCopia).not.toHaveBeenCalled();
 	});
 
 	it('o pedido de quem saiu também não recebe a cópia de quem entrou', async () => {

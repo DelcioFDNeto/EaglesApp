@@ -2,7 +2,8 @@
  * Gerenciador de sincronização offline/online.
  *
  * - Quando há conexão: busca na API, salva no IndexedDB e retorna os dados.
- *   Se a API falhar, tenta o cache como fallback.
+ *   Se a API falhar, tenta o cache como fallback. Ao abrir uma tela, a cópia
+ *   pode aparecer antes, enquanto a resposta vem (`abrirComCopia`).
  * - Quando não há conexão: retorna direto do IndexedDB se existir.
  * - Quando a conexão volta: dispara sincronização automática das especialidades
  *   que estavam em uso.
@@ -80,6 +81,34 @@ async function pedirEGuardar<T>(endpoint: Endpoint): Promise<T | null> {
 }
 
 /**
+ * O que ainda está no caminho serve a quem pedir o mesmo: ao abrir o app, a moldura e o Início pedem
+ * juntos; quando a internet volta, também.
+ */
+const noCaminho = new Map<Endpoint, Promise<unknown>>();
+
+function pedirUmaVez<T>(endpoint: Endpoint): Promise<T | null> {
+	const atual = noCaminho.get(endpoint) as Promise<T | null> | undefined;
+	if (atual) return atual;
+	const pedido = pedirEGuardar<T>(endpoint).finally(() => {
+		if (noCaminho.get(endpoint) === pedido) noCaminho.delete(endpoint);
+	});
+	noCaminho.set(endpoint, pedido);
+	return pedido;
+}
+
+/** Algo foi gravado: a resposta que já vinha pode ser de antes. Quem pedir agora pede de novo. */
+export function esquecerPedidos(): void {
+	noCaminho.clear();
+}
+
+async function lerCopia<T>(endpoint: Endpoint): Promise<Required<ComCopia<T>> | null> {
+	// Se o app fechou no meio da saída, a cópia ainda está aqui: é de quem saiu.
+	if (!localStorage.getItem('eagles_token')) return null;
+	const copia = await cacheLer<T>(MAPA_STORE_POR_ENDPOINT[endpoint], endpoint).catch(() => null);
+	return copia && { dados: copia.dado, copiaDe: copia.atualizadoEm };
+}
+
+/**
  * Busca dados de um endpoint com cache local.
  * Prioridade: API (se online) → última cópia, seja de quando for → erro.
  */
@@ -88,15 +117,37 @@ export async function buscarComCache<T>(endpoint: Endpoint): Promise<ComCopia<T>
 	const online = estaOnline();
 
 	if (online) {
-		const dados = await pedirEGuardar<T>(endpoint).catch(() => null);
+		const dados = await pedirUmaVez<T>(endpoint).catch(() => null);
 		if (dados !== null) return { dados };
 	}
 
-	const copia = await cacheLer<T>(MAPA_STORE_POR_ENDPOINT[endpoint], endpoint).catch(() => null);
-	if (copia && aindaVale()) return { dados: copia.dado, copiaDe: copia.atualizadoEm };
+	const copia = await lerCopia<T>(endpoint);
+	if (copia && aindaVale()) return copia;
 
 	// Se não tem cache nem conexão, lança erro acionável.
 	throw new Error(online ? 'erro_ao_buscar' : 'sem_conexao');
+}
+
+/**
+ * Para a tela abrir na hora: enquanto a resposta vem, `mostrarCopia` recebe a última cópia. Sem
+ * internet, a cópia já é a resposta, e a tela não troca duas vezes.
+ */
+export async function abrirComCopia<T>(
+	endpoint: Endpoint,
+	mostrarCopia: (copia: Required<ComCopia<T>>) => void
+): Promise<ComCopia<T>> {
+	const aindaVale = mesmaPessoa();
+	let respondeu = false;
+	if (estaOnline()) {
+		void lerCopia<T>(endpoint).then((copia) => {
+			if (copia && !respondeu && aindaVale()) mostrarCopia(copia);
+		});
+	}
+	try {
+		return await buscarComCache<T>(endpoint);
+	} finally {
+		respondeu = true;
+	}
 }
 
 /**
@@ -114,9 +165,7 @@ export async function sincronizarEspecialidades(): Promise<void> {
 
 		// Ignora falhas individuais; a próxima tentativa será na próxima mudança de conexão ou na
 		// próxima abertura da tela.
-		await Promise.allSettled(
-			(Object.keys(MAPA_STORE_POR_ENDPOINT) as Endpoint[]).map(pedirEGuardar)
-		);
+		await Promise.allSettled((Object.keys(MAPA_STORE_POR_ENDPOINT) as Endpoint[]).map(pedirUmaVez));
 	} finally {
 		sincronizando = false;
 	}
@@ -129,6 +178,7 @@ export async function sincronizarEspecialidades(): Promise<void> {
 export async function limparCacheLocal(): Promise<void> {
 	// Antes de tudo: o que ainda está no caminho já é de quem saiu.
 	pessoa += 1;
+	esquecerPedidos();
 	try {
 		await cacheLimparTudo();
 	} catch {

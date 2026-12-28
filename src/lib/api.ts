@@ -9,7 +9,13 @@
  */
 
 import * as envPublico from '$env/static/public';
-import { buscarComCache, limparCacheLocal } from '$lib/cache/sync';
+import {
+	abrirComCopia,
+	buscarComCache,
+	esquecerPedidos,
+	limparCacheLocal,
+	type ComCopia
+} from '$lib/cache/sync';
 import { rotaDeEntrada } from '$lib/destino';
 import type { Chegada } from '$lib/chegada/regras';
 import { recentes } from '$lib/recentes.svelte';
@@ -59,11 +65,39 @@ export async function duranteASaida(sair: () => Promise<void>): Promise<void> {
 	}
 }
 
+const PRAZO_DA_LEITURA_MS = 20_000;
+
+/**
+ * Com a conexão parada, o navegador espera por minutos, e a tela que carrega nunca chega ao "Tentar
+ * de novo". O prazo é só para a resposta começar: um arquivo grande leva o tempo dele.
+ */
+async function lerComPrazo(url: string, opts: RequestInit): Promise<Response> {
+	const desistir = new AbortController();
+	const prazo = setTimeout(() => desistir.abort(), PRAZO_DA_LEITURA_MS);
+	try {
+		return await fetch(url, { ...opts, signal: desistir.signal });
+	} finally {
+		clearTimeout(prazo);
+	}
+}
+
+/** Sem prazo: desistir no meio deixaria a dúvida se salvou. */
+async function gravar(url: string, opts: RequestInit): Promise<Response> {
+	try {
+		return await fetch(url, opts);
+	} finally {
+		esquecerPedidos();
+	}
+}
+
 export async function apiFetch(path: string, opts: RequestInit = {}): Promise<Response> {
 	const token = typeof localStorage !== 'undefined' ? localStorage.getItem('eagles_token') : null;
 	const ehFormData = typeof FormData !== 'undefined' && opts.body instanceof FormData;
+	const leitura = (opts.method ?? 'GET') === 'GET';
+	// Quem traz o próprio cancelamento cuida do prazo.
+	const pedir = !leitura ? gravar : opts.signal ? fetch : lerComPrazo;
 
-	const res = await fetch(`${API_URL}${path}`, {
+	const res = await pedir(`${API_URL}${path}`, {
 		...opts,
 		headers: {
 			...(ehFormData ? {} : { 'Content-Type': 'application/json' }),
@@ -363,5 +397,8 @@ export type Inicio = {
 export const apiCache = {
 	perfil: () => buscarComCache<Perfil>('/api/pessoas/me'),
 	sessoes: () => buscarComCache<Sessao[]>('/api/sessoes'),
-	inicio: () => buscarComCache<Inicio>('/api/inicio')
+	inicio: () => buscarComCache<Inicio>('/api/inicio'),
+	/** Para abrir na hora: `mostrarCopia` recebe a última cópia enquanto a resposta vem. */
+	abrirInicio: (mostrarCopia: (copia: Required<ComCopia<Inicio>>) => void) =>
+		abrirComCopia<Inicio>('/api/inicio', mostrarCopia)
 };

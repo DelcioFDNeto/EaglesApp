@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import Atualizando from '$ui/Atualizando.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import AvisoDaCopia from '$ui/AvisoDaCopia.svelte';
 	import BadgeStatus from '$ui/BadgeStatus.svelte';
@@ -19,8 +20,9 @@
 	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import RespostaNoInicio from '$lib/eventos/RespostaNoInicio.svelte';
-	import { contagemDoEncontro } from '$lib/inicio/contagem';
+	import { contagemDoEncontro, jaTerminou } from '$lib/inicio/contagem';
 	import { aoMudar } from '$lib/mudancas';
+	import { ordemDosPedidos } from '$lib/ordem-dos-pedidos';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tour } from '$lib/tour/estado.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
@@ -32,7 +34,6 @@
 
 	let inicio = $state<Inicio | null>(null);
 	let primeiroNome = $derived(inicio?.nome?.split(' ')[0] ?? '');
-	let carregando = $state(true);
 	let erro = $state<string | undefined>(undefined);
 
 	const podeCriarEvento = $derived((inicio?.permissoes ?? []).includes('event.manage'));
@@ -332,12 +333,12 @@
 		);
 	}
 
-	async function prepararPrimeirosPassos({ chegada, pessoaId }: Inicio) {
+	async function prepararPrimeirosPassos({ chegada, pessoaId }: Inicio): Promise<typeof chegando> {
 		if (!chegada || !pessoaId) return;
 		try {
 			const modulo = await import('$lib/chegada/PrimeirosPassos.svelte');
 			const preparo = await modulo.prepararChegada(chegada, pessoaId);
-			chegando = preparo ? { Cartao: modulo.default, preparo } : undefined;
+			return preparo ? { Cartao: modulo.default, preparo } : undefined;
 		} catch {
 			// Sem o cartão, o Início fica como o de todo mundo.
 		}
@@ -350,11 +351,15 @@
 		momentos?: MomentosNovos;
 	}>();
 
-	async function prepararDepoisDoEncontro({ pessoaId, obrigado, momentosNovos = [] }: Inicio) {
+	async function prepararDepoisDoEncontro({
+		pessoaId,
+		obrigado,
+		momentosNovos = []
+	}: Inicio): Promise<typeof depois> {
 		if (!pessoaId || (!obrigado && momentosNovos.length === 0)) return;
 		try {
 			const modulo = await import('$lib/inicio/DepoisDoEncontro.svelte');
-			depois = {
+			return {
 				Cartao: modulo.default,
 				obrigado: modulo.porAgradecer(localStorage, pessoaId, obrigado),
 				momentos: modulo.porVer(localStorage, pessoaId, momentosNovos)
@@ -364,34 +369,40 @@
 		}
 	}
 
-	/** De quando é a cópia que está na tela. Sem isto, os dados são de agora. */
-	let copiaDe = $state<number>();
+	/** O que está na tela é a cópia do aparelho. Sem isto, os dados são de agora. */
+	let copia = $state<{ de: number; esperando: boolean }>();
+	const pedir = ordemDosPedidos();
 
-	async function mostrar(dados: Inicio) {
+	async function mostrar(dados: Inicio, vale: () => boolean, daCopia?: typeof copia) {
 		// Antes de mostrar a tela, para nada crescer na frente da pessoa.
-		await Promise.all([
-			baixarResposta(dados),
-			prepararPrimeirosPassos(dados),
-			prepararDepoisDoEncontro(dados)
+		const [passos, cartoes] = await Promise.all([
+			// Este pergunta dos alertas ao servidor, e a cópia não espera por ele.
+			daCopia?.esperando ? undefined : prepararPrimeirosPassos(dados),
+			prepararDepoisDoEncontro(dados),
+			baixarResposta(dados)
 		]);
+		if (!vale()) return;
+		chegando = passos;
+		depois = cartoes;
 		inicio = dados;
-		sessao.definir(dados);
+		copia = daCopia;
+		if (!daCopia) sessao.definir(dados);
 	}
 
 	async function carregarInicio() {
-		carregando = true;
 		erro = undefined;
+		const [valeCopia, valeResposta] = [pedir(), pedir()];
 		try {
-			const novo = await apiCache.inicio();
-			copiaDe = novo.copiaDe;
-			await mostrar(novo.dados);
+			const { dados, copiaDe } = await apiCache.abrirInicio((c) => {
+				void mostrar(c.dados, valeCopia, { de: c.copiaDe, esperando: true });
+			});
+			await mostrar(dados, valeResposta, copiaDe ? { de: copiaDe, esperando: false } : undefined);
 		} catch (e: any) {
 			erro =
 				e.message === 'sem_conexao'
 					? 'Sem conexão. Tente de novo quando a internet voltar.'
 					: 'O servidor não conseguiu responder. Tente de novo em alguns instantes.';
-		} finally {
-			carregando = false;
+			if (copia) copia.esperando = false;
 		}
 	}
 
@@ -400,8 +411,16 @@
 		return aoMudar(() => renovar(true));
 	});
 
+	/** O próximo encontro da cópia já acabou. O de agora vem com a resposta. */
+	const buscandoEncontro = $derived.by(() => {
+		const daCopia = copia?.esperando ? inicio?.proximoEvento : null;
+		return Boolean(daCopia && jaTerminou(daCopia.startsAt, daCopia.terminaEm));
+	});
+
 	/** A resposta já está no servidor: mostra na tela, com as funções como ficaram. */
 	function guardarResposta(minha: MinhaResposta, funcoes: MinhaFuncao[] = []) {
+		// O que já vinha saiu do servidor antes disso.
+		pedir()();
 		const resposta = inicio?.proximoEvento?.resposta;
 		if (resposta) resposta.minha = minha;
 		funcoes.forEach(trocarFuncao);
@@ -412,6 +431,7 @@
 	}
 
 	function guardarFuncao(funcao: MinhaFuncao) {
+		pedir()();
 		trocarFuncao(funcao);
 		void renovar();
 		if (funcao.situacao === 'pode') void oferecer();
@@ -432,14 +452,15 @@
 	 * tela, então ela inteira vem de novo.
 	 */
 	async function renovar(tudo = false) {
+		const vale = pedir();
 		try {
 			const novo = await apiCache.inicio();
-			if (novo.copiaDe) return;
-			if (tudo || copiaDe) {
-				await mostrar(novo.dados);
-				copiaDe = undefined;
+			if (novo.copiaDe) {
+				if (copia) copia.esperando = false;
 				return;
 			}
+			if (tudo || copia) return await mostrar(novo.dados, vale);
+			if (!vale()) return;
 			if (inicio) inicio.dashboard = novo.dados.dashboard;
 			sessao.definir(novo.dados);
 		} catch {
@@ -453,16 +474,19 @@
 </svelte:head>
 
 <main class="conteudo" class:largo={usarLarguraAmpla}>
-	{#if carregando}
-		<Esqueleto variante="inicio" rotulo="Carregando início" />
-	{:else if erro}
+	{#if !inicio && erro}
 		<FalhaAoCarregar icone="inicio" oQue="o Início" motivo={erro} aoTentar={carregarInicio} />
+	{:else if !inicio}
+		<Esqueleto variante="inicio" rotulo="Carregando início" />
 	{:else}
+		{#if copia?.esperando}
+			<Atualizando de={copia.de} />
+		{/if}
 		<div class="pilha entrada-inicio">
-			{#if copiaDe}
-				<AvisoDaCopia de={copiaDe} aoTentar={() => renovar(true)} />
+			{#if copia && !copia.esperando}
+				<AvisoDaCopia de={copia.de} aoTentar={() => renovar(true)} />
 			{/if}
-			{#if boasVindas && !comPrimeirosPassos}
+			{#if boasVindas && !comPrimeirosPassos && !copia}
 				<Aviso tom="sucesso">
 					Acesso criado, {primeiroNome}. Você já pode ver os encontros e confirmar presença.
 				</Aviso>
@@ -516,7 +540,9 @@
 
 			<div class="painel" class:duas-colunas={temLateral}>
 				<div class="coluna">
-					{#if inicio?.proximoEvento}
+					{#if buscandoEncontro}
+						<Esqueleto variante="blocos" linhas={1} rotulo="Buscando o próximo encontro" />
+					{:else if inicio.proximoEvento}
 						{@const contagem = contagemDoEncontro(
 							inicio.proximoEvento.startsAt,
 							inicio.proximoEvento.terminaEm
@@ -680,6 +706,7 @@
 							nome={primeiroNome}
 							obrigado={depois.obrigado}
 							momentos={depois.momentos}
+							esperando={copia?.esperando}
 						/>
 					{/if}
 
