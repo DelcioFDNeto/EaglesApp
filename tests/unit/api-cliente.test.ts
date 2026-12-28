@@ -3,7 +3,7 @@
  * porque o servidor recusou, seja porque a rede caiu: é o que essas telas sabem tratar.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, apiCache, buscarArrayBuffer, duranteASaida } from '../../src/lib/api';
+import { api, apiCache, buscarArrayBuffer, duranteASaida, gravacoes } from '../../src/lib/api';
 
 const audio = '/api/arquivos/aplausos';
 const responder = (resposta: () => Promise<Response>) => vi.stubGlobal('fetch', vi.fn(resposta));
@@ -123,6 +123,20 @@ it('depois de gravar, quem busca o Início não recebe a resposta que já vinha 
 	await api.post('/api/eventos/1/rsvp', {});
 	await apiCache.inicio();
 	expect(pedidos).toEqual(['/api/inicio', '/api/eventos/1/rsvp', '/api/inicio']);
+});
+
+it('conta o que está sendo gravado: no começo e no fim de cada pedido', async () => {
+	let terminar = () => {};
+	responder(() => new Promise((ok) => (terminar = () => ok(Response.json({})))));
+	const antes = gravacoes();
+	void api.get('/api/eventos');
+	expect(gravacoes()).toBe(antes);
+
+	const gravando = api.patch('/api/tarefas/1', {});
+	expect(gravacoes()).toBe(antes + 1);
+	terminar();
+	await gravando;
+	expect(gravacoes()).toBe(antes + 2);
 });
 
 describe('sessão encerrada (401)', () => {

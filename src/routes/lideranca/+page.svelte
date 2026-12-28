@@ -6,8 +6,11 @@
 	import Campo from '$ui/Campo.svelte';
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { SEM_CONEXAO, pedir, pedirSePuder } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 
 	type Situacao = 'em_dia' | 'renovacao_aberta' | 'vencido';
@@ -43,7 +46,6 @@
 		renuncia: 'Passou a liderança',
 		encerrado: 'Encerrado'
 	};
-	const SEM_CONEXAO = 'Você está offline. Tente de novo quando houver conexão.';
 
 	let mandatos = $state<Mandato[]>([]);
 	let historico = $state<Historico[]>([]);
@@ -51,8 +53,6 @@
 	let vagas = $state(0);
 	let podeNomear = $state(false);
 	let ehMaster = $state(false);
-	let carregando = $state(true);
-	let erro = $state<string | undefined>();
 	let mensagem = $state<string | undefined>();
 
 	let agindo = $state<string | null>(null);
@@ -90,21 +90,13 @@
 	const idsLideres = $derived(new Set(mandatos.map((m) => m.personId)));
 	const candidatos = $derived(pessoas.filter((p) => !idsLideres.has(p.id)));
 
-	onMount(carregar);
-
-	async function carregar() {
-		carregando = true;
-		erro = undefined;
-		try {
-			const [resLideranca, resPessoas] = await Promise.all([
-				api.get('/api/lideranca'),
-				api.get('/api/pessoas')
-			]);
-			const dados = await resLideranca.json().catch(() => ({}));
-			if (!resLideranca.ok) {
-				erro = dados.erro ?? 'Não foi possível carregar a liderança.';
-				return;
-			}
+	const tela = carregamento({
+		buscar: () =>
+			Promise.all([
+				pedir<any>(api.get('/api/lideranca')),
+				pedirSePuder<{ pessoas?: Pessoa[] }>(api.get('/api/pessoas'))
+			]),
+		mostrar: ([dados, daEquipe]) => {
 			mandatos = dados.mandatos ?? [];
 			historico = dados.historico ?? [];
 			vagas = dados.vagas ?? 0;
@@ -114,23 +106,20 @@
 				datas = dados.datas;
 				if (!inicioNomear) inicioNomear = datas.hoje;
 			}
-			if (resPessoas.ok) pessoas = (await resPessoas.json()).pessoas ?? [];
-		} catch {
-			erro = SEM_CONEXAO;
-		} finally {
-			carregando = false;
+			pessoas = daEquipe?.pessoas ?? [];
 		}
-	}
+	});
+	onMount(tela.carregar);
 
 	async function executar(chave: string, caminho: string, corpo: unknown, sucesso: string) {
 		agindo = chave;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post(caminho, corpo);
 			const dados = await res.json().catch(() => ({}));
 			if (!res.ok) {
-				erro = dados.erro ?? 'Não foi possível concluir.';
+				tela.erro = dados.erro ?? 'Não foi possível concluir.';
 				return;
 			}
 			mensagem = sucesso;
@@ -139,9 +128,9 @@
 			trocandoId = null;
 			sucessor = '';
 			inicioNomear = '';
-			await carregar();
+			await tela.carregar();
 		} catch {
-			erro = SEM_CONEXAO;
+			tela.erro = SEM_CONEXAO;
 		} finally {
 			agindo = null;
 		}
@@ -190,7 +179,7 @@
 		const alvo = retirandoAlvo;
 		agindo = `retirar-${alvo.id}`;
 		erroRetirar = undefined;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post(`/api/lideranca/${alvo.id}/encerrar`, {
@@ -207,7 +196,7 @@
 			const okMsg = `Liderança de ${primeiroNome(alvo.nome)} retirada. A pessoa voltou a ter acesso de membro.`;
 			mensagem = okMsg;
 			toasts.sucesso(okMsg);
-			await carregar();
+			await tela.carregar();
 		} catch {
 			erroRetirar = SEM_CONEXAO;
 		} finally {
@@ -264,15 +253,22 @@
 			</p>
 		</header>
 
-		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && tela.carregou}
+			<Aviso tom="erro">{tela.erro}</Aviso>
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
 		{/if}
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="cartoes" linhas={2} rotulo="Carregando liderança" />
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="lideranca"
+				oQue="a liderança"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if mandatos.length > 0 || vagas > 0}
 			<ul class="vagas" aria-label="Líderes">
 				{#each mandatos as m (m.id)}
@@ -455,7 +451,7 @@
 					</ul>
 				</section>
 			{/if}
-		{:else if !erro}
+		{:else}
 			<Vazio
 				aguia="asas"
 				icone="lideranca"

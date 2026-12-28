@@ -1,8 +1,6 @@
-<script lang="ts">
-	import { onMount } from 'svelte';
-	import Botao from '$ui/Botao.svelte';
-	import Aviso from '$ui/Aviso.svelte';
+<script module lang="ts">
 	import { api } from '$lib/api';
+	import { pedirParte } from '$lib/pedir';
 
 	/**
 	 * Campos extras do cadastro e pendências (Onda 3, flag
@@ -19,39 +17,41 @@
 		obrigatorio: boolean;
 		valor: unknown;
 	};
+	export type CamposDaPessoa = {
+		ativo: boolean;
+		restrito?: boolean;
+		podeEditar?: boolean;
+		campos?: Campo[];
+		pendencias?: Array<{ campo: string; rotulo: string; personalizado: boolean }>;
+	};
+
+	export const buscarCampos = (pessoaId: string) =>
+		pedirParte<CamposDaPessoa>(api.get(`/api/pessoas/${pessoaId}/campos`));
+</script>
+
+<script lang="ts">
+	import Botao from '$ui/Botao.svelte';
+	import Aviso from '$ui/Aviso.svelte';
 
 	let {
+		dados,
 		pessoaId,
 		proprio = false,
 		aoSalvar
-	}: { pessoaId: string; proprio?: boolean; aoSalvar?: (mensagem: string) => void } = $props();
+	}: {
+		dados: CamposDaPessoa | null;
+		pessoaId: string;
+		proprio?: boolean;
+		/** Salvou: a tela conta e busca de novo. */
+		aoSalvar: (mensagem: string) => Promise<void>;
+	} = $props();
 
-	let ativo = $state(false);
-	let restrito = $state(false);
-	let podeEditar = $state(false);
-	let campos = $state<Campo[]>([]);
-	let pendencias = $state<Array<{ campo: string; rotulo: string; personalizado: boolean }>>([]);
+	const campos = $derived(dados?.campos ?? []);
+	const pendencias = $derived(dados?.pendencias ?? []);
 	let editando = $state(false);
 	let salvando = $state(false);
 	let erro = $state<string | undefined>();
 	let form = $state<Record<string, string>>({});
-
-	onMount(carregar);
-
-	async function carregar() {
-		try {
-			const res = await api.get(`/api/pessoas/${pessoaId}/campos`);
-			if (!res.ok) return;
-			const d = await res.json();
-			ativo = d.ativo;
-			restrito = d.restrito ?? false;
-			podeEditar = d.podeEditar ?? false;
-			campos = d.campos ?? [];
-			pendencias = d.pendencias ?? [];
-		} catch {
-			ativo = false;
-		}
-	}
 
 	function paraTexto(c: Campo): string {
 		if (c.valor === null || c.valor === undefined) return '';
@@ -90,9 +90,8 @@
 			const res = await api.put(`/api/pessoas/${pessoaId}/campos`, { valores });
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
+				await aoSalvar(d.mensagem ?? 'Cadastro atualizado.');
 				editando = false;
-				await carregar();
-				aoSalvar?.(d.mensagem ?? 'Cadastro atualizado.');
 			} else {
 				erro = d.erro ?? 'Não foi possível salvar.';
 			}
@@ -104,11 +103,11 @@
 	}
 </script>
 
-{#if ativo}
+{#if dados?.ativo}
 	<section class="bloco" aria-labelledby="titulo-campos-{pessoaId}">
 		<div class="cabecalho-bloco">
 			<h2 id="titulo-campos-{pessoaId}">Mais sobre {proprio ? 'você' : 'a pessoa'}</h2>
-			{#if podeEditar && campos.length > 0 && !editando}
+			{#if dados.podeEditar && campos.length > 0 && !editando}
 				<Botao variante="texto" onclick={abrir}>{proprio ? 'Preencher' : 'Editar'}</Botao>
 			{/if}
 		</div>
@@ -119,7 +118,7 @@
 			</Aviso>
 		{/if}
 
-		{#if restrito}
+		{#if dados.restrito}
 			<p class="sub">
 				Menor de 18 anos sem consentimento do responsável: campos extras ficam vazios (LGPD).
 			</p>

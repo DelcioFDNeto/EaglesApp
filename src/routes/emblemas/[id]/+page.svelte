@@ -7,24 +7,24 @@
 	import Botao from '$ui/Botao.svelte';
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
+	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import Emblema from '$lib/emblemas/Emblema.svelte';
 	import EntregarEmblema from '$lib/emblemas/EntregarEmblema.svelte';
 	import { conferirRascunho, quantasPessoas, quemEntrega, rascunhoDe } from '$lib/emblemas/gestao';
-	import { pedir } from '$lib/pedir';
+	import { pedir, pedirSeExistir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 	import type { EmblemaDaEquipe, QuemTemOEmblema } from '$shared/emblemas';
 
 	const rota = `/api/emblemas/${page.params.id}`;
 	const dia = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' });
 
-	let aberto = $state.raw<{
-		emblema: EmblemaDaEquipe;
-		pessoas: QuemTemOEmblema[];
-		podeEditar: boolean;
-	} | null>(null);
-	let erro = $state('');
+	type Aberto = { emblema: EmblemaDaEquipe; pessoas: QuemTemOEmblema[]; podeEditar: boolean };
+
+	let aberto = $state.raw<Aberto | null>(null);
 	let ocupado = $state(false);
 	let entregando = $state(false);
 	/** O que a confirmação pergunta. */
@@ -33,26 +33,22 @@
 
 	const emblema = $derived(aberto?.emblema);
 
-	async function carregar() {
-		try {
-			aberto = await pedir(api.get(rota), 'Não foi possível carregar o emblema.');
-			erro = '';
-		} catch (e) {
-			erro = (e as Error).message;
-		}
-	}
-	onMount(carregar);
+	const tela = carregamento({
+		buscar: () => pedirSeExistir<Aberto>(api.get(rota)),
+		mostrar: (veio) => (aberto = veio)
+	});
+	onMount(tela.carregar);
 
 	async function fazer(pedido: Promise<Response>, falha: string, pronto: string) {
 		ocupado = true;
-		erro = '';
+		tela.erro = undefined;
 		try {
 			await pedir(pedido, falha);
 			confirmando = false;
 			toasts.sucesso(pronto);
 			return true;
 		} catch (e) {
-			erro = (e as Error).message;
+			tela.erro = (e as Error).message;
 			return false;
 		} finally {
 			ocupado = false;
@@ -65,12 +61,12 @@
 		if ('erros' in lido) return;
 		const pronto = ativo ? 'Emblema parado.' : 'Emblema de volta.';
 		if (await fazer(api.put(rota, lido.dados), 'Não foi possível mudar o emblema.', pronto))
-			await carregar();
+			await tela.carregar();
 	}
 
 	function perguntar(sobre: NonNullable<typeof pergunta>) {
 		pergunta = sobre;
-		erro = '';
+		tela.erro = undefined;
 		confirmando = true;
 	}
 
@@ -88,7 +84,7 @@
 					pronto
 				)
 			)
-				await carregar();
+				await tela.carregar();
 		}
 	}
 </script>
@@ -104,7 +100,7 @@
 			<span>Emblemas</span>
 		</a>
 
-		{#if erro && !confirmando}<Aviso tom="erro">{erro}</Aviso>{/if}
+		{#if tela.erro && tela.carregou && !confirmando}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
 		{#if aberto && emblema}
 			<header>
 				<Emblema {emblema} tamanho={112} apagado={!emblema.ativo} />
@@ -174,7 +170,7 @@
 				bind:aberta={entregando}
 				{emblema}
 				jaTem={aberto.pessoas.map((p) => p.id)}
-				aoEntregar={carregar}
+				aoEntregar={tela.carregar}
 			/>
 
 			<Confirmacao
@@ -183,7 +179,7 @@
 				rotuloConfirmar={pergunta === 'apagar' ? 'Apagar' : 'Tirar'}
 				tom="perigo"
 				carregando={ocupado}
-				erro={erro || undefined}
+				erro={tela.erro}
 				aoConfirmar={confirmar}
 			>
 				{#if pergunta !== 'apagar'}
@@ -195,7 +191,20 @@
 					Ninguém tem este emblema. Não dá para desfazer.
 				{/if}
 			</Confirmacao>
-		{:else if !erro}
+		{:else if tela.carregou}
+			<Vazio
+				icone="emblema"
+				titulo="Emblema não encontrado"
+				descricao="Ele pode ter sido apagado."
+			/>
+		{:else if tela.erro}
+			<FalhaAoCarregar
+				icone="emblema"
+				oQue="o emblema"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
+		{:else}
 			<Esqueleto variante="perfil" rotulo="Carregando emblema" />
 		{/if}
 	</div>

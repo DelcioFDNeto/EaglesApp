@@ -3,6 +3,7 @@
  * `Error` com a mensagem da API (ou uma genérica), para a tela mostrar como está.
  */
 import { apiFetch } from '$lib/api';
+import { pedir } from '$lib/pedir';
 import type {
 	CategoriaFinanceira,
 	ConfigContribuicao,
@@ -21,6 +22,7 @@ import type { RotaFolha } from './formulario';
 const FALHA = 'Não foi possível concluir. Tente de novo.';
 
 async function chamar<T>(caminho: string, method = 'GET', corpo?: unknown): Promise<T> {
+	if (method === 'GET') return pedir<T>(apiFetch(caminho));
 	let res: Response;
 	try {
 		res = await apiFetch(caminho, {

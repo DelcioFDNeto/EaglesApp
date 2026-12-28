@@ -4,10 +4,13 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import { api } from '$lib/api';
 	import PedidosDeAcesso from '$lib/cadastro/PedidosDeAcesso.svelte';
 	import type { PedidoDeAcesso } from '$lib/cadastro/pedidos';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedir, pedirParte, pedirSePuder } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 	import { anosDeEntrada, rotuloEdicaoOutside, type EdicaoOutside } from '$shared/cadastro';
 	import { iniciais } from '$shared/nome';
@@ -30,6 +33,8 @@
 		decididoPor: string | null;
 	};
 
+	type Regiao = { bairro: string | null; cidade: string; uf: string; pessoas: number };
+
 	let link = $state<{ token: string; criadoEm: string; expiraEm: string | null } | null>(null);
 	let podeGerenciarLink = $state(false);
 	let pedidos = $state<PedidoDeAcesso[]>([]);
@@ -37,9 +42,7 @@
 	let comPedidos = $state(false);
 	let pendentes = $state<Pendente[]>([]);
 	let decididos = $state<Decidido[]>([]);
-	let regioes = $state<
-		Array<{ bairro: string | null; cidade: string; uf: string; pessoas: number }>
-	>([]);
+	let regioes = $state<Regiao[]>([]);
 	let edicoesOutside = $state<EdicaoOutside[]>([]);
 	let podeGerenciarOutside = $state(false);
 	let mostrarArquivadasOutside = $state(false);
@@ -59,8 +62,6 @@
 			? rotuloEdicaoOutside({ ano: Number(novoAnoOutside), nome: novoNomeOutside.trim() })
 			: ''
 	);
-	let carregando = $state(true);
-	let erro = $state<string | undefined>();
 	let mensagem = $state<string | undefined>();
 	let ocupado = $state(false);
 	let copiado = $state(false);
@@ -73,50 +74,39 @@
 	);
 	const maiorRegiao = $derived(Math.max(1, ...regioes.map((r) => r.pessoas)));
 
-	onMount(carregar);
-
-	async function carregar() {
-		erro = undefined;
-		try {
-			const [rLink, rPedidos, rFila, rRegioes, rOutside] = await Promise.all([
-				api.get('/api/cadastro/link'),
-				api.get('/api/cadastro/pedidos'),
-				api.get('/api/cadastro/recebidos'),
-				api.get('/api/cadastro/regioes'),
-				api.get('/api/cadastro/outside')
-			]);
-			const dLink = await rLink.json().catch(() => ({}));
-			if (!rLink.ok) {
-				erro = dLink.erro ?? 'Não foi possível abrir os cadastros.';
-				return;
-			}
-			link = dLink.link;
-			podeGerenciarLink = dLink.podeGerenciarLink;
-			if (rPedidos.ok) {
-				pedidos = (await rPedidos.json()).pedidos;
-				comPedidos = pedidos.length > 0;
-			}
-			if (rFila.ok) {
-				const d = await rFila.json();
-				pendentes = d.pendentes;
-				decididos = d.decididos;
-			}
-			if (rRegioes.ok) regioes = (await rRegioes.json()).regioes;
-			if (rOutside.ok) {
-				const dOut = await rOutside.json();
-				edicoesOutside = dOut.edicoes ?? [];
-				podeGerenciarOutside = Boolean(dOut.podeGerenciar);
-			}
-		} catch {
-			erro = 'Sem conexão. Tente de novo quando a internet voltar.';
-		} finally {
-			carregando = false;
-		}
+	type Outside = { edicoes?: EdicaoOutside[]; podeGerenciar?: boolean };
+	function mostrarOutside(d: Outside | null) {
+		edicoesOutside = d?.edicoes ?? [];
+		podeGerenciarOutside = Boolean(d?.podeGerenciar);
 	}
+
+	const tela = carregamento({
+		buscar: () =>
+			Promise.all([
+				pedir<{ link: typeof link; podeGerenciarLink: boolean }>(api.get('/api/cadastro/link')),
+				pedirSePuder<{ pedidos: PedidoDeAcesso[] }>(api.get('/api/cadastro/pedidos')),
+				pedirSePuder<{ pendentes: Pendente[]; decididos: Decidido[] }>(
+					api.get('/api/cadastro/recebidos')
+				),
+				pedirSePuder<{ regioes: Regiao[] }>(api.get('/api/cadastro/regioes')),
+				pedirSePuder<Outside>(api.get('/api/cadastro/outside'))
+			]),
+		mostrar: ([oLink, osPedidos, fila, asRegioes, outside]) => {
+			link = oLink.link;
+			podeGerenciarLink = oLink.podeGerenciarLink;
+			pedidos = osPedidos?.pedidos ?? [];
+			comPedidos ||= pedidos.length > 0;
+			pendentes = fila?.pendentes ?? [];
+			decididos = fila?.decididos ?? [];
+			regioes = asRegioes?.regioes ?? [];
+			mostrarOutside(outside);
+		}
+	});
+	onMount(tela.carregar);
 
 	async function criarLink() {
 		ocupado = true;
-		erro = mensagem = undefined;
+		tela.erro = mensagem = undefined;
 		try {
 			const res = await api.post('/api/cadastro/link', {
 				validadeDias: validade === '30' ? 30 : null
@@ -128,9 +118,9 @@
 					? 'Link trocado. O anterior parou de funcionar.'
 					: 'Link criado. Copie ou mande pelo WhatsApp.';
 				confirmandoTroca = false;
-			} else erro = d.erro ?? 'Não foi possível criar o link.';
+			} else tela.erro = d.erro ?? 'Não foi possível criar o link.';
 		} catch {
-			erro = 'Sem conexão. O link não foi criado.';
+			tela.erro = 'Sem conexão. O link não foi criado.';
 		} finally {
 			ocupado = false;
 		}
@@ -138,13 +128,13 @@
 
 	async function desativar() {
 		ocupado = true;
-		erro = mensagem = undefined;
+		tela.erro = mensagem = undefined;
 		try {
-			const res = await api.delete('/api/cadastro/link');
-			if (res.ok) {
-				link = null;
-				mensagem = 'Link desativado. Ninguém mais consegue enviar ficha por ele.';
-			}
+			await pedir(api.delete('/api/cadastro/link'), 'Não foi possível desativar o link.');
+			link = null;
+			mensagem = 'Link desativado. Ninguém mais consegue enviar ficha por ele.';
+		} catch (e) {
+			tela.erro = (e as Error).message;
 		} finally {
 			ocupado = false;
 		}
@@ -157,18 +147,18 @@
 			toasts.sucesso('Link copiado.');
 			setTimeout(() => (copiado = false), 2000);
 		} catch {
-			erro = 'Não deu para copiar. Toque e segure no link para copiar.';
+			tela.erro = 'Não deu para copiar. Toque e segure no link para copiar.';
 		}
 	}
 
-	async function recarregarOutside() {
-		const res = await api.get('/api/cadastro/outside');
-		if (res.ok) {
-			const d = await res.json();
-			edicoesOutside = d.edicoes ?? [];
-			podeGerenciarOutside = Boolean(d.podeGerenciar);
-		}
+	/** Já aparece: se a lista nova demorar ou não vier, o que foi gravado não parece perdido. */
+	async function outsideMudou(edicoes: EdicaoOutside[]) {
+		edicoesOutside = edicoes;
+		const outside = await pedirParte<Outside>(api.get('/api/cadastro/outside'));
+		if (outside) mostrarOutside(outside);
 	}
+	const comEdicao = (id: string, mudou: Partial<EdicaoOutside>) =>
+		edicoesOutside.map((ed) => (ed.id === id ? { ...ed, ...mudou } : ed));
 
 	async function adicionarOutside(e: SubmitEvent) {
 		e.preventDefault();
@@ -189,7 +179,7 @@
 			}
 			novoNomeOutside = '';
 			toasts.sucesso('Edição do Outside adicionada.');
-			await recarregarOutside();
+			await outsideMudou([d.edicao, ...edicoesOutside]);
 		} catch {
 			erroOutside = 'Sem conexão. A edição não foi salva.';
 		} finally {
@@ -224,7 +214,7 @@
 			}
 			editandoOutsideId = null;
 			toasts.sucesso('Edição atualizada.');
-			await recarregarOutside();
+			await outsideMudou(comEdicao(id, d.edicao));
 		} catch {
 			erroOutside = 'Sem conexão. Nada mudou.';
 		} finally {
@@ -243,7 +233,11 @@
 				return;
 			}
 			toasts.sucesso(d.mensagem ?? 'Edição atualizada.');
-			await recarregarOutside();
+			await outsideMudou(
+				d.arquivada
+					? comEdicao(ed.id, { arquivada: true })
+					: edicoesOutside.filter((x) => x.id !== ed.id)
+			);
 		} catch {
 			erroOutside = 'Sem conexão. Nada mudou.';
 		} finally {
@@ -262,7 +256,7 @@
 				return;
 			}
 			toasts.sucesso('Edição restaurada.');
-			await recarregarOutside();
+			await outsideMudou(comEdicao(ed.id, d.edicao));
 		} catch {
 			erroOutside = 'Sem conexão. Nada mudou.';
 		} finally {
@@ -289,12 +283,19 @@
 			</p>
 		</header>
 
-		{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
+		{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="cartoes" linhas={2} rotulo="Carregando cadastros" />
-		{:else if !erro}
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="pessoas"
+				oQue="os cadastros"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
+		{:else}
 			<div class="colunas">
 				<!-- O que espera resposta vem primeiro: no celular, antes do link e das edições. -->
 				<div class="coluna espera">

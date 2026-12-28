@@ -4,28 +4,27 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import Emblema from '$lib/emblemas/Emblema.svelte';
 	import { emGrupos, quantasPessoas } from '$lib/emblemas/gestao';
 	import { pedir } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import type { EmblemaDaEquipe } from '$shared/emblemas';
 
-	let lista = $state.raw<{ emblemas: EmblemaDaEquipe[]; podeEditar: boolean } | null>(null);
-	let erro = $state('');
+	type Lista = { emblemas: EmblemaDaEquipe[]; podeEditar: boolean };
+
+	let lista = $state.raw<Lista>({ emblemas: [], podeEditar: false });
 	const cuida = $derived(!sessao.dados || sessao.dados.permissoes.includes('emblem.manage'));
 
-	async function carregar() {
-		erro = '';
-		try {
-			lista = await pedir(api.get('/api/emblemas'), 'Não foi possível carregar os emblemas.');
-		} catch (e) {
-			erro = (e as Error).message;
-		}
-	}
-	onMount(carregar);
+	const tela = carregamento({
+		buscar: () => pedir<Lista>(api.get('/api/emblemas')),
+		mostrar: (veio) => (lista = veio)
+	});
+	onMount(tela.carregar);
 </script>
 
 <svelte:head>
@@ -39,7 +38,7 @@
 			<p class="sub">
 				Reconhecem o que cada um faz, no app e fora dele. Cada pessoa vê os seus no perfil.
 			</p>
-			{#if lista?.podeEditar}
+			{#if lista.podeEditar}
 				<div class="acoes">
 					<Botao href="/emblemas/novo">
 						<Icone nome="plus" tamanho={16} /> Novo emblema
@@ -54,11 +53,15 @@
 				titulo="Só a liderança cuida dos emblemas."
 				descricao="Os que você ganhou ficam no seu perfil."
 			/>
-		{:else if erro}
-			<Aviso tom="erro">{erro}</Aviso>
-			<div><Botao variante="secundario" onclick={carregar}>Tentar de novo</Botao></div>
-		{:else if !lista}
+		{:else if tela.carregando}
 			<Esqueleto variante="lista" rotulo="Carregando emblemas" />
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="emblema"
+				oQue="os emblemas"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else}
 			{#each emGrupos(lista.emblemas) as { titulo, emblemas }, i (titulo)}
 				<section aria-labelledby="grupo-{i}">

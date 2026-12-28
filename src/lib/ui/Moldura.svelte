@@ -13,6 +13,7 @@
 	import BotaoAssistente from '$lib/assistente/BotaoAssistente.svelte';
 	import { painel } from '$lib/assistente/estado-painel.svelte';
 	import { rotaDaTrocaDeSenha } from '$lib/destino';
+	import { ouvirVolta } from '$lib/mudancas';
 	import { estaAtivo, itensBarraInferior, itensNavegacao } from '$lib/navegacao';
 	import { recentes } from '$lib/recentes.svelte';
 	import { sessao } from '$lib/sessao.svelte';
@@ -106,7 +107,13 @@
 		}
 		const obs = new MutationObserver(registrarRecente);
 		obs.observe(document.head, { subtree: true, childList: true, characterData: true });
-		return () => obs.disconnect();
+		// Aqui, e não no layout: sem sessão não há o que atualizar, e a recusa levaria quem preenche a
+		// ficha de cadastro para a entrada.
+		const pararDeOuvir = ouvirVolta();
+		return () => {
+			obs.disconnect();
+			pararDeOuvir();
+		};
 	});
 
 	// A tela do tour chega na primeira abertura (estado.svelte.ts), fora do JS inicial, e só

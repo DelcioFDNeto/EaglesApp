@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { buscarArrayBuffer } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import {
 		ErroHall,
 		apagarArquivo,
@@ -8,7 +9,8 @@
 		criarAudio,
 		editarAudio,
 		enviarArquivoAudio,
-		listarAudios
+		listarAudios,
+		sePuder
 	} from '$lib/hall/api';
 	import { criarSomCerimonia } from '$lib/hall/cerimonia/som';
 	import { toasts } from '$lib/toasts.svelte';
@@ -29,6 +31,7 @@
 	import Campo from '$ui/Campo.svelte';
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Gaveta from '$ui/Gaveta.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
@@ -40,11 +43,16 @@
 	const CHAVE_PREVIA_UPLOAD = '__previa_upload';
 	const FALHA = 'Não foi possível concluir. Tente de novo.';
 
-	type Estado = 'carregando' | 'pronto' | 'sem-permissao' | 'erro';
-
-	let estado = $state<Estado>('carregando');
-	let erroCarga = $state('');
+	let semPermissao = $state(false);
 	let audios = $state<AudioAwardApi[]>([]);
+
+	const tela = carregamento({
+		buscar: () => sePuder(listarAudios()),
+		mostrar: (veio) => {
+			semPermissao = !veio;
+			audios = veio ?? [];
+		}
+	});
 
 	// ---- Reprodução de prévia -----------------------------------------------------------------
 	const somPrevia = criarSomCerimonia();
@@ -56,28 +64,12 @@
 		somPrevia.aoMudarTocando((ativo) => {
 			if (!ativo) tocandoId = null;
 		});
-		void carregar();
+		void tela.carregar();
 	});
 
 	onDestroy(() => {
 		somPrevia.destruir();
 	});
-
-	async function carregar() {
-		estado = 'carregando';
-		erroCarga = '';
-		try {
-			audios = await listarAudios();
-			estado = 'pronto';
-		} catch (e) {
-			if (e instanceof ErroHall && e.status === 403) {
-				estado = 'sem-permissao';
-				return;
-			}
-			erroCarga = e instanceof ErroHall ? e.message : 'Não foi possível carregar os áudios.';
-			estado = 'erro';
-		}
-	}
 
 	async function alternarPrevia(item: AudioAwardApi) {
 		if (tocandoId === item.id) {
@@ -324,7 +316,8 @@
 			await criarAudio(validado.data);
 			arquivoEnviadoId = null;
 			somPrevia.parar(120);
-			audios = await listarAudios();
+			// Já está guardado: se a lista não vier, quem diz é a tela, e não o formulário.
+			await tela.carregar();
 			gavetaEnvio = false;
 			toasts.sucesso('Áudio adicionado à biblioteca');
 		} catch (err) {
@@ -389,7 +382,7 @@
 		salvandoEdit = true;
 		try {
 			await editarAudio(alvo.id, validado.data);
-			audios = await listarAudios();
+			await tela.carregar();
 			gavetaEdicao = false;
 			toasts.sucesso('Áudio atualizado');
 		} catch (err) {
@@ -470,7 +463,7 @@
 		<header class="cabecalho-tela">
 			<div class="topo-cabecalho">
 				<h1>Áudios da cerimônia</h1>
-				{#if estado === 'pronto' && audios.length > 0}
+				{#if audios.length > 0}
 					<span class="contador-audios">{audios.length} de {LIMITE_AUDIOS_AWARD}</span>
 				{/if}
 			</div>
@@ -478,20 +471,18 @@
 				Suba trilha sonora de fundo, aplausos, suspense, tambores ou vinhetas da equipe para tocar
 				nas categorias, nos momentos padrão da cerimônia e na mesa de reações ao vivo.
 			</p>
-			{#if estado === 'pronto' && audios.length > 0}
+			{#if audios.length > 0}
 				<div class="acoes">{@render botaoAdicionar()}</div>
 			{/if}
 		</header>
 
-		{#if estado === 'carregando'}
+		{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
+		{#if tela.carregando}
 			<Esqueleto variante="cartoes" rotulo="Carregando áudios" />
-		{:else if estado === 'sem-permissao'}
+		{:else if !tela.carregou}
+			<FalhaAoCarregar icone="som" oQue="os áudios" motivo={tela.erro} aoTentar={tela.carregar} />
+		{:else if semPermissao}
 			<Vazio icone="cadeado" titulo="Só líderes e conselheiros cuidam dos áudios do Awards." />
-		{:else if estado === 'erro'}
-			<Aviso tom="erro">{erroCarga}</Aviso>
-			<div>
-				<Botao variante="secundario" onclick={carregar}>Tentar de novo</Botao>
-			</div>
 		{:else if audios.length === 0}
 			<Vazio
 				icone="som"

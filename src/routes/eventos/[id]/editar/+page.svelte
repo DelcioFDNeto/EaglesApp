@@ -4,10 +4,13 @@
 	import { page } from '$app/state';
 	import Aviso from '$ui/Aviso.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import FormularioEvento, { type OpcoesFormulario } from '$lib/eventos/FormularioEvento.svelte';
 	import { paraInputLocal, type DadosFormulario } from '$lib/eventos/formulario';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedir, pedirSePuder } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 
@@ -18,30 +21,22 @@
 	let chavesComResposta = $state<string[]>([]);
 	let serie = $state<{ frequenciaRotulo: string; proximas: number } | null>(null);
 	let titulo = $state('');
-	let carregando = $state(true);
-	let erro = $state<string | undefined>(undefined);
+	let naoPode = $state(false);
 	let erroServidor = $state<string | undefined>(undefined);
 	let salvando = $state(false);
 	/** Notificações ligadas e encontro de pé: mudar dia, hora ou local avisa as pessoas. */
 	let avisaMudancas = $state(false);
 
-	onMount(async () => {
-		try {
-			const [resEvento, resOpcoes] = await Promise.all([
-				api.get(`/api/eventos/${eventoId}`),
-				api.get('/api/eventos/opcoes')
-			]);
-			const d = await resEvento.json().catch(() => ({}));
-			const o = await resOpcoes.json().catch(() => ({}));
-
-			if (!resEvento.ok) {
-				erro = d.erro ?? 'Não foi possível carregar o evento.';
-				return;
-			}
-			if (!resOpcoes.ok || !d.permissoesEvento?.podeGerenciarEvento) {
-				erro = 'Você não tem permissão para editar este evento.';
-				return;
-			}
+	const tela = carregamento({
+		formulario: true,
+		buscar: () =>
+			Promise.all([
+				pedir<any>(api.get(`/api/eventos/${eventoId}`)),
+				pedirSePuder<any>(api.get('/api/eventos/opcoes'))
+			]),
+		mostrar: ([d, o]) => {
+			naoPode = !o || !d.permissoesEvento?.podeGerenciarEvento;
+			if (naoPode) return;
 
 			const ev = d.evento;
 			titulo = ev.title;
@@ -90,15 +85,9 @@
 				audienceGroupIds: (ev.publico?.grupos ?? []).map((g: any) => g.id),
 				audiencePersonIds: (ev.publico?.pessoas ?? []).map((p: any) => p.id)
 			};
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Editar evento exige conexão com a internet.'
-					: 'Não foi possível carregar o evento.';
-		} finally {
-			carregando = false;
 		}
 	});
+	onMount(tela.carregar);
 
 	async function salvar(corpo: Record<string, unknown>) {
 		salvando = true;
@@ -137,10 +126,17 @@
 			<h1>Editar evento</h1>
 		</header>
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="blocos" linhas={4} rotulo="Carregando formulário" />
-		{:else if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="eventos"
+				oQue="o evento"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
+		{:else if naoPode}
+			<Aviso tom="erro">Você não tem permissão para editar este evento.</Aviso>
 		{:else if opcoes && inicial}
 			<FormularioEvento
 				modo="editar"

@@ -12,7 +12,7 @@
 	import Interruptor from '$ui/Interruptor.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
-	import { soOUltimo } from '$lib/ordem-dos-pedidos';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { pedirSePuder } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
@@ -64,10 +64,6 @@
 		const pedida = to?.url.searchParams.get('aba') as Aba | null;
 		if (from?.route.id === to?.route.id && pedida && ABAS.includes(pedida)) aba = pedida;
 	});
-	let carregou = $state(false);
-	let erro = $state<string | undefined>(undefined);
-	const carregando = $derived(!carregou && !erro);
-	const falhou = $derived(!carregou && !carregando);
 	let mensagem = $state<string | undefined>(undefined);
 
 	// Flags
@@ -115,9 +111,7 @@
 	}
 
 	// Auditoria
-	/** `undefined`: os registros do filtro escolhido ainda não vieram. */
-	let registrosAuditoria = $state<any[] | undefined>(undefined);
-	let erroAuditoria = $state<string | undefined>(undefined);
+	let registrosAuditoria = $state<any[]>([]);
 	let filtroEntidade = $state('');
 
 	const ESCOPO_LABEL: Record<string, string> = {
@@ -166,6 +160,57 @@
 		}
 	}
 
+	const tela = carregamento({
+		buscar: async () => {
+			const [dasFlags, dosPapeis, dasPessoas, dosGrupos] = await Promise.all([
+				pedirSePuder<any>(api.get('/api/admin/flags')),
+				pedirSePuder<any>(api.get('/api/admin/papeis')),
+				pedirSePuder<any>(api.get('/api/pessoas')),
+				pedirSePuder<any>(api.get('/api/grupos'))
+			]);
+			if (!dasFlags && !dosPapeis) {
+				throw new Error('Apenas administradores com permissão podem acessar esta área.');
+			}
+			return { dasFlags, dosPapeis, dasPessoas, dosGrupos };
+		},
+		mostrar: ({ dasFlags, dosPapeis, dasPessoas, dosGrupos }) => {
+			flags = dasFlags?.flags ?? [];
+			if (dosPapeis) {
+				ehMaster = Boolean(dosPapeis.ehMaster);
+				if (!ehMaster && aba === 'integracoes') {
+					aba = podeContas ? 'contas' : 'flags';
+				}
+				catalogoPermissoes = dosPapeis.catalogoPermissoes ?? [];
+				papeis = dosPapeis.papeis ?? [];
+				atribuicoes = dosPapeis.atribuicoes ?? [];
+				const primeiro = papeis.find((r) => !r.reservado);
+				if (!atribRoleId && primeiro) {
+					atribRoleId = primeiro.id;
+					if (primeiro.key === 'membro' || primeiro.key === 'visitante') {
+						atribScopeType = 'self';
+					} else {
+						atribScopeType = 'global';
+					}
+				}
+			}
+			pessoas = dasPessoas?.pessoas ?? [];
+			atribPersonId ||= pessoas[0]?.id ?? '';
+			grupos = dosGrupos?.grupos ?? [];
+			atribScopeId ||= grupos[0]?.id ?? '';
+		}
+	});
+	const daAuditoria = carregamento({
+		buscar: () => {
+			const qs = filtroEntidade ? `?entidade=${encodeURIComponent(filtroEntidade)}` : '';
+			return pedirSePuder<any>(api.get(`/api/admin/auditoria${qs}`));
+		},
+		mostrar: (d) => (registrosAuditoria = d?.registros ?? [])
+	});
+	/** Toda mudança feita aqui entra na auditoria. */
+	const recarregar = () => Promise.all([tela.carregar(), daAuditoria.carregar()]);
+	onMount(() => void recarregar());
+
+	const falhou = $derived(!tela.carregou && Boolean(tela.erro));
 	const itensAba = $derived([
 		...(podeContas ? [{ valor: 'contas' as const, rotulo: 'Contas' }] : []),
 		{
@@ -181,84 +226,16 @@
 			contagem: falhou ? undefined : papeis.length
 		},
 		...(ehMaster ? [{ valor: 'integracoes' as const, rotulo: 'Integrações' }] : []),
-		{ valor: 'auditoria' as const, rotulo: 'Auditoria', contagem: registrosAuditoria?.length }
+		{
+			valor: 'auditoria' as const,
+			rotulo: 'Auditoria',
+			contagem: daAuditoria.carregou ? registrosAuditoria.length : undefined
+		}
 	]);
-
-	onMount(() => {
-		carregarTudo();
-	});
-
-	const pedirAuditoria = soOUltimo();
-
-	async function carregarAuditoria() {
-		const vale = pedirAuditoria();
-		const qs = filtroEntidade ? `?entidade=${encodeURIComponent(filtroEntidade)}` : '';
-		try {
-			const d = await pedirSePuder<any>(api.get(`/api/admin/auditoria${qs}`));
-			if (!vale()) return;
-			registrosAuditoria = d?.registros ?? [];
-			erroAuditoria = undefined;
-		} catch (e) {
-			if (vale()) erroAuditoria = (e as Error).message;
-		}
-	}
-
-	function filtrarAuditoria() {
-		registrosAuditoria = undefined;
-		erroAuditoria = undefined;
-		void carregarAuditoria();
-	}
-
-	/** O que está na tela só troca quando o novo chega. */
-	async function carregarTudo() {
-		try {
-			const [dasFlags, d, dasPessoas, dosGrupos] = await Promise.all([
-				pedirSePuder<any>(api.get('/api/admin/flags')),
-				pedirSePuder<any>(api.get('/api/admin/papeis')),
-				pedirSePuder<any>(api.get('/api/pessoas')),
-				pedirSePuder<any>(api.get('/api/grupos'))
-			]);
-
-			if (!dasFlags && !d) {
-				erro = 'Apenas administradores com permissão podem acessar esta área.';
-				return;
-			}
-
-			flags = dasFlags?.flags ?? [];
-			if (d) {
-				ehMaster = Boolean(d.ehMaster);
-				if (!ehMaster && aba === 'integracoes') {
-					aba = podeContas ? 'contas' : 'flags';
-				}
-				catalogoPermissoes = d.catalogoPermissoes ?? [];
-				papeis = d.papeis ?? [];
-				atribuicoes = d.atribuicoes ?? [];
-				const primeiro = papeis.find((r) => !r.reservado);
-				if (!atribRoleId && primeiro) {
-					atribRoleId = primeiro.id;
-					if (primeiro.key === 'membro' || primeiro.key === 'visitante') {
-						atribScopeType = 'self';
-					} else {
-						atribScopeType = 'global';
-					}
-				}
-			}
-			pessoas = dasPessoas?.pessoas ?? [];
-			atribPersonId ||= pessoas[0]?.id ?? '';
-			grupos = dosGrupos?.grupos ?? [];
-			atribScopeId ||= grupos[0]?.id ?? '';
-
-			await carregarAuditoria();
-			carregou = true;
-			erro = undefined;
-		} catch (e) {
-			erro = (e as Error).message;
-		}
-	}
 
 	async function alternarFlag(flag: any) {
 		salvandoFlagKey = flag.key;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.put('/api/admin/flags', {
@@ -270,12 +247,12 @@
 				const okMsg = d.mensagem ?? 'Configuração atualizada.';
 				mensagem = okMsg;
 				toasts.sucesso(okMsg);
-				await carregarTudo();
+				await recarregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível alterar esta funcionalidade.';
+				tela.erro = d.erro ?? 'Não foi possível alterar esta funcionalidade.';
 			}
 		} catch {
-			erro = 'Erro ao atualizar configuração.';
+			tela.erro = 'Erro ao atualizar configuração.';
 		} finally {
 			salvandoFlagKey = null;
 		}
@@ -300,7 +277,7 @@
 
 	async function salvarPermissoesPapel(id: string) {
 		salvandoPapel = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.put(`/api/admin/papeis/${id}`, {
@@ -311,12 +288,18 @@
 				mensagem = 'Permissões do papel atualizadas.';
 				toasts.sucesso('Permissões atualizadas.');
 				editandoPapelId = null;
-				await carregarTudo();
+				// Já aparece: a releitura pode demorar.
+				if (d.papel) {
+					papeis = papeis.map((p) =>
+						p.id === id ? { ...p, permissions: d.papel.permissions } : p
+					);
+				}
+				void recarregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível salvar as permissões.';
+				tela.erro = d.erro ?? 'Não foi possível salvar as permissões.';
 			}
 		} catch {
-			erro = 'Erro ao salvar permissões.';
+			tela.erro = 'Erro ao salvar permissões.';
 		} finally {
 			salvandoPapel = false;
 		}
@@ -325,7 +308,7 @@
 	async function criarPapelPersonalizado() {
 		if (!novoPapelKey.trim() || !novoPapelNome.trim()) return;
 		criandoPapel = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/admin/papeis', {
@@ -341,19 +324,19 @@
 				novoPapelKey = '';
 				novoPapelNome = '';
 				novoPapelDesc = '';
-				await carregarTudo();
+				await recarregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível criar o papel.';
+				tela.erro = d.erro ?? 'Não foi possível criar o papel.';
 			}
 		} catch {
-			erro = 'Erro ao criar papel.';
+			tela.erro = 'Erro ao criar papel.';
 		} finally {
 			criandoPapel = false;
 		}
 	}
 
 	async function excluirPapel(id: string) {
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.delete(`/api/admin/papeis/${id}`);
@@ -361,19 +344,19 @@
 			if (res.ok) {
 				mensagem = 'Papel removido.';
 				toasts.sucesso('Papel removido.');
-				await carregarTudo();
+				await recarregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível excluir este papel.';
+				tela.erro = d.erro ?? 'Não foi possível excluir este papel.';
 			}
 		} catch {
-			erro = 'Erro ao excluir papel.';
+			tela.erro = 'Erro ao excluir papel.';
 		}
 	}
 
 	async function concederAtribuicao() {
 		if (!atribPersonId || !atribRoleId) return;
 		salvandoAtrib = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/admin/atribuicoes', {
@@ -386,19 +369,19 @@
 			if (res.ok) {
 				mensagem = 'Papel atribuído.';
 				toasts.sucesso('Papel atribuído.');
-				await carregarTudo();
+				await recarregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível atribuir o papel.';
+				tela.erro = d.erro ?? 'Não foi possível atribuir o papel.';
 			}
 		} catch {
-			erro = 'Erro ao atribuir papel.';
+			tela.erro = 'Erro ao atribuir papel.';
 		} finally {
 			salvandoAtrib = false;
 		}
 	}
 
 	async function revogarAtribuicao(id: string) {
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.delete(`/api/admin/atribuicoes/${id}`);
@@ -406,17 +389,17 @@
 			if (res.ok) {
 				mensagem = 'Atribuição revogada.';
 				toasts.sucesso('Atribuição revogada.');
-				await carregarTudo();
+				await recarregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível revogar.';
+				tela.erro = d.erro ?? 'Não foi possível revogar.';
 			}
 		} catch {
-			erro = 'Erro ao revogar atribuição.';
+			tela.erro = 'Erro ao revogar atribuição.';
 		}
 	}
 
 	async function retirarLideranca(personId: string): Promise<boolean> {
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/lideranca/retirar', { personId });
@@ -425,7 +408,7 @@
 				const okMsg = d.mensagem ?? 'Liderança retirada.';
 				mensagem = okMsg;
 				toasts.sucesso(okMsg);
-				await carregarTudo();
+				await recarregar();
 				return true;
 			}
 			erroConfirmacao = d.erro ?? 'Não foi possível retirar a liderança.';
@@ -464,8 +447,8 @@
 
 		<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções de administração" />
 
-		{#if erro && carregou}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && tela.carregou}
+			<Aviso tom="erro">{tela.erro}</Aviso>
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
@@ -478,10 +461,15 @@
 					filtroInicial={page.url.searchParams.get('filtro')}
 				/>
 			{/key}
-		{:else if carregando}
+		{:else if tela.carregando}
 			<Esqueleto variante="lista" linhas={5} rotulo="Carregando administração" />
-		{:else if falhou}
-			<FalhaAoCarregar icone="admin" oQue="a administração" motivo={erro} aoTentar={carregarTudo} />
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="admin"
+				oQue="a administração"
+				motivo={tela.erro}
+				aoTentar={recarregar}
+			/>
 		{:else if aba === 'flags'}
 			<section class="painel" aria-label="Chaves de funcionalidade">
 				<p class="nota">
@@ -749,7 +737,7 @@
 			<section class="painel" aria-label="Auditoria imutável">
 				<div class="campo-select">
 					<label for="filtro-entidade">Filtrar por entidade</label>
-					<select id="filtro-entidade" bind:value={filtroEntidade} onchange={filtrarAuditoria}>
+					<select id="filtro-entidade" bind:value={filtroEntidade} onchange={daAuditoria.recomecar}>
 						<option value="">Todas as entidades</option>
 						<option value="user_account">Contas de acesso</option>
 						<option value="person">Pessoas</option>
@@ -778,15 +766,15 @@
 					</select>
 				</div>
 
-				{#if erroAuditoria}
+				{#if daAuditoria.carregando}
+					<Esqueleto variante="lista" linhas={5} rotulo="Carregando a auditoria" />
+				{:else if !daAuditoria.carregou}
 					<FalhaAoCarregar
 						icone="admin"
 						oQue="a auditoria"
-						motivo={erroAuditoria}
-						aoTentar={carregarAuditoria}
+						motivo={daAuditoria.erro}
+						aoTentar={daAuditoria.carregar}
 					/>
-				{:else if !registrosAuditoria}
-					<Esqueleto variante="lista" linhas={5} rotulo="Carregando a auditoria" />
 				{:else if registrosAuditoria.length === 0}
 					<Vazio
 						icone="admin"

@@ -10,6 +10,7 @@
  */
 
 import { apiFetch } from '$lib/api';
+import { SEM_CONEXAO, SEM_RESPOSTA } from '$lib/pedir';
 import { cacheSalvar, cacheLer, cacheRemover, cacheLimparTudo } from './indexeddb';
 
 const MAPA_STORE_POR_ENDPOINT = {
@@ -65,8 +66,11 @@ export function aoMudarConexao(callback: (online: boolean) => void) {
 	};
 }
 
-/** O que a API devolveu ou, em `copiaDe`, a hora em que a cópia do aparelho foi guardada. */
-export type ComCopia<T> = { dados: T; copiaDe?: number };
+/** A última cópia do aparelho e a hora em que foi guardada. */
+export type Copia<T> = { dados: T; copiaDe: number };
+
+/** O que a API devolveu ou, quando ela não veio, a última cópia e o que faltou (`falha`). */
+export type ComCopia<T> = { dados: T; copiaDe?: number; falha?: string };
 
 /** Nulo: a API recusou, ou quem pediu já saiu. Sem rede, estoura. */
 async function pedirEGuardar<T>(endpoint: Endpoint): Promise<T | null> {
@@ -101,7 +105,7 @@ export function esquecerPedidos(): void {
 	noCaminho.clear();
 }
 
-async function lerCopia<T>(endpoint: Endpoint): Promise<Required<ComCopia<T>> | null> {
+async function lerCopia<T>(endpoint: Endpoint): Promise<Copia<T> | null> {
 	// Se o app fechou no meio da saída, a cópia ainda está aqui: é de quem saiu.
 	if (!localStorage.getItem('eagles_token')) return null;
 	const copia = await cacheLer<T>(MAPA_STORE_POR_ENDPOINT[endpoint], endpoint).catch(() => null);
@@ -114,18 +118,31 @@ async function lerCopia<T>(endpoint: Endpoint): Promise<Required<ComCopia<T>> | 
  */
 export async function buscarComCache<T>(endpoint: Endpoint): Promise<ComCopia<T>> {
 	const aindaVale = mesmaPessoa();
-	const online = estaOnline();
+	let falha = SEM_CONEXAO;
 
-	if (online) {
-		const dados = await pedirUmaVez<T>(endpoint).catch(() => null);
-		if (dados !== null) return { dados };
+	if (estaOnline()) {
+		try {
+			const dados = await pedirUmaVez<T>(endpoint);
+			if (dados !== null) return { dados };
+			falha = SEM_RESPOSTA;
+		} catch {
+			// Com sinal fraco, o aparelho se diz conectado, e o pedido não chega.
+		}
 	}
 
 	const copia = await lerCopia<T>(endpoint);
-	if (copia && aindaVale()) return copia;
+	if (copia && aindaVale()) return { ...copia, falha };
 
-	// Se não tem cache nem conexão, lança erro acionável.
-	throw new Error(online ? 'erro_ao_buscar' : 'sem_conexao');
+	throw new Error(falha);
+}
+
+/**
+ * Para a tela que se atualiza. Se o que está nela já é de agora, a última cópia não é mais nova: a
+ * falta de resposta vira a falha que é, e a tela fica como está.
+ */
+export function maisNovo<T>(veio: ComCopia<T>, telaEmDia: boolean): ComCopia<T> {
+	if (veio.copiaDe && telaEmDia) throw new Error(veio.falha);
+	return veio;
 }
 
 /**
@@ -134,7 +151,7 @@ export async function buscarComCache<T>(endpoint: Endpoint): Promise<ComCopia<T>
  */
 export async function abrirComCopia<T>(
 	endpoint: Endpoint,
-	mostrarCopia: (copia: Required<ComCopia<T>>) => void
+	mostrarCopia: (copia: Copia<T>) => void
 ): Promise<ComCopia<T>> {
 	const aindaVale = mesmaPessoa();
 	let respondeu = false;

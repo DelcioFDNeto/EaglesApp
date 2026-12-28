@@ -4,7 +4,10 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 
 	/**
@@ -27,8 +30,6 @@
 	};
 
 	let estagios = $state<Estagio[]>([]);
-	let carregando = $state(true);
-	let erro = $state<string | undefined>();
 	let mensagem = $state<string | undefined>();
 
 	let editandoId = $state<string | null>(null);
@@ -47,21 +48,13 @@
 	let novoLeaderOnly = $state(false);
 	let criando = $state(false);
 
-	onMount(carregar);
-
-	async function carregar() {
-		carregando = true;
-		try {
-			const res = await api.get('/api/jornada/estagios');
-			const d = await res.json().catch(() => ({}));
-			if (res.ok) estagios = d.estagios ?? [];
-			else erro = d.erro ?? 'Não foi possível carregar os estágios.';
-		} catch {
-			erro = 'Não foi possível carregar os estágios.';
-		} finally {
-			carregando = false;
+	const tela = carregamento({
+		buscar: () => pedir<any>(api.get('/api/jornada/estagios')),
+		mostrar: (d) => {
+			estagios = d.estagios ?? [];
 		}
-	}
+	});
+	onMount(tela.carregar);
 
 	function abrir(e: Estagio) {
 		if (editandoId === e.id) {
@@ -79,7 +72,7 @@
 
 	async function enviar(id: string, corpo: Record<string, unknown>, ok: string) {
 		salvando = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.patch(`/api/jornada/estagios/${id}`, corpo);
@@ -88,12 +81,14 @@
 				mensagem = ok;
 				toasts.sucesso(ok);
 				editandoId = null;
-				await carregar();
+				// Já aparece: a releitura pode demorar.
+				if (d.estagio) estagios = estagios.map((e) => (e.id === id ? d.estagio : e));
+				void tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível salvar o estágio.';
+				tela.erro = d.erro ?? 'Não foi possível salvar o estágio.';
 			}
 		} catch {
-			erro = 'Não foi possível salvar o estágio.';
+			tela.erro = 'Não foi possível salvar o estágio.';
 		} finally {
 			salvando = false;
 		}
@@ -116,11 +111,11 @@
 
 	async function criar() {
 		if (novoLabel.trim().length < 2) {
-			erro = 'Dê um nome ao estágio.';
+			tela.erro = 'Dê um nome ao estágio.';
 			return;
 		}
 		criando = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/jornada/estagios', {
@@ -139,12 +134,12 @@
 				novoDescricao = '';
 				novoBaseRole = 'visitante';
 				novoLeaderOnly = false;
-				await carregar();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível criar o estágio.';
+				tela.erro = d.erro ?? 'Não foi possível criar o estágio.';
 			}
 		} catch {
-			erro = 'Não foi possível criar o estágio.';
+			tela.erro = 'Não foi possível criar o estágio.';
 		} finally {
 			criando = false;
 		}
@@ -157,11 +152,13 @@
 		que dão acesso de membro, ou marcados como "só líderes", só os líderes aplicam.
 	</p>
 
-	{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
+	{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
 	{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
-	{#if carregando}
+	{#if tela.carregando}
 		<Esqueleto variante="lista" linhas={3} rotulo="Carregando estágios" />
+	{:else if !tela.carregou}
+		<FalhaAoCarregar icone="admin" oQue="os estágios" motivo={tela.erro} aoTentar={tela.carregar} />
 	{:else}
 		<ol class="lista">
 			{#each estagios as e (e.id)}

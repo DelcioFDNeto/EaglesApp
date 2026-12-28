@@ -19,7 +19,7 @@ vi.mock('../../src/lib/api', () => ({
 		abrirInicio: (mostrarCopia: (copia: Required<Resposta>) => void) =>
 			new Promise<Resposta>((ok, erro) => {
 				responder = ok;
-				falhar = () => erro(new Error('erro_ao_buscar'));
+				falhar = () => erro(new Error('O servidor não conseguiu responder.'));
 				if (copia) mostrarCopia({ dados: copia, copiaDe: 1 });
 			})
 	}

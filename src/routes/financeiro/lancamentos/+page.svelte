@@ -5,9 +5,11 @@
 	import Botao from '$ui/Botao.svelte';
 	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Gaveta from '$ui/Gaveta.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import LancarFlutuante from '$lib/financeiro/LancarFlutuante.svelte';
 	import ListaLancamentos from '$lib/financeiro/ListaLancamentos.svelte';
@@ -74,8 +76,10 @@
 	const quantosFiltros = $derived(Object.values(filtros).filter(Boolean).length);
 
 	let resposta = $state<RespostaMovimentacoes | null>(null);
-	let erro = $state<string | null>(null);
-	let pedidoAtual = 0;
+	const tela = carregamento({
+		buscar: () => buscarMovimentacoes(parametros()),
+		mostrar: (nova) => (resposta = nova)
+	});
 
 	const permissoes = $derived(resposta?.permissoesFinanceiro ?? null);
 	const resumo = $derived(resposta?.resumo ?? null);
@@ -91,24 +95,14 @@
 		return params;
 	}
 
-	/** `limpar`: mês ou filtro novo mostram o esqueleto; depois de salvar, a lista fica. */
-	async function carregar(limpar: boolean) {
-		const n = ++pedidoAtual;
-		if (limpar) resposta = null;
-		erro = null;
-		try {
-			const r = await buscarMovimentacoes(parametros());
-			if (n === pedidoAtual) resposta = r;
-		} catch (e) {
-			if (n === pedidoAtual) erro = e instanceof Error ? e.message : 'Não foi possível carregar.';
-		}
-	}
-
 	$effect(() => {
 		// Recarrega quando o mês ou um filtro muda.
 		void mes;
 		void { ...filtros };
-		untrack(() => carregar(true));
+		untrack(() => {
+			resposta = null;
+			void tela.recomecar();
+		});
 	});
 
 	// ---- Filtros -------------------------------------------------------------------
@@ -226,8 +220,16 @@
 			{/if}
 		</nav>
 
-		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && resposta}
+			<Aviso tom="erro">{tela.erro}</Aviso>
+		{/if}
+		{#if tela.erro && !resposta}
+			<FalhaAoCarregar
+				icone="financeiro"
+				oQue="os lançamentos"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if !resposta || !resumo}
 			<Esqueleto variante="lista" linhas={5} rotulo="Carregando os lançamentos" />
 		{:else}
@@ -277,7 +279,7 @@
 				<ListaLancamentos
 					movimentacoes={resposta.movimentacoes}
 					podeEstornar={!!permissoes?.podeEstornar}
-					aoMudar={() => carregar(false)}
+					aoMudar={tela.carregar}
 				/>
 			{/if}
 		{/if}
@@ -332,7 +334,7 @@
 	</div>
 </Gaveta>
 
-<LancarFlutuante aoSalvar={() => carregar(false)} />
+<LancarFlutuante aoSalvar={tela.carregar} />
 
 <style>
 	/* Espaço para o [+] não cobrir o último lançamento. */

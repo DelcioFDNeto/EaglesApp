@@ -2,6 +2,7 @@
  * O que as três abas do Draft dividem: o elenco, os Drafts guardados e o que cada pessoa pode.
  */
 import { api } from '$lib/api';
+import { pedir } from '$lib/pedir';
 import { sessao } from '$lib/sessao.svelte';
 import type { AtributosPessoa, FocoDraft, TimeDraftCalculado } from '$shared/atributos';
 import type { DraftSalvo, PessoaDraft } from './tipos';
@@ -10,11 +11,18 @@ import { draftsVistos, marcarDraftVisto } from './vistos';
 /** O que uma ação devolve: deu certo, ou o recado para mostrar. */
 export type Resposta<T = undefined> = { ok: true; valor: T } | { ok: false; erro: string };
 
-const SEM_CONEXAO = 'Sem conexão. Confira a internet e tente de novo.';
+/** Só o elenco e os Drafts são certos: uma API anterior a esta tela não manda o resto. */
+type Veio = {
+	perfis: PessoaDraft[];
+	sessoes: DraftSalvo[];
+	subgrupos?: Array<{ id: string; nome: string }>;
+	podeAvaliar?: boolean;
+	podeSalvarDraft?: boolean;
+	podeAbrirFicha?: boolean;
+	euId?: string | null;
+};
 
 export class EstadoDoDraft {
-	carregando = $state(true);
-	erro = $state<string | null>(null);
 	pessoas = $state.raw<PessoaDraft[]>([]);
 	subgrupos = $state.raw<Array<{ id: string; nome: string }>>([]);
 	salvos = $state.raw<DraftSalvo[]>([]);
@@ -46,32 +54,24 @@ export class EstadoDoDraft {
 		return draftsVistos(localStorage, this.#quem);
 	});
 
-	async carregar(): Promise<void> {
-		this.carregando = true;
-		this.erro = null;
-		try {
-			const [perfis, sessoes] = await Promise.all([
-				api.get('/api/draft/perfis'),
-				api.get('/api/draft/sessoes')
-			]);
-			const dados = await perfis.json().catch(() => ({}));
-			if (!perfis.ok) {
-				this.erro = dados.erro ?? 'Não foi possível abrir o Draft.';
-				return;
-			}
-			this.pessoas = dados.perfis ?? [];
-			this.subgrupos = dados.subgrupos ?? [];
-			this.podeAvaliar = dados.podeAvaliar === true;
-			this.podeSalvar = dados.podeSalvarDraft === true;
-			this.podeAbrirFicha = dados.podeAbrirFicha === true;
-			this.#euDaApi = dados.euId;
-			if (sessoes.ok) this.salvos = (await sessoes.json().catch(() => ({}))).sessoes ?? [];
-		} catch {
-			this.erro = SEM_CONEXAO;
-		} finally {
-			this.carregando = false;
-		}
-	}
+	/** Os dois juntos: sem os Drafts guardados, a tela diria que ninguém montou nada. */
+	buscar = async (): Promise<Veio> => {
+		const [elenco, guardados] = await Promise.all([
+			pedir<Omit<Veio, 'sessoes'>>(api.get('/api/draft/perfis')),
+			pedir<Pick<Veio, 'sessoes'>>(api.get('/api/draft/sessoes'))
+		]);
+		return { ...elenco, sessoes: guardados.sessoes };
+	};
+
+	mostrar = (veio: Veio): void => {
+		this.pessoas = veio.perfis;
+		this.salvos = veio.sessoes;
+		this.subgrupos = veio.subgrupos ?? [];
+		this.podeAvaliar = veio.podeAvaliar === true;
+		this.podeSalvar = veio.podeSalvarDraft === true;
+		this.podeAbrirFicha = veio.podeAbrirFicha === true;
+		this.#euDaApi = veio.euId;
+	};
 
 	jaViu = (id: string): boolean => this.#vistos.has(id);
 

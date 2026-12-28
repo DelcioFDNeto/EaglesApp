@@ -10,8 +10,10 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import EtapasAprovacao from '$lib/financeiro/EtapasAprovacao.svelte';
 	import LancarFlutuante from '$lib/financeiro/LancarFlutuante.svelte';
 	import {
@@ -77,34 +79,36 @@
 	const hojeNaTela = diaDe(new Date());
 
 	let permissoes = $state<PermissoesFinanceiro | null>(null);
-	let erroCarga = $state<string | null>(null);
-	let carregado = $state(false);
 	let contas = $state<ContaFinanceira[]>([]);
 	let categorias = $state<CategoriaFinanceira[]>([]);
 	let config = $state<ConfigContribuicao | null>(null);
 	let regras = $state<RegraContribuicao[]>([]);
 	let papeis = $state<PapelResumo[]>([]);
 
-	onMount(async () => {
-		try {
-			permissoes = await buscarPermissoes();
-			if (!permissoes.podeGerenciar) return;
+	const tela = carregamento({
+		buscar: async () => {
+			const minhas = await buscarPermissoes();
+			if (!minhas.podeGerenciar) return { minhas };
 			const [c, cats, cfg, r] = await Promise.all([
 				buscarContas(true),
 				buscarCategorias(),
 				buscarConfigContribuicao(),
 				buscarRegras()
 			]);
-			contas = c;
-			categorias = cats;
-			regras = r.regras;
-			papeis = r.papeis;
-			aplicarConfig(cfg);
-			carregado = true;
-		} catch (e) {
-			erroCarga = mensagemDe(e);
-		}
+			return { minhas, ajustes: { c, cats, cfg, r } };
+		},
+		mostrar: ({ minhas, ajustes }) => {
+			permissoes = minhas;
+			if (!ajustes) return;
+			contas = ajustes.c;
+			categorias = ajustes.cats;
+			regras = ajustes.r.regras;
+			papeis = ajustes.r.papeis;
+			aplicarConfig(ajustes.cfg);
+		},
+		formulario: true
 	});
+	onMount(tela.carregar);
 
 	// ---- Saldo inicial ---------------------------------------------------------
 
@@ -342,16 +346,21 @@
 			<p class="sub">O que a liderança arruma uma vez e quase não mexe mais.</p>
 		</header>
 
-		{#if erroCarga}
-			<Aviso tom="erro">{erroCarga}</Aviso>
-		{:else if permissoes && !permissoes.podeGerenciar}
+		{#if tela.carregando}
+			<Esqueleto variante="lista" linhas={4} rotulo="Carregando os ajustes" />
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="financeiro"
+				oQue="os ajustes"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
+		{:else if !permissoes?.podeGerenciar}
 			<Vazio
 				aguia="asas"
 				titulo="Nada para você aqui"
 				descricao="Só a liderança mexe nos ajustes do financeiro."
 			/>
-		{:else if !carregado}
-			<Esqueleto variante="lista" linhas={4} rotulo="Carregando os ajustes" />
 		{:else}
 			<section class="bloco" aria-labelledby="t-saldo">
 				<h2 id="t-saldo">Saldo inicial</h2>

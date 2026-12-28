@@ -9,49 +9,26 @@
 	import Interruptor from '$ui/Interruptor.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
-	import { soOUltimo } from '$lib/ordem-dos-pedidos';
-	import { pedir } from '$lib/pedir';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { SEM_CONEXAO, pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 
 	let grupos: any[] = $state([]);
 	let podeGerenciar = $state(false);
-	/** A lista na tela é a que foi pedida: com os arquivados, ou sem eles. */
-	let carregou = $state(false);
-	let erro = $state<string | undefined>(undefined);
-	const carregando = $derived(!carregou && !erro);
 	let mensagem = $state<string | undefined>(undefined);
 	let criando = $state(false);
 	let novoNome = $state('');
 	let novaDescricao = $state('');
 	let mostrarArquivados = $state(false);
 
-	onMount(() => {
-		carregarGrupos();
-	});
-
-	function filtrar() {
-		carregou = false;
-		erro = undefined;
-		void carregarGrupos();
-	}
-
-	const pedirLista = soOUltimo();
-
-	async function carregarGrupos() {
-		const vale = pedirLista();
-		try {
-			const data = await pedir<any>(
-				api.get(`/api/grupos${mostrarArquivados ? '?arquivados=1' : ''}`)
-			);
-			if (!vale()) return;
+	const tela = carregamento({
+		buscar: () => pedir<any>(api.get(`/api/grupos${mostrarArquivados ? '?arquivados=1' : ''}`)),
+		mostrar: (data) => {
 			grupos = data.grupos ?? [];
 			podeGerenciar = Boolean(data.podeGerenciar);
-			carregou = true;
-			erro = undefined;
-		} catch (e) {
-			if (vale()) erro = (e as Error).message;
 		}
-	}
+	});
+	onMount(tela.carregar);
 
 	async function criarGrupo() {
 		if (!novoNome.trim()) return;
@@ -67,7 +44,7 @@
 		let slug = base;
 		for (let n = 2; grupos.some((g) => g.slug === slug); n++) slug = `${base}-${n}`;
 		criando = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 
 		try {
@@ -82,15 +59,12 @@
 				toasts.sucesso('Subgrupo criado.');
 				novoNome = '';
 				novaDescricao = '';
-				await carregarGrupos();
+				await tela.carregar();
 			} else {
-				erro = data.erro ?? 'Não foi possível criar o subgrupo.';
+				tela.erro = data.erro ?? 'Não foi possível criar o subgrupo.';
 			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando houver conexão.'
-					: 'Não foi possível criar o subgrupo.';
+		} catch {
+			tela.erro = SEM_CONEXAO;
 		} finally {
 			criando = false;
 		}
@@ -110,8 +84,8 @@
 			</p>
 		</header>
 
-		{#if erro && carregou}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && tela.carregou}
+			<Aviso tom="erro">{tela.erro}</Aviso>
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
@@ -122,15 +96,20 @@
 				<Interruptor
 					bind:ligado={mostrarArquivados}
 					rotulo="Mostrar subgrupos arquivados"
-					aoAlternar={filtrar}
+					aoAlternar={tela.recomecar}
 				/>
 			</div>
 		{/if}
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando subgrupos" />
-		{:else if !carregou}
-			<FalhaAoCarregar icone="grupos" oQue="os subgrupos" motivo={erro} aoTentar={carregarGrupos} />
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="grupos"
+				oQue="os subgrupos"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else}
 			{#if grupos.length === 0}
 				<Vazio

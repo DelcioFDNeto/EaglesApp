@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone, { type NomeIcone } from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedir, pedirParte } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import { ROTULO_ESTADO_CONTA, type EstadoConta } from '$shared/contas';
@@ -54,8 +56,6 @@
 	}: { pessoaInicial?: string | null; filtroInicial?: string | null } = $props();
 
 	let dados = $state<Resposta | null>(null);
-	let carregando = $state(true);
-	let erro = $state<string | undefined>(undefined);
 	let filtro = $state<Filtro>('todas');
 	let busca = $state('');
 	let aberta = $state<string | null>(null);
@@ -103,8 +103,25 @@
 		});
 	});
 
-	onMount(async () => {
-		await carregar();
+	const tela = carregamento({
+		buscar: () =>
+			Promise.all([
+				pedir<Resposta>(api.get('/api/admin/contas')),
+				pedirParte<any>(api.get('/api/comunicacao/whatsapp/status'))
+			]),
+		mostrar: ([contas, whatsapp]) => {
+			const abriuAgora = !dados;
+			dados = contas;
+			if (whatsapp) {
+				whatsappDiretoAtivo = Boolean(whatsapp.whatsapp?.enviarConvitesESenha);
+			}
+			if (abriuAgora) void abrirDoEndereco();
+		}
+	});
+	onMount(tela.carregar);
+
+	/** O atalho da ficha da pessoa e os avisos abrem a conta certa. */
+	async function abrirDoEndereco() {
 		let abrir = pessoaInicial;
 		if (filtroInicial === 'pediu_senha' && pediramSenha.length > 0) {
 			filtro = 'pediu_senha';
@@ -117,35 +134,6 @@
 				block: 'start',
 				behavior: movimentoReduzido() ? 'auto' : 'smooth'
 			});
-		}
-	});
-
-	async function carregar(mostrarCarregando = true) {
-		if (mostrarCarregando) carregando = true;
-		erro = undefined;
-		try {
-			const [res, resWpp] = await Promise.all([
-				api.get('/api/admin/contas'),
-				api.get('/api/comunicacao/whatsapp/status').catch(() => null)
-			]);
-			const d = await res.json().catch(() => ({}));
-			if (res.ok) dados = d;
-			else
-				erro =
-					res.status === 403
-						? 'O suporte a contas é dos líderes.'
-						: (d.erro ?? 'Não foi possível carregar as contas.');
-			if (resWpp?.ok) {
-				const dw = await resWpp.json().catch(() => ({}));
-				whatsappDiretoAtivo = Boolean(dw.whatsapp?.enviarConvitesESenha);
-			}
-		} catch (e: any) {
-			erro =
-				e?.message === 'sem_conexao'
-					? 'O suporte a contas precisa de internet.'
-					: 'Não foi possível carregar as contas.';
-		} finally {
-			carregando = false;
 		}
 	}
 
@@ -160,7 +148,7 @@
 
 	async function recarregar() {
 		const antes = pediramSenha.length;
-		await carregar(false);
+		await tela.carregar();
 		// O número ao lado de Administração acompanha.
 		if (pediramSenha.length !== antes) void sessao.atualizar();
 	}
@@ -178,12 +166,13 @@
 		fica na auditoria.
 	</p>
 
-	{#if carregando && !dados}
+	{#if tela.erro && dados}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
+
+	{#if tela.carregando}
 		<Esqueleto variante="lista" linhas={6} rotulo="Carregando contas" />
-	{:else if erro && !dados}
-		<Aviso tom="erro">{erro}</Aviso>
-		<Botao variante="texto" onclick={() => carregar()}>Tentar de novo</Botao>
-	{:else if dados}
+	{:else if !dados}
+		<FalhaAoCarregar icone="pessoas" oQue="as contas" motivo={tela.erro} aoTentar={tela.carregar} />
+	{:else}
 		<div class="filtros" role="group" aria-label="Filtrar por estado do acesso">
 			<button
 				type="button"
@@ -300,7 +289,7 @@
 		{/if}
 
 		{#if dados.podeRemoverPessoas}
-			<PessoasRemovidas versao={versaoRemovidas} aoRestaurar={() => carregar(false)} />
+			<PessoasRemovidas versao={versaoRemovidas} aoRestaurar={tela.carregar} />
 		{/if}
 	{/if}
 </section>

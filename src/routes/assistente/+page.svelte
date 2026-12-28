@@ -7,6 +7,7 @@
 	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import Conversa from '$lib/assistente/Conversa.svelte';
 	import { conversa } from '$lib/assistente/estado-conversa.svelte';
 	import { novoId } from '$lib/assistente/historico';
@@ -32,10 +33,7 @@
 		podeAplicarGrupos: boolean;
 	}
 
-	let carregou = $state(false);
-	let erro = $state<string | undefined>(undefined);
 	let semPermissao = $state(false);
-	const carregando = $derived(!carregou && !erro && !semPermissao);
 	let iaAtiva = $state(false);
 	let ehMaster = $state(false);
 	let provedorIa = $state<{
@@ -65,13 +63,11 @@
 		...(permissoesIa.analitico ? ['Quem está sumido?'] : []),
 		...(permissoesIa.financeiro ? ['Qual o saldo do caixa?'] : [])
 	]);
-	async function carregarStatus() {
-		try {
-			const d = await pedirSePuder<any>(api.get('/api/ia/status'));
+	const tela = carregamento({
+		buscar: () => pedirSePuder<any>(api.get('/api/ia/status')),
+		mostrar: (d) => {
 			semPermissao = !d;
-			erro = undefined;
 			if (!d) return;
-			carregou = true;
 			iaAtiva = Boolean(d.iaAtiva);
 			ehMaster = Boolean(d.ehMaster);
 			provedorIa = d.provedorIa ?? null;
@@ -81,10 +77,9 @@
 				abriuPeloLink = true;
 				configurar = true;
 			}
-		} catch (e) {
-			erro = (e as Error).message;
 		}
-	}
+	});
+	onMount(tela.carregar);
 
 	function abrirAtalho(a: Atalho) {
 		if (a === 'aviso') folhaAviso = true;
@@ -98,8 +93,6 @@
 				texto: 'Sugestões pendentes'
 			});
 	}
-
-	onMount(() => void carregarStatus());
 </script>
 
 <svelte:head>
@@ -140,11 +133,11 @@
 			</div>
 		</header>
 
-		{#if erro && carregou}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && tela.carregou}
+			<Aviso tom="erro">{tela.erro}</Aviso>
 		{/if}
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="blocos" linhas={3} rotulo="Carregando a conversa" />
 		{:else if semPermissao}
 			<Vazio
@@ -153,12 +146,12 @@
 				texto="Seu perfil não inclui conversar com o {NOME_DO_ASSISTENTE}."
 			/>
 		{:else}
-			{#if !carregou}
+			{#if !tela.carregou}
 				<FalhaAoCarregar
 					icone="assistente"
 					oQue="o {NOME_DO_ASSISTENTE}"
-					motivo={erro}
-					aoTentar={carregarStatus}
+					motivo={tela.erro}
+					aoTentar={tela.carregar}
 				/>
 			{:else if !iaAtiva}
 				<Aviso tom="aviso">
@@ -168,7 +161,7 @@
 				</Aviso>
 			{/if}
 
-			{#if carregou || conversa.mensagens.length > 0}
+			{#if tela.carregou || conversa.mensagens.length > 0}
 				<Conversa {sugestoes} {podeConversar}>
 					{#snippet atalhos()}
 						{#if iaAtiva}
@@ -182,7 +175,7 @@
 </main>
 
 {#if ehMaster}
-	<ConfigurarIa bind:aberta={configurar} onmudou={() => void carregarStatus()} />
+	<ConfigurarIa bind:aberta={configurar} onmudou={() => void tela.carregar()} />
 {/if}
 
 {#if iaAtiva}

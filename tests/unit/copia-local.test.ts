@@ -17,15 +17,19 @@ import {
 	buscarComCache,
 	esquecerPedidos,
 	limparCacheLocal,
+	maisNovo,
 	mesmaPessoa,
 	sincronizarEspecialidades
 } from '../../src/lib/cache/sync';
+import { SEM_CONEXAO, SEM_RESPOSTA } from '../../src/lib/pedir';
 
 const FULANO = { nome: 'Fulano de Tal' };
 const BELTRANA = { nome: 'Beltrana Moura' };
 
 const internet = (onLine: boolean) => vi.stubGlobal('navigator', { onLine });
 const responde = (dados: unknown) => async () => Response.json(dados);
+const servidorFora = async () => new Response('', { status: 503 });
+const semSinal = () => Promise.reject(new TypeError('Failed to fetch'));
 /** A resposta que só chega quando o teste manda. */
 function respostaPresa(dados: unknown): () => void {
 	let entregar = () => {};
@@ -60,23 +64,33 @@ describe('sem internet, a última cópia', () => {
 
 		vi.setSystemTime(OUTRO_SABADO);
 		internet(false);
-		expect(await buscarComCache('/api/inicio')).toEqual({ dados: FULANO, copiaDe: +SABADO });
+		expect(await buscarComCache('/api/inicio')).toEqual({
+			dados: FULANO,
+			copiaDe: +SABADO,
+			falha: SEM_CONEXAO
+		});
 	});
 
 	it('serve também quando a rede cai no meio ou o servidor falha', async () => {
 		apiFetch.mockImplementation(responde(FULANO));
 		await buscarComCache('/api/pessoas/me');
-		apiFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-		expect(await buscarComCache('/api/pessoas/me')).toEqual({ dados: FULANO, copiaDe: +SABADO });
-		apiFetch.mockResolvedValueOnce(new Response('', { status: 503 }));
-		expect(await buscarComCache('/api/pessoas/me')).toEqual({ dados: FULANO, copiaDe: +SABADO });
+		const copia = { dados: FULANO, copiaDe: +SABADO };
+		apiFetch.mockImplementationOnce(semSinal);
+		expect(await buscarComCache('/api/pessoas/me')).toEqual({ ...copia, falha: SEM_CONEXAO });
+		apiFetch.mockImplementationOnce(servidorFora);
+		expect(await buscarComCache('/api/pessoas/me')).toEqual({ ...copia, falha: SEM_RESPOSTA });
 	});
 
 	it('sem cópia nenhuma, diz se faltou a internet ou o servidor', async () => {
-		apiFetch.mockRejectedValue(new TypeError('Failed to fetch'));
-		await expect(buscarComCache('/api/inicio')).rejects.toThrow('erro_ao_buscar');
+		apiFetch.mockImplementationOnce(servidorFora);
+		await expect(buscarComCache('/api/inicio')).rejects.toThrow(SEM_RESPOSTA);
 		internet(false);
-		await expect(buscarComCache('/api/inicio')).rejects.toThrow('sem_conexao');
+		await expect(buscarComCache('/api/inicio')).rejects.toThrow(SEM_CONEXAO);
+	});
+
+	it('com sinal fraco, o aparelho se diz conectado, mas o que faltou foi a internet', async () => {
+		apiFetch.mockImplementationOnce(semSinal);
+		await expect(buscarComCache('/api/inicio')).rejects.toThrow(SEM_CONEXAO);
 	});
 });
 
@@ -115,7 +129,8 @@ describe('ao abrir uma tela com a internet lenta', () => {
 		apiFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 		expect(await abrirComCopia('/api/inicio', () => {})).toEqual({
 			dados: FULANO,
-			copiaDe: +SABADO
+			copiaDe: +SABADO,
+			falha: SEM_CONEXAO
 		});
 	});
 
@@ -137,6 +152,24 @@ describe('ao abrir uma tela com a internet lenta', () => {
 		void limparCacheLocal();
 		await lerAparelho();
 		expect(mostrarCopia).not.toHaveBeenCalled();
+	});
+});
+
+describe('ao se atualizar, a tela', () => {
+	const copia = { dados: FULANO, copiaDe: +SABADO, falha: SEM_RESPOSTA };
+
+	it('que já mostra o de agora não troca pela última cópia: diz o que faltou', () => {
+		expect(() => maisNovo(copia, true)).toThrow(SEM_RESPOSTA);
+		expect(() => maisNovo({ ...copia, falha: SEM_CONEXAO }, true)).toThrow(SEM_CONEXAO);
+	});
+
+	it('ainda vazia, ou com uma cópia, aceita a que houver', () => {
+		expect(maisNovo(copia, false)).toBe(copia);
+	});
+
+	it('aceita sempre o que o servidor respondeu', () => {
+		const resposta = { dados: BELTRANA };
+		expect(maisNovo(resposta, true)).toBe(resposta);
 	});
 });
 
@@ -198,9 +231,9 @@ describe('quem sai da conta não deixa nada', () => {
 		comSessao(null);
 		const mostrarCopia = vi.fn();
 		apiFetch.mockResolvedValue(new Response('', { status: 401 }));
-		await expect(abrirComCopia('/api/inicio', mostrarCopia)).rejects.toThrow('erro_ao_buscar');
+		await expect(abrirComCopia('/api/inicio', mostrarCopia)).rejects.toThrow(SEM_RESPOSTA);
 		internet(false);
-		await expect(buscarComCache('/api/inicio')).rejects.toThrow('sem_conexao');
+		await expect(buscarComCache('/api/inicio')).rejects.toThrow(SEM_CONEXAO);
 		expect(mostrarCopia).not.toHaveBeenCalled();
 	});
 

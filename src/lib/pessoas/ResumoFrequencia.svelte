@@ -1,27 +1,28 @@
-<script lang="ts">
-	import { onMount } from 'svelte';
-	import GraficoMensal from '$ui/GraficoMensal.svelte';
+<script module lang="ts">
 	import { api } from '$lib/api';
+	import { pedirParte } from '$lib/pedir';
 
 	/**
-	 * Frequência de uma pessoa nos últimos 3 meses (`GET /api/frequencia/pessoa/[id]`).
-	 * O servidor decide quem vê: a própria pessoa (`attendance.view` self — a
-	 * "Minha frequência" do /perfil) ou quem cuida do PG dela. Sem permissão,
-	 * a seção simplesmente não aparece.
+	 * Frequência de uma pessoa nos últimos 3 meses. O servidor decide quem vê: a própria pessoa
+	 * (`attendance.view` self, a "Minha frequência" do /perfil) ou quem cuida do PG dela.
 	 */
+	export const buscarFrequencia = (pessoaId: string) =>
+		pedirParte<any>(api.get(`/api/frequencia/pessoa/${pessoaId}`));
+</script>
 
-	let { pessoaId, titulo = 'Frequência' }: { pessoaId: string; titulo?: string } = $props();
+<script lang="ts">
+	import GraficoMensal from '$ui/GraficoMensal.svelte';
 
-	let frequencia = $state<any>(null);
-
-	onMount(async () => {
-		try {
-			const res = await api.get(`/api/frequencia/pessoa/${pessoaId}`);
-			frequencia = res.ok ? await res.json() : null;
-		} catch {
-			frequencia = null;
-		}
-	});
+	let {
+		frequencia,
+		pessoaId,
+		titulo = 'Frequência'
+	}: {
+		/** Quem não pode ver não tem, e a seção não aparece. */
+		frequencia: any;
+		pessoaId: string;
+		titulo?: string;
+	} = $props();
 
 	function data(iso: string) {
 		return new Date(iso).toLocaleDateString('pt-BR', {

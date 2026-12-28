@@ -5,8 +5,11 @@
 	import Campo from '$ui/Campo.svelte';
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedir as pedirDados } from '$lib/pedir';
 	import { recentes } from '$lib/recentes.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { rotuloAuditoria } from '$shared/auditoria';
@@ -75,8 +78,6 @@
 	} = $props();
 
 	let detalhe = $state<Detalhe | null>(null);
-	let carregando = $state(true);
-	let erro = $state<string | undefined>(undefined);
 	let ocupado = $state<
 		AcaoConta | 'remover' | 'excluir_permanente' | 'anonimizar' | 'retirar_lideranca' | null
 	>(null);
@@ -137,33 +138,15 @@
 		)
 	);
 
-	onMount(() => {
-		if (!conta.eu) carregar();
-		else carregando = false;
+	const painel = carregamento({
+		formulario: true,
+		podeAtualizar: () => !conta.eu,
+		buscar: () => pedirDados<Detalhe>(api.get(`/api/admin/contas/${conta.personId}`)),
+		mostrar: (d) => (detalhe = d)
 	});
-
-	async function carregar() {
-		carregando = true;
-		erro = undefined;
-		try {
-			const res = await api.get(`/api/admin/contas/${conta.personId}`);
-			const d = await res.json().catch(() => ({}));
-			if (res.ok) {
-				detalhe = d;
-				email = d.conta?.email ?? '';
-				telefone = d.conta?.telefone ?? '';
-			} else {
-				erro = d.erro ?? 'Não foi possível carregar esta conta.';
-			}
-		} catch (e: any) {
-			erro =
-				e?.message === 'sem_conexao'
-					? 'Sem conexão. O suporte a contas precisa de internet.'
-					: 'Não foi possível carregar esta conta.';
-		} finally {
-			carregando = false;
-		}
-	}
+	onMount(() => {
+		if (!conta.eu) void painel.carregar();
+	});
 
 	async function executar(acao: AcaoConta, extra: Record<string, unknown> = {}) {
 		ocupado = acao;
@@ -178,7 +161,7 @@
 					campo: d.campo
 				};
 			toasts.sucesso(d.mensagem ?? 'Feito.');
-			await carregar();
+			await painel.carregar();
 			aoMudar();
 			return { ok: true as const, dados: d };
 		} catch {
@@ -231,6 +214,14 @@
 			texto: `A senha atual deixa de valer e ${primeiroNome} sai de todos os aparelhos. Ao entrar com a provisória, será levado(a) a criar a própria senha.`,
 			rotulo: 'Definir senha'
 		});
+	}
+
+	/** Parte do contato de agora. Daí em diante, outra ação do painel não mexe no que se digita. */
+	function abrirContato() {
+		formContato = !formContato;
+		erroContato = undefined;
+		email = c?.email ?? '';
+		telefone = c?.telefone ?? '';
 	}
 
 	function pedirContato(e: SubmitEvent) {
@@ -375,7 +366,7 @@
 			}
 			confirmacaoAberta = false;
 			toasts.sucesso(d.mensagem ?? 'Liderança retirada.');
-			await carregar();
+			await painel.carregar();
 			aoMudar();
 		} catch {
 			erroConfirmacao = 'Sem conexão. Tente de novo quando a internet voltar.';
@@ -392,12 +383,17 @@
 			<a href="/conta/senha">Alterar senha</a> e
 			<a href="/conta/sessoes">Aparelhos conectados</a>.
 		</p>
-	{:else if carregando && !detalhe}
+	{:else if painel.carregando}
 		<Esqueleto variante="lista" linhas={2} rotulo="Carregando a conta" />
-	{:else if erro}
-		<Aviso tom="erro">{erro}</Aviso>
-		<Botao variante="texto" onclick={carregar}>Tentar de novo</Botao>
+	{:else if !painel.carregou}
+		<FalhaAoCarregar
+			icone="perfil"
+			oQue="esta conta"
+			motivo={painel.erro}
+			aoTentar={painel.carregar}
+		/>
 	{:else}
+		{#if painel.erro}<Aviso tom="erro">{painel.erro}</Aviso>{/if}
 		{#if c?.pediuSenhaEm}
 			<div class="pedido">
 				<Aviso tom="aviso" titulo="Pediu senha nova {tempoRelativo(c.pediuSenhaEm)}">
@@ -647,10 +643,7 @@
 								tamanho="compacto"
 								desabilitado={ocupado !== null}
 								aria-expanded={formContato}
-								onclick={() => {
-									formContato = !formContato;
-									erroContato = undefined;
-								}}
+								onclick={abrirContato}
 							>
 								<span class="com-icone"
 									><Icone nome="comunicacao" tamanho={16} />Trocar contato de login</span

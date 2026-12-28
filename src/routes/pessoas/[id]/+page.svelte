@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import Confirmacao from '$ui/Confirmacao.svelte';
@@ -7,13 +8,23 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
-	import EmblemasDaFicha from '$lib/emblemas/EmblemasDaFicha.svelte';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import EmblemasDaFicha, { buscarEmblemas } from '$lib/emblemas/EmblemasDaFicha.svelte';
+	import { pedir, pedirParte } from '$lib/pedir';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
 	import EditorAtributos from '$lib/pessoas/EditorAtributos.svelte';
-	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
-	import CamposPersonalizados from '$lib/pessoas/CamposPersonalizados.svelte';
-	import ConsentimentosPessoa from '$lib/pessoas/ConsentimentosPessoa.svelte';
+	import ResumoFrequencia, { buscarFrequencia } from '$lib/pessoas/ResumoFrequencia.svelte';
+	import CamposPersonalizados, {
+		buscarCampos,
+		type CamposDaPessoa
+	} from '$lib/pessoas/CamposPersonalizados.svelte';
+	import ConsentimentosPessoa, {
+		buscarConsentimentos,
+		type ConsentimentosDaPessoa
+	} from '$lib/pessoas/ConsentimentosPessoa.svelte';
+	import type { EmblemasDaPessoa } from '$shared/emblemas';
 	import SeletorEntradaEquipe from '$lib/pessoas/SeletorEntradaEquipe.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import { ATRIBUTOS_VAZIOS, type AtributosPessoa } from '$shared/atributos';
@@ -26,12 +37,15 @@
 		TURNOS,
 		formatarCep,
 		formatarEntradaEquipe,
+		entradaGuardada,
 		modoDeEntrada,
 		montarPayloadEntrada,
 		rotuloDe,
 		type EdicaoOutside,
+		type EntradaEquipe,
 		type ModoEntradaEquipe
 	} from '$shared/cadastro';
+	import { idadeEm } from '$shared/idade';
 
 	type Estagio = string;
 	type EstagioInfo = {
@@ -103,6 +117,10 @@
 	});
 	let editandoAtributos = $state(false);
 	let historico = $state<any[]>([]);
+	let frequencia = $state.raw<any>(null);
+	let emblemas = $state.raw<EmblemasDaPessoa | null>(null);
+	let campos = $state.raw<CamposDaPessoa | null>(null);
+	let consentimentos = $state.raw<ConsentimentosDaPessoa | null>(null);
 
 	// Remover do cadastro (exclusão lógica, restaurável em Administração → Contas).
 	let removerAberto = $state(false);
@@ -153,7 +171,7 @@
 		if (!info) return;
 		salvandoConselheiro = true;
 		erroConselheiro = undefined;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			if (!info.ativo) {
@@ -173,7 +191,7 @@
 				const msg = `${primeiroNomePessoa} agora é conselheiro(a).`;
 				mensagem = msg;
 				toasts.sucesso(msg);
-				await carregar();
+				await tela.carregar();
 			} else {
 				for (const atrib of info.atribuicoes) {
 					const res = await api.delete(`/api/admin/atribuicoes/${atrib.id}`);
@@ -187,7 +205,7 @@
 				const msg = `Cargo de conselheiro removido de ${primeiroNomePessoa}.`;
 				mensagem = msg;
 				toasts.sucesso(msg);
-				await carregar();
+				await tela.carregar();
 			}
 		} catch {
 			erroConselheiro = 'Sem conexão. Tente de novo quando a internet voltar.';
@@ -207,8 +225,6 @@
 		(permissoes.mudarDePg?.destinos.length ?? 0) > 0 ||
 			Boolean(permissoes.mudarDePg?.podeTirarDeTodos)
 	);
-	let carregando = $state(true);
-	let erro = $state<string | undefined>(undefined);
 	let mensagem = $state<string | undefined>(undefined);
 
 	// Jornada
@@ -238,59 +254,71 @@
 	let formEntradaAno = $state('');
 	let erroEntrada = $state<string | undefined>(undefined);
 
-	const textoEntradaPessoa = $derived(
-		formatarEntradaEquipe(pessoa?.entradaEquipe, { comTempo: true })
-	);
+	// Os dados já têm o que acabou de ser salvo. Quem não os vê lê só a entrada.
+	const entradaSalva = $derived.by((): EntradaEquipe | null => {
+		const d: Dados | null = pessoa?.dados ?? null;
+		if (!d) return pessoa?.entradaEquipe ?? null;
+		return {
+			ano: d.entradaAno ?? null,
+			outsideId: d.entradaOutsideId ?? null,
+			outsideNome: d.entradaOutsideNome ?? null,
+			aindaSemOutside: d.aindaSemOutside ?? null
+		};
+	});
+	const textoEntradaPessoa = $derived(formatarEntradaEquipe(entradaSalva, { comTempo: true }));
 
-	let seqCarga = 0;
-
-	$effect(() => {
-		const idAtual = pessoaId;
-		// Ao navegar direto entre fichas (ex.: Visitados recentemente), limpa estados da ficha anterior.
-		editando = false;
-		editandoAtributos = false;
-		removerAberto = false;
-		erroRemover = undefined;
-		motivoRemocao = '';
-		conselheiroAberto = false;
-		erroConselheiro = undefined;
-		escopoConselheiro = 'global';
-		mensagem = undefined;
-		erro = undefined;
-		carregando = true;
-		pessoa = null;
-		carregar(idAtual);
+	// Tudo junto: a parte que chegasse depois empurraria o que a pessoa já está lendo.
+	const tela = carregamento({
+		buscar: async () => {
+			const id = pessoaId;
+			const [ficha, outside, ...partes] = await Promise.all([
+				pedir<any>(api.get(`/api/pessoas/${id}`)),
+				pedirParte<{ edicoes?: EdicaoOutside[] }>(api.get('/api/cadastro/outside')),
+				buscarFrequencia(id),
+				buscarEmblemas(id),
+				buscarCampos(id),
+				buscarConsentimentos(id)
+			]);
+			return { ficha, outside, partes };
+		},
+		mostrar: ({ ficha, outside, partes }) => {
+			pessoa = ficha.pessoa;
+			permissoes = ficha.permissoes;
+			historico = ficha.historico ?? [];
+			historicoGrupos = ficha.historicoGrupos ?? [];
+			estagios = ficha.estagios ?? [];
+			if (outside) edicoesOutside = outside.edicoes ?? [];
+			const [aFrequencia, osEmblemas, osCampos, osConsentimentos] = partes;
+			if (aFrequencia !== undefined) frequencia = aFrequencia;
+			if (osEmblemas !== undefined) emblemas = osEmblemas;
+			if (osCampos !== undefined) campos = osCampos;
+			if (osConsentimentos !== undefined) consentimentos = osConsentimentos;
+		},
+		podeAtualizar: () => !editando && !editandoAtributos
 	});
 
-	async function carregar(idAlvo: string = pessoaId) {
-		const seq = ++seqCarga;
-		erro = undefined;
-		try {
-			const [res, resOutside] = await Promise.all([
-				api.get(`/api/pessoas/${idAlvo}`),
-				api.get('/api/cadastro/outside').catch(() => null)
-			]);
-			const d = await res.json().catch(() => ({}));
-			if (seq !== seqCarga) return;
-			if (!res.ok) {
-				erro = d.erro ?? 'Não foi possível carregar a pessoa.';
-				return;
-			}
-			pessoa = d.pessoa;
-			permissoes = d.permissoes;
-			historico = d.historico ?? [];
-			historicoGrupos = d.historicoGrupos ?? [];
-			estagios = d.estagios ?? [];
-			if (resOutside?.ok) {
-				const dOut = await resOutside.json().catch(() => ({}));
-				edicoesOutside = dOut.edicoes ?? [];
-			}
-		} catch {
-			if (seq !== seqCarga) return;
-			erro = 'Sem conexão. Não foi possível carregar a pessoa.';
-		} finally {
-			if (seq === seqCarga) carregando = false;
-		}
+	$effect(() => {
+		void pessoaId;
+		// Ao navegar direto entre fichas (ex.: Visitados recentemente), limpa estados da ficha anterior.
+		untrack(() => {
+			editando = false;
+			editandoAtributos = false;
+			removerAberto = false;
+			erroRemover = undefined;
+			motivoRemocao = '';
+			conselheiroAberto = false;
+			erroConselheiro = undefined;
+			escopoConselheiro = 'global';
+			mensagem = undefined;
+			pessoa = null;
+			frequencia = emblemas = campos = consentimentos = null;
+			void tela.recomecar();
+		});
+	});
+
+	async function contarEAtualizar(oQueMudou: string) {
+		mensagem = oQueMudou;
+		await tela.carregar();
 	}
 
 	function abrirEdicao() {
@@ -306,12 +334,7 @@
 			vinculosFamiliares: dados.vinculosFamiliares ?? '',
 			observacoes: dados.observacoes ?? ''
 		};
-		const modoSalvo = modoDeEntrada({
-			ano: dados.entradaAno ?? null,
-			outsideId: dados.entradaOutsideId ?? null,
-			aindaSemOutside: dados.aindaSemOutside ?? null
-		});
-		formEntradaModo = modoSalvo ?? '';
+		formEntradaModo = modoDeEntrada(entradaSalva) ?? '';
 		formEntradaOutsideId = dados.entradaOutsideId ?? '';
 		formEntradaAno = dados.entradaAno != null ? String(dados.entradaAno) : '';
 		erroEntrada = undefined;
@@ -327,7 +350,9 @@
 		erroEntrada = undefined;
 		campoComErro = null;
 
-		let entradaPayload: Record<string, unknown> = {};
+		const id = pessoaId;
+		let entradaPayload = {};
+		let entradaNova = {};
 		if (!restrito) {
 			const resEntrada = montarPayloadEntrada({
 				modo: formEntradaModo,
@@ -339,6 +364,7 @@
 				return;
 			}
 			entradaPayload = resEntrada.payload;
+			entradaNova = entradaGuardada(resEntrada.payload, edicoesOutside);
 		}
 
 		salvando = true;
@@ -353,13 +379,23 @@
 				};
 
 		try {
-			const res = await api.patch(`/api/pessoas/${pessoaId}`, corpo);
+			const res = await api.patch(`/api/pessoas/${id}`, corpo);
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
-				mensagem = d.mensagem;
 				if (d.mensagem) toasts.sucesso(d.mensagem);
+				// Quem salvou já pode ter ido para outra ficha.
+				if (id !== pessoaId) return;
+				mensagem = d.mensagem;
 				editando = false;
-				await carregar();
+				// Já aparece: a releitura pode demorar.
+				const { nome, ...dados } = corpo;
+				const idade = dados.dataNascimento ? idadeEm(dados.dataNascimento) : null;
+				pessoa = {
+					...pessoa,
+					nome,
+					dados: { ...pessoa.dados, ...dados, idade, ...entradaNova }
+				};
+				void tela.carregar();
 			} else {
 				erroEdicao = d.erro ?? 'Não foi possível salvar.';
 				campoComErro = d.campo ?? null;
@@ -374,7 +410,7 @@
 	async function mudarPg() {
 		if (!novoPg) return;
 		mudandoPg = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/grupos/transferencias', {
@@ -388,12 +424,12 @@
 				if (d.mensagem) toasts.sucesso(d.mensagem);
 				novoPg = '';
 				motivoPg = '';
-				await carregar();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível mudar de subgrupo.';
+				tela.erro = d.erro ?? 'Não foi possível mudar de subgrupo.';
 			}
 		} catch {
-			erro = 'Sem conexão. A pessoa continua no mesmo subgrupo.';
+			tela.erro = 'Sem conexão. A pessoa continua no mesmo subgrupo.';
 		} finally {
 			mudandoPg = false;
 		}
@@ -430,7 +466,7 @@
 	async function mover() {
 		if (!destino) return;
 		movendo = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post(`/api/pessoas/${pessoaId}/estagio`, {
@@ -443,12 +479,12 @@
 				if (d.mensagem) toasts.sucesso(d.mensagem);
 				destino = null;
 				motivo = '';
-				await carregar();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível mudar o estágio.';
+				tela.erro = d.erro ?? 'Não foi possível mudar o estágio.';
 			}
 		} catch {
-			erro = 'Sem conexão. O estágio não mudou.';
+			tela.erro = 'Sem conexão. O estágio não mudou.';
 		} finally {
 			movendo = false;
 		}
@@ -504,11 +540,13 @@
 			<span>Pessoas</span>
 		</a>
 
-		{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
+		{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="perfil" rotulo="Carregando ficha" />
+		{:else if !tela.carregou}
+			<FalhaAoCarregar icone="pessoas" oQue="a ficha" motivo={tela.erro} aoTentar={tela.carregar} />
 		{:else if pessoa}
 			<header class="cabecalho">
 				<h1>{pessoa.nome}</h1>
@@ -570,9 +608,14 @@
 			{/if}
 
 			<!-- Frequência -->
-			<ResumoFrequencia pessoaId={pessoa.id} />
+			<ResumoFrequencia {frequencia} pessoaId={pessoa.id} />
 
-			<EmblemasDaFicha pessoaId={pessoa.id} nome={primeiroNomePessoa} />
+			<EmblemasDaFicha
+				dela={emblemas}
+				pessoaId={pessoa.id}
+				nome={primeiroNomePessoa}
+				aoMudar={tela.carregar}
+			/>
 
 			<!-- Perfil de Atributos (Draft) -->
 			<section class="bloco" aria-labelledby="titulo-atributos">
@@ -807,7 +850,7 @@
 								</div>
 								<SeletorEntradaEquipe
 									edicoes={edicoesOutside}
-									atual={pessoa.entradaEquipe}
+									atual={entradaSalva}
 									bind:modo={formEntradaModo}
 									bind:outsideId={formEntradaOutsideId}
 									bind:ano={formEntradaAno}
@@ -844,13 +887,11 @@
 			{/if}
 
 			{#if pessoa.dados}
-				<CamposPersonalizados pessoaId={pessoa.id} aoSalvar={(m) => (mensagem = m)} />
+				<CamposPersonalizados dados={campos} pessoaId={pessoa.id} aoSalvar={contarEAtualizar} />
 				<ConsentimentosPessoa
+					dados={consentimentos}
 					pessoaId={pessoa.id}
-					aoMudar={async (m) => {
-						mensagem = m;
-						await carregar();
-					}}
+					aoMudar={contarEAtualizar}
 				/>
 			{/if}
 

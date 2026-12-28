@@ -7,8 +7,8 @@
  *   - dados do início (/inicio)
  *
  * Cada "especialidade" (tipo de dado) tem sua própria store. Os dados são
- * salvos com a hora, para a tela dizer de quando são. A cópia não vence: com
- * internet a API vem sempre antes, e sem internet a última é melhor que nada.
+ * salvos com a hora, para a tela dizer de quando são. A cópia não vence: enquanto
+ * a API não responde, a última é melhor que nada (`sync.ts`).
  */
 
 type StoreNome = 'perfil' | 'sessoes' | 'inicio';

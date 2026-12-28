@@ -301,6 +301,9 @@ test.describe('E2E 13 — Acessibilidade WCAG 2.2 AA (regressões críticas)', (
 		const gaveta = page.locator('dialog.gaveta[open]');
 		await expect(gaveta).toBeVisible();
 		await expect(linkMenu).not.toHaveAttribute('aria-current', 'page');
+		// Os módulos baixam depois da abertura. Sem eles só há o "Fechar" para focar, e o Tab seguinte
+		// passa pelo navegador antes de voltar.
+		await expect(gaveta.getByRole('link', { name: 'Eventos', exact: true })).toBeVisible();
 
 		// Focus trap nativo do <dialog>.showModal()
 		for (let i = 0; i < 15; i++) {

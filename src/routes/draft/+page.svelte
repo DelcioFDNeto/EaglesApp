@@ -4,9 +4,10 @@
 	import { page } from '$app/state';
 	import Abas from '$ui/Abas.svelte';
 	import Aviso from '$ui/Aviso.svelte';
-	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import { quandoParar } from '$ui/quando-parar';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import Elenco from '$lib/draft/Elenco.svelte';
 	import { EstadoDoDraft } from '$lib/draft/estado.svelte';
 	import Times from '$lib/draft/Times.svelte';
@@ -20,6 +21,12 @@
 	type Aba = 'times' | 'elenco' | 'montar';
 
 	const estado = new EstadoDoDraft();
+	const tela = carregamento({
+		buscar: estado.buscar,
+		mostrar: estado.mostrar,
+		// Com uma carta aberta ou a mesa em uso, quem está nela não troca de lugar.
+		podeAtualizar: () => !porCima && aba !== 'montar'
+	});
 	const itens = $derived([
 		{ valor: 'times' as const, rotulo: 'Times' },
 		{ valor: 'elenco' as const, rotulo: 'Elenco' },
@@ -72,6 +79,9 @@
 
 	const fechar = () => (porCima = null);
 
+	/** Muda a cada "Tentar de novo" na mesa que não baixou. */
+	let tentativas = $state(0);
+
 	function abrirCarta(id: string, origem: HTMLElement, ids: string[]) {
 		const lista = ids.map((x) => estado.porId.get(x)).filter((p): p is PessoaDraft => Boolean(p));
 		void abrir('carta', { lista, inicial: id, origem });
@@ -98,7 +108,7 @@
 	}
 
 	onMount(async () => {
-		await estado.carregar();
+		await tela.carregar();
 		// O próximo toque costuma ser numa carta ou na revelação: ficam prontas enquanto se olha.
 		const adiantar = () => {
 			void baixar.carta().catch(() => {});
@@ -150,15 +160,20 @@
 {/snippet}
 
 {#snippet abaMontar()}
-	{#await baixar.montar()}
-		<Esqueleto variante="cartoes" linhas={3} rotulo="Abrindo a mesa" />
-	{:then { default: Montar }}
-		<Montar {estado} draft={naMesa} aoRevelar={revelar} aoVerTimes={() => irPara('times')} />
-	{:catch}
-		<Aviso tom="erro"
-			>Não foi possível abrir a mesa. Confira a internet e recarregue a página.</Aviso
-		>
-	{/await}
+	{#key tentativas}
+		{#await baixar.montar()}
+			<Esqueleto variante="cartoes" linhas={3} rotulo="Abrindo a mesa" />
+		{:then { default: Montar }}
+			<Montar {estado} draft={naMesa} aoRevelar={revelar} aoVerTimes={() => irPara('times')} />
+		{:catch}
+			<FalhaAoCarregar
+				icone="draft"
+				oQue="a mesa"
+				motivo="Confira a internet e tente de novo. Se não abrir, recarregue a página."
+				aoTentar={async () => (tentativas += 1)}
+			/>
+		{/await}
+	{/key}
 {/snippet}
 
 <main class="conteudo largo">
@@ -177,13 +192,11 @@
 			aoTrocar={irPara}
 		/>
 
-		{#if estado.carregando}
+		{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
+		{#if tela.carregando}
 			<Esqueleto variante="cartoes" linhas={4} rotulo="Abrindo o Draft" />
-		{:else if estado.erro}
-			<Aviso tom="erro">{estado.erro}</Aviso>
-			<div>
-				<Botao variante="secundario" onclick={() => estado.carregar()}>Tentar de novo</Botao>
-			</div>
+		{:else if !tela.carregou}
+			<FalhaAoCarregar icone="draft" oQue="o Draft" motivo={tela.erro} aoTentar={tela.carregar} />
 		{:else}
 			{@render painel('times', abaTimes)}
 			{@render painel('elenco', abaElenco)}

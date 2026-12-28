@@ -297,7 +297,8 @@
 			pendenciasLista.length > 0 ||
 			(ehPainelLideranca && podeVerDraft)
 	);
-	const usarLarguraAmpla = $derived(temLateral || kpisLideranca.length > 0);
+	// O esqueleto já nasce na largura cheia, a mais comum, para a tela não pular quando os dados chegam.
+	const usarLarguraAmpla = $derived((!inicio && !erro) || temLateral || kpisLideranca.length > 0);
 	const proximoPasso = $derived(passos.find((p) => !p.feito));
 
 	/** Só quem está na escala do próximo encontro baixa: fica fora do peso inicial. */
@@ -397,11 +398,8 @@
 				void mostrar(c.dados, valeCopia, { de: c.copiaDe, esperando: true });
 			});
 			await mostrar(dados, valeResposta, copiaDe ? { de: copiaDe, esperando: false } : undefined);
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Sem conexão. Tente de novo quando a internet voltar.'
-					: 'O servidor não conseguiu responder. Tente de novo em alguns instantes.';
+		} catch (e) {
+			erro = (e as Error).message;
 			if (copia) copia.esperando = false;
 		}
 	}

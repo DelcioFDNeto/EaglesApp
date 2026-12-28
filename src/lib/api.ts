@@ -14,7 +14,7 @@ import {
 	buscarComCache,
 	esquecerPedidos,
 	limparCacheLocal,
-	type ComCopia
+	type Copia
 } from '$lib/cache/sync';
 import { rotaDeEntrada } from '$lib/destino';
 import type { Chegada } from '$lib/chegada/regras';
@@ -81,11 +81,18 @@ async function lerComPrazo(url: string, opts: RequestInit): Promise<Response> {
 	}
 }
 
+let gravando = 0;
+
+/** Muda quando algo começa ou acaba de ser gravado: o que foi lido entre um e outro pode ser velho. */
+export const gravacoes = (): number => gravando;
+
 /** Sem prazo: desistir no meio deixaria a dúvida se salvou. */
 async function gravar(url: string, opts: RequestInit): Promise<Response> {
+	gravando += 1;
 	try {
 		return await fetch(url, opts);
 	} finally {
+		gravando += 1;
 		esquecerPedidos();
 	}
 }
@@ -399,6 +406,6 @@ export const apiCache = {
 	sessoes: () => buscarComCache<Sessao[]>('/api/sessoes'),
 	inicio: () => buscarComCache<Inicio>('/api/inicio'),
 	/** Para abrir na hora: `mostrarCopia` recebe a última cópia enquanto a resposta vem. */
-	abrirInicio: (mostrarCopia: (copia: Required<ComCopia<Inicio>>) => void) =>
+	abrirInicio: (mostrarCopia: (copia: Copia<Inicio>) => void) =>
 		abrirComCopia<Inicio>('/api/inicio', mostrarCopia)
 };

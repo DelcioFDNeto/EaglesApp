@@ -5,10 +5,13 @@
 	import Botao from '$ui/Botao.svelte';
 	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import GraficoMensal from '$ui/GraficoMensal.svelte';
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedir } from '$lib/pedir';
 	import type { ParaProcurar } from '$shared/acompanhamento';
 
 	type Periodo = 30 | 90 | 365;
@@ -19,10 +22,6 @@
 	] as const;
 
 	let dados = $state<any>(null);
-	let carregando = $state(true);
-	/** Já houve uma resposta: antes dela, a lista de cima empurraria os filtros. */
-	let carregou = $state(false);
-	let erro = $state<string | undefined>(undefined);
 	let periodo = $state<Periodo>(90);
 	let selecao = $state<string>('');
 
@@ -41,47 +40,41 @@
 		(dados?.porSubgrupo ?? []).filter((g: any) => g.chamadas > 0 || g.semChamada > 0)
 	);
 
-	onMount(carregar);
-
 	function iso(d: Date) {
 		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 	}
 
-	async function carregar() {
-		carregando = true;
-		erro = undefined;
+	async function buscar(): Promise<any> {
 		const ate = new Date();
 		const de = new Date(+ate - periodo * 86_400_000);
 		const qs = new URLSearchParams({ de: iso(de), ate: iso(ate) });
 		if (selecao.startsWith('grupo:')) qs.set('grupo', selecao.slice(6));
 		else if (selecao.startsWith('tipo:')) qs.set('tipo', selecao.slice(5));
 
-		try {
-			const res = await api.get(`/api/frequencia?${qs}`);
-			const d = await res.json().catch(() => ({}));
-			if (!res.ok && !d.grupos) {
-				erro = d.erro ?? 'Não foi possível carregar a frequência.';
-				return;
+		const pedido = api.get(`/api/frequencia?${qs}`);
+		const res = await pedido.catch(() => null);
+		if (res?.status === 400 && !selecao) {
+			// Quem cuida de mais de um subgrupo, sem ver a equipe toda, começa pelo primeiro.
+			const { grupos } = await res.clone().json();
+			if (grupos?.length) {
+				selecao = `grupo:${grupos[0].id}`;
+				return buscar();
 			}
-			dados = d;
-			if (!res.ok) {
-				if (!selecao && d.grupos?.length) {
-					selecao = `grupo:${d.grupos[0].id}`;
-					return carregar();
-				}
-				erro = d.erro;
-			} else if (!selecao) {
-				if (d.escopo === 'subgrupo' && d.grupo) selecao = `grupo:${d.grupo.id}`;
-				else if (d.tipoSelecionado) selecao = `tipo:${d.tipoSelecionado.id}`;
-				else selecao = 'tipo:todos';
-			}
-		} catch {
-			erro = 'Sem conexão. Não foi possível carregar a frequência.';
-		} finally {
-			carregando = false;
-			carregou = true;
 		}
+		return pedir(pedido);
 	}
+
+	const tela = carregamento({
+		buscar,
+		mostrar: (d) => {
+			dados = d;
+			if (selecao) return;
+			if (d.escopo === 'subgrupo' && d.grupo) selecao = `grupo:${d.grupo.id}`;
+			else if (d.tipoSelecionado) selecao = `tipo:${d.tipoSelecionado.id}`;
+			else selecao = 'tipo:todos';
+		}
+	});
+	onMount(tela.carregar);
 
 	const pct = (v: number | null) => (v === null ? '—' : `${v}%`);
 	const num = (v: number | null) =>
@@ -147,12 +140,12 @@
 			</section>
 		{/if}
 
-		{#if carregou}
+		{#if tela.carregou}
 			<div class="filtros" role="group" aria-label="Filtros">
 				{#if dados?.podeVerEquipe || (dados?.grupos?.length ?? 0) > 1}
 					<label class="filtro-escopo">
 						<span class="visualmente-oculto">Encontros</span>
-						<select bind:value={selecao} onchange={carregar}>
+						<select bind:value={selecao} onchange={tela.carregar}>
 							{#if dados?.podeVerEquipe}
 								<optgroup label="Equipe toda (membros ativos)">
 									{#each dados?.tipos ?? [] as t (t.id)}
@@ -179,22 +172,29 @@
 					rotuloGrupo="Período"
 					aoTrocar={(v) => {
 						periodo = v;
-						carregar();
+						void tela.carregar();
 					}}
 				/>
 			</div>
 		{/if}
 
-		{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
+		{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
 
-		{#if carregando && !dados}
+		{#if tela.carregando}
 			<Esqueleto variante="inicio" rotulo="Carregando frequência" />
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="frequencia"
+				oQue="a frequência"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if dados?.escopo === 'equipe' || dados?.escopo === 'subgrupo'}
 			{@const c = dados.confirmacao}
 			<section
 				class="indicadores"
 				aria-label="Resumo de {tituloEscopo}"
-				class:recarregando={carregando}
+				class:recarregando={tela.pedindo}
 			>
 				<CardKpi
 					rotulo="Presença"
@@ -326,7 +326,7 @@
 			{/if}
 
 			{#if dados.escopo === 'equipe' && subgruposComEventos.length > 0}
-				<section class="bloco" aria-labelledby="titulo-subgrupos" class:recarregando={carregando}>
+				<section class="bloco" aria-labelledby="titulo-subgrupos" class:recarregando={tela.pedindo}>
 					<h2 id="titulo-subgrupos">Encontros por subgrupo</h2>
 					<ul class="medidores">
 						{#each subgruposComEventos as g (g.grupo.id)}
@@ -335,7 +335,7 @@
 									<button
 										type="button"
 										class="link"
-										onclick={() => ((selecao = `grupo:${g.grupo.id}`), carregar())}
+										onclick={() => ((selecao = `grupo:${g.grupo.id}`), tela.carregar())}
 									>
 										{g.grupo.nome}
 									</button>

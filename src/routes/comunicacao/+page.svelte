@@ -10,8 +10,9 @@
 	import Interruptor from '$ui/Interruptor.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { enderecoDoApp } from '$lib/endereco';
-	import { pedir, pedirSePuder } from '$lib/pedir';
+	import { pedir, pedirParte, pedirSePuder } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 
 	type Aba = 'avisos' | 'modelos' | 'preferencias';
@@ -20,10 +21,6 @@
 	let aba = $state<Aba>(
 		page.url.searchParams.get('aba') === 'preferencias' ? 'preferencias' : 'avisos'
 	);
-	let carregou = $state(false);
-	let erro = $state<string | undefined>(undefined);
-	const carregando = $derived(!carregou && !erro);
-	const falhou = $derived(!carregou && !carregando);
 	let mensagem = $state<string | undefined>(undefined);
 
 	// Avisos
@@ -69,6 +66,7 @@
 		gruposMapeados: []
 	});
 	let pessoas = $state<Array<{ id: string; nome: string }>>([]);
+	let destinoEscolhido = false;
 	let destinoModeloTipo = $state<'grupo_geral' | 'subgrupo' | 'pessoa'>('grupo_geral');
 	let destinoModeloSubgrupoId = $state('');
 	let destinoModeloPessoaId = $state('');
@@ -120,28 +118,21 @@
 
 	const HORAS = Array.from({ length: 24 }, (_, i) => i);
 
-	const itensAba = $derived([
-		{ valor: 'avisos' as const, rotulo: 'Avisos', contagem: falhou ? undefined : anuncios.length },
-		{ valor: 'modelos' as const, rotulo: 'Modelos e WhatsApp' },
-		{ valor: 'preferencias' as const, rotulo: 'Preferências' }
-	]);
-
-	onMount(() => {
-		carregarTudo();
-	});
-
-	/** O que está na tela só troca quando o novo chega. */
-	async function carregarTudo() {
-		try {
+	const tela = carregamento({
+		// Em Preferências, o que está na tela pode ainda não ter sido salvo.
+		podeAtualizar: () => aba !== 'preferencias',
+		buscar: async () => {
 			const [dosAvisos, dosModelos, dasPref, dosEventos, dosGrupos, doWpp] = await Promise.all([
 				pedir<any>(api.get('/api/comunicacao/anuncios')),
 				pedir<any>(api.get('/api/comunicacao/modelos')),
 				pedir<any>(api.get('/api/comunicacao/preferencias')),
 				pedir<any>(api.get('/api/eventos')),
 				pedirSePuder<any>(api.get('/api/grupos')),
-				pedir<any>(api.get('/api/comunicacao/whatsapp/status')).catch(() => null)
+				pedirParte<any>(api.get('/api/comunicacao/whatsapp/status'))
 			]);
-
+			return { dosAvisos, dosModelos, dasPref, dosEventos, dosGrupos, doWpp };
+		},
+		mostrar: ({ dosAvisos, dosModelos, dasPref, dosEventos, dosGrupos, doWpp }) => {
 			anuncios = dosAvisos.anuncios ?? [];
 			podeCriar = Boolean(dosAvisos.podeCriar);
 			podePublicar = Boolean(dosAvisos.podePublicar);
@@ -164,7 +155,8 @@
 			notificacoesAtivasNoSistema = Boolean(dasPref.notificacoesAtivasNoSistema);
 			pushDisponivel = Boolean(dasPref.pushDisponivel);
 			whatsappDisponivel = Boolean(dasPref.whatsappDisponivel);
-			if (dasPref.preferencias) {
+			// Com a aba delas aberta, só a pessoa mexe nas preferências.
+			if (dasPref.preferencias && (aba !== 'preferencias' || !tela.carregou)) {
 				prefAnuncios = dasPref.preferencias.announcementsEnabled;
 				prefEventos = dasPref.preferencias.eventRemindersEnabled;
 				prefRsvp = dasPref.preferencias.rsvpRemindersEnabled;
@@ -182,25 +174,33 @@
 
 			if (doWpp?.whatsapp) {
 				wppStatus = { ...wppStatus, ...doWpp.whatsapp };
-				if (!wppStatus.temGrupoGeral && wppStatus.gruposMapeados.length > 0) {
-					destinoModeloTipo = 'subgrupo';
-					destinoModeloSubgrupoId = wppStatus.gruposMapeados[0]!;
-				} else if (!wppStatus.temGrupoGeral && wppStatus.gruposMapeados.length === 0) {
-					destinoModeloTipo = 'pessoa';
-				}
+				if (!destinoEscolhido) escolherDestino();
 			}
-
-			if (podePublicar && wppStatus.enviarModelos && pessoas.length === 0) {
-				const d = await pedirSePuder<any>(api.get('/api/pessoas')).catch(() => null);
-				pessoas = (d?.pessoas ?? []).map((p: any) => ({ id: p.id, nome: p.nome }));
-				destinoModeloPessoaId ||= pessoas[0]?.id ?? '';
-			}
-
-			carregou = true;
-			erro = undefined;
-		} catch (e) {
-			erro = (e as Error).message;
+			if (podePublicar && wppStatus.enviarModelos && pessoas.length === 0) void buscarPessoas();
 		}
+	});
+	onMount(tela.carregar);
+
+	const falhou = $derived(!tela.carregou && Boolean(tela.erro));
+	const itensAba = $derived([
+		{ valor: 'avisos' as const, rotulo: 'Avisos', contagem: falhou ? undefined : anuncios.length },
+		{ valor: 'modelos' as const, rotulo: 'Modelos e WhatsApp' },
+		{ valor: 'preferencias' as const, rotulo: 'Preferências' }
+	]);
+
+	/** Para onde o modelo vai, se a pessoa não escolher outro lugar. */
+	function escolherDestino() {
+		destinoEscolhido = true;
+		if (wppStatus.temGrupoGeral) return;
+		const subgrupo = wppStatus.gruposMapeados[0];
+		destinoModeloTipo = subgrupo ? 'subgrupo' : 'pessoa';
+		destinoModeloSubgrupoId = subgrupo ?? '';
+	}
+
+	async function buscarPessoas() {
+		const d = await pedirParte<any>(api.get('/api/pessoas'));
+		pessoas = (d?.pessoas ?? []).map((p: any) => ({ id: p.id, nome: p.nome }));
+		destinoModeloPessoaId ||= pessoas[0]?.id ?? '';
 	}
 
 	async function mostrarAviso() {
@@ -212,7 +212,7 @@
 	async function criarAnuncio() {
 		if (!novoTitulo.trim() || !novoCorpo.trim()) return;
 		salvandoAnuncio = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/comunicacao/anuncios', {
@@ -245,19 +245,19 @@
 				novoCorpo = '';
 				novoEventoId = '';
 				abrirAviso = false;
-				await carregarTudo();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível salvar o aviso.';
+				tela.erro = d.erro ?? 'Não foi possível salvar o aviso.';
 			}
 		} catch {
-			erro = 'Erro ao salvar o aviso.';
+			tela.erro = 'Erro ao salvar o aviso.';
 		} finally {
 			salvandoAnuncio = false;
 		}
 	}
 
 	async function alterarStatusAnuncio(id: string, status: 'published' | 'archived') {
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.patch(`/api/comunicacao/anuncios/${id}`, { status });
@@ -266,37 +266,37 @@
 				const okMsg = status === 'published' ? 'Aviso publicado.' : 'Aviso arquivado.';
 				mensagem = okMsg;
 				toasts.sucesso(okMsg);
-				await carregarTudo();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível atualizar o aviso.';
+				tela.erro = d.erro ?? 'Não foi possível atualizar o aviso.';
 			}
 		} catch {
-			erro = 'Erro ao atualizar o aviso.';
+			tela.erro = 'Erro ao atualizar o aviso.';
 		}
 	}
 
 	async function removerAnuncio(id: string) {
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.delete(`/api/comunicacao/anuncios/${id}`);
 			if (res.ok) {
 				mensagem = 'Aviso removido.';
 				toasts.sucesso('Aviso removido.');
-				await carregarTudo();
+				await tela.carregar();
 			} else {
 				const d = await res.json().catch(() => ({}));
-				erro = d.erro ?? 'Não foi possível remover o aviso.';
+				tela.erro = d.erro ?? 'Não foi possível remover o aviso.';
 			}
 		} catch {
-			erro = 'Erro ao remover o aviso.';
+			tela.erro = 'Erro ao remover o aviso.';
 		}
 	}
 
 	async function gerarMensagemWhatsapp() {
 		if (!modeloSelecionadoKey) return;
 		gerandoTexto = true;
-		erro = undefined;
+		tela.erro = undefined;
 		try {
 			const payload: Record<string, unknown> = {
 				linkBase: enderecoDoApp()
@@ -316,10 +316,10 @@
 				textoGerado = d.texto ?? '';
 				whatsappUrlGerada = d.whatsappUrl ?? '';
 			} else {
-				erro = d.erro ?? 'Não foi possível montar o texto.';
+				tela.erro = d.erro ?? 'Não foi possível montar o texto.';
 			}
 		} catch {
-			erro = 'Erro ao montar o texto.';
+			tela.erro = 'Erro ao montar o texto.';
 		} finally {
 			gerandoTexto = false;
 		}
@@ -328,7 +328,7 @@
 	async function criarModelo() {
 		if (!novoModeloNome.trim() || !novoModeloConteudo.trim()) return;
 		salvandoModelo = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/comunicacao/modelos', {
@@ -342,37 +342,37 @@
 				toasts.sucesso('Modelo salvo.');
 				novoModeloNome = '';
 				novoModeloConteudo = '';
-				await carregarTudo();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível salvar o modelo.';
+				tela.erro = d.erro ?? 'Não foi possível salvar o modelo.';
 			}
 		} catch {
-			erro = 'Erro ao salvar modelo.';
+			tela.erro = 'Erro ao salvar modelo.';
 		} finally {
 			salvandoModelo = false;
 		}
 	}
 
 	async function desativarModelo(id: string) {
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.delete(`/api/comunicacao/modelos/${id}`);
 			if (res.ok) {
 				mensagem = 'Modelo desativado.';
-				await carregarTudo();
+				await tela.carregar();
 			} else {
 				const d = await res.json().catch(() => ({}));
-				erro = d.erro ?? 'Não foi possível desativar o modelo.';
+				tela.erro = d.erro ?? 'Não foi possível desativar o modelo.';
 			}
 		} catch {
-			erro = 'Erro ao desativar modelo.';
+			tela.erro = 'Erro ao desativar modelo.';
 		}
 	}
 
 	async function enviarAnuncioDiretoWhatsapp(anuncioId: string) {
 		enviandoAnuncioWppId = anuncioId;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/comunicacao/whatsapp/enviar', {
@@ -385,10 +385,10 @@
 				mensagem = okMsg;
 				toasts.sucesso(okMsg);
 			} else {
-				erro = d.erro ?? 'Não foi possível enviar no WhatsApp. Use o botão Abrir wa.me.';
+				tela.erro = d.erro ?? 'Não foi possível enviar no WhatsApp. Use o botão Abrir wa.me.';
 			}
 		} catch {
-			erro = 'Erro de rede ao enviar no WhatsApp.';
+			tela.erro = 'Erro de rede ao enviar no WhatsApp.';
 		} finally {
 			enviandoAnuncioWppId = null;
 		}
@@ -397,7 +397,7 @@
 	async function enviarModeloDiretoWhatsapp() {
 		if (!textoGerado.trim()) return;
 		enviandoModeloWpp = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const payload =
@@ -413,10 +413,10 @@
 				mensagem = okMsg;
 				toasts.sucesso(okMsg);
 			} else {
-				erro = d.erro ?? 'Não foi possível enviar diretamente pelo WhatsApp.';
+				tela.erro = d.erro ?? 'Não foi possível enviar diretamente pelo WhatsApp.';
 			}
 		} catch {
-			erro = 'Sem conexão ao enviar mensagem pelo WhatsApp.';
+			tela.erro = 'Sem conexão ao enviar mensagem pelo WhatsApp.';
 		} finally {
 			enviandoModeloWpp = false;
 		}
@@ -424,7 +424,7 @@
 
 	async function salvarPreferencias() {
 		salvandoPref = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.put('/api/comunicacao/preferencias', {
@@ -443,10 +443,10 @@
 				mensagem = okMsg;
 				toasts.sucesso(okMsg);
 			} else {
-				erro = d.erro ?? 'Não foi possível salvar suas preferências.';
+				tela.erro = d.erro ?? 'Não foi possível salvar suas preferências.';
 			}
 		} catch {
-			erro = 'Erro ao salvar preferências.';
+			tela.erro = 'Erro ao salvar preferências.';
 		} finally {
 			salvandoPref = false;
 		}
@@ -465,7 +465,7 @@
 			await navigator.clipboard.writeText(texto);
 			toasts.sucesso('Texto copiado.');
 		} catch {
-			erro = 'Não foi possível copiar automaticamente. Selecione o texto manualmente.';
+			tela.erro = 'Não foi possível copiar automaticamente. Selecione o texto manualmente.';
 		}
 	}
 
@@ -508,21 +508,21 @@
 
 		<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções de comunicação" />
 
-		{#if erro && carregou}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && tela.carregou}
+			<Aviso tom="erro">{tela.erro}</Aviso>
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
 		{/if}
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando comunicação" />
-		{:else if falhou}
+		{:else if !tela.carregou}
 			<FalhaAoCarregar
 				icone="comunicacao"
 				oQue={aba === 'preferencias' ? 'as suas preferências' : 'os avisos e os modelos'}
-				motivo={erro}
-				aoTentar={carregarTudo}
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
 			/>
 		{:else if aba === 'avisos'}
 			<section class="painel" aria-label="Avisos internos">
