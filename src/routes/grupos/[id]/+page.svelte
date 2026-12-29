@@ -9,7 +9,8 @@
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
-	import { pedir, pedirSePuder } from '$lib/pedir';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedirSeExistir, pedirSePuder } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 
@@ -26,7 +27,6 @@
 		podeVerPessoas: false
 	});
 	let naoExiste = $state(false);
-	let erro = $state<string | undefined>(undefined);
 	let mensagem = $state<string | undefined>(undefined);
 
 	// Editar
@@ -57,32 +57,27 @@
 	/** Valor do seletor que significa "tirar de todos os PGs". */
 	const SEM_PG = '__sem_pg__';
 
-	onMount(carregar);
-
-	async function carregar() {
-		const resposta = api.get(`/api/grupos/${grupoId}`);
-		try {
-			const status = (await resposta.catch(() => null))?.status;
-			// 400: o endereço nem é de um subgrupo.
-			naoExiste = status === 404 || status === 400;
-			if (naoExiste) return;
-
-			const data = await pedir<any>(resposta);
+	const tela = carregamento({
+		buscar: async () => {
+			const data = await pedirSeExistir<any>(api.get(`/api/grupos/${grupoId}`));
+			if (!data) return null;
+			const todos = data.permissoes?.podeTransferir
+				? await pedirSePuder<any>(api.get('/api/grupos'))
+				: null;
+			return { ...data, todos: todos?.grupos ?? [] };
+		},
+		mostrar: (data) => {
+			naoExiste = !data;
+			if (!data) return;
 			grupo = data.grupo;
-			erro = undefined;
 			membros = data.membros ?? [];
 			movimentacao = data.movimentacao ?? [];
 			permissoes = data.permissoes ?? permissoes;
 			selecionados = selecionados.filter((id) => membros.some((m) => m.id === id));
-
-			if (permissoes.podeTransferir && destinos.length === 0) {
-				const d = await pedirSePuder<any>(api.get('/api/grupos'));
-				destinos = (d?.grupos ?? []).filter((g: any) => g.id !== grupoId);
-			}
-		} catch (e) {
-			erro = (e as Error).message;
+			destinos = data.todos.filter((g: any) => g.id !== grupoId);
 		}
-	}
+	});
+	onMount(tela.carregar);
 
 	function rotuloStatus(s: string | null | undefined) {
 		return STATUS_ROTULO[s ?? 'visitante'] ?? s ?? 'Visitante';
@@ -98,27 +93,27 @@
 	async function salvarEdicao(e: SubmitEvent) {
 		e.preventDefault();
 		if (!edNome.trim()) {
-			erro = 'Dê um nome ao subgrupo.';
+			tela.erro = 'Dê um nome ao subgrupo.';
 			return;
 		}
+		const novo = { name: edNome.trim(), description: edDescricao.trim() || null };
 		salvando = true;
-		erro = undefined;
+		tela.erro = undefined;
 		try {
-			const res = await api.patch(`/api/grupos/${grupoId}`, {
-				name: edNome.trim(),
-				description: edDescricao.trim() || null
-			});
+			const res = await api.patch(`/api/grupos/${grupoId}`, novo);
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = d.mensagem;
 				if (d.mensagem) toasts.sucesso(d.mensagem);
 				editando = false;
-				await carregar();
+				// Já aparece: a releitura pode demorar.
+				grupo = { ...grupo, ...novo };
+				void tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível salvar.';
+				tela.erro = d.erro ?? 'Não foi possível salvar.';
 			}
 		} catch {
-			erro = 'Sem conexão. Nada foi salvo.';
+			tela.erro = 'Sem conexão. Nada foi salvo.';
 		} finally {
 			salvando = false;
 		}
@@ -126,7 +121,7 @@
 
 	async function alternarArquivo(arquivar: boolean) {
 		arquivando = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.patch(`/api/grupos/${grupoId}`, { arquivado: arquivar });
@@ -134,12 +129,12 @@
 			if (res.ok) {
 				mensagem = d.mensagem;
 				confirmandoArquivo = false;
-				await carregar();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível mudar o subgrupo.';
+				tela.erro = d.erro ?? 'Não foi possível mudar o subgrupo.';
 			}
 		} catch {
-			erro = 'Sem conexão. Nada mudou.';
+			tela.erro = 'Sem conexão. Nada mudou.';
 		} finally {
 			arquivando = false;
 		}
@@ -154,7 +149,7 @@
 	async function mover() {
 		if (selecionados.length === 0 || !destino) return;
 		movendo = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/grupos/transferencias', {
@@ -169,12 +164,12 @@
 				selecionados = [];
 				destino = '';
 				motivo = '';
-				await carregar();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível mover.';
+				tela.erro = d.erro ?? 'Não foi possível mover.';
 			}
 		} catch {
-			erro = 'Sem conexão. Ninguém foi movido.';
+			tela.erro = 'Sem conexão. Ninguém foi movido.';
 		} finally {
 			movendo = false;
 		}
@@ -281,8 +276,8 @@
 			</div>
 		{/if}
 
-		{#if erro && grupo}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && tela.carregou}
+			<Aviso tom="erro">{tela.erro}</Aviso>
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
@@ -292,10 +287,15 @@
 			<p class="sub">
 				Confira o endereço ou escolha um na <a href="/grupos">lista de subgrupos</a>.
 			</p>
-		{:else if !grupo && erro}
-			<FalhaAoCarregar icone="grupos" oQue="o subgrupo" motivo={erro} aoTentar={carregar} />
-		{:else if !grupo}
+		{:else if tela.carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando subgrupo" />
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="grupos"
+				oQue="o subgrupo"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else}
 			<div class="grupo-resumo">
 				<p class="contagem tabular">

@@ -8,6 +8,7 @@
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 
@@ -25,9 +26,6 @@
 	let tipos = $state<Tipo[]>([]);
 	let podeCriar = $state(false);
 	let podeEditar = $state(false);
-	let carregou = $state(false);
-	let erro = $state<string | undefined>(undefined);
-	const carregando = $derived(!carregou && !erro);
 	let mensagem = $state<string | undefined>(undefined);
 
 	let novoNome = $state('');
@@ -44,20 +42,15 @@
 	const ativos = $derived(tipos.filter((t) => t.active));
 	const inativos = $derived(tipos.filter((t) => !t.active));
 
-	onMount(carregar);
-
-	async function carregar() {
-		try {
-			const d = await pedir<any>(api.get('/api/eventos/tipos'));
+	const tela = carregamento({
+		buscar: () => pedir<any>(api.get('/api/eventos/tipos')),
+		mostrar: (d) => {
 			tipos = d.tipos ?? [];
 			podeCriar = Boolean(d.podeCriarTipos);
 			podeEditar = Boolean(d.podeEditarTipos);
-			carregou = true;
-			erro = undefined;
-		} catch (e) {
-			erro = (e as Error).message;
 		}
-	}
+	});
+	onMount(tela.carregar);
 
 	/** "Ação social" → `acao-social`. O identificador não muda depois de criado. */
 	function slugDe(nome: string) {
@@ -94,7 +87,7 @@
 				toasts.sucesso(`Tipo "${nome}" criado.`);
 				novoNome = '';
 				novaCor = COR_PADRAO;
-				await carregar();
+				await tela.carregar();
 			} else {
 				erroNome = d.erro ?? 'Não foi possível criar o tipo.';
 			}
@@ -114,7 +107,7 @@
 
 	async function salvar(t: Tipo, mudancas: Record<string, unknown>, aviso: string) {
 		salvandoId = t.id;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.put(`/api/eventos/tipos/${t.id}`, mudancas);
@@ -123,12 +116,14 @@
 				mensagem = aviso;
 				toasts.sucesso(aviso);
 				editandoId = null;
-				await carregar();
+				// Já aparece: a releitura pode demorar.
+				if (d.tipo) tipos = tipos.map((x) => (x.id === t.id ? { ...x, ...d.tipo } : x));
+				void tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível salvar o tipo.';
+				tela.erro = d.erro ?? 'Não foi possível salvar o tipo.';
 			}
 		} catch {
-			erro = 'Sem conexão. Nada foi salvo.';
+			tela.erro = 'Sem conexão. Nada foi salvo.';
 		} finally {
 			salvandoId = null;
 		}
@@ -137,7 +132,7 @@
 	function salvarEdicao(e: SubmitEvent, t: Tipo) {
 		e.preventDefault();
 		if (!edNome.trim()) {
-			erro = 'O tipo precisa de um nome.';
+			tela.erro = 'O tipo precisa de um nome.';
 			return;
 		}
 		salvar(
@@ -220,16 +215,16 @@
 		</header>
 
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
-		{#if erro && carregou}<Aviso tom="erro">{erro}</Aviso>{/if}
+		{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando tipos de evento" />
-		{:else if !carregou}
+		{:else if !tela.carregou}
 			<FalhaAoCarregar
 				icone="eventos"
 				oQue="os tipos de evento"
-				motivo={erro}
-				aoTentar={carregar}
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
 			/>
 		{:else}
 			{#if podeCriar}

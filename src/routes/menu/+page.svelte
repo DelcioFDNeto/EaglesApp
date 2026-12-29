@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import Esqueleto from '$ui/Esqueleto.svelte';
 	import MapaModulos from '$ui/nav/MapaModulos.svelte';
 	import { itensNavegacao } from '$lib/navegacao';
 	import { sessao } from '$lib/sessao.svelte';
@@ -31,17 +32,22 @@
 			<p class="sub">Todos os módulos, a sua conta e a aparência do app.</p>
 		</header>
 
-		<MapaModulos
-			{itens}
-			caminho={page.url.pathname}
-			pendencias={sessao.dados?.pendencias ?? null}
-			nome={sessao.dados?.nome ?? null}
-			proximoEvento={sessao.dados?.proximoEvento ?? null}
-			{saindo}
-			animarEntrada={false}
-			nivelTitulo={2}
-			aoTour={() => tour.iniciar()}
-			aoSair={sair}
-		/>
+		{#if !sessao.dados && sessao.carregando}
+			<!-- Sem saber quem é, os módulos que ainda faltam empurrariam o resto. -->
+			<Esqueleto variante="cartoes" linhas={3} rotulo="Carregando o menu" />
+		{:else}
+			<MapaModulos
+				{itens}
+				caminho={page.url.pathname}
+				pendencias={sessao.dados?.pendencias ?? null}
+				nome={sessao.dados?.nome ?? null}
+				proximoEvento={sessao.dados?.proximoEvento ?? null}
+				{saindo}
+				animarEntrada={false}
+				nivelTitulo={2}
+				aoTour={() => tour.iniciar()}
+				aoSair={sair}
+			/>
+		{/if}
 	</div>
 </main>

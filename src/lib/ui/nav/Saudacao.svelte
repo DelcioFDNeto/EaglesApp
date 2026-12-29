@@ -15,13 +15,16 @@
 		proximoEvento = null,
 		comoTitulo = false,
 		papel = null,
-		acoes = undefined
+		acoes = undefined,
+		esperando = false
 	}: {
 		nome: string;
 		proximoEvento?: ProximoEvento | null;
 		comoTitulo?: boolean;
 		papel?: string | null;
 		acoes?: Snippet;
+		/** A sessão ainda não chegou: o próximo encontro já tem o lugar guardado. */
+		esperando?: boolean;
 	} = $props();
 
 	const agora = new Date();
@@ -104,6 +107,8 @@
 			</span>
 			<span class="proximo-quando">{acontecendo ? 'agora' : quando(proximoEvento.inicio)}</span>
 		</a>
+	{:else if esperando}
+		<div class="proximo"></div>
 	{/if}
 </section>
 

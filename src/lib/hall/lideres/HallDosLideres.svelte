@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount, tick, type Component } from 'svelte';
-	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 	import type { LiderApi, MuralApi } from '$shared/hall/tipos';
@@ -20,10 +21,8 @@
 	 * cadastro (que só baixa quando alguém o abre) e a lista dos escondidos.
 	 */
 	const calmo = movimentoReduzido();
-	const FALHA = 'Não foi possível carregar. Tente de novo.';
 
 	let mural = $state.raw<MuralApi | null>(null);
-	let erro = $state<string | null>(null);
 	/** O servidor ainda não conhece o mural: o app foi publicado antes dele. */
 	let porVir = $state(false);
 	let raiz: HTMLElement | undefined = $state();
@@ -38,18 +37,18 @@
 		)
 	);
 
-	async function carregar() {
-		erro = null;
-		try {
-			mural = await buscarMural();
-			porVir = false;
-		} catch (e) {
-			porVir = e instanceof ErroHall && e.status === 404;
-			if (!porVir) erro = e instanceof ErroHall ? e.message : FALHA;
+	const tela = carregamento({
+		buscar: () =>
+			buscarMural().catch((e) => {
+				if (e instanceof ErroHall && e.status === 404) return null;
+				throw e;
+			}),
+		mostrar: (veio) => {
+			mural = veio;
+			porVir = !veio;
 		}
-	}
-
-	onMount(carregar);
+	});
+	onMount(tela.carregar);
 
 	// --- O retrato de perto -----------------------------------------------------------------
 
@@ -83,8 +82,8 @@
 
 	/** Depois de guardar: mostra o mural novo e leva até o retrato, que acende ao chegar. */
 	async function depoisDeMudar(chave: string | null, aviso: string) {
-		await carregar();
-		if (erro) {
+		await tela.carregar();
+		if (tela.erro) {
 			toasts.aviso('Está guardado, mas o mural não atualizou. Abra o Hall de novo para ver.');
 			return;
 		}
@@ -116,9 +115,8 @@
 {/snippet}
 
 <div class="lideres" bind:this={raiz}>
-	{#if erro && !mural}
-		<Aviso tom="erro">{erro}</Aviso>
-		<div><Botao variante="secundario" onclick={carregar}>Tentar de novo</Botao></div>
+	{#if tela.erro && !tela.carregou}
+		<FalhaAoCarregar icone="trofeu" oQue="o mural" motivo={tela.erro} aoTentar={tela.carregar} />
 	{:else if porVir}
 		<Vazio
 			aguia="asas"

@@ -7,15 +7,16 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import BlocoData from '$ui/BlocoData.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import LancarFlutuante from '$lib/financeiro/LancarFlutuante.svelte';
 	import { buscarEventosFinanceiro } from '$lib/financeiro/cliente';
 	import { formatarCentavos } from '$shared/financeiro/dinheiro';
 	import type { ResultadoEvento } from '$shared/financeiro/tipos';
 
 	let eventos = $state<ResultadoEvento[] | null>(null);
-	let erro = $state<string | null>(null);
 
 	const dataPorExtenso = new Intl.DateTimeFormat('pt-BR', {
 		weekday: 'short',
@@ -25,17 +26,12 @@
 		timeZone: 'America/Sao_Paulo'
 	});
 
-	async function carregar() {
-		try {
-			const lista = await buscarEventosFinanceiro();
-			eventos = [...lista].sort((a, b) => b.inicio.localeCompare(a.inicio));
-			erro = null;
-		} catch (e) {
-			erro = e instanceof Error ? e.message : 'Não foi possível carregar.';
-		}
-	}
+	const tela = carregamento({
+		buscar: buscarEventosFinanceiro,
+		mostrar: (lista) => (eventos = [...lista].sort((a, b) => b.inicio.localeCompare(a.inicio)))
+	});
 
-	onMount(carregar);
+	onMount(tela.carregar);
 </script>
 
 <svelte:head>
@@ -54,8 +50,16 @@
 			<p class="sub">O que cada evento deu: tudo o que entrou menos tudo o que saiu.</p>
 		</header>
 
-		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && eventos}
+			<Aviso tom="erro">{tela.erro}</Aviso>
+		{/if}
+		{#if tela.erro && !eventos}
+			<FalhaAoCarregar
+				icone="financeiro"
+				oQue="o resultado dos eventos"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if !eventos}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando os eventos" />
 		{:else if eventos.length === 0}
@@ -91,7 +95,7 @@
 	</div>
 </main>
 
-<LancarFlutuante aoSalvar={carregar} />
+<LancarFlutuante aoSalvar={tela.carregar} />
 
 <style>
 	/* Espaço para o [+] não cobrir o último evento. */

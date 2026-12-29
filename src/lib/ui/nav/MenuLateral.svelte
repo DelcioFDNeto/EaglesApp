@@ -13,7 +13,7 @@
 		type Secao,
 		type TomModulo
 	} from '$lib/navegacao';
-	import type { ProximoEvento } from '$lib/sessao.svelte';
+	import { sessao, type ProximoEvento } from '$lib/sessao.svelte';
 	import { movimentoReduzido } from '$lib/transicoes';
 
 	/**
@@ -127,11 +127,11 @@
 
 	// --- Sino: um toque quando chega notificação nova ---------------------
 	let tocandoSino = $state(false);
-	// Nulo até a sessão carregar: o número que já estava lá ao abrir não toca o sino.
+	// Nulo até o servidor responder: o que chegou com o app fechado não toca o sino ao abrir.
 	let naoLidasAntes: number | null = null;
 	$effect(() => {
 		const atual = naoLidas;
-		if (!nome) {
+		if (!nome || sessao.carregando) {
 			naoLidasAntes = null;
 			return;
 		}
@@ -253,9 +253,9 @@
 		</div>
 	</div>
 
-	{#if !recolhida && nome && caminho !== '/inicio'}
+	{#if !recolhida && caminho !== '/inicio' && (nome || sessao.carregando)}
 		<div class="saudacao-caixa">
-			<Saudacao {nome} {proximoEvento} />
+			<Saudacao nome={nome ?? ''} {proximoEvento} esperando={!nome} />
 		</div>
 	{/if}
 

@@ -14,7 +14,7 @@
 	import FeriadosDoAno from '$lib/eventos/FeriadosDoAno.svelte';
 	import LinhaFeriado from '$lib/eventos/LinhaFeriado.svelte';
 	import MarcaFeriado from '$lib/eventos/MarcaFeriado.svelte';
-	import { aoMudar } from '$lib/mudancas';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { pedir } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { descreverFeriado, feriadosDoAno, feriadosDoDia } from '$shared/feriados';
@@ -68,9 +68,6 @@
 	const hojeChave = chaveDia(new Date());
 	let diaSelecionado = $state(hojeChave);
 	let podeCriar = $state(false);
-	let carregou = $state(false);
-	let erro = $state<string | undefined>(undefined);
-	const carregando = $derived(!carregou && !erro);
 
 	const eventosFiltrados = $derived(
 		tipoFiltro ? eventos.filter((e) => e.eventType?.id === tipoFiltro) : eventos
@@ -260,28 +257,18 @@
 		})
 	);
 
-	/** A lista que está na tela só troca quando a nova chega. */
-	async function carregar() {
-		try {
-			const data = await pedir<any>(api.get('/api/eventos'));
+	const tela = carregamento({
+		buscar: () => pedir<any>(api.get('/api/eventos')),
+		mostrar: (data) => {
 			eventos = data.eventos ?? [];
 			tipos = data.tipos ?? [];
 			podeCriar = Boolean(data.podeCriar);
-			carregou = true;
-			erro = undefined;
 			void garantirAniversariantes([referencia]);
-		} catch (e) {
-			erro = (e as Error).message;
 		}
-	}
-
-	let carregamento = Promise.resolve();
+	});
+	let primeiraVez = Promise.resolve();
 	onMount(() => {
-		carregamento = carregar();
-		return aoMudar(() => {
-			void sessao.atualizar();
-			void carregar();
-		});
+		primeiraVez = tela.carregar();
 	});
 
 	/** `?dia=AAAA-MM-DD`: quem vem do Asa cai no dia. */
@@ -344,7 +331,7 @@
 		diaSelecionado = chave;
 		mudarVisao(visao === 'lista' ? 'mes' : visao);
 		verAno = false;
-		await carregamento;
+		await primeiraVez;
 		await tick();
 		const alvo = document.getElementById(`dia-${chave}`);
 		alvo?.focus({ preventScroll: true });
@@ -438,14 +425,14 @@
 			{/if}
 		</header>
 
-		{#if erro && carregou}
+		{#if tela.erro && tela.carregou}
 			<Aviso tom="erro">
-				A lista não foi atualizada. {erro}
-				<button type="button" class="link-acao" onclick={carregar}>Tentar de novo</button>
+				A lista não foi atualizada. {tela.erro}
+				<button type="button" class="link-acao" onclick={tela.carregar}>Tentar de novo</button>
 			</Aviso>
 		{/if}
 
-		{#if carregou}
+		{#if tela.carregou}
 			<div class="controles-agenda">
 				<Segmentos
 					opcoes={OPCOES_VISAO}
@@ -488,10 +475,15 @@
 			</div>
 		{/if}
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando eventos" />
-		{:else if !carregou}
-			<FalhaAoCarregar icone="eventos" oQue="os eventos" motivo={erro} aoTentar={carregar} />
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="eventos"
+				oQue="os eventos"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if visao === 'lista' && eventos.length === 0}
 			<Vazio
 				aguia="mergulho"

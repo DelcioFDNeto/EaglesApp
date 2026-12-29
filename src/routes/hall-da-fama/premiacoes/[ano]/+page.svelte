@@ -3,12 +3,14 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { buscarArrayBuffer } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import BadgeStatus from '$ui/BadgeStatus.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Segmentos, { type OpcaoSegmento } from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
@@ -82,9 +84,8 @@
 		return /^\d{4}$/.test(texto) ? Number(texto) : null;
 	});
 
-	type Estado = 'carregando' | 'pronto' | 'sem-permissao' | 'nao-encontrada' | 'erro';
-	let estado = $state<Estado>('carregando');
-	let erroCarga = $state('');
+	/** Por que não há premiação para editar. */
+	let semEdicao = $state<'sem-permissao' | 'nao-encontrada' | null>(null);
 	let edicao = $state<EdicaoApi | null>(null);
 	let estudioAberto = $state(false);
 	const visualEdicao = criarVisualEdicao((anoSalvo, visual) => {
@@ -119,7 +120,6 @@
 
 	const conteudo = $derived(paraEntrada(categorias, 0).categorias);
 	const assinatura = $derived(JSON.stringify(conteudo));
-	const mudou = $derived(estado === 'pronto' && assinatura !== gravado);
 	const publicada = $derived(edicao?.situacao === 'publicada');
 	// Na publicada valem as regras de publicar até para salvar: os resultados nunca ficam
 	// sem vencedor. No rascunho, só o que impede gravar.
@@ -136,41 +136,43 @@
 		gravado = JSON.stringify(paraEntrada(categorias, 0).categorias);
 	}
 
-	async function carregar(alvo: number | null) {
+	const tela = carregamento({
+		buscar: async () => {
+			if (ano === null) return 'nao-encontrada';
+			try {
+				return await Promise.all([buscarEdicao(ano), pessoasParaIndicar(), listarAudios()]);
+			} catch (err) {
+				if (err instanceof ErroHall && err.status === 403) return 'sem-permissao';
+				if (err instanceof ErroHall && err.status === 404) return 'nao-encontrada';
+				throw err;
+			}
+		},
+		mostrar: (veio) => {
+			if (typeof veio === 'string') {
+				semEdicao = veio;
+				return;
+			}
+			semEdicao = null;
+			[, pessoas, audios] = veio;
+			aplicar(veio[0]);
+		},
+		formulario: true
+	});
+	const pronta = $derived(tela.carregou && !semEdicao);
+	const mudou = $derived(pronta && assinatura !== gravado);
+
+	/** Também quando outra pessoa mudou a premiação: o que estava na tela sai. */
+	function abrir() {
 		conflito = null;
 		erroAcao = null;
 		problemasServidor = [];
 		errosCategoria = {};
-		if (alvo === null) {
-			estado = 'nao-encontrada';
-			return;
-		}
-		estado = 'carregando';
-		try {
-			const [e, lista, listaAudios] = await Promise.all([
-				buscarEdicao(alvo),
-				pessoasParaIndicar(),
-				listarAudios().catch(() => [] as AudioAwardApi[])
-			]);
-			if (alvo !== ano) return;
-			pessoas = lista;
-			audios = listaAudios;
-			aplicar(e);
-			estado = 'pronto';
-		} catch (err) {
-			if (alvo !== ano) return;
-			if (err instanceof ErroHall && err.status === 403) estado = 'sem-permissao';
-			else if (err instanceof ErroHall && err.status === 404) estado = 'nao-encontrada';
-			else {
-				erroCarga = err instanceof ErroHall ? err.message : 'Não foi possível abrir a premiação.';
-				estado = 'erro';
-			}
-		}
+		return tela.recomecar();
 	}
 
 	$effect(() => {
-		const alvo = ano;
-		untrack(() => carregar(alvo));
+		void ano;
+		untrack(abrir);
 	});
 
 	let confirmarSaida = $state(false);
@@ -506,14 +508,14 @@
 		<header class="cabecalho-tela">
 			<div class="titulo">
 				<h1>Eagles Awards{ano ? ` ${ano}` : ''}</h1>
-				{#if estado === 'pronto' && edicao}
+				{#if pronta && edicao}
 					<BadgeStatus
 						texto={publicada ? 'Publicada' : 'Rascunho'}
 						tom={publicada ? 'sucesso' : 'aviso'}
 					/>
 				{/if}
 			</div>
-			{#if estado === 'pronto'}
+			{#if pronta}
 				<p class="sub">
 					{publicada
 						? 'Os membros já veem os vencedores. Mudanças salvas aparecem para eles na hora.'
@@ -522,11 +524,18 @@
 			{/if}
 		</header>
 
-		{#if estado === 'carregando'}
+		{#if tela.carregando}
 			<Esqueleto variante="blocos" linhas={5} rotulo="Carregando premiação" />
-		{:else if estado === 'sem-permissao'}
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="trofeu"
+				oQue="a premiação"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
+		{:else if semEdicao === 'sem-permissao'}
 			<Vazio icone="cadeado" titulo="Só líderes e conselheiros cuidam do Eagles Awards." />
-		{:else if estado === 'nao-encontrada'}
+		{:else if semEdicao}
 			<Vazio
 				icone="trofeu"
 				titulo="Premiação não encontrada"
@@ -536,11 +545,6 @@
 					<Botao variante="secundario" href="/hall-da-fama/premiacoes">Ver as premiações</Botao>
 				{/snippet}
 			</Vazio>
-		{:else if estado === 'erro'}
-			<Aviso tom="erro">{erroCarga}</Aviso>
-			<div>
-				<Botao variante="secundario" onclick={() => carregar(ano)}>Tentar de novo</Botao>
-			</div>
 		{:else if edicao}
 			<section
 				class="cartao-tema-edicao"
@@ -906,7 +910,7 @@
 				{#if conflito}
 					<Aviso tom="erro" class="falha" tabindex="-1">{conflito}</Aviso>
 					<div>
-						<Botao variante="secundario" onclick={() => carregar(ano)}>Recarregar</Botao>
+						<Botao variante="secundario" onclick={abrir}>Recarregar</Botao>
 					</div>
 				{/if}
 				{#if erroAcao}

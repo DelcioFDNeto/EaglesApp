@@ -7,7 +7,9 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import LancarFlutuante from '$lib/financeiro/LancarFlutuante.svelte';
 	import { buscarPainel } from '$lib/financeiro/cliente';
 	import { formatarCentavos } from '$shared/financeiro/dinheiro';
@@ -15,18 +17,9 @@
 	import type { ContribuicoesNoPainel, Mes, PainelFinanceiro } from '$shared/financeiro/tipos';
 
 	let painel = $state<PainelFinanceiro | null>(null);
-	let erro = $state<string | null>(null);
+	const tela = carregamento({ buscar: buscarPainel, mostrar: (novo) => (painel = novo) });
 
-	async function carregar() {
-		try {
-			painel = await buscarPainel();
-			erro = null;
-		} catch (e) {
-			erro = e instanceof Error ? e.message : 'Não foi possível carregar o financeiro.';
-		}
-	}
-
-	onMount(carregar);
+	onMount(tela.carregar);
 
 	/** `dezembro` */
 	const nomeDoMes = (m: Mes) => rotuloMes(m).split('/')[0] ?? m;
@@ -90,8 +83,16 @@
 			{/if}
 		</header>
 
-		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && painel}
+			<Aviso tom="erro">{tela.erro}</Aviso>
+		{/if}
+		{#if tela.erro && !painel}
+			<FalhaAoCarregar
+				icone="financeiro"
+				oQue="o financeiro"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if !painel}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando o financeiro" />
 		{:else}
@@ -163,7 +164,7 @@
 	</div>
 </main>
 
-<LancarFlutuante aoSalvar={carregar} />
+<LancarFlutuante aoSalvar={tela.carregar} />
 
 <style>
 	/* Espaço para o [+] não cobrir o último cartão. */

@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import Aviso from '$ui/Aviso.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import FormularioEvento, { type OpcoesFormulario } from '$lib/eventos/FormularioEvento.svelte';
 	import {
@@ -12,35 +13,30 @@
 		type DadosFormulario
 	} from '$lib/eventos/formulario';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedir, pedirSeExistir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 
 	let opcoes = $state<OpcoesFormulario | null>(null);
 	let inicial = $state<DadosFormulario | null>(null);
 	let duplicadoDe = $state<string | null>(null);
-	let carregando = $state(true);
-	let erro = $state<string | undefined>(undefined);
 	let erroServidor = $state<string | undefined>(undefined);
 	let salvando = $state(false);
 
-	onMount(async () => {
-		try {
-			const duplicarId = page.url.searchParams.get('duplicar')?.trim() || '';
-			const [resOpcoes, resBase] = await Promise.all([
-				api.get('/api/eventos/opcoes'),
-				duplicarId ? api.get(`/api/eventos/${duplicarId}`) : Promise.resolve(null)
+	const tela = carregamento({
+		formulario: true,
+		buscar: async () => {
+			const duplicarId = page.url.searchParams.get('duplicar')?.trim();
+			const [doFormulario, base] = await Promise.all([
+				pedir<any>(api.get('/api/eventos/opcoes')),
+				duplicarId ? pedirSeExistir<any>(api.get(`/api/eventos/${duplicarId}`)) : null
 			]);
-			const d = await resOpcoes.json().catch(() => ({}));
-			if (!resOpcoes.ok) {
-				erro = d.erro ?? 'Não foi possível abrir o formulário.';
-				return;
-			}
-
-			const baseData = resBase && resBase.ok ? await resBase.json().catch(() => null) : null;
-			const ev = baseData?.evento ?? null;
-
-			const tipos = [...(d.tipos ?? [])];
-			const grupos = [...(d.grupos ?? [])];
-			const pessoas = [...(d.pessoas ?? [])];
+			return { doFormulario, ev: base?.evento };
+		},
+		mostrar: ({ doFormulario, ev }) => {
+			const tipos = [...(doFormulario.tipos ?? [])];
+			const grupos = [...(doFormulario.grupos ?? [])];
+			const pessoas = [...(doFormulario.pessoas ?? [])];
 			if (ev) {
 				if (ev.responsiblePersonId && !pessoas.some((p: any) => p.id === ev.responsiblePersonId)) {
 					pessoas.push({
@@ -55,11 +51,11 @@
 					if (!pessoas.some((atual: any) => atual.id === p.id)) pessoas.push(p);
 				}
 			}
-			opcoes = { ...d, tipos, grupos, pessoas };
+			opcoes = { ...doFormulario, tipos, grupos, pessoas };
 
 			const tipoPg = tipos.find((t: any) => t.slug === 'pg');
 			const tipoPadrao = tipoPg?.id ?? (tipos.length === 1 ? tipos[0].id : '');
-			const grupoPadrao = !d.podeSemGrupo && grupos.length === 1 ? grupos[0].id : '';
+			const grupoPadrao = !doFormulario.podeSemGrupo && grupos.length === 1 ? grupos[0].id : '';
 
 			if (ev) {
 				duplicadoDe = ev.title;
@@ -112,15 +108,9 @@
 					audiencePersonIds: []
 				};
 			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Criar evento exige conexão com a internet.'
-					: 'Não foi possível abrir o formulário.';
-		} finally {
-			carregando = false;
 		}
 	});
+	onMount(tela.carregar);
 
 	async function salvar(corpo: Record<string, unknown>) {
 		salvando = true;
@@ -164,10 +154,15 @@
 			</Aviso>
 		{/if}
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="blocos" linhas={4} rotulo="Carregando formulário" />
-		{:else if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="eventos"
+				oQue="o formulário"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if opcoes && inicial}
 			<FormularioEvento
 				modo="criar"

@@ -1,14 +1,16 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { onMount, tick } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import AvisoDaCopia from '$ui/AvisoDaCopia.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Marca from '$ui/Marca.svelte';
 	import Vazio from '$ui/Vazio.svelte';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { SEM_CONEXAO, pedirParte } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { fichaDraftCompleta } from '$lib/conquistas/regras';
@@ -20,12 +22,19 @@
 	import { fichaDoPerfil } from '$lib/cadastro/ficha-do-perfil';
 	import ResumoAtributos from '$lib/pessoas/ResumoAtributos.svelte';
 	import EditorAtributos from '$lib/pessoas/EditorAtributos.svelte';
-	import ResumoFrequencia from '$lib/pessoas/ResumoFrequencia.svelte';
-	import CamposPersonalizados from '$lib/pessoas/CamposPersonalizados.svelte';
-	import ConsentimentosPessoa from '$lib/pessoas/ConsentimentosPessoa.svelte';
+	import ResumoFrequencia, { buscarFrequencia } from '$lib/pessoas/ResumoFrequencia.svelte';
+	import CamposPersonalizados, {
+		buscarCampos,
+		type CamposDaPessoa
+	} from '$lib/pessoas/CamposPersonalizados.svelte';
+	import ConsentimentosPessoa, {
+		buscarConsentimentos,
+		type ConsentimentosDaPessoa
+	} from '$lib/pessoas/ConsentimentosPessoa.svelte';
 	import OndeServiu from '$lib/pessoas/OndeServiu.svelte';
 	import SeletorEntradaEquipe from '$lib/pessoas/SeletorEntradaEquipe.svelte';
 	import {
+		entradaGuardada,
 		formatarEntradaEquipe,
 		modoDeEntrada,
 		montarPayloadEntrada,
@@ -46,6 +55,7 @@
 	} from '$shared/atributos';
 	import { MAIORIDADE, idadeEm } from '$shared/idade';
 	import { api, apiCache, buscarBlobUrl, type Perfil } from '$lib/api';
+	import { maisNovo } from '$lib/cache/sync';
 	import { FORMATOS_DA_FOTO } from '$lib/foto/de-perfil';
 	import FolhaDaFoto from '$lib/foto/FolhaDaFoto.svelte';
 
@@ -55,17 +65,22 @@
 		sessao.dados !== null && !sessao.dados.permissoes.includes('person.view')
 	);
 	let perfil = $state<Perfil | null>(null);
+	let frequencia = $state.raw<any>(null);
+	let campos = $state.raw<CamposDaPessoa | null>(null);
+	let consentimentos = $state.raw<ConsentimentosDaPessoa | null>(null);
 	// A carta de jogador do cadastro, no topo do perfil, só para ver.
 	const fichaCarta = $derived(perfil ? fichaDoPerfil(perfil) : null);
-	let carregando = $state(true);
 	let editando = $state(false);
 	let editandoAtributos = $state(false);
 	let mensagem = $state<string | undefined>(undefined);
+	/** Do formulário. O de carregar é da tela. */
 	let erro = $state<string | undefined>(undefined);
 	let salvando = $state(false);
 	let folhaDaFoto = $state<FolhaDaFoto>();
 	let erroFoto = $state<string | undefined>(undefined);
 	let fotoExibida = $state<string | null>(null);
+	/** A foto com que o formulário abriu: só vai junto se mudar nele. */
+	let fotoAoAbrir = '';
 
 	let formNome = $state('');
 	let formTelefone = $state('');
@@ -175,7 +190,7 @@
 	async function fotoNoPerfil(url: string) {
 		erro = undefined;
 		erroFoto = undefined;
-		formFotoUrl = url;
+		formFotoUrl = fotoAoAbrir = url;
 		mensagem = 'Foto atualizada no seu perfil.';
 		toasts.sucesso('Foto atualizada.');
 		// Só a leitura se refaz: o que já foi digitado nos outros campos fica.
@@ -183,17 +198,55 @@
 		if (novo && !novo.copiaDe) perfil = novo.dados;
 	}
 
+	/** O formulário parte do que está na tela. Daí em diante, só quem edita mexe nele. */
+	function abrirEdicao() {
+		const meus = perfil?.perfil;
+		const fisico = perfil?.atributos;
+		formNome = perfil?.nome ?? '';
+		formTelefone = meus?.telefone ?? '';
+		formWhatsapp = meus?.whatsapp ?? '';
+		formEmail = meus?.email ?? '';
+		formDataNascimento = meus?.dataNascimento ?? '';
+		formFotoUrl = fotoAoAbrir = meus?.fotoUrl ?? '';
+		formRelacionamento = meus?.relacionamento ?? '';
+		formIrmaos = meus?.irmaos ?? '';
+		formVinculosFamiliares = meus?.vinculosFamiliares ?? '';
+		formObservacoes = meus?.observacoes ?? '';
+		formApelido = meus?.apelido ?? '';
+		formAltura = fisico?.alturaCm != null ? String(fisico.alturaCm) : '';
+		formPeso =
+			fisico?.pesoKg != null
+				? fisico.pesoKg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+				: '';
+		formLateralidade = fisico?.lateralidade ?? '';
+		formCamiseta = fisico?.tamanhoCamiseta ?? '';
+		formPontosFortes = fisico?.pontosFortes ?? '';
+		formEntradaModo = modoDeEntrada(entradaSalva) ?? '';
+		formEntradaOutsideId = entradaSalva.outsideId ?? '';
+		formEntradaAno = entradaSalva.ano != null ? String(entradaSalva.ano) : '';
+		limparErros();
+		editando = true;
+	}
+
+	function limparErros() {
+		erro = erroFoto = erroEntrada = undefined;
+		campoErro = null;
+	}
+
 	async function editarOCampo(campo: string) {
 		if (copiaDe) {
 			toasts.erro('Só dá para editar depois de atualizar o perfil.');
 			return;
 		}
-		editando = true;
+		abrirEdicao();
 		await tick();
 		const alvo = document.getElementById(campo);
 		alvo?.focus({ preventScroll: true });
 		alvo?.scrollIntoView({ block: 'center' });
 	}
+
+	/** Como a ficha nasce no banco. Só não tem uma quem entrou como o primeiro Master. */
+	const FICHA_NOVA = { status: 'visitante', dataEntrada: null, frequencia: 0 };
 
 	const STATUS_ROTULO: Record<string, string> = {
 		visitante: 'Visitante',
@@ -203,86 +256,65 @@
 		lider: 'Líder'
 	};
 
-	onMount(() => {
-		if (semPerfil) return;
-		carregarPerfil();
-		carregarEstagios();
-		carregarOutside();
-	});
-
-	async function carregarOutside() {
-		try {
-			const res = await api.get('/api/cadastro/outside');
-			if (!res.ok) return;
-			const d = await res.json();
-			edicoesOutside = d.edicoes ?? [];
-		} catch {
-			// Offline: ainda permite informar só o ano ou "Ainda não fui a um Outside".
-		}
-	}
-
 	/**
 	 * De quando é a cópia que está na tela. Com ela não se edita: salvar em cima de dados antigos
 	 * desfaria o que mudou depois, em outro aparelho.
 	 */
 	let copiaDe = $state<number>();
 
-	async function carregarPerfil() {
-		carregando = true;
-		erro = undefined;
-		try {
-			const novo = await apiCache.perfil();
-			const dados = novo.dados;
-			copiaDe = novo.copiaDe;
-			perfil = dados;
-			formNome = dados.nome ?? '';
-			formTelefone = dados.perfil?.telefone ?? '';
-			formWhatsapp = dados.perfil?.whatsapp ?? '';
-			formEmail = dados.perfil?.email ?? '';
-			formDataNascimento = dados.perfil?.dataNascimento ?? '';
-			formFotoUrl = dados.perfil?.fotoUrl ?? '';
-			formRelacionamento = dados.perfil?.relacionamento ?? '';
-			formIrmaos = dados.perfil?.irmaos ?? '';
-			formVinculosFamiliares = dados.perfil?.vinculosFamiliares ?? '';
-			formObservacoes = dados.perfil?.observacoes ?? '';
-			formApelido = dados.perfil?.apelido ?? '';
-			formAltura = dados.atributos?.alturaCm != null ? String(dados.atributos.alturaCm) : '';
-			formPeso =
-				dados.atributos?.pesoKg != null
-					? dados.atributos.pesoKg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
-					: '';
-			formLateralidade = dados.atributos?.lateralidade ?? '';
-			formCamiseta = dados.atributos?.tamanhoCamiseta ?? '';
-			formPontosFortes = dados.atributos?.pontosFortes ?? '';
-			const modoSalvo = modoDeEntrada({
-				ano: dados.perfil?.entradaAno ?? null,
-				outsideId: dados.perfil?.entradaOutsideId ?? null,
-				aindaSemOutside: dados.perfil?.aindaSemOutside ?? null
+	// Estágios configuráveis (Onda 3): rótulos vêm do servidor quando há conexão.
+	let rotulosEstagio = $state<Record<string, string>>({});
+
+	const tela = carregamento({
+		buscar: async () => {
+			const meu = apiCache.perfil().catch(async (falha) => {
+				// Aberto direto por esta tela, o app ainda não sabia se a pessoa tem perfil.
+				await sessao.carregar();
+				throw falha;
 			});
-			formEntradaModo = modoSalvo ?? '';
-			formEntradaOutsideId = dados.perfil?.entradaOutsideId ?? '';
-			formEntradaAno = dados.perfil?.entradaAno != null ? String(dados.perfil.entradaAno) : '';
-			erroEntrada = undefined;
-		} catch (e: any) {
-			// Aberto direto por esta tela, o app ainda não sabia se a pessoa tem perfil.
-			await sessao.carregar();
-			if (semPerfil) return;
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Os dados do perfil podem estar desatualizados.'
-					: 'Não foi possível carregar o perfil. Tente novamente.';
-		} finally {
-			carregando = false;
-		}
+			if (!sessao.dados) await Promise.all([meu, sessao.carregar()]);
+			const id = sessao.dados?.pessoaId ?? (await meu).dados.id;
+			const [novo, estagios, outside, partes] = await Promise.all([
+				meu.then((veio) => maisNovo(veio, perfil !== null && !copiaDe)),
+				pedirParte<{ estagios?: Array<{ key: string; label: string }> }>(
+					api.get('/api/jornada/estagios')
+				),
+				pedirParte<{ edicoes?: EdicaoOutside[] }>(api.get('/api/cadastro/outside')),
+				// O Master não aparece para a equipe: não tem frequência, campos nem consentimentos.
+				ehMaster
+					? undefined
+					: Promise.all([buscarFrequencia(id), buscarCampos(id), buscarConsentimentos(id)])
+			]);
+			return { novo, estagios, outside, partes };
+		},
+		mostrar: ({ novo, estagios, outside, partes }) => {
+			copiaDe = novo.copiaDe;
+			perfil = novo.dados;
+			if (estagios?.estagios) {
+				rotulosEstagio = Object.fromEntries(estagios.estagios.map((e) => [e.key, e.label]));
+			}
+			if (outside) edicoesOutside = outside.edicoes ?? [];
+			const [aFrequencia, osCampos, osConsentimentos] = partes ?? [];
+			if (aFrequencia !== undefined) frequencia = aFrequencia;
+			if (osCampos !== undefined) campos = osCampos;
+			if (osConsentimentos !== undefined) consentimentos = osConsentimentos;
+		},
+		podeAtualizar: () => !semPerfil && !editando && !editandoAtributos
+	});
+	onMount(() => {
+		if (!semPerfil) void tela.carregar();
+	});
+
+	async function contarEAtualizar(oQueMudou: string) {
+		mensagem = oQueMudou;
+		await tela.carregar();
 	}
 
 	let campoErro = $state<string | null>(null);
 
 	async function salvarPerfil() {
-		erro = undefined;
 		mensagem = undefined;
-		campoErro = null;
-		erroEntrada = undefined;
+		limparErros();
 
 		const entradaRes = montarPayloadEntrada({
 			modo: formEntradaModo,
@@ -321,23 +353,20 @@
 		salvando = true;
 		const fichaCompletaAntes = fichaDraftCompleta(perfil?.atributos);
 
-		const corpo: Record<string, unknown> = {
-			nome: formNome.trim() || undefined,
+		const nome = formNome.trim() || undefined;
+		const fotoUrl = formFotoUrl.trim() || null;
+		const pessoais = {
 			telefone: formTelefone.trim() || null,
 			whatsapp: formWhatsapp.trim() || null,
 			email: formEmail.trim() || null,
 			dataNascimento: formDataNascimento.trim() || null,
-			// Só vai se mudou aqui: um formulário aberto antes não traz de volta a foto já trocada.
-			fotoUrl:
-				formFotoUrl.trim() === (perfil?.perfil?.fotoUrl ?? '')
-					? undefined
-					: formFotoUrl.trim() || null,
 			relacionamento: formRelacionamento.trim() || null,
 			irmaos: formIrmaos.trim() || null,
 			vinculosFamiliares: formVinculosFamiliares.trim() || null,
 			observacoes: formObservacoes.trim() || null,
-			apelido: formApelido.trim() || null,
-			...entradaRes.payload,
+			apelido: formApelido.trim() || null
+		};
+		const doDraft = {
 			alturaCm,
 			pesoKg,
 			lateralidade: formLateralidade || null,
@@ -346,41 +375,45 @@
 		};
 
 		try {
-			const res = await api.put('/api/pessoas/me', corpo);
+			const res = await api.put('/api/pessoas/me', {
+				nome,
+				...pessoais,
+				// Só vai se mudou aqui: um formulário aberto antes não traz de volta a foto já trocada.
+				fotoUrl: formFotoUrl.trim() === fotoAoAbrir ? undefined : fotoUrl,
+				...entradaRes.payload,
+				...doDraft
+			});
 			const dados = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Perfil atualizado.';
 				toasts.sucesso('Perfil atualizado.');
 				editando = false;
-				await carregarPerfil();
+				// Já aparece: a releitura pode demorar.
+				if (perfil) {
+					perfil = {
+						...perfil,
+						nome: nome ?? perfil.nome,
+						perfil: {
+							...FICHA_NOVA,
+							...perfil.perfil,
+							...pessoais,
+							fotoUrl,
+							...entradaGuardada(entradaRes.payload, edicoesOutside)
+						},
+						atributos: { ...(perfil.atributos ?? ATRIBUTOS_VAZIOS), ...doDraft }
+					};
+				}
+				void tela.carregar();
 				if (!fichaCompletaAntes && fichaDraftCompleta(perfil?.atributos)) {
 					emblemas.fez('ficha-draft');
 				}
 			} else {
 				erro = dados.erro ?? 'Não foi possível atualizar o perfil.';
 			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Tente novamente quando a conexão voltar.'
-					: 'Erro ao salvar o perfil.';
+		} catch {
+			erro = SEM_CONEXAO;
 		} finally {
 			salvando = false;
-		}
-	}
-
-	// Estágios configuráveis (Onda 3): rótulos vêm do servidor quando há conexão.
-	let rotulosEstagio = $state<Record<string, string>>({});
-	async function carregarEstagios() {
-		try {
-			const res = await api.get('/api/jornada/estagios');
-			if (!res.ok) return;
-			const d = await res.json();
-			rotulosEstagio = Object.fromEntries(
-				(d.estagios ?? []).map((e: { key: string; label: string }) => [e.key, e.label])
-			);
-		} catch {
-			// Offline: fica com os rótulos de reserva.
 		}
 	}
 
@@ -420,12 +453,14 @@
 
 		{#if erro}
 			<Aviso tom="erro" id="perfil-erro" role="alert">{erro}</Aviso>
+		{:else if tela.erro && tela.carregou}
+			<Aviso tom="erro">{tela.erro}</Aviso>
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
 		{/if}
 		{#if copiaDe}
-			<AvisoDaCopia de={copiaDe} aoTentar={carregarPerfil}>
+			<AvisoDaCopia de={copiaDe} aoTentar={tela.carregar}>
 				Só dá para editar depois de atualizar.
 			</AvisoDaCopia>
 		{/if}
@@ -436,8 +471,10 @@
 				titulo="Seu perfil abre quando você virar membro"
 				texto="Nele ficam a sua carta de jogador, os emblemas que você ganha, a sua frequência e os seus dados. Quem muda o seu estágio é a liderança, e o acesso abre sozinho."
 			/>
-		{:else if carregando && !perfil}
+		{:else if tela.carregando}
 			<Esqueleto variante="perfil" rotulo="Carregando perfil" />
+		{:else if !tela.carregou}
+			<FalhaAoCarregar icone="perfil" oQue="o perfil" motivo={tela.erro} aoTentar={tela.carregar} />
 		{:else if perfil}
 			{#if editando}
 				<form
@@ -640,18 +677,7 @@
 							largura="cheia"
 							onclick={() => {
 								editando = false;
-								erroFoto = undefined;
-								erroEntrada = undefined;
-								formFotoUrl = perfil?.perfil?.fotoUrl ?? '';
-								const modoSalvo = modoDeEntrada({
-									ano: perfil?.perfil?.entradaAno ?? null,
-									outsideId: perfil?.perfil?.entradaOutsideId ?? null,
-									aindaSemOutside: perfil?.perfil?.aindaSemOutside ?? null
-								});
-								formEntradaModo = modoSalvo ?? '';
-								formEntradaOutsideId = perfil?.perfil?.entradaOutsideId ?? '';
-								formEntradaAno =
-									perfil?.perfil?.entradaAno != null ? String(perfil.perfil.entradaAno) : '';
+								limparErros();
 							}}
 						>
 							Cancelar
@@ -754,7 +780,7 @@
 
 					{#if !copiaDe}
 						<div class="acoes">
-							<Botao onclick={() => (editando = true)} largura="cheia">Editar perfil</Botao>
+							<Botao onclick={abrirEdicao} largura="cheia">Editar perfil</Botao>
 						</div>
 					{/if}
 
@@ -779,7 +805,7 @@
 									mensagem = msg;
 									toasts.sucesso(msg);
 									editandoAtributos = false;
-									carregarPerfil();
+									void tela.carregar();
 								}}
 								onCancelar={() => (editandoAtributos = false)}
 							/>
@@ -792,7 +818,7 @@
 					</section>
 
 					{#if sessao.dados && !ehMaster}
-						<ResumoFrequencia pessoaId={perfil.id} titulo="Minha frequência" />
+						<ResumoFrequencia {frequencia} pessoaId={perfil.id} titulo="Minha frequência" />
 
 						{#if perfil.ondeServiu?.length}
 							<OndeServiu servicos={perfil.ondeServiu} />
@@ -811,15 +837,18 @@
 							{/await}
 						{/if}
 
-						<CamposPersonalizados pessoaId={perfil.id} proprio aoSalvar={(m) => (mensagem = m)} />
-
-						<ConsentimentosPessoa
+						<CamposPersonalizados
+							dados={campos}
 							pessoaId={perfil.id}
 							proprio
-							aoMudar={(m) => {
-								mensagem = m;
-								carregarPerfil();
-							}}
+							aoSalvar={contarEAtualizar}
+						/>
+
+						<ConsentimentosPessoa
+							dados={consentimentos}
+							pessoaId={perfil.id}
+							proprio
+							aoMudar={contarEAtualizar}
 						/>
 					{/if}
 
@@ -844,8 +873,6 @@
 					{/if}
 				</section>
 			{/if}
-		{:else}
-			<Botao variante="secundario" onclick={() => goto('/inicio')}>Voltar ao início</Botao>
 		{/if}
 	</div>
 </main>

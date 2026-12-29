@@ -1,8 +1,9 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
+import { estiloDeNovo } from './deploy/estilo-de-novo';
 
 export default defineConfig({
-	plugins: [sveltekit()],
+	plugins: [sveltekit(), estiloDeNovo()],
 	define: {
 		// Só o build da API (npm run build:api) liga o filtro "só /api" do hooks.server.ts.
 		__EAGLES_SOMENTE_API__: JSON.stringify(process.env.BUILD_TARGET === 'api')

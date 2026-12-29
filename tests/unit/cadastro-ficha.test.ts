@@ -5,6 +5,7 @@ import {
 	ANO_ENTRADA_MINIMO,
 	anosDeEntrada,
 	edicoesParaEscolher,
+	entradaGuardada,
 	formatarCep,
 	formatarEntradaEquipe,
 	montarPayloadEntrada,
@@ -237,6 +238,22 @@ describe('regras compartilhadas de entrada na equipe e Outside', () => {
 			ok: true,
 			payload: { entradaAno: null, entradaOutsideId: null, aindaSemOutside: true }
 		});
+	});
+
+	it('entradaGuardada mostra a entrada como a API devolve, sem esperar por ela', () => {
+		const edicoes = [{ id: 'e1', ano: 2022, nome: 'Star Wars' }];
+		const doOutside = { entradaAno: null, entradaOutsideId: 'e1', aindaSemOutside: false };
+		// Quem entrou por um Outside entrou no ano dele.
+		expect(entradaGuardada(doOutside, edicoes)).toEqual({
+			entradaAno: 2022,
+			entradaOutsideId: 'e1',
+			entradaOutsideNome: 'Star Wars',
+			aindaSemOutside: false
+		});
+		const doAno = { entradaAno: 2018, entradaOutsideId: null, aindaSemOutside: false };
+		expect(entradaGuardada(doAno, edicoes)).toEqual({ ...doAno, entradaOutsideNome: null });
+		// Fora da lista, só a edição arquivada que a pessoa já tinha: a entrada não mudou.
+		expect(entradaGuardada({ ...doOutside, entradaOutsideId: 'arquivada' }, edicoes)).toEqual({});
 	});
 });
 

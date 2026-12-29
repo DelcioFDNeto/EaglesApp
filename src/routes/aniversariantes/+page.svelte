@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import FestaDeHoje from '$lib/aniversariantes/FestaDeHoje.svelte';
@@ -18,6 +18,7 @@
 	} from '$lib/aniversariantes/mes';
 	import type { Aniversariante, Mes } from '$lib/aniversariantes/tipos';
 	import { api } from '$lib/api';
+	import { aoMudar } from '$lib/mudancas';
 	import { pedir } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
@@ -38,24 +39,41 @@
 	let erros = $state.raw<Record<string, string>>({});
 	const pedindo = new Set<string>();
 
-	async function buscar(m: Mes) {
-		const c = chave(m);
-		if (meses[c] || pedindo.has(c)) return;
-		pedindo.add(c);
-		// Tentar de novo tira o erro da tela e mostra que está carregando.
+	function semErro(c: string) {
 		const { [c]: _, ...outros } = erros;
 		erros = outros;
+	}
+
+	/** `sozinha`: a tela se atualiza sem a pessoa pedir, e o que está nela fica até a resposta. */
+	async function buscar(m: Mes, sozinha = false) {
+		const c = chave(m);
+		if ((meses[c] && !sozinha) || pedindo.has(c)) return;
+		pedindo.add(c);
+		// Tentar de novo tira o erro da tela e mostra que está carregando.
+		if (!sozinha) semErro(c);
 		try {
 			const corpo = await pedir<{ aniversariantes?: Aniversariante[] }>(
 				api.get(`/api/calendario/aniversariantes?mes=${m.mes}&ano=${m.ano}`)
 			);
 			meses = { ...meses, [c]: corpo.aniversariantes ?? [] };
+			semErro(c);
 		} catch (e) {
-			erros = { ...erros, [c]: (e as Error).message };
+			if (!meses[c]) erros = { ...erros, [c]: (e as Error).message };
 		} finally {
 			pedindo.delete(c);
 		}
 	}
+
+	onMount(() =>
+		aoMudar(() => {
+			const naTela = [ver, hoje, outroMes(hoje, 1)].filter(respondeu);
+			// Os outros vêm de novo quando a pessoa passar por eles.
+			meses = Object.fromEntries(
+				Object.entries(meses).filter(([c]) => naTela.some((m) => chave(m) === c))
+			);
+			for (const m of naTela) void buscar(m, true);
+		})
+	);
 
 	const lista = $derived(meses[chave(ver)]);
 	const erro = $derived(erros[chave(ver)]);

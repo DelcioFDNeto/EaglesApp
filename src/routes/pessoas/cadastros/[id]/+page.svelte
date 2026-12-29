@@ -5,8 +5,11 @@
 	import Botao from '$ui/Botao.svelte';
 	import Chips from '$ui/Chips.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 	import {
 		COMO_CONHECEU,
@@ -35,8 +38,6 @@
 	let podeRestaurar = $state(false);
 	let estagios = $state<Array<{ key: string; label: string }>>([]);
 	let grupos = $state<Array<{ id: string; nome: string }>>([]);
-	let carregando = $state(true);
-	let erro = $state<string | undefined>();
 
 	let estagio = $state<string | null>('visitante');
 	let grupoId = $state('');
@@ -49,29 +50,23 @@
 	let convite = $state<{ whatsapp: string; url: string } | null>(null);
 	let convidando = $state(false);
 
-	onMount(async () => {
-		try {
-			const res = await api.get(`/api/cadastro/recebidos/${id}`);
-			const d = await res.json().catch(() => ({}));
-			if (!res.ok) {
-				erro = d.erro ?? 'Não foi possível abrir a ficha.';
-				return;
-			}
+	const tela = carregamento({
+		buscar: () => pedir<any>(api.get(`/api/cadastro/recebidos/${id}`)),
+		mostrar: (d) => {
 			ficha = d.ficha;
 			duplicados = d.duplicados;
 			podeRestaurar = Boolean(d.podeRestaurar);
 			estagios = d.estagios;
 			grupos = d.grupos;
-		} catch {
-			erro = 'Sem conexão.';
-		} finally {
-			carregando = false;
-		}
+		},
+		// Aprovada, a ficha esvazia no servidor: a tela já mostra o próximo passo.
+		podeAtualizar: () => !aprovada
 	});
+	onMount(tela.carregar);
 
 	async function aprovar(pessoaExistenteId: string | null = null) {
 		agindo = pessoaExistenteId ? 'juntar' : 'aprovar';
-		erro = undefined;
+		tela.erro = undefined;
 		try {
 			const res = await api.post(`/api/cadastro/recebidos/${id}/aprovar`, {
 				...(pessoaExistenteId
@@ -82,9 +77,9 @@
 			if (res.ok) {
 				aprovada = { personId: d.personId, mensagem: d.mensagem, podeConvidar: d.podeConvidar };
 				toasts.sucesso(d.mensagem ?? 'Ficha aprovada.');
-			} else erro = d.erro ?? 'Não foi possível aprovar.';
+			} else tela.erro = d.erro ?? 'Não foi possível aprovar.';
 		} catch {
-			erro = 'Sem conexão. Nada mudou.';
+			tela.erro = 'Sem conexão. Nada mudou.';
 		} finally {
 			agindo = null;
 		}
@@ -92,7 +87,7 @@
 
 	async function descartar() {
 		agindo = 'descartar';
-		erro = undefined;
+		tela.erro = undefined;
 		try {
 			const res = await api.post(`/api/cadastro/recebidos/${id}/descartar`, {
 				motivo: motivo.trim() || null
@@ -102,9 +97,9 @@
 				window.location.href = '/pessoas/cadastros';
 				return;
 			}
-			erro = d.erro ?? 'Não foi possível descartar.';
+			tela.erro = d.erro ?? 'Não foi possível descartar.';
 		} catch {
-			erro = 'Sem conexão. Nada mudou.';
+			tela.erro = 'Sem conexão. Nada mudou.';
 		} finally {
 			agindo = null;
 		}
@@ -113,11 +108,14 @@
 	async function convidar() {
 		if (!aprovada) return;
 		convidando = true;
+		tela.erro = undefined;
 		try {
-			const res = await api.post(`/api/pessoas/${aprovada.personId}/convite`, {});
-			const d = await res.json().catch(() => ({}));
-			if (res.ok) convite = { whatsapp: d.whatsapp, url: d.url };
-			else erro = d.erro ?? 'Não foi possível gerar o convite.';
+			convite = await pedir<NonNullable<typeof convite>>(
+				api.post(`/api/pessoas/${aprovada.personId}/convite`, {}),
+				'Não foi possível gerar o convite.'
+			);
+		} catch (e) {
+			tela.erro = (e as Error).message;
 		} finally {
 			convidando = false;
 		}
@@ -156,11 +154,11 @@
 			<span>Cadastros pelo link</span>
 		</a>
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="blocos" linhas={4} rotulo="Carregando ficha" />
-		{:else if erro && !ficha}
-			<Aviso tom="erro">{erro}</Aviso>
-		{:else if ficha}
+		{:else if !tela.carregou}
+			<FalhaAoCarregar icone="pessoas" oQue="a ficha" motivo={tela.erro} aoTentar={tela.carregar} />
+		{:else}
 			<header>
 				{#if ficha.foto}
 					<!-- Só na ficha pendente: ao aprovar, vira a foto de perfil; ao descartar, some. -->
@@ -179,6 +177,7 @@
 			{#if aprovada}
 				<section class="feito surgir" aria-live="polite">
 					<Aviso tom="sucesso">{aprovada.mensagem}</Aviso>
+					{#if tela.erro}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
 					<div class="botoes">
 						<Botao variante="secundario" href={`/pessoas/${aprovada.personId}`}>Abrir a ficha</Botao
 						>
@@ -199,7 +198,7 @@
 					saíram da fila.
 				</Aviso>
 			{:else}
-				{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
+				{#if tela.erro}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
 
 				{#if ficha.menor}
 					<Aviso tom="aviso" titulo="16 ou 17 anos">

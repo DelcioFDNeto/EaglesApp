@@ -2,8 +2,8 @@
  * Os áudios da equipe tocam na cerimônia e nas prévias do cadastro. O que não vem é `null`, seja
  * porque o servidor recusou, seja porque a rede caiu: é o que essas telas sabem tratar.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, buscarArrayBuffer, duranteASaida } from '../../src/lib/api';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api, apiCache, buscarArrayBuffer, duranteASaida, gravacoes } from '../../src/lib/api';
 
 const audio = '/api/arquivos/aplausos';
 const responder = (resposta: () => Promise<Response>) => vi.stubGlobal('fetch', vi.fn(resposta));
@@ -31,6 +31,112 @@ describe('baixar um arquivo da equipe para tocar', () => {
 		responder(resposta);
 		expect(await buscarArrayBuffer(audio)).toBeNull();
 	});
+});
+
+describe('com a conexão parada', () => {
+	/** O servidor não responde: o pedido só acaba se alguém desistir dele. */
+	const semResposta = () =>
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				(_url: string, { signal }: RequestInit) =>
+					new Promise((_, erro) => signal?.addEventListener('abort', () => erro(signal.reason)))
+			)
+		);
+	/** Como terminou, ou "esperando". */
+	const como = (pedido: Promise<unknown>) => {
+		let fim = 'esperando';
+		pedido.then(
+			() => (fim = 'respondeu'),
+			() => (fim = 'desistiu')
+		);
+		return () => fim;
+	};
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it('a leitura desiste em 20 segundos, e a tela pode oferecer "Tentar de novo"', async () => {
+		semResposta();
+		const fim = como(api.get('/api/eventos'));
+		await vi.advanceTimersByTimeAsync(19_000);
+		expect(fim()).toBe('esperando');
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(fim()).toBe('desistiu');
+	});
+
+	it('gravar não tem prazo: desistir deixaria a dúvida se salvou', async () => {
+		semResposta();
+		const fim = como(api.post('/api/eventos', {}));
+		await vi.advanceTimersByTimeAsync(120_000);
+		expect(fim()).toBe('esperando');
+	});
+
+	it('um arquivo grande que já começou a vir não é cortado', async () => {
+		let terminar = () => {};
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_url: string, { signal }: RequestInit) => {
+				return new Response(
+					new ReadableStream({
+						start(corpo) {
+							signal?.addEventListener('abort', () => corpo.error(signal.reason));
+							terminar = () => {
+								corpo.enqueue(new Uint8Array([7]));
+								corpo.close();
+							};
+						}
+					})
+				);
+			})
+		);
+		const pedido = buscarArrayBuffer(audio);
+		await vi.advanceTimersByTimeAsync(120_000);
+		terminar();
+		expect([...new Uint8Array((await pedido)!)]).toEqual([7]);
+	});
+
+	it('quem traz o próprio jeito de cancelar continua mandando nele', async () => {
+		semResposta();
+		const meu = new AbortController();
+		const fim = como(api.get('/api/eventos', { signal: meu.signal }));
+		await vi.advanceTimersByTimeAsync(120_000);
+		expect(fim()).toBe('esperando');
+		meu.abort();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fim()).toBe('desistiu');
+	});
+});
+
+it('depois de gravar, quem busca o Início não recebe a resposta que já vinha de antes', async () => {
+	const pedidos: string[] = [];
+	vi.stubGlobal('navigator', { onLine: true });
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (url: string) => {
+			pedidos.push(url);
+			return pedidos.length === 1 ? new Promise<Response>(() => {}) : Response.json({});
+		})
+	);
+	void apiCache.inicio();
+	void apiCache.inicio();
+	expect(pedidos).toEqual(['/api/inicio']);
+	await api.post('/api/eventos/1/rsvp', {});
+	await apiCache.inicio();
+	expect(pedidos).toEqual(['/api/inicio', '/api/eventos/1/rsvp', '/api/inicio']);
+});
+
+it('conta o que está sendo gravado: no começo e no fim de cada pedido', async () => {
+	let terminar = () => {};
+	responder(() => new Promise((ok) => (terminar = () => ok(Response.json({})))));
+	const antes = gravacoes();
+	void api.get('/api/eventos');
+	expect(gravacoes()).toBe(antes);
+
+	const gravando = api.patch('/api/tarefas/1', {});
+	expect(gravacoes()).toBe(antes + 1);
+	terminar();
+	await gravando;
+	expect(gravacoes()).toBe(antes + 2);
 });
 
 describe('sessão encerrada (401)', () => {

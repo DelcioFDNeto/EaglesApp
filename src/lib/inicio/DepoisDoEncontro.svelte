@@ -12,14 +12,24 @@
 	import { contarMidias, type MomentosNovos } from '$shared/midias';
 
 	/** O que o último encontro deixou para a pessoa: um obrigado, se ela serviu, e as fotos por ver. */
-	let { nome, obrigado, momentos }: { nome: string; obrigado?: Servico; momentos?: MomentosNovos } =
-		$props();
+	let {
+		nome,
+		obrigado,
+		momentos,
+		esperando = false
+	}: {
+		nome: string;
+		obrigado?: Servico;
+		momentos?: MomentosNovos;
+		/** Veio da cópia do aparelho, e a resposta está chegando: as fotos esperam o link novo. */
+		esperando?: boolean;
+	} = $props();
 
 	const id = $props.id();
 
 	/** Sem internet, ou com o link vencido na cópia guardada: o cartão fica só com o texto. */
 	let falharam = $state<string[]>([]);
-	const miniaturas = $derived(momentos?.itens.filter((m) => !falharam.includes(m.id)) ?? []);
+	const miniaturas = $derived(momentos?.itens.filter((m) => !falharam.includes(m.url)) ?? []);
 
 	const dia = new Intl.DateTimeFormat('pt-BR', {
 		weekday: 'short',
@@ -67,13 +77,15 @@
 				<span class="tira" data-total={miniaturas.length}>
 					{#each miniaturas as m (m.id)}
 						<span class="quadro">
-							<img
-								src={urlDaApi(m.url)}
-								alt=""
-								loading="lazy"
-								decoding="async"
-								onerror={() => falharam.push(m.id)}
-							/>
+							{#if !esperando}
+								<img
+									src={urlDaApi(m.url)}
+									alt=""
+									loading="lazy"
+									decoding="async"
+									onerror={() => falharam.push(m.url)}
+								/>
+							{/if}
 							{#if m.tipo === 'video'}
 								<svg class="play" viewBox="0 0 16 16" aria-hidden="true">
 									<path d="M5.6 3.6v8.8L12.6 8Z" />

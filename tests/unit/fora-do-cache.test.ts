@@ -28,6 +28,9 @@ describe('o que o app baixa ao instalar', () => {
 	it('o rosto do Asa vai junto, porque está em toda tela', () => {
 		expect(vaiNaInstalacao(ROSTO_DO_ASA)).toBe(true);
 	});
+	it('a marca-d’água da saudação também: ela está no menu e no Início', () => {
+		expect(vaiNaInstalacao('/arte/aguia-marca-dagua.svg')).toBe(true);
+	});
 	it('as outras artes e a prévia de links ficam para quando aparecem', () => {
 		for (const caminho of [
 			'/arte/asa.webp',

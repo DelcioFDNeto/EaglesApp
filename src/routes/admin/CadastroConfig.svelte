@@ -4,7 +4,10 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 
 	/**
@@ -27,13 +30,11 @@
 
 	let { aoIrParaFlags }: { aoIrParaFlags?: () => void } = $props();
 
-	let carregando = $state(true);
 	let ativo = $state(false);
 	let camposPadrao = $state<Array<{ key: string; rotulo: string }>>([]);
 	let obrigatorios = $state<string[]>([]);
 	let tipos = $state<Array<{ key: string; rotulo: string }>>([]);
 	let campos = $state<CampoDef[]>([]);
-	let erro = $state<string | undefined>();
 	let mensagem = $state<string | undefined>();
 	let salvandoObrig = $state(false);
 
@@ -47,28 +48,19 @@
 
 	const rotuloTipo = (t: string) => tipos.find((x) => x.key === t)?.rotulo ?? t;
 
-	onMount(carregar);
-
-	async function carregar() {
-		carregando = true;
-		try {
-			const res = await api.get('/api/cadastro/configuracao');
-			const d = await res.json().catch(() => ({}));
-			if (res.ok) {
-				ativo = d.ativo;
-				camposPadrao = d.camposPadrao ?? [];
-				obrigatorios = d.obrigatoriosPadrao ?? [];
-				tipos = d.tipos ?? [];
-				campos = d.campos ?? [];
-			} else {
-				erro = d.erro ?? 'Não foi possível carregar a configuração do cadastro.';
-			}
-		} catch {
-			erro = 'Não foi possível carregar a configuração do cadastro.';
-		} finally {
-			carregando = false;
+	const tela = carregamento({
+		formulario: true,
+		buscar: () => pedir<any>(api.get('/api/cadastro/configuracao')),
+		mostrar: (d) => {
+			ativo = d.ativo;
+			camposPadrao = d.camposPadrao ?? [];
+			// Mexer num campo extra relê a tela, e o que se marcou aqui pode ainda não estar salvo.
+			if (!tela.carregou) obrigatorios = d.obrigatoriosPadrao ?? [];
+			tipos = d.tipos ?? [];
+			campos = d.campos ?? [];
 		}
-	}
+	});
+	onMount(tela.carregar);
 
 	function alternarObrigatorio(key: string) {
 		obrigatorios = obrigatorios.includes(key)
@@ -78,7 +70,7 @@
 
 	async function salvarObrigatorios() {
 		salvandoObrig = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.put('/api/cadastro/configuracao', { obrigatoriosPadrao: obrigatorios });
@@ -86,9 +78,9 @@
 			if (res.ok) {
 				mensagem = 'Campos obrigatórios atualizados.';
 				toasts.sucesso('Campos obrigatórios atualizados.');
-			} else erro = d.erro ?? 'Não foi possível salvar.';
+			} else tela.erro = d.erro ?? 'Não foi possível salvar.';
 		} catch {
-			erro = 'Não foi possível salvar.';
+			tela.erro = 'Não foi possível salvar.';
 		} finally {
 			salvandoObrig = false;
 		}
@@ -100,7 +92,7 @@
 			.map((o) => o.trim())
 			.filter(Boolean);
 		criando = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/cadastro/campos', {
@@ -119,12 +111,12 @@
 				novoAjuda = '';
 				novoOpcoes = '';
 				novoObrigatorio = false;
-				await carregar();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível criar o campo.';
+				tela.erro = d.erro ?? 'Não foi possível criar o campo.';
 			}
 		} catch {
-			erro = 'Não foi possível criar o campo.';
+			tela.erro = 'Não foi possível criar o campo.';
 		} finally {
 			criando = false;
 		}
@@ -132,7 +124,7 @@
 
 	async function atualizar(c: CampoDef, corpo: Record<string, unknown>, ok: string) {
 		salvandoId = c.id;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.patch(`/api/cadastro/campos/${c.id}`, corpo);
@@ -140,12 +132,12 @@
 			if (res.ok) {
 				mensagem = ok;
 				toasts.sucesso(ok);
-				await carregar();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível atualizar o campo.';
+				tela.erro = d.erro ?? 'Não foi possível atualizar o campo.';
 			}
 		} catch {
-			erro = 'Não foi possível atualizar o campo.';
+			tela.erro = 'Não foi possível atualizar o campo.';
 		} finally {
 			salvandoId = null;
 		}
@@ -153,11 +145,18 @@
 </script>
 
 <section class="painel" aria-label="Campos do cadastro">
-	{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
+	{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
 	{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
-	{#if carregando}
+	{#if tela.carregando}
 		<Esqueleto variante="lista" linhas={3} rotulo="Carregando configuração do cadastro" />
+	{:else if !tela.carregou}
+		<FalhaAoCarregar
+			icone="admin"
+			oQue="a configuração do cadastro"
+			motivo={tela.erro}
+			aoTentar={tela.carregar}
+		/>
 	{:else if !ativo}
 		<Aviso tom="info" titulo="Cadastro configurável desligado">
 			O cadastro segue com os campos de sempre e só o nome é obrigatório. Para escolher campos

@@ -9,16 +9,18 @@
 	import Botao from '$ui/Botao.svelte';
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import VistoDesenhado from '$ui/VistoDesenhado.svelte';
 	import { abrirOuBaixar, baixar } from '$lib/abrir-arquivo';
 	import { api, buscarBlobUrl } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { linkDoEvento } from '$lib/endereco';
 	import { abaAberta, chegouAHora, type AbaDoEncontro } from '$lib/eventos/abas-do-encontro';
 	import { comparecimento } from '$lib/eventos/comparecimento';
 	import { extrairCodigoCheckin, gerarSvgQr } from '$lib/eventos/qrcode';
 	import { LIMITE_ARQUIVO, reduzirFoto } from '$lib/imagem';
-	import { ordemDosPedidos } from '$lib/ordem-dos-pedidos';
+	import { pedir, pedirParte, pedirSeExistir, pedirSePuder } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 	import { emblemas } from '$lib/emblemas/estado.svelte';
 	import { opcaoConfirma } from '$shared/rsvp';
@@ -31,7 +33,6 @@
 	import QuemFaltaResponder from '$lib/eventos/QuemFaltaResponder.svelte';
 	import RespostaDaEscala from '$lib/eventos/RespostaDaEscala.svelte';
 	import OfertaDoApp from '$lib/alertas/OfertaDoApp.svelte';
-	import { aoMudar } from '$lib/mudancas';
 	import { sessao } from '$lib/sessao.svelte';
 	import type { MudancaDoEncontro, PessoaSemResposta } from '$shared/recados-do-encontro';
 	import { linhasDaEscala, type MinhaFuncao } from '$shared/escala';
@@ -142,10 +143,9 @@
 		podeResponderPresenca: false
 	});
 
-	let carregando = $state(true);
+	let naoExiste = $state(false);
 	let salvandoRsvp = $state(false);
 	let erroRsvp = $state<string | undefined>(undefined);
-	let erro = $state<string | undefined>(undefined);
 	let mensagem = $state<string | undefined>(undefined);
 	let minhaInscricao = $state<any>(null);
 	let minhasFuncoes = $state<MinhaFuncao[]>([]);
@@ -358,63 +358,53 @@
 		self: 'Pelo app'
 	};
 
-	async function carregarEvento() {
-		const eventoId = page.params.id ?? '';
-		if (!eventoId) {
-			erro = 'Evento não identificado.';
-			carregando = false;
-			return;
+	const eventoId = page.params.id ?? '';
+
+	const tela = carregamento({
+		buscar: () => pedirSeExistir<any>(api.get(`/api/eventos/${eventoId}`)),
+		mostrar: (data) => {
+			naoExiste = !data;
+			if (!data) return;
+			evento = data.evento;
+			mostrarRespostas(data);
+			checkinQrAtivo = Boolean(data.checkinQrAtivo);
+			iaAtiva = Boolean(data.iaAtiva);
+			avisaMudancas = Boolean(data.avisaMudancas);
+			meuCheckin = data.meuCheckin ?? null;
+			permissoesEvento = data.permissoesEvento ?? permissoesEvento;
+			if (mostraCheckin && permissoesEvento.podeRegistrarPresenca) void carregarQrAtivo();
 		}
-
-		carregando = true;
-		erro = undefined;
-		const vale = pedirRespostas();
-		try {
-			const res = await api.get(`/api/eventos/${eventoId}`);
-			if (res.ok) {
-				const data = await res.json();
-				evento = data.evento;
-				if (vale()) mostrarRespostas(data);
-				checkinQrAtivo = Boolean(data.checkinQrAtivo);
-				iaAtiva = Boolean(data.iaAtiva);
-				avisaMudancas = Boolean(data.avisaMudancas);
-				meuCheckin = data.meuCheckin ?? null;
-				if (data.permissoesEvento) {
-					permissoesEvento = data.permissoesEvento;
-				}
-			} else {
-				const data = await res.json().catch(() => ({}));
-				erro = data.erro ?? 'Não foi possível carregar o evento.';
-			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Os dados do evento podem estar desatualizados.'
-					: 'Erro ao carregar o evento.';
+	});
+	const daEscala = carregamento({
+		buscar: () =>
+			pedirSePuder<any>(api.get(`/api/escalas?eventoId=${encodeURIComponent(eventoId)}`)),
+		mostrar: (data) => (escalas = (data?.escalas ?? []).filter((e: any) => e.status !== 'trocada'))
+	});
+	const escalaNaoVeio = $derived(!daEscala.carregou && !daEscala.carregando);
+	const dosAnexos = carregamento({
+		buscar: () => pedir<any>(api.get(`/api/eventos/${eventoId}/anexos`)),
+		mostrar: (data) => (anexos = data.anexos ?? [])
+	});
+	const daChamada = carregamento({
+		buscar: async () => {
+			const lista = await pedirSePuder<any>(api.get(`/api/eventos/${eventoId}/presenca`));
+			const relatorio =
+				lista?.escopo === 'relatorio' &&
+				(await pedirParte<any>(api.get(`/api/eventos/${eventoId}/relatorio-presenca`)));
+			return { lista, relatorio };
+		},
+		mostrar: ({ lista, relatorio }) => {
+			presencas = lista?.presencas ?? [];
+			paraChamada = lista?.paraChamada ?? [];
+			outrosDaEquipe = lista?.outrosDaEquipe ?? [];
+			resumoPresenca = lista?.resumo ?? null;
+			if (relatorio) mudancasDeResposta = relatorio.mudancasDeResposta ?? [];
 		}
+	});
 
-		await Promise.allSettled([
-			carregarPresencas(eventoId),
-			carregarEscalas(eventoId),
-			carregarAnexos(eventoId),
-			checkinQrAtivo && evento?.status !== 'cancelled' && permissoesEvento.podeRegistrarPresenca
-				? carregarQrAtivo(eventoId)
-				: Promise.resolve()
-		]);
-
-		carregando = false;
-	}
-
-	const pedirEscalas = ordemDosPedidos();
-	async function carregarEscalas(eventoId: string) {
-		const vale = pedirEscalas();
-		const res = await api.get(`/api/escalas?eventoId=${encodeURIComponent(eventoId)}`);
-		if (!res.ok) return;
-		const data = await res.json();
-		if (vale()) escalas = (data.escalas ?? []).filter((e: any) => e.status !== 'trocada');
-	}
-
-	const pedirRespostas = ordemDosPedidos();
+	/** Depois de uma mudança que aparece em mais de uma parte. */
+	const recarregar = () =>
+		Promise.all([tela.carregar(), daEscala.carregar(), daChamada.carregar()]);
 
 	/** Quem respondeu e quem faz o quê. */
 	function mostrarRespostas(data: any) {
@@ -425,37 +415,26 @@
 		// A mesma resposta de antes não apaga o que a pessoa está escrevendo no formulário.
 		if (minhaInscricao?.updatedAt === data.minhaInscricao?.updatedAt) return;
 		minhaInscricao = data.minhaInscricao ?? null;
+		if (editandoRsvp) return;
 		selecionandoOpcao = minhaInscricao?.option ?? '';
 		qtdConvidados = minhaInscricao?.guests ?? 0;
 		notasInscricao = minhaInscricao?.notes ?? '';
-		editandoRsvp = false;
 	}
 
-	/** Só respostas, escala e o número do menu, sem recarregar a página. */
-	async function recarregarRespostas() {
-		if (!evento) return;
+	/** Quem faz o quê mudou: a página, a escala e o número do menu. */
+	async function recarregarFuncoes() {
 		void sessao.atualizar();
-		const vale = pedirRespostas();
-		// Sem conexão, fica o que já está na tela.
-		await Promise.allSettled([
-			api.get(`/api/eventos/${evento.id}`).then(async (res) => {
-				if (!res.ok) return;
-				const data = await res.json();
-				if (vale()) mostrarRespostas(data);
-			}),
-			carregarEscalas(evento.id)
-		]);
+		await Promise.all([tela.carregar(), daEscala.carregar()]);
 	}
 
 	/** A pessoa respondeu por uma função dela: o nome dela na escala muda junto. */
 	function guardarFuncao(funcao: MinhaFuncao) {
 		minhasFuncoes = minhasFuncoes.map((f) => (f.escalaId === funcao.escalaId ? funcao : f));
 		if (funcao.situacao === 'pode') oferecendo = true;
-		void recarregarRespostas();
+		void recarregarFuncoes();
 	}
 
-	async function carregarQrAtivo(eventoId = evento?.id) {
-		if (!eventoId) return;
+	async function carregarQrAtivo() {
 		try {
 			const res = await api.get(`/api/eventos/${eventoId}/checkin`);
 			if (res.ok) {
@@ -620,7 +599,7 @@
 				};
 				mensagemCheckin = data.mensagem ?? 'Check-in realizado com sucesso.';
 				codigoCheckin = '';
-				await carregarPresencas();
+				await daChamada.carregar();
 			} else {
 				erroCheckin = data.erro ?? 'Não foi possível confirmar o check-in.';
 			}
@@ -628,20 +607,6 @@
 			erroCheckin = 'Sem conexão. Tente novamente ou avise quem está fazendo a chamada.';
 		} finally {
 			enviandoCheckin = false;
-		}
-	}
-
-	/** Carrega a lista de anexos do evento. */
-	async function carregarAnexos(eventoId = evento?.id) {
-		if (!eventoId) return;
-		try {
-			const res = await api.get(`/api/eventos/${eventoId}/anexos`);
-			if (res.ok) {
-				const data = await res.json();
-				anexos = data.anexos ?? [];
-			}
-		} catch {
-			// Offline ou indisponível: mantém o estado atual sem bloquear o evento.
 		}
 	}
 
@@ -695,7 +660,7 @@
 				arquivoAnexo = null;
 				if (inputAnexoEl) inputAnexoEl.value = '';
 				mensagemAnexo = 'Anexo adicionado ao evento.';
-				await carregarAnexos(evento.id);
+				await dosAnexos.carregar();
 			} else {
 				erroAnexo = data.erro ?? 'Não foi possível enviar o anexo.';
 			}
@@ -781,31 +746,6 @@
 		return 'Arquivo';
 	}
 
-	const pedirPresencas = ordemDosPedidos();
-	/** Só a presença: cada toque na chamada não recarrega o evento inteiro. */
-	async function carregarPresencas(eventoId = evento?.id) {
-		if (!eventoId) return;
-		const vale = pedirPresencas();
-		// Sem conexão, fica o que já está na tela.
-		await Promise.allSettled([
-			api.get(`/api/eventos/${eventoId}/presenca`).then(async (res) => {
-				if (!res.ok) return;
-				const d = await res.json();
-				if (!vale()) return;
-				presencas = d.presencas ?? [];
-				paraChamada = d.paraChamada ?? [];
-				outrosDaEquipe = d.outrosDaEquipe ?? [];
-				resumoPresenca = d.resumo ?? null;
-			}),
-			permissoesEvento.podeVerRelatorio &&
-				api.get(`/api/eventos/${eventoId}/relatorio-presenca`).then(async (res) => {
-					if (!res.ok) return;
-					const r = await res.json();
-					if (vale()) mudancasDeResposta = r.mudancasDeResposta ?? [];
-				})
-		]);
-	}
-
 	onMount(() => {
 		const checkinParam = page.url.searchParams.get('checkin');
 		if (checkinParam) {
@@ -833,14 +773,10 @@
 			}
 		}
 
-		carregarEvento();
-		const pararDeOuvir = aoMudar(() => {
-			void recarregarRespostas();
-			void carregarPresencas();
-		});
+		void recarregar();
+		void dosAnexos.carregar();
 
 		return () => {
-			pararDeOuvir();
 			pararCamera();
 			if (timerCopiado) clearTimeout(timerCopiado);
 			for (const url of blobUrlsAbertas) {
@@ -855,30 +791,33 @@
 			erroRsvp = 'Selecione uma opção de participação.';
 			return;
 		}
+		const resposta = {
+			option: selecionandoOpcao,
+			guests: selecionandoOpcao === 'convidado' ? qtdConvidados : 0,
+			// Vazia também vai: é assim que se apaga a observação anterior.
+			notes: notasInscricao.trim()
+		};
 		salvandoRsvp = true;
 		erroRsvp = undefined;
 		mensagem = undefined;
 
 		try {
-			const res = await api.post(`/api/eventos/${evento?.id}/inscricoes`, {
-				option: selecionandoOpcao,
-				guests: selecionandoOpcao === 'convidado' ? qtdConvidados : 0,
-				// Vazia também vai: é assim que se apaga a observação anterior.
-				notes: notasInscricao.trim()
-			});
+			const res = await api.post(`/api/eventos/${evento?.id}/inscricoes`, resposta);
 			const data = await res.json().catch(() => ({}));
 			if (res.ok) {
 				mensagem = 'Participação registrada.';
 				toasts.sucesso('Participação registrada.');
+				// Já aparece: a releitura pode demorar.
+				minhaInscricao = { ...minhaInscricao, ...resposta };
 				editandoRsvp = false;
 				recemConfirmada = true;
 				const escolhida = (evento?.rsvpOptions ?? []).find(
-					(o: { key: string }) => o.key === selecionandoOpcao
+					(o: { key: string }) => o.key === resposta.option
 				);
 				const vai = Boolean(escolhida && opcaoConfirma(escolhida));
 				emblemas.fez(vai ? 'presenca' : undefined);
-				await carregarEvento();
 				oferecendo = vai;
+				void recarregar();
 			} else {
 				erroRsvp = data.erro ?? 'Não foi possível registrar sua participação.';
 			}
@@ -905,10 +844,9 @@
 		try {
 			const res = await enviar(`/api/eventos/${evento.id}/presenca`);
 			if (res.ok) {
-				// As listas que ainda vêm são de antes desta mudança.
-				pedirPresencas()();
 				aoGravar();
-				void carregarPresencas();
+				// As listas que ainda vinham eram de antes desta mudança: vale só a deste pedido.
+				void daChamada.carregar();
 			} else {
 				const data = await res.json().catch(() => ({}));
 				errosPresenca.set(personId, data.erro ?? falha.recusa);
@@ -967,7 +905,7 @@
 	async function mudarStatus(status: 'cancelled' | 'scheduled', escopo: Alcance) {
 		if (!evento?.id) return;
 		mudandoStatus = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.patch(`/api/eventos/${evento.id}`, {
@@ -982,12 +920,12 @@
 				perguntando = null;
 				motivoCancelamento = '';
 				void sessao.atualizar();
-				await carregarEvento();
+				await recarregar();
 			} else {
-				erro = data.erro ?? 'Não foi possível mudar o evento.';
+				tela.erro = data.erro ?? 'Não foi possível mudar o evento.';
 			}
 		} catch {
-			erro = 'Sem conexão. Nada foi alterado; tente de novo.';
+			tela.erro = 'Sem conexão. Nada foi alterado; tente de novo.';
 		} finally {
 			mudandoStatus = false;
 		}
@@ -1289,7 +1227,7 @@
 			ehPg={Boolean(evento.ehPg)}
 			{categorias}
 			podeGerenciar={Boolean(permissoesEvento.podeGerenciarEscala)}
-			aoMudar={recarregarRespostas}
+			aoMudar={recarregarFuncoes}
 		/>
 	{/if}
 {/snippet}
@@ -1319,11 +1257,11 @@
 {/snippet}
 
 {#snippet escala()}
-	{#if !categorias || escalasForaDasCategorias.length > 0}
+	{#if !categorias || escalasForaDasCategorias.length > 0 || escalaNaoVeio}
 		<section class="secao">
 			<div class="cabecalho-secao">
 				<h2>{categorias ? 'Outras responsabilidades' : 'Escala do encontro'}</h2>
-				{#if !categorias && evento.status !== 'cancelled'}
+				{#if !categorias && evento.status !== 'cancelled' && daEscala.carregou}
 					<Botao
 						variante="secundario"
 						tamanho="compacto"
@@ -1341,7 +1279,16 @@
 				{/if}
 			</div>
 
-			{#if escalasForaDasCategorias.length === 0}
+			{#if daEscala.carregando}
+				<Esqueleto variante="lista" linhas={2} rotulo="Carregando a escala" />
+			{:else if escalaNaoVeio}
+				<FalhaAoCarregar
+					icone="escalas"
+					oQue={categorias ? 'as outras responsabilidades' : 'a escala'}
+					motivo={daEscala.erro}
+					aoTentar={daEscala.carregar}
+				/>
+			{:else if escalasForaDasCategorias.length === 0}
 				<p class="texto-vazio">Nenhuma responsabilidade atribuída ainda para este encontro.</p>
 			{:else}
 				<ul class="lista">
@@ -1429,7 +1376,16 @@
 			</form>
 		{/if}
 
-		{#if anexos.length === 0}
+		{#if dosAnexos.carregando}
+			<Esqueleto variante="lista" linhas={1} rotulo="Carregando os anexos" />
+		{:else if !dosAnexos.carregou}
+			<FalhaAoCarregar
+				icone="eventos"
+				oQue="os anexos"
+				motivo={dosAnexos.erro}
+				aoTentar={dosAnexos.carregar}
+			/>
+		{:else if anexos.length === 0}
 			<p class="texto-vazio">Nenhum anexo disponível para este evento.</p>
 		{:else}
 			<ul class="lista">
@@ -1748,7 +1704,7 @@
 						</li>
 					{/each}
 				</ul>
-			{:else if !carregando}
+			{:else}
 				<p class="texto-vazio">Nenhuma presença registrada ainda.</p>
 			{/if}
 
@@ -1804,8 +1760,15 @@
 
 {#snippet abaChamada()}
 	{@render checkin()}
-	{#if carregando && !resumoPresenca}
+	{#if daChamada.carregando}
 		<Esqueleto variante="lista" linhas={4} rotulo="Carregando a chamada" />
+	{:else if !daChamada.carregou}
+		<FalhaAoCarregar
+			icone="frequencia"
+			oQue="a chamada"
+			motivo={daChamada.erro}
+			aoTentar={daChamada.carregar}
+		/>
 	{:else}
 		{@render chamada()}
 		{@render presenca()}
@@ -1832,8 +1795,8 @@
 			<span>Eventos</span>
 		</a>
 
-		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && tela.carregou}
+			<Aviso tom="erro">{tela.erro}</Aviso>
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
@@ -1844,9 +1807,23 @@
 			{/key}
 		{/if}
 
-		{#if carregando && !evento}
+		{#if tela.carregando}
 			<Esqueleto variante="blocos" linhas={4} rotulo="Carregando evento" />
-		{:else if evento}
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="eventos"
+				oQue="o evento"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
+		{:else if naoExiste}
+			<header class="cabecalho-evento">
+				<h1>Evento não encontrado</h1>
+				<p class="sub">
+					Confira o endereço ou escolha um na <a href="/eventos">lista de eventos</a>.
+				</p>
+			</header>
+		{:else}
 			<header class="cabecalho-evento">
 				<div class="badges">
 					{#if evento.eventType}

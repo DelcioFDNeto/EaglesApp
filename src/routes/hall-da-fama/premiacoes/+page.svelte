@@ -6,33 +6,23 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Gaveta from '$ui/Gaveta.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
-	import { ErroHall, criarEdicao, listarEdicoes } from '$lib/hall/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { ErroHall, criarEdicao, listarEdicoes, sePuder } from '$lib/hall/api';
 	import { anoAtual, erroDoAno } from '$shared/hall/regras';
 	import type { ResumoEdicaoApi } from '$shared/hall/tipos';
 
-	let estado = $state<'carregando' | 'pronto' | 'sem-permissao' | 'erro'>('carregando');
-	let edicoes = $state<ResumoEdicaoApi[]>([]);
-	let erroCarga = $state('');
+	/** Nulo: a pessoa não cuida do Eagles Awards. */
+	let edicoes = $state.raw<ResumoEdicaoApi[] | null>([]);
 
-	async function carregar() {
-		estado = 'carregando';
-		try {
-			edicoes = await listarEdicoes();
-			estado = 'pronto';
-		} catch (e) {
-			if (e instanceof ErroHall && e.status === 403) {
-				estado = 'sem-permissao';
-				return;
-			}
-			erroCarga = e instanceof ErroHall ? e.message : 'Não foi possível carregar as premiações.';
-			estado = 'erro';
-		}
-	}
-
-	onMount(carregar);
+	const tela = carregamento({
+		buscar: () => sePuder(listarEdicoes()),
+		mostrar: (veio) => (edicoes = veio)
+	});
+	onMount(tela.carregar);
 
 	// ---- Criar premiação ---------------------------------------------------------------
 	let gavetaAberta = $state(false);
@@ -45,7 +35,7 @@
 	const anoNumero = $derived(/^\d{4}$/.test(anoTexto.trim()) ? Number(anoTexto.trim()) : null);
 	/** A premiação mais recente antes do ano escolhido: é dela que as categorias vêm. */
 	const anterior = $derived.by(() => {
-		if (anoNumero === null) return null;
+		if (anoNumero === null || !edicoes) return null;
 		const antes = edicoes.map((e) => e.ano).filter((a) => a < anoNumero);
 		return antes.length > 0 ? Math.max(...antes) : null;
 	});
@@ -117,7 +107,7 @@
 		<header class="cabecalho-tela">
 			<h1>Eagles Awards</h1>
 			<p class="sub">Uma premiação por ano: as categorias, os indicados e os vencedores.</p>
-			{#if estado === 'pronto'}
+			{#if tela.carregou && edicoes}
 				<div class="acoes">
 					{#if edicoes.length > 0}
 						{@render botaoCriar()}
@@ -130,15 +120,18 @@
 			{/if}
 		</header>
 
-		{#if estado === 'carregando'}
+		{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
+		{#if tela.carregando}
 			<Esqueleto variante="cartoes" rotulo="Carregando premiações" />
-		{:else if estado === 'sem-permissao'}
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="trofeu"
+				oQue="as premiações"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
+		{:else if !edicoes}
 			<Vazio icone="cadeado" titulo="Só líderes e conselheiros cuidam do Eagles Awards." />
-		{:else if estado === 'erro'}
-			<Aviso tom="erro">{erroCarga}</Aviso>
-			<div>
-				<Botao variante="secundario" onclick={carregar}>Tentar de novo</Botao>
-			</div>
 		{:else if edicoes.length === 0}
 			<Vazio
 				aguia="mergulho"

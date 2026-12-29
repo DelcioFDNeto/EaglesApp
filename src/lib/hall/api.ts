@@ -4,6 +4,7 @@
  * problemas a corrigir.
  */
 import { api } from '$lib/api';
+import { SEM_CONEXAO, SEM_RESPOSTA } from '$lib/pedir';
 import type {
 	AudioAwardCriarEntrada,
 	AudioAwardEditarEntrada,
@@ -22,8 +23,6 @@ import type {
 } from '$shared/hall/tipos';
 import type { ConfigVisualHall } from '$shared/hall/visual';
 import type { FotoLocal } from './edicao-local';
-
-const FALHA = 'Não foi possível concluir. Tente de novo.';
 
 export class ErroHall extends Error {
 	/** O status HTTP da resposta; 0 quando a chamada nem chegou ao servidor. */
@@ -56,7 +55,7 @@ async function ler<T>(chamada: () => Promise<Response>): Promise<T> {
 		res = await chamada();
 	} catch {
 		// Sem rede: a mensagem do navegador ("Failed to fetch") não diz nada a ninguém.
-		throw new ErroHall(FALHA, 0);
+		throw new ErroHall(SEM_CONEXAO, 0);
 	}
 	const dados = (await res.json().catch(() => ({}))) as {
 		erro?: unknown;
@@ -72,7 +71,7 @@ async function ler<T>(chamada: () => Promise<Response>): Promise<T> {
 			}
 		}
 		throw new ErroHall(
-			typeof dados.erro === 'string' ? dados.erro : FALHA,
+			typeof dados.erro === 'string' ? dados.erro : SEM_RESPOSTA,
 			res.status,
 			textos(dados.problemas),
 			detalhes
@@ -80,6 +79,13 @@ async function ler<T>(chamada: () => Promise<Response>): Promise<T> {
 	}
 	return dados as T;
 }
+
+/** Para a tela que abre: o que a pessoa não pode ver volta `null`, e não é uma falha. */
+export const sePuder = <T>(pedido: Promise<T>): Promise<T | null> =>
+	pedido.catch((e) => {
+		if (e instanceof ErroHall && e.status === 403) return null;
+		throw e;
+	});
 
 // ---- Troféus -------------------------------------------------------------------
 

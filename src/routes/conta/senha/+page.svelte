@@ -6,9 +6,12 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { destinoSeguro } from '$lib/destino';
+	import { pedir } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { faltaNaSenha, PASSWORD_PROBLEM_MESSAGE } from '$shared/senha';
@@ -23,7 +26,6 @@
 	type Estado = { trocaObrigatoria: boolean; exigeSenhaAtual: boolean; alteradaEm: string | null };
 
 	let estado = $state<Estado | null>(null);
-	let carregando = $state(true);
 	let erroGeral = $state<string | undefined>(undefined);
 
 	let senhaAtual = $state('');
@@ -40,21 +42,12 @@
 		primeiroNome.length >= 4 && novaSenha.toLowerCase().includes(primeiroNome.toLowerCase())
 	);
 
-	onMount(async () => {
-		try {
-			const res = await api.get('/api/conta/senha');
-			const d = await res.json().catch(() => ({}));
-			if (res.ok) estado = d;
-			else erroGeral = d.erro ?? 'Não foi possível abrir a troca de senha.';
-		} catch (e: any) {
-			erroGeral =
-				e?.message === 'sem_conexao'
-					? 'Você está sem internet. A troca de senha precisa de conexão.'
-					: 'Não foi possível abrir a troca de senha.';
-		} finally {
-			carregando = false;
-		}
+	const tela = carregamento({
+		formulario: true,
+		buscar: () => pedir<Estado>(api.get('/api/conta/senha')),
+		mostrar: (d) => (estado = d)
 	});
+	onMount(tela.carregar);
 
 	function validar(): boolean {
 		const e: typeof erros = {};
@@ -124,10 +117,15 @@
 			</p>
 		</header>
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="lista" linhas={3} rotulo="Carregando" />
 		{:else if !estado}
-			<Aviso tom="erro">{erroGeral}</Aviso>
+			<FalhaAoCarregar
+				icone="cadeado"
+				oQue="a troca de senha"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if concluido}
 			<div class="feito surgir" role="status">
 				<span class="selo" aria-hidden="true"><Icone nome="check" tamanho={22} /></span>
