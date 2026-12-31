@@ -58,7 +58,9 @@
 		justify-content: center;
 		flex-wrap: wrap;
 		gap: var(--esp-2);
-		padding: var(--esp-2) var(--esp-3);
+		padding: calc(var(--esp-2) + env(safe-area-inset-top, 0px))
+			calc(var(--esp-3) + env(safe-area-inset-right, 0px)) var(--esp-2)
+			calc(var(--esp-3) + env(safe-area-inset-left, 0px));
 		font-size: var(--texto-sm);
 		font-weight: 600;
 		text-align: center;

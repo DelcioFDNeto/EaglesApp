@@ -1947,28 +1947,28 @@
 <style>
 	.estudio-visual {
 		position: fixed;
-		top: 16px;
-		right: 16px;
-		bottom: 16px;
+		top: max(16px, calc(env(safe-area-inset-top, 0px) + 8px));
+		right: max(16px, calc(env(safe-area-inset-right, 0px) + 8px));
+		bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px));
 		z-index: 80;
-		width: min(432px, calc(100vw - 32px));
+		width: min(432px, calc(100% - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
 		display: flex;
 		pointer-events: auto;
 		animation: entrar-estudio 320ms cubic-bezier(0.19, 1, 0.22, 1) both;
 	}
 
 	.estudio-visual.em-cerimonia {
-		bottom: 84px;
+		bottom: calc(84px + env(safe-area-inset-bottom, 0px));
 	}
 
 	@media (max-width: 720px) {
 		.estudio-visual {
 			top: auto;
-			left: 8px;
-			right: 8px;
-			bottom: 8px;
+			left: max(8px, env(safe-area-inset-left, 0px));
+			right: max(8px, env(safe-area-inset-right, 0px));
+			bottom: max(8px, env(safe-area-inset-bottom, 0px));
 			width: auto;
-			height: min(62dvh, 510px);
+			height: min(62dvh, 510px, calc(100dvh - env(safe-area-inset-top, 0px) - 20px));
 			animation-name: subir-estudio;
 		}
 	}
@@ -1987,6 +1987,7 @@
 		border-radius: 24px;
 		border: 1px solid rgba(255, 241, 184, 0.16);
 		background: linear-gradient(180deg, rgba(19, 10, 14, 0.95), rgba(11, 6, 9, 0.96));
+		-webkit-backdrop-filter: blur(24px) saturate(1.25);
 		backdrop-filter: blur(24px) saturate(1.25);
 		box-shadow:
 			0 26px 68px rgba(0, 0, 0, 0.8),
@@ -2913,6 +2914,14 @@
 	.campo-texto textarea:focus-visible {
 		outline: 2px solid var(--hall-ouro, #f2c14e);
 		outline-offset: 1px;
+	}
+
+	@media (hover: none), (max-width: 720px) {
+		.campo-texto input,
+		.campo-texto textarea,
+		.caixa-json textarea {
+			font-size: 16px;
+		}
 	}
 
 	/* Roteiro da cerimônia */

@@ -1740,6 +1740,7 @@
 		border-radius: 999px;
 		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.36);
 		background: rgba(14, 5, 9, 0.72);
+		-webkit-backdrop-filter: blur(8px);
 		backdrop-filter: blur(8px);
 		font-family: var(--fonte-titulo);
 		font-size: 13px;
@@ -1963,6 +1964,7 @@
 		border-radius: 999px;
 		background: rgba(10, 4, 7, 0.76);
 		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.42);
+		-webkit-backdrop-filter: blur(8px);
 		backdrop-filter: blur(8px);
 		font-family: var(--fonte-titulo);
 		font-size: 12px;
@@ -2020,6 +2022,7 @@
 		border-radius: 999px;
 		background: rgba(10, 4, 7, 0.78);
 		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.32);
+		-webkit-backdrop-filter: blur(8px);
 		backdrop-filter: blur(8px);
 	}
 
@@ -2054,6 +2057,7 @@
 		border-radius: 14px;
 		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.38);
 		background: linear-gradient(180deg, rgba(18, 7, 11, 0.84) 0%, rgba(9, 3, 6, 0.92) 100%);
+		-webkit-backdrop-filter: blur(10px);
 		backdrop-filter: blur(10px);
 		box-shadow:
 			0 14px 36px rgba(0, 0, 0, 0.62),

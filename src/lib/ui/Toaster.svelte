@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { ambienteIos } from '$lib/ios/ambiente.svelte';
 	import { toasts, type TomToast } from '$lib/toasts.svelte';
 	import { velocidadeDoGesto } from './velocidade';
 
@@ -59,16 +60,27 @@
 		conferir();
 	}
 
+	const modoIlha = $derived(ambienteIos.temDynamicIsland);
+
 	function moverArraste(e: PointerEvent, id: string) {
 		if (arrastandoId !== id) return;
 		const el = e.currentTarget as HTMLElement;
 		gesto.marcar(e.clientY, performance.now());
 		const bruto = e.clientY - inicioY;
-		// Resistência suave se puxar para cima; 1:1 ao arrastar para baixo (direção de saída).
-		deltaY = bruto < 0 ? bruto * 0.2 : bruto;
-		el.style.transform = `translateY(${deltaY}px)`;
-		if (deltaY > 0) {
-			el.style.opacity = String(Math.max(0.2, 1 - deltaY / 110));
+		if (modoIlha) {
+			// Na Dynamic Island, deslizar para cima recolhe; puxar para baixo tem resistência.
+			deltaY = bruto > 0 ? bruto * 0.18 : bruto;
+			el.style.transform = `translateY(${deltaY}px)`;
+			if (deltaY < 0) {
+				el.style.opacity = String(Math.max(0.2, 1 + deltaY / 96));
+			}
+		} else {
+			// Resistência suave se puxar para cima; 1:1 ao arrastar para baixo (direção de saída).
+			deltaY = bruto < 0 ? bruto * 0.2 : bruto;
+			el.style.transform = `translateY(${deltaY}px)`;
+			if (deltaY > 0) {
+				el.style.opacity = String(Math.max(0.2, 1 - deltaY / 110));
+			}
 		}
 	}
 
@@ -78,9 +90,12 @@
 		arrastandoId = null;
 		el.style.transition = '';
 		const velocidade = gesto.aoSoltar(performance.now());
+		const dispensar = modoIlha
+			? deltaY <= -32 || (deltaY < -8 && velocidade < -0.25)
+			: deltaY >= 40 || (deltaY > 0 && velocidade > 0.25);
 
-		if (deltaY >= 40 || (deltaY > 0 && velocidade > 0.25)) {
-			el.style.transform = 'translateY(115%)';
+		if (dispensar) {
+			el.style.transform = modoIlha ? 'translateY(-115%) scale(0.7)' : 'translateY(115%)';
 			el.style.opacity = '0';
 			toasts.dispensar(id);
 		} else {
@@ -137,6 +152,7 @@
 
 <div
 	class="toaster"
+	class:na-ilha={modoIlha}
 	role="region"
 	aria-label="Notificações rápidas"
 	bind:this={regiao}
@@ -160,8 +176,8 @@
 <style>
 	.toaster {
 		position: fixed;
-		right: var(--esp-4);
-		left: var(--esp-4);
+		right: calc(var(--esp-4) + env(safe-area-inset-right, 0px));
+		left: calc(var(--esp-4) + env(safe-area-inset-left, 0px));
 		bottom: calc(var(--altura-barra, 64px) + env(safe-area-inset-bottom, 0px) + var(--esp-3));
 		z-index: 80;
 		display: flex;
@@ -169,6 +185,42 @@
 		align-items: center;
 		gap: var(--esp-2);
 		pointer-events: none;
+	}
+
+	/* Em iPhones com Dynamic Island em modo PWA, os avisos rápidos expandem direto da ilha. */
+	.toaster.na-ilha {
+		top: max(10px, calc(env(safe-area-inset-top, 59px) - 49px));
+		bottom: auto;
+		z-index: 92;
+	}
+
+	.toaster.na-ilha .toast {
+		padding: calc(env(safe-area-inset-top, 59px) - 10px) var(--esp-3) var(--esp-3) var(--esp-4);
+		border-radius: 28px;
+		border-color: rgba(255, 255, 255, 0.14);
+		background: #070608;
+		color: #f8f3f4;
+		box-shadow:
+			0 18px 40px rgba(0, 0, 0, 0.5),
+			inset 0 1px 0 rgba(255, 255, 255, 0.1);
+		transform-origin: 50% 18px;
+		transition:
+			opacity 220ms var(--ease-saida),
+			transform 360ms cubic-bezier(0.22, 1.12, 0.36, 1);
+
+		@starting-style {
+			opacity: 0.2;
+			transform: translateY(0) scale(0.46, 0.34);
+		}
+	}
+
+	.toaster.na-ilha .toast.saindo {
+		opacity: 0;
+		transform: translateY(0) scale(0.44, 0.32);
+	}
+
+	.toaster.na-ilha .fechar {
+		color: #cbb5b8;
 	}
 
 	.grupo-toasts {

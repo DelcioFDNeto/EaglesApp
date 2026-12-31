@@ -1035,6 +1035,7 @@
 
 	// ---- Tela cheia -------------------------------------------------------------------------------
 	let emTelaCheia = $state(false);
+	let suportaTelaCheia = $state(true);
 
 	function pedirTelaCheia() {
 		// O navegador pode recusar (sem gesto da pessoa, ou num iframe): segue sem tela cheia.
@@ -1042,11 +1043,13 @@
 	}
 
 	function alternarTelaCheia() {
+		if (!suportaTelaCheia) return;
 		if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
 		else pedirTelaCheia();
 	}
 
 	onMount(() => {
+		suportaTelaCheia = typeof document.documentElement.requestFullscreen === 'function';
 		void visualHall.sincronizarServidor();
 		const aoMudar = () => (emTelaCheia = !!document.fullscreenElement);
 		document.addEventListener('fullscreenchange', aoMudar);
@@ -1470,14 +1473,16 @@
 						>
 							Estúdio 3D
 						</button>
-						<button
-							type="button"
-							class="secundario"
-							aria-pressed={emTelaCheia}
-							onclick={alternarTelaCheia}
-						>
-							Tela cheia
-						</button>
+						{#if suportaTelaCheia}
+							<button
+								type="button"
+								class="secundario"
+								aria-pressed={emTelaCheia}
+								onclick={alternarTelaCheia}
+							>
+								Tela cheia
+							</button>
+						{/if}
 						<button
 							type="button"
 							class="secundario botao-ocultar"
@@ -1903,7 +1908,10 @@
 		min-height: 100%;
 		display: flex;
 		justify-content: center;
-		padding: var(--esp-6) var(--esp-4);
+		padding: calc(var(--esp-6) + env(safe-area-inset-top, 0px))
+			calc(var(--esp-4) + env(safe-area-inset-right, 0px))
+			calc(var(--esp-6) + env(safe-area-inset-bottom, 0px))
+			calc(var(--esp-4) + env(safe-area-inset-left, 0px));
 		background: radial-gradient(
 			ellipse 80% 60% at 50% 0%,
 			var(--hall-fundo-2, #3a1219) 0%,
@@ -2312,19 +2320,23 @@
 
 	.mesa-reacoes {
 		position: absolute;
-		right: 24px;
-		bottom: 84px;
+		right: calc(24px + env(safe-area-inset-right, 0px));
+		bottom: calc(84px + env(safe-area-inset-bottom, 0px));
 		z-index: 11;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		max-width: min(820px, calc(100% - 48px));
-		max-height: min(62vh, 460px);
+		max-width: min(
+			820px,
+			calc(100% - 48px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))
+		);
+		max-height: min(62dvh, 460px);
 		overflow-y: auto;
 		padding: 14px;
 		border: 1px solid #5c3a0c;
 		border-radius: 18px;
 		background: rgba(14, 5, 7, 0.92);
+		-webkit-backdrop-filter: blur(12px);
 		backdrop-filter: blur(12px);
 		box-shadow: 0 18px 36px rgba(0, 0, 0, 0.55);
 	}
@@ -2406,6 +2418,12 @@
 		font: inherit;
 		font-size: 13px;
 		font-weight: 600;
+	}
+
+	@media (hover: none), (max-width: 720px) {
+		.select-trilha-mesa {
+			font-size: 16px;
+		}
 	}
 
 	.controle-volume-mesa {
@@ -2558,9 +2576,9 @@
 	/* ---- Botões na tela, dentro do palco (como no protótipo) ---- */
 	.controles {
 		position: absolute;
-		left: 24px;
-		right: 24px;
-		bottom: 18px;
+		left: calc(24px + env(safe-area-inset-left, 0px));
+		right: calc(24px + env(safe-area-inset-right, 0px));
+		bottom: calc(18px + env(safe-area-inset-bottom, 0px));
 		z-index: 10;
 		display: flex;
 		align-items: center;
@@ -2589,8 +2607,8 @@
 
 	.botao-mostrar-barra {
 		position: absolute;
-		right: 18px;
-		bottom: 18px;
+		right: calc(18px + env(safe-area-inset-right, 0px));
+		bottom: calc(18px + env(safe-area-inset-bottom, 0px));
 		z-index: 12;
 		display: inline-flex;
 		align-items: center;
@@ -2600,6 +2618,7 @@
 		border: 1px solid rgba(242, 193, 78, 0.35);
 		border-radius: 999px;
 		background: rgba(10, 3, 4, 0.72);
+		-webkit-backdrop-filter: blur(8px);
 		backdrop-filter: blur(8px);
 		color: #f4eeee;
 		font: inherit;
@@ -2645,6 +2664,7 @@
 		border: 1px solid #3b1e25;
 		border-radius: 999px;
 		background: rgba(10, 3, 4, 0.78);
+		-webkit-backdrop-filter: blur(8px);
 		backdrop-filter: blur(8px);
 	}
 

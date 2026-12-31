@@ -89,11 +89,15 @@ sw.addEventListener('fetch', (event) => {
 
 				return new Response(
 					'<!doctype html><html lang="pt-BR"><meta charset="utf-8">' +
-						'<meta name="viewport" content="width=device-width,initial-scale=1">' +
+						'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
+						'<meta name="color-scheme" content="light dark">' +
 						'<title>Sem conexão · Eagles</title>' +
-						'<style>body{font-family:system-ui;display:grid;place-items:center;' +
-						'min-height:100vh;margin:0;background:#FBF7F6;color:#241416;text-align:center;padding:2rem}' +
-						'h1{font-size:1.5rem;margin:0 0 .5rem}p{color:#63494D;max-width:32ch}</style>' +
+						'<style>body{font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;' +
+						'min-height:100dvh;margin:0;background:#FAF6F5;color:#221215;text-align:center;' +
+						'padding:calc(2rem + env(safe-area-inset-top,0px)) calc(1.5rem + env(safe-area-inset-right,0px)) ' +
+						'calc(2rem + env(safe-area-inset-bottom,0px)) calc(1.5rem + env(safe-area-inset-left,0px))}' +
+						'h1{font-size:1.5rem;margin:0 0 .5rem}p{color:#4C3337;max-width:32ch}' +
+						'@media(prefers-color-scheme:dark){body{background:#14080B;color:#F4EEEE}p{color:#CBB5B8}}</style>' +
 						'<div><h1>Você está sem conexão</h1>' +
 						'<p>Assim que a internet voltar, é só recarregar. O que você já viu continua disponível.</p></div>',
 					{ status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } }
@@ -132,10 +136,27 @@ sw.addEventListener('push', (event) => {
 				data: { href }
 			});
 
-			// Avisa abas abertas para atualizar o contador do sino sem recarregar.
+			// Atualiza o selo do ícone na Tela de Início (iOS 16.4+ PWA).
+			const navComSelo = sw.navigator as WorkerNavigator & {
+				setAppBadge?: (count?: number) => Promise<void>;
+			};
+			try {
+				await navComSelo.setAppBadge?.();
+			} catch {
+				// Sem suporte ou fora do modo instalado.
+			}
+
+			// Avisa abas abertas para atualizar o sino e exibir na Dynamic Island in-app.
 			const janelas = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
 			for (const cliente of janelas) {
-				cliente.postMessage({ type: 'EAGLES_PUSH_RECEIVED', href, kind: dados.kind ?? null });
+				cliente.postMessage({
+					type: 'EAGLES_PUSH_RECEIVED',
+					title,
+					body,
+					href,
+					tag,
+					kind: dados.kind ?? null
+				});
 			}
 		})()
 	);

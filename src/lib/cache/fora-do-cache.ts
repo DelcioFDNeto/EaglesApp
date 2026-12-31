@@ -24,4 +24,4 @@ export function foraDoCache(pathname: string): boolean {
  * para a hora em que aparecem: quem já está no app não as vê.
  */
 export const vaiNaInstalacao = (pathname: string): boolean =>
-	pathname === ROSTO_DO_ASA || !/^\/(arte\/|og-)/.test(pathname);
+	pathname === ROSTO_DO_ASA || !/^\/(arte\/|og-|splash-ios\/)/.test(pathname);

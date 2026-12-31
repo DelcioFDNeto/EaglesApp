@@ -92,19 +92,22 @@
 
 <style>
 	.barra-inferior {
+		--pad-esq: calc(var(--esp-1) + env(safe-area-inset-left, 0px));
+		--pad-dir: calc(var(--esp-1) + env(safe-area-inset-right, 0px));
 		position: fixed;
 		inset: auto var(--tour-lado, 0px) 0 0;
 		z-index: 20;
 		display: flex;
 		height: calc(var(--altura-barra, 64px) + env(safe-area-inset-bottom, 0px));
-		padding: 0 var(--esp-1) env(safe-area-inset-bottom, 0px);
+		padding: 0 var(--pad-dir) env(safe-area-inset-bottom, 0px) var(--pad-esq);
 		background: var(--cor-superficie);
 		border-top: 1px solid var(--cor-linha-sutil);
 	}
 
-	@supports (backdrop-filter: blur(1px)) {
+	@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
 		.barra-inferior {
-			background: color-mix(in srgb, var(--cor-superficie) 88%, transparent);
+			background: color-mix(in srgb, var(--cor-superficie) 90%, transparent);
+			-webkit-backdrop-filter: blur(14px) saturate(1.15);
 			backdrop-filter: blur(14px) saturate(1.15);
 		}
 	}
@@ -113,8 +116,8 @@
 	.pilula {
 		position: absolute;
 		top: 7px;
-		left: var(--esp-1);
-		width: calc((100% - 2 * var(--esp-1)) / var(--n));
+		left: var(--pad-esq);
+		width: calc((100% - var(--pad-esq) - var(--pad-dir)) / var(--n));
 		height: 32px;
 		display: grid;
 		place-items: center;

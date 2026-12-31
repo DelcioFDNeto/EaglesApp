@@ -37,5 +37,13 @@ export function ativarArena(doc: Document = document): () => void {
 		for (const { meta, content } of originais) meta.content = content;
 		originais = [];
 		doc.documentElement.classList.remove(CLASSE);
+		const temaExplicito = doc.documentElement.dataset?.tema;
+		if (temaExplicito === 'escuro' || temaExplicito === 'claro') {
+			const cor = temaExplicito === 'escuro' ? '#17090C' : '#FBF7F6';
+			const metas = Array.from(doc.querySelectorAll(SELETOR_META)) as unknown as {
+				content: string;
+			}[];
+			for (const meta of metas) meta.content = cor;
+		}
 	};
 }

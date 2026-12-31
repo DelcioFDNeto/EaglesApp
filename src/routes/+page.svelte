@@ -25,6 +25,8 @@
 		min-height: 100dvh;
 		display: grid;
 		place-items: center;
+		padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+			env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 		background:
 			radial-gradient(ellipse 60% 50% at 50% 24%, rgb(200 32 47 / 0.28), transparent 70%), #14080b;
 		color: #f4eeee;

@@ -5,7 +5,37 @@
 
 export type PreferenciaTema = 'sistema' | 'claro' | 'escuro';
 
+export const COR_TEMA_CLARO = '#FBF7F6';
+export const COR_TEMA_ESCURO = '#17090C';
+
 const CHAVE = 'eagles:tema';
+const SELETOR_META_TEMA = 'meta[name="theme-color"]';
+
+/**
+ * Sincroniza `<meta name="theme-color">` e `color-scheme` com o tema escolhido,
+ * garantindo que a barra do Safari e o topo do PWA no iOS acompanhem o app.
+ */
+export function sincronizarTemaNavegador(
+	modo: PreferenciaTema,
+	doc: Document = document
+): void {
+	const root = doc.documentElement;
+	if (root.style) {
+		root.style.colorScheme = modo === 'sistema' ? '' : modo === 'escuro' ? 'dark' : 'light';
+	}
+	if (root.classList?.contains('arena-ativa')) return;
+
+	const metas = Array.from(doc.querySelectorAll(SELETOR_META_TEMA)) as HTMLMetaElement[];
+	for (const meta of metas) {
+		if (modo === 'claro') {
+			meta.content = COR_TEMA_CLARO;
+		} else if (modo === 'escuro') {
+			meta.content = COR_TEMA_ESCURO;
+		} else {
+			meta.content = meta.media?.includes('dark') ? COR_TEMA_ESCURO : COR_TEMA_CLARO;
+		}
+	}
+}
 
 class EstadoTema {
 	atual = $state<PreferenciaTema>('sistema');
@@ -26,6 +56,7 @@ class EstadoTema {
 			this.ouvindo = true;
 			mq.addEventListener('change', (e) => {
 				this.sistemaEscuro = e.matches;
+				if (this.atual === 'sistema') this.aplicar('sistema');
 			});
 		}
 		const salvo = localStorage.getItem(CHAVE);
@@ -57,6 +88,7 @@ class EstadoTema {
 		} else {
 			root.dataset.tema = modo;
 		}
+		sincronizarTemaNavegador(modo);
 	}
 }
 

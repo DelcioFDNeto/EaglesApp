@@ -495,6 +495,7 @@
 		border-radius: 999px;
 		border: 1px solid rgba(var(--hall-ouro-rgb, 242, 193, 78), 0.38);
 		background: rgba(var(--hall-fundo-1-rgb, 18, 5, 8), 0.72);
+		-webkit-backdrop-filter: blur(8px);
 		backdrop-filter: blur(8px);
 		color: var(--hall-brilho, #fff1b8);
 		font-size: 11px;

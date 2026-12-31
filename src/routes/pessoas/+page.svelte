@@ -906,6 +906,13 @@
 		font-size: var(--texto-sm);
 	}
 
+	@media (hover: none), (max-width: 720px) {
+		.ordenar select {
+			min-height: var(--toque-min);
+			font-size: 16px;
+		}
+	}
+
 	.resumo {
 		font-size: var(--texto-sm);
 		color: var(--cor-texto-3);

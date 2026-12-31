@@ -26,9 +26,9 @@
 	/* Abaixo da barra do topo, longe dos toasts (que ficam embaixo). */
 	.avisos {
 		position: fixed;
-		top: calc(env(safe-area-inset-top, 0px) + 64px);
-		left: var(--esp-4);
-		right: var(--esp-4);
+		top: calc(var(--altura-topo, calc(env(safe-area-inset-top, 0px) + 56px)) + var(--esp-2));
+		left: calc(var(--esp-4) + env(safe-area-inset-left, 0px));
+		right: calc(var(--esp-4) + env(safe-area-inset-right, 0px));
 		z-index: 85;
 		display: flex;
 		justify-content: center;
@@ -37,6 +37,7 @@
 
 	@media (min-width: 960px) {
 		.avisos {
+			top: var(--esp-5);
 			left: auto;
 			right: var(--esp-5);
 			width: 360px;

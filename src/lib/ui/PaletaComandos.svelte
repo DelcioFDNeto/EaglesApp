@@ -357,7 +357,10 @@
 		display: flex;
 		align-items: flex-start;
 		justify-content: center;
-		padding: min(14vh, 110px) var(--esp-4) var(--esp-4);
+		padding: calc(min(14dvh, 110px) + env(safe-area-inset-top, 0px))
+			calc(var(--esp-4) + env(safe-area-inset-right, 0px))
+			calc(var(--esp-4) + env(safe-area-inset-bottom, 0px))
+			calc(var(--esp-4) + env(safe-area-inset-left, 0px));
 	}
 
 	.paleta-fundo {

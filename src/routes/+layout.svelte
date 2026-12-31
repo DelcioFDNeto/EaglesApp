@@ -5,12 +5,14 @@
 	import { page } from '$app/state';
 	import { onNavigate } from '$app/navigation';
 	import IndicadorConexao from '$lib/ui/IndicadorConexao.svelte';
+	import IlhaNotificacao from '$lib/ui/IlhaNotificacao.svelte';
 	import Moldura from '$lib/ui/Moldura.svelte';
 	import PainelEntrada from '$lib/ui/PainelEntrada.svelte';
 	import SplashScreen from '$lib/ui/SplashScreen.svelte';
 	import Toaster from '$lib/ui/Toaster.svelte';
 	import { instalacao } from '$lib/alertas/instalacao.svelte';
 	import Avisos from '$lib/emblemas/Avisos.svelte';
+	import { ambienteIos } from '$lib/ios/ambiente.svelte';
 	import { itensNavegacao, telaCheia, usaMoldura } from '$lib/navegacao';
 	import { sessao } from '$lib/sessao.svelte';
 	import { tema } from '$lib/tema.svelte';
@@ -34,7 +36,8 @@
 		const pular = consumirPuloTransicao();
 		const de = navegacao.from?.url.pathname;
 		const para = navegacao.to?.url.pathname;
-		if (pular || !de || !para || de === para) return;
+		// Em `popstate`, o iOS Safari/PWA já aplica o gesto nativo de deslizar pela borda.
+		if (pular || navegacao.type === 'popstate' || !de || !para || de === para) return;
 		if (!suportaTransicao() || movimentoReduzido()) return;
 
 		const tipo = direcaoDaNavegacao(de, para, itensNavegacao(sessao.dados?.permissoes ?? []));
@@ -55,18 +58,24 @@
 	onMount(() => {
 		tema.iniciar();
 		instalacao.ouvir();
+		const limparIos = ambienteIos.iniciar();
 		if ('serviceWorker' in navigator) {
 			navigator.serviceWorker
 				.register('/service-worker.js')
 				// eslint-disable-next-line no-console
 				.catch((err) => console.warn('[SW] Falha ao registrar:', err));
 		}
-		return sessao.iniciarSincronizacaoNotificacoes();
+		const limparNotificacoes = sessao.iniciarSincronizacaoNotificacoes();
+		return () => {
+			limparIos();
+			limparNotificacoes();
+		};
 	});
 </script>
 
 <svelte:head>
 	<meta name="color-scheme" content="light dark" />
+	<meta name="mobile-web-app-capable" content="yes" />
 	<meta name="apple-mobile-web-app-capable" content="yes" />
 	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 	<meta name="apple-mobile-web-app-title" content="Eagles" />
@@ -92,6 +101,7 @@
 	</PainelEntrada>
 {/if}
 
+<IlhaNotificacao />
 <Toaster />
 <Avisos />
 <SplashScreen />

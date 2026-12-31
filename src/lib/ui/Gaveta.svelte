@@ -217,14 +217,20 @@
 		position: relative;
 		z-index: 1;
 		width: min(100%, 540px);
-		max-height: min(86dvh, 720px);
+		max-height: min(
+			86dvh,
+			720px,
+			calc(100dvh - env(safe-area-inset-top, 0px) - var(--teclado-ios, 0px) - 12px)
+		);
 		display: flex;
 		flex-direction: column;
 		background: var(--cor-superficie-elevada);
 		border-top: 1px solid var(--cor-linha);
 		border-radius: 20px 20px 0 0;
 		box-shadow: var(--sombra-3);
-		padding-bottom: env(safe-area-inset-bottom, 0px);
+		padding-left: env(safe-area-inset-left, 0px);
+		padding-right: env(safe-area-inset-right, 0px);
+		padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--teclado-ios, 0px));
 		transform: translateY(0);
 		transition: transform var(--dur-gaveta) var(--ease-gaveta);
 
@@ -310,7 +316,11 @@
 	}
 
 	.fixa .painel {
-		height: min(86dvh, 720px);
+		height: min(
+			86dvh,
+			720px,
+			calc(100dvh - env(safe-area-inset-top, 0px) - var(--teclado-ios, 0px) - 12px)
+		);
 	}
 
 	.fixa .corpo {

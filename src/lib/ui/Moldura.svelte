@@ -523,16 +523,19 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--esp-2);
-		padding: var(--esp-1) var(--esp-3) var(--esp-1) var(--esp-4);
-		min-height: 56px;
+		padding: calc(var(--esp-1) + env(safe-area-inset-top, 0px))
+			calc(var(--esp-3) + env(safe-area-inset-right, 0px)) var(--esp-1)
+			calc(var(--esp-4) + env(safe-area-inset-left, 0px));
+		min-height: calc(56px + env(safe-area-inset-top, 0px));
 		border-bottom: 1px solid var(--cor-linha-sutil);
 		background: var(--cor-superficie);
 	}
 
-	@supports (backdrop-filter: blur(1px)) {
+	@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
 		.topo-movel {
-			background: color-mix(in srgb, var(--cor-superficie) 86%, transparent);
-			backdrop-filter: blur(14px) saturate(1.15);
+			background: color-mix(in srgb, var(--cor-superficie) 94%, transparent);
+			-webkit-backdrop-filter: blur(18px) saturate(1.15);
+			backdrop-filter: blur(18px) saturate(1.15);
 		}
 	}
 
@@ -553,6 +556,8 @@
 	}
 
 	.area {
+		padding-left: env(safe-area-inset-left, 0px);
+		padding-right: env(safe-area-inset-right, 0px);
 		padding-bottom: calc(
 			var(--altura-barra) + env(safe-area-inset-bottom, 0px) + var(--fim-da-area)
 		);

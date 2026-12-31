@@ -1,7 +1,9 @@
 import { goto } from '$app/navigation';
+import { ilhaNotificacao } from '$lib/alertas/ilha.svelte';
 import { limparAoSair } from '$lib/ao-sair';
 import { api, apiCache, duranteASaida, limparCacheFotos, type Inicio } from '$lib/api';
 import { limparCacheLocal, mesmaPessoa } from '$lib/cache/sync';
+import { atualizarSeloApp, limparSeloApp } from '$lib/ios/ambiente.svelte';
 import type { Pendencias } from '$lib/navegacao';
 import { recentes } from '$lib/recentes.svelte';
 import { renovarSessao } from '$lib/renovar-sessao';
@@ -50,22 +52,57 @@ let naoLidas = $state(0);
 let pendente: Promise<void> | null = null;
 let buscouNaoLidas = false;
 let sincronizandoNaoLidas = false;
+let ultimaNotificacaoAnunciadaId: string | null = null;
 
 function normalizarTotal(valor: number): number {
 	return Number.isFinite(valor) && valor > 0 ? Math.floor(valor) : 0;
 }
 
-async function buscarNaoLidas(): Promise<void> {
+type RespostaNaoLidas = {
+	naoLidas?: number;
+	notificacoes?: Array<{
+		id?: string;
+		kind?: string;
+		title?: string;
+		body?: string;
+		href?: string | null;
+	}>;
+};
+
+async function buscarNaoLidas(anunciarNova = false): Promise<void> {
 	if (sincronizandoNaoLidas || typeof window === 'undefined') return;
 	if (!dados && !localStorage.getItem('eagles_token')) return;
 	sincronizandoNaoLidas = true;
 	const aindaVale = mesmaPessoa();
+	const anterior = naoLidas;
+	const jaTinhaInicializado = buscouNaoLidas;
 	try {
 		const res = await api.get('/api/notificacoes?apenasNaoLidas=1&limite=1');
 		if (!res.ok) return;
-		const corpo = (await res.json().catch(() => null)) as { naoLidas?: number } | null;
+		const corpo = (await res.json().catch(() => null)) as RespostaNaoLidas | null;
 		if (aindaVale() && corpo && typeof corpo.naoLidas === 'number') {
-			sessao.setNotificacoesNaoLidas(corpo.naoLidas);
+			const novoTotal = normalizarTotal(corpo.naoLidas);
+			const recente = corpo.notificacoes?.[0];
+			sessao.setNotificacoesNaoLidas(novoTotal);
+			if (
+				anunciarNova &&
+				jaTinhaInicializado &&
+				novoTotal > anterior &&
+				recente?.id &&
+				recente.id !== ultimaNotificacaoAnunciadaId &&
+				document.visibilityState === 'visible'
+			) {
+				ultimaNotificacaoAnunciadaId = recente.id;
+				ilhaNotificacao.mostrar({
+					chave: recente.id,
+					titulo: recente.title ?? 'Nova notificação',
+					texto: recente.body,
+					href: recente.href,
+					tipo: recente.kind
+				});
+			} else if (recente?.id && !ultimaNotificacaoAnunciadaId) {
+				ultimaNotificacaoAnunciadaId = recente.id;
+			}
 		}
 	} catch {
 		// Offline ou indisponível: mantém o último valor conhecido.
@@ -84,6 +121,7 @@ function aplicarInicio(inicio: CamposInicio) {
 	if (typeof inicio.notificacoesNaoLidas === 'number') {
 		naoLidas = normalizarTotal(inicio.notificacoesNaoLidas);
 		buscouNaoLidas = true;
+		atualizarSeloApp(naoLidas);
 	}
 	const painel = inicio.dashboard;
 	const evento = inicio.proximoEvento;
@@ -123,10 +161,11 @@ export const sessao = {
 		return naoLidas;
 	},
 
-	/** Atualiza a contagem de notificações não lidas exibida no sino da moldura. */
+	/** Atualiza a contagem de notificações não lidas exibida no sino da moldura e no ícone do app. */
 	setNotificacoesNaoLidas(total: number) {
 		naoLidas = normalizarTotal(total);
 		buscouNaoLidas = true;
+		atualizarSeloApp(naoLidas);
 		if (dados) {
 			dados = { ...dados, notificacoesNaoLidas: naoLidas };
 		}
@@ -147,17 +186,33 @@ export const sessao = {
 
 		const atualizarSeVisivel = () => {
 			if (document.visibilityState === 'visible' && dados) {
-				void buscarNaoLidas();
+				void buscarNaoLidas(true);
 				// Quem deixa o app aberto de um dia para o outro também está usando.
 				void renovarSessao();
 			}
 		};
 
 		const aoMensagemSw = (event: MessageEvent) => {
-			const msg = event.data as { type?: string; href?: string } | null;
+			const msg = event.data as {
+				type?: string;
+				title?: string;
+				body?: string;
+				href?: string;
+				kind?: string | null;
+				tag?: string;
+			} | null;
 			if (!msg || typeof msg !== 'object') return;
 			if (msg.type === 'EAGLES_PUSH_RECEIVED') {
-				void buscarNaoLidas();
+				if (document.visibilityState === 'visible' && (msg.title || msg.body)) {
+					ilhaNotificacao.mostrar({
+						chave: msg.tag || `${msg.title ?? ''}|${msg.body ?? ''}`,
+						titulo: msg.title || 'Eagles',
+						texto: msg.body,
+						href: msg.href,
+						tipo: msg.kind
+					});
+				}
+				void buscarNaoLidas(false);
 			} else if (
 				msg.type === 'EAGLES_NAVIGATE' &&
 				typeof msg.href === 'string' &&
@@ -237,10 +292,13 @@ export const sessao = {
 		recentes.limpar();
 		limparAoSair();
 		limparCacheFotos();
+		ilhaNotificacao.limpar();
+		limparSeloApp();
 		dados = null;
 		pendente = null;
 		naoLidas = 0;
 		buscouNaoLidas = false;
+		ultimaNotificacaoAnunciadaId = null;
 		await limparCacheLocal().catch(() => {});
 	},
 

@@ -42,6 +42,19 @@
 	let lista: HTMLElement | undefined = $state();
 	let fim: HTMLElement | undefined = $state();
 
+	// Fallback para Safari iOS < 18.2, onde `field-sizing: content` ainda não existe.
+	const suportaFieldSizing =
+		typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+			? CSS.supports('field-sizing', 'content')
+			: true;
+
+	$effect(() => {
+		void texto;
+		if (!campo || suportaFieldSizing) return;
+		campo.style.height = 'auto';
+		campo.style.height = `${Math.min(campo.scrollHeight, 160)}px`;
+	});
+
 	const avisoRestantes = $derived.by(() => {
 		const n = conversa.restantes;
 		if (n === null || n > 5) return null;
