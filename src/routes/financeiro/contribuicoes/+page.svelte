@@ -11,10 +11,12 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Gaveta from '$ui/Gaveta.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import LancarFlutuante from '$lib/financeiro/LancarFlutuante.svelte';
 	import {
@@ -63,25 +65,18 @@
 	}
 
 	let dados = $state<ContribuicoesDoMes | null>(null);
-	let erro = $state<string | null>(null);
-	let pedidoAtual = 0;
-
-	async function carregar(limpar: boolean) {
-		const n = ++pedidoAtual;
-		if (limpar) dados = null;
-		erro = null;
-		try {
-			const r = await buscarContribuicoes(mes);
-			if (n === pedidoAtual) dados = r;
-		} catch (e) {
-			if (n === pedidoAtual) erro = e instanceof Error ? e.message : 'Não foi possível carregar.';
-		}
-	}
+	const tela = carregamento({
+		buscar: () => buscarContribuicoes(mes),
+		mostrar: (novos) => (dados = novos)
+	});
 
 	$effect(() => {
 		// O ano vem junto com o mês: trocar de mês recarrega.
 		void mes;
-		untrack(() => carregar(true));
+		untrack(() => {
+			dados = null;
+			void tela.recomecar();
+		});
 	});
 
 	const linhasDoMes = $derived(dados?.linhas.filter((l) => l.situacao !== 'fora') ?? []);
@@ -212,7 +207,7 @@
 				toasts.sucesso(`${acao.linha.nome} sai da lista a partir de ${rotuloMes(saida)}.`);
 			}
 			gavetaAberta = false;
-			await carregar(false);
+			await tela.carregar();
 		} catch (e) {
 			erroAcao = e instanceof Error ? e.message : 'Não foi possível salvar.';
 		} finally {
@@ -225,7 +220,7 @@
 		try {
 			await incluirContribuinte({ personId: p.personId });
 			toasts.sucesso(`${p.nome} entrou na lista.`);
-			await carregar(false);
+			await tela.carregar();
 		} catch (e) {
 			toasts.erro(e instanceof Error ? e.message : 'Não foi possível incluir.');
 		} finally {
@@ -309,8 +304,16 @@
 			bind:valor={vista}
 		/>
 
-		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && dados}
+			<Aviso tom="erro">{tela.erro}</Aviso>
+		{/if}
+		{#if tela.erro && !dados}
+			<FalhaAoCarregar
+				icone="financeiro"
+				oQue="as contribuições"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if !dados}
 			<Esqueleto variante="lista" linhas={5} rotulo="Carregando as contribuições" />
 		{:else if !dados.config}
@@ -495,7 +498,7 @@
 	</form>
 </Gaveta>
 
-<LancarFlutuante bind:this={lancador} aoSalvar={() => carregar(false)} />
+<LancarFlutuante bind:this={lancador} aoSalvar={tela.carregar} />
 
 <style>
 	/* Espaço para o [+] não cobrir a última pessoa. */

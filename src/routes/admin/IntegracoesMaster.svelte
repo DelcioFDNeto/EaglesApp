@@ -4,8 +4,11 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Interruptor from '$ui/Interruptor.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 	import {
@@ -38,8 +41,6 @@
 		createdAt: string;
 	};
 
-	let carregando = $state(true);
-	let erroGeral = $state<string | undefined>(undefined);
 	let gruposEquipe = $state<GrupoEquipe[]>([]);
 
 	// --- WhatsApp ----------------------------------------------------------
@@ -90,9 +91,19 @@
 		teste: 'Teste'
 	};
 
-	onMount(() => {
-		carregar();
+	const tela = carregamento({
+		formulario: true,
+		buscar: () => pedir<any>(api.get('/api/admin/integracoes')),
+		mostrar: (d) => {
+			logsWhatsapp = d.logsWhatsapp ?? [];
+			gruposEquipe = d.grupos ?? [];
+			// O envio de teste relê a tela, e a configuração testada ainda pode não estar salva.
+			if (tela.carregou) return;
+			aplicarWhatsapp(d.whatsapp);
+			aplicarPush(d.push);
+		}
 	});
+	onMount(tela.carregar);
 
 	function aplicarWhatsapp(w: any) {
 		if (!w) return;
@@ -120,30 +131,6 @@
 		pushPublicKey = p.publicKey ?? null;
 		pushSubject = p.subject ?? 'mailto:suporte@eagles.local';
 		pushTotalAssinaturas = Number(p.totalAssinaturas ?? 0);
-	}
-
-	async function carregar() {
-		carregando = true;
-		erroGeral = undefined;
-		try {
-			const res = await api.get('/api/admin/integracoes');
-			const d = await res.json().catch(() => ({}));
-			if (!res.ok) {
-				erroGeral = d.erro ?? 'Não foi possível carregar as integrações do sistema.';
-				return;
-			}
-			aplicarWhatsapp(d.whatsapp);
-			aplicarPush(d.push);
-			logsWhatsapp = d.logsWhatsapp ?? [];
-			gruposEquipe = d.grupos ?? [];
-		} catch (e: any) {
-			erroGeral =
-				e?.message === 'sem_conexao'
-					? 'As integrações exigem conexão com a internet.'
-					: 'Não foi possível carregar as integrações.';
-		} finally {
-			carregando = false;
-		}
 	}
 
 	function payloadWhatsapp() {
@@ -242,7 +229,7 @@
 					const texto = d.mensagem ?? 'Mensagem de teste enviada.';
 					feedbackWpp = { tom: 'sucesso', texto };
 					toasts.sucesso(texto);
-					await carregar();
+					await tela.carregar();
 				} else {
 					feedbackWpp = { tom: 'erro', texto: d.erro ?? 'Falha ao enviar mensagem de teste.' };
 				}
@@ -339,11 +326,17 @@
 		usuários.
 	</Aviso>
 
-	{#if carregando}
+	{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
+
+	{#if tela.carregando}
 		<Esqueleto variante="blocos" linhas={3} rotulo="Carregando integrações" />
-	{:else if erroGeral}
-		<Aviso tom="erro">{erroGeral}</Aviso>
-		<Botao variante="secundario" onclick={carregar}>Tentar novamente</Botao>
+	{:else if !tela.carregou}
+		<FalhaAoCarregar
+			icone="admin"
+			oQue="as integrações"
+			motivo={tela.erro}
+			aoTentar={tela.carregar}
+		/>
 	{:else}
 		<!-- 1. IA: a configuração mora na tela do assistente -->
 		<article class="bloco" aria-labelledby="sec-ia">

@@ -23,6 +23,7 @@
 		movimentoReduzido,
 		suportaTransicao
 	} from '$lib/transicoes';
+	import { entraVersaoNova } from '$lib/versao-nova';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -32,6 +33,11 @@
 	// transicoes.ts e app.css). Menu e barra ficam parados.
 	let trocas = 0;
 	onNavigate((navegacao) => {
+		if (entraVersaoNova(navegacao)) {
+			// O endereço já é o da tela nova. Ela não chega a abrir na versão que está saindo.
+			location.reload();
+			return new Promise(() => {});
+		}
 		const esta = ++trocas;
 		const pular = consumirPuloTransicao();
 		const de = navegacao.from?.url.pathname;

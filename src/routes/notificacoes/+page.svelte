@@ -8,10 +8,10 @@
 	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import AlertasDesteAparelho from '$lib/alertas/AlertasDesteAparelho.svelte';
 	import { buscarAlertasDaPessoa, lerAparelho } from '$lib/alertas/aparelho';
 	import { situacaoDosAlertas, type AlertasDaPessoa, type Aparelho } from '$lib/alertas/regras';
-	import { soOUltimo } from '$lib/ordem-dos-pedidos';
 	import { pedir } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
@@ -33,11 +33,6 @@
 	let filtro = $state<Filtro>('todas');
 	let filtroTipo = $state<FiltroTipo>('todos');
 	let busca = $state('');
-	let carregando = $state(true);
-	/** A lista na tela é a do filtro escolhido. */
-	let carregou = $state(false);
-	let erro = $state<string | undefined>(undefined);
-	const falhou = $derived(Boolean(erro) && !carregou);
 	let mensagem = $state<string | undefined>(undefined);
 
 	// `undefined`: o servidor ainda não disse.
@@ -115,54 +110,50 @@
 		minute: '2-digit'
 	});
 
-	onMount(carregarTudo);
-
-	const pedirLista = soOUltimo();
-
-	async function carregarNotificacoes() {
-		const vale = pedirLista();
-		const query = filtro === 'nao_lidas' ? '?apenasNaoLidas=1' : '';
-		try {
-			const d = await pedir<any>(api.get(`/api/notificacoes${query}`));
-			if (!vale()) return;
+	const tela = carregamento({
+		buscar: async () => {
+			const query = filtro === 'nao_lidas' ? '?apenasNaoLidas=1' : '';
+			const [d] = await Promise.all([
+				pedir<any>(api.get(`/api/notificacoes${query}`)),
+				carregarAlertas()
+			]);
+			return d;
+		},
+		mostrar: (d) => {
 			notificacoesAtivasNoSistema = Boolean(d.notificacoesAtivasNoSistema);
 			podeGerarLembretes = Boolean(d.podeGerarLembretes);
 			whatsappDisponivel = Boolean(d.whatsappDisponivel);
 			naoLidas = d.naoLidas ?? 0;
 			notificacoes = d.notificacoes ?? [];
 			sessao.setNotificacoesNaoLidas(d.naoLidas ?? 0);
-			carregou = true;
-			erro = undefined;
-		} catch (e) {
-			if (vale()) erro = (e as Error).message;
 		}
-	}
+	});
+	const falhou = $derived(!tela.carregou && Boolean(tela.erro));
+	/** O servidor ainda não disse nada: ao trocar o filtro, a lista de antes fica até a nova. */
+	const abrindo = $derived(tela.carregando && notificacoesAtivasNoSistema === undefined);
+	onMount(tela.carregar);
 
 	async function carregarAlertas() {
-		[aparelho, alertasDaPessoa] = await Promise.all([lerAparelho(), buscarAlertasDaPessoa()]);
-	}
-
-	async function carregarTudo() {
-		await Promise.all([carregarNotificacoes(), carregarAlertas()]);
-		carregando = false;
+		const [deste, daPessoa] = await Promise.all([lerAparelho(), buscarAlertasDaPessoa()]);
+		aparelho = deste;
+		// Sem resposta, fica o que o servidor já tinha dito.
+		alertasDaPessoa = daPessoa ?? alertasDaPessoa;
 	}
 
 	function trocarFiltro(novo: Filtro) {
 		if (filtro === novo) return;
 		filtro = novo;
-		carregou = false;
-		erro = undefined;
-		void carregarNotificacoes();
+		void tela.recomecar();
 	}
 
 	async function marcarComoLida(id: string) {
 		marcandoId = id;
-		erro = undefined;
+		tela.erro = undefined;
 		try {
 			const res = await api.patch('/api/notificacoes', { id });
 			const d = await res.json().catch(() => ({}));
 			if (!res.ok) {
-				erro = d.erro ?? 'Não foi possível marcar a notificação como lida.';
+				tela.erro = d.erro ?? 'Não foi possível marcar a notificação como lida.';
 				return;
 			}
 			const agoraIso = new Date().toISOString();
@@ -175,7 +166,7 @@
 			naoLidas = restam;
 			sessao.setNotificacoesNaoLidas(restam);
 		} catch {
-			erro = 'Erro ao atualizar a notificação.';
+			tela.erro = 'Erro ao atualizar a notificação.';
 		} finally {
 			marcandoId = null;
 		}
@@ -183,13 +174,13 @@
 
 	async function marcarTodasComoLidas() {
 		marcandoTodas = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.patch('/api/notificacoes', { todas: true });
 			const d = await res.json().catch(() => ({}));
 			if (!res.ok) {
-				erro = d.erro ?? 'Não foi possível marcar todas como lidas.';
+				tela.erro = d.erro ?? 'Não foi possível marcar todas como lidas.';
 				return;
 			}
 			const agoraIso = new Date().toISOString();
@@ -203,7 +194,7 @@
 			mensagem = 'Todas as notificações foram marcadas como lidas.';
 			toasts.sucesso('Todas marcadas como lidas.');
 		} catch {
-			erro = 'Erro ao atualizar as notificações.';
+			tela.erro = 'Erro ao atualizar as notificações.';
 		} finally {
 			marcandoTodas = false;
 		}
@@ -211,21 +202,21 @@
 
 	async function gerarLembretesAgora() {
 		gerandoLembretes = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/notificacoes/gerar', {});
 			const d = await res.json().catch(() => ({}));
 			if (!res.ok) {
-				erro = d.erro ?? 'Não foi possível gerar os lembretes.';
+				tela.erro = d.erro ?? 'Não foi possível gerar os lembretes.';
 				return;
 			}
 			const okMsg = d.mensagem ?? 'Verificação de lembretes concluída.';
 			mensagem = okMsg;
 			toasts.sucesso(okMsg);
-			await carregarNotificacoes();
+			await tela.carregar();
 		} catch {
-			erro = 'Erro ao disparar lembretes.';
+			tela.erro = 'Erro ao disparar lembretes.';
 		} finally {
 			gerandoLembretes = false;
 		}
@@ -233,12 +224,12 @@
 
 	async function removerNotificacao(id: string) {
 		removendoId = id;
-		erro = undefined;
+		tela.erro = undefined;
 		try {
 			const res = await api.delete(`/api/notificacoes?id=${encodeURIComponent(id)}`);
 			const d = await res.json().catch(() => ({}));
 			if (!res.ok) {
-				erro = d.erro ?? 'Não foi possível remover a notificação.';
+				tela.erro = d.erro ?? 'Não foi possível remover a notificação.';
 				return;
 			}
 			notificacoes = notificacoes.filter((n) => n.id !== id);
@@ -247,7 +238,7 @@
 				sessao.setNotificacoesNaoLidas(d.naoLidas);
 			}
 		} catch {
-			erro = 'Erro ao remover a notificação.';
+			tela.erro = 'Erro ao remover a notificação.';
 		} finally {
 			removendoId = null;
 		}
@@ -255,13 +246,13 @@
 
 	async function limparLidas() {
 		limpandoLidas = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.delete('/api/notificacoes?lidas=1');
 			const d = await res.json().catch(() => ({}));
 			if (!res.ok) {
-				erro = d.erro ?? 'Não foi possível limpar as notificações lidas.';
+				tela.erro = d.erro ?? 'Não foi possível limpar as notificações lidas.';
 				return;
 			}
 			notificacoes = notificacoes.filter((n) => !n.readAt);
@@ -273,7 +264,7 @@
 			mensagem = okMsg;
 			toasts.sucesso(okMsg);
 		} catch {
-			erro = 'Erro ao limpar notificações.';
+			tela.erro = 'Erro ao limpar notificações.';
 		} finally {
 			limpandoLidas = false;
 		}
@@ -314,7 +305,7 @@
 			</div>
 		</header>
 
-		{#if !carregando && notificacoesAtivasNoSistema === false}
+		{#if notificacoesAtivasNoSistema === false}
 			<Aviso tom="aviso" titulo="Notificações automáticas desligadas">
 				As notificações automáticas estão desativadas nas configurações dos Eagles.
 				{#if podeAbrirAdmin}
@@ -325,15 +316,15 @@
 			</Aviso>
 		{/if}
 
-		{#if erro && carregou}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && tela.carregou}
+			<Aviso tom="erro">{tela.erro}</Aviso>
 		{/if}
 
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
 		{/if}
 
-		{#if carregando}
+		{#if abrindo}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando notificações" />
 		{:else}
 			<div class="barra-controles">
@@ -402,10 +393,10 @@
 				<FalhaAoCarregar
 					icone="sino"
 					oQue="as notificações"
-					motivo={erro}
-					aoTentar={carregarTudo}
+					motivo={tela.erro}
+					aoTentar={tela.carregar}
 				/>
-			{:else if !carregou && notificacoes.length === 0}
+			{:else if !tela.carregou && notificacoes.length === 0}
 				<Esqueleto variante="lista" linhas={4} rotulo="Carregando notificações" />
 			{:else if notificacoesVisiveis.length === 0}
 				<Vazio

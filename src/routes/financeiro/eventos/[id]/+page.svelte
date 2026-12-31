@@ -9,8 +9,10 @@
 	import Botao from '$ui/Botao.svelte';
 	import CardKpi from '$ui/CardKpi.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import LancarFlutuante from '$lib/financeiro/LancarFlutuante.svelte';
 	import ListaLancamentos from '$lib/financeiro/ListaLancamentos.svelte';
 	import {
@@ -28,8 +30,19 @@
 	let podeLancar = $state(false);
 	let lista = $state<RespostaMovimentacoes | null>(null);
 	let vendasId = $state<string | null>(null);
-	let erro = $state<string | null>(null);
-	let pedidoAtual = 0;
+
+	const tela = carregamento({
+		buscar: () =>
+			Promise.all([
+				buscarEventoFinanceiro(id),
+				buscarMovimentacoes(new URLSearchParams({ eventoId: id }))
+			]),
+		mostrar: ([r, movs]) => {
+			evento = r.evento;
+			podeLancar = r.podeLancar;
+			lista = movs;
+		}
+	});
 
 	const dataPorExtenso = new Intl.DateTimeFormat('pt-BR', {
 		weekday: 'long',
@@ -39,30 +52,13 @@
 		timeZone: 'America/Sao_Paulo'
 	});
 
-	async function carregar(limpar: boolean) {
-		const n = ++pedidoAtual;
-		if (limpar) {
-			evento = null;
-			lista = null;
-		}
-		erro = null;
-		try {
-			const [r, movs] = await Promise.all([
-				buscarEventoFinanceiro(id),
-				buscarMovimentacoes(new URLSearchParams({ eventoId: id }))
-			]);
-			if (n !== pedidoAtual) return;
-			evento = r.evento;
-			podeLancar = r.podeLancar;
-			lista = movs;
-		} catch (e) {
-			if (n === pedidoAtual) erro = e instanceof Error ? e.message : 'Não foi possível carregar.';
-		}
-	}
-
 	$effect(() => {
 		void id;
-		untrack(() => carregar(true));
+		untrack(() => {
+			evento = null;
+			lista = null;
+			void tela.recomecar();
+		});
 	});
 
 	$effect(() => {
@@ -96,8 +92,16 @@
 			<span>Eventos</span>
 		</a>
 
-		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && evento}
+			<Aviso tom="erro">{tela.erro}</Aviso>
+		{/if}
+		{#if tela.erro && !evento}
+			<FalhaAoCarregar
+				icone="financeiro"
+				oQue="o evento"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if !evento || !lista}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando o evento" />
 		{:else}
@@ -138,14 +142,14 @@
 					movimentacoes={lista.movimentacoes}
 					podeEstornar={lista.permissoesFinanceiro.podeEstornar}
 					ocultarEvento
-					aoMudar={() => carregar(false)}
+					aoMudar={tela.carregar}
 				/>
 			{/if}
 		{/if}
 	</div>
 </main>
 
-<LancarFlutuante bind:this={lancador} aoSalvar={() => carregar(false)} />
+<LancarFlutuante bind:this={lancador} aoSalvar={tela.carregar} />
 
 <style>
 	/* Espaço para o [+] não cobrir o último lançamento. */

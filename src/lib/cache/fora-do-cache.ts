@@ -19,9 +19,12 @@ export function foraDoCache(pathname: string): boolean {
 	);
 }
 
+/** O rosto do Asa e a marca-d'água da saudação, que está no menu e no Início. */
+const EM_TODA_TELA = [ROSTO_DO_ASA, '/arte/aguia-marca-dagua.svg'];
+
 /**
  * Do que não muda, o que já vem com o app. A arte das telas de entrada e a prévia de links ficam
  * para a hora em que aparecem: quem já está no app não as vê.
  */
 export const vaiNaInstalacao = (pathname: string): boolean =>
-	pathname === ROSTO_DO_ASA || !/^\/(arte\/|og-|splash-ios\/)/.test(pathname);
+	EM_TODA_TELA.includes(pathname) || !/^\/(arte\/|og-|splash-ios\/)/.test(pathname);

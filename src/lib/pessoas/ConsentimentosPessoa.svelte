@@ -1,11 +1,6 @@
-<script lang="ts">
-	import { onMount } from 'svelte';
-	import Botao from '$ui/Botao.svelte';
-	import Campo from '$ui/Campo.svelte';
-	import Aviso from '$ui/Aviso.svelte';
-	import { abrirArquivo } from '$lib/abrir-arquivo';
+<script module lang="ts">
 	import { api } from '$lib/api';
-	import { reduzirFoto } from '$lib/imagem';
+	import { pedirParte } from '$lib/pedir';
 
 	/**
 	 * Consentimento LGPD (ADR 0003, RN-30 a RN-35) — Onda 3.
@@ -36,19 +31,41 @@
 		recoletar: boolean;
 		ultimo: Ato | null;
 	};
+	export type ConsentimentosDaPessoa = {
+		pessoa: { ehMenor: boolean | null };
+		estados?: Estado[];
+		historico?: Ato[];
+		recoletarComTitular?: boolean;
+		permissoes: { podeConceder: boolean; podeRevogar: boolean; exigeResponsavel: boolean };
+	};
+
+	export const buscarConsentimentos = (pessoaId: string) =>
+		pedirParte<ConsentimentosDaPessoa>(api.get(`/api/pessoas/${pessoaId}/consentimentos`));
+</script>
+
+<script lang="ts">
+	import Botao from '$ui/Botao.svelte';
+	import Campo from '$ui/Campo.svelte';
+	import Aviso from '$ui/Aviso.svelte';
+	import { abrirArquivo } from '$lib/abrir-arquivo';
+	import { reduzirFoto } from '$lib/imagem';
 
 	let {
+		dados,
 		pessoaId,
 		proprio = false,
 		aoMudar
-	}: { pessoaId: string; proprio?: boolean; aoMudar?: (mensagem: string) => void } = $props();
+	}: {
+		dados: ConsentimentosDaPessoa | null;
+		pessoaId: string;
+		proprio?: boolean;
+		/** Autorizou ou revogou: a tela conta e busca de novo. */
+		aoMudar: (mensagem: string) => Promise<void>;
+	} = $props();
 
-	let carregado = $state(false);
-	let ehMenor = $state<boolean | null>(null);
-	let estados = $state<Estado[]>([]);
-	let historico = $state<Ato[]>([]);
-	let recoletar = $state(false);
-	let permissoes = $state({ podeConceder: false, podeRevogar: false, exigeResponsavel: false });
+	const ehMenor = $derived(dados?.pessoa.ehMenor === true);
+	const historico = $derived(dados?.historico ?? []);
+	const recoletar = $derived(dados?.recoletarComTitular === true);
 	let erro = $state<string | undefined>();
 
 	let concedendo = $state<string | null>(null);
@@ -59,8 +76,6 @@
 	let enviando = $state(false);
 	let revogando = $state<string | null>(null);
 	let confirmarRevogar = $state<string | null>(null);
-
-	const visivel = $derived(carregado && (ehMenor === true || historico.length > 0 || recoletar));
 
 	const EFEITO_REVOGAR: Record<string, string> = {
 		dados_cadastrais:
@@ -75,25 +90,6 @@
 	};
 
 	const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
-
-	onMount(carregar);
-
-	async function carregar() {
-		try {
-			const res = await api.get(`/api/pessoas/${pessoaId}/consentimentos`);
-			if (!res.ok) return;
-			const d = await res.json();
-			ehMenor = d.pessoa.ehMenor;
-			estados = d.estados ?? [];
-			historico = d.historico ?? [];
-			recoletar = d.recoletarComTitular ?? false;
-			permissoes = d.permissoes;
-		} catch {
-			// Sem conexão: a seção simplesmente não aparece.
-		} finally {
-			carregado = true;
-		}
-	}
 
 	function quando(iso: string) {
 		return new Date(iso).toLocaleDateString('pt-BR', {
@@ -147,8 +143,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				concedendo = null;
-				await carregar();
-				aoMudar?.(d.mensagem ?? 'Consentimento registrado.');
+				await aoMudar(d.mensagem ?? 'Consentimento registrado.');
 			} else {
 				erro = d.erro ?? 'Não foi possível registrar.';
 			}
@@ -170,8 +165,7 @@
 			const d = await res.json().catch(() => ({}));
 			if (res.ok) {
 				confirmarRevogar = null;
-				await carregar();
-				aoMudar?.(d.mensagem ?? 'Consentimento revogado.');
+				await aoMudar(d.mensagem ?? 'Consentimento revogado.');
 			} else {
 				erro = d.erro ?? 'Não foi possível revogar.';
 			}
@@ -183,7 +177,7 @@
 	}
 </script>
 
-{#if visivel}
+{#if dados && (ehMenor || historico.length > 0 || recoletar)}
 	<section class="bloco" aria-labelledby="titulo-consent-{pessoaId}">
 		<h2 id="titulo-consent-{pessoaId}">Consentimentos (LGPD)</h2>
 
@@ -204,7 +198,7 @@
 		{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
 
 		<ul class="lista">
-			{#each estados as e (e.tipo)}
+			{#each dados.estados ?? [] as e (e.tipo)}
 				<li class="item">
 					<div class="topo">
 						<div class="info">
@@ -233,12 +227,12 @@
 							{/if}
 						</div>
 						<div class="acoes">
-							{#if !e.vigente && permissoes.podeConceder && concedendo !== e.tipo}
+							{#if !e.vigente && dados.permissoes.podeConceder && concedendo !== e.tipo}
 								<Botao variante="secundario" onclick={() => iniciarConcessao(e.tipo)}>
 									Registrar
 								</Botao>
 							{/if}
-							{#if e.ultimo?.acao === 'concedido' && permissoes.podeRevogar}
+							{#if e.ultimo?.acao === 'concedido' && dados.permissoes.podeRevogar}
 								<Botao
 									variante="texto"
 									onclick={() => (confirmarRevogar = confirmarRevogar === e.tipo ? null : e.tipo)}
@@ -269,7 +263,7 @@
 
 					{#if concedendo === e.tipo}
 						<div class="caixa-acao">
-							{#if permissoes.exigeResponsavel}
+							{#if dados.permissoes.exigeResponsavel}
 								<Campo
 									id="resp-nome-{e.tipo}"
 									rotulo="Nome do responsável"

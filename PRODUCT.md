@@ -39,9 +39,10 @@ Plataforma interna dos Eagles para organizar pessoas, subgrupos, PGs e eventos, 
 - **Arquitetura:** SPA estático (adapter-static) no Firebase Hosting + API Node (adapter-node) na VPS Oracle + PostgreSQL 16 + serviço de mídias isolado. SvelteKit 2 / Svelte 5 / TypeScript estrito.
 - **Módulos prontos no código:** M01 a M11 (fundação, pessoas e Draft, papéis e permissões, subgrupos, eventos e PGs, presença e frequência, escalas e tarefas, comunicação, financeiro, assistente de IA, administração) e o Hall da Fama com o Eagles Awards. O que está publicado fica registrado no [`DEPLOY.md`](DEPLOY.md).
 - **Cinco funcionalidades nascem desligadas:** check-in por QR Code, aprovação de despesas, notificações, assistente de IA e campos personalizados.
-- **Qualidade:** 3.820 testes de unidade e integração, 183 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
-- **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 97,0 KB.
-- **Uso sem internet: limitado.** O app abre, mas só o Início, o perfil e os aparelhos conectados têm cópia no aparelho. Ela não vence, e a tela diz de quando é. As outras telas precisam da rede e, sem ela, dizem que não carregaram. A cópia é apagada ao sair da conta. Melhorar isso está nas propostas de [`docs/07`](docs/07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades), §6.
+- **Qualidade:** 3.984 testes de unidade e integração, 215 de ponta a ponta, verificação de tipos e formatação. O CI roda tudo, menos os de ponta a ponta.
+- **Orçamento de JS de entrada < 100 KB comprimido** (RNF-03), conferido no CI. Hoje: 98,7 KB.
+- **Com sinal fraco, o app abre na hora:** ele e a última cópia do Início vêm do aparelho, e os dados novos entram no lugar quando chegam. Quem volta ao app depois de um tempo encontra a tela atualizada.
+- **Uso sem internet: limitado.** Só o Início, o perfil e os aparelhos conectados têm cópia no aparelho. Ela não vence, e a tela diz de quando é. As outras telas precisam da rede e, sem ela, dizem que não carregaram e deixam tentar de novo. A cópia é apagada ao sair da conta. Melhorar isso está nas propostas de [`docs/07`](docs/07-roadmap-proximas-ondas.md#6-possíveis-incrementos-e-upgrades), §6.
 - **Negação por padrão no servidor**; toda rota declara permissão.
 - **Privacidade:** a ficha diz, antes da primeira pergunta e antes do envio, quem guarda os dados, para quê e quem vê o quê; mínimo de 16 anos, cadastro reduzido para menores sem consentimento do responsável, consentimentos registrados e revogáveis, fotos guardadas sem a localização do celular, e exclusão definitiva que tira o nome da pessoa dos registros, menos de textos escritos à mão e do termo assinado ([ADR 0003](docs/adr/0003-dados-de-menores.md)).
 - **WCAG 2.2 AA** é a meta em todas as telas do produto.
@@ -175,5 +176,5 @@ São 51. Quase todas são **modo Operate** (sistema, painel, formulário), dentr
 - JS de entrada < 100 KB comprimido, conferido no CI (`deploy/peso-inicial.mjs`).
 - Nas telas de operação, só CSS transitions, `@starting-style` e WAAPI (`transform`/`opacity`), sem biblioteca de animação.
 - Three.js e GSAP existem só no Hall da Fama e na cerimônia e ficam fora do JS de entrada.
-- Depois de abrir, o service worker guarda o app inteiro em segundo plano: cerca de 3,2 MB no aparelho, ou 1,2 MB pela rede (medido em 22/12/2026). As artes grandes ficam de fora.
+- Depois de abrir, o service worker guarda o app inteiro em segundo plano: cerca de 3,8 MB no aparelho, ou 1,3 MB pela rede (medido em 28/12/2026). A versão anterior fica junto até a publicação seguinte, para quem está com o app aberto nela. As artes grandes ficam de fora.
 - Orçamento de frame ≤ 8 ms (120 Hz) nas telas de operação: zero `setState` por `pointermove`/`scroll`, nada de `will-change` espalhado, `blur()` animado abaixo de 20 px.

@@ -9,6 +9,7 @@
 	import Gaveta from '$ui/Gaveta.svelte';
 	import Interruptor from '$ui/Interruptor.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { chegarPeloLink } from '$lib/ir-para-secao';
 	import { pedir } from '$lib/pedir';
 	import { tour } from '$lib/tour/estado.svelte';
@@ -37,25 +38,22 @@
 	const ROTA = '/api/pessoas/me/emblemas';
 
 	let meus = $state.raw<MeusEmblemas | null>(null);
-	let erroDaLista = $state('');
 	let aberta = $state(false);
 	let escolhido = $state.raw<EmblemaGanho | EmblemaPorGanhar | null>(null);
 	let salvando = $state(false);
 	let erro = $state('');
 
-	async function carregar() {
-		erroDaLista = '';
-		try {
-			meus = await pedir<MeusEmblemas>(api.get(ROTA), 'Não foi possível carregar os emblemas.');
+	const lista = carregamento({
+		buscar: () => pedir<MeusEmblemas>(api.get(ROTA), 'Não foi possível carregar os emblemas.'),
+		mostrar: (novos) => {
+			meus = novos;
 			// Quem ainda não escolheu mostra os mais recentes: o que chegou agora entra na carta.
 			aoMudarACarta(daCarta);
-		} catch (e) {
-			if (!meus) erroDaLista = (e as Error).message;
 		}
-	}
+	});
 	$effect(() => {
 		void emblemas.ganhos;
-		untrack(carregar);
+		untrack(lista.carregar);
 	});
 
 	const ganho = $derived(escolhido && 'daLideranca' in escolhido ? escolhido : null);
@@ -120,10 +118,10 @@
 			<Grade emblemas={meus.porGanhar} rotulo="Para ganhar" apagados aoEscolher={abrir} />
 		{/if}
 	</section>
-{:else if erroDaLista}
+{:else if lista.erro}
 	<Aviso tom="erro">
-		{erroDaLista}
-		<Botao variante="texto" tamanho="compacto" onclick={carregar}>Tentar de novo</Botao>
+		{lista.erro}
+		<Botao variante="texto" tamanho="compacto" onclick={lista.carregar}>Tentar de novo</Botao>
 	</Aviso>
 {/if}
 

@@ -62,18 +62,18 @@ O que cada tela faz está no mapa de telas do [`PRODUCT.md`](PRODUCT.md); o que 
 
 ## Situação do projeto
 
-**Conferido em 26/12/2026.** Os módulos M01 a M11 e o Hall da Fama estão prontos no código.
+**Conferido em 28/12/2026.** Os módulos M01 a M11 e o Hall da Fama estão prontos no código.
 
 | Medida                         | Valor                                                                                 |
 | ------------------------------ | ------------------------------------------------------------------------------------- |
 | Telas                          | **51**                                                                                |
 | Rotas da API                   | **170** arquivos                                                                      |
 | Banco                          | **73** tabelas, **56** migrações (`0000`–`0055`)                                      |
-| Testes de unidade e integração | **3.820**, em **238** arquivos (**91** de integração com PGlite e **147** de unidade) |
-| Testes de ponta a ponta        | **183**, em **36** arquivos (Playwright, sem Docker)                                  |
-| JavaScript inicial             | **97,0 KB** comprimido (limite de 100 KB)                                             |
+| Testes de unidade e integração | **3.984**, em **245** arquivos (**91** de integração com PGlite e **154** de unidade) |
+| Testes de ponta a ponta        | **215**, em **37** arquivos (Playwright, sem Docker)                                  |
+| JavaScript inicial             | **98,7 KB** comprimido (limite de 100 KB)                                             |
 
-**Produção:** o app no ar é o da `main` de 26/12/2026 (`2787dce`), com o tour guiado por papel. A API foi publicada em 25/12/2026, segundo a equipe; não há registro da que veio com o tour, e o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-26122026) mostra como conferir. Falta publicar, na API e no app, as correções dos defeitos achados na auditoria. A ordem está na [§5](DEPLOY.md#5-atualizações) dele.
+**Produção:** o app no ar é o da `main` de 26/12/2026 (`469aba6`), com as correções da auditoria. A API foi publicada em 25/12/2026, segundo a equipe; não há registro das que vieram depois, e o [`DEPLOY.md`](DEPLOY.md#estado-da-produção-conferido-em-28122026) mostra como conferir. Falta publicar o app que abre na hora, mesmo com sinal fraco. A ordem está na [§5](DEPLOY.md#5-atualizações) dele.
 
 ---
 
@@ -268,7 +268,7 @@ src/
 │   ├── alertas/         alertas e instalação do app em cada aparelho
 │   ├── arena/           cenário das telas de entrada (tema escuro da marca)
 │   ├── assistente/      a conversa com o Asa, a voz e o cartão dos pedidos, na tela dele e no botão de todas as telas
-│   ├── cache/           última cópia do Início, do perfil e dos aparelhos no IndexedDB (limpa no logout)
+│   ├── cache/           última cópia do Início, do perfil e dos aparelhos no IndexedDB (limpa no logout), e o que o service worker guarda
 │   ├── cadastro/        etapas do cadastro pelo link, cartão de jogador e pedidos de acesso
 │   ├── chegada/         primeiros passos de quem acabou de criar o acesso
 │   ├── conquistas/      o que este aparelho guarda que a pessoa fez, até virar emblema
@@ -287,6 +287,8 @@ src/
 │   ├── shared/          regras usadas no servidor e na tela (senha, telefone, RSVP, idade, Hall…)
 │   ├── navegacao.ts     menu lateral desktop e barra inferior mobile por permissão
 │   ├── sessao.svelte.ts estado global da sessão no SPA
+│   ├── carregamento.svelte.ts como toda tela carrega, deixa tentar de novo e se atualiza
+│   ├── mudancas.ts      quando a tela se atualiza: a volta ao app, a internet e o que o Asa grava
 │   ├── pedir.ts         espera a resposta da API e traduz a falha para a tela
 │   ├── ordem-dos-pedidos.ts descarta a resposta que chega fora de ordem
 │   └── api.ts           cliente da API usado pelas telas
@@ -296,8 +298,8 @@ src/
 │   └── …                51 telas do SPA
 ├── hooks.client.ts      o que a página de erro diz, em português
 └── hooks.server.ts      CORS, cabeçalhos de segurança, manutenção
-deploy/                  Dockerfile da API e do serviço de mídias, backup diário, vigia do n8n, primeiro-master.ts, compose dev
-tests/                   238 suítes Vitest (91 integração PGlite + 147 unidade) + 36 arquivos E2E Playwright
+deploy/                  Dockerfile da API e do serviço de mídias, backup diário, vigia do n8n, primeiro-master.ts, compose dev, peso da abertura e o estilo que é pedido de novo
+tests/                   245 suítes Vitest (91 integração PGlite + 154 unidade) + 37 arquivos E2E Playwright
 docs/                    arquitetura, ciclos de entrega, roteiro, decisões (ADRs) e desenhos
 infra/                   LEGADO (stack do M01 com Caddy) — não usada
 ```
@@ -311,7 +313,7 @@ Se um import quebrar o build por causa disso, a proteção funcionou.
 
 | Documento                                                                                        | Para quê                                                                                                            |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| [`PRODUCT.md`](PRODUCT.md)                                                                       | O produto: quem usa, princípios, limites e o mapa das 47 telas                                                      |
+| [`PRODUCT.md`](PRODUCT.md)                                                                       | O produto: quem usa, princípios, limites e o mapa das 51 telas                                                      |
 | [`docs/07-roadmap-proximas-ondas.md`](docs/07-roadmap-proximas-ondas.md)                         | **Roteiro:** tudo o que foi entregue, o que falta para operar e as propostas de incrementos e upgrades              |
 | [`DEPLOY.md`](DEPLOY.md)                                                                         | Publicar e operar: Firebase, Easypanel e Caddy, primeiro acesso, serviço de mídias, backup e segurança              |
 | [`DESIGN.md`](DESIGN.md)                                                                         | Cores, tipografia, espaçamento, movimento, navegação e regras visuais                                               |

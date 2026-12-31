@@ -4,15 +4,17 @@
 	import AvisoDaCopia from '$ui/AvisoDaCopia.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import { api, apiCache, type Sessao } from '$lib/api';
+	import { maisNovo } from '$lib/cache/sync';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { SEM_CONEXAO } from '$lib/pedir';
 	import { ultimoUso } from '$shared/tempo';
 	import { toasts } from '$lib/toasts.svelte';
 
 	let sessoes = $state<Sessao[]>([]);
 	/** De quando é a cópia que está na tela. Sem isto, a lista é de agora. */
 	let copiaDe = $state<number>();
-	let carregando = $state(true);
-	let erro = $state<string | undefined>(undefined);
 	let confirmando = $state(false);
 	let revogando = $state(false);
 
@@ -35,27 +37,19 @@
 		outras === 1 ? 'Um aparelho será desconectado.' : `${outras} aparelhos serão desconectados.`
 	);
 
-	async function carregar() {
-		try {
-			const lista = await apiCache.sessoes();
+	const tela = carregamento({
+		buscar: async () => maisNovo(await apiCache.sessoes(), sessoes.length > 0 && !copiaDe),
+		mostrar: (lista) => {
 			copiaDe = lista.copiaDe;
 			// Este aparelho primeiro; os outros já vêm do usado há menos tempo para o mais parado.
 			sessoes = lista.dados.sort((a, b) => Number(b.atual) - Number(a.atual));
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. A lista de aparelhos precisa de conexão.'
-					: 'Não foi possível carregar os aparelhos. Tente novamente.';
-		} finally {
-			carregando = false;
 		}
-	}
-
-	onMount(carregar);
+	});
+	onMount(tela.carregar);
 
 	async function revogarOutras() {
 		revogando = true;
-		erro = undefined;
+		tela.erro = undefined;
 		try {
 			const res = await api.post('/api/sessoes/revogar-outras');
 			if (res.ok) {
@@ -65,13 +59,10 @@
 				toasts.sucesso('Outros aparelhos desconectados.');
 			} else {
 				const dados = await res.json().catch(() => ({}));
-				erro = dados.erro ?? 'Não foi possível desconectar os outros aparelhos.';
+				tela.erro = dados.erro ?? 'Não foi possível desconectar os outros aparelhos.';
 			}
-		} catch (e: any) {
-			erro =
-				e.message === 'sem_conexao'
-					? 'Você está offline. Não é possível desconectar aparelhos sem conexão.'
-					: 'Erro ao desconectar os aparelhos.';
+		} catch {
+			tela.erro = SEM_CONEXAO;
 		} finally {
 			revogando = false;
 		}
@@ -92,14 +83,20 @@
 			</p>
 		</header>
 
-		{#if carregando}
+		{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
+
+		{#if tela.carregando}
 			<Esqueleto variante="lista" linhas={3} rotulo="Carregando aparelhos" />
-		{:else if erro}
-			<Aviso tom="erro">{erro}</Aviso>
-			<Botao onclick={() => location.reload()} variante="texto">Tentar novamente</Botao>
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="cadeado"
+				oQue="os aparelhos"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else}
 			{#if copiaDe}
-				<AvisoDaCopia de={copiaDe} aoTentar={carregar}>
+				<AvisoDaCopia de={copiaDe} aoTentar={tela.carregar}>
 					Só dá para desconectar aparelhos depois de atualizar.
 				</AvisoDaCopia>
 			{/if}

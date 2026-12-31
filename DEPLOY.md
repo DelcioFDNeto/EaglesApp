@@ -22,10 +22,10 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 ---
 
-## Estado da produção (conferido em 26/12/2026)
+## Estado da produção (conferido em 28/12/2026)
 
-- **App (Firebase Hosting):** está no ar a versão gerada em 26/12/2026, à 1h33 (horário de Brasília), a partir da `main` em `2787dce`, com o PR [nº 17](https://github.com/DelcioFDNeto/EaglesApp/pull/17). Conferido comparando o código publicado com um build dessa revisão.
-- **API na VPS:** publicada em 25/12/2026, com o PR [nº 16](https://github.com/DelcioFDNeto/EaglesApp/pull/16) e as migrações até a `0055`, segundo a equipe. Não há registro de que a do PR [nº 17](https://github.com/DelcioFDNeto/EaglesApp/pull/17) tenha sido publicada. Ela não criou rota nem migração, então só dá para saber dentro do app: entre com uma conta de visitante e abra "Aparelhos conectados" no menu. Se a lista aparecer, está no ar essa ou uma mais nova. Para as anteriores, abra estes endereços no navegador, nesta ordem, sem entrar na conta. O primeiro que responder como na tabela diz a versão:
+- **App (Firebase Hosting):** está no ar a versão gerada em 26/12/2026, às 18h26 (horário de Brasília), a partir da `main` em `469aba6`, com o PR [nº 18](https://github.com/DelcioFDNeto/EaglesApp/pull/18). Conferido comparando o código publicado com um build dessa revisão.
+- **API na VPS:** publicada em 25/12/2026, com o PR [nº 16](https://github.com/DelcioFDNeto/EaglesApp/pull/16) e as migrações até a `0055`, segundo a equipe. Não há registro de que as dos PRs [nº 17](https://github.com/DelcioFDNeto/EaglesApp/pull/17) e [nº 18](https://github.com/DelcioFDNeto/EaglesApp/pull/18) tenham sido publicadas. Elas não criaram rota nem migração, então só dá para saber dentro do app. A do nº 18: durante um encontro, ele continua no Início, com o selo "Agora". A do nº 17: com uma conta de visitante, "Aparelhos conectados", no menu, mostra a lista. Para as anteriores, abra estes endereços no navegador, nesta ordem, sem entrar na conta. O primeiro que responder como na tabela diz a versão:
 
 | Endereço                                                    | Se aparecer                | A API é                                      |
 | ----------------------------------------------------------- | -------------------------- | -------------------------------------------- |
@@ -38,7 +38,7 @@ Navegador / PWA / APK ──HTTPS──▶ Firebase Hosting   (SPA estático: bu
 
 - **Serviço de mídias (§2.8):** não conferido. Para testar, envie uma foto nos Momentos de um evento.
 
-**Por publicar:** a API e o app com as correções dos 17 defeitos da auditoria ([`docs/07`](docs/07-roadmap-proximas-ondas.md), §1). Não há migração nem variável nova. A API vai primeiro, e leva junto a do PR nº 17, se ela ainda não estiver no ar. Sem ela nada quebra, mas o encontro que já começou continua sumindo do Início, o último aviso continua como estava, e o visitante pode não abrir "Aparelhos conectados" e "Preferências". O que falta conferir em produção está no lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Se a tabela mostrar uma API mais antiga que o app, publique-a de novo (§5): enquanto isso nada quebra, mas parte das novidades não aparece.
+**Por publicar:** o app que abre na hora, mesmo com sinal fraco ([`docs/07`](docs/07-roadmap-proximas-ondas.md), §1). Ele não mudou a API, não tem migração nem variável nova. Se a API dos PRs nº 17 e nº 18 ainda não estiver no ar, publique-a também. Sem ela nada quebra, mas o encontro que já começou continua sumindo do Início, o último aviso continua como estava, e o visitante pode não abrir "Aparelhos conectados" e "Preferências". O que falta conferir em produção está no lembrete de [`docs/07`](docs/07-roadmap-proximas-ondas.md#5-lembrete-operacional-para-publicar), §5. Se a tabela mostrar uma API mais antiga que o app, publique-a de novo (§5): enquanto isso nada quebra, mas parte das novidades não aparece.
 
 A cada publicação, atualize esta seção.
 
@@ -469,7 +469,9 @@ Corrija no Easypanel e faça **Deploy** de novo (a lista é lida na subida).
 
 - **API**: push na `main` → Easypanel → **Deploy** (ou ative o deploy
   automático no serviço). As migrações novas rodam sozinhas na subida.
-- **Frontend**: `npm ci` e `npm run deploy:firebase`.
+- **Frontend**: `npm ci` e `npm run deploy:firebase`. Quem já tem o app abre
+  ainda a versão anterior, guardada no aparelho, enquanto a nova baixa. A nova
+  entra no toque seguinte num link.
 - **Os dois juntos** quando a mudança mexe no contrato da API: suba a API
   primeiro, depois o frontend.
 
@@ -496,6 +498,9 @@ três lugares e faça deploy dos dois lados:
 1. Proxy reverso na VPS (`/home/ubuntu/nexus-itam/Caddyfile` + `docker restart nexus-itam-cluster-caddy-1`, ou Easypanel → Domains se o Traefik gerir 80/443);
 2. Easypanel → Environment → `PUBLIC_API_URL` (e redeploy da API);
 3. `.env.production` → `PUBLIC_API_URL` → `npm run deploy:firebase`.
+
+Deixe o endereço antigo respondendo por alguns dias: o app guardado no aparelho
+ainda chama por ele até a versão nova entrar.
 
 ---
 
@@ -601,11 +606,15 @@ sem criptografia (proposta B5 em `docs/07` §6).
 ## 9. Cache local (IndexedDB)
 
 `perfil`, `sessoes` e `inicio` ficam em cache no aparelho para funcionar em
-rede fraca, e sincronizam quando a conexão volta. A API é sempre consultada
-antes; a cópia só aparece se ela não responder, sem prazo e com a hora em que
-foi guardada. O cache é limpo no logout, e o que ainda estava a caminho é
-descartado. As outras telas não têm cópia: precisam da rede. Código em
-`src/lib/cache/`.
+rede fraca, e sincronizam quando a conexão volta. O Início e o menu abrem com a
+última cópia, e a resposta da API entra no lugar quando chega. No perfil e nos
+aparelhos conectados, a cópia só aparece se a API não responder. Ela não vence,
+e a tela diz de quando é. O cache é limpo no logout, e o que ainda estava a
+caminho é descartado. As outras telas não têm cópia: precisam da rede.
+
+A página do app e os arquivos dele, sem dado de ninguém, ficam em outro lugar: o
+cache do service worker (`src/service-worker.ts`), que guarda a versão atual e a
+anterior. Código em `src/lib/cache/`.
 
 ---
 

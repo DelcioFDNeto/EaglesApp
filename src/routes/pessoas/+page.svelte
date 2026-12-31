@@ -7,10 +7,14 @@
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import Icone from '$ui/Icone.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api, type CargoPessoa } from '$lib/api';
 	import { resumoDeCadastros } from '$lib/cadastro/resumo';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { SEM_CONEXAO, pedir, pedirParte } from '$lib/pedir';
+	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { formatarEntradaEquipe } from '$shared/cadastro';
 
@@ -89,13 +93,9 @@
 		return info?.description ? `${info.description} ${acesso}` : acesso;
 	}
 
-	const SEM_CONEXAO = 'Você está offline. Tente de novo quando houver conexão.';
-
 	let pessoas = $state<Pessoa[]>([]);
 	let grupos = $state<Array<{ id: string; nome: string }>>([]);
 	let podeCadastrar = $state(false);
-	let carregando = $state(true);
-	let erro = $state<string | undefined>();
 	let busca = $state('');
 	let ordenacao = $state<'nome' | 'antigos' | 'recentes'>('nome');
 
@@ -186,40 +186,32 @@
 	const pessoaPedida = page.url.searchParams.get('pessoa');
 	let pedidaForaDaLista = $state(false);
 
-	onMount(async () => {
-		await carregar();
-		if (!pessoaPedida || erro) return;
-		const pedida = pessoas.find((p) => p.id === pessoaPedida);
-		if (pedida) busca = pedida.nome;
-		else pedidaForaDaLista = true;
-	});
-
 	let fichasPendentes = $state<number | null>(null);
 	let pedidosPendentes = $state(0);
 	let temLink = $state(false);
 
-	async function carregarLink() {
-		try {
-			const res = await api.get('/api/cadastro/link');
-			if (!res.ok) return;
-			const d = await res.json();
-			fichasPendentes = d.pendentes;
-			pedidosPendentes = d.pedidos ?? 0;
-			temLink = Boolean(d.link);
-		} catch {
-			// Sem o atalho; o resto da tela segue.
-		}
-	}
-
-	async function carregar() {
-		carregando = true;
-		erro = undefined;
-		try {
-			const res = await api.get('/api/pessoas');
-			const data = await res.json().catch(() => ({}));
-			if (!res.ok) {
-				erro = data.erro ?? 'Não foi possível carregar as pessoas.';
-				return;
+	type Lista = {
+		pessoas?: Pessoa[];
+		gruposParaCadastro?: typeof grupos;
+		podeCadastrar?: boolean;
+		estagiosParaCadastro?: Estagio[];
+		estagios?: EstagioInfo[];
+	};
+	type LinkDeCadastro = { link: object | null; pendentes: number; pedidos?: number };
+	const tela = carregamento({
+		buscar: () =>
+			Promise.all([
+				pedir<Lista>(api.get('/api/pessoas')),
+				// Junto com a lista, para o atalho não entrar depois e empurrar tudo para baixo.
+				sessao.dados?.permissoes.includes('person.create') === false
+					? null
+					: pedirParte<LinkDeCadastro>(api.get('/api/cadastro/link'))
+			]),
+		mostrar: ([data, link]) => {
+			if (link) {
+				fichasPendentes = link.pendentes;
+				pedidosPendentes = link.pedidos ?? 0;
+				temLink = Boolean(link.link);
 			}
 			pessoas = data.pessoas ?? [];
 			grupos = data.gruposParaCadastro ?? [];
@@ -228,20 +220,21 @@
 			estagios = data.estagios ?? [];
 			if (!estagiosParaCadastro.includes(estagio)) estagio = 'visitante';
 			if (!grupoId && grupos.length === 1) grupoId = grupos[0]!.id;
-			if (podeCadastrar) carregarLink();
-			api
-				.get('/api/comunicacao/whatsapp/status')
-				.then(async (rw) => {
-					if (!rw.ok) return;
-					const dw = await rw.json().catch(() => ({}));
-					whatsappConvitesAtivo = Boolean(dw.whatsapp?.enviarConvitesESenha);
-				})
-				.catch(() => {});
-		} catch {
-			erro = SEM_CONEXAO;
-		} finally {
-			carregando = false;
+			if (!tela.carregou && pessoaPedida) {
+				const pedida = pessoas.find((p) => p.id === pessoaPedida);
+				if (pedida) busca = pedida.nome;
+				else pedidaForaDaLista = true;
+			}
+			void carregarWhatsapp();
 		}
+	});
+	onMount(tela.carregar);
+
+	async function carregarWhatsapp() {
+		const res = await api.get('/api/comunicacao/whatsapp/status').catch(() => null);
+		if (!res?.ok) return;
+		const { whatsapp } = await res.json().catch(() => ({}));
+		whatsappConvitesAtivo = Boolean(whatsapp?.enviarConvitesESenha);
 	}
 
 	async function convidar(pessoa: Pick<Pessoa, 'id' | 'nome'>, contato?: { telefone: string }) {
@@ -351,7 +344,7 @@
 			toasts.sucesso(sucessoCadastro);
 			abrirCadastro = false;
 			nome = apelido = telefone = email = '';
-			await carregar();
+			await tela.carregar();
 
 			if (convidarEmSeguida && tinhaContato) await convidar(criada);
 		} catch {
@@ -380,7 +373,7 @@
 			removidaEncontrada = null;
 			abrirCadastro = false;
 			nome = apelido = telefone = email = '';
-			await carregar();
+			await tela.carregar();
 		} catch {
 			erroCadastro = SEM_CONEXAO;
 		} finally {
@@ -425,8 +418,8 @@
 			</a>
 		{/if}
 
-		{#if erro}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && tela.carregou}
+			<Aviso tom="erro">{tela.erro}</Aviso>
 		{/if}
 		{#if pedidaForaDaLista}
 			<Aviso tom="aviso">
@@ -481,9 +474,16 @@
 			<Aviso tom="erro">{erroConvite}</Aviso>
 		{/if}
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="lista" linhas={5} rotulo="Carregando pessoas" />
-		{:else if !erro}
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="pessoas"
+				oQue="as pessoas"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
+		{:else}
 			{#if podeCadastrar}
 				{#if sucessoCadastro}
 					<Aviso tom="sucesso">{sucessoCadastro}</Aviso>

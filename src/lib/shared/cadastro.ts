@@ -285,3 +285,19 @@ export function montarPayloadEntrada(
 		}
 	};
 }
+
+type EntradaPayload = Extract<ReturnType<typeof montarPayloadEntrada>, { ok: true }>['payload'];
+
+/** O payload depois de guardado, como a API o devolve: para a tela não esperar por ela. */
+export function entradaGuardada(entrada: EntradaPayload, edicoes: EdicaoOutside[]) {
+	const id = entrada.entradaOutsideId;
+	const edicao = edicoes.find((e) => e.id === id);
+	// Fora da lista, só a edição arquivada que a pessoa já tinha: a entrada não mudou.
+	if (id && !edicao) return {};
+	return {
+		...entrada,
+		// Quem entrou por um Outside entrou no ano dele.
+		entradaAno: edicao?.ano ?? entrada.entradaAno,
+		entradaOutsideNome: edicao?.nome ?? null
+	};
+}

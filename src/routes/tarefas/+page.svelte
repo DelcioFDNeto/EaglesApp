@@ -9,11 +9,9 @@
 	import Segmentos from '$ui/Segmentos.svelte';
 	import Vazio from '$ui/Vazio.svelte';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { emblemas } from '$lib/emblemas/estado.svelte';
-	import { aoMudar } from '$lib/mudancas';
-	import { soOUltimo } from '$lib/ordem-dos-pedidos';
 	import { pedir, pedirSePuder } from '$lib/pedir';
-	import { sessao } from '$lib/sessao.svelte';
 	import { toasts } from '$lib/toasts.svelte';
 	import { NOME_DO_ASSISTENTE } from '$shared/assistente';
 
@@ -43,15 +41,12 @@
 	let podeCriar = $state(false);
 	let criaSemGrupo = $state(false);
 	let gruposGerenciaveis = $state<string[] | null>(null);
-	/** A lista na tela é a do filtro escolhido. */
-	let carregou = $state(false);
-	let erro = $state<string | undefined>();
-	const carregando = $derived(!carregou && !erro && tarefas.length === 0);
 	let mensagem = $state<string | undefined>();
 	let salvandoId = $state<string | null>(null);
 
 	let pessoas = $state<Array<{ id: string; nome: string }>>([]);
 	let grupos = $state<Array<{ id: string; name: string }>>([]);
+	let listasVieram = false;
 	let criando = $state(false);
 	let abrirForm = $state(false);
 	let novoTitulo = $state('');
@@ -65,17 +60,26 @@
 		gruposGerenciaveis === null ? grupos : grupos.filter((g) => gruposGerenciaveis!.includes(g.id))
 	);
 
-	onMount(() => {
-		void abrir();
-		return aoMudar(() => {
-			void sessao.atualizar();
-			void carregar();
-		});
+	const tela = carregamento({
+		buscar: () =>
+			pedir<{
+				tarefas: Tarefa[];
+				podeCriar: boolean;
+				criaSemGrupo: boolean;
+				gruposGerenciaveis: string[] | null;
+			}>(api.get(`/api/tarefas?status=${filtro}${somenteMinhas ? '&minhas=1' : ''}`)),
+		mostrar: (d) => {
+			tarefas = d.tarefas ?? [];
+			podeCriar = d.podeCriar;
+			criaSemGrupo = d.criaSemGrupo;
+			gruposGerenciaveis = d.gruposGerenciaveis;
+			if (podeCriar && !listasVieram) void buscarListas();
+		}
 	});
+	onMount(tela.carregar);
 
-	async function abrir() {
-		await carregar();
-		if (!podeCriar) return;
+	/** Quem escolher em "Nova tarefa". */
+	async function buscarListas() {
 		try {
 			const [dp, dg] = await Promise.all([
 				pedirSePuder<{ pessoas: typeof pessoas }>(api.get('/api/pessoas')),
@@ -83,44 +87,16 @@
 			]);
 			pessoas = (dp?.pessoas ?? []).map((p) => ({ id: p.id, nome: p.nome }));
 			grupos = dg?.grupos ?? [];
-			if (!criaSemGrupo && gruposDoForm.length > 0) novoGrupo = gruposDoForm[0]!.id;
+			listasVieram = true;
+			if (!criaSemGrupo && gruposDoForm.length > 0) novoGrupo ||= gruposDoForm[0]!.id;
 		} catch (e) {
-			erro = `As pessoas e os subgrupos de "Nova tarefa" não vieram. ${(e as Error).message}`;
-		}
-	}
-
-	function filtrar() {
-		carregou = false;
-		erro = undefined;
-		void carregar();
-	}
-
-	const pedirLista = soOUltimo();
-
-	async function carregar() {
-		const vale = pedirLista();
-		try {
-			const d = await pedir<{
-				tarefas: Tarefa[];
-				podeCriar: boolean;
-				criaSemGrupo: boolean;
-				gruposGerenciaveis: string[] | null;
-			}>(api.get(`/api/tarefas?status=${filtro}${somenteMinhas ? '&minhas=1' : ''}`));
-			if (!vale()) return;
-			tarefas = d.tarefas ?? [];
-			podeCriar = d.podeCriar;
-			criaSemGrupo = d.criaSemGrupo;
-			gruposGerenciaveis = d.gruposGerenciaveis;
-			carregou = true;
-			erro = undefined;
-		} catch (e) {
-			if (vale()) erro = (e as Error).message;
+			tela.erro = `As pessoas e os subgrupos de "Nova tarefa" não vieram. ${(e as Error).message}`;
 		}
 	}
 
 	async function mudar(t: Tarefa, status: Tarefa['status']) {
 		salvandoId = t.id;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.patch(`/api/tarefas/${t.id}`, { status });
@@ -129,12 +105,12 @@
 				mensagem = d.mensagem;
 				if (d.mensagem) toasts.sucesso(d.mensagem);
 				if (status === 'concluida') emblemas.fez();
-				await carregar();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível atualizar a tarefa.';
+				tela.erro = d.erro ?? 'Não foi possível atualizar a tarefa.';
 			}
 		} catch {
-			erro = 'Sem conexão. Nada mudou.';
+			tela.erro = 'Sem conexão. Nada mudou.';
 		} finally {
 			salvandoId = null;
 		}
@@ -143,7 +119,7 @@
 	async function criar(e: SubmitEvent) {
 		e.preventDefault();
 		criando = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/tarefas', {
@@ -163,12 +139,12 @@
 				novoResponsavel = '';
 				novoPrazo = '';
 				abrirForm = false;
-				await carregar();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível criar a tarefa.';
+				tela.erro = d.erro ?? 'Não foi possível criar a tarefa.';
 			}
 		} catch {
-			erro = 'Sem conexão. A tarefa não foi criada.';
+			tela.erro = 'Sem conexão. A tarefa não foi criada.';
 		} finally {
 			criando = false;
 		}
@@ -193,7 +169,7 @@
 			<p class="sub">O que ficou combinado nas reuniões e quem cuida de cada coisa.</p>
 		</header>
 
-		{#if erro && carregou}<Aviso tom="erro">{erro}</Aviso>{/if}
+		{#if tela.erro && tela.carregou}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
 		<div class="barra">
@@ -203,10 +179,10 @@
 				rotuloGrupo="Mostrar"
 				aoTrocar={(v) => {
 					filtro = v;
-					filtrar();
+					void tela.recomecar();
 				}}
 			/>
-			<Interruptor bind:ligado={somenteMinhas} rotulo="Só as minhas" aoAlternar={filtrar} />
+			<Interruptor bind:ligado={somenteMinhas} rotulo="Só as minhas" aoAlternar={tela.recomecar} />
 		</div>
 
 		{#if podeCriar}
@@ -263,10 +239,16 @@
 			{/if}
 		{/if}
 
-		{#if carregando}
+		<!-- Ao trocar o filtro, a lista de antes fica até a nova chegar. -->
+		{#if tela.carregando && tarefas.length === 0}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando tarefas" />
-		{:else if erro && !carregou}
-			<FalhaAoCarregar icone="tarefas" oQue="as tarefas" motivo={erro} aoTentar={abrir} />
+		{:else if tela.erro && !tela.carregou}
+			<FalhaAoCarregar
+				icone="tarefas"
+				oQue="as tarefas"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if tarefas.length === 0}
 			<Vazio
 				aguia={filtro === 'aberta' ? 'asas' : undefined}

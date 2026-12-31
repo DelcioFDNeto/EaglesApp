@@ -3,18 +3,13 @@
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
+	import Esqueleto from '$ui/Esqueleto.svelte';
+	import FalhaAoCarregar from '$ui/FalhaAoCarregar.svelte';
 	import { abrirArquivo } from '$lib/abrir-arquivo';
 	import { api } from '$lib/api';
+	import { carregamento } from '$lib/carregamento.svelte';
+	import { pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
-
-	let {
-		aoDecidir,
-		sempreVisivel = false
-	}: {
-		aoDecidir?: () => void;
-		/** Na tela própria a fila aparece mesmo vazia ("Nada esperando por você."). */
-		sempreVisivel?: boolean;
-	} = $props();
 
 	type Item = {
 		id: string;
@@ -34,8 +29,6 @@
 	};
 
 	let fila = $state<Item[]>([]);
-	let carregado = $state(false);
-	let erro = $state<string | undefined>();
 	let mensagem = $state<string | undefined>();
 	let decidindoId = $state<string | null>(null);
 	let rejeitandoId = $state<string | null>(null);
@@ -49,19 +42,20 @@
 	const reais = (c: number) =>
 		(c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-	onMount(carregar);
+	const tela = carregamento({
+		buscar: () => pedir<{ fila?: Item[] }>(api.get('/api/financeiro/aprovacoes')),
+		mostrar: (d) => (fila = d.fila ?? []),
+		// Rejeitando, a pessoa escreve o motivo dentro da linha.
+		podeAtualizar: () => rejeitandoId === null
+	});
+	onMount(tela.carregar);
 
-	async function carregar() {
-		const res = await api.get('/api/financeiro/aprovacoes');
-		carregado = true;
-		if (!res.ok) return;
-		const d = await res.json();
-		fila = d.fila ?? [];
-	}
+	/** Algo novo pode ter caído na fila. */
+	export const carregar = tela.carregar;
 
 	async function decidir(item: Item, decisao: 'aprovar' | 'rejeitar') {
 		decidindoId = item.id;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post(`/api/financeiro/movimentacoes/${item.id}/aprovar`, {
@@ -75,20 +69,28 @@
 				if (d.mensagem) toasts.sucesso(d.mensagem);
 				rejeitandoId = null;
 				motivo = '';
-				await carregar();
-				aoDecidir?.();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível registrar a decisão.';
+				tela.erro = d.erro ?? 'Não foi possível registrar a decisão.';
 			}
 		} catch {
-			erro = 'Sem conexão. Nada foi decidido.';
+			tela.erro = 'Sem conexão. Nada foi decidido.';
 		} finally {
 			decidindoId = null;
 		}
 	}
 </script>
 
-{#if carregado && (fila.length > 0 || sempreVisivel)}
+{#if tela.carregando}
+	<Esqueleto variante="lista" linhas={3} rotulo="Carregando a fila" />
+{:else if !tela.carregou}
+	<FalhaAoCarregar
+		icone="financeiro"
+		oQue="a fila de aprovações"
+		motivo={tela.erro}
+		aoTentar={tela.carregar}
+	/>
+{:else}
 	<section class="fila" class:com-pendencias={fila.length > 0} aria-labelledby="titulo-fila">
 		<div class="topo">
 			<div class="titulo-grupo">
@@ -99,7 +101,7 @@
 			</div>
 		</div>
 
-		{#if erro}<Aviso tom="erro">{erro}</Aviso>{/if}
+		{#if tela.erro}<Aviso tom="erro">{tela.erro}</Aviso>{/if}
 		{#if mensagem}<Aviso tom="sucesso">{mensagem}</Aviso>{/if}
 
 		{#if fila.length > 0}

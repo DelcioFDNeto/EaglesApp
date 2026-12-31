@@ -1,28 +1,39 @@
 <!-- Os emblemas de alguém, na ficha: a liderança vê, entrega outro e tira o que entregou. -->
+<script module lang="ts">
+	import { api } from '$lib/api';
+	import { pedir, pedirParte } from '$lib/pedir';
+	import type { EmblemasDaPessoa } from '$shared/emblemas';
+
+	/** Sem permissão, ou com a API de antes dos emblemas, a seção não aparece. */
+	export const buscarEmblemas = (pessoaId: string) =>
+		pedirParte<EmblemasDaPessoa>(api.get(`/api/pessoas/${pessoaId}/emblemas`));
+</script>
+
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import Aviso from '$ui/Aviso.svelte';
 	import Botao from '$ui/Botao.svelte';
 	import Campo from '$ui/Campo.svelte';
 	import Confirmacao from '$ui/Confirmacao.svelte';
 	import Gaveta from '$ui/Gaveta.svelte';
-	import { api } from '$lib/api';
-	import { pedir } from '$lib/pedir';
 	import { toasts } from '$lib/toasts.svelte';
-	import type { Emblema, EmblemaGanho, EmblemasDaPessoa } from '$shared/emblemas';
+	import type { Emblema, EmblemaGanho } from '$shared/emblemas';
 	import Detalhe from './Detalhe.svelte';
 	import Grade from './Grade.svelte';
 
 	let {
+		dela,
 		pessoaId,
-		nome
+		nome,
+		aoMudar
 	}: {
+		dela: EmblemasDaPessoa | null;
 		pessoaId: string;
 		/** O primeiro nome. */
 		nome: string;
+		/** Entregou ou tirou um: a ficha busca de novo. */
+		aoMudar: () => Promise<void>;
 	} = $props();
 
-	let dela = $state.raw<EmblemasDaPessoa | null>(null);
 	/** O que a folha mostra: um que ela tem, ou a escolha do próximo. */
 	let visto = $state.raw<EmblemaGanho | null>(null);
 	let novo = $state.raw<Emblema | null>(null);
@@ -31,13 +42,6 @@
 	let motivo = $state('');
 	let ocupado = $state(false);
 	let erro = $state('');
-
-	/** Sem permissão, ou com a API de antes dos emblemas, a seção não aparece. */
-	async function carregar() {
-		const res = await api.get(`/api/pessoas/${pessoaId}/emblemas`).catch(() => null);
-		if (res?.ok) dela = await res.json();
-	}
-	onMount(carregar);
 
 	function abrir(emblema: EmblemaGanho | null) {
 		visto = emblema;
@@ -56,7 +60,7 @@
 			aberta = false;
 			confirmando = false;
 			toasts.sucesso(pronto);
-			await carregar();
+			await aoMudar();
 		} catch (e) {
 			erro = (e as Error).message;
 		} finally {

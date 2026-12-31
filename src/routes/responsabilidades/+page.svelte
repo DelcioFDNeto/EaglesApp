@@ -13,7 +13,7 @@
 	import { api } from '$lib/api';
 	import ChipDaEscala from '$lib/eventos/ChipDaEscala.svelte';
 	import RespostaDaEscala from '$lib/eventos/RespostaDaEscala.svelte';
-	import { aoMudar } from '$lib/mudancas';
+	import { carregamento } from '$lib/carregamento.svelte';
 	import { soOUltimo } from '$lib/ordem-dos-pedidos';
 	import { pedirSePuder } from '$lib/pedir';
 	import { sessao } from '$lib/sessao.svelte';
@@ -23,10 +23,6 @@
 	type Aba = 'minhas' | 'escala' | 'tipos';
 
 	let aba = $state<Aba>('minhas');
-	let carregou = $state(false);
-	let erro = $state<string | undefined>(undefined);
-	const carregando = $derived(!carregou && !erro);
-	const falhou = $derived(!carregou && !carregando);
 	let mensagem = $state<string | undefined>(undefined);
 
 	let podeGerenciar = $state(false);
@@ -87,16 +83,6 @@
 	const escalaAtiva = $derived(escalaEvento.filter((item) => item.status !== 'trocada'));
 
 	const eventoAtual = $derived(eventos.find((e) => e.id === eventoSelecionadoId) ?? null);
-	const itensAba = $derived([
-		{
-			valor: 'minhas' as const,
-			rotulo: 'Minhas',
-			contagem: falhou ? undefined : minhasEscalas.length
-		},
-		{ valor: 'escala' as const, rotulo: 'Escala por encontro' },
-		{ valor: 'tipos' as const, rotulo: 'Tipos', contagem: falhou ? undefined : tipos.length }
-	]);
-
 	/** `?eventoId=` abre a escala daquele encontro. */
 	function abrirDoEndereco(): boolean {
 		const pedido = page.url.searchParams.get('eventoId');
@@ -113,44 +99,59 @@
 		}
 	});
 
-	onMount(() => {
-		abrirDoEndereco();
-		void carregarTudo();
-		return aoMudar(() => {
-			void sessao.atualizar();
-			void carregarTudo();
-		});
-	});
-
-	/** O que está na tela só troca quando o novo chega. */
-	async function carregarTudo() {
-		try {
+	const tela = carregamento({
+		buscar: async () => {
 			const [dasMinhas, dosTipos, dosEventos, dosTiposEvento] = await Promise.all([
 				pedirSePuder<any>(api.get('/api/escalas/minhas')),
 				pedirSePuder<any>(api.get('/api/responsabilidades')),
 				pedirSePuder<any>(api.get('/api/eventos')),
 				pedirSePuder<any>(api.get('/api/eventos/tipos'))
 			]);
-
-			minhasEscalas = dasMinhas?.escalas ?? [];
-			tiposEvento = dosTiposEvento?.tipos ?? [];
-			tipos = dosTipos?.responsabilidades ?? [];
-			podeGerenciar = Boolean(dosTipos?.podeGerenciar);
-			eventos = dosEventos?.eventos ?? [];
+			const deQual: string = eventoSelecionadoId || dosEventos?.eventos?.[0]?.id || '';
+			const [daEquipe, daEscala] = await Promise.all([
+				dosTipos?.podeGerenciar ? pedirSePuder<any>(api.get('/api/pessoas')) : null,
+				deQual ? buscarEscala(deQual) : null
+			]);
+			return { dasMinhas, dosTipos, dosEventos, dosTiposEvento, daEquipe, deQual, daEscala };
+		},
+		mostrar: (d) => {
+			minhasEscalas = d.dasMinhas?.escalas ?? [];
+			tiposEvento = d.dosTiposEvento?.tipos ?? [];
+			tipos = d.dosTipos?.responsabilidades ?? [];
+			podeGerenciar = Boolean(d.dosTipos?.podeGerenciar);
+			eventos = d.dosEventos?.eventos ?? [];
+			pessoas = d.daEquipe?.pessoas ?? [];
 			respSelecionadaId ||= tipos[0]?.id ?? '';
-			eventoSelecionadoId ||= eventos[0]?.id ?? '';
-
-			if (podeGerenciar) {
-				pessoas = (await pedirSePuder<any>(api.get('/api/pessoas')))?.pessoas ?? [];
-				pessoaSelecionadaId ||= pessoas[0]?.id ?? '';
-			}
-
-			if (eventoSelecionadoId) await carregarEscalaDoEvento(eventoSelecionadoId);
-			carregou = true;
-			erro = undefined;
-		} catch (e) {
-			erro = (e as Error).message;
+			pessoaSelecionadaId ||= pessoas[0]?.id ?? '';
+			eventoSelecionadoId ||= d.deQual;
+			// A pessoa pode ter escolhido outro encontro enquanto a resposta vinha.
+			if (d.daEscala && d.deQual === eventoSelecionadoId) mostrarEscala(d.daEscala, d.deQual);
 		}
+	});
+	const falhou = $derived(!tela.carregou && Boolean(tela.erro));
+	const itensAba = $derived([
+		{
+			valor: 'minhas' as const,
+			rotulo: 'Minhas',
+			contagem: falhou ? undefined : minhasEscalas.length
+		},
+		{ valor: 'escala' as const, rotulo: 'Escala por encontro' },
+		{ valor: 'tipos' as const, rotulo: 'Tipos', contagem: falhou ? undefined : tipos.length }
+	]);
+
+	onMount(() => {
+		abrirDoEndereco();
+		void tela.carregar();
+	});
+
+	const buscarEscala = async (eventoId: string): Promise<any[]> =>
+		(await pedirSePuder<any>(api.get(`/api/escalas?eventoId=${encodeURIComponent(eventoId)}`)))
+			?.escalas ?? [];
+
+	function mostrarEscala(escalas: any[], eventoId: string) {
+		escalaEvento = escalas;
+		escalaDe = eventoId;
+		erroEscala = undefined;
 	}
 
 	const pedirEscala = soOUltimo();
@@ -158,13 +159,8 @@
 	async function carregarEscalaDoEvento(eventoId: string) {
 		const vale = pedirEscala();
 		try {
-			const d = await pedirSePuder<any>(
-				api.get(`/api/escalas?eventoId=${encodeURIComponent(eventoId)}`)
-			);
-			if (!vale()) return;
-			escalaEvento = d?.escalas ?? [];
-			escalaDe = eventoId;
-			erroEscala = undefined;
+			const escalas = await buscarEscala(eventoId);
+			if (vale()) mostrarEscala(escalas, eventoId);
 		} catch (e) {
 			if (vale()) erroEscala = (e as Error).message;
 		}
@@ -193,7 +189,7 @@
 	async function criarTipo() {
 		if (!novoTipoNome.trim()) return;
 		salvandoTipo = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const intervalo = Math.max(0, Number.parseInt(novoTipoIntervalo, 10) || 0);
@@ -211,12 +207,12 @@
 				novoTipoDescricao = '';
 				novoTipoIntervalo = '14';
 				novoTipoCategoria = '';
-				await carregarTudo();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível criar a responsabilidade.';
+				tela.erro = d.erro ?? 'Não foi possível criar a responsabilidade.';
 			}
 		} catch {
-			erro = 'Erro ao salvar responsabilidade.';
+			tela.erro = 'Erro ao salvar responsabilidade.';
 		} finally {
 			salvandoTipo = false;
 		}
@@ -224,7 +220,7 @@
 
 	async function mudarCategoria(id: string, tipoEventoId: string) {
 		salvandoCategoriaId = id;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.put(`/api/responsabilidades/${id}`, {
@@ -235,42 +231,42 @@
 				toasts.sucesso(
 					tipoEventoId ? 'Agora é categoria fixa desse tipo.' : 'Deixou de ser categoria fixa.'
 				);
-				await carregarTudo();
+				await tela.carregar();
 			} else {
-				erro = d.erro ?? 'Não foi possível mudar a categoria.';
+				tela.erro = d.erro ?? 'Não foi possível mudar a categoria.';
 			}
 		} catch {
-			erro = 'Erro ao mudar a categoria.';
+			tela.erro = 'Erro ao mudar a categoria.';
 		} finally {
 			salvandoCategoriaId = null;
 		}
 	}
 
 	async function desativarTipo(id: string) {
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.delete(`/api/responsabilidades/${id}`);
 			if (res.ok) {
 				mensagem = 'Responsabilidade desativada.';
 				toasts.sucesso('Responsabilidade desativada.');
-				await carregarTudo();
+				await tela.carregar();
 			} else {
 				const d = await res.json().catch(() => ({}));
-				erro = d.erro ?? 'Não foi possível desativar.';
+				tela.erro = d.erro ?? 'Não foi possível desativar.';
 			}
 		} catch {
-			erro = 'Erro ao desativar responsabilidade.';
+			tela.erro = 'Erro ao desativar responsabilidade.';
 		}
 	}
 
 	async function atribuirManual() {
 		if (!eventoSelecionadoId || !respSelecionadaId || !pessoaSelecionadaId) {
-			erro = 'Selecione evento, responsabilidade e pessoa.';
+			tela.erro = 'Selecione evento, responsabilidade e pessoa.';
 			return;
 		}
 		salvandoEscala = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/escalas', {
@@ -286,10 +282,10 @@
 				obsEscala = '';
 				await recarregarEscala();
 			} else {
-				erro = d.erro ?? 'Não foi possível atribuir na escala.';
+				tela.erro = d.erro ?? 'Não foi possível atribuir na escala.';
 			}
 		} catch {
-			erro = 'Erro ao salvar escala.';
+			tela.erro = 'Erro ao salvar escala.';
 		} finally {
 			salvandoEscala = false;
 		}
@@ -298,7 +294,7 @@
 	async function gerarProposta() {
 		if (!eventoSelecionadoId) return;
 		gerandoProposta = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/escalas/gerar', {
@@ -309,10 +305,10 @@
 				mensagem = d.mensagem ?? 'Proposta gerada para revisão.';
 				await recarregarEscala();
 			} else {
-				erro = d.erro ?? 'Não foi possível gerar proposta de escala.';
+				tela.erro = d.erro ?? 'Não foi possível gerar proposta de escala.';
 			}
 		} catch {
-			erro = 'Erro ao gerar proposta de escala.';
+			tela.erro = 'Erro ao gerar proposta de escala.';
 		} finally {
 			gerandoProposta = false;
 		}
@@ -320,7 +316,7 @@
 
 	async function decidirProposta(propostaId: string, descartarTodos: boolean) {
 		confirmandoProposta = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.post('/api/escalas/confirmar', {
@@ -335,17 +331,17 @@
 				toasts.sucesso(okMsg);
 				await recarregarEscala();
 			} else {
-				erro = d.erro ?? 'Não foi possível atualizar a proposta.';
+				tela.erro = d.erro ?? 'Não foi possível atualizar a proposta.';
 			}
 		} catch {
-			erro = 'Erro ao confirmar proposta.';
+			tela.erro = 'Erro ao confirmar proposta.';
 		} finally {
 			confirmandoProposta = false;
 		}
 	}
 
 	async function atualizarItemEscala(id: string, acao: 'confirmar' | 'cumprida') {
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.patch(`/api/escalas/${id}`, { acao });
@@ -356,10 +352,10 @@
 				await recarregarEscala();
 			} else {
 				const d = await res.json().catch(() => ({}));
-				erro = d.erro ?? 'Não foi possível atualizar.';
+				tela.erro = d.erro ?? 'Não foi possível atualizar.';
 			}
 		} catch {
-			erro = 'Erro ao atualizar escala.';
+			tela.erro = 'Erro ao atualizar escala.';
 		}
 	}
 
@@ -397,11 +393,11 @@
 
 	async function confirmarTroca(id: string) {
 		if (!substitutoId) {
-			erro = 'Escolha quem vai assumir a responsabilidade.';
+			tela.erro = 'Escolha quem vai assumir a responsabilidade.';
 			return;
 		}
 		salvandoTroca = true;
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.patch(`/api/escalas/${id}`, {
@@ -419,17 +415,17 @@
 				substitutosSugeridos = [];
 				await recarregarEscala();
 			} else {
-				erro = d.erro ?? 'Não foi possível registrar a troca.';
+				tela.erro = d.erro ?? 'Não foi possível registrar a troca.';
 			}
 		} catch {
-			erro = 'Erro ao registrar troca.';
+			tela.erro = 'Erro ao registrar troca.';
 		} finally {
 			salvandoTroca = false;
 		}
 	}
 
 	async function removerItemEscala(id: string) {
-		erro = undefined;
+		tela.erro = undefined;
 		mensagem = undefined;
 		try {
 			const res = await api.delete(`/api/escalas/${id}`);
@@ -438,10 +434,10 @@
 				await recarregarEscala();
 			} else {
 				const d = await res.json().catch(() => ({}));
-				erro = d.erro ?? 'Não foi possível remover.';
+				tela.erro = d.erro ?? 'Não foi possível remover.';
 			}
 		} catch {
-			erro = 'Erro ao remover atribuição.';
+			tela.erro = 'Erro ao remover atribuição.';
 		}
 	}
 
@@ -490,17 +486,22 @@
 
 		<Abas itens={itensAba} bind:ativa={aba} rotuloLista="Seções de responsabilidades" />
 
-		{#if erro && carregou}
-			<Aviso tom="erro">{erro}</Aviso>
+		{#if tela.erro && tela.carregou}
+			<Aviso tom="erro">{tela.erro}</Aviso>
 		{/if}
 		{#if mensagem}
 			<Aviso tom="sucesso">{mensagem}</Aviso>
 		{/if}
 
-		{#if carregando}
+		{#if tela.carregando}
 			<Esqueleto variante="lista" linhas={4} rotulo="Carregando responsabilidades" />
-		{:else if falhou}
-			<FalhaAoCarregar icone="escalas" oQue="as escalas" motivo={erro} aoTentar={carregarTudo} />
+		{:else if !tela.carregou}
+			<FalhaAoCarregar
+				icone="escalas"
+				oQue="as escalas"
+				motivo={tela.erro}
+				aoTentar={tela.carregar}
+			/>
 		{:else if aba === 'minhas'}
 			<section class="painel" aria-label="Minhas responsabilidades">
 				{#if minhasEscalas.length === 0}
